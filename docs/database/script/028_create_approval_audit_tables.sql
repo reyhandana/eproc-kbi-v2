@@ -336,6 +336,20 @@ BEGIN
         v_schema
     );
 
+    -- Satu instance non-terminal per dokumen (menunggu/draft); terminal = disetujui|ditolak|dikembalikan
+    EXECUTE format(
+        $sql$
+        CREATE UNIQUE INDEX IF NOT EXISTS uk_approval_instance_active_dokumen
+            ON %I.approval_instance (
+                tenant_id,
+                approval_instance_tipe_dokumen,
+                approval_instance_dokumen_id
+            )
+            WHERE approval_instance_status NOT IN ('disetujui', 'ditolak', 'dikembalikan')
+        $sql$,
+        v_schema
+    );
+
     -- ── approval_tugas ──
     EXECUTE format(
         $sql$

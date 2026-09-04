@@ -57,6 +57,15 @@ type ApprovalInstanceRow = {
 
 type ApprovalTugasRow = ApprovalTugas;
 
+/** Nilai keputusan yang diizinkan pada runtime. */
+const VALID_KEPUTUSAN: readonly ApprovalKeputusan[] = ['approve', 'reject', 'kembali'];
+
+/** Status instance yang dianggap selesai (terminal). */
+const INSTANCE_STATUS_TERMINAL = ['disetujui', 'ditolak', 'dikembalikan'] as const;
+
+/** Status tugas yang dilewati saat instance ditutup non-approve. */
+const TUGAS_STATUS_DILEWATI = 'dilewati';
+
 /** Map keputusan UI ke status domain approval_tugas / instance. */
 function mapKeputusanToStatus(keputusan: ApprovalKeputusan): string {
     if (keputusan === 'approve') {
@@ -73,6 +82,22 @@ const TUGAS_STATUS_AKTIF = 'menunggu';
 
 /** Status tugas level berikutnya yang belum giliran. */
 const TUGAS_STATUS_TERTUNDA = 'tertunda';
+
+/** Validasi keputusan approver — hanya approve|reject|kembali. */
+function assertValidKeputusan(keputusan: unknown): asserts keputusan is ApprovalKeputusan {
+    const value = String(keputusan ?? '').trim();
+    if (!VALID_KEPUTUSAN.includes(value as ApprovalKeputusan)) {
+        throw new Error('ERR_VALIDATE_422: keputusan approval tidak valid');
+    }
+}
+
+/** Jalankan callback dalam transaksi — pakai trx pemanggil bila sudah ada. */
+async function withTransaction<T>(knex: Knex, fn: (trx: Knex) => Promise<T>): Promise<T> {
+    if (knex.isTransaction) {
+        return fn(knex);
+    }
+    return knex.transaction((trx) => fn(trx));
+}
 
 /** Cek apakah user login boleh memutuskan tugas (pemilik atau delegasi aktif). */
 async function canActOnTugas(
@@ -123,8 +148,29 @@ async function resolveLevelUserId(knex: Knex, level: ApprovalLevelRow): Promise<
     return userId;
 }
 
-/** Mulai instance approval — snapshot matrix + tugas per level terurut. */
-export async function startApproval(
+/** Tandai sisa tugas tertunda/menunggu sebagai dilewati saat instance ditutup non-approve. */
+async function skipRemainingTugas(
+    knex: Knex,
+    tenantId: string,
+    instanceId: string,
+    userId: string,
+    now: Date,
+): Promise<void> {
+    await knex('approval_tugas')
+        .where({
+            approval_instance_id: instanceId,
+            tenant_id: tenantId,
+        })
+        .whereIn('approval_tugas_status', [TUGAS_STATUS_AKTIF, TUGAS_STATUS_TERTUNDA])
+        .update({
+            approval_tugas_status: TUGAS_STATUS_DILEWATI,
+            updated_by: userId,
+            updated_at: now,
+        });
+}
+
+/** Isi startApproval — dijalankan dalam transaksi (trx pemanggil atau baru). */
+async function startApprovalInTrx(
     knex: Knex,
     ctx: EprocCtx,
     params: StartApprovalParams,
@@ -139,11 +185,25 @@ export async function startApproval(
         throw new Error('ERR_VALIDATE_422: dokumen_id wajib');
     }
 
+    const activeInstance = (await knex('approval_instance')
+        .where({
+            tenant_id: tenantId,
+            approval_instance_tipe_dokumen: tipeDokumen,
+            approval_instance_dokumen_id: dokumenId,
+        })
+        .whereNotIn('approval_instance_status', [...INSTANCE_STATUS_TERMINAL])
+        .first()) as ApprovalInstanceRow | undefined;
+
+    if (activeInstance !== undefined) {
+        throw new Error('ERR_VALIDATE_422: instance approval aktif sudah ada');
+    }
+
     const matrix = (await knex('approval_matrix')
         .where({
             tenant_id: tenantId,
             approval_matrix_tipe_dokumen: tipeDokumen,
         })
+        .orderBy('approval_matrix_id', 'asc')
         .first()) as ApprovalMatrixRow | undefined;
 
     if (matrix === undefined) {
@@ -200,8 +260,17 @@ export async function startApproval(
     return { approval_instance_id: approvalInstanceId };
 }
 
-/** Terapkan keputusan approver — tolak double-approval; tutup instance bila final. */
-export async function decideApproval(
+/** Mulai instance approval — snapshot dokumen + tugas per level terurut (dalam transaksi). */
+export async function startApproval(
+    knex: Knex,
+    ctx: EprocCtx,
+    params: StartApprovalParams,
+): Promise<{ approval_instance_id: string }> {
+    return withTransaction(knex, (trx) => startApprovalInTrx(trx, ctx, params));
+}
+
+/** Isi decideApproval — dijalankan dalam transaksi (trx pemanggil atau baru). */
+async function decideApprovalInTrx(
     knex: Knex,
     ctx: EprocCtx,
     params: DecideApprovalParams,
@@ -212,6 +281,8 @@ export async function decideApproval(
         throw new Error('ERR_VALIDATE_422: tugas_id wajib');
     }
 
+    assertValidKeputusan(params.keputusan);
+
     const tugas = (await knex('approval_tugas')
         .where({
             approval_tugas_id: tugasId,
@@ -221,9 +292,6 @@ export async function decideApproval(
 
     if (tugas === undefined) {
         throw new Error('ERR_VALIDATE_422: tugas approval tidak ditemukan');
-    }
-    if (tugas.approval_tugas_status !== TUGAS_STATUS_AKTIF) {
-        throw new Error('ERR_VALIDATE_422: tugas approval sudah diputuskan');
     }
 
     const priorBelumSelesai = (await knex('approval_tugas')
@@ -252,14 +320,21 @@ export async function decideApproval(
     const statusBaru = mapKeputusanToStatus(params.keputusan);
     const now = new Date();
 
-    await knex('approval_tugas')
-        .where({ approval_tugas_id: tugasId })
+    const updatedCount = await knex('approval_tugas')
+        .where({
+            approval_tugas_id: tugasId,
+            approval_tugas_status: TUGAS_STATUS_AKTIF,
+        })
         .update({
             approval_tugas_status: statusBaru,
             approval_tugas_catatan: params.catatan ?? null,
             updated_by: ctx.userId,
             updated_at: now,
         });
+
+    if (updatedCount === 0) {
+        throw new Error('ERR_VALIDATE_422: tugas approval sudah diputuskan');
+    }
 
     const instance = (await knex('approval_instance')
         .where({
@@ -280,6 +355,7 @@ export async function decideApproval(
                 updated_by: ctx.userId,
                 updated_at: now,
             });
+        await skipRemainingTugas(knex, tenantId, instance.approval_instance_id, ctx.userId, now);
         return;
     }
 
@@ -291,6 +367,7 @@ export async function decideApproval(
                 updated_by: ctx.userId,
                 updated_at: now,
             });
+        await skipRemainingTugas(knex, tenantId, instance.approval_instance_id, ctx.userId, now);
         return;
     }
 
@@ -321,6 +398,15 @@ export async function decideApproval(
             updated_by: ctx.userId,
             updated_at: now,
         });
+}
+
+/** Terapkan keputusan approver — atomic update; tutup instance bila final (dalam transaksi). */
+export async function decideApproval(
+    knex: Knex,
+    ctx: EprocCtx,
+    params: DecideApprovalParams,
+): Promise<void> {
+    return withTransaction(knex, (trx) => decideApprovalInTrx(trx, ctx, params));
 }
 
 /** Daftar tugas approval in-app yang masih menunggu keputusan user login. */

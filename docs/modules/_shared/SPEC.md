@@ -16,11 +16,19 @@ Bukan `fw_modules` — tidak ada UI atau registrasi RBAC sendiri. Handler modul 
 
 ### Approval (konsep)
 
-1. Modul domain memanggil `startApproval` saat dokumen disubmit — snapshot matrix disimpan di `approval_instance_snapshot`.
-2. Sistem membuat baris `approval_tugas` per level matrix yang cocok (`approval_matrix` + `approval_level`).
-3. Approver memutuskan lewat `decideApproval` (`approve` / `reject` / `kembali`) — status instance dan tugas diperbarui.
-4. Delegasi aktif (`approval_delegasi`) dapat mengalihkan penerima tugas (Task 2).
-5. Mode tautan publik + OTP (`approval_tautan_publik`) **ditunda Fase 2** — stub di Task 2.
+1. Modul domain memanggil `startApproval` saat dokumen disubmit — **snapshot dokumen** dari pemanggil disimpan di `approval_instance_snapshot` (bukan salinan matrix).
+2. Sistem memilih matrix pertama yang cocok tenant + `approval_matrix_tipe_dokumen` — urutan deterministik `orderBy('approval_matrix_id', 'asc')`. Kolom `approval_matrix_kondisi` **belum dievaluasi** di Plan 01 (Fase berikutnya).
+3. Sistem membuat baris `approval_tugas` per level matrix terpilih (`approval_level` terurut).
+4. Approver memutuskan lewat `decideApproval` (`approve` | `reject` | `kembali` saja; nilai lain → 422) — update tugas **atomik** (`WHERE approval_tugas_status = 'menunggu'`); 0 baris = sudah diputuskan / race.
+5. `startApproval` dan `decideApproval` berjalan dalam **transaksi**: pakai trx pemanggil bila `knex.isTransaction`, else `knex.transaction(...)`.
+6. `startApproval` menolak bila sudah ada instance **non-terminal** (`menunggu` / `draft`) untuk tenant + tipe dokumen + `dokumen_id` yang sama (cek kode + partial unique index di DDL).
+7. Instance `ditolak` / `dikembalikan` menandai sisa tugas `tertunda`/`menunggu` sebagai `dilewati`.
+8. Delegasi aktif (`approval_delegasi`) mengizinkan aktor delegat memutuskan tugas pemilik.
+9. Mode tautan publik + OTP (`approval_tautan_publik`) **ditunda Fase 2** — stub di Task 2.
+
+### Level group (MVP Plan 01)
+
+Satu tugas per level `group`: assignee = anggota pertama `fw_group_has_users` menurut `user_id ASC` (lexicographic). Pola **claim-first** / **semua anggota** grup adalah Fase 2 — jangan diimplementasikan di Plan 01.
 
 ### Audit (konsep)
 
@@ -54,7 +62,7 @@ Bukan `fw_modules` — tidak ada UI atau registrasi RBAC sendiri. Handler modul 
 |-------|--------|
 | `approval_matrix` | Definisi matrix approval per tipe dokumen + kondisi (JSONB) |
 | `approval_level` | Level/urutan dalam matrix (tipe + referensi jabatan/alur) |
-| `approval_instance` | Instance approval aktif per dokumen + snapshot matrix |
+| `approval_instance` | Instance approval per dokumen + snapshot dokumen pemanggil |
 | `approval_tugas` | Tugas approval per user/urutan pada instance |
 | `approval_tautan_publik` | Token + OTP hash untuk approval eksternal (Fase 2) |
 | `approval_delegasi` | Delegasi approval antar user dalam rentang waktu |
