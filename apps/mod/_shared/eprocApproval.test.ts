@@ -16,6 +16,8 @@ const INSTANCE_ID = '55555555-5555-4555-8555-555555555555';
 const DOKUMEN_ID = '66666666-6666-4666-8666-666666666666';
 const TUGAS_ID = '77777777-7777-4777-8777-777777777777';
 
+const TUGAS_ID_L2 = '88888888-8888-4888-8888-888888888888';
+
 /** Context mock tenant + user approver. */
 function ctx(userId: string): EprocCtx {
     return {
@@ -36,6 +38,7 @@ function createApprovalKnexMock(initial: {
     instances?: MockRow[];
     tugas?: MockRow[];
     groupUsers?: MockRow[];
+    delegasi?: MockRow[];
 }): Knex {
     const store = {
         approval_matrix: [...(initial.matrix ?? [])],
@@ -43,9 +46,22 @@ function createApprovalKnexMock(initial: {
         approval_instance: [...(initial.instances ?? [])],
         approval_tugas: [...(initial.tugas ?? [])],
         fw_group_has_users: [...(initial.groupUsers ?? [])],
+        approval_delegasi: [...(initial.delegasi ?? [])],
     };
 
     const clone = <T>(rows: T[]): T[] => rows.map((r) => ({ ...r }));
+
+    /** Bandingkan nilai kolom dengan operator Knex sederhana. */
+    function matchOp(rowVal: unknown, op: string, cmpVal: unknown): boolean {
+        const left = rowVal instanceof Date ? rowVal.getTime() : rowVal;
+        const right = cmpVal instanceof Date ? cmpVal.getTime() : cmpVal;
+        if (op === '=') return left === right;
+        if (op === '<') return (left as number) < (right as number);
+        if (op === '<=') return (left as number) <= (right as number);
+        if (op === '>') return (left as number) > (right as number);
+        if (op === '>=') return (left as number) >= (right as number);
+        return false;
+    }
 
     function query(table: string) {
         const state: {
@@ -56,10 +72,17 @@ function createApprovalKnexMock(initial: {
         } = { filters: [] };
 
         const api = {
-            where(filter: Record<string, unknown> | ((row: MockRow) => boolean)) {
+            where(
+                filter: Record<string, unknown> | string | ((row: MockRow) => boolean),
+                op?: string,
+                val?: unknown,
+            ) {
                 if (typeof filter === 'function') {
                     state.filters.push(filter);
-                } else {
+                } else if (typeof filter === 'string' && op !== undefined) {
+                    const col = filter;
+                    state.filters.push((row) => matchOp(row[col], op, val));
+                } else if (typeof filter === 'object') {
                     state.filters.push((row) =>
                         Object.entries(filter).every(([k, v]) => row[k] === v),
                     );
@@ -67,9 +90,11 @@ function createApprovalKnexMock(initial: {
                 return api;
             },
             andWhere(col: string, op: string, val: unknown) {
-                if (op === '=') {
-                    state.filters.push((row) => row[col] === val);
-                }
+                state.filters.push((row) => matchOp(row[col], op, val));
+                return api;
+            },
+            whereNot(col: string, val: unknown) {
+                state.filters.push((row) => row[col] !== val);
                 return api;
             },
             orderBy(col: string, dir: 'asc' | 'desc' = 'asc') {
@@ -198,8 +223,115 @@ describe('startApproval', () => {
         assert.equal(store.approval_instance[0]?.approval_instance_status, 'menunggu');
         assert.deepEqual(store.approval_instance[0]?.approval_instance_snapshot, { nominal: 1000 });
         assert.equal(store.approval_tugas[0]?.approval_tugas_user_id, 'approver-1');
+        assert.equal(store.approval_tugas[0]?.approval_tugas_status, 'menunggu');
         assert.equal(store.approval_tugas[0]?.approval_tugas_kanal, 'in_app');
         assert.equal(result.approval_instance_id, store.approval_instance[0]?.approval_instance_id);
+    });
+
+    it('level pertama menunggu, level berikutnya tertunda (sequential)', async () => {
+        const knex = createApprovalKnexMock({
+            matrix: [
+                {
+                    approval_matrix_id: MATRIX_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_tipe_dokumen: 'usulan',
+                },
+            ],
+            levels: [
+                {
+                    approval_level_id: LEVEL_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_id: MATRIX_ID,
+                    approval_level_urutan: 1,
+                    approval_level_tipe: 'user',
+                    approval_level_referensi: 'approver-1',
+                },
+                {
+                    approval_level_id: '99999999-9999-4999-8999-999999999999',
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_id: MATRIX_ID,
+                    approval_level_urutan: 2,
+                    approval_level_tipe: 'user',
+                    approval_level_referensi: 'approver-2',
+                },
+            ],
+        });
+
+        await startApproval(knex, ctx('submitter-1'), {
+            tipeDokumen: 'usulan',
+            dokumenId: DOKUMEN_ID,
+            snapshot: {},
+        });
+
+        const store = (knex as unknown as { __store: Record<string, MockRow[]> }).__store;
+        assert.equal(store.approval_tugas.length, 2);
+        assert.equal(store.approval_tugas[0]?.approval_tugas_status, 'menunggu');
+        assert.equal(store.approval_tugas[1]?.approval_tugas_status, 'tertunda');
+    });
+
+    it('resolve approver dari group (approval_level_tipe group)', async () => {
+        const knex = createApprovalKnexMock({
+            matrix: [
+                {
+                    approval_matrix_id: MATRIX_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_tipe_dokumen: 'usulan',
+                },
+            ],
+            levels: [
+                {
+                    approval_level_id: LEVEL_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_id: MATRIX_ID,
+                    approval_level_urutan: 1,
+                    approval_level_tipe: 'group',
+                    approval_level_referensi: 'ops-admin',
+                },
+            ],
+            groupUsers: [{ group_id: 'ops-admin', user_id: 'group-user-1' }],
+        });
+
+        await startApproval(knex, ctx('submitter-1'), {
+            tipeDokumen: 'usulan',
+            dokumenId: DOKUMEN_ID,
+            snapshot: {},
+        });
+
+        const store = (knex as unknown as { __store: Record<string, MockRow[]> }).__store;
+        assert.equal(store.approval_tugas[0]?.approval_tugas_user_id, 'group-user-1');
+    });
+
+    it('menolak group tanpa anggota (422)', async () => {
+        const knex = createApprovalKnexMock({
+            matrix: [
+                {
+                    approval_matrix_id: MATRIX_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_tipe_dokumen: 'usulan',
+                },
+            ],
+            levels: [
+                {
+                    approval_level_id: LEVEL_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_id: MATRIX_ID,
+                    approval_level_urutan: 1,
+                    approval_level_tipe: 'group',
+                    approval_level_referensi: 'empty-group',
+                },
+            ],
+            groupUsers: [],
+        });
+
+        await assert.rejects(
+            () =>
+                startApproval(knex, ctx('submitter-1'), {
+                    tipeDokumen: 'usulan',
+                    dokumenId: DOKUMEN_ID,
+                    snapshot: {},
+                }),
+            /ERR_VALIDATE_422: approver level approval tidak ditemukan/,
+        );
     });
 
     it('menolak bila matrix tidak ditemukan', async () => {
@@ -273,6 +405,230 @@ describe('decideApproval', () => {
         assert.equal(store.approval_tugas[0]?.approval_tugas_status, 'disetujui');
         assert.equal(store.approval_instance[0]?.approval_instance_status, 'disetujui');
     });
+
+    it('menolak level 2 sebelum level 1 selesai (sequential gate)', async () => {
+        const knex = createApprovalKnexMock({
+            instances: [
+                {
+                    approval_instance_id: INSTANCE_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_status: 'menunggu',
+                },
+            ],
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'menunggu',
+                },
+                {
+                    approval_tugas_id: TUGAS_ID_L2,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 2,
+                    approval_tugas_user_id: 'approver-2',
+                    approval_tugas_status: 'menunggu',
+                },
+            ],
+        });
+
+        await assert.rejects(
+            () =>
+                decideApproval(knex, ctx('approver-2'), {
+                    tugasId: TUGAS_ID_L2,
+                    keputusan: 'approve',
+                }),
+            /ERR_VALIDATE_422: level approval sebelumnya belum selesai/,
+        );
+    });
+
+    it('mengaktifkan level berikutnya setelah approve level 1', async () => {
+        const knex = createApprovalKnexMock({
+            instances: [
+                {
+                    approval_instance_id: INSTANCE_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_status: 'menunggu',
+                },
+            ],
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'menunggu',
+                },
+                {
+                    approval_tugas_id: TUGAS_ID_L2,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 2,
+                    approval_tugas_user_id: 'approver-2',
+                    approval_tugas_status: 'tertunda',
+                },
+            ],
+        });
+
+        await decideApproval(knex, ctx('approver-1'), {
+            tugasId: TUGAS_ID,
+            keputusan: 'approve',
+        });
+
+        const store = (knex as unknown as { __store: Record<string, MockRow[]> }).__store;
+        assert.equal(store.approval_tugas[0]?.approval_tugas_status, 'disetujui');
+        assert.equal(store.approval_tugas[1]?.approval_tugas_status, 'menunggu');
+        assert.equal(store.approval_instance[0]?.approval_instance_status, 'menunggu');
+    });
+
+    it('reject menutup instance tanpa mengaktifkan level berikutnya', async () => {
+        const knex = createApprovalKnexMock({
+            instances: [
+                {
+                    approval_instance_id: INSTANCE_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_status: 'menunggu',
+                },
+            ],
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'menunggu',
+                },
+                {
+                    approval_tugas_id: TUGAS_ID_L2,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 2,
+                    approval_tugas_user_id: 'approver-2',
+                    approval_tugas_status: 'tertunda',
+                },
+            ],
+        });
+
+        await decideApproval(knex, ctx('approver-1'), {
+            tugasId: TUGAS_ID,
+            keputusan: 'reject',
+            catatan: 'tidak setuju',
+        });
+
+        const store = (knex as unknown as { __store: Record<string, MockRow[]> }).__store;
+        assert.equal(store.approval_instance[0]?.approval_instance_status, 'ditolak');
+        assert.equal(store.approval_tugas[1]?.approval_tugas_status, 'tertunda');
+    });
+
+    it('kembali menutup instance tanpa mengaktifkan level berikutnya', async () => {
+        const knex = createApprovalKnexMock({
+            instances: [
+                {
+                    approval_instance_id: INSTANCE_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_status: 'menunggu',
+                },
+            ],
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'menunggu',
+                },
+                {
+                    approval_tugas_id: TUGAS_ID_L2,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 2,
+                    approval_tugas_user_id: 'approver-2',
+                    approval_tugas_status: 'tertunda',
+                },
+            ],
+        });
+
+        await decideApproval(knex, ctx('approver-1'), {
+            tugasId: TUGAS_ID,
+            keputusan: 'kembali',
+            catatan: 'perbaiki',
+        });
+
+        const store = (knex as unknown as { __store: Record<string, MockRow[]> }).__store;
+        assert.equal(store.approval_instance[0]?.approval_instance_status, 'dikembalikan');
+        assert.equal(store.approval_tugas[1]?.approval_tugas_status, 'tertunda');
+    });
+
+    it('delegasi aktif boleh memutuskan tugas pemilik', async () => {
+        const now = new Date();
+        const knex = createApprovalKnexMock({
+            instances: [
+                {
+                    approval_instance_id: INSTANCE_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_status: 'menunggu',
+                },
+            ],
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'menunggu',
+                },
+            ],
+            delegasi: [
+                {
+                    tenant_id: TENANT_UUID,
+                    user_id_pendelegasi: 'approver-1',
+                    user_id_delegasi: 'delegate-1',
+                    approval_delegasi_mulai: new Date(now.getTime() - 86_400_000),
+                    approval_delegasi_selesai: new Date(now.getTime() + 86_400_000),
+                },
+            ],
+        });
+
+        await decideApproval(knex, ctx('delegate-1'), {
+            tugasId: TUGAS_ID,
+            keputusan: 'approve',
+        });
+
+        const store = (knex as unknown as { __store: Record<string, MockRow[]> }).__store;
+        assert.equal(store.approval_tugas[0]?.approval_tugas_status, 'disetujui');
+    });
+
+    it('non-owner non-delegate ditolak', async () => {
+        const knex = createApprovalKnexMock({
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'menunggu',
+                },
+            ],
+            delegasi: [],
+        });
+
+        await assert.rejects(
+            () =>
+                decideApproval(knex, ctx('intruder-1'), {
+                    tugasId: TUGAS_ID,
+                    keputusan: 'approve',
+                }),
+            /ERR_VALIDATE_422: tugas approval bukan milik user/,
+        );
+    });
 });
 
 describe('listPendingForUser', () => {
@@ -290,12 +646,12 @@ describe('listPendingForUser', () => {
                     approval_tugas_catatan: null,
                 },
                 {
-                    approval_tugas_id: '88888888-8888-4888-8888-888888888888',
+                    approval_tugas_id: TUGAS_ID_L2,
                     tenant_id: TENANT_UUID,
                     approval_instance_id: INSTANCE_ID,
                     approval_tugas_urutan: 2,
                     approval_tugas_user_id: 'approver-2',
-                    approval_tugas_status: 'menunggu',
+                    approval_tugas_status: 'tertunda',
                     approval_tugas_kanal: 'in_app',
                     approval_tugas_catatan: null,
                 },

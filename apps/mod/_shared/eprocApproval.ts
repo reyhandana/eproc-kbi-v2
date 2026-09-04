@@ -68,6 +68,37 @@ function mapKeputusanToStatus(keputusan: ApprovalKeputusan): string {
     return 'dikembalikan';
 }
 
+/** Status tugas yang menunggu giliran approver aktif. */
+const TUGAS_STATUS_AKTIF = 'menunggu';
+
+/** Status tugas level berikutnya yang belum giliran. */
+const TUGAS_STATUS_TERTUNDA = 'tertunda';
+
+/** Cek apakah user login boleh memutuskan tugas (pemilik atau delegasi aktif). */
+async function canActOnTugas(
+    knex: Knex,
+    tenantId: string,
+    tugasOwnerId: string,
+    actorUserId: string,
+): Promise<boolean> {
+    if (actorUserId === tugasOwnerId) {
+        return true;
+    }
+
+    const now = new Date();
+    const delegasi = (await knex('approval_delegasi')
+        .where({
+            tenant_id: tenantId,
+            user_id_pendelegasi: tugasOwnerId,
+            user_id_delegasi: actorUserId,
+        })
+        .where('approval_delegasi_mulai', '<=', now)
+        .where('approval_delegasi_selesai', '>=', now)
+        .first()) as { approval_delegasi_id?: string } | undefined;
+
+    return delegasi !== undefined;
+}
+
 /** Resolve user approver dari definisi level matrix (jabatan/alur, bukan hardcode nama). */
 async function resolveLevelUserId(knex: Knex, level: ApprovalLevelRow): Promise<string> {
     const tipe = String(level.approval_level_tipe ?? '').trim().toLowerCase();
@@ -146,15 +177,17 @@ export async function startApproval(
         updated_at: now,
     });
 
-    for (const level of levels) {
+    for (let i = 0; i < levels.length; i++) {
+        const level = levels[i]!;
         const assigneeUserId = await resolveLevelUserId(knex, level);
+        const tugasStatus = i === 0 ? TUGAS_STATUS_AKTIF : TUGAS_STATUS_TERTUNDA;
         await knex('approval_tugas').insert({
             approval_tugas_id: randomUUID(),
             tenant_id: tenantId,
             approval_instance_id: approvalInstanceId,
             approval_tugas_urutan: level.approval_level_urutan,
             approval_tugas_user_id: assigneeUserId,
-            approval_tugas_status: 'menunggu',
+            approval_tugas_status: tugasStatus,
             approval_tugas_catatan: null,
             approval_tugas_kanal: 'in_app',
             created_by: ctx.userId,
@@ -189,10 +222,30 @@ export async function decideApproval(
     if (tugas === undefined) {
         throw new Error('ERR_VALIDATE_422: tugas approval tidak ditemukan');
     }
-    if (tugas.approval_tugas_status !== 'menunggu') {
+    if (tugas.approval_tugas_status !== TUGAS_STATUS_AKTIF) {
         throw new Error('ERR_VALIDATE_422: tugas approval sudah diputuskan');
     }
-    if (tugas.approval_tugas_user_id !== ctx.userId) {
+
+    const priorBelumSelesai = (await knex('approval_tugas')
+        .where({
+            approval_instance_id: tugas.approval_instance_id,
+            tenant_id: tenantId,
+        })
+        .where('approval_tugas_urutan', '<', tugas.approval_tugas_urutan)
+        .whereNot('approval_tugas_status', 'disetujui')
+        .first()) as ApprovalTugasRow | undefined;
+
+    if (priorBelumSelesai !== undefined) {
+        throw new Error('ERR_VALIDATE_422: level approval sebelumnya belum selesai');
+    }
+
+    const bolehMemutuskan = await canActOnTugas(
+        knex,
+        tenantId,
+        tugas.approval_tugas_user_id,
+        ctx.userId,
+    );
+    if (!bolehMemutuskan) {
         throw new Error('ERR_VALIDATE_422: tugas approval bukan milik user');
     }
 
@@ -241,25 +294,33 @@ export async function decideApproval(
         return;
     }
 
-    const pendingCountRow = (await knex('approval_tugas')
+    const nextTugas = (await knex('approval_tugas')
         .where({
             approval_instance_id: instance.approval_instance_id,
             tenant_id: tenantId,
-            approval_tugas_status: 'menunggu',
+            approval_tugas_status: TUGAS_STATUS_TERTUNDA,
         })
-        .count('* as total')
-        .first()) as { total?: string | number } | undefined;
+        .orderBy('approval_tugas_urutan', 'asc')
+        .first()) as ApprovalTugasRow | undefined;
 
-    const pendingCount = Number(pendingCountRow?.total ?? 0);
-    if (pendingCount === 0) {
-        await knex('approval_instance')
-            .where({ approval_instance_id: instance.approval_instance_id })
+    if (nextTugas !== undefined) {
+        await knex('approval_tugas')
+            .where({ approval_tugas_id: nextTugas.approval_tugas_id })
             .update({
-                approval_instance_status: 'disetujui',
+                approval_tugas_status: TUGAS_STATUS_AKTIF,
                 updated_by: ctx.userId,
                 updated_at: now,
             });
+        return;
     }
+
+    await knex('approval_instance')
+        .where({ approval_instance_id: instance.approval_instance_id })
+        .update({
+            approval_instance_status: 'disetujui',
+            updated_by: ctx.userId,
+            updated_at: now,
+        });
 }
 
 /** Daftar tugas approval in-app yang masih menunggu keputusan user login. */
