@@ -1,0 +1,290 @@
+<script setup>
+// ============================================================
+// IMPORTS
+// ============================================================
+import { computed, onMounted, reactive, ref } from 'vue';
+import Button from 'primevue/button';
+import Message from 'primevue/message';
+import ProgressSpinner from 'primevue/progressspinner';
+import Select from 'primevue/select';
+import Tag from 'primevue/tag';
+import ToggleSwitch from 'primevue/toggleswitch';
+import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useApi } from '@/composables/useApi';
+import { useRbac } from '@/composables/useRbac';
+import { useToast } from '@/composables/useToast';
+import { useUtils } from '@/composables/useUtils';
+import './eproc-config-engine.css';
+
+// ============================================================
+// COMPOSABLES
+// ============================================================
+/** ID modul = folder / RBAC / dispatcher. */
+const MODULE_ID = 'eproc-config-engine';
+
+// Dispatcher API + RBAC + toast + formatter error
+const { module } = useApi();
+const { can } = useRbac(MODULE_ID);
+const toast = useToast();
+const { formatUserFacingError } = useUtils();
+
+// ============================================================
+// LOCAL STATE
+// ============================================================
+/** Error muat halaman. */
+const pageError = ref('');
+/** Sedang memuat config. */
+const loading = ref(true);
+/** Sedang menyimpan. */
+const saving = ref(false);
+/** Config masih memakai default (belum ada baris / JSON invalid). */
+const isDefault = ref(true);
+/** PK baris tenant_config bila ada. */
+const tenantConfigId = ref(null);
+/** Form feature flag. */
+const form = reactive({
+  plan_type: 'none',
+  request_form: 'standalone_form',
+  verification_model: 'drt_simple',
+  contract_closure_pattern: 'po_spk_agreement_bast',
+  require_ba_approval: false,
+});
+
+/** Opsi jenis rencana. */
+const planTypeOptions = [
+  { label: 'Tanpa rencana (none)', value: 'none' },
+  { label: 'RUP', value: 'rup' },
+  { label: 'RKAT', value: 'rkat' },
+  { label: 'RKAP', value: 'rkap' },
+];
+/** Opsi bentuk usulan. */
+const requestFormOptions = [
+  { label: 'Form mandiri', value: 'standalone_form' },
+  { label: 'Tertanam di surat', value: 'embedded_in_letter' },
+];
+/** Opsi model verifikasi vendor. */
+const verificationOptions = [
+  { label: 'DRT sederhana', value: 'drt_simple' },
+  { label: 'Review kepatuhan', value: 'compliance_review' },
+  { label: 'Onboarding bertahap', value: 'staged_onboarding' },
+];
+/** Opsi pola penutupan kontrak. */
+const contractOptions = [
+  { label: 'Serah terima legal', value: 'legal_handoff' },
+  { label: 'PO / SPK / perjanjian / BAST', value: 'po_spk_agreement_bast' },
+  { label: 'SPK sederhana', value: 'simple_spk' },
+];
+
+/** Boleh simpan (RBAC). */
+const canUpdate = computed(() => can('config_update'));
+
+// ============================================================
+// HANDLERS
+// ============================================================
+/** Terapkan payload config ke form lokal. */
+function applyConfig(payload) {
+  const row = payload?.result ?? payload;
+  const flags = row?.flags ?? row;
+  form.plan_type = flags?.plan_type ?? 'none';
+  form.request_form = flags?.request_form ?? 'standalone_form';
+  form.verification_model = flags?.verification_model ?? 'drt_simple';
+  form.contract_closure_pattern = flags?.contract_closure_pattern ?? 'po_spk_agreement_bast';
+  form.require_ba_approval = Boolean(flags?.require_ba_approval);
+  isDefault.value = Boolean(row?.is_default);
+  tenantConfigId.value = row?.tenant_config_id ?? null;
+}
+
+/** Muat konfigurasi tenant. */
+async function loadConfig() {
+  pageError.value = '';
+  loading.value = true;
+  try {
+    const res = await module(MODULE_ID, 'config', 'get', {});
+    applyConfig(res);
+  } catch (e) {
+    pageError.value = formatUserFacingError(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+/** Simpan konfigurasi. */
+async function saveConfig() {
+  if (!canUpdate.value) {
+    return;
+  }
+  saving.value = true;
+  pageError.value = '';
+  try {
+    const res = await module(MODULE_ID, 'config', 'update', {
+      plan_type: form.plan_type,
+      request_form: form.request_form,
+      verification_model: form.verification_model,
+      contract_closure_pattern: form.contract_closure_pattern,
+      require_ba_approval: form.require_ba_approval,
+    });
+    applyConfig(res);
+    toast.success(res?.message || 'Konfigurasi berhasil disimpan.');
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+onMounted(() => {
+  loadConfig();
+});
+</script>
+
+<template>
+  <div class="module-eproc-config-engine">
+    <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+    <div class="ece-shell">
+      <header class="ece-shell-header">
+        <div class="ece-shell-header-text">
+          <h1 class="ece-title">Konfigurasi Mesin Pengadaan</h1>
+          <p class="ece-subtitle">
+            Atur jenis rencana, bentuk usulan, verifikasi vendor, pola kontrak, dan flag evaluasi untuk
+            organisasi Anda. Perubahan memengaruhi alur modul lain tanpa mengubah kode.
+          </p>
+        </div>
+        <Tag
+          v-if="!loading && !pageError"
+          :value="isDefault ? 'Belum disimpan (default)' : 'Tersimpan'"
+          :severity="isDefault ? 'warn' : 'success'"
+        />
+      </header>
+
+      <div class="ece-shell-body">
+        <div v-if="loading" class="ece-loading">
+          <ProgressSpinner style="width: 2rem; height: 2rem" stroke-width="4" />
+          <span>Memuat konfigurasi…</span>
+        </div>
+
+        <template v-else-if="!pageError">
+          <Message v-if="isDefault" severity="info" :closable="false" class="mb-3">
+            Konfigurasi belum disimpan untuk organisasi ini. Nilai di bawah adalah default sistem —
+            sesuaikan lalu simpan untuk menyelesaikan onboarding.
+          </Message>
+
+          <div class="ece-groups">
+            <section class="ece-group" aria-labelledby="ece-rencana">
+              <h2 id="ece-rencana" class="ece-group-title">
+                <i class="pi pi-calendar" aria-hidden="true" /> Rencana
+              </h2>
+              <p class="ece-group-hint">
+                Jenis rencana anggaran yang aktif. Pilih «Tanpa rencana» bila modul rencana tidak dipakai.
+              </p>
+              <div class="ece-field">
+                <label for="ece-plan-type">Jenis rencana</label>
+                <Select
+                  id="ece-plan-type"
+                  v-model="form.plan_type"
+                  :options="planTypeOptions"
+                  option-label="label"
+                  option-value="value"
+                  :disabled="!canUpdate"
+                  fluid
+                />
+              </div>
+            </section>
+
+            <section class="ece-group" aria-labelledby="ece-usulan">
+              <h2 id="ece-usulan" class="ece-group-title">
+                <i class="pi pi-file-edit" aria-hidden="true" /> Usulan
+              </h2>
+              <p class="ece-group-hint">Bentuk formulir permintaan / usulan pengadaan.</p>
+              <div class="ece-field">
+                <label for="ece-request-form">Bentuk usulan</label>
+                <Select
+                  id="ece-request-form"
+                  v-model="form.request_form"
+                  :options="requestFormOptions"
+                  option-label="label"
+                  option-value="value"
+                  :disabled="!canUpdate"
+                  fluid
+                />
+              </div>
+            </section>
+
+            <section class="ece-group" aria-labelledby="ece-vendor">
+              <h2 id="ece-vendor" class="ece-group-title">
+                <i class="pi pi-users" aria-hidden="true" /> Vendor
+              </h2>
+              <p class="ece-group-hint">Model verifikasi / onboarding penyedia.</p>
+              <div class="ece-field">
+                <label for="ece-verification">Model verifikasi</label>
+                <Select
+                  id="ece-verification"
+                  v-model="form.verification_model"
+                  :options="verificationOptions"
+                  option-label="label"
+                  option-value="value"
+                  :disabled="!canUpdate"
+                  fluid
+                />
+              </div>
+            </section>
+
+            <section class="ece-group" aria-labelledby="ece-kontrak">
+              <h2 id="ece-kontrak" class="ece-group-title">
+                <i class="pi pi-briefcase" aria-hidden="true" /> Kontrak
+              </h2>
+              <p class="ece-group-hint">Pola dokumen dan penutupan kontrak yang dipakai organisasi.</p>
+              <div class="ece-field">
+                <label for="ece-contract">Pola penutupan kontrak</label>
+                <Select
+                  id="ece-contract"
+                  v-model="form.contract_closure_pattern"
+                  :options="contractOptions"
+                  option-label="label"
+                  option-value="value"
+                  :disabled="!canUpdate"
+                  fluid
+                />
+              </div>
+            </section>
+
+            <section class="ece-group" aria-labelledby="ece-evaluasi">
+              <h2 id="ece-evaluasi" class="ece-group-title">
+                <i class="pi pi-check-square" aria-hidden="true" /> Evaluasi
+              </h2>
+              <p class="ece-group-hint">
+                Jika diaktifkan, berita acara (BA) harus disetujui sebelum negosiasi dianggap final.
+              </p>
+              <div class="ece-toggle-row">
+                <ToggleSwitch
+                  v-model="form.require_ba_approval"
+                  :disabled="!canUpdate"
+                  input-id="ece-ba"
+                />
+                <label for="ece-ba">Wajib persetujuan BA</label>
+              </div>
+            </section>
+          </div>
+        </template>
+      </div>
+
+      <footer v-if="!loading && !pageError" class="ece-shell-footer">
+        <Button
+          label="Muat ulang"
+          icon="pi pi-refresh"
+          severity="secondary"
+          outlined
+          :disabled="saving"
+          @click="loadConfig"
+        />
+        <Button
+          v-if="canUpdate"
+          label="Simpan konfigurasi"
+          icon="pi pi-save"
+          :loading="saving"
+          @click="saveConfig"
+        />
+      </footer>
+    </div>
+  </div>
+</template>
