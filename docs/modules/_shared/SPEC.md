@@ -1,0 +1,120 @@
+# SPEC: _shared
+
+| Field | Nilai |
+|-------|-------|
+| Status | Draft |
+| Plan | `docs/plans/01-shared-helpers.md` |
+| Requirement | Tech Spec §6.1 (Approval Engine & Audit), Plan 01 Task 1–3 |
+
+## Tujuan Modul
+
+Helper lintas modul di `apps/mod/_shared/` menyediakan layanan **tenant**, **audit**, **notifikasi**, **approval**, dan **feature flag** agar modul domain `eproc-*` tidak menduplikasi logika otorisasi, isolasi tenant, jejak audit, dan alur persetujuan.
+
+Bukan `fw_modules` — tidak ada UI atau registrasi RBAC sendiri. Handler modul domain mengimpor helper TypeScript ini (diizinkan FW); helper **tidak** mengimpor handler `apps/mod/eproc-*`.
+
+## Flow
+
+### Approval (konsep)
+
+1. Modul domain memanggil `startApproval` saat dokumen disubmit — snapshot matrix disimpan di `approval_instance_snapshot`.
+2. Sistem membuat baris `approval_tugas` per level matrix yang cocok (`approval_matrix` + `approval_level`).
+3. Approver memutuskan lewat `decideApproval` (`approve` / `reject` / `kembali`) — status instance dan tugas diperbarui.
+4. Delegasi aktif (`approval_delegasi`) dapat mengalihkan penerima tugas (Task 2).
+5. Mode tautan publik + OTP (`approval_tautan_publik`) **ditunda Fase 2** — stub di Task 2.
+
+### Audit (konsep)
+
+1. Modul domain memanggil `writeAudit` pada mutasi penting.
+2. Helper menulis baris append-only ke `audit_log` dalam transaksi yang sama — gagal insert = gagalkan transaksi pemanggil.
+
+### Status / state
+
+**`approval_instance`:** `draft` → `menunggu` → `disetujui` | `ditolak` | `dikembalikan`
+
+**`approval_tugas`:** `menunggu` → `disetujui` | `ditolak` | `dikembalikan` | `dilewati`
+
+## Aktor
+
+| `group_id` | Peran di helper ini |
+|------------|---------------------|
+| — | Bukan modul UI; semua grup bisnis yang punya action approval di modul domain mungkin menjadi approver lewat `approval_tugas` |
+
+## Requirement yang Dicakup
+
+- Tech Spec §6.0 — konvensi penamaan tabel/kolom domain
+- Tech Spec §6.1 — katalog tabel `approval_*` dan `audit_log`
+- Tech Spec §6.2 — kolom audit transaksional
+- Plan 01 — shared helpers & approval engine
+
+## Tabel DB
+
+### Ditulis (milik helper `_shared`)
+
+| Tabel | Fungsi |
+|-------|--------|
+| `approval_matrix` | Definisi matrix approval per tipe dokumen + kondisi (JSONB) |
+| `approval_level` | Level/urutan dalam matrix (tipe + referensi jabatan/alur) |
+| `approval_instance` | Instance approval aktif per dokumen + snapshot matrix |
+| `approval_tugas` | Tugas approval per user/urutan pada instance |
+| `approval_tautan_publik` | Token + OTP hash untuk approval eksternal (Fase 2) |
+| `approval_delegasi` | Delegasi approval antar user dalam rentang waktu |
+| `audit_log` | Jejak audit append-only lintas entitas domain |
+
+### Dibaca (milik modul lain / fw)
+
+| Tabel | Pemilik | Alasan baca |
+|-------|---------|-------------|
+| `fw_users` | framework | Resolve `tenant_id`, aktor audit, user approver |
+| `fw-notifikasi` (via pola FW) | framework | Kirim notifikasi in-app (Task 2: `eprocNotify`) |
+| `tenant_config` | `eproc-config-engine` | Feature flag per tenant (Task 3; sementara default) |
+
+## Hubungan dengan Modul Lain
+
+| Modul | Arah | Mekanisme |
+|-------|------|-----------|
+| `eproc-usulan`, `eproc-paket`, `eproc-kontrak`, modul domain lain | konsumsi helper | Impor `eprocApproval` / `eprocAudit` dari handler — tulis/baca tabel `approval_*` / `audit_log` |
+| `eproc-config-engine` | baca | `tenant_config` untuk `eprocFlags` (setelah Plan 04) |
+| `fw-notifikasi` | tulis (via API/pola FW) | `eprocNotify` — bukan panggilan Vue lintas modul |
+
+Tidak boleh: impor `{module_id}.ts` dari modul `eproc-*` lain ke helper `_shared`; `module('modul-lain', …)` dari Vue.
+
+## Method Luar yang Tersedia (Action Proxy)
+
+| action_id | Untuk siapa (konsep) | Isi |
+|-----------|----------------------|-----|
+| — | — | Tidak ada — helper TypeScript, bukan dispatcher action |
+
+## Daftar option/action
+
+| action_id | option | action | Deskripsi | Group | log |
+|-----------|--------|--------|-----------|-------|-----|
+| — | — | — | Bukan `fw_modules` | — | — |
+
+## Event / Notifikasi
+
+| Peristiwa | Kanal | Penerima |
+|-----------|-------|----------|
+| Tugas approval baru | `fw-notifikasi` (via `eprocNotify`) | User di `approval_tugas` |
+| Keputusan approval final | `fw-notifikasi` (opsional) | Pemohon / PIC dokumen |
+
+## Helper `_shared` (Task 2–3)
+
+| File | Fungsi |
+|------|--------|
+| `eprocTenant.ts` | `resolveTenantId(ctx)` dari `fw_users.meta` / sesi |
+| `eprocAudit.ts` | `writeAudit(knex, { entity, id, action, before, after, userId })` |
+| `eprocNotify.ts` | Wrapper notifikasi FW (insert/API sesuai pola existing) |
+| `eprocApproval.ts` | `startApproval`, `decideApproval`, `listPendingForUser`, stub `createPublicLink` |
+| `eprocFlags.ts` | `defaultFlags()` / `loadFlags(knex, tenantId)` — baca `tenant_config` setelah Plan 04 |
+
+## Konsumen Helper
+
+Modul domain `eproc-*` yang membutuhkan submit/approve dokumen atau audit trail — minimal `eproc-usulan`, `eproc-paket`, `eproc-penetapan`, `eproc-kontrak`, dan modul lain yang Tech Spec §6.1 sebut memakai approval.
+
+## Bukan Tanggung Jawab Modul Ini
+
+- Registrasi `fw_modules` / RBAC (tidak ada modul UI `_shared`)
+- Definisi matrix approval per tenant (dikelola modul konfigurasi / master data di fase berikutnya)
+- UI daftar tugas approval (milik modul domain atau modul inbox terpisah)
+- Tautan publik + OTP aktif (Fase 2)
+- Log aktivitas framework `fw_log_activity` — `audit_log` adalah jejak domain bisnis terpisah
