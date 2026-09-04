@@ -61,6 +61,7 @@ const metodeFields = [
     optionLabel: 'evaluasi_metode_nama',
     optionValue: 'evaluasi_metode_id',
     placeholder: 'Opsional',
+    forDefaultProfil: true,
   },
   { key: 'metode_deskripsi', label: 'Deskripsi', type: 'textarea', full: true },
 ];
@@ -116,7 +117,7 @@ const kriteriaChild = {
   fields: [
     { key: 'kriteria_nama', label: 'Nama kriteria', required: true },
     { key: 'kriteria_kategori', label: 'Kategori' },
-    { key: 'kriteria_bobot', label: 'Bobot (opsional)', type: 'number', fraction: 2 },
+    { key: 'kriteria_bobot', label: 'Bobot (opsional)', type: 'number', fraction: 2, min: 0, max: 100 },
   ],
 };
 
@@ -136,6 +137,7 @@ const jenisFields = [
     optionLabel: 'evaluasi_metode_nama',
     optionValue: 'evaluasi_metode_id',
     placeholder: 'Opsional',
+    forDefaultProfil: true,
   },
 ];
 

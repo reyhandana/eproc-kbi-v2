@@ -6,6 +6,8 @@ export const EPROC_MD_MSG = {
     NOT_AVAILABLE: 'Data master belum tersedia. Hubungi administrator.',
     REQUIRED_FIELD: 'Lengkapi isian yang wajib.',
     BOBOT_NOT_100: 'Total bobot komponen bertipe skor harus tepat 100.',
+    BOBOT_OUT_OF_RANGE: 'Bobot harus antara 0 dan 100.',
+    CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan. Periksa bobot (0–100), status, tipe, atau kategori.',
     HARGA_OTOMATIS_TIPE:
         'Komponen dengan sumber harga otomatis harus bertipe skor, bukan isian pass/fail atau skor manual evaluator.',
     DEFAULT_NONAKTIF: 'Profil nonaktif tidak dapat ditetapkan sebagai default.',
@@ -96,6 +98,22 @@ export function assertProfilBolehJadiDefault(status: string): void {
     }
 }
 
+/** True bila profil boleh ditawarkan di Select default (bukan nonaktif). */
+export function profilBolehDitawarkanSebagaiDefault(status: string): boolean {
+    return String(status ?? '').trim() !== 'nonaktif';
+}
+
+/** Saat simpan metode/jenis: jika evaluasi_metode_id diisi, status profil harus boleh jadi default. */
+export function assertDefaultProfilJikaDiisi(
+    evaluasiMetodeId: string | null,
+    profilStatus: string,
+): void {
+    if (!evaluasiMetodeId) {
+        return;
+    }
+    assertProfilBolehJadiDefault(profilStatus);
+}
+
 /** Teks wajib, trim; lempar bila kosong. */
 export function requireText(value: unknown, message: string = EPROC_MD_MSG.REQUIRED_FIELD): string {
     const text = String(value ?? '').trim();
@@ -160,6 +178,23 @@ export function parseOptionalNumber(value: unknown): number | null {
     return n;
 }
 
+/** Bobot 0–100 atau null (CHECK DDL). */
+export function assertBobotRange(value: number | null): void {
+    if (value === null) {
+        return;
+    }
+    if (value < 0 || value > 100) {
+        throw errValidate(EPROC_MD_MSG.BOBOT_OUT_OF_RANGE);
+    }
+}
+
+/** Angka opsional dengan rentang bobot 0–100. */
+export function parseOptionalBobot(value: unknown): number | null {
+    const n = parseOptionalNumber(value);
+    assertBobotRange(n);
+    return n;
+}
+
 /** Unique violation Postgres. */
 export function isPgUniqueViolation(err: unknown): boolean {
     const e = err as { code?: string };
@@ -170,4 +205,10 @@ export function isPgUniqueViolation(err: unknown): boolean {
 export function isPgForeignKeyViolation(err: unknown): boolean {
     const e = err as { code?: string };
     return e?.code === '23503';
+}
+
+/** CHECK constraint violation Postgres (23514). */
+export function isPgCheckViolation(err: unknown): boolean {
+    const e = err as { code?: string };
+    return e?.code === '23514';
 }

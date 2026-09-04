@@ -4,17 +4,19 @@ import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
+    assertDefaultProfilJikaDiisi,
     assertHargaOtomatisBukanSkorManual,
-    assertProfilBolehJadiDefault,
     assertTotalBobotSkor,
     EPROC_MD_MSG,
     EVALUASI_METODE_STATUS,
+    isPgCheckViolation,
     isPgForeignKeyViolation,
     isPgUniqueViolation,
     KOMPONEN_SUMBER,
     KOMPONEN_TIPE,
     mergeKomponenForSave,
     parseBoolean,
+    parseOptionalBobot,
     parseOptionalNumber,
     parseOptionalUuid,
     requireInt,
@@ -105,13 +107,16 @@ async function audit(
     });
 }
 
-/** Ubah error unik/FK Postgres menjadi pesan pengguna. */
+/** Ubah error unik/FK/CHECK Postgres menjadi pesan pengguna (422). */
 function reraiseDb(err: unknown): never {
     if (isPgUniqueViolation(err)) {
         throw errValidate(EPROC_MD_MSG.DUPLICATE);
     }
     if (isPgForeignKeyViolation(err)) {
         throw errValidate(EPROC_MD_MSG.STILL_REFERENCED);
+    }
+    if (isPgCheckViolation(err)) {
+        throw errValidate(EPROC_MD_MSG.CHECK_FAILED);
     }
     throw err;
 }
@@ -194,6 +199,26 @@ async function getGlobalRow(
     return row as Record<string, unknown>;
 }
 
+/** Jika evaluasi_metode_id diisi: milik tenant ini + boleh jadi default. */
+async function assertEvaluasiMetodeDefaultFk(
+    knex: Knex,
+    evaluasiMetodeId: string | null,
+    tenantId: string,
+): Promise<void> {
+    if (!evaluasiMetodeId) {
+        return;
+    }
+    /** Profil tenant — tolak ID milik tenant lain atau yang tidak ada. */
+    const profil = await getTenantRow(
+        knex,
+        'evaluasi_metode',
+        'evaluasi_metode_id',
+        evaluasiMetodeId,
+        tenantId,
+    );
+    assertDefaultProfilJikaDiisi(evaluasiMetodeId, String(profil.evaluasi_metode_status ?? ''));
+}
+
 /** Ringkasan jumlah baris untuk data_list. */
 async function dataList(knex: Knex, ctx: Ctx) {
     const tenantId = tenantOf(ctx);
@@ -262,6 +287,7 @@ async function metodeInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
         created_by: ctx.userId,
         updated_by: ctx.userId,
     };
+    await assertEvaluasiMetodeDefaultFk(knex, row.evaluasi_metode_id, tenantId);
     try {
         const inserted = firstReturning(await knex('metode').insert(row).returning('*'));
         await audit(knex, ctx, tenantId, 'metode', String(inserted.metode_id), 'insert', null, inserted);
@@ -287,6 +313,7 @@ async function metodeUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
+    await assertEvaluasiMetodeDefaultFk(knex, patch.evaluasi_metode_id, tenantId);
     try {
         const after = firstReturning(
             await knex('metode').where({ metode_id: id, tenant_id: tenantId }).update(patch).returning('*'),
@@ -480,6 +507,8 @@ async function metodeTahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
+    await getTenantRow(knex, 'metode', 'metode_id', patch.metode_id, tenantId);
+    await getGlobalRow(knex, 'tahap', 'tahap_id', patch.tahap_id);
     try {
         const after = firstReturning(
             await knex('metode_tahap').where({ metode_tahap_id: id, tenant_id: tenantId }).update(patch).returning('*'),
@@ -538,6 +567,7 @@ async function jenisInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
         created_by: ctx.userId,
         updated_by: ctx.userId,
     };
+    await assertEvaluasiMetodeDefaultFk(knex, row.evaluasi_metode_id, tenantId);
     try {
         const inserted = firstReturning(await knex('jenis_pengadaan').insert(row).returning('*'));
         await audit(knex, ctx, tenantId, 'jenis_pengadaan', String(inserted.jenis_pengadaan_id), 'insert', null, inserted);
@@ -558,6 +588,7 @@ async function jenisUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
+    await assertEvaluasiMetodeDefaultFk(knex, patch.evaluasi_metode_id, tenantId);
     try {
         const after = firstReturning(
             await knex('jenis_pengadaan').where({ jenis_pengadaan_id: id, tenant_id: tenantId }).update(patch).returning('*'),
@@ -718,7 +749,7 @@ async function kriteriaInsert(knex: Knex, ctx: Ctx, params: Record<string, unkno
         tenant_id: tenantId,
         tahap_id: tahapId,
         kriteria_nama: requireText(params.kriteria_nama, 'Nama kriteria wajib diisi.'),
-        kriteria_bobot: parseOptionalNumber(params.kriteria_bobot),
+        kriteria_bobot: parseOptionalBobot(params.kriteria_bobot),
         kriteria_kategori: String(params.kriteria_kategori ?? '').trim() || null,
         created_by: ctx.userId,
         updated_by: ctx.userId,
@@ -742,7 +773,7 @@ async function kriteriaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
     const patch = {
         tahap_id: tahapId,
         kriteria_nama: requireText(params.kriteria_nama, 'Nama kriteria wajib diisi.'),
-        kriteria_bobot: parseOptionalNumber(params.kriteria_bobot),
+        kriteria_bobot: parseOptionalBobot(params.kriteria_bobot),
         kriteria_kategori: String(params.kriteria_kategori ?? '').trim() || null,
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
@@ -987,13 +1018,14 @@ async function evaluasiMetodeDelete(knex: Knex, ctx: Ctx, params: Record<string,
     return { result: { ok: true }, message: 'Profil evaluasi dihapus.' };
 }
 
-/** Muat draft komponen satu profil. */
+/** Muat draft komponen satu profil; forUpdate mengunci baris dalam transaksi. */
 async function loadKomponenDrafts(
     knex: Knex,
     evaluasiMetodeId: string,
     tenantId: string,
+    opts?: { forUpdate?: boolean },
 ): Promise<KomponenDraft[]> {
-    const rows = await knex('evaluasi_metode_komponen')
+    const q = knex('evaluasi_metode_komponen')
         .where({ evaluasi_metode_id: evaluasiMetodeId, tenant_id: tenantId })
         .select(
             'evaluasi_metode_komponen_id',
@@ -1001,10 +1033,31 @@ async function loadKomponenDrafts(
             'evaluasi_metode_komponen_sumber',
             'evaluasi_metode_komponen_bobot',
         );
+    if (opts?.forUpdate) {
+        void q.forUpdate();
+    }
+    const rows = await q;
     return rows as KomponenDraft[];
 }
 
-/** Validasi enum tipe/sumber + bobot skor. */
+/** Kunci profil induk lalu seluruh komponennya (urutan tetap: parent → children). */
+async function lockProfilKomponen(
+    trx: Knex.Transaction,
+    parentId: string,
+    tenantId: string,
+): Promise<KomponenDraft[]> {
+    /** Profil terkunci agar mutasi komponen serial per tenant. */
+    const parent = await trx('evaluasi_metode')
+        .where({ evaluasi_metode_id: parentId, tenant_id: tenantId })
+        .forUpdate()
+        .first();
+    if (!parent) {
+        throw errValidate(EPROC_MD_MSG.NOT_FOUND);
+    }
+    return loadKomponenDrafts(trx, parentId, tenantId, { forUpdate: true });
+}
+
+/** Validasi enum tipe/sumber + bobot skor 0–100. */
 function komponenFromParams(params: Record<string, unknown>): KomponenDraft {
     const tipe = requireText(params.evaluasi_metode_komponen_tipe, 'Tipe komponen wajib dipilih.');
     if (!(KOMPONEN_TIPE as readonly string[]).includes(tipe)) {
@@ -1014,7 +1067,7 @@ function komponenFromParams(params: Record<string, unknown>): KomponenDraft {
     if (!(KOMPONEN_SUMBER as readonly string[]).includes(sumber)) {
         throw errValidate(EPROC_MD_MSG.INVALID_SUMBER);
     }
-    const bobot = parseOptionalNumber(params.evaluasi_metode_komponen_bobot);
+    const bobot = parseOptionalBobot(params.evaluasi_metode_komponen_bobot);
     if (tipe === 'skor' && bobot === null) {
         throw errValidate('Bobot wajib diisi untuk komponen bertipe skor.');
     }
@@ -1044,17 +1097,14 @@ async function komponenList(knex: Knex, ctx: Ctx, params: Record<string, unknown
     });
 }
 
-/** Tambah komponen profil; total bobot skor = 100. */
+/** Tambah komponen profil; total bobot skor = 100 (transaksi + lock). */
 async function komponenInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'evaluasi_metode');
     await assertTable(knex, 'evaluasi_metode_komponen');
     const tenantId = tenantOf(ctx);
     const parentId = requireUuid(params.evaluasi_metode_id, 'Profil belum dipilih.');
-    await getTenantRow(knex, 'evaluasi_metode', 'evaluasi_metode_id', parentId, tenantId);
     const draft = komponenFromParams(params);
-    const existing = await loadKomponenDrafts(knex, parentId, tenantId);
-    const merged = mergeKomponenForSave(existing, { kind: 'insert', row: draft });
-    assertTotalBobotSkor(merged);
-    const row = {
+    const rowBase = {
         tenant_id: tenantId,
         evaluasi_metode_id: parentId,
         evaluasi_metode_komponen_nama: requireText(params.evaluasi_metode_komponen_nama, 'Nama komponen wajib diisi.'),
@@ -1066,7 +1116,13 @@ async function komponenInsert(knex: Knex, ctx: Ctx, params: Record<string, unkno
         updated_by: ctx.userId,
     };
     try {
-        const inserted = firstReturning(await knex('evaluasi_metode_komponen').insert(row).returning('*'));
+        const inserted = await knex.transaction(async (trx) => {
+            /** Komponen terkunci bersama profil induk. */
+            const existing = await lockProfilKomponen(trx, parentId, tenantId);
+            const merged = mergeKomponenForSave(existing, { kind: 'insert', row: draft });
+            assertTotalBobotSkor(merged);
+            return firstReturning(await trx('evaluasi_metode_komponen').insert(rowBase).returning('*'));
+        });
         await audit(
             knex,
             ctx,
@@ -1086,35 +1142,49 @@ async function komponenInsert(knex: Knex, ctx: Ctx, params: Record<string, unkno
     }
 }
 
-/** Ubah komponen profil. */
+/** Ubah komponen profil (transaksi + lock). */
 async function komponenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const tenantId = tenantOf(ctx);
     const id = requireUuid(params.evaluasi_metode_komponen_id, 'Komponen belum dipilih.');
-    const before = await getTenantRow(knex, 'evaluasi_metode_komponen', 'evaluasi_metode_komponen_id', id, tenantId);
-    const parentId = String(before.evaluasi_metode_id);
+    /** Baris komponen (tenant) untuk parent_id sebelum kunci transaksi. */
+    const peek = await getTenantRow(knex, 'evaluasi_metode_komponen', 'evaluasi_metode_komponen_id', id, tenantId);
+    const parentId = String(peek.evaluasi_metode_id);
     const draft = komponenFromParams({ ...params, evaluasi_metode_komponen_id: id });
-    const existing = await loadKomponenDrafts(knex, parentId, tenantId);
-    const merged = mergeKomponenForSave(existing, { kind: 'update', row: draft });
-    assertTotalBobotSkor(merged);
-    const patch = {
-        evaluasi_metode_komponen_nama: requireText(params.evaluasi_metode_komponen_nama, 'Nama komponen wajib diisi.'),
-        evaluasi_metode_komponen_tipe: draft.evaluasi_metode_komponen_tipe,
-        evaluasi_metode_komponen_sumber: draft.evaluasi_metode_komponen_sumber,
-        evaluasi_metode_komponen_bobot: draft.evaluasi_metode_komponen_bobot,
-        evaluasi_metode_komponen_urutan: requireInt(
-            params.evaluasi_metode_komponen_urutan ?? before.evaluasi_metode_komponen_urutan,
-            'Urutan komponen tidak valid.',
-        ),
-        updated_by: ctx.userId,
-        updated_at: knex.fn.now(),
-    };
     try {
-        const after = firstReturning(
-            await knex('evaluasi_metode_komponen')
+        const { before, after } = await knex.transaction(async (trx) => {
+            /** Komponen terkunci bersama profil induk. */
+            const existing = await lockProfilKomponen(trx, parentId, tenantId);
+            const before = await trx('evaluasi_metode_komponen')
                 .where({ evaluasi_metode_komponen_id: id, tenant_id: tenantId })
-                .update(patch)
-                .returning('*'),
-        );
+                .first();
+            if (!before) {
+                throw errValidate(EPROC_MD_MSG.NOT_FOUND);
+            }
+            const merged = mergeKomponenForSave(existing, { kind: 'update', row: draft });
+            assertTotalBobotSkor(merged);
+            const patch = {
+                evaluasi_metode_komponen_nama: requireText(
+                    params.evaluasi_metode_komponen_nama,
+                    'Nama komponen wajib diisi.',
+                ),
+                evaluasi_metode_komponen_tipe: draft.evaluasi_metode_komponen_tipe,
+                evaluasi_metode_komponen_sumber: draft.evaluasi_metode_komponen_sumber,
+                evaluasi_metode_komponen_bobot: draft.evaluasi_metode_komponen_bobot,
+                evaluasi_metode_komponen_urutan: requireInt(
+                    params.evaluasi_metode_komponen_urutan ?? before.evaluasi_metode_komponen_urutan,
+                    'Urutan komponen tidak valid.',
+                ),
+                updated_by: ctx.userId,
+                updated_at: trx.fn.now(),
+            };
+            const after = firstReturning(
+                await trx('evaluasi_metode_komponen')
+                    .where({ evaluasi_metode_komponen_id: id, tenant_id: tenantId })
+                    .update(patch)
+                    .returning('*'),
+            );
+            return { before: before as Record<string, unknown>, after };
+        });
         await audit(knex, ctx, tenantId, 'evaluasi_metode_komponen', id, 'update', before, after);
         return { result: { ok: true, evaluasi_metode_komponen_id: id }, message: 'Komponen profil diperbarui.' };
     } catch (e) {
@@ -1122,21 +1192,43 @@ async function komponenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
     }
 }
 
-/** Hapus komponen; sisa skor tetap harus 100 bila masih ada. */
+/** Hapus komponen; sisa skor tetap harus 100 bila masih ada (transaksi + lock). */
 async function komponenDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const tenantId = tenantOf(ctx);
     const id = requireUuid(params.evaluasi_metode_komponen_id, 'Komponen belum dipilih.');
-    const before = await getTenantRow(knex, 'evaluasi_metode_komponen', 'evaluasi_metode_komponen_id', id, tenantId);
-    const parentId = String(before.evaluasi_metode_id);
-    const existing = await loadKomponenDrafts(knex, parentId, tenantId);
-    const merged = mergeKomponenForSave(existing, {
-        kind: 'delete',
-        row: { evaluasi_metode_komponen_id: id, evaluasi_metode_komponen_tipe: '', evaluasi_metode_komponen_sumber: '', evaluasi_metode_komponen_bobot: null },
-    });
-    assertTotalBobotSkor(merged);
-    await knex('evaluasi_metode_komponen').where({ evaluasi_metode_komponen_id: id, tenant_id: tenantId }).delete();
-    await audit(knex, ctx, tenantId, 'evaluasi_metode_komponen', id, 'delete', before, null);
-    return { result: { ok: true }, message: 'Komponen profil dihapus.' };
+    /** Baris komponen (tenant) untuk parent_id sebelum kunci transaksi. */
+    const peek = await getTenantRow(knex, 'evaluasi_metode_komponen', 'evaluasi_metode_komponen_id', id, tenantId);
+    const parentId = String(peek.evaluasi_metode_id);
+    try {
+        const before = await knex.transaction(async (trx) => {
+            /** Komponen terkunci bersama profil induk. */
+            const existing = await lockProfilKomponen(trx, parentId, tenantId);
+            const before = await trx('evaluasi_metode_komponen')
+                .where({ evaluasi_metode_komponen_id: id, tenant_id: tenantId })
+                .first();
+            if (!before) {
+                throw errValidate(EPROC_MD_MSG.NOT_FOUND);
+            }
+            const merged = mergeKomponenForSave(existing, {
+                kind: 'delete',
+                row: {
+                    evaluasi_metode_komponen_id: id,
+                    evaluasi_metode_komponen_tipe: '',
+                    evaluasi_metode_komponen_sumber: '',
+                    evaluasi_metode_komponen_bobot: null,
+                },
+            });
+            assertTotalBobotSkor(merged);
+            await trx('evaluasi_metode_komponen')
+                .where({ evaluasi_metode_komponen_id: id, tenant_id: tenantId })
+                .delete();
+            return before as Record<string, unknown>;
+        });
+        await audit(knex, ctx, tenantId, 'evaluasi_metode_komponen', id, 'delete', before, null);
+        return { result: { ok: true }, message: 'Komponen profil dihapus.' };
+    } catch (e) {
+        reraiseDb(e);
+    }
 }
 
 /** Tetapkan profil default pada metode dan/atau jenis pengadaan. */
@@ -1144,7 +1236,7 @@ async function evaluasiMetodeSetDefault(knex: Knex, ctx: Ctx, params: Record<str
     const tenantId = tenantOf(ctx);
     const profilId = requireUuid(params.evaluasi_metode_id, 'Profil belum dipilih.');
     const profil = await getTenantRow(knex, 'evaluasi_metode', 'evaluasi_metode_id', profilId, tenantId);
-    assertProfilBolehJadiDefault(String(profil.evaluasi_metode_status ?? ''));
+    assertDefaultProfilJikaDiisi(profilId, String(profil.evaluasi_metode_status ?? ''));
     const metodeId = parseOptionalUuid(params.metode_id);
     const jenisId = parseOptionalUuid(params.jenis_pengadaan_id);
     if (!metodeId && !jenisId) {

@@ -22,7 +22,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
-import { unwrapList } from '../helpers.ts';
+import { profilBolehDitawarkanSebagaiDefault, unwrapList } from '../helpers.ts';
 
 const props = defineProps({
   /** option dispatcher (metode, tahap, …). */
@@ -136,7 +136,18 @@ async function loadSelectOptions() {
       page: 1,
       limit: 200,
     });
-    next[field.key] = unwrapList(res.result);
+    let opts = unwrapList(res.result);
+    // Select default tidak menawarkan profil nonaktif (nilai lama tetap tampil saat edit).
+    if (field.forDefaultProfil) {
+      const current = form.value[field.key];
+      const valueKey = field.optionValue || 'value';
+      opts = opts.filter(
+        (r) =>
+          profilBolehDitawarkanSebagaiDefault(String(r.evaluasi_metode_status ?? '')) ||
+          r[valueKey] === current,
+      );
+    }
+    next[field.key] = opts;
   }
   selectOptions.value = next;
 }
@@ -492,6 +503,8 @@ defineExpose({ reload: loadList });
               :id="`emd-${option}-${field.key}`"
               v-model="form[field.key]"
               fluid
+              :min="field.min"
+              :max="field.max"
               :min-fraction-digits="field.fraction || 0"
               :max-fraction-digits="field.fraction || 0"
             />
@@ -616,6 +629,8 @@ defineExpose({ reload: loadList });
               :id="`emd-child-${field.key}`"
               v-model="childForm[field.key]"
               fluid
+              :min="field.min"
+              :max="field.max"
               :min-fraction-digits="field.fraction || 0"
               :max-fraction-digits="field.fraction || 0"
             />

@@ -21,7 +21,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
-import { unwrapList } from '../helpers.ts';
+import { profilBolehDitawarkanSebagaiDefault, unwrapList } from '../helpers.ts';
 
 /** ID modul layar ini. */
 const MODULE_ID = 'eproc-master-data';
@@ -462,7 +462,7 @@ defineExpose({ reload: loadList });
                   @click="openKomponen(data)"
                 />
                 <Button
-                  v-if="canSetDefault"
+                  v-if="canSetDefault && profilBolehDitawarkanSebagaiDefault(data.evaluasi_metode_status)"
                   icon="pi pi-bookmark"
                   text
                   rounded

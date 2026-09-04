@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    assertBobotRange,
+    assertDefaultProfilJikaDiisi,
     assertHargaOtomatisBukanSkorManual,
     assertProfilBolehJadiDefault,
     assertTotalBobotSkor,
     mergeKomponenForSave,
+    parseOptionalBobot,
+    profilBolehDitawarkanSebagaiDefault,
     unwrapList,
     type KomponenDraft,
 } from './helpers.js';
@@ -126,6 +130,50 @@ describe('assertProfilBolehJadiDefault', () => {
     it('menerima profil aktif atau draft sebagai default', () => {
         assert.doesNotThrow(() => assertProfilBolehJadiDefault('aktif'));
         assert.doesNotThrow(() => assertProfilBolehJadiDefault('draft'));
+    });
+});
+
+describe('assertDefaultProfilJikaDiisi (simpan metode/jenis)', () => {
+    it('menolak profil nonaktif bila evaluasi_metode_id diisi saat simpan metode', () => {
+        assert.throws(
+            () => assertDefaultProfilJikaDiisi('11111111-1111-4111-8111-111111111111', 'nonaktif'),
+            /ERR_VALIDATE_422:.*nonaktif|default/i,
+        );
+    });
+
+    it('menerima profil aktif bila evaluasi_metode_id diisi', () => {
+        assert.doesNotThrow(() =>
+            assertDefaultProfilJikaDiisi('11111111-1111-4111-8111-111111111111', 'aktif'),
+        );
+    });
+
+    it('tidak menolak status nonaktif bila profil default dikosongkan', () => {
+        assert.doesNotThrow(() => assertDefaultProfilJikaDiisi(null, 'nonaktif'));
+    });
+
+    it('tidak menawarkan profil nonaktif di Select default', () => {
+        assert.equal(profilBolehDitawarkanSebagaiDefault('nonaktif'), false);
+        assert.equal(profilBolehDitawarkanSebagaiDefault('aktif'), true);
+        assert.equal(profilBolehDitawarkanSebagaiDefault('draft'), true);
+    });
+});
+
+describe('assertBobotRange / parseOptionalBobot', () => {
+    it('menolak bobot di luar 0–100', () => {
+        assert.throws(() => assertBobotRange(-1), /ERR_VALIDATE_422:.*0 dan 100/);
+        assert.throws(() => assertBobotRange(101), /ERR_VALIDATE_422:.*0 dan 100/);
+        assert.throws(() => parseOptionalBobot(150), /ERR_VALIDATE_422:.*0 dan 100/);
+        assert.throws(() => parseOptionalBobot(-0.01), /ERR_VALIDATE_422:.*0 dan 100/);
+    });
+
+    it('menerima bobot 0, 100, nilai di antara, atau kosong', () => {
+        assert.doesNotThrow(() => assertBobotRange(0));
+        assert.doesNotThrow(() => assertBobotRange(100));
+        assert.doesNotThrow(() => assertBobotRange(55.5));
+        assert.doesNotThrow(() => assertBobotRange(null));
+        assert.equal(parseOptionalBobot(null), null);
+        assert.equal(parseOptionalBobot(''), null);
+        assert.equal(parseOptionalBobot(40), 40);
     });
 });
 

@@ -17,11 +17,11 @@ Tanpa master ini, modul usulan/paket/bidding/evaluasi tidak punya referensi yang
 1. Admin membuka modul `eproc-master-data` (action `data_list`).
 2. Admin mengelola katalog **tahap** global (seed FSD-4.2; boleh menambah kode baru tanpa mengubah orchestrator).
 3. Admin mengelola **metode pengadaan** per tenant (kode, nama, urutan, deskripsi) dan **jenis pengadaan** per tenant.
-4. Admin memetakan tahap ke metode (`metode_tahap`: urutan, wajib, tampil ke vendor) — **tanpa** hardcode kombinasi metode×tahap di kode/SQL seed.
+4. Admin memetakan tahap ke metode (`metode_tahap`: urutan, wajib, tampil ke vendor) — **tanpa** hardcode kombinasi metode×tahap di kode/SQL seed. `metode_id` wajib milik tenant (`getTenantRow`); `tahap` katalog global (`getGlobalRow`, tanpa filter tenant) pada insert **dan** update.
 5. Admin menetapkan kriteria evaluasi per tahap (pass/fail atau skor di level tahap, terpisah dari komponen pemenang) dan daftar dokumen wajib/opsional per metode.
 6. Admin meninjau katalog **formula** (read-only; kode baru butuh implementasi di `eproc-evaluasi`) lalu menyusun **profil** `evaluasi_metode` + komponen `evaluasi_metode_komponen`.
 7. Validasi simpan komponen: total bobot komponen bertipe `skor` = 100; sumber `harga_otomatis` tidak menerima skor manual (lihat Aturan simpan).
-8. Admin menetapkan profil default pada `metode.evaluasi_metode_id` dan/atau `jenis_pengadaan.evaluasi_metode_id` (`evaluasi_metode_set_default`).
+8. Admin menetapkan profil default pada `metode.evaluasi_metode_id` dan/atau `jenis_pengadaan.evaluasi_metode_id` lewat `evaluasi_metode_set_default` **atau** insert/update metode/jenis. Handler memuat profil dengan `getTenantRow` (tolak FK lintas tenant) lalu `assertProfilBolehJadiDefault` / `assertDefaultProfilJikaDiisi` — profil `nonaktif` ditolak (`ERR_VALIDATE_422`). Select UI tidak menawarkan profil `nonaktif`.
 9. Admin mengelola hierarki **KBLI** (kode/nama; induk opsional). Katalog **tipe ronde bidding** di-seed (`informasi`, `dokumen`, `harga`, `final`); runtime ronde tetap di `eproc-bidding`.
 
 Modul lain **tidak** memanggil handler ini dari Vue; mereka membaca tabel domain lewat Knex di handler mereka sendiri.
@@ -158,10 +158,11 @@ Semua action di bawah di-assign ke `developer`, `admin-master-data`, dan `admin-
 
 Ditegakkan di **handler** (Task 2; diulang di `eproc-evaluasi` plan 12 untuk skor runtime). Bukan rumus bobot di Vue.
 
-1. **Total bobot 100** — jumlah `evaluasi_metode_komponen_bobot` seluruh komponen bertipe `skor` dalam satu `evaluasi_metode_id` harus **tepat 100**. Komponen `pass_fail` tidak masuk jumlah (bobot nullable). Tolak simpan (`ERR_VALIDATE_422`) bila tidak genap 100.
-2. **`harga_otomatis` bukan skor manual** — jika `evaluasi_metode_komponen_sumber = harga_otomatis` maka `evaluasi_metode_komponen_tipe` wajib `skor`. Input skor evaluator (`evaluasi_skor`) **ditolak** untuk komponen ini (plan 12). Nilai dihitung sistem saat `evaluasi_hasil_hitung`.
-3. **Jangan hardcode** angka bobot, nama komponen, atau rasio Teknis:Harga di UI/kode — murni data admin.
-4. DDL boleh CHECK longgar (rentang bobot 0–100; `harga_otomatis` ⇒ tipe `skor`). Total lintas-baris **bukan** CHECK tabel (butuh agregat) — validasi di handler.
+1. **Total bobot 100** — jumlah `evaluasi_metode_komponen_bobot` seluruh komponen bertipe `skor` dalam satu `evaluasi_metode_id` harus **tepat 100**. Komponen `pass_fail` tidak masuk jumlah (bobot nullable). Tolak simpan (`ERR_VALIDATE_422`) bila tidak genap 100. Mutasi komponen (insert/update/delete) dijalankan dalam **satu transaksi** dengan kunci baris profil + komponen agar total tidak race.
+2. **Rentang bobot 0–100** — `kriteria_bobot` dan `evaluasi_metode_komponen_bobot` divalidasi helper sebelum tulis; pelanggaran CHECK Postgres `23514` diubah ke `ERR_VALIDATE_422` (bukan 500).
+3. **`harga_otomatis` bukan skor manual** — jika `evaluasi_metode_komponen_sumber = harga_otomatis` maka `evaluasi_metode_komponen_tipe` wajib `skor`. Input skor evaluator (`evaluasi_skor`) **ditolak** untuk komponen ini (plan 12). Nilai dihitung sistem saat `evaluasi_hasil_hitung`.
+4. **Jangan hardcode** angka bobot, nama komponen, atau rasio Teknis:Harga di UI/kode — murni data admin.
+5. DDL boleh CHECK longgar (rentang bobot 0–100; `harga_otomatis` ⇒ tipe `skor`). Total lintas-baris **bukan** CHECK tabel (butuh agregat) — validasi di handler.
 
 `evaluasi_formula_butuh_komponen = true` hanya untuk `weighted_scoring` pada seed; formula lain tidak wajib punya komponen. Handler menolak simpan komponen untuk formula yang `butuh_komponen = false` (kecuali admin sengaja menambah — Task 2 boleh longgar selama total 100 tidak dipaksa bila tidak ada komponen skor).
 
@@ -197,6 +198,7 @@ Tidak ada seed `metode`, `metode_tahap`, `jenis_pengadaan`, `kbli`, atau profil 
 - `eprocTenant.resolveTenantId` — isi `tenant_id` pada tabel tenant (Task 2)
 - `eprocAudit.writeAudit` — jejak mutasi ke `audit_log` (Task 2)
 - `fwUserFacingErrors` — `errValidate` / `FW_MSG` untuk gagal validasi bobot
+- Helper modul `apps/mod/eproc-master-data/helpers.ts` — `assertDefaultProfilJikaDiisi`, `parseOptionalBobot` / `assertBobotRange`, `isPgCheckViolation`
 
 ## Bukan Tanggung Jawab Modul Ini
 

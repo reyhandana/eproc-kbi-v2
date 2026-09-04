@@ -2,6 +2,27 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-04 — Plan 03 Task 2 (fix round)
+
+### Added
+
+- (kosong)
+
+### Changed
+
+- SPEC: default profil juga ditegakkan di insert/update metode/jenis; FK tenant vs tahap global; bobot 0–100 + transaksi komponen.
+
+### Fixed
+
+- Profil `nonaktif` tidak bisa jadi default lewat simpan metode/jenis (bukan hanya `set_default`); Select UI menyembunyikan opsi nonaktif.
+- FK tenant-scoped dicek `getTenantRow` sebelum tulis (metode/jenis `evaluasi_metode_id`; pemetaan `metode_id` pada update); tahap tetap katalog global.
+- CHECK Postgres `23514` → `ERR_VALIDATE_422`; validasi bobot 0–100 di helper; `InputNumber` min/max pada `kriteria_bobot`.
+- Mutasi komponen (insert/update/delete) atomik: `knex.transaction` + `FOR UPDATE` pada profil dan komponen.
+
+### Removed
+
+- (kosong)
+
 ## 2026-09-04 — Plan 03 Task 2
 
 ### Added
