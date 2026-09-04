@@ -57,7 +57,7 @@ Vendor (own-data) atau developer dapat mengubah profil/dokumen. **Kunci administ
 
 ### Penilaian kinerja (`vendor_skor_submit`)
 
-Tim Pengadaan mengisi skor per indikator (JSONB) + predikat setelah pekerjaan/kontrak; opsional tautan `paket_id` (UUID nullable **tanpa FK** sampai tabel `paket` ada). Agregat dapat memperbarui `vendor_rating_rata`.
+Tim Pengadaan mengisi skor per indikator (JSONB, **nilai numerik 0–100**) + predikat setelah pekerjaan/kontrak; opsional tautan `paket_id` (UUID nullable **tanpa FK** sampai tabel `paket` ada). Agregat memperbarui `vendor.vendor_rating_rata` (`NUMERIC(5,2)` — cukup untuk skor 0–100).
 
 ### Helpdesk (`vendor_tiket_create` / `vendor_tiket_resolve`)
 

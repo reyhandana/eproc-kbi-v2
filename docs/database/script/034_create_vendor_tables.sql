@@ -151,7 +151,7 @@ BEGIN
             vendor_alamat      TEXT NULL,
             vendor_kategori    VARCHAR(64)[] NULL,
             vendor_status      VARCHAR(32) NOT NULL DEFAULT 'draft',
-            vendor_rating_rata NUMERIC(3,2) NULL,
+            vendor_rating_rata NUMERIC(5,2) NULL,
             created_by         VARCHAR(50) NULL,
             updated_by         VARCHAR(50) NULL,
             approved_by        VARCHAR(50) NULL,

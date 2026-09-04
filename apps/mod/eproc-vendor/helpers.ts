@@ -19,6 +19,7 @@ export const EPROC_VENDOR_MSG = {
         'Profil tidak dapat diubah karena penyedia masih terkait paket yang sedang berjalan.',
     BLACKLIST_REASON: 'Alasan blacklist wajib diisi.',
     SKOR_REQUIRED: 'Isi skor indikator dan predikat penilaian.',
+    SKOR_RANGE: 'Skor indikator harus antara 0 dan 100.',
     TIKET_REQUIRED: 'Judul dan deskripsi tiket wajib diisi.',
     TIKET_STATUS: 'Status tiket tidak valid.',
     PASSWORD_SHORT: 'Kata sandi minimal 6 karakter.',
@@ -200,7 +201,8 @@ export function resolveTargetVendorId(opts: {
 /**
  * Cek apakah vendor punya paket berstatus berjalan.
  * Jika tabel `paket` belum ada → lewati (anggap aman).
- * Status dicek: `berjalan`, `evaluasi` (kolom `paket_status` bila ada).
+ * Jika kolom `paket_status` belum ada → false (jangan over-lock).
+ * Status dicek: `berjalan`, `evaluasi`.
  */
 export async function vendorHasPaketBerjalan(knex: Knex, vendorId: string): Promise<boolean> {
     const vid = String(vendorId ?? '').trim();
@@ -212,14 +214,14 @@ export async function vendorHasPaketBerjalan(knex: Knex, vendorId: string): Prom
     }
     const hasStatusCol = await knex.schema.hasColumn('paket', 'paket_status');
     const hasVendorCol = await knex.schema.hasColumn('paket', 'vendor_id');
-    if (!hasVendorCol) {
+    // Tanpa kolom status: jangan kunci update hanya karena ada baris paket.
+    if (!hasVendorCol || !hasStatusCol) {
         return false;
     }
-    let q = knex('paket').where({ vendor_id: vid });
-    if (hasStatusCol) {
-        q = q.whereIn('paket_status', [...PAKET_STATUS_BERJALAN]);
-    }
-    const row = await q.first();
+    const row = await knex('paket')
+        .where({ vendor_id: vid })
+        .whereIn('paket_status', [...PAKET_STATUS_BERJALAN])
+        .first();
     return row !== undefined;
 }
 
@@ -230,14 +232,21 @@ export async function assertVendorUpdateAllowed(knex: Knex, vendorId: string): P
     }
 }
 
-/** Hitung rata-rata skor sederhana dari objek indikator (nilai numerik). */
+/**
+ * Validasi skor indikator FSD-9.4: setiap nilai numerik wajib 0–100.
+ * Mengembalikan rata-rata (2 desimal) atau null bila tidak ada angka.
+ */
 export function averageSkorIndikator(indikator: Record<string, unknown>): number | null {
     const nums: number[] = [];
     for (const v of Object.values(indikator)) {
         const n = Number(v);
-        if (Number.isFinite(n)) {
-            nums.push(n);
+        if (!Number.isFinite(n)) {
+            continue;
         }
+        if (n < 0 || n > 100) {
+            throw errValidate(EPROC_VENDOR_MSG.SKOR_RANGE);
+        }
+        nums.push(n);
     }
     if (nums.length === 0) {
         return null;

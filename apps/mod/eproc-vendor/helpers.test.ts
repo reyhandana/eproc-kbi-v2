@@ -173,6 +173,15 @@ describe('vendorHasPaketBerjalan', () => {
         assert.equal(await vendorHasPaketBerjalan(knex, 'v1'), false);
     });
 
+    it('false bila tabel paket ada tapi kolom paket_status belum ada', async () => {
+        const knex = mockKnex({
+            hasTable: { paket: true },
+            hasColumn: { 'paket.vendor_id': true },
+            paketRow: { paket_id: 'p1', vendor_id: 'v1' },
+        });
+        assert.equal(await vendorHasPaketBerjalan(knex, 'v1'), false);
+    });
+
     it('true bila ada baris paket dengan status berjalan', async () => {
         const knex = mockKnex({
             hasTable: { paket: true },
@@ -184,9 +193,14 @@ describe('vendorHasPaketBerjalan', () => {
 });
 
 describe('averageSkorIndikator / unwrapList', () => {
-    it('menghitung rata-rata nilai numerik', () => {
+    it('menghitung rata-rata nilai numerik 0–100', () => {
         assert.equal(averageSkorIndikator({ a: 80, b: 100 }), 90);
         assert.equal(averageSkorIndikator({}), null);
+    });
+
+    it('menolak skor di luar 0–100', () => {
+        assert.throws(() => averageSkorIndikator({ a: 101 }), /ERR_VALIDATE_422/);
+        assert.throws(() => averageSkorIndikator({ a: -1 }), new RegExp(EPROC_VENDOR_MSG.SKOR_RANGE));
     });
 
     it('unwrapList membuka array atau pembungkus', () => {

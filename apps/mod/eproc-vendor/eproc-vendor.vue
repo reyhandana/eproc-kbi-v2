@@ -260,7 +260,6 @@ async function openDetail(vendorId) {
     viewMode.value = 'detail';
   } catch (e) {
     pageError.value = formatUserFacingError(e);
-    toast.error(pageError.value);
   } finally {
     detailLoading.value = false;
   }
@@ -308,8 +307,9 @@ async function submitInsert() {
     const res = await module(MODULE_ID, 'vendor', 'insert', { ...insertForm });
     toast.success(res.message || 'Registrasi berhasil.');
     showInsert.value = false;
+    // Staff (punya list): buka detail; own-data: refresh lewat loadList (buka own detail bila ada).
     const vendorId = res.result?.vendor_id ?? res.result?.result?.vendor_id;
-    if (vendorId) {
+    if (canList.value && vendorId) {
       await openDetail(vendorId);
     } else {
       await loadList();

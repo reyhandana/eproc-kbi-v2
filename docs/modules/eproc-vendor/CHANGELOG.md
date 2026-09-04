@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-04 — Fix: rating 0–100 + UX minor
+
+### Fixed
+
+- DDL `034`: `vendor_rating_rata` → `NUMERIC(5,2)` (skor FSD-9.4 0–100).
+- Helper: validasi skor indikator 0–100; `vendorHasPaketBerjalan` false bila `paket_status` belum ada.
+- UI: `openDetail` error hanya `AppPageAlert`; setelah `vendor_insert` own-data → `loadList` (bukan openDetail paksa).
+
+### Changed
+
+- `SPEC.md` — dokumentasi `NUMERIC(5,2)` + rentang skor 0–100.
+
 ## 2026-09-04 — Plan 05 Task 2
 
 ### Added
