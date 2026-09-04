@@ -34,7 +34,7 @@ Bukan alur dokumen berjenjang. Status yang ada:
 
 Profil `nonaktif` tidak boleh dipilih sebagai default baru; paket yang sudah merujuk tetap berlaku sampai Tim Pengadaan mengganti (aturan paket di plan 09).
 
-Master lain (metode, tahap, KBLI, …) aktif selama baris ada; penghapusan ditolak handler (Task 2) bila masih dirujuk transaksi (usulan/paket) — implementasi referential di plan modul pemakai + Task 2.
+Master lain (metode, tahap, KBLI, …) aktif selama baris ada; penghapusan ditolak handler bila masih dirujuk pemetaan/dokumen/kriteria/default atau tabel transaksi (`usulan`/`paket`/`vendor`) bila sudah ada.
 
 ## Aktor
 
@@ -207,4 +207,3 @@ Tidak ada seed `metode`, `metode_tahap`, `jenis_pengadaan`, `kbli`, atau profil 
 - `tenant_config` / feature flag mesin — `eproc-config-engine`
 - Seed ribuan kode KBLI nasional
 - Seed pemetaan `metode_tahap` hardcoded per metode pengadaan
-- UI/handler (Task 2)
