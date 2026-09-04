@@ -1,0 +1,432 @@
+:root {
+    --fw-header-height: 56px;
+    --fw-footer-height: 40px;
+    --fw-sidebar-width: 265px;
+    --fw-sidebar-collapsed-width: 75px;
+    --fw-sidebar-right-width: 280px;
+    --fw-filter-panel-width: 300px;
+    --fw-font: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+
+    /* Font sizes — ukuran standar modul & form */
+    --fw-font-size-base: 14px;
+    --fw-font-size-xs: 11px;
+    --fw-font-size-sm: 12px;
+    --fw-font-size-md: 13px;
+    --fw-sidebar-font-size: 13px;
+    --fw-sidebar-icon-size: 1.125rem;
+    --fw-font-size-lg: 16px;
+    --fw-font-size-xl: 1.125rem;
+    --fw-content-padding: 1rem;
+
+    /* Default: light theme (diganti oleh [data-theme='dark'] bila dark) */
+    --fw-bg: #f1f5f9;  /* #ffffff; */
+    --fw-bg2: #f5f7fa;
+    --fw-bg-header: linear-gradient(135deg, #1e293b 0%, #0f172a 50%, #1e293b 100%);
+    --fw-bg-header-left: #ffffff;
+    --fw-bg-header-right: transparent;
+    --fw-bg-header-toggle: rgba(51, 65, 85, 0.95);
+    --fw-header-text: #f1f5f9;
+    --fw-header-text-muted: #94a3b8;
+    --fw-header-border: rgba(148, 163, 184, 0.25);
+    --fw-bg-sidebar: #ffffff;
+    /* Sidebar — palet selaras Metronic light (gray-900 / gray-500 / primary) */
+    --fw-sidebar-text: #181c32;
+    --fw-sidebar-text-muted: #a1a5b7;
+    --fw-sidebar-section-text: #a1a5b7;
+    --fw-sidebar-icon: #7e8299;
+    --fw-sidebar-icon-active: #1b84ff;
+    --fw-sidebar-hover: #f1f1f2;
+    --fw-sidebar-active-bg: #f1f1f2;
+    --fw-sidebar-active-text: #181c32;
+    --fw-sidebar-active-indicator: #1b84ff;
+    --fw-sidebar-border: #eff2f5;
+    --fw-sidebar-shadow: 0 0 28px 0 rgba(82, 63, 105, 0.05);
+    --fw-text: #0f172a;
+    --fw-text-muted: #64748b;
+    --fw-border: #e2e8f0;
+    --fw-tab-hover: rgba(0, 0, 0, 0.05);
+    --fw-accent: #3b82f6;
+    --fw-accent-soft: rgba(59, 130, 246, 0.12);
+    --fw-success: #16a34a;
+    --fw-success-soft: rgba(34, 197, 94, 0.15);
+    --fw-info: #2563eb;
+    --fw-info-soft: rgba(59, 130, 246, 0.15);
+    --fw-danger: #dc2626;
+    --fw-danger-soft: rgba(220, 38, 38, 0.15);
+    --fw-warn: #f59e0b;
+    --fw-warn-soft: rgba(245, 158, 11, 0.15);
+    --fw-secondary: #64748b;
+    --fw-secondary-soft: rgba(100, 116, 139, 0.12);
+    --fw-radius: 10px;
+    --fw-header-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+/* Pastikan padding/border tidak bikin overflow lebar */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+/* Fixed viewport: scroll hanya di sidebar & main content */
+html,
+body {
+    width: 100%;
+    max-width: 100vw;
+    height: 100%;
+    overflow-x: hidden;
+    font-family: var(--fw-font);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background: var(--fw-bg);
+    color: var(--fw-text);
+}
+
+#app {
+    height: 100%;
+}
+
+/*
+ * Shell (AppShell): hanya anak langsung .fw-shell (bukan turunan di dalam konten modul).
+ * Vertikal: sidebar full height (baris 1–akhir); header/main/footer hanya di kolom konten.
+ * Horizontal: SidebarLeft tidak di-render; header & footer span penuh (lihat AppShell.vue).
+ */
+.fw-shell:not(.menu-horizontal) > .fw-sidebar {
+    grid-column: 1;
+    grid-row: 1 / -1;
+}
+.fw-shell:not(.menu-horizontal) > .fw-header {
+    grid-column: 2;
+    grid-row: 1;
+}
+.fw-shell:not(.menu-horizontal) > .fw-main {
+    grid-column: 2;
+    grid-row: 2;
+}
+.fw-shell:not(.menu-horizontal) > .fw-footer {
+    grid-column: 2;
+    grid-row: 3;
+}
+.fw-shell:not(.menu-horizontal).sidebar-right > .fw-sidebar-right {
+    grid-column: 3;
+    grid-row: 1 / -1;
+}
+.fw-shell.menu-horizontal > .fw-header {
+    grid-column: 1 / -1;
+    grid-row: 1;
+}
+.fw-shell.menu-horizontal > .fw-menubar-wrap {
+    grid-column: 1 / -1;
+    grid-row: 2;
+}
+.fw-shell.menu-horizontal > .fw-main {
+    grid-column: 1 / -1;
+    grid-row: 3;
+}
+.fw-shell.menu-horizontal > .fw-footer {
+    grid-column: 1 / -1;
+    grid-row: 4;
+}
+
+[data-theme='dark'],
+.p-dark {
+    --fw-bg: #020617;
+    --fw-bg2: #0f172a;
+    --fw-bg-sidebar: #1b1b28;
+    --fw-bg-header: linear-gradient(135deg, #020617 0%, #0f172a 40%, #020617 100%);
+    --fw-bg-header-left: #1b1b28;
+    --fw-header-text: #f8fafc;
+    --fw-header-text-muted: #94a3b8;
+    --fw-header-border: rgba(148, 163, 184, 0.2);
+    --fw-bg-header-right: transparent;
+    --fw-bg-header-toggle: rgba(30, 41, 59, 0.9);
+    --fw-sidebar-text: #cdcdde;
+    --fw-sidebar-text-muted: #787887;
+    --fw-sidebar-section-text: #565674;
+    --fw-sidebar-icon: #878aa0;
+    --fw-sidebar-icon-active: #1b84ff;
+    --fw-sidebar-hover: rgba(255, 255, 255, 0.04);
+    --fw-sidebar-active-bg: rgba(27, 132, 255, 0.12);
+    --fw-sidebar-active-text: #f5f5f5;
+    --fw-sidebar-active-indicator: #1b84ff;
+    --fw-sidebar-border: rgba(255, 255, 255, 0.08);
+    --fw-sidebar-shadow: none;
+    --fw-text: #e5e7eb;
+    --fw-text-muted: #9ca3af;
+    --fw-border: rgba(148, 163, 184, 0.4);
+    --fw-tab-hover: rgba(148, 163, 184, 0.08);
+    --fw-success: #22c55e;
+    --fw-success-soft: rgba(34, 197, 94, 0.2);
+    --fw-info: #3b82f6;
+    --fw-info-soft: rgba(59, 130, 246, 0.2);
+    --fw-header-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+/* ── STYLE VARIANTS ───────────────────────────────────────── */
+
+[data-style='standard'] {
+    --fw-accent: #3b82f6;
+    --fw-accent-soft: rgba(59, 130, 246, 0.12);
+    --fw-radius: 10px;
+    --fw-elevation: 0 18px 45px rgba(15, 23, 42, 0.32);
+}
+
+[data-style='modern'] {
+    --fw-accent: #6366f1;
+    --fw-accent-soft: rgba(99, 102, 241, 0.1);
+    --fw-radius: 14px;
+    --fw-elevation: 0 22px 60px rgba(15, 23, 42, 0.28);
+}
+
+[data-style='materialIM'] {
+    --fw-accent: #2196f3;
+    --fw-accent-soft: rgba(33, 150, 243, 0.14);
+    --fw-radius: 16px;
+    --fw-elevation: 0 24px 70px rgba(33, 33, 33, 0.35);
+}
+
+/* Input disabled — teks tetap terbaca (hindari inherit warna terang di fw-main-themed / dialog) */
+.p-inputtext:disabled,
+.p-inputtext.p-disabled {
+    color: var(--fw-text-muted) !important;
+    -webkit-text-fill-color: var(--fw-text-muted);
+    opacity: 1;
+}
+
+/*
+ * ── FORM & KONTROL (Konfigurasi Tampilan → Komponen → Form) ──
+ * Satu set CSS var per state: normal / focus / readonly / disabled.
+ * Warna kustom diterapkan di mode terang; mode gelap tetap mengikuti token PrimeVue.
+ */
+.p-inputtext,
+.p-textarea,
+.p-select,
+.p-multiselect,
+.p-treeselect,
+.p-cascadeselect,
+.p-inputgroup-addon {
+    border-width: var(--fw-form-normal-border-width, 1px);
+    border-style: var(--fw-form-normal-border-style, solid);
+}
+
+/* Ukuran font default (tanpa size=small/large) dari Konfigurasi Tampilan */
+.p-inputtext:not(.p-inputtext-sm):not(.p-inputtext-lg),
+.p-textarea:not(.p-textarea-sm):not(.p-textarea-lg),
+.p-select:not(.p-select-sm):not(.p-select-lg),
+.p-multiselect:not(.p-multiselect-sm):not(.p-multiselect-lg),
+.p-treeselect:not(.p-treeselect-sm):not(.p-treeselect-lg),
+.p-cascadeselect:not(.p-cascadeselect-sm):not(.p-cascadeselect-lg) {
+    font-size: var(--fw-input-font-size, var(--p-form-field-font-size, inherit));
+}
+
+.p-inputtext.p-inputtext-sm,
+.p-textarea.p-textarea-sm,
+.p-select.p-select-sm,
+.p-multiselect.p-multiselect-sm,
+.p-treeselect.p-treeselect-sm,
+.p-cascadeselect.p-cascadeselect-sm {
+    font-size: var(--fw-input-sm-font-size, var(--p-form-field-sm-font-size, inherit));
+}
+
+.p-inputtext.p-inputtext-lg,
+.p-textarea.p-textarea-lg,
+.p-select.p-select-lg,
+.p-multiselect.p-multiselect-lg,
+.p-treeselect.p-treeselect-lg,
+.p-cascadeselect.p-cascadeselect-lg {
+    font-size: var(--fw-input-lg-font-size, var(--p-form-field-lg-font-size, inherit));
+}
+
+html:not(.p-dark) .p-inputtext,
+html:not(.p-dark) .p-textarea,
+html:not(.p-dark) .p-select,
+html:not(.p-dark) .p-multiselect,
+html:not(.p-dark) .p-treeselect,
+html:not(.p-dark) .p-cascadeselect,
+html:not(.p-dark) .p-inputgroup-addon {
+    border-color: var(--fw-form-normal-border-color, var(--p-form-field-border-color));
+    background: var(--fw-form-normal-bg, var(--p-form-field-background));
+}
+
+/* Focus */
+.p-inputtext:enabled:focus,
+.p-textarea:enabled:focus,
+.p-select.p-focus,
+.p-multiselect.p-focus,
+.p-treeselect.p-focus,
+.p-cascadeselect.p-focus {
+    border-width: var(--fw-form-focus-border-width, var(--fw-form-normal-border-width, 1px));
+    border-style: var(--fw-form-focus-border-style, var(--fw-form-normal-border-style, solid));
+}
+
+html:not(.p-dark) .p-inputtext:enabled:focus,
+html:not(.p-dark) .p-textarea:enabled:focus,
+html:not(.p-dark) .p-select.p-focus,
+html:not(.p-dark) .p-multiselect.p-focus,
+html:not(.p-dark) .p-treeselect.p-focus,
+html:not(.p-dark) .p-cascadeselect.p-focus {
+    border-color: var(--fw-form-focus-border-color, var(--p-form-field-focus-border-color));
+    background: var(--fw-form-focus-bg, var(--fw-form-normal-bg, var(--p-form-field-background)));
+}
+
+/* Readonly */
+.p-inputtext[readonly],
+.p-textarea[readonly] {
+    border-width: var(--fw-form-readonly-border-width, var(--fw-form-normal-border-width, 1px));
+    border-style: var(--fw-form-readonly-border-style, var(--fw-form-normal-border-style, solid));
+}
+
+html:not(.p-dark) .p-inputtext[readonly],
+html:not(.p-dark) .p-textarea[readonly] {
+    border-color: var(--fw-form-readonly-border-color, var(--fw-form-normal-border-color, var(--p-form-field-border-color)));
+    background: var(--fw-form-readonly-bg, var(--fw-form-normal-bg, var(--p-form-field-background)));
+}
+
+/* Disabled */
+.p-inputtext:disabled,
+.p-inputtext.p-disabled,
+.p-textarea:disabled,
+.p-textarea.p-disabled,
+.p-select.p-disabled,
+.p-multiselect.p-disabled {
+    border-width: var(--fw-form-disabled-border-width, var(--fw-form-normal-border-width, 1px));
+    border-style: var(--fw-form-disabled-border-style, var(--fw-form-normal-border-style, solid));
+}
+
+html:not(.p-dark) .p-inputtext:disabled,
+html:not(.p-dark) .p-inputtext.p-disabled,
+html:not(.p-dark) .p-textarea:disabled,
+html:not(.p-dark) .p-textarea.p-disabled,
+html:not(.p-dark) .p-select.p-disabled,
+html:not(.p-dark) .p-multiselect.p-disabled {
+    border-color: var(--fw-form-disabled-border-color, var(--fw-form-normal-border-color, var(--p-form-field-border-color)));
+    background: var(--fw-form-disabled-bg, var(--p-form-field-disabled-background));
+}
+
+/* Checkbox/Radio ikut ketebalan border state normal */
+.p-checkbox-box,
+.p-radiobutton-box {
+    border-width: var(--fw-form-normal-border-width, 1px);
+}
+
+.fw-card {
+    background: var(--fw-bg2);
+    border: 1px solid var(--fw-border);
+    border-radius: var(--fw-radius, 10px);
+    padding: 20px;
+}
+
+.fw-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--fw-font-size-base);
+}
+
+.fw-table th,
+.fw-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--fw-border);
+    text-align: left;
+}
+
+.fw-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    color: var(--fw-text-muted);
+}
+
+.fw-error {
+    padding: 16px;
+    color: #f97373;
+    background: rgba(248, 113, 113, 0.08);
+    border-radius: 10px;
+    border: 1px solid rgba(248, 113, 113, 0.3);
+}
+
+.fw-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 16px;
+}
+
+.fw-stat-card {
+    background: var(--fw-bg2);
+    border: 1px solid var(--fw-border);
+    border-radius: var(--fw-radius, 10px);
+    padding: 18px;
+}
+
+.fw-stat-label {
+    font-size: var(--fw-font-size-sm);
+    color: var(--fw-text-muted);
+    margin-bottom: 4px;
+}
+
+.fw-stat-value {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--fw-text);
+}
+
+/*
+ * SweetAlert2 default z-index (1060) di bawah overlay Dialog PrimeVue (~1100+).
+ * Pastikan konfirmasi/alert Swal tampil di atas modal bertingkat.
+ */
+.swal2-container {
+    z-index: 13000 !important;
+}
+
+/* Highlight kata kunci pencarian di tabel (AppHighlightText / highlightKeywordParts) */
+mark.fw-search-highlight,
+.fw-search-highlight {
+    background: var(--fw-accent-soft);
+    color: inherit;
+    padding: 0 0.12em;
+    border-radius: 3px;
+    font-weight: 600;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+}
+
+/* Ukuran font kontrol nested (DatePicker/Select label) — ikut size parent */
+.p-datepicker:not(.p-datepicker-sm):not(.p-datepicker-lg) .p-datepicker-input,
+.p-inputnumber:not(.p-inputnumber-sm):not(.p-inputnumber-lg) .p-inputnumber-input,
+.p-password:not(.p-password-sm):not(.p-password-lg) .p-password-input,
+.p-select:not(.p-select-sm):not(.p-select-lg) .p-select-label,
+.p-multiselect:not(.p-multiselect-sm):not(.p-multiselect-lg) .p-multiselect-label,
+.p-autocomplete:not(.p-autocomplete-sm):not(.p-autocomplete-lg) .p-autocomplete-input {
+    font-size: var(--fw-input-font-size, var(--p-form-field-font-size, inherit));
+}
+
+.p-datepicker-sm .p-datepicker-input,
+.p-inputnumber-sm .p-inputnumber-input,
+.p-password-sm .p-password-input,
+.p-select-sm .p-select-label,
+.p-multiselect-sm .p-multiselect-label,
+.p-autocomplete-sm .p-autocomplete-input,
+.p-inputtext-sm {
+    font-size: var(--fw-input-sm-font-size, var(--p-form-field-sm-font-size, inherit));
+}
+
+.p-datepicker-lg .p-datepicker-input,
+.p-inputnumber-lg .p-inputnumber-input,
+.p-password-lg .p-password-input,
+.p-select-lg .p-select-label,
+.p-multiselect-lg .p-multiselect-label,
+.p-autocomplete-lg .p-autocomplete-input {
+    font-size: var(--fw-input-lg-font-size, var(--p-form-field-lg-font-size, inherit));
+}
+
+.p-button:not(.p-button-sm):not(.p-button-lg) {
+    font-size: var(--fw-button-font-size, var(--p-button-font-size, inherit));
+}
+
+.p-button.p-button-sm {
+    font-size: var(--fw-button-sm-font-size, var(--p-button-sm-font-size, inherit));
+}
+
+.p-button.p-button-lg {
+    font-size: var(--fw-button-lg-font-size, var(--p-button-lg-font-size, inherit));
+}

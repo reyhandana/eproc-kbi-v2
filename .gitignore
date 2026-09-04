@@ -1,0 +1,113 @@
+# Log & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!.env.production.example
+/auth.json
+apps/api/.env
+apps/api/.env.*
+!apps/api/.env.example
+!apps/api/.env.production.example
+
+# Dependencies & build output
+/node_modules
+/apps/web/node_modules
+/apps/api/node_modules
+/artifact/
+/release
+/public
+/server
+
+# Legacy paths (pre–Opsi C)
+/backend/
+/frontend/
+/build
+/dist
+/artifacts/
+/modules/.node-dist
+/artifact/modules/
+/packages/
+/deploy/
+
+# IDE & tooling (local — jangan commit)
+/.fleet
+/.idea
+/.nova
+/.vscode
+/.zed
+# Cursor — commit rules + skills; abaikan root (.cursor/mcp.json, cache, dll.)
+.cursor/*
+!.cursor/rules/
+!.cursor/rules/**
+!.cursor/skills/
+!.cursor/skills/**
+.gitea/*
+!.gitea/workflows/
+!.gitea/workflows/**
+!.gitea/CODEOWNERS
+
+# Nested git metadata (submodule / clone di dalam repo — bukan .git repo utama)
+**/.git/
+
+# Root dotfiles — kecuali yang wajib ada di repo
+.*
+!.gitignore
+!.gitattributes
+!.env.example
+!.env.production.example
+!.cursor/
+!.cursor/rules/
+!.cursor/rules/**
+!.cursor/skills/
+!.cursor/skills/**
+!.gitea/
+!.gitea/workflows/
+!.gitea/workflows/**
+
+.editorconfig
+
+# Node / TypeScript / build tooling (dot dirs)
+coverage/
+.nyc_output/
+*.tsbuildinfo
+.eslintcache
+.cache/
+.turbo/
+.vite/
+.npm/
+
+# Data writable (unggah, backup, log)
+/data/app/backup/
+/data/log/*
+!/data/log/.gitignore
+/data/app/*.key
+/data/app/pail
+# Legacy paths
+/data/storage/
+/storage/app/backup/
+
+# Proyek — referensi lokal (bukan sumber kode)
+/fw-lama-referensi
+/referensi-docs
+
+# Homestead / tunnel (opsional)
+Homestead.yaml
+frpc.toml
+yarn.lock
+
+.backup*
+.deploy-test-logs/
+cursor-pedati/
+.codegraph/
+
+# Database — backup lokal (snapshot kanonik: docs/database/fw26-postgres-structure.sql + fw26-postgres-data.sql)
+docs/database/backups/
+docs/database/*.sqlite*
+docs/database/*.sql.gz
+.tmp/
+tmp/

@@ -1,0 +1,336 @@
+name: not used-Deploy FW-Integra Production (dist/)
+run-name: Production deploy oleh ${{ gitea.actor }}
+
+# Production @ https://fw26.integra.id/ — build di runner, artefak dist/, tanpa source di server.
+# Dev/staging monorepo: hanya lokal (npm run dev) — jangan pakai workflow ini untuk dev.
+#
+# Secrets Gitea (Settings → Secrets):
+#   DEPLOY_HOST, DEPLOY_USER, DEPLOY_KEY
+#   DEPLOY_PATH          — folder target, mis. /var/www/fw26-prod
+#   PM2_APP_NAME         — opsional, default: fw-integra
+#   DEPLOY_PORT          — opsional, default 22
+#   HEALTH_CHECK_URL     — opsional, default: https://fw26.integra.id/health
+#   PM2_BIN              — opsional, path penuh pm2 (mis. .../nvm/.../bin/pm2)
+#   NODE_BIN             — opsional, path penuh node bila nvm tidak ter-load di SSH
+#
+# Server: wajib `psql` (postgresql-client) di PATH user DEPLOY_USER untuk migrasi DB otomatis.
+#
+# DEPLOY_KEY: private key OpenSSH utuh (-----BEGIN … KEY-----), tanpa passphrase;
+#   public key harus ada di ~/.ssh/authorized_keys user DEPLOY_USER di server.
+#
+# Server pertama kali: salin apps/api/.env.production.example → {DEPLOY_PATH}/server/.env
+# Nginx: docs/config/nginx-fw26.integra.id.conf
+# Dokumentasi: docs/deployment-release.md
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_quality_checks:
+        description: "Lewati typecheck+test (hemat ~15s bila CI push sudah hijau)"
+        type: boolean
+        default: false
+      skip_db_migrations:
+        description: "Lewati migrasi DB 012 (meta UI + action DB Explorer)"
+        type: boolean
+        default: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          # Tanpa cache npm — service cache Gitea sering ETIMEDOUT (sama seperti ci.yml).
+
+      - name: Preflight SSH (gagal cepat sebelum build)
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            PM2_BIN="${{ secrets.PM2_BIN }}"
+            NODE_BIN="${{ secrets.NODE_BIN }}"
+            setup_runtime_path() {
+              export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH"
+              if [ -s "$HOME/.nvm/nvm.sh" ]; then
+                export NVM_DIR="$HOME/.nvm"
+                # nvm tidak ter-load otomatis di SSH non-interaktif (Gitea Actions)
+                . "$NVM_DIR/nvm.sh" 2>/dev/null || true
+              fi
+              if [ -n "${NODE_BIN:-}" ] && [ -x "$NODE_BIN" ]; then
+                export PATH="$(dirname "$NODE_BIN"):$PATH"
+              fi
+              if [ -n "${PM2_BIN:-}" ] && [ -x "$PM2_BIN" ]; then
+                pm2_real="$(readlink -f "$PM2_BIN" 2>/dev/null || echo "$PM2_BIN")"
+                export PATH="$(dirname "$pm2_real"):$PATH"
+              fi
+            }
+            resolve_pm2() {
+              if [ -n "${PM2_BIN:-}" ] && [ -x "$PM2_BIN" ]; then echo "$PM2_BIN"; return 0; fi
+              if command -v pm2 >/dev/null 2>&1; then command -v pm2; return 0; fi
+              for c in "$HOME/.local/bin/pm2" "$HOME/.npm-global/bin/pm2" "$HOME/.local/share/npm/bin/pm2" "/usr/local/bin/pm2"; do
+                if [ -x "$c" ]; then echo "$c"; return 0; fi
+              done
+              if command -v npm >/dev/null 2>&1; then
+                c="$(npm prefix -g 2>/dev/null)/bin/pm2"
+                if [ -x "$c" ]; then echo "$c"; return 0; fi
+              fi
+              return 1
+            }
+            setup_runtime_path
+            echo "SSH preflight OK"
+            PM2_BIN="$(resolve_pm2)" || {
+              echo "Error: pm2 tidak ditemukan di PATH SSH." >&2
+              echo "  Install sebagai DEPLOY_USER: npm install -g pm2" >&2
+              echo "  Set PM2_BIN=.../nvm/.../bin/pm2 (+ NODE_BIN jika perlu)" >&2
+              exit 1
+            }
+            command -v node >/dev/null 2>&1 || {
+              echo "Error: node tidak di PATH — pm2 butuh node (nvm tidak ter-load)." >&2
+              echo "  Set secret NODE_BIN=/home/USER/.nvm/versions/node/vXX/bin/node" >&2
+              echo "  atau PM2_BIN ke .../bin/pm2 (workflow menambah folder bin ke PATH)" >&2
+              exit 127
+            }
+            echo "Node OK: $(command -v node) ($(node -v))"
+            echo "PM2 OK: $PM2_BIN ($($PM2_BIN -v))"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set env build production (root domain)
+        run: |
+          cat > .env <<'EOF'
+          VITE_BASE_URL=/
+          VITE_ENCRYPT=false
+          EOF
+
+      - name: Typecheck API
+        if: ${{ !inputs.skip_quality_checks }}
+        run: npm run typecheck
+
+      - name: Unit test API
+        if: ${{ !inputs.skip_quality_checks }}
+        run: npm run test
+
+      - name: npm audit (high severity+)
+        if: ${{ !inputs.skip_quality_checks }}
+        run: bash script/npm-audit-ci.sh
+
+      - name: Build frontend + API + modul
+        run: |
+          set -euo pipefail
+          npm run build:prod
+
+      - name: Susun folder dist (artefak deploy)
+        run: bash script/build.sh --skip-build
+
+      - name: Verifikasi isi dist
+        run: |
+          set -euo pipefail
+          test -d dist/public
+          test -f dist/public/index.html
+          test -f dist/server/index.js
+          test -d dist/mod
+          test -f dist/server/node_modules/fastify/package.json
+          if find dist/public dist/server dist/mod -type f -name '*.map' | grep -q .; then
+            echo "Error: source map (*.map) masih ada di dist/ — cek vite/tsc/build.sh" >&2
+            find dist/public dist/server dist/mod -type f -name '*.map' | head -20
+            exit 1
+          fi
+          if grep -R --include='*.js' -E '(\\.\\./)+mod/[^\"'\'' ]+\\.vue' dist/public 2>/dev/null | grep -q .; then
+            echo "Error: path ../mod/*.vue masih ada di dist/public — cek virtual module + obfuscate plugin" >&2
+            grep -R --include='*.js' -E '(\\.\\./)+mod/[^\"'\'' ]+\\.vue' dist/public 2>/dev/null | head -10
+            exit 1
+          fi
+          test -L dist/mod/node_modules || test -d dist/mod/node_modules
+          test -f dist/database/script/001_insert_dev-ref-customer_module.sql
+          test -x dist/script/run-pg-sql.sh
+          echo "dist/ OK — tanpa *.map, ../mod/*.vue di JS, mod/node_modules tersedia ($(du -sh dist | cut -f1))"
+
+      - name: Paket artefak dist
+        run: tar -I 'gzip -1' -cf dist.tgz -C dist .
+
+      - name: Upload dist.tgz ke server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          source: dist.tgz
+          target: /tmp
+
+      - name: Ekstrak dist & reload PM2
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script: |
+            set -euo pipefail
+
+            DEPLOY_PATH="${{ secrets.DEPLOY_PATH }}"
+            PM2_NAME="${{ secrets.PM2_APP_NAME }}"
+            HEALTH_URL="${{ secrets.HEALTH_CHECK_URL }}"
+            if [ -z "$PM2_NAME" ]; then PM2_NAME="fw-integra"; fi
+
+            if [ -z "$DEPLOY_PATH" ]; then
+              echo "Error: secret DEPLOY_PATH belum diset." >&2
+              exit 1
+            fi
+
+            echo "==== Deploy FW-Integra (dist/) → ${DEPLOY_PATH} ===="
+
+            mkdir -p "$DEPLOY_PATH"
+
+            if [ -f "$DEPLOY_PATH/server/.env" ]; then
+              cp "$DEPLOY_PATH/server/.env" /tmp/fw-server.env.bak
+            fi
+            if [ -d "$DEPLOY_PATH/app" ]; then
+              cp -a "$DEPLOY_PATH/app" /tmp/fw-app.bak
+            fi
+            if [ -d "$DEPLOY_PATH/log" ]; then
+              cp -a "$DEPLOY_PATH/log" /tmp/fw-log.bak
+            fi
+            # Legacy path (deploy lama)
+            if [ -d "$DEPLOY_PATH/storage" ]; then
+              cp -a "$DEPLOY_PATH/storage" /tmp/fw-storage-legacy.bak
+            fi
+
+            rm -rf "$DEPLOY_PATH/server" "$DEPLOY_PATH/public" "$DEPLOY_PATH/mod" \
+              "$DEPLOY_PATH/config-examples" "$DEPLOY_PATH/README-deploy.txt"
+            tar xzf /tmp/dist.tgz -C "$DEPLOY_PATH"
+            rm -f /tmp/dist.tgz
+
+            if [ -f /tmp/fw-server.env.bak ]; then
+              mv /tmp/fw-server.env.bak "$DEPLOY_PATH/server/.env"
+            elif [ ! -f "$DEPLOY_PATH/server/.env" ]; then
+              cp "$DEPLOY_PATH/config-examples/server.env.example" "$DEPLOY_PATH/server/.env"
+              echo "Peringatan: server/.env dibuat dari contoh — sesuaikan di server sebelum produksi." >&2
+            fi
+
+            if [ -d /tmp/fw-app.bak ]; then
+              mkdir -p "$DEPLOY_PATH/app"
+              cp -an /tmp/fw-app.bak/. "$DEPLOY_PATH/app/" 2>/dev/null || cp -a /tmp/fw-app.bak/. "$DEPLOY_PATH/app/"
+              rm -rf /tmp/fw-app.bak
+            fi
+
+            if [ -d /tmp/fw-log.bak ]; then
+              mkdir -p "$DEPLOY_PATH/log"
+              cp -an /tmp/fw-log.bak/. "$DEPLOY_PATH/log/" 2>/dev/null || cp -a /tmp/fw-log.bak/. "$DEPLOY_PATH/log/"
+              rm -rf /tmp/fw-log.bak
+            fi
+
+            if [ -d /tmp/fw-storage-legacy.bak ]; then
+              mkdir -p "$DEPLOY_PATH/app/public"
+              cp -an /tmp/fw-storage-legacy.bak/. "$DEPLOY_PATH/app/public/" 2>/dev/null \
+                || cp -a /tmp/fw-storage-legacy.bak/. "$DEPLOY_PATH/app/public/"
+              rm -rf /tmp/fw-storage-legacy.bak
+            fi
+
+            chmod -R u+rwX "$DEPLOY_PATH/app" "$DEPLOY_PATH/log" 2>/dev/null || true
+
+            SKIP_DB_MIG="${{ inputs.skip_db_migrations }}"
+            if [ "$SKIP_DB_MIG" = "true" ]; then
+              echo "=== Migrasi DB dilewati (skip_db_migrations=true) ==="
+            else
+              SQL_DIR="$DEPLOY_PATH/database/script"
+              RUN_PG="$DEPLOY_PATH/script/run-pg-sql.sh"
+              if [ ! -d "$SQL_DIR" ] || [ ! -f "$RUN_PG" ]; then
+                echo "Error: artefak migrasi DB tidak ada di paket deploy (database/script/, script/run-pg-sql.sh)." >&2
+                exit 1
+              fi
+              if [ ! -f "$DEPLOY_PATH/server/.env" ]; then
+                echo "Error: server/.env belum ada — tidak bisa migrasi DB." >&2
+                exit 1
+              fi
+              if ! command -v psql >/dev/null 2>&1; then
+                echo "Error: psql tidak ditemukan — install postgresql-client di server deploy." >&2
+                exit 1
+              fi
+              echo "=== Migrasi DB (docs/database/script/001–007 — idempoten) ==="
+              for f in "$SQL_DIR"/00{1,2,3,4,5,6,7}_*.sql; do
+                [ -f "$f" ] || continue
+                echo "— $(basename "$f")"
+                ENV_FILE="$DEPLOY_PATH/server/.env" bash "$RUN_PG" "$f"
+              done
+            fi
+
+            cd "$DEPLOY_PATH/server"
+            export NODE_ENV=production
+
+            PM2_BIN="${{ secrets.PM2_BIN }}"
+            NODE_BIN="${{ secrets.NODE_BIN }}"
+            setup_runtime_path() {
+              export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH"
+              if [ -s "$HOME/.nvm/nvm.sh" ]; then
+                export NVM_DIR="$HOME/.nvm"
+                . "$NVM_DIR/nvm.sh" 2>/dev/null || true
+              fi
+              if [ -n "${NODE_BIN:-}" ] && [ -x "$NODE_BIN" ]; then
+                export PATH="$(dirname "$NODE_BIN"):$PATH"
+              fi
+              if [ -n "${PM2_BIN:-}" ] && [ -x "$PM2_BIN" ]; then
+                pm2_real="$(readlink -f "$PM2_BIN" 2>/dev/null || echo "$PM2_BIN")"
+                export PATH="$(dirname "$pm2_real"):$PATH"
+              fi
+            }
+            resolve_pm2() {
+              if [ -n "${PM2_BIN:-}" ] && [ -x "$PM2_BIN" ]; then echo "$PM2_BIN"; return 0; fi
+              if command -v pm2 >/dev/null 2>&1; then command -v pm2; return 0; fi
+              for c in "$HOME/.local/bin/pm2" "$HOME/.npm-global/bin/pm2" "$HOME/.local/share/npm/bin/pm2" "/usr/local/bin/pm2"; do
+                if [ -x "$c" ]; then echo "$c"; return 0; fi
+              done
+              if command -v npm >/dev/null 2>&1; then
+                c="$(npm prefix -g 2>/dev/null)/bin/pm2"
+                if [ -x "$c" ]; then echo "$c"; return 0; fi
+              fi
+              return 1
+            }
+            setup_runtime_path
+            PM2_BIN="$(resolve_pm2)" || {
+              echo "Error: pm2 tidak ditemukan — lihat preflight / docs/deployment-release.md" >&2
+              exit 127
+            }
+            NODE_EXE="$(command -v node 2>/dev/null || true)"
+            if [ -z "$NODE_EXE" ] && [ -n "${NODE_BIN:-}" ] && [ -x "$NODE_BIN" ]; then NODE_EXE="$NODE_BIN"; fi
+            if [ -z "$NODE_EXE" ]; then
+              echo "Error: node tidak di PATH — set NODE_BIN atau PM2_BIN ke folder nvm/bin" >&2
+              exit 127
+            fi
+
+            if "$PM2_BIN" describe "$PM2_NAME" >/dev/null 2>&1; then
+              "$PM2_BIN" reload "$PM2_NAME" --update-env
+            else
+              "$PM2_BIN" start index.js --name "$PM2_NAME" --cwd "$DEPLOY_PATH/server" --interpreter "$NODE_EXE"
+            fi
+            "$PM2_BIN" save
+
+            if [ -n "$HEALTH_URL" ]; then
+              echo "=== Health check: ${HEALTH_URL} ==="
+              for i in 1 2 3 4 5 6 7 8 9 10; do
+                if curl -sf "$HEALTH_URL" | grep -q '"success":true'; then
+                  echo "Health OK"
+                  break
+                fi
+                if [ "$i" -eq 10 ]; then
+                  echo "Peringatan: health check gagal setelah reload — cek pm2 logs." >&2
+                  exit 1
+                fi
+                sleep 2
+              done
+            fi
+
+            echo "==== DEPLOY SELESAI ===="

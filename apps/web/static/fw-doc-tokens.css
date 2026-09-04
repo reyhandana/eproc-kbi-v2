@@ -1,0 +1,92 @@
+/**
+ * Token tema FW-Integra — selaras resources/js/themes/base.css
+ * Dipakai static/landingpage.html agar pewarnaan sama dengan aplikasi Vue.
+ */
+:root {
+    --fw-header-height: 56px;
+    --fw-footer-height: 40px;
+    --fw-sidebar-width: 265px;
+    --fw-sidebar-collapsed-width: 75px;
+    --fw-sidebar-right-width: 280px;
+    --fw-font: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+
+    --fw-font-size-base: 14px;
+    --fw-font-size-xs: 11px;
+    --fw-font-size-sm: 12px;
+    --fw-font-size-md: 13px;
+    --fw-font-size-lg: 16px;
+    --fw-font-size-xl: 1.125rem;
+
+    --fw-bg: #f1f5f9;
+    --fw-bg2: #f5f7fa;
+    --fw-bg-header: linear-gradient(135deg, #1e293b 0%, #0f172a 50%, #1e293b 100%);
+    --fw-bg-header-left: linear-gradient(160deg, #334155 0%, #1e293b 100%);
+    --fw-bg-header-right: transparent;
+    --fw-bg-header-toggle: rgba(51, 65, 85, 0.95);
+    --fw-header-text: #f1f5f9;
+    --fw-header-text-muted: #94a3b8;
+    --fw-header-border: rgba(148, 163, 184, 0.25);
+    --fw-bg-sidebar: #ffffff;
+    --fw-sidebar-text: #111c2d;
+    --fw-sidebar-text-muted: #5a6a85;
+    --fw-text: #0f172a;
+    --fw-text-muted: #64748b;
+    --fw-border: #e2e8f0;
+    --fw-sidebar-hover: rgba(59, 130, 246, 0.08);
+    --fw-tab-hover: rgba(0, 0, 0, 0.05);
+    --fw-accent: #3b82f6;
+    --fw-accent-soft: rgba(59, 130, 246, 0.12);
+    --fw-success: #16a34a;
+    --fw-success-soft: rgba(34, 197, 94, 0.15);
+    --fw-info: #2563eb;
+    --fw-info-soft: rgba(59, 130, 246, 0.15);
+    --fw-radius: 10px;
+    --fw-header-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme='dark'],
+.p-dark {
+    --fw-bg: #020617;
+    --fw-bg2: #0f172a;
+    --fw-bg-sidebar: #020617;
+    --fw-bg-header: linear-gradient(135deg, #020617 0%, #0f172a 40%, #020617 100%);
+    --fw-bg-header-left: linear-gradient(160deg, #0f172a 0%, #020617 100%);
+    --fw-header-text: #f8fafc;
+    --fw-header-text-muted: #94a3b8;
+    --fw-header-border: rgba(148, 163, 184, 0.2);
+    --fw-bg-header-right: transparent;
+    --fw-bg-header-toggle: rgba(30, 41, 59, 0.9);
+    --fw-sidebar-text: #e2e8f0;
+    --fw-sidebar-text-muted: #94a3b8;
+    --fw-text: #e5e7eb;
+    --fw-text-muted: #9ca3af;
+    --fw-border: rgba(148, 163, 184, 0.4);
+    --fw-sidebar-hover: rgba(148, 163, 184, 0.1);
+    --fw-tab-hover: rgba(148, 163, 184, 0.08);
+    --fw-success: #22c55e;
+    --fw-success-soft: rgba(34, 197, 94, 0.2);
+    --fw-info: #3b82f6;
+    --fw-info-soft: rgba(59, 130, 246, 0.2);
+    --fw-header-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+[data-style='standard'] {
+    --fw-accent: #3b82f6;
+    --fw-accent-soft: rgba(59, 130, 246, 0.12);
+    --fw-radius: 10px;
+    --fw-elevation: 0 18px 45px rgba(15, 23, 42, 0.32);
+}
+
+[data-style='modern'] {
+    --fw-accent: #6366f1;
+    --fw-accent-soft: rgba(99, 102, 241, 0.1);
+    --fw-radius: 14px;
+    --fw-elevation: 0 22px 60px rgba(15, 23, 42, 0.28);
+}
+
+[data-style='materialIM'] {
+    --fw-accent: #2196f3;
+    --fw-accent-soft: rgba(33, 150, 243, 0.14);
+    --fw-radius: 16px;
+    --fw-elevation: 0 24px 70px rgba(33, 33, 33, 0.35);
+}

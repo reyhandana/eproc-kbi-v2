@@ -1,0 +1,630 @@
+/* Token visual modul log-user-activity — selaras shell dev-ref-customer. */
+
+.module-log-user-activity {
+  --lua-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --lua-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--lua-primary) 12%, transparent));
+  --lua-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --lua-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --lua-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --lua-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --lua-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --lua-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --lua-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent),
+    0 1px 1px color-mix(in srgb, var(--fw-text, #0f172a) 2%, transparent);
+  --lua-success: var(--p-green-500, #22c55e);
+  --lua-success-soft: color-mix(in srgb, var(--lua-success) 14%, transparent);
+  --lua-warn: var(--p-orange-500, #f59e0b);
+  --lua-warn-soft: color-mix(in srgb, var(--lua-warn) 14%, transparent);
+  --lua-danger: var(--p-red-500, #ef4444);
+  --lua-danger-soft: color-mix(in srgb, var(--lua-danger) 14%, transparent);
+  --lua-info: var(--p-blue-500, #3b82f6);
+  --lua-info-soft: color-mix(in srgb, var(--lua-info) 14%, transparent);
+  --lua-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--lua-font);
+  color: var(--lua-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  /* Isi tinggi area konten (bukan 100vh) agar footer shell di atas .fw-footer */
+  height: 100%;
+  max-height: 100%;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-log-user-activity .lua-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--lua-surface);
+  border: 1px solid var(--lua-border);
+  border-radius: var(--lua-radius);
+  box-shadow: var(--lua-shadow);
+}
+
+.module-log-user-activity .lua-shell-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--lua-border);
+  background: var(--lua-surface);
+}
+
+.module-log-user-activity .lua-shell-header-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.module-log-user-activity .lua-shell-header-actions {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+.module-log-user-activity .lua-page-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--lua-text);
+}
+
+.module-log-user-activity .lua-page-title .pi,
+.module-log-user-activity .lua-page-title .ti {
+  color: var(--lua-primary);
+}
+
+.module-log-user-activity .lua-page-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: var(--fw-font-size-sm, 0.8125rem);
+  color: var(--lua-text-muted);
+  line-height: 1.4;
+}
+
+.module-log-user-activity .lua-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.35rem;
+  background: var(--lua-page-bg);
+}
+
+.module-log-user-activity .lua-shell-footer {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.75rem;
+  border-top: 1px solid var(--lua-border);
+  background: var(--lua-surface);
+}
+
+.module-log-user-activity .lua-card {
+  background: var(--lua-surface);
+  border: 1px solid var(--lua-border);
+  border-radius: var(--lua-radius);
+  min-width: 0;
+}
+
+.module-log-user-activity .lua-table-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-log-user-activity .lua-toolbar {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--lua-border);
+}
+
+.module-log-user-activity .lua-table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-log-user-activity .lua-table-scroll :deep(.p-datatable) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fw-table-font-size, var(--lua-font));
+}
+
+.module-log-user-activity .lua-table-scroll.app-table--custom-font :deep(.p-datatable) {
+  font-size: var(--fw-table-font-size);
+}
+
+.module-log-user-activity .lua-table-scroll :deep(.p-datatable-table-container),
+.module-log-user-activity .lua-table-scroll :deep(.p-datatable-wrapper) {
+  flex: 1;
+  min-height: 12rem;
+}
+
+.module-log-user-activity .lua-datatable :deep(.p-datatable-thead > tr > th),
+.module-log-user-activity .lua-datatable :deep(.p-datatable-tbody > tr > td) {
+  font-size: inherit;
+}
+
+.module-log-user-activity .lua-cell {
+  font-size: inherit;
+  line-height: 1.35;
+}
+
+.module-log-user-activity .lua-cell--strong {
+  font-weight: 600;
+}
+
+.module-log-user-activity .lua-cell--muted {
+  color: var(--lua-text-muted);
+}
+
+.module-log-user-activity .lua-cell-sub {
+  font-size: 0.92em;
+  line-height: 1.35;
+  color: var(--lua-text-muted);
+}
+
+.module-log-user-activity .lua-datatable :deep(.p-datatable-thead > tr > th) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--lua-surface);
+  box-shadow: 0 1px 0 0 var(--lua-border);
+}
+
+.module-log-user-activity .lua-datatable :deep(.lua-col-no),
+.module-log-user-activity .lua-datatable :deep(th.lua-col-no),
+.module-log-user-activity .lua-datatable :deep(td.lua-col-no) {
+  text-align: center !important;
+  vertical-align: middle;
+}
+
+.module-log-user-activity .lua-datatable :deep(th.lua-col-no .p-datatable-column-header-content) {
+  justify-content: center;
+}
+
+.module-log-user-activity .lua-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+@media (min-width: 768px) {
+  .module-log-user-activity .lua-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .module-log-user-activity .lua-kpi-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.module-log-user-activity .lua-kpi-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--lua-surface);
+  border: 1px solid var(--lua-border);
+  border-radius: var(--lua-radius);
+  min-width: 0;
+}
+
+.module-log-user-activity .lua-kpi-icon {
+  width: 1.85rem;
+  height: 1.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.45rem;
+  flex-shrink: 0;
+  font-size: 0.85rem;
+}
+
+.module-log-user-activity .lua-kpi-icon--primary {
+  background: color-mix(in srgb, var(--lua-primary) 15%, transparent);
+  color: var(--lua-primary);
+}
+
+.module-log-user-activity .lua-kpi-icon--success {
+  background: var(--lua-success-soft);
+  color: var(--lua-success);
+}
+
+.module-log-user-activity .lua-kpi-icon--warn {
+  background: var(--lua-warn-soft);
+  color: var(--lua-warn);
+}
+
+.module-log-user-activity .lua-kpi-icon--danger {
+  background: var(--lua-danger-soft);
+  color: var(--lua-danger);
+}
+
+.module-log-user-activity .lua-kpi-icon--info {
+  background: var(--lua-info-soft);
+  color: var(--lua-info);
+}
+
+.module-log-user-activity .lua-kpi-label {
+  margin: 0;
+  font-size: var(--fw-font-size-xs, 0.75rem);
+  color: var(--lua-text-muted);
+  line-height: 1.2;
+}
+
+.module-log-user-activity .lua-kpi-value {
+  margin: 0.1rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--lua-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.module-log-user-activity .lua-kpi-meta {
+  margin: 0.15rem 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: var(--fw-font-size-xs, 0.7rem);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--lua-text-muted);
+}
+
+.module-log-user-activity .lua-kpi-meta--up {
+  color: var(--lua-success);
+}
+
+.module-log-user-activity .lua-kpi-meta--down {
+  color: var(--lua-danger);
+}
+
+.module-log-user-activity .lua-kpi-meta--alert {
+  color: var(--lua-danger);
+}
+
+.module-log-user-activity .lua-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--lua-text-muted);
+}
+
+.module-log-user-activity .lua-empty-illust {
+  width: 7.5rem;
+  max-width: 40%;
+  height: auto;
+  opacity: 0.85;
+}
+
+.module-log-user-activity .lua-empty-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--lua-text);
+}
+
+.module-log-user-activity .lua-empty-desc {
+  margin: 0;
+  max-width: 28rem;
+  font-size: var(--fw-font-size-sm, 0.8125rem);
+  line-height: 1.45;
+}
+
+.module-log-user-activity .lua-activity-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.module-log-user-activity .lua-activity-dot--login-ok {
+  background: var(--lua-success);
+}
+
+.module-log-user-activity .lua-activity-dot--login-fail {
+  background: var(--lua-danger);
+}
+
+.module-log-user-activity .lua-activity-dot--create {
+  background: var(--lua-primary);
+}
+
+.module-log-user-activity .lua-activity-dot--update {
+  background: #8b5cf6;
+}
+
+.module-log-user-activity .lua-activity-dot--delete {
+  background: var(--lua-warn);
+}
+
+.module-log-user-activity .lua-activity-dot--approval {
+  background: #06b6d4;
+}
+
+.module-log-user-activity .lua-activity-dot--other {
+  background: var(--lua-text-muted);
+}
+
+.module-log-user-activity .lua-module-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--lua-primary) 12%, transparent);
+  color: var(--lua-primary);
+  font-size: 0.75rem;
+}
+
+.module-log-user-activity .lua-avatar-fallback {
+  background: color-mix(in srgb, var(--lua-primary) 20%, transparent);
+  color: var(--lua-primary);
+}
+
+.module-log-user-activity .lua-detail-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.module-log-user-activity .lua-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.92em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.module-log-user-activity .lua-status-tag--ok {
+  background: var(--lua-success-soft);
+  color: var(--lua-success);
+}
+
+.module-log-user-activity .lua-status-tag--fail {
+  background: var(--lua-danger-soft);
+  color: var(--lua-danger);
+}
+
+.module-log-user-activity.fw-dialog-host {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  display: block;
+  flex: none;
+  width: 100%;
+  margin-inline: 0;
+}
+
+.module-log-user-activity .lua-detail-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--lua-border);
+  border-radius: var(--lua-radius);
+  background: color-mix(in srgb, var(--lua-primary) 5%, var(--lua-surface));
+}
+
+.module-log-user-activity .lua-detail-hero__name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--lua-text);
+}
+
+.module-log-user-activity .lua-detail-hero__meta {
+  margin-top: 0.15rem;
+  font-size: var(--fw-font-size-sm, 0.8125rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.module-log-user-activity .lua-detail-hero__sep {
+  opacity: 0.55;
+}
+
+.module-log-user-activity .lua-activity-chip {
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--lua-surface);
+  border: 1px solid var(--lua-border);
+  color: var(--lua-text);
+}
+
+.module-log-user-activity .lua-detail-sections {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+}
+
+@media (min-width: 768px) {
+  .module-log-user-activity .lua-detail-sections {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.module-log-user-activity .lua-detail-section,
+.module-log-user-activity .lua-detail-block {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--lua-border);
+  border-radius: var(--lua-radius);
+  background: var(--lua-surface);
+  min-width: 0;
+}
+
+.module-log-user-activity .lua-detail-section__title {
+  margin: 0 0 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--lua-text-muted);
+}
+
+.module-log-user-activity .lua-detail-section__title .pi {
+  font-size: 0.8rem;
+  color: var(--lua-primary);
+}
+
+.module-log-user-activity .lua-detail-section__body {
+  font-size: 0.875rem;
+  color: var(--lua-text);
+  word-break: break-word;
+}
+
+.module-log-user-activity .lua-detail-module {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.module-log-user-activity .lua-detail-code {
+  display: inline-block;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.3rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  background: color-mix(in srgb, var(--lua-primary) 10%, transparent);
+  color: var(--lua-primary);
+}
+
+.module-log-user-activity .lua-detail-kv {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0.25rem 0.5rem;
+  align-items: start;
+}
+
+.module-log-user-activity .lua-detail-kv + .lua-detail-kv {
+  margin-top: 0.35rem;
+}
+
+.module-log-user-activity .lua-detail-kv__k {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--lua-text-muted);
+}
+
+.module-log-user-activity .lua-detail-kv__v {
+  font-size: 0.875rem;
+  color: var(--lua-text);
+  word-break: break-word;
+}
+
+.module-log-user-activity .lua-detail-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+}
+
+.module-log-user-activity .lua-detail-block__text {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--lua-text);
+  word-break: break-word;
+}
+
+.module-log-user-activity .lua-detail-payload {
+  border: 1px solid var(--lua-border);
+  border-radius: calc(var(--lua-radius) - 0.1rem);
+  overflow: hidden;
+  min-height: 8rem;
+}
+
+/* Filter drawer — header berwarna selaras AppModalDialog */
+.p-drawer.lua-filter-drawer {
+  --fw-modal-accent: var(--fw-accent, var(--p-primary-color, #3b82f6));
+  --fw-modal-on-accent: #ffffff;
+  border-left: 1px solid var(--lua-border, var(--fw-border, var(--p-content-border-color)));
+}
+
+.p-drawer.lua-filter-drawer .lua-filter-drawer__header,
+.p-drawer.lua-filter-drawer .p-drawer-header.lua-filter-drawer__header {
+  background: var(--fw-modal-accent);
+  color: var(--fw-modal-on-accent);
+  border: none;
+  border-bottom: none;
+  padding: 1rem 1.15rem;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.p-drawer.lua-filter-drawer .lua-filter-drawer__close,
+.p-drawer.lua-filter-drawer .p-drawer-header .p-button {
+  color: var(--fw-modal-on-accent) !important;
+  width: 2rem;
+  height: 2rem;
+}
+
+.p-drawer.lua-filter-drawer .lua-filter-drawer__close:hover,
+.p-drawer.lua-filter-drawer .p-drawer-header .p-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--fw-modal-on-accent) 18%, transparent) !important;
+  color: var(--fw-modal-on-accent) !important;
+}
+
+.p-drawer.lua-filter-drawer .lua-filter-drawer__content,
+.p-drawer.lua-filter-drawer .p-drawer-content.lua-filter-drawer__content {
+  padding: 0.75rem 1rem 1.25rem;
+}
+
+.lua-filter-drawer .lua-field > label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--lua-text, var(--fw-text, var(--p-text-color)));
+}
+
+.lua-filter-drawer .lua-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--lua-border, var(--fw-border, var(--p-content-border-color)));
+}

@@ -1,0 +1,38 @@
+/** Layout modul doc-teknis — embed iframe dokumentasi eksternal. */
+.module-doc-teknis {
+    width: 100%;
+    min-width: 0;
+}
+
+.doc-teknis-embed {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 0.75rem;
+}
+
+.doc-teknis-embed-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.25rem 0;
+}
+
+.doc-teknis-iframe-wrap {
+    flex: 1 1 auto;
+    min-height: min(85vh, 56rem);
+    display: flex;
+    flex-direction: column;
+}
+
+.doc-teknis-iframe {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: min(85vh, 56rem);
+    border: 0;
+    border-radius: var(--fw-radius);
+    background: var(--fw-bg);
+}

@@ -1,0 +1,186 @@
+/* Token visual modul code-module — selaras shell dev-ref-customer (--drc-*). */
+
+.module-code-module {
+  --cm-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --cm-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--cm-primary) 12%, transparent));
+  --cm-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --cm-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --cm-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --cm-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --cm-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --cm-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --cm-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent),
+    0 1px 1px color-mix(in srgb, var(--fw-text, #0f172a) 2%, transparent);
+  --cm-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--cm-font);
+  color: var(--cm-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-code-module .cm-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius);
+  box-shadow: var(--cm-shadow);
+}
+
+.module-code-module .cm-shell-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--cm-border);
+  background: var(--cm-surface);
+}
+
+.module-code-module .cm-shell-header-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.module-code-module .cm-shell-header-actions {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+.module-code-module .cm-page-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--cm-text);
+}
+
+.module-code-module .cm-page-title .pi,
+.module-code-module .cm-page-title .ti {
+  color: var(--cm-primary);
+}
+
+.module-code-module .cm-page-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: var(--fw-font-size-sm, 0.8125rem);
+  color: var(--cm-text-muted);
+  line-height: 1.4;
+}
+
+.module-code-module .cm-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.35rem;
+  background: var(--cm-page-bg);
+}
+
+/* Wrapper view: jangan pakai kelas PrimeFlex `flex` di sini —
+   `display: flex !important` menimpa inline `display: none` dari v-show. */
+.module-code-module .cm-view-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-code-module .cm-shell-footer {
+  flex: 0 0 auto;
+  padding: 0.35rem 0.85rem;
+  border-top: 1px solid var(--cm-border);
+  background: var(--cm-surface);
+}
+
+.module-code-module .cm-footer-hint {
+  margin: 0;
+  font-size: var(--fw-font-size-xs, 0.75rem);
+  color: var(--cm-text-muted);
+  line-height: 1.4;
+}
+
+.module-code-module .cm-card {
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius);
+  min-width: 0;
+}
+
+.module-code-module .cm-table-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-code-module .cm-toolbar {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--cm-border);
+}
+
+.module-code-module .cm-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem;
+  border-radius: var(--cm-radius);
+  background: color-mix(in srgb, var(--cm-page-bg) 80%, transparent);
+  border: 1px solid var(--cm-border);
+}
+
+.module-code-module .cm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--cm-text-muted);
+}
+
+.module-code-module .cm-empty-illust {
+  width: 7.5rem;
+  max-width: 40%;
+  height: auto;
+  opacity: 0.85;
+}
+
+.module-code-module .cm-empty-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--cm-text);
+}
+
+.module-code-module .cm-empty-desc {
+  margin: 0;
+  max-width: 28rem;
+  font-size: var(--fw-font-size-sm, 0.8125rem);
+  line-height: 1.45;
+}

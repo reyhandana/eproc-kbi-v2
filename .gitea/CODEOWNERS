@@ -1,0 +1,8 @@
+# Pemilik review wajib untuk file sensitif deploy & CI.
+# Gitea: aktifkan "Enable Code Owners" di repo Settings → Repository.
+# Branch protection: wajibkan review dari owner sebelum merge ke `main` / `development`.
+
+.gitea/workflows/*  @admin @devops
+docs/deployment-release.md  @admin @devops
+apps/api/.env.production.example  @admin @devops
+docs/config/nginx-*.conf  @admin @devops

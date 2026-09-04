@@ -1,0 +1,89 @@
+name: Deploy FW-Integra Dev/Staging (monorepo)
+run-name: Dev deploy oleh ${{ gitea.actor }}
+
+# ⚠️ STAGING / DEV SAJA — JANGAN untuk production.
+# Workflow ini: git pull di server → build in-place → reload PM2 (source repo tetap di disk).
+#
+# Struktur monorepo: apps/api/, apps/web/, artifact/, apps/mod/
+# PM2: cwd apps/api/, entry artifact/api/index.js (Opsi A — FW_SPA_ENABLED=true di apps/api/.env)
+#
+# Staging yang meniru production (tanpa source di server): pakai deploy-prod.yml ke server staging.
+#
+# Secrets Gitea (Settings → Secrets):
+#   DEPLOY_HOST, DEPLOY_USER, DEPLOY_KEY
+#   DEPLOY_PATH          — folder repo di server, mis. /var/www/itgfw-nodejs
+#   DEPLOY_BRANCH        — opsional, default: development
+#   PM2_APP_NAME         — opsional, default: fw-integra-dev
+#   DEPLOY_PORT          — opsional, default 22
+#
+# Dokumentasi: docs/deployment-release.md
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy ke server via SSH
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script: |
+            set -euo pipefail
+
+            DEPLOY_PATH="${{ secrets.DEPLOY_PATH }}"
+            BRANCH="${{ secrets.DEPLOY_BRANCH }}"
+            PM2_NAME="${{ secrets.PM2_APP_NAME }}"
+
+            if [ -z "$BRANCH" ]; then BRANCH="development"; fi
+            if [ -z "$PM2_NAME" ]; then PM2_NAME="fw-integra-dev"; fi
+
+            if [ -z "$DEPLOY_PATH" ]; then
+              echo "Error: secret DEPLOY_PATH belum diset." >&2
+              exit 1
+            fi
+
+            echo "==== [STAGING ONLY] Deploy FW-Integra → ${DEPLOY_PATH} (branch ${BRANCH}) ===="
+            echo "Peringatan: server memuat source repo penuh — bukan untuk production." >&2
+            echo "Tip: staging prod-like tanpa source → gunakan workflow deploy-prod.yml." >&2
+
+            cd "$DEPLOY_PATH"
+
+            echo "=== Git pull ${BRANCH} ==="
+            git fetch origin
+            git checkout "$BRANCH"
+            git pull origin "$BRANCH"
+
+            echo "=== Install dependencies (monorepo root) ==="
+            npm ci
+
+            echo "=== Typecheck (unit test sudah di CI — lewati di server) ==="
+            npm run typecheck
+
+            echo "=== Build frontend + API + modul ==="
+            npm run build:prod
+            npm run verify:modules
+
+            echo "=== Reload PM2 (Opsi A — API + SPA dari Node) ==="
+            API_CWD="$DEPLOY_PATH/apps/api"
+            API_ENTRY="$DEPLOY_PATH/artifact/api/index.js"
+            export NODE_ENV=production
+
+            if [ ! -f "$API_ENTRY" ]; then
+              echo "Error: $API_ENTRY tidak ada — build gagal?" >&2
+              exit 1
+            fi
+
+            if pm2 describe "$PM2_NAME" >/dev/null 2>&1; then
+              pm2 reload "$PM2_NAME" --update-env
+            else
+              pm2 start "$API_ENTRY" --name "$PM2_NAME" --cwd "$API_CWD"
+            fi
+            pm2 save
+
+            echo "==== DEPLOY DEV SELESAI ===="

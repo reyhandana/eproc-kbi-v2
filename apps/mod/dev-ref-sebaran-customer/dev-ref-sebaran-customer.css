@@ -1,0 +1,657 @@
+/* Dashboard sebaran customer — mirip mockup: KPI + peta + widget */
+
+.module-dev-ref-sebaran-customer {
+  --dsc-primary: #2563eb;
+  --dsc-primary-soft: rgba(37, 99, 235, 0.12);
+  --dsc-surface: var(--fw-bg2, var(--p-content-background, #ffffff));
+  --dsc-page-bg: var(--fw-bg, var(--p-surface-ground, #f4f7fb));
+  --dsc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --dsc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --dsc-border: var(--fw-border, var(--p-content-border-color, #e8eef5));
+  --dsc-radius: 0.65rem;
+  --dsc-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --dsc-success: #16a34a;
+  --dsc-warn: #d97706;
+  --dsc-danger: #dc2626;
+  --dsc-info: #2563eb;
+  --dsc-purple: #7c3aed;
+  --dsc-teal: #0d9488;
+  --dsc-orange: #ea580c;
+  --dsc-pink: #db2777;
+  --dsc-gap: 0.75rem;
+  --dsc-font: var(--fw-font-size-md, 0.875rem);
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--dsc-font);
+  color: var(--dsc-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-dev-ref-sebaran-customer .dsc-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.75rem 0.9rem 1.1rem;
+  background: var(--dsc-page-bg);
+}
+
+/* ── Header ── */
+.module-dev-ref-sebaran-customer .dsc-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-page-title {
+  margin: 0;
+  font-size: 1.28rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--dsc-text);
+  line-height: 1.2;
+}
+
+.module-dev-ref-sebaran-customer .dsc-page-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+  color: var(--dsc-text-muted);
+  line-height: 1.4;
+  max-width: 40rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-period-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--dsc-border);
+  border-radius: 0.5rem;
+  background: var(--dsc-surface);
+  color: var(--dsc-text);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: var(--dsc-shadow);
+}
+
+.module-dev-ref-sebaran-customer .dsc-period-btn:hover {
+  border-color: color-mix(in srgb, var(--dsc-primary) 40%, var(--dsc-border));
+}
+
+.module-dev-ref-sebaran-customer .dsc-period-btn .pi {
+  color: var(--dsc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-period-pop {
+  padding: 0.35rem;
+  min-width: 16rem;
+}
+
+/* ── KPI 6 kolom ── */
+.module-dev-ref-sebaran-customer .dsc-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--dsc-gap);
+  margin-bottom: var(--dsc-gap);
+}
+
+.module-dev-ref-sebaran-customer .dsc-kpi-card {
+  background: var(--dsc-surface);
+  border: 1px solid var(--dsc-border);
+  border-radius: var(--dsc-radius);
+  box-shadow: var(--dsc-shadow);
+  padding: 0.7rem 0.8rem;
+  min-width: 0;
+}
+
+.module-dev-ref-sebaran-customer .dsc-kpi-skeleton {
+  min-height: 4.5rem;
+  background: linear-gradient(90deg, #f1f5f9, #e2e8f0, #f1f5f9);
+  background-size: 200% 100%;
+  animation: dsc-shimmer 1.2s ease infinite;
+}
+
+@keyframes dsc-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.module-dev-ref-sebaran-customer .dsc-kpi-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-kpi-text {
+  min-width: 0;
+}
+
+.module-dev-ref-sebaran-customer .dsc-kpi-label {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--dsc-text-muted);
+}
+
+.module-dev-ref-sebaran-customer .dsc-kpi-value {
+  margin: 0.2rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--dsc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.module-dev-ref-sebaran-customer .dsc-kpi-trend {
+  margin: 0.25rem 0 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.module-dev-ref-sebaran-customer .dsc-kpi-trend.is-up { color: var(--dsc-success); }
+.module-dev-ref-sebaran-customer .dsc-kpi-trend.is-down { color: var(--dsc-danger); }
+
+.module-dev-ref-sebaran-customer .dsc-kpi-caption {
+  margin: 0.25rem 0 0;
+  font-size: 0.65rem;
+  color: var(--dsc-text-muted);
+  line-height: 1.3;
+}
+
+.module-dev-ref-sebaran-customer .dsc-kpi-icon {
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.85rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-kpi-icon--blue { background: rgba(37, 99, 235, 0.12); color: #2563eb; }
+.module-dev-ref-sebaran-customer .dsc-kpi-icon--green { background: rgba(22, 163, 74, 0.12); color: #16a34a; }
+.module-dev-ref-sebaran-customer .dsc-kpi-icon--purple { background: rgba(124, 58, 237, 0.12); color: #7c3aed; }
+.module-dev-ref-sebaran-customer .dsc-kpi-icon--orange { background: rgba(234, 88, 12, 0.12); color: #ea580c; }
+.module-dev-ref-sebaran-customer .dsc-kpi-icon--teal { background: rgba(13, 148, 136, 0.12); color: #0d9488; }
+.module-dev-ref-sebaran-customer .dsc-kpi-icon--pink { background: rgba(219, 39, 119, 0.12); color: #db2777; }
+
+/* ── Map card ── */
+.module-dev-ref-sebaran-customer .dsc-map-card {
+  background: var(--dsc-surface);
+  border: 1px solid var(--dsc-border);
+  border-radius: var(--dsc-radius);
+  box-shadow: var(--dsc-shadow);
+  overflow: hidden;
+  margin-bottom: var(--dsc-gap);
+}
+
+.module-dev-ref-sebaran-customer .dsc-map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--dsc-border);
+}
+
+.module-dev-ref-sebaran-customer .dsc-country-select {
+  min-width: 9rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-mode-toggle .p-togglebutton {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.4rem 0.85rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-map-body {
+  position: relative;
+  height: min(52vh, 28rem);
+  min-height: 22rem;
+  background: #e8eef5;
+}
+
+.module-dev-ref-sebaran-customer .dsc-map-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.module-dev-ref-sebaran-customer .dsc-map {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.module-dev-ref-sebaran-customer .dsc-map-controls {
+  position: absolute;
+  z-index: 520;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+
+.module-dev-ref-sebaran-customer .dsc-map-controls--top {
+  top: 0.7rem;
+  left: 0.7rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-map-controls--bottom {
+  left: 0.7rem;
+  bottom: 5.1rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-map-controls > * {
+  pointer-events: auto;
+}
+
+.module-dev-ref-sebaran-customer .dsc-basemap-select {
+  min-width: 10rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+.module-dev-ref-sebaran-customer .dsc-basemap-select.p-select {
+  background: var(--dsc-surface);
+  border-color: var(--dsc-border);
+  font-size: 0.75rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-map-controls .p-button {
+  width: 2.15rem;
+  height: 2.15rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+  background: var(--dsc-surface);
+}
+
+.module-dev-ref-sebaran-customer .dsc-map-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 450;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  background: rgba(244, 247, 251, 0.65);
+  color: var(--dsc-text-muted);
+}
+
+.module-dev-ref-sebaran-customer .dsc-map-side {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 500;
+  width: min(15.5rem, calc(100% - 1.5rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  pointer-events: none;
+}
+
+.module-dev-ref-sebaran-customer .dsc-side-block {
+  pointer-events: auto;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--dsc-border);
+  border-radius: 0.6rem;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  padding: 0.7rem 0.8rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-side-title {
+  margin: 0 0 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dsc-text-muted);
+}
+
+.module-dev-ref-sebaran-customer .dsc-legend-hint {
+  margin: -0.25rem 0 0.55rem;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  color: var(--dsc-text-muted);
+}
+
+.module-dev-ref-sebaran-customer .dsc-legend-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.72rem;
+  color: var(--dsc-text);
+}
+
+.module-dev-ref-sebaran-customer .dsc-legend-dot {
+  display: inline-block;
+  border-radius: 999px;
+  background: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
+  flex-shrink: 0;
+}
+
+.module-dev-ref-sebaran-customer .dsc-side-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-reset-btn {
+  align-self: flex-start;
+  margin-top: 0.15rem;
+}
+
+/* Cluster bubble (Leaflet DivIcon) */
+.module-dev-ref-sebaran-customer .dsc-cluster-icon {
+  background: transparent !important;
+  border: none !important;
+}
+
+.module-dev-ref-sebaran-customer .dsc-cluster-bubble {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45), 0 0 0 3px rgba(37, 99, 235, 0.2);
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.module-dev-ref-sebaran-customer .dsc-cluster-bubble:hover {
+  transform: scale(1.06);
+}
+
+.module-dev-ref-sebaran-customer .dsc-point-bubble {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #2563eb;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.45);
+}
+
+/* MarkerCluster coverage / spiderfy */
+.module-dev-ref-sebaran-customer .marker-cluster {
+  background: transparent !important;
+}
+
+.module-dev-ref-sebaran-customer .leaflet-cluster-anim .leaflet-marker-icon,
+.module-dev-ref-sebaran-customer .leaflet-cluster-anim .leaflet-marker-shadow {
+  transition: transform 0.25s ease-out, opacity 0.25s ease-in;
+}
+
+.module-dev-ref-sebaran-customer .leaflet-container {
+  font: inherit;
+  background: #e8eef5;
+}
+
+.module-dev-ref-sebaran-customer .leaflet-popup-content-wrapper {
+  border-radius: 0.5rem;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.module-dev-ref-sebaran-customer .dsc-popup {
+  min-width: 11rem;
+  font-size: 0.8rem;
+  color: #0f172a;
+}
+
+.module-dev-ref-sebaran-customer .dsc-popup-name {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-popup-meta {
+  margin: 0.1rem 0 0.45rem;
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-popup-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.55rem;
+  margin: 0;
+}
+
+.module-dev-ref-sebaran-customer .dsc-popup-grid dt {
+  margin: 0;
+  color: #64748b;
+}
+
+.module-dev-ref-sebaran-customer .dsc-popup-grid dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* ── Widget bawah ── */
+.module-dev-ref-sebaran-customer .dsc-widget-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--dsc-gap);
+  margin-bottom: 0.65rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-card {
+  background: var(--dsc-surface);
+  border: 1px solid var(--dsc-border);
+  border-radius: var(--dsc-radius);
+  box-shadow: var(--dsc-shadow);
+  padding: 0.75rem 0.85rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.module-dev-ref-sebaran-customer .dsc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-bottom: 0.55rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-card-title {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--dsc-text);
+}
+
+.module-dev-ref-sebaran-customer .dsc-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.module-dev-ref-sebaran-customer .dsc-chart-box {
+  height: 11.5rem;
+  position: relative;
+}
+
+.module-dev-ref-sebaran-customer .dsc-empty {
+  margin: 2rem 0;
+  text-align: center;
+  color: var(--dsc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-status-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.65rem;
+  min-height: 11.5rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-card--status .dsc-card-body {
+  justify-content: flex-start;
+}
+
+.module-dev-ref-sebaran-customer .dsc-donut-wrap {
+  position: relative;
+  height: 7.25rem;
+  width: 7.25rem;
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
+.module-dev-ref-sebaran-customer .dsc-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.module-dev-ref-sebaran-customer .dsc-donut-center strong {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--dsc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.module-dev-ref-sebaran-customer .dsc-donut-center span {
+  font-size: 0.58rem;
+  font-weight: 500;
+  color: var(--dsc-text-muted);
+  margin-top: 0.1rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-status-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0.15rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  border-top: 1px solid var(--dsc-border);
+  padding-top: 0.55rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-status-legend li {
+  display: grid;
+  grid-template-columns: 0.55rem minmax(0, 1fr) auto auto;
+  gap: 0.4rem 0.45rem;
+  align-items: center;
+  font-size: 0.7rem;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.module-dev-ref-sebaran-customer .dsc-status-swatch {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.module-dev-ref-sebaran-customer .dsc-status-name {
+  color: var(--dsc-text);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.module-dev-ref-sebaran-customer .dsc-status-count {
+  color: var(--dsc-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.module-dev-ref-sebaran-customer .dsc-status-pct {
+  color: var(--dsc-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 2.4rem;
+}
+
+.module-dev-ref-sebaran-customer .dsc-page-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  padding: 0.35rem 0.15rem;
+  font-size: 0.7rem;
+  color: var(--dsc-text-muted);
+}
+
+/* ── Responsive ── */
+@media (max-width: 1280px) {
+  .module-dev-ref-sebaran-customer .dsc-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .module-dev-ref-sebaran-customer .dsc-widget-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .module-dev-ref-sebaran-customer .dsc-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .module-dev-ref-sebaran-customer .dsc-widget-grid {
+    grid-template-columns: 1fr;
+  }
+  .module-dev-ref-sebaran-customer .dsc-map-body {
+    height: 24rem;
+  }
+  .module-dev-ref-sebaran-customer .dsc-map-side {
+    position: static;
+    width: 100%;
+    padding: 0.65rem;
+    pointer-events: auto;
+  }
+}
+
+/* Dark */
+html.p-dark .module-dev-ref-sebaran-customer .dsc-side-block,
+html[data-theme='dark'] .module-dev-ref-sebaran-customer .dsc-side-block {
+  background: color-mix(in srgb, var(--dsc-surface) 96%, transparent);
+}

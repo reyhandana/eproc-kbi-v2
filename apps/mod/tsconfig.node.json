@@ -1,0 +1,26 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "lib": ["ES2022"],
+        "strict": true,
+        "skipLibCheck": true,
+        "esModuleInterop": true,
+        "resolveJsonModule": true,
+        "declaration": false,
+        "sourceMap": false,
+        "noEmitOnError": true,
+        "rootDir": ".",
+        "outDir": "../../artifact/mod",
+        "forceConsistentCasingInFileNames": true,
+        "paths": {
+            "knex": ["../api/node_modules/knex/types/index.d.ts"],
+            "exceljs": ["../api/node_modules/exceljs/index.d.ts"],
+            "pdf-lib": ["../api/node_modules/pdf-lib"],
+            "sanitize-html": ["../api/node_modules/sanitize-html"]
+        }
+    },
+    "include": ["./**/*.ts", "./_shared/types/**/*.d.ts"],
+    "exclude": ["../../artifact/mod", "**/*.vue", "**/*.php", "**/*.js", "**/*.test.ts"]
+}

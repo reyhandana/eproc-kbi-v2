@@ -1,0 +1,20 @@
+/* Kontainer peta — tinggi tetap agar Leaflet mengukur dimensi dengan benar */
+.module-dev-map-explorer .dev-map-explorer__map-wrap {
+    width: 100%;
+    min-height: 360px;
+    height: min(70vh, 640px);
+    border-radius: var(--fw-radius, 8px);
+    overflow: hidden;
+    border: 1px solid var(--fw-border);
+    background: var(--fw-bg-subtle, color-mix(in srgb, var(--fw-bg) 92%, var(--fw-border)));
+}
+
+/* Leaflet kontrol mengikuti tema */
+.module-dev-map-explorer :deep(.leaflet-container) {
+    font-family: var(--fw-font, inherit);
+    font-size: var(--fw-font-size-sm, 12px);
+}
+
+.module-dev-map-explorer :deep(.leaflet-popup-content-wrapper) {
+    border-radius: var(--fw-radius, 8px);
+}

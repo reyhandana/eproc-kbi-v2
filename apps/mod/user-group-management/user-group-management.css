@@ -1,0 +1,458 @@
+/* Token visual modul user-group-management — selaras shell dev-ref-customer. */
+
+.module-user-group-management {
+  --ugm-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --ugm-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--ugm-primary) 12%, transparent));
+  --ugm-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --ugm-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --ugm-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --ugm-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --ugm-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --ugm-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --ugm-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent),
+    0 1px 1px color-mix(in srgb, var(--fw-text, #0f172a) 2%, transparent);
+  --ugm-success: var(--p-green-500, #22c55e);
+  --ugm-success-soft: color-mix(in srgb, var(--ugm-success) 14%, transparent);
+  --ugm-warn: var(--p-orange-500, #f59e0b);
+  --ugm-warn-soft: color-mix(in srgb, var(--ugm-warn) 14%, transparent);
+  --ugm-danger: var(--p-red-500, #ef4444);
+  --ugm-danger-soft: color-mix(in srgb, var(--ugm-danger) 14%, transparent);
+  --ugm-info: var(--p-blue-500, #3b82f6);
+  --ugm-info-soft: color-mix(in srgb, var(--ugm-info) 14%, transparent);
+  --ugm-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--ugm-font);
+  color: var(--ugm-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-user-group-management .ugm-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ugm-surface);
+  border: 1px solid var(--ugm-border);
+  border-radius: var(--ugm-radius);
+  box-shadow: var(--ugm-shadow);
+}
+
+.module-user-group-management .ugm-shell-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--ugm-border);
+  background: var(--ugm-surface);
+}
+
+.module-user-group-management .ugm-shell-header-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.module-user-group-management .ugm-shell-header-actions {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+.module-user-group-management .ugm-page-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ugm-text);
+}
+
+.module-user-group-management .ugm-page-title .pi,
+.module-user-group-management .ugm-page-title .ti {
+  color: var(--ugm-primary);
+}
+
+.module-user-group-management .ugm-page-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: var(--fw-font-size-sm, 0.8125rem);
+  color: var(--ugm-text-muted);
+  line-height: 1.4;
+}
+
+.module-user-group-management .ugm-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.35rem;
+  background: var(--ugm-page-bg);
+}
+
+.module-user-group-management .ugm-shell-footer {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.75rem;
+  border-top: 1px solid var(--ugm-border);
+  background: var(--ugm-surface);
+}
+
+.module-user-group-management .ugm-card {
+  background: var(--ugm-surface);
+  border: 1px solid var(--ugm-border);
+  border-radius: var(--ugm-radius);
+  min-width: 0;
+}
+
+.module-user-group-management .ugm-table-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-user-group-management .ugm-toolbar {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--ugm-border);
+}
+
+.module-user-group-management .ugm-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+@media (min-width: 992px) {
+  .module-user-group-management .ugm-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.module-user-group-management .ugm-kpi-card {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.65rem;
+  background: var(--ugm-surface);
+  border: 1px solid var(--ugm-border);
+  border-radius: var(--ugm-radius);
+  min-width: 0;
+}
+
+.module-user-group-management .ugm-kpi-icon {
+  width: 1.85rem;
+  height: 1.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.45rem;
+  flex-shrink: 0;
+  font-size: 0.85rem;
+}
+
+.module-user-group-management .ugm-kpi-icon--blue {
+  background: color-mix(in srgb, var(--ugm-primary) 15%, transparent);
+  color: var(--ugm-primary);
+}
+
+.module-user-group-management .ugm-kpi-icon--green {
+  background: var(--ugm-success-soft);
+  color: var(--ugm-success);
+}
+
+.module-user-group-management .ugm-kpi-icon--purple {
+  background: color-mix(in srgb, #8b5cf6 18%, transparent);
+  color: #7c3aed;
+}
+
+.module-user-group-management .ugm-kpi-icon--indigo {
+  background: color-mix(in srgb, #6366f1 18%, transparent);
+  color: #4f46e5;
+}
+
+.module-user-group-management .ugm-kpi-label {
+  margin: 0;
+  font-size: var(--fw-font-size-xs, 0.75rem);
+  color: var(--ugm-text-muted);
+  line-height: 1.2;
+}
+
+.module-user-group-management .ugm-kpi-value {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ugm-text);
+}
+
+.module-user-group-management .ugm-kpi-meta {
+  margin: 0;
+  display: inline;
+  font-size: var(--fw-font-size-xs, 0.7rem);
+  font-weight: 600;
+  color: var(--ugm-text-muted);
+}
+
+.module-user-group-management .ugm-kpi-meta--ok {
+  color: var(--ugm-success);
+}
+
+.module-user-group-management .ugm-kpi-meta--accent {
+  color: #6366f1;
+}
+
+.module-user-group-management .ugm-kpi-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.module-user-group-management .ugm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--ugm-text-muted);
+}
+
+.module-user-group-management .ugm-empty-illust {
+  width: 7.5rem;
+  max-width: 40%;
+  height: auto;
+  opacity: 0.85;
+}
+
+.module-user-group-management .ugm-empty-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--ugm-text);
+}
+
+.module-user-group-management .ugm-empty-desc {
+  margin: 0;
+  max-width: 28rem;
+  font-size: var(--fw-font-size-sm, 0.8125rem);
+  line-height: 1.45;
+}
+
+.module-user-group-management .ugm-main-tabbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 0.15rem;
+  padding: 0.35rem 0.5rem 0;
+  border-bottom: 1px solid var(--ugm-border);
+  background: var(--ugm-surface);
+}
+
+.module-user-group-management .ugm-main-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 0.9rem;
+  font-family: inherit;
+  font-size: var(--fw-font-size-sm, 0.8125rem);
+  font-weight: 600;
+  color: var(--ugm-text-muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  border-radius: var(--ugm-radius) var(--ugm-radius) 0 0;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.module-user-group-management .ugm-main-tab:hover {
+  color: var(--ugm-text);
+  background: color-mix(in srgb, var(--ugm-primary) 6%, transparent);
+}
+
+.module-user-group-management .ugm-main-tab:focus-visible {
+  outline: 2px solid var(--ugm-primary);
+  outline-offset: 2px;
+}
+
+.module-user-group-management .ugm-main-tab--active {
+  color: var(--ugm-primary);
+  border-bottom-color: var(--ugm-primary);
+  background: color-mix(in srgb, var(--ugm-primary) 8%, transparent);
+}
+
+.module-user-group-management .ugm-main-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--ugm-text-muted) 14%, transparent);
+  color: inherit;
+}
+
+.module-user-group-management .ugm-main-tab--active .ugm-main-tab-count {
+  background: color-mix(in srgb, var(--ugm-primary) 16%, transparent);
+}
+
+/* Wrapper view: jangan pakai kelas PrimeFlex `flex` di sini —
+   `display: flex !important` menimpa inline `display: none` dari v-show. */
+.module-user-group-management .ugm-view-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-user-group-management .ugm-tab-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  gap: 0.5rem;
+}
+
+.module-user-group-management .ugm-table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-user-group-management .ugm-table-scroll :deep(.p-datatable) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.module-user-group-management .ugm-table-scroll :deep(.p-datatable-table-container),
+.module-user-group-management .ugm-table-scroll :deep(.p-datatable-wrapper) {
+  flex: 1;
+  min-height: 12rem;
+}
+
+.module-user-group-management .ugm-datatable :deep(.p-datatable-thead > tr > th) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--ugm-surface);
+  box-shadow: 0 1px 0 0 var(--ugm-border);
+}
+
+.module-user-group-management .ugm-datatable :deep(.ugm-col-no),
+.module-user-group-management .ugm-datatable :deep(th.ugm-col-no),
+.module-user-group-management .ugm-datatable :deep(td.ugm-col-no) {
+  text-align: center !important;
+  vertical-align: middle;
+}
+
+.module-user-group-management .ugm-datatable :deep(th.ugm-col-no .p-datatable-column-header-content) {
+  justify-content: center;
+}
+
+/* Filter drawer — header berwarna selaras AppModalDialog (fw-modal__*) */
+.p-drawer.ugm-filter-drawer {
+  --fw-modal-accent: var(--fw-accent, var(--p-primary-color, #3b82f6));
+  --fw-modal-on-accent: #ffffff;
+  border-left: 1px solid var(--ugm-border, var(--fw-border, var(--p-content-border-color)));
+}
+
+.p-drawer.ugm-filter-drawer .ugm-filter-drawer__header,
+.p-drawer.ugm-filter-drawer .p-drawer-header.ugm-filter-drawer__header {
+  background: var(--fw-modal-accent);
+  color: var(--fw-modal-on-accent);
+  border: none;
+  border-bottom: none;
+  padding: 1rem 1.15rem;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.p-drawer.ugm-filter-drawer .ugm-filter-drawer__close,
+.p-drawer.ugm-filter-drawer .p-drawer-header .p-button {
+  color: var(--fw-modal-on-accent) !important;
+  width: 2rem;
+  height: 2rem;
+}
+
+.p-drawer.ugm-filter-drawer .ugm-filter-drawer__close:hover,
+.p-drawer.ugm-filter-drawer .p-drawer-header .p-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--fw-modal-on-accent) 18%, transparent) !important;
+  color: var(--fw-modal-on-accent) !important;
+}
+
+.p-drawer.ugm-filter-drawer .ugm-filter-drawer__content,
+.p-drawer.ugm-filter-drawer .p-drawer-content.ugm-filter-drawer__content {
+  padding: 0.75rem 1rem 1.25rem;
+}
+
+.ugm-filter-drawer .ugm-field > label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ugm-text, var(--fw-text, var(--p-text-color)));
+}
+
+.ugm-filter-drawer .ugm-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--ugm-border, var(--fw-border, var(--p-content-border-color)));
+}
+
+/* Popover overflow group di tabel (teleport body) */
+.ugm-groups-popover .ugm-groups-popover__list {
+  min-width: 12rem;
+  max-width: 20rem;
+  padding: 0.15rem;
+}
+
+.ugm-groups-popover .ugm-groups-popover__title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  margin-bottom: 0.35rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.ugm-groups-popover .ugm-groups-popover__list > * + * {
+  margin-top: 0.25rem;
+}

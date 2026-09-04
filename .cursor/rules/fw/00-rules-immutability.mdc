@@ -1,0 +1,59 @@
+---
+description: Baseline rules FW frozen — aturan baru hanya file NN_addon_*.mdc; dilarang mengubah file frozen tanpa izin user.
+alwaysApply: true
+---
+
+# Rules FW — immutability & addon
+
+## Kebijakan (wajib)
+
+1. **Baseline frozen:** file di daftar **Frozen** di bawah **tidak boleh diubah** (edit/hapus/rename) oleh agent, kecuali user **secara eksplisit** mengizinkan perubahan pada file itu.
+2. **Aturan baru:** buat **file baru** di `.cursor/rules/fw/` dengan format nama:
+
+   ```text
+   {NN}_addon_{deskripsi-kebab}.mdc
+   ```
+
+   - **`{NN}`** — nomor urut **2 digit** (atau lebih bila perlu), **belum terpakai** di folder yang sama. Disarankan mulai dari **`20`** lalu `21`, `22`, … agar terpisah dari baseline `00`–`16`.
+   - **`addon_`** — prefiks wajib (huruf kecil + underscore).
+   - **`{deskripsi-kebab}`** — singkat, kebab-case (contoh: `validasi-export-csv`).
+
+   Contoh: `20_addon_validasi-export-csv.mdc`, `21_addon_integrasi-webhook.mdc`.
+
+3. **Isi addon:** boleh memperketat/menambah panduan untuk kasus produk. Jika bentrok dengan baseline, tulis eksplisit: *“Untuk kasus X, rule ini mengalahkan / melengkapi `01-core` §…”* — jangan menduplikasi seluruh isi baseline.
+4. **Jangan** “memperbaiki” baseline dengan menyunting `01-core.mdc` dll. Jika baseline kurang: **addon baru** atau minta izin user untuk thaw file frozen.
+5. File kebijakan ini (`00-rules-immutability.mdc`) termasuk **frozen** setelah dibuat.
+
+## Frozen (baseline — jangan diubah tanpa izin eksplisit)
+
+| File |
+|------|
+| `00-commit-ke-repo-server.mdc` |
+| `00-rules-immutability.mdc` |
+| `01-core.mdc` |
+| `02-rbac-users.mdc` |
+| `03-ui-primevue.mdc` |
+| `04-vue-standards.mdc` |
+| `05-primevue-imports.mdc` |
+| `06-framework-docs.mdc` |
+| `07-fw-itg26-schema.mdc` |
+| `08-domain-product-template.mdc` |
+| `09-formatters-utils.mdc` |
+| `10-table-search-highlight.mdc` |
+| `11-module-api-response.mdc` |
+| `13-dashboard-data-source.mdc` |
+| `15-fw-icons.mdc` |
+| `16-user-facing-errors.mdc` |
+
+Path: `.cursor/rules/fw/` + nama di atas.
+
+## Skills (`.cursor/skills/`)
+
+Skill baseline yang sudah ada: **jangan diubah** tanpa izin eksplisit user. Kebutuhan baru: **folder skill baru** (nama kebab-case), bukan rewrite skill lama. (Skills tidak memakai prefiks `addon_`; hanya **rules** `.mdc` yang wajib `NN_addon_`.)
+
+## Checklist sebelum menambah rule
+
+- [ ] Kebutuhan tidak bisa dipenuhi dengan merujuk baseline saja
+- [ ] Nama file = `{NN}_addon_{deskripsi}.mdc`, `NN` belum dipakai
+- [ ] Tidak menyentuh file di tabel Frozen
+- [ ] Frontmatter `description` (+ `globs` / `alwaysApply` sesuai kebutuhan)

@@ -1,0 +1,32 @@
+/**
+ * Urutan layer: utilities Tailwind dulu, lalu PrimeFlex (menang atas class bentrok: grid, col-*, flex, gap-*).
+ * PrimeVue styled tetap inject unlayered (cssLayer: false) — di atas layer Tailwind/PrimeFlex.
+ */
+@layer theme, base, components, utilities, primeflex;
+
+@import 'tailwindcss/theme' layer(theme);
+@import 'tailwindcss/preflight' layer(base);
+@import 'tailwindcss-primeui';
+@import './fw-appearance-theme.css';
+@import './fw-app-table.css';
+@import './fw-modal-dialog.css';
+
+@source '../**/*.js';
+@source '../**/*.vue';
+@source '../../../mod/**/*.vue';
+@source '../../../mod/**/*.css';
+
+@theme {
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+@import 'tailwindcss/utilities' layer(utilities);
+@import 'primeflex/primeflex.css' layer(primeflex);
+
+/** Form PrimeFlex (.grid + .col-*) — batalkan grid-column Tailwind yang ikut ter-generate dari @source modul. */
+@layer primeflex {
+    .grid:not([class*='grid-cols-']):not([class*='grid-rows-']) > [class*='col-'] {
+        grid-column: unset;
+    }
+}

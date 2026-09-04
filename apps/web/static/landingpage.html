@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FW-Integra — Dokumentasi Teknis Boilerplate</title>
+<script>
+(function () {
+    function applyFwTheme(mode) {
+        if (mode !== 'light' && mode !== 'dark') return;
+        var d = document.documentElement;
+        d.setAttribute('data-theme', mode);
+        d.setAttribute('data-bs-theme', mode);
+        if (mode === 'dark') d.classList.add('p-dark');
+        else d.classList.remove('p-dark');
+    }
+    var applied = false;
+    try {
+        var raw = localStorage.getItem('theme');
+        if (raw) {
+            var j = JSON.parse(raw);
+            var m = j && j.mode;
+            if (m === 'light' || m === 'dark') {
+                applyFwTheme(m);
+                applied = true;
+            }
+        }
+    } catch (e) {}
+    if (!applied) applyFwTheme('light');
+    try {
+        var raw2 = localStorage.getItem('theme');
+        if (raw2) {
+            var j2 = JSON.parse(raw2);
+            var st = j2 && j2.style;
+            if (st === 'standard' || st === 'modern' || st === 'materialIM') {
+                document.documentElement.setAttribute('data-style', st);
+            }
+        }
+    } catch (e2) {}
+    try {
+        if (window.self !== window.top) {
+            document.documentElement.classList.add('fw-doc-embedded');
+        }
+    } catch (e3) {
+        document.documentElement.classList.add('fw-doc-embedded');
+    }
+})();
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/fw-doc-tokens.css">
+<style>
+:root {
+  --cream2: var(--fw-bg2);
+  --text: var(--fw-text);
+  --muted: var(--fw-text-muted);
+  --border: var(--fw-border);
+  --surface: var(--fw-bg-sidebar);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--fw-font),system-ui,sans-serif;background:var(--fw-bg);color:var(--fw-text);line-height:1.65;font-size:var(--fw-font-size-base);-webkit-font-smoothing:antialiased}
+
+.topnav{position:fixed;top:0;left:0;right:0;z-index:200;background:var(--fw-bg-header);border-bottom:1px solid var(--fw-header-border);box-shadow:var(--fw-header-shadow);display:flex;align-items:center;height:var(--fw-header-height);min-height:var(--fw-header-height)}
+.topnav-brand{padding:0 20px;font-size:var(--fw-font-size-sm);font-weight:700;color:var(--fw-header-text);white-space:nowrap;border-right:1px solid var(--fw-header-border);height:100%;display:flex;align-items:center;min-width:220px}
+.topnav-tabs{display:flex;height:100%;flex:1;overflow-x:auto}
+.topnav-tab{display:flex;align-items:center;gap:7px;padding:0 18px;font-size:var(--fw-font-size-sm);font-weight:500;color:var(--fw-header-text-muted);cursor:pointer;border:none;background:none;height:100%;white-space:nowrap;border-bottom:3px solid transparent;transition:all .2s}
+.topnav-tab:hover{color:var(--fw-header-text);background:var(--fw-tab-hover)}
+.topnav-tab.active{color:var(--fw-header-text);border-bottom-color:var(--fw-accent);background:var(--fw-accent-soft)}
+.topnav-tab .tab-num{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--fw-header-text-muted);background:var(--fw-accent-soft);padding:1px 5px;border-radius:3px}
+.topnav-version{padding:0 16px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--fw-header-text-muted);white-space:nowrap;border-left:1px solid var(--fw-header-border)}
+
+.sidebar{position:fixed;left:0;top:var(--fw-header-height);bottom:0;width:var(--fw-sidebar-width);background:var(--fw-bg-sidebar);border-right:1px solid var(--fw-border);z-index:100;overflow-y:auto;display:flex;flex-direction:column}
+.sb-panel{display:none;flex-direction:column}
+.sb-panel.active{display:flex}
+.sb-sec{padding:10px 0 4px}
+.sb-sec-title{font-size:var(--fw-font-size-xs);font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--fw-text-muted);padding:0 18px 5px}
+.sb-link{display:flex;align-items:center;gap:7px;padding:7px 18px;color:var(--fw-sidebar-text-muted);text-decoration:none;font-size:var(--fw-font-size-sm);border-left:3px solid transparent;transition:all .18s;line-height:1.4}
+.sb-link:hover,.sb-link.active{color:var(--fw-accent);background:var(--fw-sidebar-hover);border-left-color:var(--fw-accent)}
+
+.main{margin-left:var(--fw-sidebar-width);margin-top:var(--fw-header-height);min-width:0;width:auto}
+.doc-panel{display:none}
+.doc-panel.active{display:block}
+
+/* Di iframe modul doc-teknis: sidebar disembunyikan — navigasi cukup tab atas */
+html.fw-doc-embedded .sidebar{display:none}
+html.fw-doc-embedded .main{margin-left:0;width:100%;max-width:100%}
+html.fw-doc-embedded .topnav-brand{min-width:0;padding:0 14px}
+html.fw-doc-embedded .sec{padding-left:28px;padding-right:28px}
+html.fw-doc-embedded .hero{padding-left:28px;padding-right:28px}
+html.fw-doc-embedded .statsbar{padding-left:28px;padding-right:28px}
+
+.hero{background:var(--fw-bg-header);padding:48px 52px 40px;position:relative;overflow:hidden}
+.hero::before{content:'';position:absolute;top:-80px;right:-60px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(59,130,246,.12) 0%,transparent 70%)}
+.hero-badge{display:inline-flex;align-items:center;gap:6px;background:var(--fw-accent-soft);border:1px solid rgba(59,130,246,.35);border-radius:100px;padding:5px 14px;margin-bottom:16px;font-size:var(--fw-font-size-xs);font-weight:500;color:var(--fw-header-text);position:relative;z-index:1}
+.hero-title{font-size:clamp(1.45rem,3.5vw,2.1rem);font-weight:800;color:var(--fw-header-text);line-height:1.15;margin-bottom:8px;position:relative;z-index:1}
+.hero-title span{color:#93c5fd}
+.hero-sub{font-size:var(--fw-font-size-md);color:var(--fw-header-text-muted);margin-bottom:20px;max-width:52rem;position:relative;z-index:1}
+.hero-meta{display:flex;flex-wrap:wrap;gap:20px;position:relative;z-index:1}
+.hero-mi{display:flex;flex-direction:column;gap:2px}
+.hero-ml{font-size:9px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--fw-header-text-muted)}
+.hero-mv{font-size:var(--fw-font-size-sm);font-weight:500;color:var(--fw-header-text)}
+
+.statsbar{background:var(--fw-bg2);border-bottom:1px solid var(--fw-border);padding:16px 52px;display:flex;flex-wrap:wrap}
+.stat{flex:1;min-width:100px;text-align:center;padding:0 12px;border-right:1px solid var(--fw-border)}
+.stat:last-child{border:none}
+.stat-n{font-size:24px;font-weight:800;color:var(--fw-accent);line-height:1}
+.stat-l{font-size:10px;color:var(--fw-text-muted);text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
+
+.sec{padding:40px 52px;border-bottom:1px solid var(--border)}
+.sec-hd{display:flex;align-items:flex-start;gap:14px;margin-bottom:24px}
+.sec-num{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--fw-accent);background:var(--fw-accent-soft);border:1px solid rgba(59,130,246,.22);padding:3px 8px;border-radius:var(--fw-radius);margin-top:4px;white-space:nowrap}
+.sec-title{font-size:var(--fw-font-size-lg);font-weight:700;color:var(--fw-text);line-height:1.2}
+.sec-title small{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:3px}
+
+.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.info-card{background:var(--surface);border:1px solid var(--fw-border);border-radius:var(--fw-radius);padding:16px;position:relative;overflow:hidden}
+.info-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--fw-accent),#93c5fd)}
+.ic-icon{font-size:20px;margin-bottom:8px}
+.ic-title{font-size:var(--fw-font-size-md);font-weight:600;color:var(--fw-text);margin-bottom:4px}
+.ic-text{font-size:12.5px;color:var(--muted);line-height:1.55}
+
+.mod{background:var(--surface);border:1px solid var(--fw-border);border-radius:var(--fw-radius);margin-bottom:20px;overflow:hidden;box-shadow:var(--fw-header-shadow)}
+.mod-hd{background:var(--fw-bg-header);padding:14px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mod-icon{width:36px;height:36px;background:var(--fw-accent-soft);border:1px solid rgba(59,130,246,.35);border-radius:var(--fw-radius);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.mod-meta{flex:1;min-width:180px}
+.mod-id{font-family:'JetBrains Mono',monospace;font-size:11px;color:#93c5fd;margin-bottom:2px}
+.mod-name{font-size:var(--fw-font-size-md);font-weight:700;color:var(--fw-header-text)}
+.mod-tag{font-size:10px;padding:3px 9px;border-radius:100px;font-weight:500;background:var(--fw-accent-soft);color:var(--fw-accent);border:1px solid rgba(59,130,246,.3)}
+.mod-body{padding:18px 20px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:900px){.mod-body{grid-template-columns:1fr}}
+.col-title{font-size:9px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--fw-accent);margin-bottom:8px;padding-bottom:6px;border-bottom:2px solid var(--fw-border)}
+.flist{list-style:none}
+.flist li{font-size:12.5px;color:var(--text);padding:4px 0;display:flex;align-items:flex-start;gap:7px;border-bottom:1px solid var(--cream2)}
+.flist li:last-child{border-bottom:none}
+.flist li::before{content:'›';color:var(--fw-accent);font-weight:700;flex-shrink:0}
+code,kbd{font-family:'JetBrains Mono',monospace;font-size:11px;background:var(--fw-bg2);border:1px solid var(--fw-border);border-radius:4px;padding:1px 5px;color:var(--fw-accent)}
+
+.brs-table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+.brs-table th{background:var(--fw-bg2);color:var(--fw-text);font-weight:600;font-size:var(--fw-font-size-xs);letter-spacing:.06em;padding:8px 12px;text-align:left;border-bottom:1px solid var(--fw-border)}
+.brs-table td{padding:8px 12px;border-bottom:1px solid var(--cream2);vertical-align:top;line-height:1.5}
+.brs-table tr:last-child td{border-bottom:none}
+.brs-table tr:hover td{background:var(--fw-sidebar-hover)}
+
+.info-box{background:var(--fw-info-soft);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:12px 14px;margin-bottom:14px;font-size:12.5px;color:var(--fw-text);line-height:1.55}
+
+.mermaid-wrap{background:var(--surface);border:1px solid var(--fw-border);border-radius:var(--fw-radius);padding:20px;margin-top:12px;overflow-x:auto}
+.tag{display:inline-block;border-radius:100px;padding:2px 8px;font-size:10px;font-weight:600;margin:2px 4px 2px 0}
+.tag-fw{background:var(--fw-accent-soft);color:var(--fw-accent);border:1px solid rgba(59,130,246,.25)}
+.tag-dev{background:rgba(124,58,237,.12);color:#7c3aed;border:1px solid rgba(124,58,237,.25)}
+.tag-org{background:rgba(13,148,136,.12);color:#0d9488;border:1px solid rgba(13,148,136,.25)}
+.tag-sample{background:rgba(217,119,6,.12);color:#d97706;border:1px solid rgba(217,119,6,.25)}
+</style>
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="topnav-brand">▣ FW-Integra</div>
+  <div class="topnav-tabs">
+    <button class="topnav-tab active" onclick="switchDoc('doc-overview',this)">
+      📋 Ringkasan <span class="tab-num">01</span>
+    </button>
+    <button class="topnav-tab" onclick="switchDoc('doc-modul',this)">
+      🗂 Modul Aplikasi <span class="tab-num">02</span>
+    </button>
+    <button class="topnav-tab" onclick="switchDoc('doc-teknis',this)">
+      ⚙️ Arsitektur Teknis <span class="tab-num">03</span>
+    </button>
+  </div>
+  <div class="topnav-version">boilerplate · 2026</div>
+</nav>
+
+<nav class="sidebar">
+  <div class="sb-panel active" id="sb-overview">
+    <div class="sb-sec"><div class="sb-sec-title">Ringkasan</div>
+      <a href="#ov-intro" class="sb-link" data-doc="doc-overview">Pendahuluan</a>
+      <a href="#ov-stack" class="sb-link" data-doc="doc-overview">Stack &amp; prinsip</a>
+      <a href="#ov-cluster" class="sb-link" data-doc="doc-overview">Kelompok modul</a>
+      <a href="#ov-start" class="sb-link" data-doc="doc-overview">Memulai proyek</a>
+    </div>
+  </div>
+  <div class="sb-panel" id="sb-modul">
+    <div class="sb-sec"><div class="sb-sec-title">Framework Core</div>
+      <a href="#m-dashboard" class="sb-link" data-doc="doc-modul">dashboard</a>
+      <a href="#m-code-module" class="sb-link" data-doc="doc-modul">code-module</a>
+      <a href="#m-konfigurasi" class="sb-link" data-doc="doc-modul">konfigurasi-tampilan</a>
+      <a href="#m-fw-berita" class="sb-link" data-doc="doc-modul">fw-berita</a>
+      <a href="#m-fw-chat" class="sb-link" data-doc="doc-modul">fw-chat</a>
+      <a href="#m-fw-inbox" class="sb-link" data-doc="doc-modul">fw-inbox-message</a>
+      <a href="#m-fw-notif" class="sb-link" data-doc="doc-modul">fw-notifikasi</a>
+      <a href="#m-profile" class="sb-link" data-doc="doc-modul">fw-my-profile</a>
+      <a href="#m-log" class="sb-link" data-doc="doc-modul">log-user-activity</a>
+      <a href="#m-doc" class="sb-link" data-doc="doc-modul">doc-teknis</a>
+    </div>
+    <div class="sb-sec"><div class="sb-sec-title">Developer Tools</div>
+      <a href="#m-dev-modules" class="sb-link" data-doc="doc-modul">dev-modules</a>
+      <a href="#m-dev-user" class="sb-link" data-doc="doc-modul">dev-module-user</a>
+      <a href="#m-dev-groups" class="sb-link" data-doc="doc-modul">dev-user-groups</a>
+      <a href="#m-dev-otoritas" class="sb-link" data-doc="doc-modul">dev-user-otoritas</a>
+      <a href="#m-dev-backup" class="sb-link" data-doc="doc-modul">dev-backup-db</a>
+      <a href="#m-dev-db" class="sb-link" data-doc="doc-modul">dev-db-explorer</a>
+      <a href="#m-dev-file" class="sb-link" data-doc="doc-modul">dev-file-explorer</a>
+    </div>
+    <div class="sb-sec"><div class="sb-sec-title">Sample</div>
+      <a href="#m-sample" class="sb-link" data-doc="doc-modul">dev-sample-*</a>
+    </div>
+  </div>
+  <div class="sb-panel" id="sb-teknis">
+    <div class="sb-sec"><div class="sb-sec-title">Arsitektur</div>
+      <a href="#tk-dispatcher" class="sb-link" data-doc="doc-teknis">API dispatcher</a>
+      <a href="#tk-rbac" class="sb-link" data-doc="doc-teknis">RBAC &amp; auth</a>
+      <a href="#tk-modul" class="sb-link" data-doc="doc-teknis">Struktur modul</a>
+      <a href="#tk-db" class="sb-link" data-doc="doc-teknis">Database</a>
+      <a href="#tk-diagram" class="sb-link" data-doc="doc-teknis">Diagram alur</a>
+    </div>
+  </div>
+</nav>
+
+<main class="main">
+
+<!-- ═══ TAB 1: RINGKASAN ═══ -->
+<div class="doc-panel active" id="doc-overview">
+  <div class="hero">
+    <div class="hero-badge">📄 Dokumentasi Teknis · Modul Dev</div> 
+    <h1 class="hero-title">FW-Integra <span>Node.js Boilerplate</span></h1>
+    <p class="hero-sub">
+      Repo ini adalah boilerplate siap pakai untuk membangun aplikasi enterprise berbasis framework FW-Integra:
+      frontend Vue 3 + Vite, backend Fastify (TypeScript), PostgreSQL, RBAC terpusat, dan pola modul terisolasi.
+      Dokumen ini menjelaskan <strong>24 modul inti</strong> yang sudah tersedia — tanpa modul master organisasi/jabatan (ditambahkan per proyek fork).
+    </p>
+    <div class="hero-meta">
+      <div class="hero-mi"><span class="hero-ml">Repository</span><span class="hero-mv">itgfw-nodejs-fork / fw-clean</span></div>
+      <div class="hero-mi"><span class="hero-ml">Database</span><span class="hero-mv">PostgreSQL (fw_* framework)</span></div>
+      <div class="hero-mi"><span class="hero-ml">Modul terdaftar</span><span class="hero-mv">24 modul boilerplate</span></div>
+    </div>
+  </div>
+
+  <div class="statsbar">
+    <div class="stat"><div class="stat-n">26</div><div class="stat-l">Modul UI</div></div>
+    <div class="stat"><div class="stat-n">10</div><div class="stat-l">Framework core</div></div>
+    <div class="stat"><div class="stat-n">8</div><div class="stat-l">Developer tools</div></div>
+    <div class="stat"><div class="stat-n">4</div><div class="stat-l">Sample referensi</div></div>
+    <div class="stat"><div class="stat-n">4</div><div class="stat-l">Master organisasi</div></div>
+  </div>
+
+  <section class="sec" id="ov-intro">
+    <div class="sec-hd">
+      <span class="sec-num">01</span>
+      <h2 class="sec-title">Pendahuluan<small>Apa yang disediakan boilerplate ini</small></h2>
+    </div>
+    <div class="info-box">
+      Boilerplate mencakup infrastruktur aplikasi (auth JWT, RBAC, menu dinamis, dispatcher API, tema UI, notifikasi, chat, berita)
+      serta modul referensi CRUD/paginasi dan cluster <strong>master organisasi</strong> (instansi, struktur jabatan, histori).
+      Modul domain bisnis produk (mis. koperasi, surat, payroll) <em>tidak</em> termasuk — ditambahkan per proyek di folder <code>modules/</code> dengan skrip SQL registrasi RBAC.
+    </div>
+    <div class="info-grid">
+      <div class="info-card">
+        <div class="ic-icon">🧩</div>
+        <div class="ic-title">Isolated-modular</div>
+        <p class="ic-text">Setiap fitur self-contained di <code>modules/{module_id}/</code>: <code>{module_id}.vue</code>, <code>{module_id}.ts</code>, aset opsional.</p>
+      </div>
+      <div class="info-card">
+        <div class="ic-icon">🔀</div>
+        <div class="ic-title">Single API dispatcher</div>
+        <p class="ic-text">Semua request API melalui <code>POST /api/m/{module_id}/{option}/{action}</code> — tidak ada route per-modul di luar dispatcher.</p>
+      </div>
+      <div class="info-card">
+        <div class="ic-icon">🔐</div>
+        <div class="ic-title">RBAC terpusat</div>
+        <p class="ic-text">Otorisasi per <code>action_id</code> pada tabel <code>fw_actions</code>, grup <code>fw_groups</code>, assignment <code>fw_group_has_*</code>.</p>
+      </div>
+      <div class="info-card">
+        <div class="ic-icon">🗄</div>
+        <div class="ic-title">PostgreSQL native</div>
+        <p class="ic-text">Knex/SQL di handler modul; baseline restore <code>fw26-postgres-structure.sql</code> + <code>fw26-postgres-data.sql</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="ov-stack">
+    <div class="sec-hd">
+      <span class="sec-num">02</span>
+      <h2 class="sec-title">Stack &amp; prinsip<small>Teknologi dan konvensi utama</small></h2>
+    </div>
+    <table class="brs-table">
+      <thead><tr><th>Komponen</th><th>Teknologi</th><th>Lokasi</th></tr></thead>
+      <tbody>
+        <tr><td>Frontend SPA</td><td>Vue 3 (Composition API), Vite 7, PrimeVue, Pinia, Tailwind v4</td><td><code>frontend/</code>, <code>modules/**/*.vue</code></td></tr>
+        <tr><td>Backend API</td><td>Node.js 20+, Fastify 5, TypeScript</td><td><code>backend/</code>, handler <code>modules/{id}/{id}.ts</code></td></tr>
+        <tr><td>Auth</td><td>JWT HS256 (<code>Authorization: Bearer</code>), sesi <code>fw_sessions</code></td><td><code>backend/src/auth/jwt.ts</code></td></tr>
+        <tr><td>Dev all-in-one</td><td>Vite proxy <code>/api</code> → Fastify</td><td><code>npm run dev:all</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="sec" id="ov-cluster">
+    <div class="sec-hd">
+      <span class="sec-num">03</span>
+      <h2 class="sec-title">Kelompok modul<small>Inventaris 24 modul boilerplate</small></h2>
+    </div>
+    <table class="brs-table">
+      <thead><tr><th>Kelompok</th><th>module_id</th><th>Peran</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag tag-fw">Framework</span></td><td>dashboard, code-module, konfigurasi-tampilan, fw-berita, fw-chat, fw-inbox-message, fw-notifikasi, fw-my-profile, log-user-activity, doc-teknis</td><td>Shell aplikasi, komunikasi internal, profil, audit, dokumentasi dev</td></tr>
+        <tr><td><span class="tag tag-dev">Developer</span></td><td>dev-modules, dev-module-user, dev-user-groups, dev-user-otoritas, dev-backup-db, dev-db-explorer, dev-file-explorer</td><td>Administrasi framework, DB, file</td></tr>
+        <tr><td><span class="tag tag-sample">Sample</span></td><td>dev-sample-main, dev-sample-customer, dev-sample-cutord, dev-sample-cutord-local</td><td>Referensi pola UI/API untuk modul domain baru</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="sec" id="ov-start">
+    <div class="sec-hd">
+      <span class="sec-num">04</span>
+      <h2 class="sec-title">Memulai proyek<small>Langkah singkat dari boilerplate</small></h2>
+    </div>
+    <ol class="flist" style="padding-left:4px">
+      <li>Clone boilerplate (opsional <code>git clone --depth 1</code>) → init repo baru → <code>npm install</code> + <code>npm install --prefix backend</code></li>
+      <li>Salin <code>.env.example</code> → <code>.env</code> dan <code>backend/.env</code>; set JWT, PostgreSQL, schema <code>DB_PG_SCHEMA</code></li>
+      <li>Restore DB: <code>./script/init-pg-boilerplate.sh</code> atau manual structure + data SQL</li>
+      <li>Jalankan <code>npm run dev:all</code> — UI di <code>http://127.0.0.1:5173</code>, API di port <code>FW_SERVER_PORT</code> (default 3002)</li>
+      <li>Tambah modul domain: folder <code>modules/{module_id}/</code> + skrip SQL di <code>docs/database/script/</code></li>
+    </ol>
+    <p style="margin-top:14px;font-size:12.5px;color:var(--muted)">Detail lengkap: <code>README.md</code>, <code>AGENTS.md</code>, <code>docs/init-project-baru.md</code>.</p>
+  </section>
+</div>
+
+<!-- ═══ TAB 2: MODUL ═══ -->
+<div class="doc-panel" id="doc-modul">
+  <div class="hero">
+    <div class="hero-badge">🗂 Inventaris Modul</div>
+    <h1 class="hero-title">Modul <span>Aplikasi</span></h1>
+    <p class="hero-sub">Penjelasan fungsional dan petunjuk teknis per modul yang ada di repo saat ini. Setiap modul wajib terdaftar di <code>fw_modules</code> dan punya minimal action <code>data_list</code>.</p>
+  </div>
+
+  <!-- Framework mod cards - I'll use a helper pattern with key modules fully detailed and batch similar ones -->
+
+  <section class="sec" id="m-dashboard">
+    <div class="sec-hd"><span class="sec-num">FW</span><h2 class="sec-title">Framework Core<small>Modul infrastruktur aplikasi</small></h2></div>
+
+    <article class="mod" id="mod-dashboard">
+      <div class="mod-hd"><div class="mod-icon">📊</div><div class="mod-meta"><div class="mod-id">dashboard</div><div class="mod-name">Dashboard / Beranda</div></div><span class="mod-tag tag-fw">Framework</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Halaman utama setelah login; ringkasan widget/konten publik</li><li>Menampilkan pengumuman <code>fw-berita</code> bila dikonfigurasi</li><li>Layout responsif mengikuti tema global</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li><code>modules/dashboard/dashboard.vue</code></li><li><code>modules/dashboard/dashboard.ts</code></li><li>Data live vs dummy: composable <code>useFwDashboardSource</code></li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="mod-code-module">
+      <div class="mod-hd"><div class="mod-icon">⚙️</div><div class="mod-meta"><div class="mod-id">code-module</div><div class="mod-name">Manajemen Modul &amp; Menu RBAC</div></div><span class="mod-tag tag-fw">Framework</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Kelola registrasi modul di <code>fw_modules</code></li><li>Assign action ke grup; preview struktur menu aplikasi</li><li>Tree menu hierarki untuk boot sidebar</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li><code>modules/code-module/</code></li><li>Mutasi modul/action → tabel <code>fw_*</code></li><li>Hanya untuk administrator framework</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="mod-konfigurasi">
+      <div class="mod-hd"><div class="mod-icon">🎨</div><div class="mod-meta"><div class="mod-id">konfigurasi-tampilan</div><div class="mod-name">Konfigurasi Tampilan UI</div></div><span class="mod-tag tag-fw">Framework</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Atur tema (light/dark), gaya (standard/modern/material)</li><li>Warna accent, logo, parameter tabel global (<code>AppTable</code>)</li><li>Preferensi disimpan dan disinkron ke seluruh SPA</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li><code>modules/konfigurasi-tampilan/</code></li><li>Store Pinia <code>theme</code>, token CSS <code>--fw-*</code></li><li>Mempengaruhi iframe doc-teknis via <code>localStorage theme</code></li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="mod-fw-berita">
+      <div class="mod-hd"><div class="mod-icon">📢</div><div class="mod-meta"><div class="mod-id">fw-berita</div><div class="mod-name">Pengumuman / Berita Internal</div></div><span class="mod-tag tag-fw">Framework</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>CRUD berita/pengumuman untuk pengguna aplikasi</li><li>Filter panel, badge antrian per status publikasi</li><li>Konten rich text; tampil di dashboard bila aktif</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Tabel <code>fw_berita</code> (domain framework)</li><li><code>AppTable</code>, <code>useFwFilterPanel</code></li><li>List paginasi server-side + RBAC per action</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="mod-fw-chat">
+      <div class="mod-hd"><div class="mod-icon">💬</div><div class="mod-meta"><div class="mod-id">fw-chat</div><div class="mod-name">Chat Internal</div></div><span class="mod-tag tag-fw">Framework</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Percakapan antar pengguna terdaftar</li><li>Daftar room/thread, kirim pesan teks</li><li>Integrasi notifikasi pesan baru</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Tabel chat framework (<code>fw_chat_*</code>)</li><li>Polling atau refresh manual sesuai implementasi modul</li><li>Identitas user: <code>fw_users.user_id</code> (string)</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="mod-fw-inbox">
+      <div class="mod-hd"><div class="mod-icon">📥</div><div class="mod-meta"><div class="mod-id">fw-inbox-message</div><div class="mod-name">Kotak Pesan (Inbox)</div></div><span class="mod-tag tag-fw">Framework</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Inbox pesan sistem antar user</li><li>Baca, arsip, filter pesan masuk/keluar</li><li>Header app menampilkan badge unread</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li><code>modules/fw-inbox-message/</code></li><li>Action terpisah list/read/mutasi sesuai RBAC</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="mod-fw-notif">
+      <div class="mod-hd"><div class="mod-icon">🔔</div><div class="mod-meta"><div class="mod-id">fw-notifikasi</div><div class="mod-name">Notifikasi Sistem</div></div><span class="mod-tag tag-fw">Framework</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Daftar notifikasi event aplikasi untuk user login</li><li>Tandai dibaca, filter unread</li><li>Ikon bell di header shell</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Tabel <code>fw_notifikasi</code></li><li>Boot API mengembalikan ringkasan unread</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="mod-profile">
+      <div class="mod-hd"><div class="mod-icon">👤</div><div class="mod-meta"><div class="mod-id">fw-my-profile</div><div class="mod-name">Profil Pengguna</div></div><span class="mod-tag tag-fw">Framework</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Ubah profil, avatar, meta pengguna</li><li>Ganti kata sandi</li><li>Konteks jabatan/instansi primary (<code>str_user_jabatan</code>)</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Data di <code>fw_users</code> + tabel struktur jabatan</li><li>Service <code>strukturJabatanService</code> untuk konteks org</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="mod-log">
+      <div class="mod-hd"><div class="mod-icon">📜</div><div class="mod-meta"><div class="mod-id">log-user-activity</div><div class="mod-name">Log Aktivitas Pengguna</div></div><span class="mod-tag tag-fw">Framework</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Audit trail aksi pengguna di aplikasi</li><li>Pencarian, filter rentang waktu, paginasi</li><li>Read-only untuk compliance</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Tabel log framework</li><li>Middleware/logging di backend mencatat event</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="mod-doc">
+      <div class="mod-hd"><div class="mod-icon">📄</div><div class="mod-meta"><div class="mod-id">doc-teknis</div><div class="mod-name">Dokumentasi Teknis (Dev)</div></div><span class="mod-tag tag-fw">Framework</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Menampilkan halaman ini dalam iframe</li><li>Hanya visible di mode developer / grup tertentu</li><li>Sinkron tema dengan aplikasi induk</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li><code>modules/doc-teknis/doc-teknis.vue</code> → iframe <code>/landingpage.html</code> full-bleed</li><li>Aset statis: <code>frontend/static/landingpage.html</code></li><li>Action minimal: <code>data_list</code></li></ul></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="sec" id="m-dev-modules">
+    <div class="sec-hd"><span class="sec-num">DEV</span><h2 class="sec-title">Developer Tools<small>Administrasi platform &amp; eksplorasi</small></h2></div>
+
+    <article class="mod">
+      <div class="mod-hd"><div class="mod-icon">🛠</div><div class="mod-meta"><div class="mod-id">dev-modules</div><div class="mod-name">CRUD fw_modules</div></div><span class="mod-tag tag-dev">Developer</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Tambah/edit/hapus definisi modul (metadata menu, icon, urutan)</li><li>Registrasi <code>module_id</code> harus match folder <code>modules/</code></li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Bedakan dengan <code>code-module</code> (fokus assignment RBAC/menu tree)</li><li>Perubahan memerlukan file handler/Vue ada di disk</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod">
+      <div class="mod-hd"><div class="mod-icon">👥</div><div class="mod-meta"><div class="mod-id">dev-module-user</div><div class="mod-name">Manajemen Pengguna</div></div><span class="mod-tag tag-dev">Developer</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>CRUD <code>fw_users</code> (user_id string, bukan BIGINT legacy)</li><li>Reset password, status aktif, meta JSON</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Hash password via helper backend modul</li><li>FK audit domain → <code>fw_users.user_id</code></li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="m-dev-groups">
+      <div class="mod-hd"><div class="mod-icon">🔐</div><div class="mod-meta"><div class="mod-id">dev-user-groups</div><div class="mod-name">Grup &amp; Assignment RBAC</div></div><span class="mod-tag tag-dev">Developer</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Kelola <code>fw_groups</code>, assign user ke grup</li><li>Assign modul &amp; action ke grup (<code>fw_group_has_*</code>)</li><li>Grup <code>developer</code> wajib dapat akses modul baru</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Referensi pola list/paginasi untuk modul admin</li><li>Boot mengembalikan permission matrix ke frontend</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="m-dev-otoritas">
+      <div class="mod-hd"><div class="mod-icon">🎯</div><div class="mod-meta"><div class="mod-id">dev-user-otoritas</div><div class="mod-name">Override Otoritas per User</div></div><span class="mod-tag tag-dev">Developer</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Grant/revoke modul atau action spesifik ke satu user</li><li>Mengoverride inheritance dari grup</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Tabel <code>fw_user_has_modules</code>, <code>fw_user_has_actions</code></li><li>Dievaluasi di <code>backend/src/services/rbac.ts</code></li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="m-dev-backup">
+      <div class="mod-hd"><div class="mod-icon">💾</div><div class="mod-meta"><div class="mod-id">dev-backup-db</div><div class="mod-name">Backup &amp; Restore Database</div></div><span class="mod-tag tag-dev">Developer</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Trigger backup PostgreSQL dari UI (privileged)</li><li>Unduh / restore snapshot sesuai kebijakan server</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Handler memanggil util shell/pg — hanya lingkungan dev/staging</li><li>Jangan expose tanpa RBAC ketat di produksi</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="m-dev-db">
+      <div class="mod-hd"><div class="mod-icon">🗃</div><div class="mod-meta"><div class="mod-id">dev-db-explorer</div><div class="mod-name">SQL Explorer &amp; DDL Viewer</div></div><span class="mod-tag tag-dev">Developer</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Jalankan query SQL read-only / terbatas</li><li>Inspeksi schema, replace schema name untuk portability</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li><code>modules/dev-db-explorer/</code> + helper replace schema</li><li>Hanya grup developer/administrator</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="m-dev-file">
+      <div class="mod-hd"><div class="mod-icon">📁</div><div class="mod-meta"><div class="mod-id">dev-file-explorer</div><div class="mod-name">Penjelajah File Server</div></div><span class="mod-tag tag-dev">Developer</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Browse direktori yang diizinkan di server aplikasi</li><li>Preview/unggah terbatas untuk debugging</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Path dibatasi konfigurasi backend — bukan full filesystem</li></ul></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="sec" id="m-sample">
+    <div class="sec-hd"><span class="sec-num">REF</span><h2 class="sec-title">Sample / Referensi Pola<small>Acuan membangun modul domain baru</small></h2></div>
+
+    <article class="mod">
+      <div class="mod-hd"><div class="mod-icon">📚</div><div class="mod-meta"><div class="mod-id">dev-sample-main</div><div class="mod-name">Indeks Modul Contoh</div></div><span class="mod-tag tag-sample">Sample</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Landing page internal menuju modul sample lain</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Navigasi ke customer, cutord, dll.</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod">
+      <div class="mod-hd"><div class="mod-icon">🧾</div><div class="mod-meta"><div class="mod-id">dev-sample-customer</div><div class="mod-name">CRUD + Paginasi Server-side</div></div><span class="mod-tag tag-sample">Sample</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Contoh master data sederhana dengan form dialog</li><li>Search highlight, <code>AppTable</code>, <code>AppPaginatorBar</code></li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Handler return <code>listResponse()</code> — acuan API parity</li><li>Vue: <code>unwrapList(res.result)</code> + <code>res.total</code></li><li><strong>Salin pola ini</strong> untuk modul domain pertama</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod">
+      <div class="mod-hd"><div class="mod-icon">📝</div><div class="mod-meta"><div class="mod-id">dev-sample-cutord / dev-sample-cutord-local</div><div class="mod-name">Editor Dokumen CUTord</div></div><span class="mod-tag tag-sample">Sample</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Demo editor dokumen rich / template CUTord</li><li>Varian server-side vs mode lokal</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Integrasi rendering dokumen; referensi modul dokumen berat</li></ul></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="sec" id="m-master">
+    <div class="sec-hd"><span class="sec-num">ORG</span><h2 class="sec-title">Master Organisasi<small>Struktur instansi &amp; jabatan</small></h2></div>
+
+    <article class="mod" id="m-instansi">
+      <div class="mod-hd"><div class="mod-icon">🏛</div><div class="mod-meta"><div class="mod-id">master-organisasi</div><div class="mod-name">Struktur Organisasi &amp; Jabatan</div></div><span class="mod-tag tag-org">Master</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Tree unit kerja dan jabatan</li><li>Relasi parent-child organisasi</li><li>Dipakai konteks user di modul domain (instansi primary)</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Tabel <code>str_*</code> struktur jabatan</li><li>Service <code>strukturJabatanService.ts</code></li><li>PrimeVue <code>Tree</code> + API modul sendiri</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod">
+      <div class="mod-hd"><div class="mod-icon">🏢</div><div class="mod-meta"><div class="mod-id">master-instansi</div><div class="mod-name">Data Instansi / Lembaga</div></div><span class="mod-tag tag-org">Master</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>CRUD instansi (kode, nama, status)</li><li>Picklist untuk modul yang butuh filter instansi</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>List array atau paginasi sesuai handler</li><li>FK dari struktur user-instansi</li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="m-user-inst">
+      <div class="mod-hd"><div class="mod-icon">🔗</div><div class="mod-meta"><div class="mod-id">master-user-instansi</div><div class="mod-name">Pengguna per Instansi</div></div><span class="mod-tag tag-org">Master</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Mapping user ↔ instansi ↔ jabatan</li><li>Primary jabatan menentukan konteks query modul domain</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li><code>str_user_instansi</code>, <code>str_user_jabatan</code></li><li>Composable <code>useUserInstansi</code></li></ul></div>
+      </div>
+    </article>
+
+    <article class="mod" id="m-histori">
+      <div class="mod-hd"><div class="mod-icon">📆</div><div class="mod-meta"><div class="mod-id">str-jabatan-histori</div><div class="mod-name">Histori Jabatan Pengguna</div></div><span class="mod-tag tag-org">Master</span></div>
+      <div class="mod-body">
+        <div><div class="col-title">Fungsional</div><ul class="flist"><li>Riwayat penugasan jabatan per user</li><li>Audit perubahan struktur personal</li></ul></div>
+        <div><div class="col-title">Teknis</div><ul class="flist"><li>Tabel histori terkait struktur jabatan</li><li>Read-heavy, filter by user/instansi</li></ul></div>
+      </div>
+    </article>
+  </section>
+</div>
+
+<!-- ═══ TAB 3: TEKNIS ═══ -->
+<div class="doc-panel" id="doc-teknis">
+  <div class="hero">
+    <div class="hero-badge">⚙️ Arsitektur Teknis</div>
+    <h1 class="hero-title">Implementasi <span>FW-Integra</span></h1>
+    <p class="hero-sub">Kontrak API, RBAC, struktur file modul, dan alur request untuk developer yang menambah fitur domain.</p>
+  </div>
+
+  <section class="sec" id="tk-dispatcher">
+    <div class="sec-hd"><span class="sec-num">API</span><h2 class="sec-title">Single API dispatcher<small>Satu pintu masuk backend</small></h2></div>
+    <div class="info-box">
+      Semua operasi modul menggunakan route:<br>
+      <code>POST /api/m/{module_id}/{option}/{action}</code>
+    </div>
+    <table class="brs-table">
+      <thead><tr><th>Bagian</th><th>Contoh</th><th>Keterangan</th></tr></thead>
+      <tbody>
+        <tr><td>Body standar</td><td><code>{ "_t", "_r", "_v", "data": {…} }</code></td><td><code>_t</code> wajib (anti-replay, <code>FW_REPLAY_WINDOW</code>); enkripsi opsional jika <code>FW_ENCRYPT=true</code></td></tr>
+        <tr><td>Response sukses</td><td><code>{ success, message, result, total?, page? }</code></td><td>List: <code>result</code> array di root, meta paginasi di root body</td></tr>
+        <tr><td>Action ID RBAC</td><td><code>data_list</code>, <code>user_insert</code></td><td>Format: <code>{option}_{action}</code></td></tr>
+        <tr><td>Loader</td><td><code>backend/src/services/moduleLoader.ts</code></td><td>Muat <code>modules/.node-dist/{id}.js</code> setelah build</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="sec" id="tk-rbac">
+    <div class="sec-hd"><span class="sec-num">RBAC</span><h2 class="sec-title">Auth &amp; otorisasi<small>JWT + grup + override</small></h2></div>
+    <table class="brs-table">
+      <thead><tr><th>Tabel / komponen</th><th>Peran</th></tr></thead>
+      <tbody>
+        <tr><td><code>fw_users</code></td><td>Identitas login; PK string <code>user_id</code></td></tr>
+        <tr><td><code>fw_groups</code>, <code>fw_group_has_users</code></td><td>Keanggotaan grup RBAC</td></tr>
+        <tr><td><code>fw_modules</code>, <code>fw_actions</code></td><td>Registrasi modul &amp; action</td></tr>
+        <tr><td><code>fw_group_has_modules</code>, <code>fw_group_has_actions</code></td><td>Hak akses per grup</td></tr>
+        <tr><td><code>backend/src/services/rbac.ts</code></td><td><code>authorize(moduleId, actionId)</code> di setiap handler</td></tr>
+        <tr><td>Frontend <code>useRbac(moduleId)</code></td><td><code>can('data_list')</code> untuk tombol/menu</td></tr>
+      </tbody>
+    </table>
+    <div class="info-box" style="margin-top:14px">
+      Modul baru: skrip SQL idempoten di <code>docs/database/script/</code> — wajib assign ke grup <code>developer</code> + grup bisnis. Minimal action <code>data_list</code>.
+    </div>
+  </section>
+
+  <section class="sec" id="tk-modul">
+    <div class="sec-hd"><span class="sec-num">MOD</span><h2 class="sec-title">Struktur folder modul<small>Konvensi wajib</small></h2></div>
+    <table class="brs-table">
+      <thead><tr><th>File</th><th>Wajib</th><th>Fungsi</th></tr></thead>
+      <tbody>
+        <tr><td><code>modules/{module_id}/{module_id}.vue</code></td><td>Ya</td><td>UI utama (<code>&lt;script setup&gt;</code>)</td></tr>
+        <tr><td><code>modules/{module_id}/{module_id}.ts</code></td><td>Ya (repo Node)</td><td>Handler semua action; export default <code>FwNodeModule</code></td></tr>
+        <tr><td><code>{module_id}Edit.vue</code></td><td>Opsional</td><td>Form dialog tambah/edit</td></tr>
+        <tr><td><code>docs/database/script/*_{module_id}_module.sql</code></td><td>Modul baru</td><td>Registrasi <code>fw_modules</code> + RBAC</td></tr>
+      </tbody>
+    </table>
+    <div class="info-box" style="margin-top:14px">
+      <strong>Larangan:</strong> modul Vue memanggil <code>useApi().module()</code> ke <code>module_id</code> lain untuk data domain — tambahkan action read-only di handler modul sendiri.<br>
+      <strong>Build backend:</strong> <code>npm run build --prefix backend</code> → output <code>modules/.node-dist/</code>.
+    </div>
+  </section>
+
+  <section class="sec" id="tk-db">
+    <div class="sec-hd"><span class="sec-num">DB</span><h2 class="sec-title">Database PostgreSQL<small>Framework vs domain</small></h2></div>
+    <table class="brs-table">
+      <thead><tr><th>Artefak</th><th>Isi</th></tr></thead>
+      <tbody>
+        <tr><td><code>docs/database/fw26-postgres-structure.sql</code></td><td>DDL tabel <code>fw_*</code> + master org baseline</td></tr>
+        <tr><td><code>docs/database/fw26-postgres-data.sql</code></td><td>Seed modul, grup, sample user, menu boilerplate</td></tr>
+        <tr><td><code>docs/fw-itg26-struktur-only.sql</code></td><td>Referensi skema framework (DDL teks)</td></tr>
+        <tr><td><code>DB_PG_SCHEMA</code> di <code>backend/.env</code></td><td>Schema aktif (mis. <code>fw26core</code>, <code>itgfw_nodejs</code>)</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:12px;font-size:12.5px;color:var(--muted)">Tabel domain produk (non-<code>fw_*</code>) ditambahkan per proyek — ikuti skill <code>domain-product-template</code>.</p>
+  </section>
+
+  <section class="sec" id="tk-diagram">
+    <div class="sec-hd"><span class="sec-num">FLOW</span><h2 class="sec-title">Diagram alur request<small>Browser → API → modul</small></h2></div>
+    <div class="mermaid-wrap">
+      <pre class="mermaid">
+flowchart LR
+  subgraph Client
+    V[Vue modul\nmodules/id/id.vue]
+    A[useApi.module]
+  end
+  subgraph Server
+    F[Fastify\n/api/m/...]
+    R[RBAC\nrbac.ts]
+    H[Handler\nmodules/id/id.ts]
+    K[(PostgreSQL\nKnex/SQL)]
+  end
+  V --> A
+  A -->|POST Bearer JWT| F
+  F --> R
+  R -->|403 ERR_RBAC| V
+  R --> H
+  H --> K
+  H -->|sendFwSuccess| F
+  F --> A
+      </pre>
+    </div>
+    <div class="mermaid-wrap">
+      <pre class="mermaid">
+flowchart TB
+  subgraph Boot
+    L[Login JWT]
+    B[/api/boot]
+    M[Menu fw_modules]
+    P[Permissions]
+  end
+  L --> B
+  B --> M
+  B --> P
+  M --> V2[Dynamic import\n~modules/id/id.vue]
+  P --> V2
+      </pre>
+    </div>
+  </section>
+</div>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<script>
+function switchDoc(docId, btn) {
+  document.querySelectorAll('.doc-panel').forEach(function (p) { p.classList.remove('active'); });
+  document.querySelectorAll('.topnav-tab').forEach(function (b) { b.classList.remove('active'); });
+  document.querySelectorAll('.sb-panel').forEach(function (p) { p.classList.remove('active'); });
+  document.getElementById(docId).classList.add('active');
+  btn.classList.add('active');
+  var sbMap = {
+    'doc-overview': 'sb-overview',
+    'doc-modul': 'sb-modul',
+    'doc-teknis': 'sb-teknis'
+  };
+  var sb = document.getElementById(sbMap[docId]);
+  if (sb) sb.classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (docId === 'doc-teknis') {
+    try { mermaid.run({ nodes: document.querySelectorAll('#doc-teknis .mermaid') }); } catch (e) {}
+  }
+}
+
+function updateSidebarActive() {
+  var activeSb = document.querySelector('.sb-panel.active');
+  if (!activeSb) return;
+  var links = activeSb.querySelectorAll('.sb-link');
+  var secs = [];
+  links.forEach(function (l) {
+    var id = l.getAttribute('href').replace('#', '');
+    var el = document.getElementById(id);
+    if (el) secs.push({ el: el, l: l });
+  });
+  var scrollY = window.scrollY + 120;
+  var current = null;
+  secs.forEach(function (s) {
+    if (s.el.offsetTop <= scrollY) current = s.l;
+  });
+  links.forEach(function (l) { l.classList.remove('active'); });
+  if (current) current.classList.add('active');
+}
+window.addEventListener('scroll', updateSidebarActive, { passive: true });
+
+document.querySelectorAll('.sb-link[data-doc]').forEach(function (link) {
+  link.addEventListener('click', function () {
+    var docId = link.getAttribute('data-doc');
+    var activeDoc = document.querySelector('.doc-panel.active');
+    if (activeDoc && activeDoc.id !== docId) {
+      var tabBtn = document.querySelector('.topnav-tab[onclick*="' + docId + '"]');
+      if (tabBtn) switchDoc(docId, tabBtn);
+    }
+  });
+});
+
+function getMermaidOpts() {
+  var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  if (dark) {
+    return {
+      startOnLoad: false,
+      theme: 'dark',
+      themeVariables: {
+        darkMode: true,
+        background: '#020617',
+        primaryColor: '#1e293b',
+        primaryTextColor: '#e5e7eb',
+        primaryBorderColor: '#3b82f6',
+        lineColor: '#64748b',
+        fontSize: '13px'
+      },
+      flowchart: { htmlLabels: true, curve: 'basis' }
+    };
+  }
+  return {
+    startOnLoad: false,
+    theme: 'base',
+    themeVariables: {
+      primaryColor: '#1e293b',
+      primaryTextColor: '#f1f5f9',
+      lineColor: '#64748b',
+      fontSize: '13px'
+    },
+    flowchart: { htmlLabels: true, curve: 'basis' }
+  };
+}
+
+mermaid.initialize(getMermaidOpts());
+
+function applyFwThemeMode(mode) {
+  if (mode !== 'light' && mode !== 'dark') return;
+  var el = document.documentElement;
+  el.setAttribute('data-theme', mode);
+  el.setAttribute('data-bs-theme', mode);
+  if (mode === 'dark') el.classList.add('p-dark');
+  else el.classList.remove('p-dark');
+  try { mermaid.initialize(getMermaidOpts()); } catch (e) {}
+}
+
+function syncThemeFromFwApp() {
+  try {
+    var raw = localStorage.getItem('theme');
+    if (raw) {
+      var j = JSON.parse(raw);
+      var st = j.style;
+      if (st === 'standard' || st === 'modern' || st === 'materialIM') {
+        document.documentElement.setAttribute('data-style', st);
+      }
+      if (j.mode === 'light' || j.mode === 'dark') {
+        var cur = document.documentElement.getAttribute('data-theme') || 'light';
+        if (cur !== j.mode) applyFwThemeMode(j.mode);
+      }
+    }
+  } catch (e) {}
+}
+
+window.setInterval(syncThemeFromFwApp, 800);
+window.addEventListener('storage', function (e) {
+  if (e.key === 'theme') syncThemeFromFwApp();
+});
+window.addEventListener('message', function (e) {
+  try {
+    var d = e.data;
+    if (d && d.type === 'fw-theme' && (d.mode === 'light' || d.mode === 'dark')) {
+      applyFwThemeMode(d.mode);
+    }
+  } catch (err) {}
+});
+
+document.addEventListener('DOMContentLoaded', function () {
+  updateSidebarActive();
+});
+</script>
+</body>
+</html>

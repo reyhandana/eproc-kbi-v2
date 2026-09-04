@@ -1,0 +1,48 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "name": "fw-integra-monorepo",
+    "private": true,
+    "type": "module",
+    "workspaces": [
+        "apps/web",
+        "apps/api"
+    ],
+    "scripts": {
+        "build": "npm run build -w fw-integra-web",
+        "build:prod": "npm run build && npm run server:build",
+        "build:dist": "bash script/build.sh",
+        "dev": "npm run dev -w fw-integra-web",
+        "dev:all": "node ./node_modules/concurrently/dist/bin/concurrently.js -k -n vite,api -c cyan,magenta \"npm run dev\" \"npm run server:dev\"",
+        "server:dev": "npm run dev -w fw-integra-server",
+        "server:build": "npm run build -w fw-integra-server",
+        "assets:tabler": "node script/generate-tabler-icons-fw.mjs",
+        "verify:modules": "bash script/verify-module-dist.sh",
+        "verify:module-isolation": "node script/verify-module-isolation.mjs",
+        "lint:modules": "eslint apps/mod",
+        "db:init": "bash script/init-pg-boilerplate.sh",
+        "db:apply-migrations": "bash -c 'for f in docs/database/script/00{1,2,3,4,5,6,7}_*.sql; do bash script/run-pg-sql.sh \"$f\" || exit 1; done'",
+        "server:start": "npm run start -w fw-integra-server",
+        "test": "npm run test -w fw-integra-server",
+        "typecheck": "npm run typecheck -w fw-integra-server",
+        "test:deploy": "bash script/test-deploy-dev-prod.sh"
+    },
+    "devDependencies": {
+        "concurrently": "^9.2.4",
+        "eslint": "^10.8.0",
+        "subset-font": "^2.5.0",
+        "typescript-eslint": "^8.66.0",
+        "vue-eslint-parser": "^10.4.1"
+    },
+    "overrides": {
+        "@fastify/static": "10.1.2",
+        "brace-expansion": "5.0.9",
+        "exceljs": {
+            "uuid": "13.0.2"
+        },
+        "fast-uri": "3.1.5",
+        "find-my-way": "9.7.0",
+        "nanoid": "3.3.18",
+        "postcss": "8.5.23",
+        "shell-quote": "1.9.0"
+    }
+}

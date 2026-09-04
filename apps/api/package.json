@@ -1,0 +1,48 @@
+{
+    "name": "fw-integra-server",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "tsx watch src/index.ts",
+        "server:dev": "tsx watch src/index.ts",
+        "build": "tsc && tsc -p ../mod/tsconfig.node.json",
+        "start": "node ../../artifact/api/index.js",
+        "build:modules": "tsc -p ../mod/tsconfig.node.json",
+        "test": "tsx --test 'src/**/*.test.ts' '../mod/_shared/*.test.ts' ../mod/dev-db-explorer/devDbExplorerSensitiveMode.test.js",
+        "test:realtime-integration": "tsx --test src/routes/realtime.integration.spec.ts",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@fastify/cors": "^10.0.1",
+        "@fastify/helmet": "^13.0.2",
+        "@fastify/multipart": "^9.4.0",
+        "@fastify/rate-limit": "^10.3.0",
+        "@fastify/static": "^10.1.2",
+        "@fastify/swagger": "^9.7.0",
+        "@fastify/swagger-ui": "^5.2.6",
+        "@fastify/websocket": "^11.3.0",
+        "argon2": "^0.44.0",
+        "bcryptjs": "^3.0.2",
+        "cheerio": "^1.0.0",
+        "dotenv": "^16.4.7",
+        "exceljs": "^4.4.0",
+        "fastify": "^5.2.1",
+        "jose": "^5.10.0",
+        "knex": "^3.1.0",
+        "pdf-lib": "^1.17.1",
+        "pdf-parse": "^2.4.5",
+        "pdf-signature-reader": "^1.4.3",
+        "pg": "^8.13.1",
+        "sanitize-html": "^2.13.0",
+        "zod": "^3.25.76"
+    },
+    "devDependencies": {
+        "@types/bcryptjs": "^2.4.6",
+        "@types/node": "^22.13.5",
+        "tsx": "^4.19.3",
+        "typescript": "^5.7.3"
+    },
+    "engines": {
+        "node": ">=20"
+    }
+}

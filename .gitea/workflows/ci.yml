@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - development
+      - main
+      - fw-clean
+  pull_request:
+    branches:
+      - development
+      - main
+      - fw-clean
+
+jobs:
+  api-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          # Tanpa cache npm — service cache Gitea (172.22.0.2) sering ETIMEDOUT ~4m+.
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck API
+        run: npm run typecheck
+
+      - name: Test API
+        run: npm run test
+
+      - name: npm audit (high severity+)
+        run: bash script/npm-audit-ci.sh

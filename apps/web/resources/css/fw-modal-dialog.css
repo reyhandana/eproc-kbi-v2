@@ -1,0 +1,259 @@
+/**
+ * Chrome AppModalDialog — token Konfigurasi Tampilan (--fw-*).
+ * Kelas heading (fw-modal__*) boleh dipakai ulang di Drawer filter modul.
+ */
+
+.p-dialog.fw-modal {
+  --fw-modal-accent: var(--fw-accent, var(--p-primary-color, #3b82f6));
+  --fw-modal-on-accent: #ffffff;
+  font-family: var(--fw-font, inherit);
+  font-size: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+  color: var(--fw-text, var(--p-text-color, #0f172a));
+  border-radius: var(--fw-radius, 10px);
+  overflow: hidden;
+  border: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  background: var(--fw-bg2, var(--p-content-background, #fff));
+  box-shadow:
+    0 20px 40px color-mix(in srgb, var(--fw-text, #0f172a) 14%, transparent),
+    0 4px 12px color-mix(in srgb, var(--fw-text, #0f172a) 6%, transparent);
+  display: flex;
+  flex-direction: column;
+  max-height: min(92vh, 56rem);
+}
+
+.p-dialog.fw-modal--primary {
+  --fw-modal-accent: var(--fw-accent, var(--p-primary-color, #3b82f6));
+}
+
+.p-dialog.fw-modal--success {
+  --fw-modal-accent: var(--fw-success, var(--p-green-600, #16a34a));
+}
+
+.p-dialog.fw-modal--danger {
+  --fw-modal-accent: var(--fw-danger, var(--p-red-600, #dc2626));
+}
+
+.p-dialog.fw-modal--info {
+  --fw-modal-accent: var(--fw-info, var(--p-blue-600, #2563eb));
+}
+
+/* Form: lebar dari prop size/width (~52rem). Maximize hanya saat butuh layar penuh. */
+@media (max-width: 767px) {
+  .p-dialog.fw-modal.fw-modal--form:not(.p-dialog-maximized) {
+    width: 98vw !important;
+    max-width: 98vw !important;
+  }
+}
+
+.p-dialog.fw-modal.p-dialog-maximized {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  max-width: 100vw !important;
+  border-radius: 0;
+}
+
+.p-dialog.fw-modal .p-dialog-header {
+  flex-shrink: 0;
+}
+
+.p-dialog.fw-modal .fw-modal__content,
+.p-dialog.fw-modal .p-dialog-content.fw-modal__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 1.25rem 1.25rem 1rem;
+  background: var(--fw-bg2, var(--p-content-background, #fff));
+  color: var(--fw-text, var(--p-text-color, #0f172a));
+  overflow: auto;
+}
+
+.p-dialog.fw-modal.fw-modal--form .fw-modal__content,
+.p-dialog.fw-modal.fw-modal--form .p-dialog-content.fw-modal__content {
+  max-height: none;
+  padding: 1rem 1.25rem 1.15rem;
+}
+
+.p-dialog.fw-modal.fw-modal--form.p-dialog-maximized .fw-modal__content,
+.p-dialog.fw-modal.fw-modal--form.p-dialog-maximized .p-dialog-content.fw-modal__content {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.p-dialog.fw-modal.fw-modal--form .fw-dialog-host {
+  width: 100%;
+  max-width: 100%;
+}
+
+.p-dialog.fw-modal .fw-modal__footer,
+.p-dialog.fw-modal .p-dialog-footer.fw-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  margin-top: auto;
+  padding: 0.85rem 1.15rem;
+  background: var(--fw-bg, var(--p-surface-50, #f1f5f9));
+  border-top: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+}
+
+/* Header berwarna — dipakai modal & boleh di Drawer filter */
+
+.p-dialog.fw-modal .fw-modal__header,
+.p-dialog.fw-modal .p-dialog-header.fw-modal__header {
+  background: var(--fw-modal-accent);
+  color: var(--fw-modal-on-accent);
+  border: none;
+  border-bottom: none;
+  padding: 1rem 1.15rem;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.fw-modal__heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding-right: 0.25rem;
+}
+
+.fw-modal__icon {
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--fw-modal-on-accent, #fff) 22%, transparent);
+  color: var(--fw-modal-on-accent, #fff);
+  font-size: 1rem;
+}
+
+.fw-modal__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.fw-modal__title {
+  font-size: var(--fw-font-size-lg, 1rem);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--fw-modal-on-accent, #fff);
+}
+
+.fw-modal__subtitle {
+  font-size: var(--fw-font-size-sm, 0.8125rem);
+  font-weight: 400;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--fw-modal-on-accent, #fff) 82%, transparent);
+}
+
+.p-dialog.fw-modal .fw-modal__title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.p-dialog.fw-modal .fw-modal__close,
+.p-dialog.fw-modal .p-dialog-header-actions .p-dialog-close-button,
+.p-dialog.fw-modal .p-dialog-header-actions .p-button {
+  color: var(--fw-modal-on-accent) !important;
+  width: 2rem;
+  height: 2rem;
+}
+
+.p-dialog.fw-modal .fw-modal__close:hover,
+.p-dialog.fw-modal .p-dialog-header-actions .p-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--fw-modal-on-accent) 18%, transparent) !important;
+  color: var(--fw-modal-on-accent) !important;
+}
+
+.p-dialog.fw-modal .fw-modal__footer .p-button {
+  border-radius: var(--p-button-border-radius, var(--p-form-field-border-radius, var(--fw-radius, 10px)));
+}
+
+/* Body helpers: sukses / hapus */
+
+.fw-modal-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.85rem;
+  padding: 0.25rem 0 0.5rem;
+}
+
+.fw-modal-status__glyph {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  border: 2px dashed color-mix(in srgb, var(--fw-modal-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--fw-modal-accent) 12%, transparent);
+  color: var(--fw-modal-accent);
+}
+
+.p-dialog.fw-modal--danger .fw-modal-status__glyph {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--fw-modal-accent) 28%, transparent);
+}
+
+.fw-modal-status__title {
+  margin: 0;
+  font-size: var(--fw-font-size-lg, 1rem);
+  font-weight: 700;
+  color: var(--fw-text, var(--p-text-color, #0f172a));
+}
+
+.fw-modal-status__text {
+  margin: 0;
+  font-size: var(--fw-font-size-md, 0.875rem);
+  line-height: 1.45;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  max-width: 22rem;
+}
+
+.fw-modal-info-box {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  text-align: left;
+  padding: 0.85rem 1rem;
+  border-radius: var(--fw-radius, 10px);
+  border: 1px solid color-mix(in srgb, var(--fw-modal-accent) 28%, transparent);
+  background: color-mix(in srgb, var(--fw-modal-accent) 10%, transparent);
+}
+
+.fw-modal-info-box__icon {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: var(--fw-modal-accent);
+}
+
+.fw-modal-info-box__label {
+  font-size: var(--fw-font-size-xs, 0.75rem);
+  font-weight: 600;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.fw-modal-info-box__value {
+  font-size: var(--fw-font-size-md, 0.9rem);
+  font-weight: 700;
+  color: var(--fw-text, var(--p-text-color, #0f172a));
+  word-break: break-word;
+}
+
+.fw-modal-info-box__meta {
+  font-size: var(--fw-font-size-sm, 0.8rem);
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  margin-top: 0.15rem;
+}
