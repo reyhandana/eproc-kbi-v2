@@ -2,6 +2,19 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-04 — Plan 05 Task 2
+
+### Added
+
+- Handler `apps/mod/eproc-vendor/eproc-vendor.ts` — semua action plan; `vendor_insert` transaksi `fw_users` (hash `ctx.hashPassword`) + group `vendor` + `vendor` + `vendor_user`.
+- `helpers.ts` — `resolveVendorId`, own-data gate, gate model verifikasi, kunci update paket berjalan.
+- UI `eproc-vendor.vue` + CSS — list/detail shell, tab Dokumen / Verifikasi / Blacklist / Kinerja / Helpdesk.
+- Tes unit `helpers.test.ts` (resolveVendorId, own-data, verification gate).
+
+### Changed
+
+- `SPEC.md` — status Implemented; keputusan MVP model non-`drt_simple` = pesan “belum aktif”; aturan kunci `paket` defensif.
+
 ## 2026-09-04 — Plan 05 Task 1
 
 ### Added

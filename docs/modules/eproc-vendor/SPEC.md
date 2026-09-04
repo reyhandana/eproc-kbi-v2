@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Draft |
+| Status | Implemented (Task 2 MVP) |
 | Plan | `docs/plans/05-eproc-vendor.md` |
 | Requirement | FSD-9.1–9.5, PRD 5.1; Tech Spec §6.1 / §6.2.1 / §7.1 (nama action mengikuti plan, bukan alias §7.1) |
 
@@ -34,7 +34,7 @@ Flag dibaca dari `tenant_config` lewat `_shared/eprocFlags.loadFlags` — **buka
 | `compliance_review` | Draft → review kepatuhan → approval berjenjang → hasil akhir | `active` \| `blacklisted` \| `deactivated` \| `rejected` |
 | `staged_onboarding` | Onboarding → `pending` → antrian koreksi/approval → terverifikasi atau ditolak | `active` \| `rejected` (via `pending`) |
 
-MVP (Task 2): implementasikan `drt_simple` penuh; model lain boleh mengembalikan pesan “model belum aktif” atau alur setara draft→active sampai fase berikutnya.
+MVP (Task 2): implementasikan `drt_simple` penuh. Model `compliance_review` / `staged_onboarding` mengembalikan **422** pesan user-facing *“Model verifikasi belum aktif untuk organisasi ini…”* (`assertVerificationModelActive`) — tidak ada alur setara draft→active sampai fase berikutnya.
 
 Setiap keputusan verifikasi menulis `vendor_verifikasi` (`vendor_verifikasi_model`, `vendor_verifikasi_status`, `vendor_verifikasi_alasan`) dan memperbarui `vendor_status`.
 
@@ -44,7 +44,11 @@ Untuk user ber-group `vendor`: resolve `vendor_id` dari `vendor_user` berdasarka
 
 ### Update profil (`vendor_update`)
 
-Vendor (own-data) atau developer dapat mengubah profil/dokumen. **Kunci administrasi (FSD-9.1):** handler menolak update jika vendor terkait **paket berstatus berjalan** (cek di Task 2; tabel `paket` belum ada di Plan 05 — dokumentasikan aturan; implementasi penuh setelah Plan 09).
+Vendor (own-data) atau developer dapat mengubah profil/dokumen. **Kunci administrasi (FSD-9.1):** handler menolak update jika vendor terkait **paket berstatus berjalan**. Implementasi defensif Task 2:
+
+- Jika tabel `paket` belum ada (`hasTable` false) → **lewati** cek (anggap tidak ada paket berjalan).
+- Jika tabel ada dan kolom `vendor_id` + `paket_status` ada → tolak bila ada baris dengan `paket_status IN ('berjalan', 'evaluasi')`.
+- Set status minimal ini didokumentasikan di `helpers.ts` (`PAKET_STATUS_BERJALAN`); diperluas setelah DDL Plan 09 final.
 
 ### Blacklist (`vendor_blacklist`)
 
@@ -167,7 +171,7 @@ Nama `action_id` mengikuti **plan Task 2** (bukan alias Tech Spec §7.1 seperti 
 | Tiket dibuat / di-resolve | `fw-notifikasi` + `log=1` | Vendor ↔ tim internal |
 | Insert/update/skor | `fw_log_activity` (`log=1`) | Audit |
 
-Task 1 hanya mendaftarkan `log` di `fw_actions`; wiring notifikasi di Task 2+.
+Task 2: notifikasi opsional lewat `eprocNotify` pada verifikasi, blacklist, dan resolve tiket (gagal notifikasi tidak menggagalkan aksi utama).
 
 ## Dependensi Helper `_shared`
 
