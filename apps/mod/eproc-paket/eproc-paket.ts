@@ -846,7 +846,7 @@ async function handleStage(
         return stageModule.getSummary(stageCtx);
     }
 
-    // close (+ optional skip)
+    // close (+ optional skip) — mutasi DB satu transaksi agar tidak stuck bila activateNextStage gagal
     if (skip) {
         const skipCheck = canSkipOptionalTahap({
             metodeTahapWajib: toBool(instance.metode_tahap_wajib, true),
@@ -860,14 +860,17 @@ async function handleStage(
                     : EPROC_PAKET_MSG.STAGE_SKIP_NOT_OPTIONAL,
             );
         }
-        await knex('paket_tahap').where({ paket_tahap_id: paketTahapId }).update({
-            paket_tahap_status: 'skipped',
-            paket_tahap_ditutup_pada: now,
-            updated_by: ctx.userId,
-            updated_at: now,
+
+        const activated = await knex.transaction(async (trx) => {
+            await trx('paket_tahap').where({ paket_tahap_id: paketTahapId }).update({
+                paket_tahap_status: 'skipped',
+                paket_tahap_ditutup_pada: now,
+                updated_by: ctx.userId,
+                updated_at: now,
+            });
+            return activateNextStage(trx, ctx, tenantId, paketId);
         });
 
-        const activated = await activateNextStage(knex, ctx, tenantId, paketId);
         await notifySafe(knex, {
             user_id: String(instance.paket_pic_user_id ?? ctx.userId),
             judul: `Tahap ${tahapKode} dilewati`,
@@ -891,22 +894,33 @@ async function handleStage(
         throw errValidate(EPROC_PAKET_MSG.STAGE_STATUS_CLOSE);
     }
 
-    const validation = await stageModule.validateCanClose(stageCtx);
-    if (!validation.ok) {
-        const reasons = validation.reasons?.length
-            ? validation.reasons.join('; ')
-            : EPROC_PAKET_MSG.STAGE_VALIDATE;
-        throw errValidate(reasons);
-    }
+    const activated = await knex.transaction(async (trx) => {
+        // Stub onClose no-op; StageContext.knex = trx agar modul nyata ikut transaksi.
+        const stageCtxTrx = await buildStageContext(trx, ctx, tenantId, instance);
+        const validation = await stageModule.validateCanClose(stageCtxTrx);
+        if (!validation.ok) {
+            const reasons = validation.reasons?.length
+                ? validation.reasons.join('; ')
+                : EPROC_PAKET_MSG.STAGE_VALIDATE;
+            throw errValidate(reasons);
+        }
 
-    await stageModule.onClose(stageCtx);
-    await knex('paket_tahap').where({ paket_tahap_id: paketTahapId }).update({
-        paket_tahap_status: 'closed',
-        paket_tahap_ditutup_pada: now,
-        updated_by: ctx.userId,
-        updated_at: now,
+        await stageModule.onClose(stageCtxTrx);
+        await trx('paket_tahap').where({ paket_tahap_id: paketTahapId }).update({
+            paket_tahap_status: 'closed',
+            paket_tahap_ditutup_pada: now,
+            updated_by: ctx.userId,
+            updated_at: now,
+        });
+
+        const next = await activateNextStage(trx, ctx, tenantId, paketId);
+        await audit(trx, ctx, tenantId, 'paket_tahap', paketTahapId, 'close', instance, {
+            paket_tahap_status: 'closed',
+        });
+        return next;
     });
 
+    // Notifikasi setelah commit — bukan jalur kritis / jangan ikut rollback mutasi utama.
     await notifySafe(knex, {
         user_id: String(instance.paket_pic_user_id ?? ctx.userId),
         judul: `Tahap ${tahapKode} ditutup`,
@@ -914,12 +928,6 @@ async function handleStage(
         entity_id: paketId,
         jenis: 'info',
     });
-
-    await audit(knex, ctx, tenantId, 'paket_tahap', paketTahapId, 'close', instance, {
-        paket_tahap_status: 'closed',
-    });
-
-    const activated = await activateNextStage(knex, ctx, tenantId, paketId);
 
     return {
         ok: true,
