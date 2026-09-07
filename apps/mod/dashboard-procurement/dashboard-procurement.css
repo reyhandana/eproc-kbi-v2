@@ -1,0 +1,109 @@
+/**
+ * Token CSS modul dashboard-procurement (mengikuti pola --ddc-* ref dashboard).
+ */
+
+.module-dashboard-procurement {
+  --ddp-bg: var(--fw-bg, var(--p-surface-ground));
+  --ddp-card: var(--p-surface-card, #fff);
+  --ddp-border: var(--fw-border, var(--p-surface-border));
+  --ddp-text: var(--fw-text, var(--p-text-color));
+  --ddp-muted: var(--p-text-muted-color, #64748b);
+  --ddp-accent: var(--fw-accent, var(--p-primary-color));
+  --ddp-radius: var(--fw-radius, 0.75rem);
+  height: 100%;
+  overflow: auto;
+  background: var(--ddp-bg);
+  color: var(--ddp-text);
+  font-size: var(--fw-font-size-md, 0.925rem);
+}
+
+.module-dashboard-procurement .ddp-scroll {
+  padding: 1rem 1.25rem 2rem;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.module-dashboard-procurement .ddp-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.module-dashboard-procurement .ddp-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.module-dashboard-procurement .ddp-sub {
+  margin: 0.25rem 0 0;
+  color: var(--ddp-muted);
+  font-size: 0.9rem;
+}
+
+.module-dashboard-procurement .ddp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.module-dashboard-procurement .ddp-kpi {
+  background: var(--ddp-card);
+  border: 1px solid var(--ddp-border);
+  border-radius: var(--ddp-radius);
+  padding: 0.85rem 1rem;
+}
+
+.module-dashboard-procurement .ddp-kpi__label {
+  color: var(--ddp-muted);
+  font-size: 0.8rem;
+  margin-bottom: 0.35rem;
+}
+
+.module-dashboard-procurement .ddp-kpi__value {
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.module-dashboard-procurement .ddp-panel {
+  background: var(--ddp-card);
+  border: 1px solid var(--ddp-border);
+  border-radius: var(--ddp-radius);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.module-dashboard-procurement .ddp-panel__title {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.module-dashboard-procurement .ddp-chart-wrap {
+  max-width: 28rem;
+  margin: 0 auto;
+}
+
+.module-dashboard-procurement .ddp-empty {
+  color: var(--ddp-muted);
+  padding: 0.75rem 0;
+}
+
+.module-dashboard-procurement .ddp-link {
+  color: var(--ddp-accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.module-dashboard-procurement .ddp-link:hover {
+  text-decoration: underline;
+}
+
+.module-dashboard-procurement .ddp-tabs {
+  margin-bottom: 1rem;
+}

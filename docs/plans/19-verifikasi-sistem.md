@@ -25,7 +25,7 @@
 
 Siapkan user per group plan 02. Lalu:
 
-- [ ] **Step 1:** Admin isi `eproc-config-engine` (default flags MVP).
+- [ ] **Step 1:** Admin isi `config-engine` (default flags MVP).
 - [ ] **Step 2:** Admin master: 1 metode + tahap (aanwijzing, bidding, evaluasi, penetapan, po-spk, agreement, bast) + 1 jenis pengadaan + profil `lowest_price`.
 - [ ] **Step 3:** Registrasi 2 vendor → verify `drt_simple` → `active`.
 - [ ] **Step 4:** Unit pemohon buat usulan → submit → approver setujui.
@@ -33,7 +33,7 @@ Siapkan user per group plan 02. Lalu:
 - [ ] **Step 6:** Vendor apply/undangan → aanwijzing presensi → submit 1 ronde harga → tutup ronde.
 - [ ] **Step 7:** Hitung evaluasi → tetapkan pemenang → buat kontrak pola B → BAST approve.
 - [ ] **Step 8:** Dashboard & laporan menampilkan paket selesai; `audit_log` / `fw_log_activity` terisi pada aksi `log=1`.
-- [ ] **Step 9:** Cek negatif: vendor A tidak lihat data vendor B; Vue tidak memanggil `module_id` lain; setiap `apps/mod/eproc-*/` punya `docs/modules/.../SPEC.md` + `CHANGELOG.md`.
+- [ ] **Step 9:** Cek negatif: vendor A tidak lihat data vendor B; Vue tidak memanggil `module_id` lain; setiap `apps/mod/*/` punya `docs/modules/.../SPEC.md` + `CHANGELOG.md`.
 
 ### Task 3: Gap Fase 2/3
 

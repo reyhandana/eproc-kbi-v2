@@ -32,7 +32,7 @@ Panduan agen untuk proyek ini. Aturan rinci framework: `.cursor/rules/fw/01-core
 - **`tailwindcss-development`** — utility Tailwind v4, styling.
 - **`fw-rbac-fw-users`** — jika menyentuh `fw_users`, grup, atau skrip SQL RBAC.
 - **`fw-fwintegra26-schema`** — struktur tabel framework dari snapshot DDL **`docs/database/fw26-postgres-structure.sql`**.
-- **`domain-product-template`** — konvensi DDL bisnis eProcurement (terpisah `fw_*`), tabel tanpa prefiks produk, FK audit ke `fw_users.user_id`, registrasi modul/RBAC; rule **`fw/08-domain-product-template.mdc`**. Konfigurasi repo: nama produk E-Procurement Integra, skrip domain mulai **028**, `module_id` prefiks `eproc-`.
+- **`domain-product-template`** — konvensi DDL bisnis eProcurement (terpisah `fw_*`), tabel tanpa prefiks produk, FK audit ke `fw_users.user_id`, registrasi modul/RBAC; rule **`fw/08-domain-product-template.mdc`**. Konfigurasi repo: nama produk E-Procurement Integra, skrip domain mulai **028**, `module_id` **tanpa** prefiks `eproc-` (lihat rule **`fw/24_addon_module-id-tanpa-eproc.mdc`**).
 - **`eproc-module-spec`** — **wajib** saat membuat/mengubah modul domain: `docs/modules/{module_id}/SPEC.md` + `CHANGELOG.md` (flow, DB, hubungan modul). Rule **`fw/22_addon_eproc-module-spec.mdc`**. Plan implementasi: **`docs/plans/00-overview.md`**.
 - **`ref-struktur-script-vue`** — pola `<script setup>` dari `docs/RefStrukturScript.vue` (selaras `04-vue-standards.mdc` §12).
 - **`fw-formatters-utils`** — formatter SSOT `formatters.js`, **highlight pencarian tabel** (`highlight.js`, `AppHighlightText`); rules **`fw/09-formatters-utils.mdc`**, **`fw/10-table-search-highlight.mdc`**.

@@ -1,0 +1,846 @@
+<script setup>
+// ============================================================
+// IMPORTS
+// ============================================================
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import Button from 'primevue/button';
+import Checkbox from 'primevue/checkbox';
+import Column from 'primevue/column';
+import DataTable from 'primevue/datatable';
+import DatePicker from 'primevue/datepicker';
+import InputNumber from 'primevue/inputnumber';
+import InputText from 'primevue/inputtext';
+import Message from 'primevue/message';
+import Select from 'primevue/select';
+import Tab from 'primevue/tab';
+import TabList from 'primevue/tablist';
+import TabPanel from 'primevue/tabpanel';
+import TabPanels from 'primevue/tabpanels';
+import Tabs from 'primevue/tabs';
+import Tag from 'primevue/tag';
+import Textarea from 'primevue/textarea';
+import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useApi } from '@/composables/useApi';
+import { useRbac } from '@/composables/useRbac';
+import { useSwal } from '@/composables/useSwal';
+import { useToast } from '@/composables/useToast';
+import { useUtils } from '@/composables/useUtils';
+import emptyTableImg from '@/assets/fw-empty-table.png';
+import './kontrak.css';
+
+// ============================================================
+// COMPOSABLES
+// ============================================================
+/** ID modul = folder / RBAC / dispatcher. */
+const MODULE_ID = 'kontrak';
+
+// Dispatcher API + RBAC + toast + formatter
+const { module } = useApi();
+const { can } = useRbac(MODULE_ID);
+const toast = useToast();
+const { confirm } = useSwal();
+const { formatUserFacingError, formatDate, formatCurrency } = useUtils();
+
+// ============================================================
+// LOCAL STATE
+// ============================================================
+/** Error muat halaman. */
+const pageError = ref('');
+/** Sedang memuat list. */
+const loading = ref(false);
+/** Sedang menyimpan. */
+const saving = ref(false);
+/** Tab aktif detail. */
+const activeTab = ref('ringkas');
+/** Baris daftar kontrak. */
+const rows = ref([]);
+/** Total paginasi. */
+const total = ref(0);
+/** Halaman saat ini. */
+const page = ref(1);
+/** Limit per halaman. */
+const limit = ref(25);
+/** Keyword pencarian. */
+const keyword = ref('');
+/** Filter status. */
+const filterStatus = ref(null);
+/** Filter jatuh tempo. */
+const filterJatuhTempo = ref(false);
+/** Kontrak terpilih (detail). */
+const selectedId = ref(null);
+/** Detail kontrak + closure. */
+const detail = ref(null);
+/** Opsi paket siap kontrak. */
+const paketOptions = ref([]);
+/** Paket untuk insert. */
+const insertPaketId = ref(null);
+
+/** Form insert kontrak. */
+const insertForm = reactive({
+  kontrak_nomor: '',
+  kontrak_nilai: null,
+  kontrak_mulai: null,
+  kontrak_selesai: null,
+});
+
+/** Form versi dokumen. */
+const versiForm = reactive({
+  kontrak_versi_tipe: 'draft',
+  kontrak_versi_url: '',
+  kontrak_versi_nomor: null,
+});
+
+/** Form PO/SPK. */
+const poForm = reactive({
+  po_spk_nominal: null,
+  po_spk_ruang_lingkup: '',
+  po_spk_status: 'draft',
+  po_spk_termin_json: '',
+});
+
+/** Form Agreement. */
+const agreementForm = reactive({
+  agreement_url: '',
+  agreement_tanggal_tanda_tangan: null,
+});
+
+/** Form BAST. */
+const bastForm = reactive({
+  bast_dokumen_url: '',
+  bast_pemeriksa_user_id: '',
+});
+
+/** Opsi status kontrak. */
+const statusOptions = [
+  { label: 'Semua status', value: null },
+  { label: 'draft', value: 'draft' },
+  { label: 'berjalan', value: 'berjalan' },
+  { label: 'selesai', value: 'selesai' },
+  { label: 'dibatalkan', value: 'dibatalkan' },
+];
+
+/** Opsi tipe versi. */
+const versiTipeOptions = [
+  { label: 'draft', value: 'draft' },
+  { label: 'revisi', value: 'revisi' },
+  { label: 'addendum', value: 'addendum' },
+];
+
+/** Opsi status PO. */
+const poStatusOptions = [
+  { label: 'draft', value: 'draft' },
+  { label: 'issued', value: 'issued' },
+  { label: 'aktif', value: 'aktif' },
+  { label: 'selesai', value: 'selesai' },
+];
+
+/** Payload list: array langsung atau legacy terbungkus. */
+function unwrapList(data) {
+  return Array.isArray(data) ? data : (data?.result ?? []);
+}
+
+/** Format tanggal tampilan. */
+function dt(val) {
+  if (!val) return '—';
+  try {
+    return formatDate(val);
+  } catch {
+    return String(val);
+  }
+}
+
+/** Format nilai uang. */
+function money(val) {
+  if (val == null || val === '') return '—';
+  try {
+    return formatCurrency(Number(val));
+  } catch {
+    return String(val);
+  }
+}
+
+/** Severity status kontrak. */
+function statusSeverity(status) {
+  switch (String(status || '').trim()) {
+    case 'berjalan':
+      return 'info';
+    case 'selesai':
+      return 'success';
+    case 'dibatalkan':
+      return 'danger';
+    default:
+      return 'secondary';
+  }
+}
+
+/** Severity status BAST. */
+function bastSeverity(status) {
+  switch (String(status || '').trim()) {
+    case 'submitted':
+      return 'warn';
+    case 'approved':
+      return 'success';
+    case 'rejected':
+      return 'danger';
+    default:
+      return 'secondary';
+  }
+}
+
+/** BAST terbaru dari detail. */
+const latestBast = computed(() => {
+  const list = detail.value?.bast;
+  return Array.isArray(list) && list.length ? list[0] : null;
+});
+
+/** Isi form dari detail. */
+function hydrateFormsFromDetail(d) {
+  if (!d) return;
+  poForm.po_spk_nominal = d.po_spk?.po_spk_nominal ?? null;
+  poForm.po_spk_ruang_lingkup = d.po_spk?.po_spk_ruang_lingkup ?? '';
+  poForm.po_spk_status = d.po_spk?.po_spk_status ?? 'draft';
+  const termin = d.po_spk?.po_spk_termin;
+  poForm.po_spk_termin_json = termin != null ? JSON.stringify(termin, null, 2) : '';
+  agreementForm.agreement_url = d.agreement?.agreement_url ?? '';
+  agreementForm.agreement_tanggal_tanda_tangan = d.agreement?.agreement_tanggal_tanda_tangan
+    ? new Date(d.agreement.agreement_tanggal_tanda_tangan)
+    : null;
+  const bast = Array.isArray(d.bast) && d.bast.length ? d.bast[0] : null;
+  bastForm.bast_dokumen_url = bast?.bast_dokumen_url ?? '';
+  bastForm.bast_pemeriksa_user_id = bast?.bast_pemeriksa_user_id ?? '';
+}
+
+/** Muat daftar kontrak. */
+async function loadList() {
+  if (!can('kontrak_list') && !can('data_list')) {
+    rows.value = [];
+    total.value = 0;
+    return;
+  }
+  loading.value = true;
+  pageError.value = '';
+  try {
+    const res = await module(MODULE_ID, 'kontrak', 'list', {
+      page: page.value,
+      limit: limit.value,
+      keyword: keyword.value.trim() || undefined,
+      kontrak_status: filterStatus.value || undefined,
+      jatuh_tempo: filterJatuhTempo.value ? 1 : undefined,
+    });
+    rows.value = unwrapList(res.result);
+    total.value = Number(res.total ?? res.result?.total ?? 0);
+  } catch (e) {
+    pageError.value = formatUserFacingError(e);
+    rows.value = [];
+    total.value = 0;
+  } finally {
+    loading.value = false;
+  }
+}
+
+/** Muat picklist paket siap kontrak. */
+async function loadPaketPicklist() {
+  if (!can('kontrak_paket_picklist')) {
+    paketOptions.value = [];
+    return;
+  }
+  try {
+    const res = await module(MODULE_ID, 'kontrak', 'paket_picklist', {});
+    paketOptions.value = unwrapList(res.result).map((p) => ({
+      label: `${p.paket_judul || 'Paket'} — ${p.vendor_nama || p.vendor_id_pemenang || 'vendor'}`,
+      value: p.paket_id,
+      paket_hps: p.paket_hps,
+    }));
+  } catch {
+    paketOptions.value = [];
+  }
+}
+
+/** Muat detail kontrak. */
+async function loadDetail(kontrakId) {
+  if (!kontrakId || !can('kontrak_get')) {
+    detail.value = null;
+    return;
+  }
+  try {
+    const res = await module(MODULE_ID, 'kontrak', 'get', { kontrak_id: kontrakId });
+    detail.value = res.result?.result ?? res.result ?? null;
+    hydrateFormsFromDetail(detail.value);
+  } catch (e) {
+    detail.value = null;
+    toast.error(formatUserFacingError(e));
+  }
+}
+
+/** Pilih baris kontrak. */
+async function selectRow(row) {
+  selectedId.value = row?.kontrak_id ?? null;
+  activeTab.value = 'ringkas';
+  await loadDetail(selectedId.value);
+}
+
+/** Boot halaman. */
+async function boot() {
+  pageError.value = '';
+  await Promise.all([loadList(), loadPaketPicklist()]);
+}
+
+/** Buat kontrak dari penetapan. */
+async function createKontrak() {
+  if (!can('kontrak_insert') || !insertPaketId.value) return;
+  saving.value = true;
+  try {
+    const payload = {
+      paket_id: insertPaketId.value,
+      kontrak_nomor: insertForm.kontrak_nomor || undefined,
+      kontrak_nilai: insertForm.kontrak_nilai,
+      kontrak_mulai: insertForm.kontrak_mulai
+        ? new Date(insertForm.kontrak_mulai).toISOString().slice(0, 10)
+        : undefined,
+      kontrak_selesai: insertForm.kontrak_selesai
+        ? new Date(insertForm.kontrak_selesai).toISOString().slice(0, 10)
+        : undefined,
+    };
+    const res = await module(MODULE_ID, 'kontrak', 'insert', payload);
+    toast.success(res.message || 'Kontrak dibuat');
+    insertPaketId.value = null;
+    insertForm.kontrak_nomor = '';
+    insertForm.kontrak_nilai = null;
+    insertForm.kontrak_mulai = null;
+    insertForm.kontrak_selesai = null;
+    await Promise.all([loadList(), loadPaketPicklist()]);
+    const newId = res.result?.kontrak_id ?? res.result?.result?.kontrak_id;
+    if (newId) {
+      selectedId.value = newId;
+      await loadDetail(newId);
+    }
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Tambah versi dokumen. */
+async function addVersi() {
+  if (!can('kontrak_versi_add') || !selectedId.value) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'kontrak', 'versi_add', {
+      kontrak_id: selectedId.value,
+      kontrak_versi_tipe: versiForm.kontrak_versi_tipe,
+      kontrak_versi_url: versiForm.kontrak_versi_url || undefined,
+      kontrak_versi_nomor: versiForm.kontrak_versi_nomor || undefined,
+    });
+    toast.success(res.message || 'Versi ditambahkan');
+    versiForm.kontrak_versi_url = '';
+    versiForm.kontrak_versi_nomor = null;
+    await loadDetail(selectedId.value);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Simpan PO/SPK. */
+async function savePoSpk() {
+  if (!can('po_spk_upsert') || !selectedId.value) return;
+  saving.value = true;
+  try {
+    let termin;
+    const raw = String(poForm.po_spk_termin_json || '').trim();
+    if (raw !== '') {
+      termin = JSON.parse(raw);
+    } else {
+      termin = null;
+    }
+    const res = await module(MODULE_ID, 'po_spk', 'upsert', {
+      kontrak_id: selectedId.value,
+      po_spk_nominal: poForm.po_spk_nominal,
+      po_spk_ruang_lingkup: poForm.po_spk_ruang_lingkup,
+      po_spk_status: poForm.po_spk_status,
+      po_spk_termin: termin,
+    });
+    toast.success(res.message || 'PO/SPK disimpan');
+    await Promise.all([loadDetail(selectedId.value), loadList()]);
+  } catch (e) {
+    if (e instanceof SyntaxError) {
+      toast.error('Format JSON Term of Payment tidak valid.');
+    } else {
+      toast.error(formatUserFacingError(e));
+    }
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Simpan Agreement. */
+async function saveAgreement() {
+  if (!can('agreement_upsert') || !selectedId.value) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'agreement', 'upsert', {
+      kontrak_id: selectedId.value,
+      agreement_url: agreementForm.agreement_url || undefined,
+      agreement_tanggal_tanda_tangan: agreementForm.agreement_tanggal_tanda_tangan
+        ? new Date(agreementForm.agreement_tanggal_tanda_tangan).toISOString().slice(0, 10)
+        : undefined,
+    });
+    toast.success(res.message || 'Agreement disimpan');
+    await loadDetail(selectedId.value);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Ajukan BAST. */
+async function submitBast() {
+  if (!can('bast_submit') || !selectedId.value) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'bast', 'submit', {
+      kontrak_id: selectedId.value,
+      bast_dokumen_url: bastForm.bast_dokumen_url,
+      bast_pemeriksa_user_id: bastForm.bast_pemeriksa_user_id || undefined,
+    });
+    toast.success(res.message || 'BAST diajukan');
+    await Promise.all([loadDetail(selectedId.value), loadList()]);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Setujui BAST. */
+async function approveBast() {
+  if (!can('bast_approve') || !latestBast.value) return;
+  const ok = await confirm(
+    'Setujui BAST?',
+    'Keputusan ini dicatat di audit. Kinerja vendor dapat dilanjutkan di modul terkait.',
+  );
+  if (!ok) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'bast', 'approve', {
+      bast_id: latestBast.value.bast_id,
+    });
+    toast.success(res.message || 'BAST disetujui');
+    await Promise.all([loadDetail(selectedId.value), loadList()]);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Tolak BAST. */
+async function rejectBast() {
+  if (!can('bast_reject') || !latestBast.value) return;
+  const ok = await confirm(
+    'Tolak BAST?',
+    'Pengaju dapat memperbaiki dokumen dan mengajukan ulang.',
+  );
+  if (!ok) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'bast', 'reject', {
+      bast_id: latestBast.value.bast_id,
+    });
+    toast.success(res.message || 'BAST ditolak');
+    await Promise.all([loadDetail(selectedId.value), loadList()]);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Cari / filter list. */
+function onSearch() {
+  page.value = 1;
+  loadList();
+}
+
+watch(filterStatus, () => onSearch());
+watch(filterJatuhTempo, () => onSearch());
+
+watch(insertPaketId, (id) => {
+  const hit = paketOptions.value.find((p) => p.value === id);
+  if (hit && insertForm.kontrak_nilai == null && hit.paket_hps != null) {
+    insertForm.kontrak_nilai = Number(hit.paket_hps);
+  }
+});
+
+onMounted(boot);
+</script>
+
+<template>
+  <div class="module-kontrak">
+    <div class="ek-shell">
+      <div class="ek-shell-header">
+        <div>
+          <h2 class="ek-title">Kontrak &amp; Penutupan</h2>
+          <p class="ek-subtitle">
+            Pola B: PO/SPK → Agreement → BAST. Kontrak dibuat dari penetapan yang sudah ditetapkan.
+          </p>
+        </div>
+        <div class="flex gap-2 flex-wrap">
+          <Button
+            label="Muat ulang"
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
+            :loading="loading"
+            @click="boot"
+          />
+        </div>
+      </div>
+
+      <div class="ek-shell-body">
+        <AppPageAlert v-if="pageError" :message="pageError" class="mb-3" />
+
+        <div v-if="can('kontrak_insert')" class="ek-toolbar mb-3">
+          <div class="ek-field" style="min-width: 18rem; flex: 1">
+            <label for="ek-paket-insert">Paket siap kontrak</label>
+            <Select
+              id="ek-paket-insert"
+              v-model="insertPaketId"
+              :options="paketOptions"
+              option-label="label"
+              option-value="value"
+              placeholder="Pilih paket (penetapan ditetapkan)"
+              filter
+              show-clear
+              class="w-full"
+            />
+          </div>
+          <div class="ek-field" style="min-width: 10rem">
+            <label for="ek-nomor">Nomor</label>
+            <InputText id="ek-nomor" v-model="insertForm.kontrak_nomor" class="w-full" />
+          </div>
+          <div class="ek-field" style="min-width: 9rem">
+            <label for="ek-nilai">Nilai</label>
+            <InputNumber
+              id="ek-nilai"
+              v-model="insertForm.kontrak_nilai"
+              class="w-full"
+              :min-fraction-digits="0"
+              :max-fraction-digits="2"
+            />
+          </div>
+          <Button
+            label="Buat kontrak"
+            icon="pi pi-plus"
+            :loading="saving"
+            :disabled="!insertPaketId"
+            @click="createKontrak"
+          />
+        </div>
+
+        <div class="ek-split">
+          <div>
+            <div class="ek-toolbar">
+              <div class="ek-field" style="min-width: 12rem; flex: 1">
+                <label for="ek-kw">Cari</label>
+                <InputText
+                  id="ek-kw"
+                  v-model="keyword"
+                  class="w-full"
+                  placeholder="Judul / vendor / nomor"
+                  @keyup.enter="onSearch"
+                />
+              </div>
+              <div class="ek-field" style="min-width: 10rem">
+                <label for="ek-st">Status</label>
+                <Select
+                  id="ek-st"
+                  v-model="filterStatus"
+                  :options="statusOptions"
+                  option-label="label"
+                  option-value="value"
+                  class="w-full"
+                />
+              </div>
+              <div class="ek-field flex-row align-items-center gap-2" style="padding-bottom: 0.15rem">
+                <Checkbox
+                  v-model="filterJatuhTempo"
+                  binary
+                  input-id="ek-jt"
+                />
+                <label for="ek-jt">Jatuh tempo</label>
+              </div>
+              <Button label="Cari" icon="pi pi-search" outlined @click="onSearch" />
+            </div>
+
+            <DataTable
+              :value="rows"
+              :loading="loading"
+              size="small"
+              striped-rows
+              selection-mode="single"
+              :selection="rows.find((r) => r.kontrak_id === selectedId) || null"
+              data-key="kontrak_id"
+              @row-select="(e) => selectRow(e.data)"
+            >
+              <template #empty>
+                <div class="ek-empty">
+                  <img :src="emptyTableImg" alt="" width="96" height="96" />
+                  <p>Belum ada kontrak.</p>
+                </div>
+              </template>
+              <Column field="paket_judul" header="Paket" />
+              <Column field="vendor_nama" header="Vendor" />
+              <Column field="kontrak_nilai" header="Nilai" style="width: 8rem">
+                <template #body="{ data }">
+                  {{ money(data.kontrak_nilai) }}
+                </template>
+              </Column>
+              <Column field="kontrak_selesai" header="Selesai" style="width: 7rem">
+                <template #body="{ data }">
+                  {{ dt(data.kontrak_selesai) }}
+                </template>
+              </Column>
+              <Column field="kontrak_status" header="Status" style="width: 7rem">
+                <template #body="{ data }">
+                  <Tag
+                    :value="data.kontrak_status"
+                    :severity="statusSeverity(data.kontrak_status)"
+                  />
+                </template>
+              </Column>
+            </DataTable>
+            <p class="ek-muted mt-2">Total {{ total }} kontrak</p>
+          </div>
+
+          <div>
+            <template v-if="detail">
+              <div class="ek-meta">
+                <Tag
+                  :value="detail.kontrak_status"
+                  :severity="statusSeverity(detail.kontrak_status)"
+                />
+                <Tag :value="detail.kontrak_pola_penutupan" severity="info" />
+              </div>
+              <p class="ek-muted mb-2">
+                {{ detail.paket_judul }} · {{ detail.vendor_nama || detail.vendor_id }}
+              </p>
+
+              <Tabs v-model:value="activeTab">
+                <TabList>
+                  <Tab value="ringkas">
+                    <span class="inline-flex align-items-center gap-2">
+                      <i class="pi pi-info-circle" aria-hidden="true" />
+                      Ringkas
+                    </span>
+                  </Tab>
+                  <Tab value="versi">
+                    <span class="inline-flex align-items-center gap-2">
+                      <i class="pi pi-copy" aria-hidden="true" />
+                      Versi
+                    </span>
+                  </Tab>
+                  <Tab value="po">
+                    <span class="inline-flex align-items-center gap-2">
+                      <i class="pi pi-file" aria-hidden="true" />
+                      PO/SPK
+                    </span>
+                  </Tab>
+                  <Tab value="agreement">
+                    <span class="inline-flex align-items-center gap-2">
+                      <i class="pi pi-pencil" aria-hidden="true" />
+                      Agreement
+                    </span>
+                  </Tab>
+                  <Tab value="bast">
+                    <span class="inline-flex align-items-center gap-2">
+                      <i class="pi pi-check-square" aria-hidden="true" />
+                      BAST
+                    </span>
+                  </Tab>
+                </TabList>
+                <TabPanels>
+                  <TabPanel value="ringkas">
+                    <p class="ek-muted">Nomor: {{ detail.kontrak_nomor || '—' }}</p>
+                    <p class="ek-muted">Nilai: {{ money(detail.kontrak_nilai) }}</p>
+                    <p class="ek-muted">
+                      Periode: {{ dt(detail.kontrak_mulai) }} – {{ dt(detail.kontrak_selesai) }}
+                    </p>
+                  </TabPanel>
+
+                  <TabPanel value="versi">
+                    <div v-if="can('kontrak_versi_add')" class="ek-form-grid">
+                      <div class="ek-field">
+                        <label>Tipe</label>
+                        <Select
+                          v-model="versiForm.kontrak_versi_tipe"
+                          :options="versiTipeOptions"
+                          option-label="label"
+                          option-value="value"
+                          class="w-full"
+                        />
+                      </div>
+                      <div class="ek-field">
+                        <label>URL dokumen</label>
+                        <InputText v-model="versiForm.kontrak_versi_url" class="w-full" />
+                      </div>
+                      <div class="ek-actions">
+                        <Button
+                          label="Tambah versi"
+                          icon="pi pi-plus"
+                          size="small"
+                          :loading="saving"
+                          @click="addVersi"
+                        />
+                      </div>
+                    </div>
+                    <DataTable :value="detail.versi || []" size="small" striped-rows>
+                      <template #empty>
+                        <p class="ek-muted">Belum ada versi dokumen.</p>
+                      </template>
+                      <Column field="kontrak_versi_nomor" header="#" style="width: 3rem" />
+                      <Column field="kontrak_versi_tipe" header="Tipe" />
+                      <Column field="kontrak_versi_url" header="URL" />
+                    </DataTable>
+                  </TabPanel>
+
+                  <TabPanel value="po">
+                    <Message severity="info" class="mb-2" :closable="false">
+                      Term of Payment (ToP) diisi sebagai JSON. Hanya tim pengadaan yang boleh mengubah ToP.
+                    </Message>
+                    <div v-if="can('po_spk_upsert')" class="ek-form-grid">
+                      <div class="ek-field">
+                        <label>Nominal</label>
+                        <InputNumber
+                          v-model="poForm.po_spk_nominal"
+                          class="w-full"
+                          :min-fraction-digits="0"
+                          :max-fraction-digits="2"
+                        />
+                      </div>
+                      <div class="ek-field">
+                        <label>Status</label>
+                        <Select
+                          v-model="poForm.po_spk_status"
+                          :options="poStatusOptions"
+                          option-label="label"
+                          option-value="value"
+                          class="w-full"
+                        />
+                      </div>
+                      <div class="ek-field" style="grid-column: 1 / -1">
+                        <label>Ruang lingkup</label>
+                        <Textarea v-model="poForm.po_spk_ruang_lingkup" rows="2" class="w-full" />
+                      </div>
+                      <div class="ek-field" style="grid-column: 1 / -1">
+                        <label>ToP (JSON)</label>
+                        <Textarea v-model="poForm.po_spk_termin_json" rows="4" class="w-full" />
+                      </div>
+                      <div class="ek-actions">
+                        <Button
+                          label="Simpan PO/SPK"
+                          icon="pi pi-save"
+                          size="small"
+                          :loading="saving"
+                          @click="savePoSpk"
+                        />
+                      </div>
+                    </div>
+                    <p v-else class="ek-muted">Tidak ada izin mengubah PO/SPK.</p>
+                  </TabPanel>
+
+                  <TabPanel value="agreement">
+                    <div v-if="can('agreement_upsert')" class="ek-form-grid">
+                      <div class="ek-field" style="grid-column: 1 / -1">
+                        <label>URL Agreement</label>
+                        <InputText v-model="agreementForm.agreement_url" class="w-full" />
+                      </div>
+                      <div class="ek-field">
+                        <label>Tanggal tanda tangan</label>
+                        <DatePicker
+                          v-model="agreementForm.agreement_tanggal_tanda_tangan"
+                          date-format="yy-mm-dd"
+                          show-icon
+                          class="w-full"
+                        />
+                      </div>
+                      <div class="ek-actions">
+                        <Button
+                          label="Simpan Agreement"
+                          icon="pi pi-save"
+                          size="small"
+                          :loading="saving"
+                          @click="saveAgreement"
+                        />
+                      </div>
+                    </div>
+                    <p v-else class="ek-muted">Tidak ada izin mengubah Agreement.</p>
+                  </TabPanel>
+
+                  <TabPanel value="bast">
+                    <div v-if="latestBast" class="ek-meta">
+                      <Tag
+                        :value="latestBast.bast_status"
+                        :severity="bastSeverity(latestBast.bast_status)"
+                      />
+                    </div>
+                    <div v-if="can('bast_submit')" class="ek-form-grid">
+                      <div class="ek-field" style="grid-column: 1 / -1">
+                        <label>URL dokumen BAST</label>
+                        <InputText v-model="bastForm.bast_dokumen_url" class="w-full" />
+                      </div>
+                      <div class="ek-field">
+                        <label>User ID pemeriksa</label>
+                        <InputText v-model="bastForm.bast_pemeriksa_user_id" class="w-full" />
+                      </div>
+                      <div class="ek-actions">
+                        <Button
+                          label="Ajukan BAST"
+                          icon="pi pi-send"
+                          size="small"
+                          :loading="saving"
+                          @click="submitBast"
+                        />
+                      </div>
+                    </div>
+                    <div
+                      v-if="latestBast?.bast_status === 'submitted'"
+                      class="ek-actions"
+                    >
+                      <Button
+                        v-if="can('bast_approve')"
+                        label="Setujui"
+                        icon="pi pi-check"
+                        severity="success"
+                        size="small"
+                        :loading="saving"
+                        @click="approveBast"
+                      />
+                      <Button
+                        v-if="can('bast_reject')"
+                        label="Tolak"
+                        icon="pi pi-times"
+                        severity="danger"
+                        size="small"
+                        outlined
+                        :loading="saving"
+                        @click="rejectBast"
+                      />
+                    </div>
+                  </TabPanel>
+                </TabPanels>
+              </Tabs>
+            </template>
+            <div v-else class="ek-empty">
+              <img :src="emptyTableImg" alt="" width="96" height="96" />
+              <p>Pilih kontrak di daftar untuk melihat detail dan alur penutupan.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

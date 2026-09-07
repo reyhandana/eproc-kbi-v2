@@ -11,7 +11,7 @@
 --
 -- Catatan: tender_undangan = perluasan MVP (bukan katalog Tech Spec §6.1 lama)
 --          1 aanwijzing per paket_tahap (UNIQUE paket_tahap_id)
---          tanpa bidding_* / lelang (milik eproc-bidding)
+--          tanpa bidding_* / lelang (milik bidding)
 --
 -- Prasyarat: fw_users + paket/paket_detail/paket_tahap (042) + vendor (034)
 -- Idempoten: CREATE IF NOT EXISTS / cek pg_constraint / cek kolom sebelum ADD
@@ -381,7 +381,7 @@ BEGIN
 
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.tender_undangan IS
-            'Partisipasi vendor pada paket (undangan terbatas atau apply). Modul: eproc-tender (Plan 10). Perluasan MVP.' $sql$,
+            'Partisipasi vendor pada paket (undangan terbatas atau apply). Modul: tender (Plan 10). Perluasan MVP.' $sql$,
         v_schema
     );
     EXECUTE format(
@@ -391,7 +391,7 @@ BEGIN
     );
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.aanwijzing IS
-            'Meeting aanwijzing 1:1 dengan paket_tahap. Modul: eproc-tender.' $sql$,
+            'Meeting aanwijzing 1:1 dengan paket_tahap. Modul: tender.' $sql$,
         v_schema
     );
     EXECUTE format(
@@ -411,7 +411,7 @@ BEGIN
     );
     EXECUTE format(
         $sql$ COMMENT ON COLUMN %I.paket_detail.paket_kbli IS
-            'Filter KBLI apply terbuka (eproc-tender); null/empty = tanpa filter. Samakan tipe dengan vendor_detail.vendor_kbli.' $sql$,
+            'Filter KBLI apply terbuka (tender); null/empty = tanpa filter. Samakan tipe dengan vendor_detail.vendor_kbli.' $sql$,
         v_schema
     );
 

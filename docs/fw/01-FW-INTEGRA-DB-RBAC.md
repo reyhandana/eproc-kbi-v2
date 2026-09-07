@@ -213,9 +213,9 @@ Aturan:
 Contoh:
 
 ```text
-module_id = eproc-vendor
-folder    = apps/mod/eproc-vendor/
-file      = apps/mod/eproc-vendor/eproc-vendor.ts
+module_id = vendor
+folder    = apps/mod/vendor/
+file      = apps/mod/vendor/vendor.ts
 ```
 
 #### `module`
@@ -225,8 +225,8 @@ Nama PascalCase untuk metadata, bukan path runtime.
 Contoh:
 
 ```text
-module_id = eproc-vendor
-module    = EprocVendor
+module_id = vendor
+module    = Vendor
 ```
 
 #### `menu`
@@ -291,7 +291,7 @@ Maka:
 Contoh:
 
 ```text
-POST /api/m/eproc-vendor/vendor/list
+POST /api/m/vendor/vendor/list
 => action_id = vendor_list
 ```
 
@@ -529,8 +529,8 @@ INSERT INTO {schema}.fw_modules (
   active, onmenu, onview, sort_order
 )
 VALUES (
-  'eproc-vendor',
-  'EprocVendor',
+  'vendor',
+  'Vendor',
   'Vendor Management',
   'Kelola registrasi dan verifikasi vendor.',
   '010;Eprocurement/',
@@ -549,24 +549,24 @@ INSERT INTO {schema}.fw_actions (
   module_id, action_id, "option", action, description, log
 )
 VALUES
-  ('eproc-vendor', 'data_list', 'data', 'list', 'Akses modul vendor', 0),
-  ('eproc-vendor', 'vendor_list', 'vendor', 'list', 'Daftar vendor', 0),
-  ('eproc-vendor', 'vendor_get', 'vendor', 'get', 'Detail vendor', 0),
-  ('eproc-vendor', 'vendor_verify', 'vendor', 'verify', 'Verifikasi vendor', 1);
+  ('vendor', 'data_list', 'data', 'list', 'Akses modul vendor', 0),
+  ('vendor', 'vendor_list', 'vendor', 'list', 'Daftar vendor', 0),
+  ('vendor', 'vendor_get', 'vendor', 'get', 'Detail vendor', 0),
+  ('vendor', 'vendor_verify', 'vendor', 'verify', 'Verifikasi vendor', 1);
 ```
 
 ### 14.3 Pola assign ke `developer`
 
 ```sql
 INSERT INTO {schema}.fw_group_has_modules (group_id, module_id)
-VALUES ('developer', 'eproc-vendor');
+VALUES ('developer', 'vendor');
 
 INSERT INTO {schema}.fw_group_has_actions (group_id, module_id, action_id)
 VALUES
-  ('developer', 'eproc-vendor', 'data_list'),
-  ('developer', 'eproc-vendor', 'vendor_list'),
-  ('developer', 'eproc-vendor', 'vendor_get'),
-  ('developer', 'eproc-vendor', 'vendor_verify');
+  ('developer', 'vendor', 'data_list'),
+  ('developer', 'vendor', 'vendor_list'),
+  ('developer', 'vendor', 'vendor_get'),
+  ('developer', 'vendor', 'vendor_verify');
 ```
 
 ### 14.4 Prinsip SQL yang dipakai repo ini
@@ -707,19 +707,19 @@ Lalu setiap modul domain diturunkan menjadi:
 
 Contoh:
 
-### `eproc-vendor`
+### `vendor`
 
 - vendor: lihat & ubah profil sendiri
 - tim-pengadaan: verifikasi, suspend, blacklist
 - executive: baca ringkasan tertentu saja
 
-### `eproc-usulan`
+### `usulan`
 
 - unit-pemohon: create, edit, submit, lihat status
 - approver: approve, reject, minta revisi
 - tim-pengadaan: review dan proses lanjutan
 
-### `eproc-paket`
+### `paket`
 
 - tim-pengadaan: kelola penuh proses tender
 - vendor: apply dan submit penawaran via action domain yang diizinkan

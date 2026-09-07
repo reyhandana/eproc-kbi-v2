@@ -31,7 +31,7 @@ Skill ini **melengkapi** framework FW-Integra (`fw-*`, dispatcher, JWT, RBAC). I
 | **Multi-tenant** | Kolom **`tenant_id`** di tabel transaksional | Isolasi baris per tenant; identitas login tetap `fw_users.user_id`. |
 | **Schema PostgreSQL** | Nilai **`DB_PG_SCHEMA`** di `apps/api/.env` | Baca dari env; jangan hardcode nama schema. |
 | **Dokumen proses / menu & RBAC** | `docs/requirement/` + `docs/plans/` | BRD/PRD/FSD/Tech Spec/Stage Architecture. Grup: Tech Spec §7. Registrasi modul lewat `docs/database/script/`. |
-| **Konvensi `module_id`** | Prefiks **`eproc-`** | Contoh: `eproc-vendor`, `eproc-paket`. Wajib = folder = file `.ts`/`.vue`. |
+| **Konvensi `module_id`** | Tanpa prefiks `eproc-` | Contoh: `vendor`, `paket`, `master-data`. Wajib = folder = file `.ts`/`.vue`. Rule **`fw/24_addon_module-id-tanpa-eproc.mdc`**. |
 | **Dokumentasi modul** | `docs/modules/{module_id}/SPEC.md` + `CHANGELOG.md` | Wajib. Skill **`eproc-module-spec`**, rule **`22_addon_eproc-module-spec.mdc`**. |
 
 ### Prefiks tabel vs `module_id`

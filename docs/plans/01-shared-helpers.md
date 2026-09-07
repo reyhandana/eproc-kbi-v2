@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-Ikuti `docs/plans/00-overview.md` § Global Constraints. Helper `_shared` **tidak** boleh mengimpor handler `apps/mod/eproc-*`.
+Ikuti `docs/plans/00-overview.md` § Global Constraints. Helper `_shared` **tidak** boleh mengimpor handler `apps/mod/*`.
 
 ---
 

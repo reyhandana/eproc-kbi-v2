@@ -49,9 +49,9 @@ Modul adalah unit fitur yang memiliki:
 
 Contoh modul:
 
-- `eproc-vendor`
-- `eproc-usulan`
-- `eproc-paket`
+- `vendor`
+- `usulan`
+- `paket`
 
 Aturan naming paling penting:
 
@@ -62,10 +62,10 @@ module_id = nama folder = nama file utama backend = nama file utama frontend
 Contoh:
 
 ```text
-module_id: eproc-vendor
-folder: apps/mod/eproc-vendor/
-backend: apps/mod/eproc-vendor/eproc-vendor.ts
-frontend: apps/mod/eproc-vendor/eproc-vendor.vue
+module_id: vendor
+folder: apps/mod/vendor/
+backend: apps/mod/vendor/vendor.ts
+frontend: apps/mod/vendor/vendor.vue
 ```
 
 Kalau `module_id` di database tidak sama dengan folder/file, modul bisa gagal dimuat oleh framework.
@@ -211,9 +211,9 @@ Pemilihan `module_id` sangat penting karena akan dipakai di banyak tempat.
 
 Contoh baik:
 
-- `eproc-vendor`
-- `eproc-usulan`
-- `eproc-kontrak`
+- `vendor`
+- `usulan`
+- `kontrak`
 
 Contoh buruk:
 
@@ -246,8 +246,8 @@ Skrip harus ditaruh di:
 
 Contoh pola nama:
 
-- `028_insert_eproc-vendor_module.sql`
-- `029_insert_eproc-vendor_actions.sql`
+- `028_insert_vendor_module.sql`
+- `029_insert_vendor_actions.sql`
 - `030_create_vendor_tables.sql`
 
 Atau boleh digabung selama tetap jelas dan konsisten.
@@ -504,11 +504,11 @@ FW-Integra melarang coupling liar antar modul.
 
 ### 11.3 Pola yang benar
 
-Jika `eproc-paket` butuh picklist vendor:
+Jika `paket` butuh picklist vendor:
 
-1. buat action read-only di `eproc-paket.ts`
+1. buat action read-only di `paket.ts`
 2. action itu query atau memanggil helper yang diperlukan
-3. Vue `eproc-paket` tetap memanggil `module('eproc-paket', ...)`
+3. Vue `paket` tetap memanggil `module('paket', ...)`
 
 Ini menjaga boundary tetap konsisten.
 
@@ -692,7 +692,7 @@ Misalnya ada requirement:
 
 Maka modul yang mungkin dibuat:
 
-### `eproc-vendor`
+### `vendor`
 
 #### Tabel domain
 
@@ -719,8 +719,8 @@ Maka modul yang mungkin dibuat:
 
 #### Dokumen wajib
 
-- `docs/modules/eproc-vendor/SPEC.md`
-- `docs/modules/eproc-vendor/CHANGELOG.md`
+- `docs/modules/vendor/SPEC.md`
+- `docs/modules/vendor/CHANGELOG.md`
 
 Dengan pola ini, requirement bisnis langsung punya bentuk implementasi yang konkret.
 

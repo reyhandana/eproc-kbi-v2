@@ -1,0 +1,189 @@
+/* Token visual modul tender — pola shell usulan / paket */
+
+.module-tender {
+  --et-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --et-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --et-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --et-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --et-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --et-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --et-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --et-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --et-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--et-font);
+  color: var(--et-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-tender.fw-dialog-host {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  display: block;
+  flex: none;
+  width: 100%;
+  margin-inline: 0;
+}
+
+.module-tender .et-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--et-surface);
+  border: 1px solid var(--et-border);
+  border-radius: var(--et-radius);
+  box-shadow: var(--et-shadow);
+}
+
+.module-tender .et-shell-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--et-border);
+}
+
+.module-tender .et-shell-header-text {
+  flex: 1 1 12rem;
+}
+
+.module-tender .et-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.module-tender .et-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--et-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-tender .et-shell-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.module-tender .et-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--et-page-bg);
+}
+
+.module-tender .et-shell-footer {
+  flex: 0 0 auto;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--et-border);
+  background: var(--et-surface);
+}
+
+.module-tender .et-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.module-tender .et-toolbar .p-inputtext,
+.module-tender .et-toolbar .p-select {
+  min-width: 12rem;
+}
+
+.module-tender .et-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--et-text-muted);
+}
+
+.module-tender .et-empty img {
+  width: 8rem;
+  opacity: 0.85;
+}
+
+.module-tender .et-panel {
+  background: var(--et-surface);
+  border: 1px solid var(--et-border);
+  border-radius: var(--et-radius);
+  padding: 0.75rem;
+}
+
+.module-tender .et-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-tender .et-meta-label {
+  display: block;
+  color: var(--et-text-muted);
+  font-size: 0.75rem;
+}
+
+.module-tender .et-meta-value {
+  font-weight: 550;
+}
+
+.module-tender .et-form-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.module-tender .et-form-field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.module-tender .et-kpi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.module-tender .et-kpi-item {
+  background: var(--et-surface);
+  border: 1px solid var(--et-border);
+  border-radius: var(--et-radius);
+  padding: 0.5rem 0.75rem;
+  min-width: 8rem;
+}
+
+.module-tender .et-kpi-label {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--et-text-muted);
+}
+
+.module-tender .et-kpi-value {
+  font-weight: 650;
+  font-size: 1.1rem;
+}

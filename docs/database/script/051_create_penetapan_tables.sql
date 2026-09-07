@@ -268,7 +268,7 @@ BEGIN
 
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.penetapan IS
-            'Penetapan pemenang per paket (MVP UNIQUE paket_id). Status: draft|direkomendasikan|pending_approval|ditetapkan|dibatalkan. Modul: eproc-penetapan (Plan 13).' $sql$,
+            'Penetapan pemenang per paket (MVP UNIQUE paket_id). Status: draft|direkomendasikan|pending_approval|ditetapkan|dibatalkan. Modul: penetapan (Plan 13).' $sql$,
         v_schema
     );
     EXECUTE format(

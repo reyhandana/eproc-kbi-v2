@@ -1,0 +1,29 @@
+/**
+ * Tes helper deep-link & label dashboard-procurement.
+ */
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { deepLinkForTipeDokumen, labelTipeDokumen, num } from './helpers.js';
+
+describe('deepLinkForTipeDokumen', () => {
+    it('memetakan usulan ke /m/usulan', () => {
+        assert.equal(deepLinkForTipeDokumen('usulan'), '/m/usulan');
+    });
+    it('memetakan bast ke kontrak', () => {
+        assert.equal(deepLinkForTipeDokumen('bast'), '/m/kontrak');
+    });
+    it('fallback ke modul sendiri', () => {
+        assert.equal(deepLinkForTipeDokumen('unknown_x'), '/m/dashboard-procurement');
+    });
+});
+
+describe('labelTipeDokumen / num', () => {
+    it('mengganti underscore', () => {
+        assert.equal(labelTipeDokumen('vendor_blacklist'), 'vendor blacklist');
+    });
+    it('num membaca count', () => {
+        assert.equal(num({ c: '3' }), 3);
+        assert.equal(num(undefined), 0);
+    });
+});

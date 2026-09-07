@@ -1,0 +1,1105 @@
+import { randomUUID } from 'node:crypto';
+import type { Knex } from 'knex';
+import { writeAudit } from '../_shared/eprocAudit.js';
+import { startApproval } from '../_shared/eprocApproval.js';
+import { loadFlags } from '../_shared/eprocFlags.js';
+import { eprocNotify } from '../_shared/eprocNotify.js';
+import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
+import { errValidate } from '../_shared/fwUserFacingErrors.js';
+import {
+    canDecideBast,
+    canEditTop,
+    canSubmitBast,
+    KONTRAK_MSG,
+    fase2Stub,
+    isPgCheckViolation,
+    isPgUniqueViolation,
+    parseOptionalDate,
+    parseOptionalNumber,
+    parseOptionalUuid,
+    parseTerminJson,
+    requireText,
+    requireUuid,
+    requireVersiTipe,
+    resolveKontrakPola,
+    TOP_EDIT_GROUPS,
+} from './helpers.js';
+
+/** Context dispatcher modul (subset yang dipakai). */
+type Ctx = {
+    moduleId: string;
+    userId: string;
+    user: Record<string, unknown>;
+    authorize: (moduleId: string, actionId: string) => Promise<void>;
+};
+
+/** tenant_id sesi — pesan ramah bila meta kosong. */
+function tenantOf(ctx: Ctx): string {
+    try {
+        return resolveTenantId(ctx as unknown as EprocCtx);
+    } catch {
+        throw errValidate(KONTRAK_MSG.TENANT);
+    }
+}
+
+/** Pastikan tabel domain ada. */
+async function assertTable(knex: Knex, table: string): Promise<void> {
+    const has = await knex.schema.hasTable(table);
+    if (!has) {
+        throw errValidate(KONTRAK_MSG.NOT_AVAILABLE);
+    }
+}
+
+/** Ubah error unik/CHECK Postgres menjadi pesan pengguna. */
+function reraiseDb(err: unknown): never {
+    if (isPgUniqueViolation(err)) {
+        throw errValidate(KONTRAK_MSG.UNIQUE_CONFLICT);
+    }
+    if (isPgCheckViolation(err)) {
+        throw errValidate(KONTRAK_MSG.CHECK_FAILED);
+    }
+    throw err;
+}
+
+/** Tulis jejak audit bila tabel tersedia. */
+async function audit(
+    knex: Knex,
+    ctx: Ctx,
+    tenantId: string,
+    entity: string,
+    id: string,
+    action: string,
+    before?: unknown,
+    after?: unknown,
+): Promise<void> {
+    if (!(await knex.schema.hasTable('audit_log'))) {
+        return;
+    }
+    await writeAudit(knex, {
+        tenantId,
+        entity,
+        id,
+        action,
+        before: before ?? null,
+        after: after ?? null,
+        userId: ctx.userId,
+    });
+}
+
+/** Notifikasi non-kritis. */
+async function notifySafe(
+    knex: Knex,
+    params: {
+        user_id: string;
+        judul: string;
+        pesan?: string;
+        entity_type?: string;
+        entity_id?: string;
+    },
+): Promise<void> {
+    try {
+        await eprocNotify(knex, {
+            user_id: params.user_id,
+            jenis: 'info',
+            judul: params.judul,
+            pesan: params.pesan ?? null,
+            module_id: 'kontrak',
+            entity_type: params.entity_type ?? 'kontrak',
+            entity_id: params.entity_id ?? null,
+        });
+    } catch {
+        /* notifikasi bukan jalur kritis */
+    }
+}
+
+/** Ambil group_id user dari fw_group_has_users (untuk gate ToP). */
+async function fetchUserGroupIds(knex: Knex, userId: string): Promise<string[]> {
+    if (!(await knex.schema.hasTable('fw_group_has_users'))) {
+        return [...TOP_EDIT_GROUPS];
+    }
+    const rows = await knex('fw_group_has_users').where({ user_id: userId }).select('group_id');
+    return (rows as { group_id: string }[]).map((r) => String(r.group_id));
+}
+
+/** Ambil kontrak milik tenant. */
+async function fetchKontrak(
+    knex: Knex,
+    tenantId: string,
+    kontrakId: string,
+): Promise<Record<string, unknown>> {
+    const row = await knex('kontrak')
+        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .first();
+    if (!row) {
+        throw errValidate(KONTRAK_MSG.NOT_FOUND);
+    }
+    return row as Record<string, unknown>;
+}
+
+/** Ambil paket milik tenant. */
+async function fetchPaket(
+    knex: Knex,
+    tenantId: string,
+    paketId: string,
+): Promise<Record<string, unknown>> {
+    await assertTable(knex, 'paket');
+    const row = await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first();
+    if (!row) {
+        throw errValidate(KONTRAK_MSG.PAKET_NOT_FOUND);
+    }
+    return row as Record<string, unknown>;
+}
+
+/** Notifikasi PIC aktif paket (bila ada). */
+async function notifyPics(
+    knex: Knex,
+    tenantId: string,
+    paketId: string,
+    exceptUserId: string,
+    judul: string,
+    pesan: string,
+    entityId: string,
+): Promise<void> {
+    if (!(await knex.schema.hasTable('pic'))) {
+        return;
+    }
+    const pics = await knex('pic')
+        .where({ paket_id: paketId, tenant_id: tenantId, pic_status: 'aktif' })
+        .select('user_id');
+    for (const pic of pics as { user_id: string }[]) {
+        if (pic.user_id && pic.user_id !== exceptUserId) {
+            await notifySafe(knex, {
+                user_id: pic.user_id,
+                judul,
+                pesan,
+                entity_type: 'bast',
+                entity_id: entityId,
+            });
+        }
+    }
+}
+
+/** Ringkasan modul + list kontrak paginasi. */
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const tenantId = tenantOf(ctx);
+    const { page, limit, offset } = parsePageLimit(params);
+    const keyword = String(params.keyword ?? '').trim();
+
+    let kontrakCount = 0;
+    let bastSubmitted = 0;
+    if (await knex.schema.hasTable('kontrak')) {
+        const row = await knex('kontrak').where({ tenant_id: tenantId }).count('* as c').first();
+        kontrakCount = Number((row as { c?: unknown })?.c ?? 0);
+    }
+    if (await knex.schema.hasTable('bast')) {
+        const row = await knex('bast')
+            .where({ tenant_id: tenantId, bast_status: 'submitted' })
+            .count('* as c')
+            .first();
+        bastSubmitted = Number((row as { c?: unknown })?.c ?? 0);
+    }
+
+    if (!(await knex.schema.hasTable('kontrak'))) {
+        return {
+            summary: { kontrak: kontrakCount, bast_submitted: bastSubmitted },
+            ...listResponse([], 0, page, limit),
+        };
+    }
+
+    let q = knex('kontrak as k')
+        .leftJoin('paket as p', 'p.paket_id', 'k.paket_id')
+        .leftJoin('vendor as v', 'v.vendor_id', 'k.vendor_id')
+        .where({ 'k.tenant_id': tenantId });
+    q = applyKeywordIlike(q, keyword, [
+        'p.paket_judul',
+        'v.vendor_nama',
+        'k.kontrak_nomor',
+        'k.kontrak_status',
+    ]);
+
+    const countRow = await q.clone().countDistinct('k.kontrak_id as c').first();
+    const total = Number((countRow as { c?: unknown })?.c ?? 0);
+
+    const rows = await q
+        .clone()
+        .orderBy('k.updated_at', 'desc')
+        .offset(offset)
+        .limit(limit)
+        .select(
+            'k.kontrak_id',
+            'k.paket_id',
+            'k.vendor_id',
+            'k.kontrak_nomor',
+            'k.kontrak_nilai',
+            'k.kontrak_status',
+            'k.kontrak_pola_penutupan',
+            'k.kontrak_selesai',
+            'k.updated_at',
+            'p.paket_judul',
+            'v.vendor_nama',
+        );
+
+    return {
+        summary: { kontrak: kontrakCount, bast_submitted: bastSubmitted },
+        result: rows,
+        total,
+        page,
+        limit,
+        pages: limit > 0 ? Math.ceil(total / limit) : 0,
+    };
+}
+
+/** Daftar kontrak (filter status / jatuh tempo). */
+async function kontrakList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'kontrak');
+    const tenantId = tenantOf(ctx);
+    const { page, limit, offset } = parsePageLimit(params);
+    const keyword = String(params.keyword ?? '').trim();
+    const paketId = parseOptionalUuid(params.paket_id);
+    const status = String(params.kontrak_status ?? '').trim();
+    /** Filter jatuh tempo: true | 1 | '1' — selesai ≤ hari ini + days_ahead. */
+    const jatuhTempoRaw = params.jatuh_tempo;
+    const jatuhTempo =
+        jatuhTempoRaw === true ||
+        jatuhTempoRaw === 1 ||
+        String(jatuhTempoRaw ?? '').trim() === '1' ||
+        String(jatuhTempoRaw ?? '').trim().toLowerCase() === 'true';
+    const daysAhead = Math.max(0, Number(params.days_ahead ?? 0) || 0);
+
+    let q = knex('kontrak as k')
+        .leftJoin('paket as p', 'p.paket_id', 'k.paket_id')
+        .leftJoin('vendor as v', 'v.vendor_id', 'k.vendor_id')
+        .where({ 'k.tenant_id': tenantId });
+
+    if (paketId) {
+        q = q.andWhere({ 'k.paket_id': paketId });
+    }
+    if (status !== '') {
+        q = q.andWhere({ 'k.kontrak_status': status });
+    }
+    if (jatuhTempo) {
+        /** Batas tanggal kalender: hari ini + days_ahead (UTC). */
+        const now = new Date();
+        const limitDate = new Date(
+            Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysAhead),
+        );
+        const ymd = limitDate.toISOString().slice(0, 10);
+        q = q.whereNotNull('k.kontrak_selesai').andWhere('k.kontrak_selesai', '<=', ymd);
+    }
+    q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'v.vendor_nama', 'k.kontrak_nomor']);
+
+    const countRow = await q.clone().countDistinct('k.kontrak_id as c').first();
+    const total = Number((countRow as { c?: unknown })?.c ?? 0);
+
+    const rows = await q
+        .clone()
+        .orderBy('k.kontrak_selesai', 'asc')
+        .orderBy('k.updated_at', 'desc')
+        .offset(offset)
+        .limit(limit)
+        .select(
+            'k.kontrak_id',
+            'k.paket_id',
+            'k.vendor_id',
+            'k.kontrak_nomor',
+            'k.kontrak_nilai',
+            'k.kontrak_mulai',
+            'k.kontrak_selesai',
+            'k.kontrak_status',
+            'k.kontrak_pola_penutupan',
+            'k.updated_at',
+            'k.created_at',
+            'p.paket_judul',
+            'v.vendor_nama',
+        );
+
+    return listResponse(rows, total, page, limit);
+}
+
+/** Detail kontrak + versi + closure (PO/Agreement/BAST). */
+async function kontrakGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'kontrak');
+    const tenantId = tenantOf(ctx);
+    const kontrakId = parseOptionalUuid(params.kontrak_id);
+    const paketId = parseOptionalUuid(params.paket_id);
+
+    if (!kontrakId && !paketId) {
+        throw errValidate(KONTRAK_MSG.REQUIRED_FIELD);
+    }
+
+    let q = knex('kontrak as k')
+        .leftJoin('paket as p', 'p.paket_id', 'k.paket_id')
+        .leftJoin('vendor as v', 'v.vendor_id', 'k.vendor_id')
+        .where({ 'k.tenant_id': tenantId });
+
+    if (kontrakId) {
+        q = q.andWhere({ 'k.kontrak_id': kontrakId });
+    } else {
+        q = q.andWhere({ 'k.paket_id': paketId });
+    }
+
+    const row = await q
+        .select(
+            'k.kontrak_id',
+            'k.tenant_id',
+            'k.paket_id',
+            'k.vendor_id',
+            'k.kontrak_pola_penutupan',
+            'k.kontrak_nomor',
+            'k.kontrak_nilai',
+            'k.kontrak_mulai',
+            'k.kontrak_selesai',
+            'k.kontrak_status',
+            'k.created_by',
+            'k.updated_by',
+            'k.approved_by',
+            'k.created_at',
+            'k.updated_at',
+            'p.paket_judul',
+            'p.paket_hps',
+            'v.vendor_nama',
+        )
+        .first();
+
+    if (!row) {
+        throw errValidate(KONTRAK_MSG.NOT_FOUND);
+    }
+
+    const id = String((row as { kontrak_id: string }).kontrak_id);
+
+    let versi: unknown[] = [];
+    if (await knex.schema.hasTable('kontrak_versi')) {
+        versi = await knex('kontrak_versi')
+            .where({ kontrak_id: id, tenant_id: tenantId })
+            .orderBy('kontrak_versi_nomor', 'asc')
+            .select('*');
+    }
+
+    let poSpk: Record<string, unknown> | null = null;
+    if (await knex.schema.hasTable('po_spk')) {
+        const po = await knex('po_spk').where({ kontrak_id: id, tenant_id: tenantId }).first();
+        if (po) {
+            poSpk = {
+                ...po,
+                po_spk_termin: parseTerminJson(
+                    (po as { po_spk_termin?: unknown }).po_spk_termin,
+                ),
+            };
+        }
+    }
+
+    let agreement: Record<string, unknown> | null = null;
+    if (await knex.schema.hasTable('agreement')) {
+        agreement =
+            ((await knex('agreement')
+                .where({ kontrak_id: id, tenant_id: tenantId })
+                .first()) as Record<string, unknown> | undefined) ?? null;
+    }
+
+    let bastRows: unknown[] = [];
+    if (await knex.schema.hasTable('bast')) {
+        bastRows = await knex('bast')
+            .where({ kontrak_id: id, tenant_id: tenantId })
+            .orderBy('created_at', 'desc')
+            .select('*');
+    }
+
+    return {
+        ...row,
+        versi,
+        po_spk: poSpk,
+        agreement,
+        bast: bastRows,
+    };
+}
+
+/**
+ * Buat kontrak dari penetapan ditetapkan.
+ * Salin vendor pemenang + nilai (paket_hps / override); pola dari flag tenant.
+ */
+async function kontrakInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'kontrak');
+    await assertTable(knex, 'penetapan');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id, KONTRAK_MSG.PAKET_REQUIRED);
+    const paket = await fetchPaket(knex, tenantId, paketId);
+
+    const penetapan = await knex('penetapan')
+        .where({ paket_id: paketId, tenant_id: tenantId })
+        .first();
+    if (!penetapan) {
+        throw errValidate(KONTRAK_MSG.PENETAPAN_REQUIRED);
+    }
+    const pn = penetapan as {
+        penetapan_status?: string;
+        vendor_id_pemenang?: string;
+    };
+    if (String(pn.penetapan_status ?? '').trim() !== 'ditetapkan') {
+        throw errValidate(KONTRAK_MSG.PENETAPAN_NOT_DITETAPKAN);
+    }
+    const vendorId = String(pn.vendor_id_pemenang ?? '').trim();
+    if (vendorId === '') {
+        throw errValidate(KONTRAK_MSG.VENDOR_REQUIRED);
+    }
+
+    const existing = await knex('kontrak')
+        .where({ paket_id: paketId, tenant_id: tenantId })
+        .first();
+    if (existing) {
+        throw errValidate(KONTRAK_MSG.ALREADY_EXISTS);
+    }
+
+    const flags = await loadFlags(knex, tenantId);
+    const pola = resolveKontrakPola(flags.contract_closure_pattern);
+
+    const nilaiOverride = parseOptionalNumber(params.kontrak_nilai);
+    const nilaiPaket = parseOptionalNumber((paket as { paket_hps?: unknown }).paket_hps);
+    const kontrakNilai = nilaiOverride ?? nilaiPaket;
+
+    const kontrakNomor =
+        params.kontrak_nomor != null && String(params.kontrak_nomor).trim() !== ''
+            ? String(params.kontrak_nomor).trim()
+            : null;
+    const kontrakMulai = parseOptionalDate(params.kontrak_mulai);
+    const kontrakSelesai = parseOptionalDate(params.kontrak_selesai);
+
+    const id = randomUUID();
+    const now = new Date();
+
+    try {
+        await knex('kontrak').insert({
+            kontrak_id: id,
+            tenant_id: tenantId,
+            paket_id: paketId,
+            vendor_id: vendorId,
+            kontrak_pola_penutupan: pola,
+            kontrak_nomor: kontrakNomor,
+            kontrak_nilai: kontrakNilai,
+            kontrak_mulai: kontrakMulai,
+            kontrak_selesai: kontrakSelesai,
+            kontrak_status: 'draft',
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+
+        await audit(knex, ctx, tenantId, 'kontrak', id, 'insert', null, {
+            paket_id: paketId,
+            vendor_id: vendorId,
+            kontrak_pola_penutupan: pola,
+            kontrak_status: 'draft',
+        });
+
+        await notifySafe(knex, {
+            user_id: ctx.userId,
+            judul: 'Kontrak dibuat',
+            pesan: 'Kontrak baru dibuat dari penetapan pemenang.',
+            entity_type: 'kontrak',
+            entity_id: id,
+        });
+
+        return {
+            result: {
+                ok: true,
+                kontrak_id: id,
+                paket_id: paketId,
+                vendor_id: vendorId,
+                kontrak_pola_penutupan: pola,
+                kontrak_status: 'draft',
+            },
+            message: 'Kontrak dibuat.',
+        };
+    } catch (err) {
+        if ((err as { message?: string })?.message?.startsWith('ERR_VALIDATE')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+}
+
+/** Tambah versi dokumen kontrak. */
+async function kontrakVersiAdd(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'kontrak_versi');
+    const tenantId = tenantOf(ctx);
+    const kontrakId = requireUuid(params.kontrak_id);
+    await fetchKontrak(knex, tenantId, kontrakId);
+
+    const tipe = requireVersiTipe(params.kontrak_versi_tipe);
+    const url =
+        params.kontrak_versi_url != null && String(params.kontrak_versi_url).trim() !== ''
+            ? String(params.kontrak_versi_url).trim()
+            : null;
+
+    let nomor = parseOptionalNumber(params.kontrak_versi_nomor);
+    if (nomor == null) {
+        const maxRow = await knex('kontrak_versi')
+            .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+            .max('kontrak_versi_nomor as m')
+            .first();
+        nomor = Number((maxRow as { m?: unknown })?.m ?? 0) + 1;
+    }
+    if (!Number.isInteger(nomor) || nomor < 1) {
+        throw errValidate(KONTRAK_MSG.VERSI_REQUIRED);
+    }
+
+    const id = randomUUID();
+    const now = new Date();
+
+    try {
+        await knex('kontrak_versi').insert({
+            kontrak_versi_id: id,
+            tenant_id: tenantId,
+            kontrak_id: kontrakId,
+            kontrak_versi_nomor: nomor,
+            kontrak_versi_tipe: tipe,
+            kontrak_versi_url: url,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+
+        await audit(knex, ctx, tenantId, 'kontrak_versi', id, 'versi_add', null, {
+            kontrak_id: kontrakId,
+            kontrak_versi_nomor: nomor,
+            kontrak_versi_tipe: tipe,
+        });
+
+        return {
+            result: {
+                ok: true,
+                kontrak_versi_id: id,
+                kontrak_id: kontrakId,
+                kontrak_versi_nomor: nomor,
+                kontrak_versi_tipe: tipe,
+            },
+            message: 'Versi dokumen ditambahkan.',
+        };
+    } catch (err) {
+        if ((err as { message?: string })?.message?.startsWith('ERR_VALIDATE')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+}
+
+/** Buat/ubah PO/SPK + ToP JSONB. */
+async function poSpkUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'po_spk');
+    const tenantId = tenantOf(ctx);
+    const kontrakId = requireUuid(params.kontrak_id);
+    await fetchKontrak(knex, tenantId, kontrakId);
+
+    const nominal = parseOptionalNumber(params.po_spk_nominal);
+    const ruangLingkup =
+        params.po_spk_ruang_lingkup != null
+            ? String(params.po_spk_ruang_lingkup).trim() || null
+            : undefined;
+    const statusRaw = String(params.po_spk_status ?? '').trim();
+    const status =
+        statusRaw !== '' && ['draft', 'issued', 'aktif', 'selesai'].includes(statusRaw)
+            ? statusRaw
+            : undefined;
+
+    const hasTerminKey = Object.prototype.hasOwnProperty.call(params, 'po_spk_termin');
+    let terminValue: unknown = undefined;
+    if (hasTerminKey) {
+        const groups = await fetchUserGroupIds(knex, ctx.userId);
+        if (!canEditTop(groups)) {
+            throw errValidate(KONTRAK_MSG.TOP_FORBIDDEN);
+        }
+        terminValue = parseTerminJson(params.po_spk_termin);
+    }
+
+    const now = new Date();
+    const existing = await knex('po_spk')
+        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .first();
+
+    try {
+        if (existing) {
+            const id = (existing as { po_spk_id: string }).po_spk_id;
+            const patch: Record<string, unknown> = {
+                updated_by: ctx.userId,
+                updated_at: now,
+            };
+            if (nominal !== null && params.po_spk_nominal !== undefined) {
+                patch.po_spk_nominal = nominal;
+            }
+            if (ruangLingkup !== undefined) {
+                patch.po_spk_ruang_lingkup = ruangLingkup;
+            }
+            if (status !== undefined) {
+                patch.po_spk_status = status;
+            }
+            if (hasTerminKey) {
+                patch.po_spk_termin =
+                    terminValue == null ? null : JSON.stringify(terminValue);
+            }
+
+            await knex('po_spk').where({ po_spk_id: id }).update(patch);
+
+            /** Naikkan status kontrak draft → berjalan saat PO diisi. */
+            await knex('kontrak')
+                .where({ kontrak_id: kontrakId, kontrak_status: 'draft' })
+                .update({
+                    kontrak_status: 'berjalan',
+                    updated_by: ctx.userId,
+                    updated_at: now,
+                });
+
+            return {
+                result: { ok: true, po_spk_id: id, kontrak_id: kontrakId },
+                message: 'PO/SPK diperbarui.',
+            };
+        }
+
+        const id = randomUUID();
+        await knex('po_spk').insert({
+            po_spk_id: id,
+            tenant_id: tenantId,
+            kontrak_id: kontrakId,
+            po_spk_nominal: nominal,
+            po_spk_ruang_lingkup: ruangLingkup ?? null,
+            po_spk_termin:
+                hasTerminKey && terminValue != null
+                    ? JSON.stringify(terminValue)
+                    : null,
+            po_spk_status: status ?? 'draft',
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+
+        await knex('kontrak')
+            .where({ kontrak_id: kontrakId, kontrak_status: 'draft' })
+            .update({
+                kontrak_status: 'berjalan',
+                updated_by: ctx.userId,
+                updated_at: now,
+            });
+
+        return {
+            result: { ok: true, po_spk_id: id, kontrak_id: kontrakId },
+            message: 'PO/SPK disimpan.',
+        };
+    } catch (err) {
+        if ((err as { message?: string })?.message?.startsWith('ERR_VALIDATE')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+}
+
+/** Buat/ubah Agreement. */
+async function agreementUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'agreement');
+    const tenantId = tenantOf(ctx);
+    const kontrakId = requireUuid(params.kontrak_id);
+    await fetchKontrak(knex, tenantId, kontrakId);
+
+    const url =
+        params.agreement_url != null ? String(params.agreement_url).trim() || null : undefined;
+    const ttd = parseOptionalDate(params.agreement_tanggal_tanda_tangan);
+    const now = new Date();
+
+    const existing = await knex('agreement')
+        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .first();
+
+    try {
+        if (existing) {
+            const id = (existing as { agreement_id: string }).agreement_id;
+            const patch: Record<string, unknown> = {
+                updated_by: ctx.userId,
+                updated_at: now,
+            };
+            if (url !== undefined) {
+                patch.agreement_url = url;
+            }
+            if (params.agreement_tanggal_tanda_tangan !== undefined) {
+                patch.agreement_tanggal_tanda_tangan = ttd;
+            }
+            await knex('agreement').where({ agreement_id: id }).update(patch);
+            return {
+                result: { ok: true, agreement_id: id, kontrak_id: kontrakId },
+                message: 'Agreement diperbarui.',
+            };
+        }
+
+        const id = randomUUID();
+        await knex('agreement').insert({
+            agreement_id: id,
+            tenant_id: tenantId,
+            kontrak_id: kontrakId,
+            agreement_url: url ?? null,
+            agreement_tanggal_tanda_tangan: ttd,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+
+        return {
+            result: { ok: true, agreement_id: id, kontrak_id: kontrakId },
+            message: 'Agreement disimpan.',
+        };
+    } catch (err) {
+        if ((err as { message?: string })?.message?.startsWith('ERR_VALIDATE')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+}
+
+/** Ajukan BAST (draft/rejected → submitted); opsional startApproval. */
+async function bastSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'bast');
+    const tenantId = tenantOf(ctx);
+    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
+    const dokumenUrl = requireText(
+        params.bast_dokumen_url,
+        KONTRAK_MSG.BAST_DOKUMEN_REQUIRED,
+    );
+    const pemeriksa =
+        params.bast_pemeriksa_user_id != null &&
+        String(params.bast_pemeriksa_user_id).trim() !== ''
+            ? String(params.bast_pemeriksa_user_id).trim()
+            : null;
+
+    const now = new Date();
+    let existing = await knex('bast')
+        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .orderBy('created_at', 'desc')
+        .first();
+
+    try {
+        let bastId: string;
+        if (existing) {
+            const st = String((existing as { bast_status?: string }).bast_status ?? '');
+            if (!canSubmitBast(st)) {
+                throw errValidate(KONTRAK_MSG.BAST_STATUS_ILLEGAL);
+            }
+            bastId = (existing as { bast_id: string }).bast_id;
+            await knex('bast').where({ bast_id: bastId }).update({
+                bast_dokumen_url: dokumenUrl,
+                bast_dikirim_pada: now,
+                bast_status: 'submitted',
+                bast_pemeriksa_user_id: pemeriksa,
+                updated_by: ctx.userId,
+                updated_at: now,
+            });
+        } else {
+            bastId = randomUUID();
+            await knex('bast').insert({
+                bast_id: bastId,
+                tenant_id: tenantId,
+                kontrak_id: kontrakId,
+                bast_dokumen_url: dokumenUrl,
+                bast_dikirim_pada: now,
+                bast_status: 'submitted',
+                bast_pemeriksa_user_id: pemeriksa,
+                created_by: ctx.userId,
+                updated_by: ctx.userId,
+                created_at: now,
+                updated_at: now,
+            });
+            existing = null;
+        }
+
+        let approvalInstanceId: string | null = null;
+        try {
+            const started = await startApproval(knex, ctx as unknown as EprocCtx, {
+                tipeDokumen: 'bast',
+                dokumenId: bastId,
+                snapshot: {
+                    kontrak_id: kontrakId,
+                    bast_dokumen_url: dokumenUrl,
+                },
+            });
+            approvalInstanceId = started.approval_instance_id;
+        } catch {
+            /* matrix belum ada — BAST tetap submitted; pemeriksa bisa decide langsung */
+        }
+
+        await audit(knex, ctx, tenantId, 'bast', bastId, 'submit', existing, {
+            bast_status: 'submitted',
+            bast_dokumen_url: dokumenUrl,
+            approval_instance_id: approvalInstanceId,
+        });
+
+        if (pemeriksa && pemeriksa !== ctx.userId) {
+            await notifySafe(knex, {
+                user_id: pemeriksa,
+                judul: 'BAST menunggu pemeriksaan',
+                pesan: 'Ada BAST yang diajukan dan menunggu keputusan Anda.',
+                entity_type: 'bast',
+                entity_id: bastId,
+            });
+        }
+
+        await notifyPics(
+            knex,
+            tenantId,
+            String(kontrak.paket_id),
+            ctx.userId,
+            'BAST diajukan',
+            'BAST paket Anda telah diajukan untuk pemeriksaan.',
+            bastId,
+        );
+
+        return {
+            result: {
+                ok: true,
+                bast_id: bastId,
+                kontrak_id: kontrakId,
+                bast_status: 'submitted',
+                approval_instance_id: approvalInstanceId,
+            },
+            message: 'BAST diajukan.',
+        };
+    } catch (err) {
+        if ((err as { message?: string })?.message?.startsWith('ERR_VALIDATE')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+}
+
+/** Setujui BAST (submitted → approved). */
+async function bastApprove(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'bast');
+    const tenantId = tenantOf(ctx);
+    const bastId = requireUuid(params.bast_id);
+
+    const existing = await knex('bast')
+        .where({ bast_id: bastId, tenant_id: tenantId })
+        .first();
+    if (!existing) {
+        throw errValidate(KONTRAK_MSG.BAST_NOT_FOUND);
+    }
+
+    const row = existing as {
+        bast_id: string;
+        kontrak_id: string;
+        bast_status: string;
+        created_by?: string | null;
+    };
+    if (!canDecideBast(row.bast_status)) {
+        throw errValidate(KONTRAK_MSG.BAST_STATUS_ILLEGAL);
+    }
+
+    const kontrak = await fetchKontrak(knex, tenantId, row.kontrak_id);
+    const now = new Date();
+
+    await knex('bast').where({ bast_id: bastId }).update({
+        bast_status: 'approved',
+        approved_by: ctx.userId,
+        updated_by: ctx.userId,
+        updated_at: now,
+    });
+
+    await knex('kontrak').where({ kontrak_id: row.kontrak_id }).update({
+        kontrak_status: 'selesai',
+        updated_by: ctx.userId,
+        updated_at: now,
+    });
+
+    await audit(knex, ctx, tenantId, 'bast', bastId, 'approve', existing, {
+        bast_status: 'approved',
+    });
+
+    if (row.created_by && row.created_by !== ctx.userId) {
+        await notifySafe(knex, {
+            user_id: row.created_by,
+            judul: 'BAST disetujui',
+            pesan: 'BAST Anda telah disetujui. Kinerja vendor dapat dilanjutkan di modul terkait.',
+            entity_type: 'bast',
+            entity_id: bastId,
+        });
+    }
+
+    await notifyPics(
+        knex,
+        tenantId,
+        String(kontrak.paket_id),
+        ctx.userId,
+        'BAST disetujui',
+        'BAST paket telah disetujui.',
+        bastId,
+    );
+
+    return {
+        result: {
+            ok: true,
+            bast_id: bastId,
+            kontrak_id: row.kontrak_id,
+            bast_status: 'approved',
+        },
+        message: 'BAST disetujui.',
+    };
+}
+
+/** Tolak BAST (submitted → rejected). */
+async function bastReject(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'bast');
+    const tenantId = tenantOf(ctx);
+    const bastId = requireUuid(params.bast_id);
+
+    const existing = await knex('bast')
+        .where({ bast_id: bastId, tenant_id: tenantId })
+        .first();
+    if (!existing) {
+        throw errValidate(KONTRAK_MSG.BAST_NOT_FOUND);
+    }
+
+    const row = existing as {
+        bast_id: string;
+        kontrak_id: string;
+        bast_status: string;
+        created_by?: string | null;
+    };
+    if (!canDecideBast(row.bast_status)) {
+        throw errValidate(KONTRAK_MSG.BAST_STATUS_ILLEGAL);
+    }
+
+    const kontrak = await fetchKontrak(knex, tenantId, row.kontrak_id);
+    const now = new Date();
+
+    await knex('bast').where({ bast_id: bastId }).update({
+        bast_status: 'rejected',
+        updated_by: ctx.userId,
+        updated_at: now,
+    });
+
+    await audit(knex, ctx, tenantId, 'bast', bastId, 'reject', existing, {
+        bast_status: 'rejected',
+    });
+
+    if (row.created_by && row.created_by !== ctx.userId) {
+        await notifySafe(knex, {
+            user_id: row.created_by,
+            judul: 'BAST ditolak',
+            pesan: 'BAST Anda ditolak. Perbaiki dokumen lalu ajukan kembali.',
+            entity_type: 'bast',
+            entity_id: bastId,
+        });
+    }
+
+    await notifyPics(
+        knex,
+        tenantId,
+        String(kontrak.paket_id),
+        ctx.userId,
+        'BAST ditolak',
+        'BAST paket ditolak dan perlu diajukan ulang.',
+        bastId,
+    );
+
+    return {
+        result: {
+            ok: true,
+            bast_id: bastId,
+            kontrak_id: row.kontrak_id,
+            bast_status: 'rejected',
+        },
+        message: 'BAST ditolak.',
+    };
+}
+
+/** Picklist paket dengan penetapan ditetapkan dan belum punya kontrak. */
+async function kontrakPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'paket');
+    await assertTable(knex, 'penetapan');
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+
+    let q = knex('paket as p')
+        .innerJoin('penetapan as pn', function () {
+            this.on('pn.paket_id', '=', 'p.paket_id').andOn(
+                'pn.tenant_id',
+                '=',
+                'p.tenant_id',
+            );
+        })
+        .leftJoin('vendor as v', 'v.vendor_id', 'pn.vendor_id_pemenang')
+        .where({
+            'p.tenant_id': tenantId,
+            'pn.penetapan_status': 'ditetapkan',
+        });
+
+    if (await knex.schema.hasTable('kontrak')) {
+        q = q.whereNotExists(function () {
+            this.select(knex.raw(1))
+                .from('kontrak as k')
+                .whereRaw('k.paket_id = p.paket_id')
+                .andWhereRaw('k.tenant_id = p.tenant_id');
+        });
+    }
+
+    q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'v.vendor_nama']);
+
+    return q
+        .orderBy('p.paket_judul', 'asc')
+        .limit(100)
+        .select(
+            'p.paket_id',
+            'p.paket_judul',
+            'p.paket_hps',
+            'p.paket_status',
+            'pn.vendor_id_pemenang',
+            'v.vendor_nama',
+            'pn.penetapan_status',
+        );
+}
+
+/** Handler modul kontrak. */
+export async function handle(
+    knex: Knex,
+    ctx: Ctx,
+    option: string,
+    action: string,
+    params: Record<string, unknown> = {},
+): Promise<unknown> {
+    const key = `${option}_${action}`;
+    await ctx.authorize(ctx.moduleId, key);
+
+    switch (key) {
+        case 'data_list':
+            return dataList(knex, ctx, params);
+        case 'kontrak_list':
+            return kontrakList(knex, ctx, params);
+        case 'kontrak_get':
+            return kontrakGet(knex, ctx, params);
+        case 'kontrak_insert':
+            return kontrakInsert(knex, ctx, params);
+        case 'kontrak_versi_add':
+            return kontrakVersiAdd(knex, ctx, params);
+        case 'po_spk_upsert':
+            return poSpkUpsert(knex, ctx, params);
+        case 'agreement_upsert':
+            return agreementUpsert(knex, ctx, params);
+        case 'bast_submit':
+            return bastSubmit(knex, ctx, params);
+        case 'bast_approve':
+            return bastApprove(knex, ctx, params);
+        case 'bast_reject':
+            return bastReject(knex, ctx, params);
+        case 'kontrak_paket_picklist':
+            return kontrakPaketPicklist(knex, ctx, params);
+        case 'kontrak_handoff_legal':
+        case 'kontrak_return_legal':
+        case 'kick_off_upsert':
+        case 'kick_off_list':
+            return fase2Stub();
+        default:
+            throw new Error(`ERR_ACTION_404: ${key}`);
+    }
+}
+
+/** Ekspor default selaras FwNodeModule. */
+export default { handle };

@@ -223,7 +223,7 @@ BEGIN
 
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.rencana IS
-            'Header rencana anggaran (rup|rkat|rkap). Modul: eproc-rencana. none = off via plan_type.' $sql$,
+            'Header rencana anggaran (rup|rkat|rkap). Modul: rencana. none = off via plan_type.' $sql$,
         v_schema
     );
     EXECUTE format(
@@ -233,7 +233,7 @@ BEGIN
     );
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.rencana_item IS
-            'Item pagu/saldo rencana; saldo init=pagu; konsumsi oleh eproc-usulan/eproc-paket.' $sql$,
+            'Item pagu/saldo rencana; saldo init=pagu; konsumsi oleh usulan/paket.' $sql$,
         v_schema
     );
 

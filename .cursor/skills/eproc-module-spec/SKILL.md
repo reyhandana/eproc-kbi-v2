@@ -22,7 +22,7 @@ Dilarang menaruh `.md` domain atau `.sql` di `apps/mod/{module_id}/`.
 
 ## Urutan kerja
 
-1. Tentukan `module_id` (kebab-case, prefiks `eproc-`).
+1. Tentukan `module_id` (kebab-case, **tanpa** prefiks `eproc-`).
 2. **Tulis `SPEC.md` dulu** dari template [template-spec.md](template-spec.md).
 3. Buat `CHANGELOG.md` dari [template-changelog.md](template-changelog.md) — entri awal `Added`.
 4. Baru DDL di `docs/database/script/` (nomor ≥ 028), handler, Vue, RBAC.
@@ -56,7 +56,7 @@ Template: [template-changelog.md](template-changelog.md).
 - `module_id` = folder = `{module_id}.ts` = `{module_id}.vue`
 - Vue hanya `module(module_id_sendiri, …)`
 - Handler query Knex ke tabel lain **boleh**; panggil handler modul lain **tidak**
-- Stage engine hidup di dalam `eproc-paket` (`stages/`), bukan `fw_modules` terpisah
+- Stage engine hidup di dalam `paket` (`stages/`), bukan `fw_modules` terpisah
 - Konvensi tabel: Tech Spec §6.0 (PK `entitas_id`, kolom bisnis `entitas_atribut`, audit tanpa prefiks)
 - Registrasi SQL: `fw_modules` + `fw_actions` + group `developer` + group bisnis
 - Acuan UI: `dev-ref-customer` (CRUD) / `dev-ref-dashboard-customer` (dashboard)

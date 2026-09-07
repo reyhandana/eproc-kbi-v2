@@ -10,7 +10,7 @@
 
 Helper lintas modul di `apps/mod/_shared/` menyediakan layanan **tenant**, **audit**, **notifikasi**, **approval**, dan **feature flag** agar modul domain `eproc-*` tidak menduplikasi logika otorisasi, isolasi tenant, jejak audit, dan alur persetujuan.
 
-Bukan `fw_modules` — tidak ada UI atau registrasi RBAC sendiri. Handler modul domain mengimpor helper TypeScript ini (diizinkan FW); helper **tidak** mengimpor handler `apps/mod/eproc-*`.
+Bukan `fw_modules` — tidak ada UI atau registrasi RBAC sendiri. Handler modul domain mengimpor helper TypeScript ini (diizinkan FW); helper **tidak** mengimpor handler `apps/mod/*`.
 
 ## Flow
 
@@ -74,14 +74,14 @@ Satu tugas per level `group`: assignee = anggota pertama `fw_group_has_users` me
 |-------|---------|-------------|
 | `fw_users` | framework | Resolve `tenant_id`, aktor audit, user approver |
 | `fw-notifikasi` (via pola FW) | framework | Kirim notifikasi in-app (Task 2: `eprocNotify`) |
-| `tenant_config` | `eproc-config-engine` | Feature flag per tenant (Task 3; sementara default) |
+| `tenant_config` | `config-engine` | Feature flag per tenant (Task 3; sementara default) |
 
 ## Hubungan dengan Modul Lain
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `eproc-usulan`, `eproc-paket`, `eproc-kontrak`, modul domain lain | konsumsi helper | Impor `eprocApproval` / `eprocAudit` dari handler — tulis/baca tabel `approval_*` / `audit_log` |
-| `eproc-config-engine` | baca | `tenant_config` untuk `eprocFlags` (setelah Plan 04) |
+| `usulan`, `paket`, `kontrak`, modul domain lain | konsumsi helper | Impor `eprocApproval` / `eprocAudit` dari handler — tulis/baca tabel `approval_*` / `audit_log` |
+| `config-engine` | baca | `tenant_config` untuk `eprocFlags` (setelah Plan 04) |
 | `fw-notifikasi` | tulis (via API/pola FW) | `eprocNotify` — bukan panggilan Vue lintas modul |
 
 Tidak boleh: impor `{module_id}.ts` dari modul `eproc-*` lain ke helper `_shared`; `module('modul-lain', …)` dari Vue.
@@ -117,7 +117,7 @@ Tidak boleh: impor `{module_id}.ts` dari modul `eproc-*` lain ke helper `_shared
 
 ## Konsumen Helper
 
-Modul domain `eproc-*` yang membutuhkan submit/approve dokumen atau audit trail — minimal `eproc-usulan`, `eproc-paket`, `eproc-penetapan`, `eproc-kontrak`, dan modul lain yang Tech Spec §6.1 sebut memakai approval.
+Modul domain `eproc-*` yang membutuhkan submit/approve dokumen atau audit trail — minimal `usulan`, `paket`, `penetapan`, `kontrak`, dan modul lain yang Tech Spec §6.1 sebut memakai approval.
 
 ## Bukan Tanggung Jawab Modul Ini
 

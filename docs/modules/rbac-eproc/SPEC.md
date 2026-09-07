@@ -26,17 +26,17 @@ Grup `developer` bawaan FW **tidak** di-insert ulang; tetap wajib mendapat akses
 | `fw_groups.group_id` | Padanan Aktor Bisnis | Modul yang Diakses (utama) |
 |---|---|---|
 | `developer` | — (wajib di semua modul untuk development) | Semua modul |
-| `admin-sistem` | Admin Sistem | `eproc-config-engine`, manajemen user/RBAC bawaan FW |
-| `admin-master-data` | Admin Master Data | `eproc-master-data` |
-| `unit-pemohon` | Unit Pemohon/Pengusul | `eproc-rencana` (buat), `eproc-prakondisi` (ajukan), `eproc-usulan` (buat/submit) |
-| `approver` | Approver Prakondisi/Rencana/Usulan | `eproc-rencana` (approve), `eproc-prakondisi` (approve), `eproc-usulan` (approve) |
-| `tim-pengadaan` | Tim Pengadaan / UMU-PTI | `eproc-paket`, `eproc-tender`, `eproc-bidding`, `eproc-evaluasi`, `eproc-penetapan`, `eproc-kontrak` (pola B/C) |
-| `keu` / `kepatuhan` | Anggota Tim Kontrol (pluggable, opsional) | `eproc-usulan` (anggota tim), `eproc-evaluasi` (verifikasi/approval bersyarat) |
-| `tim-pemeriksa` | Tim Pemeriksa (pluggable, opsional) | `eproc-evaluasi` (approval BA) |
-| `legal` | Legal | `eproc-kontrak` (pola A — legal handoff) |
-| `pemeriksa-bast` | Pemeriksa BAST | `eproc-kontrak` (approval BAST, pola B) |
-| `vendor` | Vendor/Penyedia | `eproc-vendor` (profil sendiri), `eproc-tender` (lihat undangan/aanwijzing), `eproc-bidding` (submit ronde/lelang) — **akses dibatasi ke data miliknya** |
-| `executive` | Executive/Manajemen | `eproc-dashboard`, `eproc-laporan` (read-only) |
+| `admin-sistem` | Admin Sistem | `config-engine`, manajemen user/RBAC bawaan FW |
+| `admin-master-data` | Admin Master Data | `master-data` |
+| `unit-pemohon` | Unit Pemohon/Pengusul | `rencana` (buat), `prakondisi` (ajukan), `usulan` (buat/submit) |
+| `approver` | Approver Prakondisi/Rencana/Usulan | `rencana` (approve), `prakondisi` (approve), `usulan` (approve) |
+| `tim-pengadaan` | Tim Pengadaan / UMU-PTI | `paket`, `tender`, `bidding`, `evaluasi`, `penetapan`, `kontrak` (pola B/C) |
+| `keu` / `kepatuhan` | Anggota Tim Kontrol (pluggable, opsional) | `usulan` (anggota tim), `evaluasi` (verifikasi/approval bersyarat) |
+| `tim-pemeriksa` | Tim Pemeriksa (pluggable, opsional) | `evaluasi` (approval BA) |
+| `legal` | Legal | `kontrak` (pola A — legal handoff) |
+| `pemeriksa-bast` | Pemeriksa BAST | `kontrak` (approval BAST, pola B) |
+| `vendor` | Vendor/Penyedia | `vendor` (profil sendiri), `tender` (lihat undangan/aanwijzing), `bidding` (submit ronde/lelang) — **akses dibatasi ke data miliknya** |
+| `executive` | Executive/Manajemen | `dashboard`, `laporan` (read-only) |
 
 **Business Rule**: setiap modul baru wajib assign ke `developer` (akses penuh untuk development) + group bisnis relevan sesuai tabel di atas — ini bagian wajib dari skrip SQL registrasi modul (Tech Spec §8).
 

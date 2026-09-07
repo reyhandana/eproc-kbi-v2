@@ -373,7 +373,7 @@ BEGIN
 
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.usulan IS
-            'Header permintaan/usulan pengadaan. Modul: eproc-usulan. 1 approved = 1 paket (Plan 09).' $sql$,
+            'Header permintaan/usulan pengadaan. Modul: usulan. 1 approved = 1 paket (Plan 09).' $sql$,
         v_schema
     );
     EXECUTE format(

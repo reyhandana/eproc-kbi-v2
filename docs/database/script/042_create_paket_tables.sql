@@ -355,7 +355,7 @@ BEGIN
 
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.paket IS
-            'Header paket pengadaan dari usulan disetujui. Modul: eproc-paket (Plan 09). SSOT orkestrasi tahap.' $sql$,
+            'Header paket pengadaan dari usulan disetujui. Modul: paket (Plan 09). SSOT orkestrasi tahap.' $sql$,
         v_schema
     );
     EXECUTE format(

@@ -49,7 +49,7 @@
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `eproc-…` | baca / tulis tabel bersama | Knex dari handler modul ini — **bukan** panggil handler mereka |
+| `{module_id}` lain | baca / tulis tabel bersama | Knex dari handler modul ini — **bukan** panggil handler mereka |
 
 Tidak boleh: impor `{module_id}.ts` lain, `module('modul-lain', …)` dari Vue.
 

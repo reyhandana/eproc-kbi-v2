@@ -8,25 +8,25 @@
 | Status | Draft — melengkapi Technical Specification v0.11 |
 | Referensi | 04-Technical-Specification.md v0.11, `02-FW-INTEGRA-MODULE-DEVELOPMENT.md` |
 
-> **Perubahan mendasar dari v0.1**: desain sebelumnya mengasumsikan Stage Registry + Orchestrator + Event Bus sebagai lapisan **lintas modul** yang bebas dipanggil dari mana saja. FW-Integra secara eksplisit **melarang** pola ini — modul tidak boleh saling impor kode domain, Vue modul A tidak boleh memanggil `module('modul-b', ...)`, dan backend tidak boleh memanggil handler modul lain secara langsung. Dokumen ini merancang ulang arsitektur plug-and-play agar **tetap "callable dari mana saja" dalam artian yang benar untuk FW-Integra**: setiap tahap tetap modul mandiri berkontrak sama, tapi seluruhnya hidup **di dalam batas modul `eproc-paket`**, dengan titik kontak ke modul lain lewat tabel domain bersama (bukan pemanggilan kode).
+> **Perubahan mendasar dari v0.1**: desain sebelumnya mengasumsikan Stage Registry + Orchestrator + Event Bus sebagai lapisan **lintas modul** yang bebas dipanggil dari mana saja. FW-Integra secara eksplisit **melarang** pola ini — modul tidak boleh saling impor kode domain, Vue modul A tidak boleh memanggil `module('modul-b', ...)`, dan backend tidak boleh memanggil handler modul lain secara langsung. Dokumen ini merancang ulang arsitektur plug-and-play agar **tetap "callable dari mana saja" dalam artian yang benar untuk FW-Integra**: setiap tahap tetap modul mandiri berkontrak sama, tapi seluruhnya hidup **di dalam batas modul `paket`**, dengan titik kontak ke modul lain lewat tabel domain bersama (bukan pemanggilan kode).
 
 ---
 
 ## 1. Prinsip Desain (Direvisi)
 
 1. **Satu kontrak, banyak implementasi** — tetap berlaku, tidak berubah dari v0.1.
-2. **Plug-and-play = internal ke satu `module_id`.** Seluruh tahap (Aanwijzing, MPV, BAFO, BAST, dst.) adalah **sub-handler di dalam `eproc-paket.ts`**, bukan `fw_modules` terpisah. Ini konsisten dengan aturan framework: "kalau logic itu sebenarnya hanya milik satu domain, jangan taruh di `_shared`" — dan sebaliknya, katalog tahap adalah satu domain (siklus hidup paket), bukan domain terpisah-pisah.
-3. **"Dipanggil dari mana saja" = dari `option/action` yang sama, konteks yang berbeda.** Karena satu-satunya pintu masuk adalah dispatcher `POST /api/m/eproc-paket/{option}/{action}`, "plug-and-play" berarti: menambah tahap baru = menambah `option` baru yang di-resolve otomatis oleh Stage Registry internal, **tanpa mengubah dispatcher utama**.
-4. **Modul lain berinteraksi lewat tabel domain bersama, bukan panggilan kode.** `eproc-tender` (submission vendor), `eproc-evaluasi` (skoring), `eproc-kontrak` (closure) melakukan **query langsung** (Knex) ke tabel yang secara konseptual dimiliki alur tahap (`paket_tahap`, dst.) dari handler mereka sendiri — ini eksplisit diizinkan framework: *"handler modul melakukan query ke tabel lain selama tetap dari modulnya sendiri"*.
+2. **Plug-and-play = internal ke satu `module_id`.** Seluruh tahap (Aanwijzing, MPV, BAFO, BAST, dst.) adalah **sub-handler di dalam `paket.ts`**, bukan `fw_modules` terpisah. Ini konsisten dengan aturan framework: "kalau logic itu sebenarnya hanya milik satu domain, jangan taruh di `_shared`" — dan sebaliknya, katalog tahap adalah satu domain (siklus hidup paket), bukan domain terpisah-pisah.
+3. **"Dipanggil dari mana saja" = dari `option/action` yang sama, konteks yang berbeda.** Karena satu-satunya pintu masuk adalah dispatcher `POST /api/m/paket/{option}/{action}`, "plug-and-play" berarti: menambah tahap baru = menambah `option` baru yang di-resolve otomatis oleh Stage Registry internal, **tanpa mengubah dispatcher utama**.
+4. **Modul lain berinteraksi lewat tabel domain bersama, bukan panggilan kode.** `tender` (submission vendor), `evaluasi` (skoring), `kontrak` (closure) melakukan **query langsung** (Knex) ke tabel yang secara konseptual dimiliki alur tahap (`paket_tahap`, dst.) dari handler mereka sendiri — ini eksplisit diizinkan framework: *"handler modul melakukan query ke tabel lain selama tetap dari modulnya sendiri"*.
 5. **Efek samping lewat `fw-notifikasi` dan `fw_log_activity`**, bukan event bus custom — reuse modul framework yang sudah ada, sesuai rekomendasi `02-FW-INTEGRA-MODULE-DEVELOPMENT.md` §14.2.
-6. **Registrasi otomatis tetap berlaku**, tapi lingkupnya di dalam file `eproc-paket.ts` + folder `stages/`, bukan lintas `apps/mod/`.
+6. **Registrasi otomatis tetap berlaku**, tapi lingkupnya di dalam file `paket.ts` + folder `stages/`, bukan lintas `apps/mod/`.
 
 ---
 
 ## 2. Kontrak Modul Tahap (`StageModule` Interface) — Disesuaikan Konvensi FW
 
 ```ts
-// apps/mod/eproc-paket/stages/types.ts
+// apps/mod/paket/stages/types.ts
 
 interface StageContext {
   tenantId: string;
@@ -45,7 +45,7 @@ interface StageModule {
   documentRequirements: string[];
   actorGroups: string[];            // fw_groups yang boleh action di tahap ini (lihat Technical Spec §7)
   producesApproval: boolean;        // true → tutup tahap ini memicu alur approval domain
-  uiComponent: string;              // nama komponen Vue di apps/mod/eproc-paket/components/stages/
+  uiComponent: string;              // nama komponen Vue di apps/mod/paket/components/stages/
 
   onOpen(ctx: StageContext): Promise<void>;
   onSubmit(ctx: StageContext, payload: unknown): Promise<unknown>;
@@ -59,10 +59,10 @@ Perbedaan dari v0.1: `actorGroups` sekarang eksplisit merujuk `fw_groups.group_i
 
 ---
 
-## 3. Stage Registry — Internal ke `eproc-paket`
+## 3. Stage Registry — Internal ke `paket`
 
 ```ts
-// apps/mod/eproc-paket/stages/registry.ts
+// apps/mod/paket/stages/registry.ts
 class StageRegistry {
   private modules = new Map<string, StageModule>();
 
@@ -88,7 +88,7 @@ export const stageRegistry = new StageRegistry();
 ```
 
 ```ts
-// apps/mod/eproc-paket/stages/bootstrap.ts
+// apps/mod/paket/stages/bootstrap.ts
 import { stageRegistry } from './registry';
 
 stageRegistry.register(require('./aanwijzing').default);
@@ -110,16 +110,16 @@ stageRegistry.register(require('./bast').default);
 stageRegistry.register(require('./kick-off').default);
 ```
 
-Ini **satu-satunya file** yang perlu disentuh saat menambah tahap baru — file ini hidup sepenuhnya di dalam `apps/mod/eproc-paket/`, tidak menyentuh modul lain.
+Ini **satu-satunya file** yang perlu disentuh saat menambah tahap baru — file ini hidup sepenuhnya di dalam `apps/mod/paket/`, tidak menyentuh modul lain.
 
 ---
 
-## 4. Dispatcher Modul Utama (`eproc-paket.ts`) — Sub-routing ke Stage Registry
+## 4. Dispatcher Modul Utama (`paket.ts`) — Sub-routing ke Stage Registry
 
-Ini bagian terpenting untuk memenuhi aturan FW-Integra "satu pintu API": seluruh interaksi tahap tetap lewat `POST /api/m/eproc-paket/{option}/{action}`, tapi `option = 'stage'` di-sub-route ke modul tahap yang sesuai berdasarkan `stage_code` yang dikirim di params.
+Ini bagian terpenting untuk memenuhi aturan FW-Integra "satu pintu API": seluruh interaksi tahap tetap lewat `POST /api/m/paket/{option}/{action}`, tapi `option = 'stage'` di-sub-route ke modul tahap yang sesuai berdasarkan `stage_code` yang dikirim di params.
 
 ```ts
-// apps/mod/eproc-paket/eproc-paket.ts
+// apps/mod/paket/paket.ts
 import { stageRegistry } from './stages/registry';
 import './stages/bootstrap'; // registrasi seluruh stage module saat load
 
@@ -200,18 +200,18 @@ export default moduleDef;
 Karena setiap tahap punya `actorGroups` berbeda (mis. hanya `pemeriksa-bast` yang boleh `stage.close` untuk tahap `bast`), `action_id` didaftarkan **granular per tahap** di `fw_actions`, bukan hanya `stage_open`/`stage_submit`/`stage_close` generik:
 
 ```sql
--- docs/database/script/034_insert_eproc-paket_stage_actions.sql
+-- docs/database/script/034_insert_paket_stage_actions.sql
 INSERT INTO {schema}.fw_actions (module_id, action_id, "option", action, description, log)
 VALUES
-  ('eproc-paket', 'stage_aanwijzing_open',  'stage', 'open',  'Buka tahap aanwijzing', 0),
-  ('eproc-paket', 'stage_aanwijzing_submit','stage', 'submit','Submit data aanwijzing', 0),
-  ('eproc-paket', 'stage_aanwijzing_close', 'stage', 'close', 'Tutup tahap aanwijzing', 1),
-  ('eproc-paket', 'stage_mpv_open',         'stage', 'open',  'Buka tahap MPV', 0),
-  ('eproc-paket', 'stage_mpv_submit',       'stage', 'submit','Submit skor MPV', 0),
-  ('eproc-paket', 'stage_mpv_close',        'stage', 'close', 'Tutup tahap MPV', 1),
-  ('eproc-paket', 'stage_bast_open',        'stage', 'open',  'Buka tahap BAST', 0),
-  ('eproc-paket', 'stage_bast_submit',      'stage', 'submit','Submit BAST', 0),
-  ('eproc-paket', 'stage_bast_close',       'stage', 'close', 'Approve/tutup BAST', 1)
+  ('paket', 'stage_aanwijzing_open',  'stage', 'open',  'Buka tahap aanwijzing', 0),
+  ('paket', 'stage_aanwijzing_submit','stage', 'submit','Submit data aanwijzing', 0),
+  ('paket', 'stage_aanwijzing_close', 'stage', 'close', 'Tutup tahap aanwijzing', 1),
+  ('paket', 'stage_mpv_open',         'stage', 'open',  'Buka tahap MPV', 0),
+  ('paket', 'stage_mpv_submit',       'stage', 'submit','Submit skor MPV', 0),
+  ('paket', 'stage_mpv_close',        'stage', 'close', 'Tutup tahap MPV', 1),
+  ('paket', 'stage_bast_open',        'stage', 'open',  'Buka tahap BAST', 0),
+  ('paket', 'stage_bast_submit',      'stage', 'submit','Submit BAST', 0),
+  ('paket', 'stage_bast_close',       'stage', 'close', 'Approve/tutup BAST', 1)
   -- ... pola sama untuk seluruh 20+ tahap di katalog
 ON CONFLICT (module_id, action_id) DO NOTHING;
 ```
@@ -222,12 +222,12 @@ Lalu di-assign ke `fw_group_has_actions` sesuai `actorGroups` masing-masing modu
 
 ---
 
-## 5. Struktur Folder — Tetap Satu Folder per Tahap, di Dalam Boundary `eproc-paket`
+## 5. Struktur Folder — Tetap Satu Folder per Tahap, di Dalam Boundary `paket`
 
 ```
-apps/mod/eproc-paket/
-├── eproc-paket.ts              # dispatcher utama modul (given oleh FW: 1 module = 1 file utama)
-├── eproc-paket.vue             # orchestrator halaman utama (given oleh FW)
+apps/mod/paket/
+├── paket.ts              # dispatcher utama modul (given oleh FW: 1 module = 1 file utama)
+├── paket.vue             # orchestrator halaman utama (given oleh FW)
 ├── components/
 │   └── stages/                  # komponen Vue generik per kategori tahap
 │       ├── StageMeetingPanel.vue
@@ -264,7 +264,7 @@ apps/mod/eproc-paket/
     └── ... (satu folder per tahap di katalog)
 ```
 
-**Penting**: folder `stages/` ini secara fisik berada di dalam `apps/mod/eproc-paket/`, sehingga **tidak melanggar** aturan "SQL tidak boleh ditaruh di folder modul" (§3.3 dok. 02) — karena ini kode TypeScript, bukan file `.sql`. Dan karena semuanya di bawah satu `module_id = eproc-paket`, tidak melanggar aturan isolasi antar-modul.
+**Penting**: folder `stages/` ini secara fisik berada di dalam `apps/mod/paket/`, sehingga **tidak melanggar** aturan "SQL tidak boleh ditaruh di folder modul" (§3.3 dok. 02) — karena ini kode TypeScript, bukan file `.sql`. Dan karena semuanya di bawah satu `module_id = paket`, tidak melanggar aturan isolasi antar-modul.
 
 ---
 
@@ -273,7 +273,7 @@ apps/mod/eproc-paket/
 ### 6.1 Modul tahap `mpv`
 
 ```ts
-// apps/mod/eproc-paket/stages/mpv/index.ts
+// apps/mod/paket/stages/mpv/index.ts
 import { StageModule } from '../types';
 import schema from './schema';
 import * as service from './service';
@@ -317,7 +317,7 @@ export default mpvStage;
 ```
 
 ```ts
-// apps/mod/eproc-paket/stages/mpv/service.ts
+// apps/mod/paket/stages/mpv/service.ts
 import { Knex } from 'knex';
 
 export async function initMatrixForCandidates(knex: Knex, paketId: string, paketTahapId: string) {
@@ -365,10 +365,10 @@ export async function getRanking(knex: Knex, paketTahapId: string) {
 }
 ```
 
-### 6.2 Modul tahap `bast` — Titik Kontak dengan `eproc-kontrak`
+### 6.2 Modul tahap `bast` — Titik Kontak dengan `kontrak`
 
 ```ts
-// apps/mod/eproc-paket/stages/bast/index.ts
+// apps/mod/paket/stages/bast/index.ts
 import { StageModule } from '../types';
 import schema from './schema';
 import * as service from './service';
@@ -410,14 +410,14 @@ const bastStage: StageModule = {
 export default bastStage;
 ```
 
-> **Titik kontak penting**: tabel `bast` yang ditulis modul tahap ini (dari dalam `eproc-paket`) adalah tabel yang **sama** yang disebut sebagai milik `eproc-kontrak` di Technical Spec §6.1. Ini butuh keputusan desain eksplisit — lihat §8 di bawah.
+> **Titik kontak penting**: tabel `bast` yang ditulis modul tahap ini (dari dalam `paket`) adalah tabel yang **sama** yang disebut sebagai milik `kontrak` di Technical Spec §6.1. Ini butuh keputusan desain eksplisit — lihat §8 di bawah.
 
 ### 6.3 Modul tahap `bidding` — e-Bidding dengan Ronde Dinamis
 
 Tahap ini menggantikan pendekatan lama yang memecah SPH I/SPH II/RFI/RFP/RFQ/BAFO jadi tahap-tahap terpisah dengan tipe hardcode. Sekarang **satu tahap `bidding`** menangani seluruh ronde secara dinamis — jumlah dan jenis ronde dibaca dari tabel `bidding_ronde` (dikonfigurasi Tim Pengadaan), bukan dari cabang kode `if/switch` per jenis ronde.
 
 ```ts
-// apps/mod/eproc-paket/stages/bidding/index.ts
+// apps/mod/paket/stages/bidding/index.ts
 import { StageModule } from '../types';
 import schema from './schema';
 import * as service from './service';
@@ -474,7 +474,7 @@ export default biddingStage;
 ```
 
 ```ts
-// apps/mod/eproc-paket/stages/bidding/service.ts
+// apps/mod/paket/stages/bidding/service.ts
 import { Knex } from 'knex';
 
 export async function saveRoundConfiguration(knex: Knex, paketTahapId: string, cfg: {
@@ -621,7 +621,7 @@ export async function getRoundsOverview(knex: Knex, paketTahapId: string) {
 }
 
 export async function ensureDefaultRoundsFromPreset(knex: Knex, paketTahapId: string) {
-  // Opsional: bila metode punya preset ronde default (mis. dari konfigurasi metode di eproc-config-engine),
+  // Opsional: bila metode punya preset ronde default (mis. dari konfigurasi metode di config-engine),
   // salin preset itu ke bidding_ronde saat tahap pertama kali dibuka. Tim Pengadaan tetap bisa mengubahnya
   // sebelum ronde pertama benar-benar dibuka (bidding_ronde_status masih 'draft').
 }
@@ -670,7 +670,7 @@ async function resolveVendorIdFromUser(knex: Knex, userId: string) {
 Tahap ini paling berbeda dari tahap lain karena melibatkan **banyak submit berulang dalam jendela waktu pendek** (bukan satu kali submit per vendor seperti ronde e-Bidding biasa), validasi harga yang harus konsisten meski diakses concurrent oleh banyak vendor sekaligus, dan mekanisme **anti-sniping** (perpanjangan otomatis).
 
 ```ts
-// apps/mod/eproc-paket/stages/lelang/index.ts
+// apps/mod/paket/stages/lelang/index.ts
 import { StageModule } from '../types';
 import schema from './schema';
 import * as service from './service';
@@ -731,7 +731,7 @@ export default lelangStage;
 ```
 
 ```ts
-// apps/mod/eproc-paket/stages/lelang/service.ts
+// apps/mod/paket/stages/lelang/service.ts
 import { Knex } from 'knex';
 
 const AUCTION_FORMAT_DEFAULT = 'english'; // MVP: hanya English Reverse Auction diimplementasikan penuh
@@ -892,18 +892,18 @@ async function resolveVendorIdFromUser(knex: Knex, userId: string) {
 - Validasi bid (`submitBid`) dijalankan di dalam **transaksi dengan row lock** (`forUpdate()`) untuk mencegah dua vendor lolos validasi terhadap harga terendah yang sama secara bersamaan (race condition khas sistem bidding real-time).
 - Perhitungan ulang rank (`recomputeRanks`) dilakukan setiap kali ada bid baru — untuk volume peserta lelang yang wajar (puluhan vendor per paket), pendekatan ini cukup efisien tanpa perlu optimasi lanjutan di MVP.
 - Mekanisme dorong pembaruan leaderboard ke seluruh vendor yang sedang menonton (`broadcast`) masih **`[TBD-framework]`** — lihat Technical Spec §12.2. Kode di atas tetap benar secara fungsional tanpa realtime push (vendor polling `getSummary`/leaderboard secara berkala), hanya kurang optimal dari sisi pengalaman pengguna dibanding push realtime.
-- `resolveVendorIdFromUser` memakai pola yang sama dengan resolusi identitas vendor di Technical Spec §6.2.1 — konsisten dengan modul `eproc-vendor`.
+- `resolveVendorIdFromUser` memakai pola yang sama dengan resolusi identitas vendor di Technical Spec §6.2.1 — konsisten dengan modul `vendor`.
 
 ---
 
-## 7. Formula Registry — Mesin Metode Evaluasi (`eproc-evaluasi`)
+## 7. Formula Registry — Mesin Metode Evaluasi (`evaluasi`)
 
-Selaras dengan prinsip Stage Registry (§3), **penentuan pemenang juga dirancang sebagai plug-in registry** — bukan `if/switch` per jenis formula. Bedanya: Formula Registry hidup di dalam modul `eproc-evaluasi` (bukan `eproc-paket`), karena perhitungan formula adalah operasi lintas-tahap (dipanggil setelah e-Bidding/evaluasi selesai, dikonsumsi oleh tahap Penetapan Pemenang), bukan bagian dari lifecycle satu tahap tunggal.
+Selaras dengan prinsip Stage Registry (§3), **penentuan pemenang juga dirancang sebagai plug-in registry** — bukan `if/switch` per jenis formula. Bedanya: Formula Registry hidup di dalam modul `evaluasi` (bukan `paket`), karena perhitungan formula adalah operasi lintas-tahap (dipanggil setelah e-Bidding/evaluasi selesai, dikonsumsi oleh tahap Penetapan Pemenang), bukan bagian dari lifecycle satu tahap tunggal.
 
 ### 7.1 Kontrak Modul Formula
 
 ```ts
-// apps/mod/eproc-evaluasi/formulas/types.ts
+// apps/mod/evaluasi/formulas/types.ts
 
 interface FormulaContext {
   tenantId: string;
@@ -931,7 +931,7 @@ interface EvaluationFormulaModule {
 ### 7.2 Formula Registry & Bootstrap
 
 ```ts
-// apps/mod/eproc-evaluasi/formulas/registry.ts
+// apps/mod/evaluasi/formulas/registry.ts
 class FormulaRegistry {
   private modules = new Map<string, EvaluationFormulaModule>();
   register(mod: EvaluationFormulaModule) { this.modules.set(mod.code, mod); }
@@ -945,7 +945,7 @@ export const formulaRegistry = new FormulaRegistry();
 ```
 
 ```ts
-// apps/mod/eproc-evaluasi/formulas/bootstrap.ts
+// apps/mod/evaluasi/formulas/bootstrap.ts
 import { formulaRegistry } from './registry';
 
 formulaRegistry.register(require('./lowest-price').default);
@@ -961,7 +961,7 @@ formulaRegistry.register(require('./reverse-auction-adapter').default);
 ### 7.3 Contoh Implementasi: `lowest_price` dan `weighted_scoring`
 
 ```ts
-// apps/mod/eproc-evaluasi/formulas/lowest-price.ts
+// apps/mod/evaluasi/formulas/lowest-price.ts
 import { EvaluationFormulaModule } from './types';
 import { computeHargaOtomatisScores } from './helpers/harga-otomatis';
 
@@ -992,7 +992,7 @@ export default lowestPrice;
 ```
 
 ```ts
-// apps/mod/eproc-evaluasi/formulas/weighted-scoring.ts
+// apps/mod/evaluasi/formulas/weighted-scoring.ts
 import { EvaluationFormulaModule } from './types';
 import { computeHargaOtomatisScores } from './helpers/harga-otomatis';
 
@@ -1063,7 +1063,7 @@ export default weightedScoring;
 ```
 
 ```ts
-// apps/mod/eproc-evaluasi/formulas/helpers/harga-otomatis.ts
+// apps/mod/evaluasi/formulas/helpers/harga-otomatis.ts
 import { Knex } from 'knex';
 
 /**
@@ -1105,10 +1105,10 @@ export async function computeHargaOtomatisScores(knex: Knex, paketId: string) {
 ### 7.4 Konsumsi oleh Tahap Penetapan Pemenang
 
 ```ts
-// apps/mod/eproc-paket/stages/penetapan-pemenang/service.ts (potongan relevan)
-import { formulaRegistry } from '../../../eproc-evaluasi/formulas/registry';
-// Catatan: ini SATU-SATUNYA titik di mana eproc-paket "memanggil" logic eproc-evaluasi secara langsung.
-// Karena formulaRegistry murni fungsi kalkulasi (tanpa DB write ke tabel milik eproc-evaluasi selain
+// apps/mod/paket/stages/penetapan-pemenang/service.ts (potongan relevan)
+import { formulaRegistry } from '../../../evaluasi/formulas/registry';
+// Catatan: ini SATU-SATUNYA titik di mana paket "memanggil" logic evaluasi secara langsung.
+// Karena formulaRegistry murni fungsi kalkulasi (tanpa DB write ke tabel milik evaluasi selain
 // evaluasi_hasil yang memang milik bersama), ini diperlakukan sebagai shared computation helper,
 // bukan pemanggilan handler modul lain — konsisten dengan pola _shared di 02-FW-INTEGRA-MODULE-DEVELOPMENT.md §11.1.
 
@@ -1136,47 +1136,47 @@ export async function computeAndSnapshotResults(knex: Knex, paketId: string, eva
 }
 ```
 
-**Catatan desain**: fungsi ini sengaja diletakkan di `eproc-paket/stages/penetapan-pemenang/service.ts` (bukan di dalam `eproc-evaluasi`) karena yang membutuhkan hasil akhir adalah tahap Penetapan Pemenang itu sendiri — pola ini sama dengan titik kontak lain yang dibahas di §8 (dokumen ini bagian bawah): kode boleh membaca/menulis tabel milik modul lain dari dalam `eproc-paket`, selama lewat query langsung (bukan memanggil handler `eproc-evaluasi.ts`). `formulaRegistry` di sini diperlakukan sebagai pure function/helper (tidak melakukan I/O ke luar tabel `evaluasi_*` yang memang dibaca), bukan pemanggilan lintas-handler yang dilarang framework.
+**Catatan desain**: fungsi ini sengaja diletakkan di `paket/stages/penetapan-pemenang/service.ts` (bukan di dalam `evaluasi`) karena yang membutuhkan hasil akhir adalah tahap Penetapan Pemenang itu sendiri — pola ini sama dengan titik kontak lain yang dibahas di §8 (dokumen ini bagian bawah): kode boleh membaca/menulis tabel milik modul lain dari dalam `paket`, selama lewat query langsung (bukan memanggil handler `evaluasi.ts`). `formulaRegistry` di sini diperlakukan sebagai pure function/helper (tidak melakukan I/O ke luar tabel `evaluasi_*` yang memang dibaca), bukan pemanggilan lintas-handler yang dilarang framework.
 
 ---
 
 ## 8. Keputusan Desain: Siapa Pemilik Tabel Closure (PO/SPK, Agreement, BAST, Kick Off)?
 
 Ada tegangan antara dua kebutuhan:
-- Method & Stage Engine (di `eproc-paket`) perlu **mengorkestrasi** tahap PO/SPK → Agreement → BAST → Kick Off sebagai bagian dari alur paket.
-- Domain kontrak (Legal handoff, repository versioning) secara bisnis adalah tanggung jawab `eproc-kontrak` (FSD v0.3 Modul 7).
+- Method & Stage Engine (di `paket`) perlu **mengorkestrasi** tahap PO/SPK → Agreement → BAST → Kick Off sebagai bagian dari alur paket.
+- Domain kontrak (Legal handoff, repository versioning) secara bisnis adalah tanggung jawab `kontrak` (FSD v0.3 Modul 7).
 
 **Rekomendasi**: 
 
-1. **`eproc-paket`** memiliki tabel **orkestrasi status tahap** (`paket_tahap` — kapan tahap dibuka/ditutup, siapa yang menutup). Ini murni tentang *state machine* paket.
-2. **`eproc-kontrak`** memiliki tabel **konten domain kontrak** (`po_spk`, `agreement`, `bast`, `kick_off`, `kontrak_versi`) — data bisnis sesungguhnya.
-3. Modul tahap `po-spk`/`agreement`/`bast`/`kick-off` di dalam `stages/` milik `eproc-paket` **menulis ke tabel `eproc-kontrak`** lewat query Knex langsung (diizinkan framework, §1 poin 4) — **service.ts** pada folder tahap tersebut melakukan `knex('bast').insert(...)`, bukan memanggil handler `eproc-kontrak.ts`.
-4. Sebaliknya, **halaman Vue `eproc-kontrak.vue`** (untuk Legal melihat/mengelola repository kontrak secara independen dari alur paket) membaca tabel yang sama lewat action miliknya sendiri (`eproc-kontrak.ts` men-query `bast` dari handler-nya sendiri).
-5. **Dokumentasikan dualitas ini secara eksplisit** di `SPEC.md` kedua modul: `eproc-paket/SPEC.md` mencatat "menulis ke `bast` (tabel dimiliki `eproc-kontrak`) sebagai bagian orkestrasi tahap"; `eproc-kontrak/SPEC.md` mencatat "tabel `bast` juga ditulis oleh alur tahap `eproc-paket`, jangan asumsikan hanya modul ini yang menulis".
+1. **`paket`** memiliki tabel **orkestrasi status tahap** (`paket_tahap` — kapan tahap dibuka/ditutup, siapa yang menutup). Ini murni tentang *state machine* paket.
+2. **`kontrak`** memiliki tabel **konten domain kontrak** (`po_spk`, `agreement`, `bast`, `kick_off`, `kontrak_versi`) — data bisnis sesungguhnya.
+3. Modul tahap `po-spk`/`agreement`/`bast`/`kick-off` di dalam `stages/` milik `paket` **menulis ke tabel `kontrak`** lewat query Knex langsung (diizinkan framework, §1 poin 4) — **service.ts** pada folder tahap tersebut melakukan `knex('bast').insert(...)`, bukan memanggil handler `kontrak.ts`.
+4. Sebaliknya, **halaman Vue `kontrak.vue`** (untuk Legal melihat/mengelola repository kontrak secara independen dari alur paket) membaca tabel yang sama lewat action miliknya sendiri (`kontrak.ts` men-query `bast` dari handler-nya sendiri).
+5. **Dokumentasikan dualitas ini secara eksplisit** di `SPEC.md` kedua modul: `paket/SPEC.md` mencatat "menulis ke `bast` (tabel dimiliki `kontrak`) sebagai bagian orkestrasi tahap"; `kontrak/SPEC.md` mencatat "tabel `bast` juga ditulis oleh alur tahap `paket`, jangan asumsikan hanya modul ini yang menulis".
 
-Pola yang sama berlaku untuk titik kontak lain: `eproc-bidding` menulis `bidding_submission`/`lelang_bid` (dimiliki secara desain oleh dirinya sendiri, dipakai `eproc-paket` untuk validasi `validateCanClose`), `eproc-tender` menulis `aanwijzing_presensi`, dan `eproc-evaluasi` menulis `mpv`/`fppmkl`/`negosiasi`/`sanggah`.
+Pola yang sama berlaku untuk titik kontak lain: `bidding` menulis `bidding_submission`/`lelang_bid` (dimiliki secara desain oleh dirinya sendiri, dipakai `paket` untuk validasi `validateCanClose`), `tender` menulis `aanwijzing_presensi`, dan `evaluasi` menulis `mpv`/`fppmkl`/`negosiasi`/`sanggah`.
 
-> **Catatan alternatif**: bila tim development lebih nyaman dengan boundary yang lebih ketat (satu tabel = satu modul pemilik tunggal, tanpa modul lain menulis langsung), alternatifnya adalah menjadikan `eproc-tender`, `eproc-evaluasi`, `eproc-kontrak` **bukan modul terpisah**, melainkan **UI/menu view** yang tetap memanggil `eproc-paket` sebagai satu-satunya pemilik seluruh tabel siklus paket (lebih sederhana secara boundary, tapi `eproc-paket` menjadi sangat besar). Ini adalah trade-off yang perlu diputuskan tim sebelum coding dimulai — lihat Open Item §10.
+> **Catatan alternatif**: bila tim development lebih nyaman dengan boundary yang lebih ketat (satu tabel = satu modul pemilik tunggal, tanpa modul lain menulis langsung), alternatifnya adalah menjadikan `tender`, `evaluasi`, `kontrak` **bukan modul terpisah**, melainkan **UI/menu view** yang tetap memanggil `paket` sebagai satu-satunya pemilik seluruh tabel siklus paket (lebih sederhana secara boundary, tapi `paket` menjadi sangat besar). Ini adalah trade-off yang perlu diputuskan tim sebelum coding dimulai — lihat Open Item §10.
 
 ---
 
 ## 9. Bagaimana ini Tetap Mendukung "Plug-and-Play per Klien"
 
-Prinsip dari v0.1 tetap berlaku, hanya lingkupnya sekarang jelas di dalam `eproc-paket`:
+Prinsip dari v0.1 tetap berlaku, hanya lingkupnya sekarang jelas di dalam `paket`:
 
 1. **Admin Sistem tenant A** mengonfigurasi `metode_tahap_mapping` untuk metode "Tender": `prakualifikasi → aanwijzing → bidding (1 ronde tipe harga) → koreksi_aritmatik → negosiasi → penetapan_pemenang → po_spk`.
 2. **Admin Sistem tenant B (kombinasi konfigurasi lain)** mengonfigurasi urutan berbeda total: `aanwijzing → bidding (4 ronde: informasi → dokumen → harga → final) → beauty_contest → mpv → penetapan_pemenang → assign_pic → po_spk → agreement → bast → kick_off`.
-3. **Kode `eproc-paket.ts` tidak berubah** — hanya baris konfigurasi di tabel `metode_tahap_mapping` (urutan tahap) dan `bidding_ronde` (isi ronde di dalam tahap `bidding`) yang berbeda; `Stage Registry` sudah memuat seluruh modul tahap sejak awal, orchestrator tinggal membaca urutan dari config. Perbedaan "dua amplop" vs "RFI/RFP/RFQ/BAFO" bukan lagi perbedaan tahap, melainkan perbedaan **isi konfigurasi ronde** di dalam tahap `bidding` yang sama.
+3. **Kode `paket.ts` tidak berubah** — hanya baris konfigurasi di tabel `metode_tahap_mapping` (urutan tahap) dan `bidding_ronde` (isi ronde di dalam tahap `bidding`) yang berbeda; `Stage Registry` sudah memuat seluruh modul tahap sejak awal, orchestrator tinggal membaca urutan dari config. Perbedaan "dua amplop" vs "RFI/RFP/RFQ/BAFO" bukan lagi perbedaan tahap, melainkan perbedaan **isi konfigurasi ronde** di dalam tahap `bidding` yang sama.
 4. Menambah tenant C dengan kombinasi baru dari katalog tahap yang sudah ada = **murni konfigurasi**, nol baris kode.
-5. Menambah **tahap benar-benar baru** (belum ada di katalog) = tambah folder di `apps/mod/eproc-paket/stages/<kode>/` + baris di `bootstrap.ts` + baris SQL action `fw_actions` (§4.1) + baris di master `tahap`. **Tidak** perlu modul `fw_modules` baru, **tidak** menyentuh `eproc-tender`/`eproc-bidding`/`eproc-evaluasi`/`eproc-kontrak`.
+5. Menambah **tahap benar-benar baru** (belum ada di katalog) = tambah folder di `apps/mod/paket/stages/<kode>/` + baris di `bootstrap.ts` + baris SQL action `fw_actions` (§4.1) + baris di master `tahap`. **Tidak** perlu modul `fw_modules` baru, **tidak** menyentuh `tender`/`bidding`/`evaluasi`/`kontrak`.
 
 ---
 
 ## 10. Open Items untuk Klarifikasi
 
-1. **Keputusan boundary §8**: apakah tim memilih pola "tahap closure menulis lintas-tabel modul lain via Knex" (lebih dekat FSD asli, lebih kompleks secara dokumentasi boundary) atau pola "semua tabel siklus paket dimiliki `eproc-paket` saja, modul lain hanya UI/read-view" (lebih sederhana boundary, `eproc-paket` lebih gemuk)?
+1. **Keputusan boundary §8**: apakah tim memilih pola "tahap closure menulis lintas-tabel modul lain via Knex" (lebih dekat FSD asli, lebih kompleks secara dokumentasi boundary) atau pola "semua tabel siklus paket dimiliki `paket` saja, modul lain hanya UI/read-view" (lebih sederhana boundary, `paket` lebih gemuk)?
 2. Apakah `fw_actions` granular per tahap (§4.1, berpotensi 60-80+ baris action untuk 20 tahap × 3 lifecycle) dianggap wajar oleh tim, atau lebih disukai action generik (`stage_open`/`stage_submit`/`stage_close` saja) dengan otorisasi granular dicek di dalam handler (bukan di level `fw_actions`)?
-3. Apakah `_shared` perlu helper baru khusus "stage lifecycle" (mis. `_shared/stage-lifecycle-helper.ts`) untuk menstandarkan pola `markStageInstance`, `activateNextStage`, dll. supaya tidak hanya hidup di `eproc-paket` lokal, mengingat helper ini murni framework-ish (tidak spesifik satu domain bisnis)?
+3. Apakah `_shared` perlu helper baru khusus "stage lifecycle" (mis. `_shared/stage-lifecycle-helper.ts`) untuk menstandarkan pola `markStageInstance`, `activateNextStage`, dll. supaya tidak hanya hidup di `paket` lokal, mengingat helper ini murni framework-ish (tidak spesifik satu domain bisnis)?
 4. **Mekanisme realtime untuk tahap `lelang`**: lihat Technical Spec §12.2 open item 6 — belum dikonfirmasi apakah FW-Integra punya kanal WebSocket/SSE bawaan. Kode `submitBid`/`getLeaderboard` di §6.3 sudah benar secara fungsional tanpa realtime push (fallback polling), tapi keputusan ini memengaruhi apakah perlu menambah dependency baru (mis. Socket.IO) ke `apps/api`.
 
 ---
@@ -1186,10 +1186,10 @@ Prinsip dari v0.1 tetap berlaku, hanya lingkupnya sekarang jelas di dalam `eproc
 | Versi | Tanggal | Perubahan |
 |---|---|---|
 | 0.1 | Sept 2026 | Draft awal generik: Stage Registry + Orchestrator + Event Bus lintas modul |
-| 0.2 | Sept 2026 | Redesain total mengikuti aturan isolasi modul FW-Integra: Stage Registry & Orchestrator dipindah ke dalam boundary `eproc-paket`, dispatcher tunggal dengan sub-routing `option=stage`, RBAC granular per tahap via `fw_actions`, event bus custom diganti reuse `fw-notifikasi`/`fw_log_activity`, ditambahkan pembahasan eksplisit soal kepemilikan tabel closure (PO/SPK/Agreement/BAST/Kick Off) yang disentuh dari dalam `eproc-paket` namun secara konseptual milik `eproc-kontrak` |
+| 0.2 | Sept 2026 | Redesain total mengikuti aturan isolasi modul FW-Integra: Stage Registry & Orchestrator dipindah ke dalam boundary `paket`, dispatcher tunggal dengan sub-routing `option=stage`, RBAC granular per tahap via `fw_actions`, event bus custom diganti reuse `fw-notifikasi`/`fw_log_activity`, ditambahkan pembahasan eksplisit soal kepemilikan tabel closure (PO/SPK/Agreement/BAST/Kick Off) yang disentuh dari dalam `paket` namun secara konseptual milik `kontrak` |
 | 0.3 | Sept 2026 | Seluruh contoh kode (MPV, BAST) & referensi tabel disesuaikan dengan konvensi penamaan database resmi: `bid`→`penawaran`, `mpv_result`→`mpv`, `kontrak_version`→`kontrak_versi`, kolom `stage_instance_id`→`paket_tahap_id`, `matrix_scores`→`mpv_matriks`, `total_score`→`mpv_skor_total`, `status`→`mpv_status`, PK `id`→`mpv_id`; properti context `stageInstanceId` (JS) diganti `paketTahapId` agar selaras semantik dengan kolom DB |
-| 0.4 | Sept 2026 | Prefiks `eproc_` dihapus dari seluruh nama tabel di contoh kode (mis. `eproc_vendor`→`vendor`, `eproc_mpv`→`mpv`, `eproc_bast`→`bast`) mengikuti keputusan Technical Spec v0.8; `module_id` (`eproc-paket`, dst.) tidak berubah |
+| 0.4 | Sept 2026 | Prefiks `eproc_` dihapus dari seluruh nama tabel di contoh kode (mis. `eproc_vendor`→`vendor`, `eproc_mpv`→`mpv`, `eproc_bast`→`bast`) mengikuti keputusan Technical Spec v0.8; `module_id` (`paket`, dst.) tidak berubah |
 | 0.5 | Sept 2026 | Ditambahkan contoh implementasi konkret ketiga: modul tahap `lelang` (Reverse Auction) di §6.3 — mencakup validasi bid dengan row-lock transaksi untuk mencegah race condition, logic anti-sniping (perpanjangan otomatis), dan leaderboard yang bentuknya berbeda tergantung `lelang_mode_visibilitas` (harga_penuh/rank_saja/anonim) serta peran pemanggil (internal vs vendor); folder `lelang/` & komponen `StageLiveAuctionPanel.vue` ditambahkan ke struktur folder §5 dan registrasi §3; open item baru soal mekanisme realtime |
 | 0.6 | Sept 2026 | Modul tahap `sph1`/`sph2`/`rfi`/`rfp`/`proposal-rfq`/`bafo` (6 folder terpisah) dihapus, diganti **satu modul tahap `bidding`** (§6.3, direnumber dari `lelang` yang kini §6.4) — seluruh perilaku ronde (wajib dokumen/harga, ceiling otomatis, wajib perbaikan harga, filter peserta) murni data-driven dari tabel `bidding_ronde`, tanpa percabangan kode per tipe ronde. Kode MPV (§6.1) diperbaiki mengambil kandidat vendor dari `bidding_submission` (bukan tabel `penawaran` lama). Bootstrap registry, struktur folder (§5, tambah `StageBiddingRoundPanel.vue`), dan contoh konfigurasi plug-and-play (§8) diperbarui mengikuti Technical Spec v0.9 |
-| 0.7 | Sept 2026 | Ditambahkan **§7 Formula Registry** — pola plug-in untuk mesin metode evaluasi (mirip Stage Registry, tapi hidup di `eproc-evaluasi` karena perhitungan formula lintas-tahap): kontrak `EvaluationFormulaModule`, registry & bootstrap, contoh implementasi `lowest_price` dan `weighted_scoring` (termasuk penjelasan mengapa preset QCBS tidak butuh kode terpisah), serta titik konsumsi oleh tahap Penetapan Pemenang. Section 7-9 lama direnumber jadi 8-10, seluruh referensi silang nomor section diperbarui |
+| 0.7 | Sept 2026 | Ditambahkan **§7 Formula Registry** — pola plug-in untuk mesin metode evaluasi (mirip Stage Registry, tapi hidup di `evaluasi` karena perhitungan formula lintas-tahap): kontrak `EvaluationFormulaModule`, registry & bootstrap, contoh implementasi `lowest_price` dan `weighted_scoring` (termasuk penjelasan mengapa preset QCBS tidak butuh kode terpisah), serta titik konsumsi oleh tahap Penetapan Pemenang. Section 7-9 lama direnumber jadi 8-10, seluruh referensi silang nomor section diperbarui |
 | 0.8 | Sept 2026 | Perbaikan gap desain penting di §7.3: komponen harga pada `weighted_scoring` sebelumnya salah diasumsikan diskor manual lewat `evaluasi_skor` — diperbaiki jadi **selalu dihitung otomatis** via helper baru `computeHargaOtomatisScores` (rumus normalisasi `Harga Terendah / Harga Vendor × 100`), dipisah dari komponen manual (Teknis/Kualitas/dll). `lowest_price` disederhanakan reuse helper yang sama, dengan penjelasan eksplisit bahwa formula ini matematis identik dengan `weighted_scoring` berbobot 100% harga |

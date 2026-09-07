@@ -435,7 +435,7 @@ BEGIN
 
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.bidding_ronde IS
-            'Ronde e-Bidding dinamis per paket_tahap. Modul: eproc-bidding (Plan 11).' $sql$,
+            'Ronde e-Bidding dinamis per paket_tahap. Modul: bidding (Plan 11).' $sql$,
         v_schema
     );
     EXECUTE format(

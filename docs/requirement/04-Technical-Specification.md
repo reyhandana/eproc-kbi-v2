@@ -27,7 +27,7 @@ Menerjemahkan FSD v0.3 menjadi peta modul FW-Integra yang konkret dan siap dipak
 | Authorization | RBAC database-driven (`fw_*`) | Group aktif per sesi, override user-level tersedia |
 | Notifikasi | Modul bawaan `fw-notifikasi` | Domain reuse, bukan bangun ulang |
 | Logging | `fw_log_activity` + Pino | Action tertentu ditandai `log=1` |
-| Realtime (khusus Reverse Auction/Lelang) | `[TBD-framework]` — kemungkinan WebSocket (mis. Socket.IO/`ws`) atau polling interval pendek di atas dispatcher REST | Dibutuhkan untuk update leaderboard/rank live selama lelang berjalan (FSD-5.7) — dikonfirmasi ke tim framework apakah FW-Integra sudah punya kanal realtime bawaan atau perlu ditambahkan sebagai ekstensi khusus modul `eproc-bidding` |
+| Realtime (khusus Reverse Auction/Lelang) | `[TBD-framework]` — kemungkinan WebSocket (mis. Socket.IO/`ws`) atau polling interval pendek di atas dispatcher REST | Dibutuhkan untuk update leaderboard/rank live selama lelang berjalan (FSD-5.7) — dikonfirmasi ke tim framework apakah FW-Integra sudah punya kanal realtime bawaan atau perlu ditambahkan sebagai ekstensi khusus modul `bidding` |
 
 ## 3. Arsitektur Sistem
 
@@ -52,8 +52,8 @@ Seluruh domain eProcurement hidup dalam **satu repo, satu proses API**. Istilah 
 
 FW-Integra **melarang modul saling impor kode atau saling panggil handler**. Ini berarti desain Stage Module Architecture v0.1 (yang mengasumsikan registry + event bus lintas modul bebas) perlu disesuaikan:
 
-- **Stage Registry & Orchestrator hidup di DALAM satu modul** (`eproc-paket`), bukan sebagai lapisan lintas-modul yang berdiri sendiri.
-- Modul lain yang perlu berinteraksi dengan tahap tertentu (mis. `eproc-bidding` untuk submission/ronde vendor, `eproc-kontrak` untuk BAST) **tidak memanggil handler `eproc-paket` secara langsung** — mereka membaca/menulis ke tabel domain bersama (`paket_tahap` dan tabel anak terkait) lewat query Knex mereka sendiri, sesuai pola yang diizinkan framework: *"handler modul melakukan query ke tabel lain selama tetap dari modulnya sendiri"*.
+- **Stage Registry & Orchestrator hidup di DALAM satu modul** (`paket`), bukan sebagai lapisan lintas-modul yang berdiri sendiri.
+- Modul lain yang perlu berinteraksi dengan tahap tertentu (mis. `bidding` untuk submission/ronde vendor, `kontrak` untuk BAST) **tidak memanggil handler `paket` secara langsung** — mereka membaca/menulis ke tabel domain bersama (`paket_tahap` dan tabel anak terkait) lewat query Knex mereka sendiri, sesuai pola yang diizinkan framework: *"handler modul melakukan query ke tabel lain selama tetap dari modulnya sendiri"*.
 - Lihat **05-Stage-Module-Architecture.md v0.2** untuk detail lengkap penyesuaian ini.
 
 ## 4. Pemetaan Domain eProcurement → Modul FW-Integra
@@ -62,24 +62,24 @@ Berikut peta modul final, diturunkan dari FSD v0.3 dan disesuaikan aturan "kapan
 
 | `module_id` | Tanggung Jawab | Aktor Utama | Kategori UI |
 |---|---|---|---|
-| `eproc-master-data` | Master metode, tahap, kriteria/syarat, dokumen per metode, jenis pengadaan, KBLI, kualifikasi/bentuk usaha | Admin Master Data | CRUD |
-| `eproc-config-engine` | `TenantConfig`, `ProcurementMethod`, `MethodStageMapping` — konfigurasi mesin metode & tahap | Admin Sistem | CRUD |
-| `eproc-rencana` | Plan abstraction: RUP / RKAT / RKAP (CAPEX/OPEX), impor E-RKAP/RKAT | Unit Pemohon, Approver Rencana | CRUD |
-| `eproc-prakondisi` | Izin Prinsip, Persetujuan Anggaran (modul on/off) | Unit Pemohon, Approver Prakondisi | CRUD |
-| `eproc-usulan` | Procurement Request/Usulan (form mandiri/embedded), susun tim pengadaan, submit approval | Unit Pemohon, Approver | CRUD |
-| `eproc-vendor` | Registrasi, profil kualifikasi, verifikasi (3 model), blacklist, penilaian kinerja, helpdesk | Vendor, Admin/Tim Pengadaan | CRUD |
-| `eproc-paket` | Pembentukan paket, **Stage Orchestration Engine** (jantung sistem — lihat dok. 05), dokumen paket (TOR/KAK, HPS) | Tim Pengadaan, PIC | CRUD + workflow |
-| `eproc-tender` | Sisi interaksi vendor (non-harga): halaman publik, invitation, aanwijzing, beauty contest | Vendor, Tim Pengadaan | CRUD |
-| `eproc-bidding` | **e-Bidding** — mesin ronde dinamis untuk submission vendor (dokumen/informasi/harga/final, jumlah & jenis ronde bebas dikonfigurasi) dan Reverse Auction (Lelang) | Vendor, Tim Pengadaan | CRUD + realtime |
-| `eproc-evaluasi` | Evaluasi administrasi/teknis/biaya, koreksi aritmatik, pascakualifikasi, **Mesin Metode Evaluasi dinamis** (Harga Terendah/Weighted Scoring/HEA-TKDN — lihat FSD-5.4.1), MPV, FPPMKL, negosiasi, sanggah | Tim Pengadaan, Tim Pemeriksa | CRUD |
-| `eproc-penetapan` | Penetapan pemenang, Assign PIC (dengan/tanpa approval) | Tim Pengadaan, Approver | CRUD |
-| `eproc-kontrak` | Objek Kontrak (3 pola penutupan: legal handoff / PO-SPK+Agreement+BAST / SPK sederhana), repository & versioning | Tim Pengadaan, Legal, Pemeriksa BAST | CRUD |
-| `eproc-dashboard` | Dashboard Procurement/Vendor/Executive, Pending Approval lintas dokumen | Semua aktor | Dashboard |
-| `eproc-laporan` | Rekap operasional (usulan, pengadaan, vendor, metode×jenis, kinerja, dsb.) | Executive, Tim Pengadaan | CRUD (read-only heavy) |
-| `eproc-inventory` [Pluggable] | Manajemen Inventory — permintaan barang/stok internal (permintaan, stok, opname) | Unit Pemohon, Admin Gudang | CRUD |
-| `eproc-customer` [Pluggable] | Manajemen Mitra/Customer (mitra non-vendor) | Admin Sistem | CRUD |
+| `master-data` | Master metode, tahap, kriteria/syarat, dokumen per metode, jenis pengadaan, KBLI, kualifikasi/bentuk usaha | Admin Master Data | CRUD |
+| `config-engine` | `TenantConfig`, `ProcurementMethod`, `MethodStageMapping` — konfigurasi mesin metode & tahap | Admin Sistem | CRUD |
+| `rencana` | Plan abstraction: RUP / RKAT / RKAP (CAPEX/OPEX), impor E-RKAP/RKAT | Unit Pemohon, Approver Rencana | CRUD |
+| `prakondisi` | Izin Prinsip, Persetujuan Anggaran (modul on/off) | Unit Pemohon, Approver Prakondisi | CRUD |
+| `usulan` | Procurement Request/Usulan (form mandiri/embedded), susun tim pengadaan, submit approval | Unit Pemohon, Approver | CRUD |
+| `vendor` | Registrasi, profil kualifikasi, verifikasi (3 model), blacklist, penilaian kinerja, helpdesk | Vendor, Admin/Tim Pengadaan | CRUD |
+| `paket` | Pembentukan paket, **Stage Orchestration Engine** (jantung sistem — lihat dok. 05), dokumen paket (TOR/KAK, HPS) | Tim Pengadaan, PIC | CRUD + workflow |
+| `tender` | Sisi interaksi vendor (non-harga): halaman publik, invitation, aanwijzing, beauty contest | Vendor, Tim Pengadaan | CRUD |
+| `bidding` | **e-Bidding** — mesin ronde dinamis untuk submission vendor (dokumen/informasi/harga/final, jumlah & jenis ronde bebas dikonfigurasi) dan Reverse Auction (Lelang) | Vendor, Tim Pengadaan | CRUD + realtime |
+| `evaluasi` | Evaluasi administrasi/teknis/biaya, koreksi aritmatik, pascakualifikasi, **Mesin Metode Evaluasi dinamis** (Harga Terendah/Weighted Scoring/HEA-TKDN — lihat FSD-5.4.1), MPV, FPPMKL, negosiasi, sanggah | Tim Pengadaan, Tim Pemeriksa | CRUD |
+| `penetapan` | Penetapan pemenang, Assign PIC (dengan/tanpa approval) | Tim Pengadaan, Approver | CRUD |
+| `kontrak` | Objek Kontrak (3 pola penutupan: legal handoff / PO-SPK+Agreement+BAST / SPK sederhana), repository & versioning | Tim Pengadaan, Legal, Pemeriksa BAST | CRUD |
+| `dashboard` | Dashboard Procurement/Vendor/Executive, Pending Approval lintas dokumen | Semua aktor | Dashboard |
+| `laporan` | Rekap operasional (usulan, pengadaan, vendor, metode×jenis, kinerja, dsb.) | Executive, Tim Pengadaan | CRUD (read-only heavy) |
+| `inventory` [Pluggable] | Manajemen Inventory — permintaan barang/stok internal (permintaan, stok, opname) | Unit Pemohon, Admin Gudang | CRUD |
+| `customer` [Pluggable] | Manajemen Mitra/Customer (mitra non-vendor) | Admin Sistem | CRUD |
 
-> **Catatan desain**: `eproc-paket` sengaja dijadikan pusat orkestrasi tahap karena tabel `paket_tahap` adalah *single source of truth* status tahap. Modul `eproc-tender`, `eproc-bidding`, `eproc-evaluasi`, `eproc-kontrak` adalah **titik interaksi** yang membaca/menulis ke tabel ini sesuai tanggung jawabnya masing-masing (misal `eproc-bidding` menulis `bidding_submission` saat vendor submit di suatu ronde, `eproc-kontrak` menulis `bast` saat BAST diajukan) — bukan memanggil `eproc-paket` secara langsung.
+> **Catatan desain**: `paket` sengaja dijadikan pusat orkestrasi tahap karena tabel `paket_tahap` adalah *single source of truth* status tahap. Modul `tender`, `bidding`, `evaluasi`, `kontrak` adalah **titik interaksi** yang membaca/menulis ke tabel ini sesuai tanggung jawabnya masing-masing (misal `bidding` menulis `bidding_submission` saat vendor submit di suatu ronde, `kontrak` menulis `bast` saat BAST diajukan) — bukan memanggil `paket` secara langsung.
 
 ## 5. Struktur Folder (mengikuti konvensi FW-Integra)
 
@@ -89,23 +89,23 @@ apps/
 ├── api/                          # Fastify + dispatcher (given oleh framework)
 └── mod/
     ├── _shared/                  # helper lintas modul (notifikasi, feature flag, audit, workflow generic)
-    ├── eproc-master-data/
-    │   ├── eproc-master-data.ts
-    │   └── eproc-master-data.vue
-    ├── eproc-config-engine/
-    │   ├── eproc-config-engine.ts
-    │   └── eproc-config-engine.vue
-    ├── eproc-rencana/
-    ├── eproc-prakondisi/
-    ├── eproc-usulan/
-    ├── eproc-vendor/
-    │   ├── eproc-vendor.ts
-    │   ├── eproc-vendor.vue
+    ├── master-data/
+    │   ├── master-data.ts
+    │   └── master-data.vue
+    ├── config-engine/
+    │   ├── config-engine.ts
+    │   └── config-engine.vue
+    ├── rencana/
+    ├── prakondisi/
+    ├── usulan/
+    ├── vendor/
+    │   ├── vendor.ts
+    │   ├── vendor.vue
     │   ├── components/
     │   └── helpers.ts
-    ├── eproc-paket/
-    │   ├── eproc-paket.ts          # dispatcher utama + Stage Orchestrator (lihat dok. 05)
-    │   ├── eproc-paket.vue
+    ├── paket/
+    │   ├── paket.ts          # dispatcher utama + Stage Orchestrator (lihat dok. 05)
+    │   ├── paket.vue
     │   ├── stages/                 # KHUSUS: handler internal per tahap (bukan fw_modules terpisah)
     │   │   ├── registry.ts
     │   │   ├── aanwijzing/
@@ -114,20 +114,20 @@ apps/
     │   │   ├── mpv/
     │   │   └── ... (lihat dok. 05 §5)
     │   └── components/
-    ├── eproc-tender/                # halaman publik, invitation, aanwijzing, beauty contest
-    ├── eproc-bidding/               # mesin ronde e-Bidding + Reverse Auction (tabel domain, lihat §6.1)
-    ├── eproc-evaluasi/
-    ├── eproc-penetapan/
-    ├── eproc-kontrak/
-    ├── eproc-dashboard/
-    ├── eproc-laporan/
-    ├── eproc-inventory/            # add-on klien
-    └── eproc-customer/             # add-on klien
+    ├── tender/                # halaman publik, invitation, aanwijzing, beauty contest
+    ├── bidding/               # mesin ronde e-Bidding + Reverse Auction (tabel domain, lihat §6.1)
+    ├── evaluasi/
+    ├── penetapan/
+    ├── kontrak/
+    ├── dashboard/
+    ├── laporan/
+    ├── inventory/            # add-on klien
+    └── customer/             # add-on klien
 docs/
 ├── database/
 │   └── script/                    # SQL registrasi modul, idempoten
 └── modules/
-    ├── eproc-vendor/
+    ├── vendor/
     │   ├── SPEC.md
     │   └── CHANGELOG.md
     └── ... (satu folder per module_id, WAJIB)
@@ -186,20 +186,20 @@ CREATE TABLE {schema}.vendor_detail (
 
 | Modul Pemilik | Tabel Domain (mengikuti konvensi §6.0) |
 |---|---|
-| `eproc-master-data` | `metode`, `tahap`, `metode_tahap`, `kriteria_evaluasi`, `dokumen_metode`, `jenis_pengadaan`, `kbli` |
-| `eproc-config-engine` | `tenant_config` |
-| `eproc-rencana` | `rencana`, `rencana_item` |
-| `eproc-prakondisi` | `prinsip`, `prinsip_dokumen`, `anggaran`, `anggaran_dokumen` |
-| `eproc-usulan` | `usulan`, `usulan_detail`, `usulan_dokumen`, `usulan_tim`, `usulan_vendor` |
-| `eproc-vendor` | `vendor`, `vendor_detail`, `vendor_user`, `vendor_dokumen`, `vendor_verifikasi`, `vendor_blacklist`, `vendor_skor`, `vendor_tiket`, `vendor_riwayat` |
-| `eproc-paket` | `paket`, `paket_detail`, `paket_tahap`, `paket_dokumen` |
-| `eproc-tender` | `aanwijzing`, `aanwijzing_presensi`, `aanwijzing_tanya_jawab`, `beauty_contest` |
-| `eproc-bidding` | `bidding_tipe_ronde`, `bidding_ronde`, `bidding_ronde_peserta`, `bidding_submission`, `bidding_submission_dokumen`, `lelang`, `lelang_bid` |
-| `eproc-evaluasi` | `evaluasi_formula`, `evaluasi_metode`, `evaluasi_metode_komponen`, `evaluasi_skor`, `evaluasi_hasil`, `mpv`, `fppmkl`, `negosiasi`, `sanggah` |
-| `eproc-penetapan` | `penetapan`, `pic` |
-| `eproc-kontrak` | `kontrak`, `kontrak_versi`, `kontrak_legal`, `po_spk`, `agreement`, `bast`, `kick_off` |
-| `eproc-inventory` [Pluggable] | `inventory`, `inventory_permintaan`, `inventory_mutasi` |
-| `eproc-customer` [Pluggable] | `customer` |
+| `master-data` | `metode`, `tahap`, `metode_tahap`, `kriteria_evaluasi`, `dokumen_metode`, `jenis_pengadaan`, `kbli` |
+| `config-engine` | `tenant_config` |
+| `rencana` | `rencana`, `rencana_item` |
+| `prakondisi` | `prinsip`, `prinsip_dokumen`, `anggaran`, `anggaran_dokumen` |
+| `usulan` | `usulan`, `usulan_detail`, `usulan_dokumen`, `usulan_tim`, `usulan_vendor` |
+| `vendor` | `vendor`, `vendor_detail`, `vendor_user`, `vendor_dokumen`, `vendor_verifikasi`, `vendor_blacklist`, `vendor_skor`, `vendor_tiket`, `vendor_riwayat` |
+| `paket` | `paket`, `paket_detail`, `paket_tahap`, `paket_dokumen` |
+| `tender` | `aanwijzing`, `aanwijzing_presensi`, `aanwijzing_tanya_jawab`, `beauty_contest` |
+| `bidding` | `bidding_tipe_ronde`, `bidding_ronde`, `bidding_ronde_peserta`, `bidding_submission`, `bidding_submission_dokumen`, `lelang`, `lelang_bid` |
+| `evaluasi` | `evaluasi_formula`, `evaluasi_metode`, `evaluasi_metode_komponen`, `evaluasi_skor`, `evaluasi_hasil`, `mpv`, `fppmkl`, `negosiasi`, `sanggah` |
+| `penetapan` | `penetapan`, `pic` |
+| `kontrak` | `kontrak`, `kontrak_versi`, `kontrak_legal`, `po_spk`, `agreement`, `bast`, `kick_off` |
+| `inventory` [Pluggable] | `inventory`, `inventory_permintaan`, `inventory_mutasi` |
+| `customer` [Pluggable] | `customer` |
 | Lintas modul (Approval Engine) | `approval_matrix`, `approval_level`, `approval_instance`, `approval_tugas`, `approval_tautan_publik`, `approval_delegasi` |
 | Lintas modul (Audit) | `audit_log` (append-only) |
 
@@ -309,9 +309,9 @@ CREATE TABLE {schema}.vendor_user (
 
 **Alasan desain**: satu badan usaha vendor (`vendor`) dapat diwakili lebih dari satu akun `fw_users` (mis. PIC utama + staf tambahan yang boleh mengelola dokumen/penawaran), tanpa melanggar prinsip "satu identitas login = `fw_users.user_id`". Semua kolom audit (`created_by`, dsb.) pada tabel domain vendor tetap merujuk `fw_users.user_id` seperti biasa — `vendor_user` hanya menjembatani "akun mana saja yang boleh bertindak atas nama vendor mana".
 
-**Konsekuensi RBAC & scoping data**: middleware/handler `eproc-vendor`, `eproc-tender`, dan `eproc-bidding` yang menerima request dari user ber-group `vendor` wajib me-resolve `vendor_id` dari `vendor_user` berdasarkan `ctx.currentUser.userId` (bukan menerima `vendor_id` mentah dari client), agar own-data scoping (vendor hanya bisa lihat/ubah datanya sendiri) tetap terjaga di level query, bukan hanya di UI.
+**Konsekuensi RBAC & scoping data**: middleware/handler `vendor`, `tender`, dan `bidding` yang menerima request dari user ber-group `vendor` wajib me-resolve `vendor_id` dari `vendor_user` berdasarkan `ctx.currentUser.userId` (bukan menerima `vendor_id` mentah dari client), agar own-data scoping (vendor hanya bisa lihat/ubah datanya sendiri) tetap terjaga di level query, bukan hanya di UI.
 
-**Registrasi mandiri vendor**: saat registrasi publik (`vendor_insert` di `eproc-vendor`), alur backend membuat baris baru di `fw_users` (group `vendor`) **dan** `vendor` **dan** `vendor_user` dalam satu transaksi Knex, agar tidak ada state setengah jalan (user ada tapi vendor tidak, atau sebaliknya).
+**Registrasi mandiri vendor**: saat registrasi publik (`vendor_insert` di `vendor`), alur backend membuat baris baru di `fw_users` (group `vendor`) **dan** `vendor` **dan** `vendor_user` dalam satu transaksi Knex, agar tidak ada state setengah jalan (user ada tapi vendor tidak, atau sebaliknya).
 
 ### 6.3 Prinsip Migrasi Skema
 
@@ -324,21 +324,21 @@ Berdasarkan rekomendasi `01-FW-INTEGRA-DB-RBAC.md` §19, digabung dengan aktor l
 | `fw_groups.group_id` | Padanan Aktor Bisnis | Modul yang Diakses (utama) |
 |---|---|---|
 | `developer` | — (wajib di semua modul untuk development) | Semua modul |
-| `admin-sistem` | Admin Sistem | `eproc-config-engine`, manajemen user/RBAC bawaan FW |
-| `admin-master-data` | Admin Master Data | `eproc-master-data` |
-| `unit-pemohon` | Unit Pemohon/Pengusul | `eproc-rencana` (buat), `eproc-prakondisi` (ajukan), `eproc-usulan` (buat/submit) |
-| `approver` | Approver Prakondisi/Rencana/Usulan | `eproc-rencana` (approve), `eproc-prakondisi` (approve), `eproc-usulan` (approve) |
-| `tim-pengadaan` | Tim Pengadaan / UMU-PTI | `eproc-paket`, `eproc-tender`, `eproc-bidding`, `eproc-evaluasi`, `eproc-penetapan`, `eproc-kontrak` (pola B/C) |
-| `keu` / `kepatuhan` | Anggota Tim Kontrol (pluggable, opsional) | `eproc-usulan` (anggota tim), `eproc-evaluasi` (verifikasi/approval bersyarat) |
-| `tim-pemeriksa` | Tim Pemeriksa (pluggable, opsional) | `eproc-evaluasi` (approval BA) |
-| `legal` | Legal | `eproc-kontrak` (pola A — legal handoff) |
-| `pemeriksa-bast` | Pemeriksa BAST | `eproc-kontrak` (approval BAST, pola B) |
-| `vendor` | Vendor/Penyedia | `eproc-vendor` (profil sendiri), `eproc-tender` (lihat undangan/aanwijzing), `eproc-bidding` (submit ronde/lelang) — **akses dibatasi ke data miliknya** |
-| `executive` | Executive/Manajemen | `eproc-dashboard`, `eproc-laporan` (read-only) |
+| `admin-sistem` | Admin Sistem | `config-engine`, manajemen user/RBAC bawaan FW |
+| `admin-master-data` | Admin Master Data | `master-data` |
+| `unit-pemohon` | Unit Pemohon/Pengusul | `rencana` (buat), `prakondisi` (ajukan), `usulan` (buat/submit) |
+| `approver` | Approver Prakondisi/Rencana/Usulan | `rencana` (approve), `prakondisi` (approve), `usulan` (approve) |
+| `tim-pengadaan` | Tim Pengadaan / UMU-PTI | `paket`, `tender`, `bidding`, `evaluasi`, `penetapan`, `kontrak` (pola B/C) |
+| `keu` / `kepatuhan` | Anggota Tim Kontrol (pluggable, opsional) | `usulan` (anggota tim), `evaluasi` (verifikasi/approval bersyarat) |
+| `tim-pemeriksa` | Tim Pemeriksa (pluggable, opsional) | `evaluasi` (approval BA) |
+| `legal` | Legal | `kontrak` (pola A — legal handoff) |
+| `pemeriksa-bast` | Pemeriksa BAST | `kontrak` (approval BAST, pola B) |
+| `vendor` | Vendor/Penyedia | `vendor` (profil sendiri), `tender` (lihat undangan/aanwijzing), `bidding` (submit ronde/lelang) — **akses dibatasi ke data miliknya** |
+| `executive` | Executive/Manajemen | `dashboard`, `laporan` (read-only) |
 
 **Business Rule**: setiap modul baru wajib assign ke `developer` (akses penuh untuk development) + group bisnis relevan sesuai tabel di atas — ini bagian wajib dari skrip SQL registrasi (§8).
 
-### 7.1 Contoh Matriks Action per Modul (`eproc-vendor`)
+### 7.1 Contoh Matriks Action per Modul (`vendor`)
 
 | `action_id` | `option` | `action` | Group yang Diberi Akses |
 |---|---|---|---|
@@ -355,7 +355,7 @@ Berdasarkan rekomendasi `01-FW-INTEGRA-DB-RBAC.md` §19, digabung dengan aktor l
 
 > Pola matriks yang sama harus disusun untuk **setiap** `module_id` di §4 sebagai bagian dari FSD detail per modul (masuk ke `SPEC.md` masing-masing modul — lihat §9).
 
-### 7.2 Contoh Matriks Action untuk e-Bidding & Reverse Auction (`eproc-bidding`)
+### 7.2 Contoh Matriks Action untuk e-Bidding & Reverse Auction (`bidding`)
 
 | `action_id` | `option` | `action` | Group yang Diberi Akses |
 |---|---|---|---|
@@ -372,7 +372,7 @@ Berdasarkan rekomendasi `01-FW-INTEGRA-DB-RBAC.md` §19, digabung dengan aktor l
 
 **Business Rule tambahan**: `bidding_submission_submit` wajib memvalidasi `bidding_ronde_ceiling_otomatis` dan `bidding_ronde_wajib_perbaikan_harga` (§FSD-5.2) di dalam handler sebelum insert ke tabel `bidding_submission`. `lelang_bid_submit` wajib melakukan validasi minimal penurunan (§FSD-5.7) di dalam handler sebelum insert ke tabel `lelang_bid`. Kedua validasi ini **tidak boleh** hanya di frontend, agar tidak bisa dilewati lewat pemanggilan API langsung.
 
-### 7.3 Contoh Matriks Action untuk Mesin Metode Evaluasi (`eproc-evaluasi`)
+### 7.3 Contoh Matriks Action untuk Mesin Metode Evaluasi (`evaluasi`)
 
 | `action_id` | `option` | `action` | Group yang Diberi Akses |
 |---|---|---|---|
@@ -399,7 +399,7 @@ Setiap modul baru **wajib** memiliki skrip SQL idempoten di `docs/database/scrip
 4. Insert `fw_group_has_actions` untuk setiap action × group yang relevan
 5. `CREATE TABLE` untuk tabel domain modul tersebut (§6.1), termasuk kolom audit (§6.2)
 
-**Contoh pola nama file**: `031_insert_eproc-paket_module.sql`, `032_insert_eproc-paket_actions.sql`, `033_create_paket_tables.sql`.
+**Contoh pola nama file**: `031_insert_paket_module.sql`, `032_insert_paket_actions.sql`, `033_create_paket_tables.sql`.
 
 **Action mutasi sensitif** (approval, blacklist, penetapan pemenang, closing BAST) wajib menyalakan `log=1` agar tercatat di `fw_log_activity` — ini menjadi bagian dari audit trail domain yang disebutkan di FSD v0.3 §8.5.
 
@@ -448,12 +448,12 @@ docs/modules/{module_id}/CHANGELOG.md
 (helper apa dari apps/mod/_shared/ yang dipakai)
 
 ## Bukan Tanggung Jawab Modul Ini
-(batas eksplisit, terutama untuk modul yang berdekatan seperti eproc-paket vs eproc-tender vs eproc-bidding vs eproc-kontrak)
+(batas eksplisit, terutama untuk modul yang berdekatan seperti paket vs tender vs bidding vs kontrak)
 ```
 
 ### 9.2 Rencana Pembuatan SPEC.md per Modul
 
-Sebagai bagian dari technical spec ini, `SPEC.md` untuk tiap 16 modul di §4 akan disusun sebagai **dokumen turunan terpisah** setelah desain skema tabel final (tidak digabung ke dokumen ini agar tetap terkelola) — direkomendasikan disusun berurutan mengikuti prioritas MVP di PRD v0.3 §9 (Fase 1 dulu: `eproc-vendor`, `eproc-usulan`, `eproc-paket`, `eproc-tender`, `eproc-bidding`, `eproc-evaluasi`, `eproc-kontrak`, `eproc-dashboard`).
+Sebagai bagian dari technical spec ini, `SPEC.md` untuk tiap 16 modul di §4 akan disusun sebagai **dokumen turunan terpisah** setelah desain skema tabel final (tidak digabung ke dokumen ini agar tetap terkelola) — direkomendasikan disusun berurutan mengikuti prioritas MVP di PRD v0.3 §9 (Fase 1 dulu: `vendor`, `usulan`, `paket`, `tender`, `bidding`, `evaluasi`, `kontrak`, `dashboard`).
 
 ## 10. Kontrak Request/Response (Given oleh Framework)
 
@@ -484,7 +484,7 @@ Untuk list berpaginasi, tambahkan `total`, `page`, `limit`, `pages`.
 ## 11. Handler Backend — Pola per Modul
 
 ```ts
-// apps/mod/eproc-vendor/eproc-vendor.ts
+// apps/mod/vendor/vendor.ts
 const moduleDef = {
   async handle(knex, ctx, option, action, params) {
     const actionId = `${option}_${action}`;
@@ -521,10 +521,10 @@ export default moduleDef;
 
 ### 12.2 Masih Terbuka
 
-3. **Cross-module data access untuk Stage Engine**: perlu konfirmasi apakah pola "query tabel modul lain langsung via Knex" (bukan impor kode) yang disebut framework cukup untuk kebutuhan Stage Orchestrator `eproc-paket` membaca-tulis lintas `eproc-tender`/`eproc-bidding`/`eproc-evaluasi`/`eproc-kontrak`, atau perlu pola action-proxy yang lebih ketat — lihat pembahasan detail di dokumen 05 v0.2 §7.
+3. **Cross-module data access untuk Stage Engine**: perlu konfirmasi apakah pola "query tabel modul lain langsung via Knex" (bukan impor kode) yang disebut framework cukup untuk kebutuhan Stage Orchestrator `paket` membaca-tulis lintas `tender`/`bidding`/`evaluasi`/`kontrak`, atau perlu pola action-proxy yang lebih ketat — lihat pembahasan detail di dokumen 05 v0.2 §7.
 4. **Group untuk Approval Publik + OTP** (fitur konfigurasi dari FSD v0.3 FSD-8.1): FW-Integra RBAC terdokumentasi berbasis JWT+session — perlu desain tambahan untuk approval via tautan publik tanpa login penuh (kemungkinan token khusus di luar mekanisme JWT standar, didokumentasikan sebagai extension, bukan bagian native FW). **Catatan**: mengingat keputusan §12.1 poin 2 (fokus general, hindari fitur klien-spesifik di core), pertimbangkan apakah fitur ini juga sebaiknya didorong jadi konfigurasi opsional non-default alih-alih dibangun penuh di MVP.
 5. Urutan pembuatan modul: apakah mengikuti prioritas MVP PRD v0.3, atau ada preferensi urutan lain dari tim development.
-6. **Mekanisme realtime untuk e-Bidding & Reverse Auction (Lelang)**: apakah FW-Integra sudah menyediakan kanal realtime bawaan (WebSocket/SSE), atau perlu ditambahkan sebagai ekstensi khusus modul `eproc-bidding`. Bila tidak tersedia, alternatif fallback adalah polling interval pendek (mis. 2–3 detik) dari frontend ke endpoint `lelang`/`bidding_ronde` REST biasa — cukup untuk MVP meski kurang optimal dibanding push realtime.
+6. **Mekanisme realtime untuk e-Bidding & Reverse Auction (Lelang)**: apakah FW-Integra sudah menyediakan kanal realtime bawaan (WebSocket/SSE), atau perlu ditambahkan sebagai ekstensi khusus modul `bidding`. Bila tidak tersedia, alternatif fallback adalah polling interval pendek (mis. 2–3 detik) dari frontend ke endpoint `lelang`/`bidding_ronde` REST biasa — cukup untuk MVP meski kurang optimal dibanding push realtime.
 7. **Nilai default Preferensi Maksimal TKDN** untuk formula `hea_tkdn` (dokumen riset menyebut 25% untuk barang sebagai contoh) — apakah disimpan sebagai nilai tetap per `evaluasi_metode`, atau perlu tabel referensi terpisah per kategori/regulasi mengingat sistem ditujukan general (lihat FSD v0.9 §13 open item 7).
 8. **Simulasi/pratinjau hasil formula evaluasi** sebelum ronde harga resmi ditutup — apakah `computeAndSnapshotResults` (dok. 05 §7.4) perlu mode "dry-run" yang tidak menulis ke `evaluasi_hasil`, atau perhitungan memang hanya final setelah data lengkap.
 
@@ -538,8 +538,8 @@ export default moduleDef;
 | 0.4 | Sept 2026 | Revisi total berdasarkan 3 dokumen FW-Integra 2026: tech stack dikonkretkan (Vue3/Fastify/Knex/PostgreSQL), arsitektur modular monolith + dispatcher tunggal, domain eProcurement dipetakan ke 16 `module_id`, konvensi tabel domain dengan kepemilikan per modul, RBAC group mapping ke aktor bisnis, kontrak request/response FW, checklist SQL registrasi modul, kewajiban `SPEC.md`/`CHANGELOG.md` per modul, dan penyesuaian penting: Stage Engine (dok. 05) harus hidup dalam batasan isolasi modul FW-Integra (tidak boleh event-bus/registry lintas modul bebas seperti desain awal) |
 | 0.5 | Sept 2026 | Dua keputusan produk resolved: (1) identitas Vendor final via `fw_users` + tabel penghubung `vendor_user` (§6.2.1); (2) SSO Active Directory & HRIS Sync dihapus total dari scope — produk ditegaskan sebagai sistem eProcurement general, bukan replikasi klien tertentu; kebutuhan SSO korporat spesifik klien diarahkan jadi proyek integrasi terpisah di luar core product |
 | 0.6 | Sept 2026 | Ditetapkan konvensi penamaan database resmi (§6.0): pola tabel utama `{entitas}` + tabel perluasan `{entitas}_detail` + tabel anak `{entitas}_{tujuan}`; seluruh kolom bisnis wajib diprefiks nama entitas dalam Bahasa Indonesia (`vendor_id`, `vendor_nama`, `vendor_alamat`, dst.), primary key tidak lagi memakai `id` polos; katalog tabel §6.1 ditulis ulang total mengikuti konvensi baru (mis. `vendor_profil`→`vendor_detail`, `bid`→`penawaran`, `mpv_result`→`mpv`, `paket_stage_instance`→`paket_tahap`); referensi silang lain di dokumen ini dan 05-Stage-Module-Architecture.md disesuaikan |
-| 0.7 | Sept 2026 | Prefiks `eproc_` dihapus dari seluruh nama tabel domain — tabel kini memakai nama entitas polos (`vendor`, `paket`, `kontrak`, dst.), dibedakan dari tabel framework cukup lewat prefiks `fw_` yang sudah unik. `module_id` (folder/route, format kebab-case seperti `eproc-vendor`) tidak terpengaruh — perubahan ini murni pada penamaan tabel database, bukan pada penamaan modul FW-Integra |
+| 0.7 | Sept 2026 | Prefiks `eproc_` dihapus dari seluruh nama tabel domain — tabel kini memakai nama entitas polos (`vendor`, `paket`, `kontrak`, dst.), dibedakan dari tabel framework cukup lewat prefiks `fw_` yang sudah unik. `module_id` (folder/route, format kebab-case seperti `vendor`) tidak terpengaruh — perubahan ini murni pada penamaan tabel database, bukan pada penamaan modul FW-Integra |
 | 0.8 | Sept 2026 | Reverse Auction (Lelang) ditambahkan sebagai modul Pluggable resmi berdasarkan riset mekanisme e-Auction: tabel `lelang` + `lelang_bid`, opsi `ranking_formula_tipe = reverse_auction_lowest`, kebutuhan realtime ditambahkan ke Tech Stack (§2, ditandai `[TBD-framework]`) dan Open Items (§12.2) |
-| 0.9 | Sept 2026 | Modul baru **`eproc-bidding`** dipisah dari `eproc-tender`: mesin submission ronde dinamis menggantikan tabel `penawaran` ber-ENUM tetap — diganti `bidding_tipe_ronde` (master, dapat ditambah tenant), `bidding_ronde`, `bidding_ronde_peserta`, `bidding_submission`, `bidding_submission_dokumen`, berdasarkan riset pola "multi-round bidding" platform sourcing multinasional (SAP Ariba Guided Sourcing). Tabel `lelang`/`lelang_bid` dipindah kepemilikan dari `eproc-tender` ke `eproc-bidding` (satu domain "harga kompetitif" yang sama). `eproc-tender` disempitkan cakupannya jadi halaman publik/invitation/aanwijzing/beauty contest saja. Struktur folder (§5), katalog tabel (§6.1), RBAC (§7), dan seluruh referensi silang diperbarui |
-| 0.10 | Sept 2026 | Tabel `ranking_formula` (ENUM sederhana) diganti **mesin metode evaluasi penuh**: `evaluasi_formula` (katalog algoritma, plug-in ala Stage Module), `evaluasi_metode` (profil konfigurasi bobot/parameter), `evaluasi_metode_komponen` (komponen berbobot dinamis), `evaluasi_hasil` (snapshot hasil perhitungan). Kolom `evaluasi_metode_id` ditambahkan ke `metode` dan `jenis_pengadaan` (default linkage) serta `paket` (resolusi otomatis + override Tim Pengadaan). `evaluasi_skor` diarahkan ulang ke `evaluasi_metode_komponen_id` (dipisah dari `kriteria_evaluasi` yang tetap untuk kriteria per-tahap seperti prakualifikasi). Ditambahkan §7.3 contoh action matrix `eproc-evaluasi`, 2 open items baru (default TKDN, simulasi hasil). Berdasarkan riset dokumen metode evaluasi procurement (Harga Terendah/Weighted Scoring/QCBS/Two Envelope/HEA-TKDN) — insight: QCBS & Two Envelope tidak butuh tabel/kode terpisah, lihat FSD v0.9 §5.4.1 |
+| 0.9 | Sept 2026 | Modul baru **`bidding`** dipisah dari `tender`: mesin submission ronde dinamis menggantikan tabel `penawaran` ber-ENUM tetap — diganti `bidding_tipe_ronde` (master, dapat ditambah tenant), `bidding_ronde`, `bidding_ronde_peserta`, `bidding_submission`, `bidding_submission_dokumen`, berdasarkan riset pola "multi-round bidding" platform sourcing multinasional (SAP Ariba Guided Sourcing). Tabel `lelang`/`lelang_bid` dipindah kepemilikan dari `tender` ke `bidding` (satu domain "harga kompetitif" yang sama). `tender` disempitkan cakupannya jadi halaman publik/invitation/aanwijzing/beauty contest saja. Struktur folder (§5), katalog tabel (§6.1), RBAC (§7), dan seluruh referensi silang diperbarui |
+| 0.10 | Sept 2026 | Tabel `ranking_formula` (ENUM sederhana) diganti **mesin metode evaluasi penuh**: `evaluasi_formula` (katalog algoritma, plug-in ala Stage Module), `evaluasi_metode` (profil konfigurasi bobot/parameter), `evaluasi_metode_komponen` (komponen berbobot dinamis), `evaluasi_hasil` (snapshot hasil perhitungan). Kolom `evaluasi_metode_id` ditambahkan ke `metode` dan `jenis_pengadaan` (default linkage) serta `paket` (resolusi otomatis + override Tim Pengadaan). `evaluasi_skor` diarahkan ulang ke `evaluasi_metode_komponen_id` (dipisah dari `kriteria_evaluasi` yang tetap untuk kriteria per-tahap seperti prakualifikasi). Ditambahkan §7.3 contoh action matrix `evaluasi`, 2 open items baru (default TKDN, simulasi hasil). Berdasarkan riset dokumen metode evaluasi procurement (Harga Terendah/Weighted Scoring/QCBS/Two Envelope/HEA-TKDN) — insight: QCBS & Two Envelope tidak butuh tabel/kode terpisah, lihat FSD v0.9 §5.4.1 |
 | 0.11 | Sept 2026 | Ditambahkan kolom `evaluasi_metode_komponen_sumber` (manual/harga_otomatis) — memperbaiki gap desain v0.10: komponen harga dalam Weighted Scoring **tidak boleh diskor manual**, wajib dihitung sistem dari `bidding_submission_harga` memakai rumus normalisasi `(Harga Terendah / Harga Vendor) × 100`. Business rule baru: total bobot komponen skor per profil wajib berjumlah tepat 100 (divalidasi di handler, bukan hanya UI). Insight tambahan: Harga Terendah & QCBS terbukti kasus khusus bobot dari `weighted_scoring` yang sama — bukan sekadar QCBS saja seperti disebut di v0.10 |

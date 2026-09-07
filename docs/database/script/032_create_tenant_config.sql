@@ -93,7 +93,7 @@ BEGIN
     EXECUTE format(
         $sql$
         COMMENT ON TABLE %I.tenant_config IS
-            'Konfigurasi mesin eProcurement per tenant (EprocFlags + ekstensi JSONB). Modul: eproc-config-engine.'
+            'Konfigurasi mesin eProcurement per tenant (EprocFlags + ekstensi JSONB). Modul: config-engine.'
         $sql$,
         v_schema
     );

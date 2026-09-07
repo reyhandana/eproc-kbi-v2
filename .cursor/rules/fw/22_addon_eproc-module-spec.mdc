@@ -1,7 +1,7 @@
 ---
 description: Setiap modul eproc wajib SPEC.md + CHANGELOG.md (flow, DB, hubungan modul).
 globs:
-  - "**/apps/mod/eproc-*/**"
+  - "**/apps/mod/{master-data,config-engine,vendor,rencana,usulan,paket,tender,bidding,evaluasi,penetapan,kontrak}/**"
   - "**/docs/modules/**"
   - "**/docs/plans/**"
   - "**/docs/database/script/**"

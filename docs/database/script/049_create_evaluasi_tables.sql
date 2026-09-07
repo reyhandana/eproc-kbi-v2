@@ -444,7 +444,7 @@ BEGIN
 
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.evaluasi_skor IS
-            'Skor manual per komponen metode. Tolak entri untuk sumber harga_otomatis (handler). Modul: eproc-evaluasi (Plan 12).' $sql$,
+            'Skor manual per komponen metode. Tolak entri untuk sumber harga_otomatis (handler). Modul: evaluasi (Plan 12).' $sql$,
         v_schema
     );
     EXECUTE format(

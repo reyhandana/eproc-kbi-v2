@@ -122,7 +122,7 @@ Konsekuensi untuk penulis spec:
 
 Contoh:
 
-- `module_id = eproc-vendor`
+- `module_id = vendor`
 - `option = vendor`
 - `action = list`
 - `action_id = vendor_list`
@@ -175,9 +175,9 @@ Pusat semua fitur. Setiap modul idealnya self-contained.
 Contoh pola:
 
 ```text
-apps/mod/eproc-vendor/
-  eproc-vendor.ts
-  eproc-vendor.vue
+apps/mod/vendor/
+  vendor.ts
+  vendor.vue
   components/
   helpers.ts
 ```
@@ -222,10 +222,10 @@ Aturan penting:
 Contoh:
 
 ```text
-module_id: eproc-vendor
-folder: apps/mod/eproc-vendor/
-backend: apps/mod/eproc-vendor/eproc-vendor.ts
-frontend: apps/mod/eproc-vendor/eproc-vendor.vue
+module_id: vendor
+folder: apps/mod/vendor/
+backend: apps/mod/vendor/vendor.ts
+frontend: apps/mod/vendor/vendor.vue
 ```
 
 ### 5.2 Isolated-modular
@@ -775,13 +775,13 @@ Untuk eProcurement di atas FW-Integra, rekomendasi penulisan dokumen adalah:
 
 Saran pemetaan awal eProcurement:
 
-- `eproc-vendor`
-- `eproc-usulan`
-- `eproc-paket`
-- `eproc-tender`
-- `eproc-kontrak`
-- `eproc-dashboard`
-- `eproc-laporan`
+- `vendor`
+- `usulan`
+- `paket`
+- `tender`
+- `kontrak`
+- `dashboard`
+- `laporan`
 
 ---
 

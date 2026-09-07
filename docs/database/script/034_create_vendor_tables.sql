@@ -446,7 +446,7 @@ BEGIN
 
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.vendor IS
-            'Entitas penyedia eProcurement; status draft|pending|active|rejected|blacklisted|deactivated. Modul: eproc-vendor.' $sql$,
+            'Entitas penyedia eProcurement; status draft|pending|active|rejected|blacklisted|deactivated. Modul: vendor.' $sql$,
         v_schema
     );
     EXECUTE format(

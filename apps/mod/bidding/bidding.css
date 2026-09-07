@@ -1,0 +1,179 @@
+/* Token visual modul bidding — pola shell tender / paket */
+
+.module-bidding {
+  --eb-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --eb-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --eb-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --eb-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --eb-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --eb-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --eb-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --eb-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --eb-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--eb-font);
+  color: var(--eb-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-bidding.fw-dialog-host {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  display: block;
+  flex: none;
+  width: 100%;
+  margin-inline: 0;
+}
+
+.module-bidding .eb-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--eb-surface);
+  border: 1px solid var(--eb-border);
+  border-radius: var(--eb-radius);
+  box-shadow: var(--eb-shadow);
+}
+
+.module-bidding .eb-shell-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--eb-border);
+}
+
+.module-bidding .eb-shell-header-text {
+  flex: 1 1 12rem;
+}
+
+.module-bidding .eb-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.module-bidding .eb-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--eb-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-bidding .eb-shell-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.module-bidding .eb-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+}
+
+.module-bidding .eb-shell-footer {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--eb-border);
+  padding: 0.35rem 0.5rem;
+}
+
+.module-bidding .eb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.module-bidding .eb-toolbar .p-inputtext,
+.module-bidding .eb-toolbar .p-select {
+  min-width: 12rem;
+}
+
+.module-bidding .eb-kpi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-bidding .eb-kpi-item {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--eb-border);
+  border-radius: var(--eb-radius);
+  background: var(--eb-page-bg);
+  font-size: 0.8rem;
+}
+
+.module-bidding .eb-kpi-item strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.module-bidding .eb-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.module-bidding .eb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.module-bidding .eb-field label {
+  font-size: 0.8rem;
+  color: var(--eb-text-muted);
+}
+
+.module-bidding .eb-field-full {
+  grid-column: 1 / -1;
+}
+
+.module-bidding .eb-empty {
+  text-align: center;
+  padding: 2rem 1rem;
+  color: var(--eb-text-muted);
+}
+
+.module-bidding .eb-empty img {
+  max-width: 8rem;
+  opacity: 0.7;
+  margin-bottom: 0.5rem;
+}
+
+.module-bidding .eb-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--eb-text-muted);
+}
+
+.module-bidding .eb-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}

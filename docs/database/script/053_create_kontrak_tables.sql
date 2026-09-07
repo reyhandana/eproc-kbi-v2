@@ -418,7 +418,7 @@ BEGIN
 
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.kontrak IS
-            'Objek kontrak per paket (MVP UNIQUE paket_id). Pola: legal_handoff|po_spk_agreement_bast|simple_spk. Status: draft|berjalan|selesai|dibatalkan. Modul: eproc-kontrak (Plan 14).' $sql$,
+            'Objek kontrak per paket (MVP UNIQUE paket_id). Pola: legal_handoff|po_spk_agreement_bast|simple_spk. Status: draft|berjalan|selesai|dibatalkan. Modul: kontrak (Plan 14).' $sql$,
         v_schema
     );
     EXECUTE format(
@@ -428,7 +428,7 @@ BEGIN
     );
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.bast IS
-            'BAST serah terima. Status: draft|submitted|approved|rejected. Juga dapat ditulis Stage eproc-paket (dualitas).' $sql$,
+            'BAST serah terima. Status: draft|submitted|approved|rejected. Juga dapat ditulis Stage paket (dualitas).' $sql$,
         v_schema
     );
     EXECUTE format(

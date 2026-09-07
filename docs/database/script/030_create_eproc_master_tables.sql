@@ -444,7 +444,7 @@ BEGIN
 
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.evaluasi_formula IS
-            'Katalog algoritma pemenang (Plan 03); hitung di eproc-evaluasi' $sql$, v_schema);
+            'Katalog algoritma pemenang (Plan 03); hitung di evaluasi' $sql$, v_schema);
     EXECUTE format(
         $sql$ COMMENT ON TABLE %I.evaluasi_metode_komponen IS
             'Total bobot skor=100 dan harga_otomatis tanpa skor manual: validasi handler (bukan CHECK agregat)' $sql$, v_schema);
