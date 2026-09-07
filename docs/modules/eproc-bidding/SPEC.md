@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Draft Task 1 (SPEC + DDL/RBAC; handler/UI di Task 2) |
+| Status | Implemented Task 2 (handler + UI + Stage hook e_bidding; prasyarat DDL/RBAC Task 1) |
 | Plan | `docs/plans/11-eproc-bidding.md` |
 | Requirement | FSD-5.2, FSD-5.7 (Fase 3); PRD §5 (e-Bidding multi-ronde); Tech Spec §4 / §6.1 (`bidding_*`, `lelang*`) / §7.2; Stage Architecture §6.3 |
 
@@ -12,7 +12,7 @@ Modul ini adalah **mesin ronde e-Bidding dinamis**: Tim Pengadaan mengonfigurasi
 
 **Reverse Auction / lelang** (FSD-5.7) masuk kepemilikan modul yang sama (domain harga kompetitif), tetapi **Fase 3**: DDL `lelang` / `lelang_bid` disiapkan sekarang; action stub di Task 2 (tolak dengan pesan Fase 3 sampai diimplementasi).
 
-Status tahap paket tetap SSOT di `paket_tahap` (`eproc-paket`). Handler bidding **boleh** baca/tulis tabel domain via Knex; **jangan** memanggil handler `eproc-paket` / `module('eproc-paket', …)`. Hook Stage (`onOpen` / `validateCanClose`) diimplementasi di Task 2.
+Status tahap paket tetap SSOT di `paket_tahap` (`eproc-paket`). Handler bidding **boleh** baca/tulis tabel domain via Knex; **jangan** memanggil handler `eproc-paket` / `module('eproc-paket', …)`. Hook Stage (`onOpen` / `validateCanClose` / `getSummary`) di `eproc-paket/stages/bidding/` (Task 2).
 
 ## Flow
 

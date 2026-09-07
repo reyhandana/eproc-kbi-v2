@@ -2,6 +2,27 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-07 — Plan 11 Task 2
+
+### Added
+
+- Handler `apps/mod/eproc-bidding/eproc-bidding.ts` — `data_list`, `bidding_ronde_*`, `bidding_submission_*`, picklist; validasi submit (peserta included, jendela waktu, ceiling, perbaikan harga, wajib dokumen/harga, sealed); stub `lelang_*` → "Lelang belum aktif (Fase 3)".
+- UI `eproc-bidding.vue` + CSS — panitia (konfigurasi/buka/tutup/filter peserta/unseal) + vendor (submit sealed).
+- Helpers + tes: `helpers.ts` / `helpers.test.ts` (`resolveVendorId` lokal, ceiling/perbaikan, jendela waktu).
+- Stage hook di `eproc-paket/stages/bidding/` — `validateCanClose` semua ronde `closed` (query Knex, tanpa impor handler bidding).
+
+### Changed
+
+- `SPEC.md` — status Implemented Task 2.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-09-07 — Plan 11 Task 1
 
 ### Added

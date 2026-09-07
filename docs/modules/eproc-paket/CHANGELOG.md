@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-07 — Plan 11 Task 2 (hook stage bidding)
+
+### Added
+
+- `stages/bidding/index.ts` — StageModule `e_bidding` nyata: `validateCanClose` (semua `bidding_ronde` harus `closed`), `getSummary` counts, `onOpen` no-op aman.
+
+### Changed
+
+- `stages/bootstrap.ts` — daftar `createBiddingStage()` menggantikan stub `e_bidding`.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-09-07 — Plan 09 Task 2
 
 ### Added

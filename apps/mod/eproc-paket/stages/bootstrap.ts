@@ -1,3 +1,4 @@
+import { createBiddingStage } from './bidding/index.js';
 import { createStubStage } from './createStub.js';
 import { stageRegistry } from './registry.js';
 
@@ -5,8 +6,8 @@ import { stageRegistry } from './registry.js';
 let bootstrapped = false;
 
 /**
- * Daftarkan stub MVP dengan code = tahap_kode seed FSD-4.2.
- * Hanya delapan kode yang punya RBAC di skrip 044.
+ * Daftarkan StageModule MVP.
+ * e_bidding memakai implementasi nyata (bukan stub).
  */
 export function bootstrapStages(): void {
     if (bootstrapped) {
@@ -14,16 +15,16 @@ export function bootstrapStages(): void {
     }
     bootstrapped = true;
 
+    const bidding = createBiddingStage();
+    if (!stageRegistry.has(bidding.code)) {
+        stageRegistry.register(bidding);
+    }
+
     const stubs = [
         createStubStage({
             code: 'aanwijzing',
             name: 'Aanwijzing',
             category: 'meeting',
-        }),
-        createStubStage({
-            code: 'e_bidding',
-            name: 'E-Bidding',
-            category: 'submission',
         }),
         createStubStage({
             code: 'evaluasi_teknis',
