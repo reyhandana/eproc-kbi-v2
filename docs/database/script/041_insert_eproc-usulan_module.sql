@@ -1,0 +1,193 @@
+-- =============================================================================
+-- 041 — Registrasi modul eproc-usulan + RBAC (Plan 08 Task 1)
+--
+-- Schema target: DB_PG_SCHEMA di apps/api/.env
+--   • Nilai aktual proyek ini      : eproc (samakan v_schema_default)
+--   • Baseline restore boilerplate : itgfw_nodejs
+--
+-- module_id : eproc-usulan
+-- module    : EprocUsulan
+--
+-- Action IDs (wajib Task 2 + dokumen/vendor_remove):
+--   data_list, usulan_list, usulan_get, usulan_insert, usulan_update,
+--   usulan_submit, usulan_tim_sync, usulan_vendor_add, usulan_vendor_remove,
+--   usulan_dokumen_list, usulan_dokumen_insert, usulan_dokumen_delete
+--
+-- Assign per action (WHERE EXISTS pada setiap group):
+--   developer      → semua action
+--   unit-pemohon   → CRUD + submit + tim + vendor + dokumen
+--   approver       → data_list, usulan_list, usulan_get, usulan_dokumen_list
+--   keu            → read (sama approver)
+--   kepatuhan      → read (sama; anggota tim otomatis di handler)
+--   tim-pengadaan  → read (pantau usulan approved)
+--
+-- Prasyarat: 029 (grup bisnis) + 040 (tabel domain, opsional untuk registrasi fw_*)
+-- Idempoten: ON CONFLICT DO NOTHING / DO UPDATE
+-- Setelah eksekusi: restart API bila perlu, login ulang agar permission boot terbarui
+-- Eksekusi manual user — jangan dijalankan oleh agent
+-- =============================================================================
+
+DO $$
+DECLARE
+    v_schema text := COALESCE(
+        NULLIF(trim(current_setting('app.schema', true)), ''),
+        'eproc'  -- v_schema_default — samakan dengan DB_PG_SCHEMA di apps/api/.env
+    );
+    v_gid text;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = v_schema) THEN
+        RAISE EXCEPTION 'Schema % tidak ditemukan. Edit v_schema_default atau set_config(''app.schema'', …) sebelum menjalankan skrip.', v_schema;
+    END IF;
+
+    IF to_regclass(format('%I.fw_modules', v_schema)) IS NULL THEN
+        RAISE EXCEPTION 'Tabel %.fw_modules tidak ditemukan. Restore DDL framework terlebih dahulu.', v_schema;
+    END IF;
+
+    -- ── fw_modules ──
+    EXECUTE format(
+        $sql$
+        INSERT INTO %I.fw_modules (
+            module_id, module, name, description, menu, icon,
+            active, onmenu, onview, sort_order, meta, created_at, updated_at
+        )
+        VALUES (
+            'eproc-usulan',
+            'EprocUsulan',
+            'Usulan Pengadaan',
+            'Permintaan/usulan pengadaan: form mandiri, dokumen, tim, undangan vendor, submit approval.',
+            '010;E-Procurement;ti ti-building/',
+            'ti ti-file-plus',
+            1,
+            1,
+            'tabpanel',
+            13,
+            NULL,
+            NOW(),
+            NOW()
+        )
+        ON CONFLICT (module_id) DO UPDATE
+        SET
+            module = EXCLUDED.module,
+            name = EXCLUDED.name,
+            description = EXCLUDED.description,
+            menu = EXCLUDED.menu,
+            icon = EXCLUDED.icon,
+            active = EXCLUDED.active,
+            onmenu = EXCLUDED.onmenu,
+            onview = EXCLUDED.onview,
+            sort_order = EXCLUDED.sort_order,
+            updated_at = NOW()
+        $sql$,
+        v_schema
+    );
+
+    -- ── fw_actions ──
+    EXECUTE format(
+        $sql$
+        INSERT INTO %I.fw_actions (module_id, action_id, "option", action, description, log, created_at, updated_at)
+        VALUES
+            ('eproc-usulan', 'data_list', 'data', 'list', 'Akses modul usulan pengadaan', 0, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_list', 'usulan', 'list', 'Daftar usulan (filter status/unit)', 0, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_get', 'usulan', 'get', 'Detail usulan + dokumen/tim/vendor', 0, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_insert', 'usulan', 'insert', 'Buat usulan draft', 1, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_update', 'usulan', 'update', 'Ubah usulan draft/dikembalikan', 1, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_submit', 'usulan', 'submit', 'Submit usulan → approval', 1, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_tim_sync', 'usulan_tim', 'sync', 'Sinkron anggota tim usulan', 1, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_vendor_add', 'usulan_vendor', 'add', 'Undang vendor ke usulan', 1, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_vendor_remove', 'usulan_vendor', 'remove', 'Hapus undangan vendor', 1, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_dokumen_list', 'usulan_dokumen', 'list', 'Daftar lampiran usulan', 0, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_dokumen_insert', 'usulan_dokumen', 'insert', 'Tambah lampiran usulan', 1, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_dokumen_delete', 'usulan_dokumen', 'delete', 'Hapus lampiran usulan', 1, NOW(), NOW())
+        ON CONFLICT (module_id, action_id) DO UPDATE
+        SET
+            "option" = EXCLUDED."option",
+            action = EXCLUDED.action,
+            description = EXCLUDED.description,
+            log = EXCLUDED.log,
+            updated_at = NOW()
+        $sql$,
+        v_schema
+    );
+
+    -- ── fw_group_has_modules ──
+    FOREACH v_gid IN ARRAY ARRAY[
+        'developer',
+        'unit-pemohon',
+        'approver',
+        'keu',
+        'kepatuhan',
+        'tim-pengadaan'
+    ]
+    LOOP
+        EXECUTE format(
+            $sql$
+            INSERT INTO %I.fw_group_has_modules (group_id, module_id, created_at, updated_at)
+            SELECT %L, 'eproc-usulan', NOW(), NOW()
+            WHERE EXISTS (SELECT 1 FROM %I.fw_groups WHERE group_id = %L)
+            ON CONFLICT (group_id, module_id) DO NOTHING
+            $sql$,
+            v_schema, v_gid, v_schema, v_gid
+        );
+    END LOOP;
+
+    -- ── developer: semua action ──
+    EXECUTE format(
+        $sql$
+        INSERT INTO %I.fw_group_has_actions (group_id, module_id, action_id, created_at, updated_at)
+        SELECT 'developer', a.module_id, a.action_id, NOW(), NOW()
+        FROM %I.fw_actions a
+        WHERE a.module_id = 'eproc-usulan'
+          AND EXISTS (SELECT 1 FROM %I.fw_groups WHERE group_id = 'developer')
+        ON CONFLICT (group_id, module_id, action_id) DO NOTHING
+        $sql$,
+        v_schema, v_schema, v_schema
+    );
+
+    -- ── Matriks RBAC bisnis ──
+    EXECUTE format(
+        $sql$
+        INSERT INTO %I.fw_group_has_actions (group_id, module_id, action_id, created_at, updated_at)
+        SELECT v.group_id, 'eproc-usulan', v.action_id, NOW(), NOW()
+        FROM (
+            VALUES
+                ('unit-pemohon', 'data_list'),
+                ('unit-pemohon', 'usulan_list'),
+                ('unit-pemohon', 'usulan_get'),
+                ('unit-pemohon', 'usulan_insert'),
+                ('unit-pemohon', 'usulan_update'),
+                ('unit-pemohon', 'usulan_submit'),
+                ('unit-pemohon', 'usulan_tim_sync'),
+                ('unit-pemohon', 'usulan_vendor_add'),
+                ('unit-pemohon', 'usulan_vendor_remove'),
+                ('unit-pemohon', 'usulan_dokumen_list'),
+                ('unit-pemohon', 'usulan_dokumen_insert'),
+                ('unit-pemohon', 'usulan_dokumen_delete'),
+                ('approver', 'data_list'),
+                ('approver', 'usulan_list'),
+                ('approver', 'usulan_get'),
+                ('approver', 'usulan_dokumen_list'),
+                ('keu', 'data_list'),
+                ('keu', 'usulan_list'),
+                ('keu', 'usulan_get'),
+                ('keu', 'usulan_dokumen_list'),
+                ('kepatuhan', 'data_list'),
+                ('kepatuhan', 'usulan_list'),
+                ('kepatuhan', 'usulan_get'),
+                ('kepatuhan', 'usulan_dokumen_list'),
+                ('tim-pengadaan', 'data_list'),
+                ('tim-pengadaan', 'usulan_list'),
+                ('tim-pengadaan', 'usulan_get'),
+                ('tim-pengadaan', 'usulan_dokumen_list')
+        ) AS v(group_id, action_id)
+        WHERE EXISTS (SELECT 1 FROM %I.fw_groups g WHERE g.group_id = v.group_id)
+          AND EXISTS (
+              SELECT 1 FROM %I.fw_actions a
+              WHERE a.module_id = 'eproc-usulan' AND a.action_id = v.action_id
+          )
+        ON CONFLICT (group_id, module_id, action_id) DO NOTHING
+        $sql$,
+        v_schema, v_schema, v_schema
+    );
+
+    RAISE NOTICE 'Modul eproc-usulan terdaftar di schema %.', v_schema;
+END $$;
