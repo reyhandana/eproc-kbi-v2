@@ -15,7 +15,7 @@
 --   bidding_submission_submit, bidding_submission_list, bidding_submission_buka,
 --   bidding_tipe_ronde_picklist, bidding_paket_tahap_picklist,
 --   lelang_konfigurasi, lelang_buka, lelang_tutup, lelang_bid_submit,
---   lelang_leaderboard_get
+--   lelang_leaderboard  (action_id = option_action; bukan Tech Spec lelang_leaderboard_get)
 --
 -- Assign:
 --   developer      → semua action modul
@@ -105,7 +105,7 @@ BEGIN
             ('eproc-bidding', 'lelang_buka', 'lelang', 'buka', 'Buka lelang (Fase 3 stub)', 1, NOW(), NOW()),
             ('eproc-bidding', 'lelang_tutup', 'lelang', 'tutup', 'Tutup lelang (Fase 3 stub)', 1, NOW(), NOW()),
             ('eproc-bidding', 'lelang_bid_submit', 'lelang_bid', 'submit', 'Submit bid lelang (Fase 3 stub; own-data)', 1, NOW(), NOW()),
-            ('eproc-bidding', 'lelang_leaderboard_get', 'lelang', 'leaderboard', 'Leaderboard lelang (Fase 3 stub)', 0, NOW(), NOW())
+            ('eproc-bidding', 'lelang_leaderboard', 'lelang', 'leaderboard', 'Leaderboard lelang (Fase 3 stub)', 0, NOW(), NOW())
         ON CONFLICT (module_id, action_id) DO UPDATE
         SET
             "option" = EXCLUDED."option",
@@ -162,7 +162,7 @@ BEGIN
               'bidding_ronde_tutup', 'bidding_ronde_peserta_filter',
               'bidding_submission_list', 'bidding_submission_buka',
               'bidding_tipe_ronde_picklist', 'bidding_paket_tahap_picklist',
-              'lelang_konfigurasi', 'lelang_buka', 'lelang_tutup', 'lelang_leaderboard_get'
+              'lelang_konfigurasi', 'lelang_buka', 'lelang_tutup', 'lelang_leaderboard'
           )
           AND EXISTS (SELECT 1 FROM %I.fw_groups WHERE group_id = 'tim-pengadaan')
         ON CONFLICT (group_id, module_id, action_id) DO NOTHING
@@ -181,7 +181,7 @@ BEGIN
               'data_list',
               'bidding_ronde_list',
               'bidding_submission_submit', 'bidding_submission_list',
-              'lelang_bid_submit', 'lelang_leaderboard_get'
+              'lelang_bid_submit', 'lelang_leaderboard'
           )
           AND EXISTS (SELECT 1 FROM %I.fw_groups WHERE group_id = 'vendor')
         ON CONFLICT (group_id, module_id, action_id) DO NOTHING
@@ -200,7 +200,7 @@ BEGIN
               'data_list',
               'bidding_ronde_list',
               'bidding_submission_list',
-              'lelang_leaderboard_get'
+              'lelang_leaderboard'
           )
           AND EXISTS (SELECT 1 FROM %I.fw_groups WHERE group_id = 'executive')
         ON CONFLICT (group_id, module_id, action_id) DO NOTHING

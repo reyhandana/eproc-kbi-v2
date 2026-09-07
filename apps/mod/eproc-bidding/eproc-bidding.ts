@@ -991,8 +991,7 @@ export async function handle(
         case 'lelang_buka':
         case 'lelang_tutup':
         case 'lelang_bid_submit':
-        case 'lelang_leaderboard': // option_action; action_id RBAC Task 1 = lelang_leaderboard_get (mismatch known)
-        case 'lelang_leaderboard_get':
+        case 'lelang_leaderboard':
             return lelangStub();
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);

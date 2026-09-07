@@ -133,7 +133,7 @@ Tidak boleh: impor `{module_id}.ts` lain, `module('modul-lain', …)` dari Vue.
 | `lelang_buka` | `lelang` | `buka` | Buka lelang (Fase 3 stub) | `developer`, `tim-pengadaan` | 1 |
 | `lelang_tutup` | `lelang` | `tutup` | Tutup lelang (Fase 3 stub) | `developer`, `tim-pengadaan` | 1 |
 | `lelang_bid_submit` | `lelang_bid` | `submit` | Submit bid (Fase 3 stub; vendor own-data) | `developer`, `vendor` | 1 |
-| `lelang_leaderboard_get` | `lelang` | `leaderboard` | Leaderboard (Fase 3 stub) | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
+| `lelang_leaderboard` | `lelang` | `leaderboard` | Leaderboard (Fase 3 stub) | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
 
 ## Event / Notifikasi
 
