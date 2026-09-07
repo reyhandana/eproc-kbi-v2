@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Draft (Plan 10 Task 1 — SPEC + DDL; handler/UI = Task 2) |
+| Status | Implemented Task 2 (handler + UI; prasyarat DDL/RBAC Task 1) |
 | Plan | `docs/plans/10-eproc-tender.md` |
 | Requirement | FSD-5.1, FSD-5.3; PRD §5 (undangan vs apply, aanwijzing); Tech Spec §4 / §6.1 (`aanwijzing*`, `beauty_contest`) / §7 |
 

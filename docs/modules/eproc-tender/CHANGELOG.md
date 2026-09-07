@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-07 — Plan 10 Task 2
+
+### Added
+
+- Handler `apps/mod/eproc-tender/eproc-tender.ts` — semua action 046: `data_list`, `paket_publik_list`, `undangan_kirim`, `apply_paket`, `aanwijzing_*`, `beauty_contest_*`, picklist; Knex only (tanpa `module('eproc-*')`); own-data via `resolveVendorId` lokal; notifikasi undangan/jawaban via `eprocNotify`.
+- UI `eproc-tender.vue` + `eproc-tender.css` — shell portal + partisipasi, detail info/aanwijzing/BC, dialog undangan/apply/presensi/Q&A/skor.
+- `helpers.ts` + `helpers.test.ts` — KBLI intersect, metode terbuka heuristik, merge kandidat undangan (prefer `usulan_vendor`), `resolveVendorId` lokal.
+
+### Changed
+
+- `SPEC.md` status → Implemented Task 2.
+
 ## 2026-09-07 — Plan 10 Task 1
 
 ### Added
