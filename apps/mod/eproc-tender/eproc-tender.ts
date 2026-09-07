@@ -374,7 +374,12 @@ async function undanganKirim(knex: Knex, ctx: Ctx, params: Record<string, unknow
         }
     }
 
-    const vendorIds = mergeUndanganVendorIds({ fromUsulanVendor: fromUsulan, fromPayload: payloadIds });
+    // Payload menang: undangan hanya ke yang dipilih UI.
+    // Bila payload kosong → bulk dari usulan_vendor (kandidat sumber paket).
+    const vendorIds =
+        payloadIds.length > 0
+            ? mergeUndanganVendorIds({ fromUsulanVendor: [], fromPayload: payloadIds })
+            : mergeUndanganVendorIds({ fromUsulanVendor: fromUsulan, fromPayload: [] });
     if (vendorIds.length === 0) {
         throw errValidate(EPROC_TENDER_MSG.REQUIRED_FIELD);
     }

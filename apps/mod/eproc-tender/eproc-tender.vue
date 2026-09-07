@@ -366,6 +366,10 @@ async function submitUndangan() {
     toast.warning('Pilih paket.');
     return;
   }
+  if (!Array.isArray(undanganForm.vendor_ids) || undanganForm.vendor_ids.length === 0) {
+    toast.warning('Pilih minimal satu penyedia.');
+    return;
+  }
   saving.value = true;
   try {
     const res = await module(MODULE_ID, 'undangan', 'kirim', {

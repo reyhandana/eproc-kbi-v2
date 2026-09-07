@@ -205,10 +205,10 @@ export async function isVendorOwnDataActor(knex: Knex, userId: string): Promise<
 }
 
 /**
- * Preferensi kandidat undangan terbatas:
- * 1. Jika paket.usulan_id ada → utamakan vendor dari usulan_vendor usulan sumber.
- * 2. Panitia boleh menambah vendor_id dari picklist aktif (payload).
- * Digabung unik; tidak memanggil handler modul lain.
+ * Gabung unik ID vendor undangan.
+ * Pemakaian di handler: bila payload non-kosong → hanya payload;
+ * bila payload kosong → bulk dari usulan_vendor. Helper ini tetap
+ * menggabungkan urutan usulan lalu payload untuk tes / reuse.
  */
 export function mergeUndanganVendorIds(opts: {
     fromUsulanVendor: string[];
