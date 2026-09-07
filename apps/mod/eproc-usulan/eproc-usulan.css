@@ -1,0 +1,179 @@
+/* Token visual modul eproc-usulan — pola shell dev-ref-customer */
+
+.module-eproc-usulan {
+  --eu-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --eu-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --eu-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --eu-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --eu-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --eu-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --eu-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --eu-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --eu-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--eu-font);
+  color: var(--eu-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-eproc-usulan.fw-dialog-host {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  display: block;
+  flex: none;
+  width: 100%;
+  margin-inline: 0;
+}
+
+.module-eproc-usulan .eu-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--eu-surface);
+  border: 1px solid var(--eu-border);
+  border-radius: var(--eu-radius);
+  box-shadow: var(--eu-shadow);
+}
+
+.module-eproc-usulan .eu-shell-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--eu-border);
+}
+
+.module-eproc-usulan .eu-shell-header-text {
+  flex: 1 1 12rem;
+}
+
+.module-eproc-usulan .eu-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.module-eproc-usulan .eu-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--eu-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-eproc-usulan .eu-shell-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.module-eproc-usulan .eu-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--eu-page-bg);
+}
+
+.module-eproc-usulan .eu-shell-footer {
+  flex: 0 0 auto;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--eu-border);
+  background: var(--eu-surface);
+}
+
+.module-eproc-usulan .eu-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.module-eproc-usulan .eu-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  color: var(--eu-text-muted);
+}
+
+.module-eproc-usulan .eu-empty img {
+  width: 7rem;
+  opacity: 0.85;
+}
+
+.module-eproc-usulan .eu-panel {
+  background: var(--eu-surface);
+  border: 1px solid var(--eu-border);
+  border-radius: var(--eu-radius);
+  padding: 0.75rem 1rem;
+}
+
+.module-eproc-usulan .eu-dl {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+}
+
+.module-eproc-usulan .eu-dl dt {
+  color: var(--eu-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-eproc-usulan .eu-dl dd {
+  margin: 0;
+}
+
+.module-eproc-usulan .eu-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.module-eproc-usulan .eu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.module-eproc-usulan .eu-field label {
+  font-size: 0.8rem;
+  color: var(--eu-text-muted);
+}
+
+.module-eproc-usulan .eu-muted {
+  color: var(--eu-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-eproc-usulan .eu-table {
+  background: var(--eu-surface);
+  border-radius: var(--eu-radius);
+}
+
+.module-eproc-usulan .eu-money {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

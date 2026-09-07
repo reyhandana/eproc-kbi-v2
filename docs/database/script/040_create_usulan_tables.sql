@@ -192,6 +192,7 @@ BEGIN
             usulan_deskripsi   TEXT NULL,
             usulan_hps         NUMERIC(18,2) NULL,
             usulan_status      VARCHAR(32) NOT NULL DEFAULT 'draft',
+            usulan_saldo_reserved BOOLEAN NOT NULL DEFAULT false,
             created_by         VARCHAR(50) NULL,
             updated_by         VARCHAR(50) NULL,
             approved_by        VARCHAR(50) NULL,
@@ -280,6 +281,20 @@ BEGIN
         $sql$,
         v_schema
     );
+
+    -- Kolom flag reservasi pagu (idempotent bila tabel sudah ada dari versi lama)
+    IF NOT EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = v_schema
+          AND table_name = 'usulan'
+          AND column_name = 'usulan_saldo_reserved'
+    ) THEN
+        EXECUTE format(
+            'ALTER TABLE %I.usulan ADD COLUMN usulan_saldo_reserved BOOLEAN NOT NULL DEFAULT false',
+            v_schema
+        );
+    END IF;
 
     PERFORM pg_temp.eproc_usulan_pk_audit(v_schema, 'usulan', 'usulan_id');
     PERFORM pg_temp.eproc_usulan_pk_audit(v_schema, 'usulan_detail', 'usulan_id');
@@ -374,6 +389,11 @@ BEGIN
     EXECUTE format(
         $sql$ COMMENT ON COLUMN %I.usulan.anggaran_id IS
             'UUID opsional tanpa FK — tabel anggaran Plan 07 belum ada.' $sql$,
+        v_schema
+    );
+    EXECUTE format(
+        $sql$ COMMENT ON COLUMN %I.usulan.usulan_saldo_reserved IS
+            'true bila HPS sudah direserve dari rencana_item_saldo (submit); dilepas saat ditolak/dikembalikan; di-clear saat disetujui (commit).' $sql$,
         v_schema
     );
     EXECUTE format(

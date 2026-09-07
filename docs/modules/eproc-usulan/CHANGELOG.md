@@ -2,6 +2,28 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-07 — Plan 08 Task 2
+
+### Added
+
+- Handler `apps/mod/eproc-usulan/eproc-usulan.ts` — CRUD, submit + `startApproval`, sync status approval, reserve/release saldo, tim otomatis, dokumen/vendor, picklist lokal.
+- Helper + tes `helpers.ts` / `helpers.test.ts` — gate `request_form`, justifikasi penunjukan, `plan_binding`, reserve/release.
+- UI `eproc-usulan.vue` + `eproc-usulan.css` — shell list/detail, form, lampiran, tim, undangan vendor (tanpa `module('eproc-vendor')`).
+- Action picklist di `041_insert_eproc-usulan_module.sql` (idempotent): `usulan_metode_picklist`, `usulan_vendor_picklist`, `usulan_rencana_item_picklist`.
+- Kolom `usulan_saldo_reserved` di `040_create_usulan_tables.sql` (idempotent ALTER).
+
+### Changed
+
+- `SPEC.md` — dokumentasi reserve/release/commit saldo, MVP `plan_binding=multiple`, daftar action picklist, status Implemented Task 2.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-09-07 — Plan 08 Task 1
 
 ### Added

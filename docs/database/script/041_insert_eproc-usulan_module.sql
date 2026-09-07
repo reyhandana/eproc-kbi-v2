@@ -8,15 +8,16 @@
 -- module_id : eproc-usulan
 -- module    : EprocUsulan
 --
--- Action IDs (wajib Task 2 + dokumen/vendor_remove):
+-- Action IDs (wajib Task 2 + dokumen/vendor_remove + picklist lokal):
 --   data_list, usulan_list, usulan_get, usulan_insert, usulan_update,
 --   usulan_submit, usulan_tim_sync, usulan_vendor_add, usulan_vendor_remove,
---   usulan_dokumen_list, usulan_dokumen_insert, usulan_dokumen_delete
+--   usulan_dokumen_list, usulan_dokumen_insert, usulan_dokumen_delete,
+--   usulan_metode_picklist, usulan_vendor_picklist, usulan_rencana_item_picklist
 --
 -- Assign per action (WHERE EXISTS pada setiap group):
 --   developer      → semua action
---   unit-pemohon   → CRUD + submit + tim + vendor + dokumen
---   approver       → data_list, usulan_list, usulan_get, usulan_dokumen_list
+--   unit-pemohon   → CRUD + submit + tim + vendor + dokumen + picklist
+--   approver       → data_list, usulan_list, usulan_get, usulan_dokumen_list (+ picklist baca)
 --   keu            → read (sama approver)
 --   kepatuhan      → read (sama; anggota tim otomatis di handler)
 --   tim-pengadaan  → read (pantau usulan approved)
@@ -97,7 +98,10 @@ BEGIN
             ('eproc-usulan', 'usulan_vendor_remove', 'usulan_vendor', 'remove', 'Hapus undangan vendor', 1, NOW(), NOW()),
             ('eproc-usulan', 'usulan_dokumen_list', 'usulan_dokumen', 'list', 'Daftar lampiran usulan', 0, NOW(), NOW()),
             ('eproc-usulan', 'usulan_dokumen_insert', 'usulan_dokumen', 'insert', 'Tambah lampiran usulan', 1, NOW(), NOW()),
-            ('eproc-usulan', 'usulan_dokumen_delete', 'usulan_dokumen', 'delete', 'Hapus lampiran usulan', 1, NOW(), NOW())
+            ('eproc-usulan', 'usulan_dokumen_delete', 'usulan_dokumen', 'delete', 'Hapus lampiran usulan', 1, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_metode_picklist', 'usulan', 'metode_picklist', 'Picklist metode pengadaan (baca lokal)', 0, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_vendor_picklist', 'usulan', 'vendor_picklist', 'Picklist vendor aktif (baca lokal)', 0, NOW(), NOW()),
+            ('eproc-usulan', 'usulan_rencana_item_picklist', 'usulan', 'rencana_item_picklist', 'Picklist item rencana aktif (baca lokal)', 0, NOW(), NOW())
         ON CONFLICT (module_id, action_id) DO UPDATE
         SET
             "option" = EXCLUDED."option",
@@ -162,22 +166,37 @@ BEGIN
                 ('unit-pemohon', 'usulan_dokumen_list'),
                 ('unit-pemohon', 'usulan_dokumen_insert'),
                 ('unit-pemohon', 'usulan_dokumen_delete'),
+                ('unit-pemohon', 'usulan_metode_picklist'),
+                ('unit-pemohon', 'usulan_vendor_picklist'),
+                ('unit-pemohon', 'usulan_rencana_item_picklist'),
                 ('approver', 'data_list'),
                 ('approver', 'usulan_list'),
                 ('approver', 'usulan_get'),
                 ('approver', 'usulan_dokumen_list'),
+                ('approver', 'usulan_metode_picklist'),
+                ('approver', 'usulan_vendor_picklist'),
+                ('approver', 'usulan_rencana_item_picklist'),
                 ('keu', 'data_list'),
                 ('keu', 'usulan_list'),
                 ('keu', 'usulan_get'),
                 ('keu', 'usulan_dokumen_list'),
+                ('keu', 'usulan_metode_picklist'),
+                ('keu', 'usulan_vendor_picklist'),
+                ('keu', 'usulan_rencana_item_picklist'),
                 ('kepatuhan', 'data_list'),
                 ('kepatuhan', 'usulan_list'),
                 ('kepatuhan', 'usulan_get'),
                 ('kepatuhan', 'usulan_dokumen_list'),
+                ('kepatuhan', 'usulan_metode_picklist'),
+                ('kepatuhan', 'usulan_vendor_picklist'),
+                ('kepatuhan', 'usulan_rencana_item_picklist'),
                 ('tim-pengadaan', 'data_list'),
                 ('tim-pengadaan', 'usulan_list'),
                 ('tim-pengadaan', 'usulan_get'),
-                ('tim-pengadaan', 'usulan_dokumen_list')
+                ('tim-pengadaan', 'usulan_dokumen_list'),
+                ('tim-pengadaan', 'usulan_metode_picklist'),
+                ('tim-pengadaan', 'usulan_vendor_picklist'),
+                ('tim-pengadaan', 'usulan_rencana_item_picklist')
         ) AS v(group_id, action_id)
         WHERE EXISTS (SELECT 1 FROM %I.fw_groups g WHERE g.group_id = v.group_id)
           AND EXISTS (
