@@ -17,7 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Fixed
 
-- (kosong)
+- Action `lelang_leaderboard` diselaraskan ke konvensi FW `option_action` (bukan `lelang_leaderboard_get`) di skrip 048 + SPEC + handler.
 
 ### Removed
 
