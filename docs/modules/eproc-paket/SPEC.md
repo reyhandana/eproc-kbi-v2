@@ -2,9 +2,9 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Draft (Plan 09 Task 1 — SPEC + DDL) |
+| Status | Implemented (Plan 09 Task 2 — Stage registry + dispatcher + UI) |
 | Plan | `docs/plans/09-eproc-paket.md` |
-| Requirement | FSD-4.2–4.5, FSD-5.4.1 (resolusi profil evaluasi); Tech Spec §4 / §6.1 (`paket*`) / §7; Stage Architecture dok. 05 §1–3 |
+| Requirement | FSD-4.2–4.5, FSD-5.4.1 (resolusi profil evaluasi); Tech Spec §4 / §6.1 (`paket*`) / §7; Stage Architecture dok. 05 §1–4 |
 
 ## Tujuan Modul
 
@@ -16,49 +16,51 @@ Plug-and-play tahap = sub-handler di `apps/mod/eproc-paket/stages/` yang di-reso
 
 ### Pembentukan paket (`paket_insert`)
 
-1. Tim Pengadaan memilih usulan berstatus **`disetujui`** (baca tabel `usulan` — bukan `module('eproc-usulan')`).
+1. Tim Pengadaan memilih usulan berstatus **`disetujui`** (picklist lokal `paket_usulan_picklist` — baca tabel `usulan`, bukan `module('eproc-usulan')`).
 2. Handler menyalin data terkunci: judul → `paket_judul`, HPS → `paket_hps`, `metode_id`, `tenant_id`, `usulan_id`; status awal `draft`.
 3. **Resolusi `evaluasi_metode_id`** (urutan wajib):
    1. `metode.evaluasi_metode_id` bila terisi;
    2. else `jenis_pengadaan.evaluasi_metode_id` bila `jenis_pengadaan_id` diberikan di payload insert (usulan MVP belum punya kolom jenis — opsional di payload);
-   3. else **null** → wajib dipilih manual (`paket_ubah_evaluasi_metode` atau isi saat insert) sebelum evaluasi berjalan / sebelum publish bila bisnis mengharuskan profil terpasang.
-4. **Materialisasi `paket_tahap`**: salin baris `metode_tahap` untuk `metode_id` paket, urut `metode_tahap_urutan` → `paket_tahap_urutan`, status awal `pending`. Tahap opsional (`metode_tahap_wajib=false`) boleh di-`skipped` di Task 2.
+   3. else params `evaluasi_metode_id`; else **null** (boleh dilengkapi lewat `paket_ubah_evaluasi_metode` sebelum evaluasi).
+4. **Materialisasi `paket_tahap`**: salin baris `metode_tahap` untuk `metode_id` paket, urut `metode_tahap_urutan` → `paket_tahap_urutan`, status awal `pending`. Bila 0 baris → `422` "pemetaan metode-tahap kosong".
 5. Buat baris `paket_detail` 1:1 (tanggal mulai/publish/selesai masih kosong sampai publish/selesai).
 
 ### Publish & jalankan tahap
 
-1. `paket_publish`: set `paket_status = published`, isi `paket_detail.paket_tanggal_publish` (+ mulai bila relevan).
-2. Saat tahap pertama dibuka (`stage.open` + authorize `stage_{kode}_open`): `paket_tahap_status = ongoing`, `paket_tahap_dibuka_pada`; status paket → `berjalan`.
-3. `stage.submit` — payload sesuai kontrak StageModule (stub no-op di Task 2).
-4. `stage.close` (`log=1`): validasi `validateCanClose`; `closed` + `paket_tahap_ditutup_pada`; notifikasi; `activateNextStage` (hormati wajib/opsional). Saat masuk tahap evaluasi → `paket_status = evaluasi`.
-5. Akhir alur: `selesai` | cabang `dibatalkan` | `tender_ulang`.
+1. `paket_publish`: set `paket_status = published`, isi `paket_detail.paket_tanggal_publish` (+ mulai).
+2. `stage.open` (authorize `stage_{kode}_open`): hanya dari `pending` → `ongoing` + `paket_tahap_dibuka_pada`; paket `published`/`draft` → `berjalan`; buka `evaluasi_teknis` → `paket_status = evaluasi`. Panggil `StageModule.onOpen` (stub no-op di MVP).
+3. `stage.submit` — payload echo di stub MVP.
+4. `stage.close` (`log=1`): `validateCanClose` → `onClose` → `closed` + `paket_tahap_ditutup_pada`; notifikasi `eprocNotify`; **`activateNextStage`** = kembalikan info tahap `pending` berikutnya **tanpa auto-open**.
+5. **Skip opsional:** `stage.close` dengan `skip=true` pada tahap `metode_tahap_wajib=false` yang masih `pending` → status `skipped` (tanpa wajib open). Flag wajib/tampil dibaca lewat join `metode_tahap` (kolom tidak diduplikasi ke `paket_tahap`).
+6. Bila semua tahap **wajib** `closed` dan opsional tidak `pending`/`ongoing` → `paket_status = selesai` + tanggal selesai.
+7. Akhir alur lain: `dibatalkan` | `tender_ulang` (belum di MVP Task 2).
 
 ### Dokumen paket
 
 1. Tim mengunggah TOR/KAK, HPS, undangan, BA, hasil evaluasi, dokumen penetapan (`paket_dokumen_*`).
-2. **HPS**: `paket_dokumen_jenis = hps` → wajib `paket_dokumen_rahasia = true` (tidak terlihat vendor).
-3. Versi dokumen dicatat di `paket_dokumen_versi`.
+2. **HPS**: `paket_dokumen_jenis = hps` → wajib `paket_dokumen_rahasia = true`.
+3. Versi dokumen dicatat di `paket_dokumen_versi` (auto-increment per jenis).
 
 ### Ubah profil evaluasi
 
-- `paket_ubah_evaluasi_metode` hanya sebelum paket masuk `evaluasi` / penetapan — tolak `422` bila sudah evaluasi berjalan (Tech Spec §7.3).
+- `paket_ubah_evaluasi_metode` ditolak `422` bila `paket_status` ∈ `{evaluasi, selesai}` **atau** ada tahap `evaluasi_teknis` berstatus `ongoing`/`closed`.
 
 ### Mapping stub Stage (Task 2) ↔ `tahap.tahap_kode` seed FSD-4.2
 
-Stub registry memakai **kode underscore seed**, bukan kebab Vue-folder saja:
+Stub registry memakai **kode underscore seed**, bukan kebab:
 
-| Stub / folder konsep | `tahap_kode` (seed 030) | `action_id` contoh |
-|----------------------|-------------------------|-------------------|
-| aanwijzing | `aanwijzing` | `stage_aanwijzing_*` |
-| e-bidding / bidding | `e_bidding` | `stage_e_bidding_*` |
-| evaluasi teknis | `evaluasi_teknis` | `stage_evaluasi_teknis_*` |
-| klarifikasi / negosiasi | `klarifikasi_negosiasi` | `stage_klarifikasi_negosiasi_*` |
-| penetapan pemenang | `penetapan_pemenang` | `stage_penetapan_pemenang_*` |
-| po / spk | `po_spk` | `stage_po_spk_*` |
-| agreement | `agreement` | `stage_agreement_*` |
-| bast | `bast` | `stage_bast_*` |
+| Stub | `tahap_kode` | `action_id` contoh | `uiComponent` |
+|------|--------------|-------------------|---------------|
+| aanwijzing | `aanwijzing` | `stage_aanwijzing_*` | `StageStubPanel` |
+| e-bidding | `e_bidding` | `stage_e_bidding_*` | `StageStubPanel` |
+| evaluasi teknis | `evaluasi_teknis` | `stage_evaluasi_teknis_*` | `StageStubPanel` |
+| klarifikasi / negosiasi | `klarifikasi_negosiasi` | `stage_klarifikasi_negosiasi_*` | `StageStubPanel` |
+| penetapan pemenang | `penetapan_pemenang` | `stage_penetapan_pemenang_*` | `StageStubPanel` |
+| po / spk | `po_spk` | `stage_po_spk_*` | `StageStubPanel` |
+| agreement | `agreement` | `stage_agreement_*` | `StageStubPanel` |
+| bast | `bast` | `stage_bast_*` | `StageStubPanel` |
 
-Katalog penuh seed (prakualifikasi, beauty_contest, reverse_auction, mpv, …) tetap di `tahap`; materialisasi per paket hanya yang terpetakan di `metode_tahap`. Action RBAC MVP Task 1 = delapan kode di atas (skrip 044).
+Katalog penuh seed tetap di `tahap`; materialisasi per paket hanya yang terpetakan di `metode_tahap`. Action RBAC = delapan kode di atas (skrip 044).
 
 ### Status / state
 
@@ -83,7 +85,7 @@ Katalog penuh seed (prakualifikasi, beauty_contest, reverse_auction, mpv, …) t
 - FSD-4.5 — monitoring (baca untuk executive; dashboard di modul lain)
 - FSD-5.4.1 — resolusi default `evaluasi_metode` metode → jenis → manual
 - Tech Spec §4 / §6.1 / §7 — tabel `paket*` + matriks grup
-- dok. 05 §1–3 — Stage Registry internal, kontrak StageModule, RBAC granular
+- dok. 05 §1–4 — Stage Registry, kontrak StageModule, dispatcher `option=stage`, RBAC granular
 
 ## Tabel DB
 
@@ -103,9 +105,10 @@ Katalog penuh seed (prakualifikasi, beauty_contest, reverse_auction, mpv, …) t
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
 | `usulan` | `eproc-usulan` | Sumber pembentukan (status `disetujui`) |
-| `metode` / `metode_tahap` / `tahap` | `eproc-master-data` | Salin metode + materialisasi tahap |
+| `metode` / `metode_tahap` / `tahap` | `eproc-master-data` | Salin metode + materialisasi tahap + flag wajib |
 | `evaluasi_metode` / `jenis_pengadaan` | `eproc-master-data` | Resolusi & override profil evaluasi |
-| `fw_users` | framework | FK PIC / audit |
+| `fw_users` / `fw_group_has_users` | framework | FK PIC / audit / groups di StageContext |
+| `fw_notifikasi` | framework | via `eprocNotify` |
 
 ## Hubungan dengan Modul Lain
 
@@ -139,13 +142,15 @@ Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue.
 | `paket_insert` | `paket` | `insert` | Bentuk paket dari usulan + materialisasi tahap | `developer`, `tim-pengadaan` | 1 |
 | `paket_publish` | `paket` | `publish` | Terbitkan paket | `developer`, `tim-pengadaan` | 1 |
 | `paket_ubah_evaluasi_metode` | `paket` | `ubah_evaluasi_metode` | Override profil evaluasi (sebelum evaluasi) | `developer`, `tim-pengadaan` | 1 |
+| `paket_usulan_picklist` | `paket` | `usulan_picklist` | Usulan `disetujui` tanpa paket | `developer`, `tim-pengadaan` | 0 |
+| `paket_evaluasi_metode_picklist` | `paket` | `evaluasi_metode_picklist` | Profil evaluasi | `developer`, `tim-pengadaan` | 0 |
 | `paket_dokumen_list` | `paket_dokumen` | `list` | Daftar dokumen paket | baca groups | 0 |
 | `paket_dokumen_insert` | `paket_dokumen` | `insert` | Unggah dokumen (HPS → rahasia) | `developer`, `tim-pengadaan` | 1 |
 | `paket_dokumen_delete` | `paket_dokumen` | `delete` | Hapus dokumen | `developer`, `tim-pengadaan` | 1 |
 
 ### Stage granular (skrip 044)
 
-Routing HTTP: `POST /api/m/eproc-paket/stage/{open\|submit\|close\|summary}` dengan `stage_code` / `paket_tahap_id` di `data`. Otorisasi memakai `action_id = stage_{tahap_kode}_{action}`.
+Routing HTTP: `POST /api/m/eproc-paket/stage/{open\|submit\|close\|summary}` dengan `paket_tahap_id` di `data`. Otorisasi memakai `action_id = stage_{tahap_kode}_{action}` (resolve kode dari join `tahap` — **bukan** `stage_open` generik).
 
 | action_id pattern | option | action | Group | log |
 |-------------------|--------|--------|-------|-----|
@@ -160,15 +165,15 @@ Routing HTTP: `POST /api/m/eproc-paket/stage/{open\|submit\|close\|summary}` den
 
 | Peristiwa | Kanal | Penerima |
 |-----------|-------|----------|
-| Paket dipublish | `fw-notifikasi` (Task 2) | Tim terkait / PIC |
-| Tahap ditutup (`stage_*_close`, `log=1`) | `fw_log_activity` + notifikasi | Aktor tahap berikutnya / vendor bila visible |
-| BAST ditutup | notifikasi + approval bila dikonfigurasi | `pemeriksa-bast`, PIC |
+| Paket dipublish | `eprocNotify` → `fw_notifikasi` | PIC paket / aktor |
+| Tahap ditutup / dilewati (`stage_*_close`, `log=1`) | `fw_log_activity` + `eprocNotify` | PIC / aktor |
+| BAST ditutup | notifikasi + approval bila dikonfigurasi (stub `producesApproval`) | `pemeriksa-bast`, PIC |
 
 ## Dependensi Helper `_shared`
 
-- `fwModuleHelpers` (`listResponse`) — Task 2
-- `fwUserFacingErrors` / `FW_MSG` — pesan validasi
-- Notifikasi domain (`eprocNotify` bila ada) — Task 2
+- `fwModuleHelpers` (`listResponse`, `applyKeywordIlike`, `parsePageLimit`)
+- `fwUserFacingErrors` / `errValidate`
+- `eprocNotify`, `eprocAudit`, `eprocTenant`
 - **Bukan** Stage Registry di `_shared` — registry hidup di `apps/mod/eproc-paket/stages/`
 
 ## Bukan Tanggung Jawab Modul Ini
@@ -179,4 +184,4 @@ Routing HTTP: `POST /api/m/eproc-paket/stage/{open\|submit\|close\|summary}` den
 - Dokumen kontrak legal / pola closure penuh → `eproc-kontrak`
 - CRUD master metode/tahap/profil evaluasi → `eproc-master-data`
 - Approval usulan & reserve saldo → `eproc-usulan`
-- Tabel anak tahap (`aanwijzing`, `bidding_ronde`, `bast`, …) — dibuat di plan modul pemiliknya; Task 1 hanya `paket*`
+- Tabel anak tahap (`aanwijzing`, `bidding_ronde`, `bast`, …) — dibuat di plan modul pemiliknya; stub Task 2 hanya lifecycle SSOT di `paket_tahap`

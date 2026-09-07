@@ -1,0 +1,239 @@
+/* Token visual modul eproc-paket — pola shell dev-ref-customer */
+
+.module-eproc-paket {
+  --ep-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --ep-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --ep-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --ep-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --ep-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --ep-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --ep-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --ep-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --ep-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--ep-font);
+  color: var(--ep-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-eproc-paket.fw-dialog-host {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  display: block;
+  flex: none;
+  width: 100%;
+  margin-inline: 0;
+}
+
+.module-eproc-paket .ep-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ep-surface);
+  border: 1px solid var(--ep-border);
+  border-radius: var(--ep-radius);
+  box-shadow: var(--ep-shadow);
+}
+
+.module-eproc-paket .ep-shell-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--ep-border);
+}
+
+.module-eproc-paket .ep-shell-header-text {
+  flex: 1 1 12rem;
+}
+
+.module-eproc-paket .ep-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.module-eproc-paket .ep-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--ep-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-eproc-paket .ep-shell-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.module-eproc-paket .ep-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--ep-page-bg);
+}
+
+.module-eproc-paket .ep-shell-footer {
+  flex: 0 0 auto;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--ep-border);
+  background: var(--ep-surface);
+}
+
+.module-eproc-paket .ep-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.module-eproc-paket .ep-toolbar .p-inputtext,
+.module-eproc-paket .ep-toolbar .p-select {
+  min-width: 12rem;
+}
+
+.module-eproc-paket .ep-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--ep-text-muted);
+}
+
+.module-eproc-paket .ep-empty img {
+  width: 8rem;
+  opacity: 0.85;
+}
+
+.module-eproc-paket .ep-workspace {
+  display: grid;
+  grid-template-columns: minmax(14rem, 22rem) 1fr;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  .module-eproc-paket .ep-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.module-eproc-paket .ep-timeline,
+.module-eproc-paket .ep-panel {
+  background: var(--ep-surface);
+  border: 1px solid var(--ep-border);
+  border-radius: var(--ep-radius);
+  padding: 0.75rem;
+}
+
+.module-eproc-paket .ep-timeline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 0.4rem;
+  border-bottom: 1px solid var(--ep-border);
+  cursor: pointer;
+}
+
+.module-eproc-paket .ep-timeline-item:last-child {
+  border-bottom: none;
+}
+
+.module-eproc-paket .ep-timeline-item.is-active {
+  background: color-mix(in srgb, var(--ep-primary) 8%, transparent);
+  border-radius: 0.35rem;
+}
+
+.module-eproc-paket .ep-timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.module-eproc-paket .ep-timeline-name {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.module-eproc-paket .ep-timeline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.module-eproc-paket .ep-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-eproc-paket .ep-meta-label {
+  display: block;
+  color: var(--ep-text-muted);
+  font-size: 0.75rem;
+}
+
+.module-eproc-paket .ep-meta-value {
+  font-weight: 550;
+}
+
+.module-eproc-paket .ep-form-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.module-eproc-paket .ep-form-field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.module-eproc-paket .ep-stage-stub-title {
+  margin: 0;
+  font-weight: 650;
+}
+
+.module-eproc-paket .ep-stage-stub-meta {
+  margin: 0.35rem 0;
+  color: var(--ep-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-eproc-paket .ep-stage-stub-note {
+  margin: 0.5rem 0 0;
+  color: var(--ep-text-muted);
+}
+
+.module-eproc-paket .ep-stage-stub-summary {
+  margin-top: 0.75rem;
+  padding: 0.5rem;
+  background: var(--ep-page-bg);
+  border-radius: 0.35rem;
+  font-size: 0.75rem;
+  overflow: auto;
+}

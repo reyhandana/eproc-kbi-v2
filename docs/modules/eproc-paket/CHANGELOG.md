@@ -2,6 +2,28 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-07 — Plan 09 Task 2
+
+### Added
+
+- Stage registry internal: `stages/types.ts`, `registry.ts`, `createStub.ts`, `bootstrap.ts` — stub MVP untuk `aanwijzing`, `e_bidding`, `evaluasi_teknis`, `klarifikasi_negosiasi`, `penetapan_pemenang`, `po_spk`, `agreement`, `bast`.
+- Dispatcher `eproc-paket.ts` — `paket_*`, dokumen, picklist, `stage.open|submit|close|summary` dengan authorize `stage_{tahap_kode}_{action}`; `activateNextStage` tanpa auto-open; skip opsional via `skip=true`; notifikasi `eprocNotify`.
+- Helper + tes: resolusi evaluasi metode, materialisasi urutan, builder action_id, skip optional, selesai paket.
+- UI `eproc-paket.vue` + CSS + `StageStubPanel` — list, ruang kerja timeline, form insert/dokumen/evaluasi.
+- Action picklist di skrip `043`: `paket_usulan_picklist`, `paket_evaluasi_metode_picklist`.
+
+### Changed
+
+- `SPEC.md` — status Implemented Task 2; dokumentasi activateNextStage, skip, picklist, mapping stub `e_bidding` / `penetapan_pemenang`.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-09-07 — Plan 09 Task 1
 
 ### Added

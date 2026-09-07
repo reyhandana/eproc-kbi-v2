@@ -11,6 +11,7 @@
 -- Action IDs inti:
 --   data_list, paket_list, paket_get, paket_insert, paket_publish,
 --   paket_ubah_evaluasi_metode,
+--   paket_usulan_picklist, paket_evaluasi_metode_picklist,
 --   paket_dokumen_list, paket_dokumen_insert, paket_dokumen_delete
 --
 -- Stage actions granular → skrip 044
@@ -92,6 +93,8 @@ BEGIN
             ('eproc-paket', 'paket_insert', 'paket', 'insert', 'Bentuk paket dari usulan disetujui + materialisasi tahap', 1, NOW(), NOW()),
             ('eproc-paket', 'paket_publish', 'paket', 'publish', 'Terbitkan paket', 1, NOW(), NOW()),
             ('eproc-paket', 'paket_ubah_evaluasi_metode', 'paket', 'ubah_evaluasi_metode', 'Ubah profil metode evaluasi sebelum evaluasi berjalan', 1, NOW(), NOW()),
+            ('eproc-paket', 'paket_usulan_picklist', 'paket', 'usulan_picklist', 'Picklist usulan disetujui tanpa paket', 0, NOW(), NOW()),
+            ('eproc-paket', 'paket_evaluasi_metode_picklist', 'paket', 'evaluasi_metode_picklist', 'Picklist profil metode evaluasi', 0, NOW(), NOW()),
             ('eproc-paket', 'paket_dokumen_list', 'paket_dokumen', 'list', 'Daftar dokumen paket', 0, NOW(), NOW()),
             ('eproc-paket', 'paket_dokumen_insert', 'paket_dokumen', 'insert', 'Unggah dokumen paket (HPS rahasia)', 1, NOW(), NOW()),
             ('eproc-paket', 'paket_dokumen_delete', 'paket_dokumen', 'delete', 'Hapus dokumen paket', 1, NOW(), NOW())
@@ -148,6 +151,7 @@ BEGIN
           AND a.action_id IN (
               'data_list', 'paket_list', 'paket_get', 'paket_insert', 'paket_publish',
               'paket_ubah_evaluasi_metode',
+              'paket_usulan_picklist', 'paket_evaluasi_metode_picklist',
               'paket_dokumen_list', 'paket_dokumen_insert', 'paket_dokumen_delete'
           )
           AND EXISTS (SELECT 1 FROM %I.fw_groups WHERE group_id = 'tim-pengadaan')
