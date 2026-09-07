@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Draft (Plan 14 Task 1 — SPEC + DDL; handler/Vue Task 2) |
+| Status | Implemented MVP pola B (Plan 14 Task 2 — handler + UI + stages) |
 | Plan | `docs/plans/14-eproc-kontrak.md` |
 | Requirement | FSD-7.1–7.4; PRD §5.7 (kontrak); Tech Spec §4 / §6.1 (`kontrak*`, `po_spk`, `agreement`, `bast`, `kick_off`) / §7; Stage Architecture §6.2 / §8 (dual tulis tahap paket) |
 
@@ -156,4 +156,4 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 - Implementasi penuh pola A/C, Kick Off runtime, TTE (Fase 2)
 - Penilaian kinerja vendor setelah BAST approved (plan 05 / modul kinerja)
 - History multi-kontrak per paket (MVP: UNIQUE `paket_id`)
-- Handler/Vue `apps/mod/eproc-kontrak` (Task 2 — diluar Task 1)
+- (Handler/Vue MVP pola B selesai di Task 2; pola A/C + Kick Off + TTE tetap Fase 2)

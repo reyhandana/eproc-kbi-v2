@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-07 — Plan 14 Task 2 (hook stage closure kontrak)
+
+### Added
+
+- `stages/po_spk/index.ts`, `stages/agreement/index.ts`, `stages/bast/index.ts` — StageModule closure: hard `validateCanClose` (po_spk/agreement ada; bast `approved`), `getSummary` status baris domain.
+
+### Changed
+
+- `stages/bootstrap.ts` — daftar `createPoSpkStage` / `createAgreementStage` / `createBastStage` menggantikan stub `po_spk` / `agreement` / `bast`.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-09-07 — Plan 13 Task 2 (hook stage penetapan)
 
 ### Added

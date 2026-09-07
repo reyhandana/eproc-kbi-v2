@@ -1,6 +1,9 @@
+import { createAgreementStage } from './agreement/index.js';
+import { createBastStage } from './bast/index.js';
 import { createBiddingStage } from './bidding/index.js';
 import { createEvaluasiStage } from './evaluasi/index.js';
 import { createPenetapanStage } from './penetapan/index.js';
+import { createPoSpkStage } from './po_spk/index.js';
 import { createStubStage } from './createStub.js';
 import { stageRegistry } from './registry.js';
 
@@ -9,7 +12,8 @@ let bootstrapped = false;
 
 /**
  * Daftarkan StageModule MVP.
- * e_bidding + evaluasi_teknis + penetapan_pemenang memakai implementasi nyata (bukan stub).
+ * e_bidding + evaluasi_teknis + penetapan_pemenang + po_spk + agreement + bast
+ * memakai implementasi nyata (bukan stub).
  */
 export function bootstrapStages(): void {
     if (bootstrapped) {
@@ -32,6 +36,21 @@ export function bootstrapStages(): void {
         stageRegistry.register(penetapan);
     }
 
+    const poSpk = createPoSpkStage();
+    if (!stageRegistry.has(poSpk.code)) {
+        stageRegistry.register(poSpk);
+    }
+
+    const agreement = createAgreementStage();
+    if (!stageRegistry.has(agreement.code)) {
+        stageRegistry.register(agreement);
+    }
+
+    const bast = createBastStage();
+    if (!stageRegistry.has(bast.code)) {
+        stageRegistry.register(bast);
+    }
+
     const stubs = [
         createStubStage({
             code: 'aanwijzing',
@@ -42,23 +61,6 @@ export function bootstrapStages(): void {
             code: 'klarifikasi_negosiasi',
             name: 'Klarifikasi & Negosiasi',
             category: 'meeting',
-        }),
-        createStubStage({
-            code: 'po_spk',
-            name: 'PO / SPK',
-            category: 'closure',
-        }),
-        createStubStage({
-            code: 'agreement',
-            name: 'Agreement',
-            category: 'closure',
-        }),
-        createStubStage({
-            code: 'bast',
-            name: 'BAST',
-            category: 'closure',
-            actorGroups: ['tim-pengadaan', 'pemeriksa-bast', 'developer'],
-            producesApproval: true,
         }),
     ];
 

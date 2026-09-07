@@ -56,9 +56,9 @@ Stub registry memakai **kode underscore seed**, bukan kebab:
 | evaluasi teknis | `evaluasi_teknis` | `stage_evaluasi_teknis_*` | `StageStubPanel` |
 | klarifikasi / negosiasi | `klarifikasi_negosiasi` | `stage_klarifikasi_negosiasi_*` | `StageStubPanel` |
 | penetapan pemenang | `penetapan_pemenang` | `stage_penetapan_pemenang_*` | `StageStubPanel` (hook nyata: hard-close bila `penetapan` status `ditetapkan`) |
-| po / spk | `po_spk` | `stage_po_spk_*` | `StageStubPanel` |
-| agreement | `agreement` | `stage_agreement_*` | `StageStubPanel` |
-| bast | `bast` | `stage_bast_*` | `StageStubPanel` |
+| po / spk | `po_spk` | `stage_po_spk_*` | `StageStubPanel` (hook nyata: hard-close bila baris `po_spk` ada untuk kontrak paket) |
+| agreement | `agreement` | `stage_agreement_*` | `StageStubPanel` (hook nyata: hard-close bila baris `agreement` ada) |
+| bast | `bast` | `stage_bast_*` | `StageStubPanel` (hook nyata: hard-close bila BAST `approved`) |
 
 Katalog penuh seed tetap di `tahap`; materialisasi per paket hanya yang terpetakan di `metode_tahap`. Action RBAC = delapan kode di atas (skrip 044).
 
