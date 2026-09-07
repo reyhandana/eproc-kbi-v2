@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-07 — Plan 13 Task 2 (hook stage penetapan)
+
+### Added
+
+- `stages/penetapan/index.ts` — StageModule `penetapan_pemenang`: hard `validateCanClose` (wajib `penetapan_status = ditetapkan`), `getSummary` status + PIC aktif.
+
+### Changed
+
+- `stages/bootstrap.ts` — daftar `createPenetapanStage()` menggantikan stub `penetapan_pemenang`.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-09-07 — Plan 12 Task 2 (hook stage evaluasi)
 
 ### Added

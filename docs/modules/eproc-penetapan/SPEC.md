@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Draft Task 1 (SPEC + DDL + RBAC; handler/Vue/Stage di Task 2) |
+| Status | Implemented Task 2 (handler + UI + stage hook) |
 | Plan | `docs/plans/13-eproc-penetapan.md` |
 | Requirement | FSD-6.1, FSD-6.2; PRD §5 (penetapan); Tech Spec §4 / §6.1 (`penetapan`, `pic`) / §7; Stage Architecture `penetapan_pemenang` / `assign_pic` |
 
@@ -12,12 +12,12 @@ Modul ini menangani **rekomendasi & penetapan pemenang** berdasarkan snapshot ra
 
 ## Flow
 
-1. Baca `evaluasi_hasil` ranking untuk paket (Knex di handler modul ini) → tampilkan banding ranking di UI (Task 2).
-2. `penetapan_rekomendasi` — buat/ubah baris `penetapan`: status `direkomendasikan`; salin ringkas ranking ke `penetapan_dasar_ranking` (JSONB); set `vendor_id_pemenang` dari pilihan panitia (wajib ada baris `evaluasi_hasil` untuk vendor tersebut).
-3. **Approval opsional** (flag tenant / Fase 2): status `pending_approval` → `penetapan_approve` / `penetapan_reject` (action terdaftar; runtime stub sampai diimplementasi). MVP tanpa flag: panitia boleh langsung ke langkah 4.
-4. `penetapan_tetapkan` — **wajib** ada minimal satu `evaluasi_hasil` untuk paket; status → `ditetapkan`; `log=1`; notifikasi internal (Task 2). Tidak boleh otomatis dari harga lelang/bidding saja.
+1. Baca `evaluasi_hasil` ranking untuk paket (Knex di handler modul ini) → tampilkan banding ranking di UI.
+2. `penetapan_rekomendasi` — buat/ubah baris `penetapan`: status `direkomendasikan`; salin ringkas ranking ke `penetapan_dasar_ranking` (JSONB via `buildDasarRanking`); set `vendor_id_pemenang` dari pilihan panitia (wajib ada baris `evaluasi_hasil` untuk vendor tersebut).
+3. **Approval opsional** (flag tenant / Fase 2): status `pending_approval` → `penetapan_approve` / `penetapan_reject` (action terdaftar; runtime **stub** `FASE2_STUB` sampai diimplementasi). MVP tanpa flag: panitia boleh langsung ke langkah 4.
+4. `penetapan_tetapkan` — **wajib** ada minimal satu `evaluasi_hasil` untuk paket; status → `ditetapkan`; refresh `penetapan_dasar_ranking`; `log=1`; notifikasi internal (`eprocNotify`). Tidak boleh otomatis dari harga lelang/bidding saja.
 5. `pic_assign` — setelah atau bersamaan dengan penetapan: tugaskan `user_id` sebagai PIC paket (`pic_status=aktif`); nonaktifkan PIC aktif sebelumnya bila diganti.
-6. Stage hook `penetapan_pemenang` (dan opsional `assign_pic`) di `eproc-paket/stages/` — **Task 2**; modul ini menyediakan data + aturan bisnis.
+6. Stage hook `penetapan_pemenang` di `eproc-paket/stages/penetapan/` — `validateCanClose` **hard**: wajib `penetapan_status = ditetapkan`.
 
 ### Status / state
 
@@ -28,7 +28,7 @@ Modul ini menangani **rekomendasi & penetapan pemenang** berdasarkan snapshot ra
 
 **Isolasi penetapan (MVP):** UNIQUE `paket_id` — satu baris penetapan aktif per paket (history multi-baris ditunda).
 
-**PIC (MVP):** UNIQUE `(paket_id, user_id)`; runtime Task 2 menegakkan **paling banyak satu** baris `pic_status = aktif` per paket (saat assign baru, nonaktifkan yang lama).
+**PIC (MVP):** UNIQUE `(paket_id, user_id)`; runtime menegakkan **paling banyak satu** baris `pic_status = aktif` per paket (saat assign baru, nonaktifkan yang lama).
 
 ## Aktor
 
@@ -60,7 +60,7 @@ Modul ini menangani **rekomendasi & penetapan pemenang** berdasarkan snapshot ra
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
 | `evaluasi_hasil` | `eproc-evaluasi` (DDL **049**) | Ranking/snapshot wajib sebelum rekomendasi & tetapkan |
-| `paket`, `paket_tahap` | `eproc-paket` | Konteks paket; Stage `penetapan_pemenang` (Task 2) |
+| `paket`, `paket_tahap` | `eproc-paket` | Konteks paket; Stage `penetapan_pemenang` |
 | `vendor` | `eproc-vendor` | FK `vendor_id_pemenang` |
 | `fw_users` | framework | Audit + `pic.user_id` + `approved_by` |
 
@@ -69,7 +69,7 @@ Modul ini menangani **rekomendasi & penetapan pemenang** berdasarkan snapshot ra
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `eproc-evaluasi` | baca `evaluasi_hasil` | Knex di handler penetapan — **bukan** `module('eproc-evaluasi')` dari Vue |
-| `eproc-paket` | baca paket/tahap; Stage hook Task 2 | Knex + file stages di paket |
+| `eproc-paket` | baca paket/tahap; Stage hook `stages/penetapan` | Knex + file stages di paket |
 | `eproc-kontrak` | **membaca** `penetapan` status `ditetapkan` | Handler kontrak query Knex sendiri |
 | `eproc-vendor` | baca vendor | FK |
 | Tender / dashboard vendor | pengumuman pemenang | Vendor lihat lewat modul tender/dashboard — bukan action vendor di modul ini |
@@ -105,22 +105,24 @@ Konsumen kontrak membaca tabel `penetapan` langsung (bukan wajib lewat action pr
 
 | Peristiwa | Kanal | Penerima |
 |-----------|-------|----------|
-| Pemenang ditetapkan | `fw_log_activity` (`log=1`) + `fw-notifikasi` (Task 2) | Internal (panitia / approver / PIC) |
-| Rekomendasi / assign PIC | `fw_log_activity` (`log=1`) | Audit |
-| Approval approve/reject (Fase 2) | `fw-notifikasi` | Panitia / approver |
+| Pemenang ditetapkan | `fw_log_activity` (`log=1`) + `eprocNotify` / `fw-notifikasi` | Internal (aktor + PIC aktif) |
+| Rekomendasi / assign PIC | `fw_log_activity` (`log=1`) + audit domain | Audit; PIC mendapat notifikasi assign |
+| Runtime approve/reject (Fase 2) | stub pesan | — |
 | Pengumuman ke vendor | Tender / dashboard (bukan kanal langsung modul ini) | Vendor |
 
 ## Dependensi Helper `_shared`
 
-- `fwModuleHelpers` (`listResponse`) — list paginasi (Task 2)
+- `fwModuleHelpers` (`listResponse`) — list paginasi
 - `fwUserFacingErrors` — validasi tanpa `evaluasi_hasil`, status ilegal
+- `eprocNotify` — notifikasi penetapan / PIC
+- `eprocAudit` — jejak domain bila `audit_log` ada
 - `eprocApproval` (opsional Fase 2) — approval berjenjang bila flag tenant aktif
 
 ## Bukan Tanggung Jawab Modul Ini
 
 - Menghitung / menulis `evaluasi_hasil` / skor (`eproc-evaluasi`)
-- Orkestrasi open/close tahap paket (Stage Engine di `eproc-paket`); hook Stage ditulis di Task 2
+- Orkestrasi open/close tahap paket (Stage Engine di `eproc-paket`); hook Stage ditulis di folder stages paket
 - Membuat kontrak / SPK (`eproc-kontrak`)
 - Pengumuman publik vendor (tender/dashboard)
 - History multi-penetapan per paket (MVP: UNIQUE `paket_id`)
-- Handler/Vue/Stage di Task 1 — hanya SPEC + DDL + RBAC
+- Implementasi penuh `penetapan_approve` / `penetapan_reject` (Fase 2)

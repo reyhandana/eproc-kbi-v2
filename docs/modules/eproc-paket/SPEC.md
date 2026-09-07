@@ -55,7 +55,7 @@ Stub registry memakai **kode underscore seed**, bukan kebab:
 | e-bidding | `e_bidding` | `stage_e_bidding_*` | `StageStubPanel` |
 | evaluasi teknis | `evaluasi_teknis` | `stage_evaluasi_teknis_*` | `StageStubPanel` |
 | klarifikasi / negosiasi | `klarifikasi_negosiasi` | `stage_klarifikasi_negosiasi_*` | `StageStubPanel` |
-| penetapan pemenang | `penetapan_pemenang` | `stage_penetapan_pemenang_*` | `StageStubPanel` |
+| penetapan pemenang | `penetapan_pemenang` | `stage_penetapan_pemenang_*` | `StageStubPanel` (hook nyata: hard-close bila `penetapan` status `ditetapkan`) |
 | po / spk | `po_spk` | `stage_po_spk_*` | `StageStubPanel` |
 | agreement | `agreement` | `stage_agreement_*` | `StageStubPanel` |
 | bast | `bast` | `stage_bast_*` | `StageStubPanel` |

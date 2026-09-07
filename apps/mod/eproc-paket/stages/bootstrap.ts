@@ -1,5 +1,6 @@
 import { createBiddingStage } from './bidding/index.js';
 import { createEvaluasiStage } from './evaluasi/index.js';
+import { createPenetapanStage } from './penetapan/index.js';
 import { createStubStage } from './createStub.js';
 import { stageRegistry } from './registry.js';
 
@@ -8,7 +9,7 @@ let bootstrapped = false;
 
 /**
  * Daftarkan StageModule MVP.
- * e_bidding + evaluasi_teknis memakai implementasi nyata (bukan stub).
+ * e_bidding + evaluasi_teknis + penetapan_pemenang memakai implementasi nyata (bukan stub).
  */
 export function bootstrapStages(): void {
     if (bootstrapped) {
@@ -26,6 +27,11 @@ export function bootstrapStages(): void {
         stageRegistry.register(evaluasi);
     }
 
+    const penetapan = createPenetapanStage();
+    if (!stageRegistry.has(penetapan.code)) {
+        stageRegistry.register(penetapan);
+    }
+
     const stubs = [
         createStubStage({
             code: 'aanwijzing',
@@ -36,12 +42,6 @@ export function bootstrapStages(): void {
             code: 'klarifikasi_negosiasi',
             name: 'Klarifikasi & Negosiasi',
             category: 'meeting',
-        }),
-        createStubStage({
-            code: 'penetapan_pemenang',
-            name: 'Penetapan Pemenang',
-            category: 'approval-doc',
-            producesApproval: true,
         }),
         createStubStage({
             code: 'po_spk',
