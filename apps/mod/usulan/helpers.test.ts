@@ -29,6 +29,8 @@ function flags(partial: Partial<EprocFlags> = {}): EprocFlags {
         anggaran_enabled: false,
         inventory_enabled: false,
         customer_enabled: false,
+        tte_enabled: false,
+        blast_vendor_enabled: false,
         ...partial,
     };
 }

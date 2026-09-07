@@ -53,6 +53,8 @@ const form = reactive({
   anggaran_enabled: false,
   inventory_enabled: false,
   customer_enabled: false,
+  tte_enabled: false,
+  blast_vendor_enabled: false,
 });
 
 /** Opsi jenis rencana. */
@@ -109,6 +111,8 @@ function applyConfig(payload) {
   form.anggaran_enabled = Boolean(flags?.anggaran_enabled);
   form.inventory_enabled = Boolean(flags?.inventory_enabled);
   form.customer_enabled = Boolean(flags?.customer_enabled);
+  form.tte_enabled = Boolean(flags?.tte_enabled);
+  form.blast_vendor_enabled = Boolean(flags?.blast_vendor_enabled);
   isDefault.value = Boolean(row?.is_default);
   tenantConfigId.value = row?.tenant_config_id ?? null;
 }
@@ -145,6 +149,8 @@ async function saveConfig() {
       anggaran_enabled: form.anggaran_enabled,
       inventory_enabled: form.inventory_enabled,
       customer_enabled: form.customer_enabled,
+      tte_enabled: form.tte_enabled,
+      blast_vendor_enabled: form.blast_vendor_enabled,
       extensions: { plan_binding: form.plan_binding },
     });
     applyConfig(res);
@@ -334,6 +340,22 @@ onMounted(() => {
                   input-id="ece-customer"
                 />
                 <label for="ece-customer">Master mitra / customer aktif</label>
+              </div>
+              <div class="ece-toggle-row">
+                <ToggleSwitch
+                  v-model="form.tte_enabled"
+                  :disabled="!canUpdate"
+                  input-id="ece-tte"
+                />
+                <label for="ece-tte">Tanda tangan elektronik (TTE) aktif</label>
+              </div>
+              <div class="ece-toggle-row">
+                <ToggleSwitch
+                  v-model="form.blast_vendor_enabled"
+                  :disabled="!canUpdate"
+                  input-id="ece-blast"
+                />
+                <label for="ece-blast">Blast pemberitahuan vendor aktif</label>
               </div>
             </section>
 

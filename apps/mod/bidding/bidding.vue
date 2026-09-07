@@ -49,6 +49,8 @@ const pageError = ref('');
 const loading = ref(false);
 /** Mode tampilan: list | detail. */
 const viewMode = ref('list');
+/** Area kerja: ronde e-Bidding atau Reverse Auction. */
+const workArea = ref('ronde');
 /** Baris ronde (data_list). */
 const rondeRows = ref([]);
 /** Total ronde. */
@@ -61,6 +63,26 @@ const summary = ref(null);
 const filterTahapId = ref(null);
 /** Opsi tahap picklist. */
 const tahapOptions = ref([]);
+/** Opsi tahap reverse_auction. */
+const lelangTahapOptions = ref([]);
+/** Tahap lelang terpilih. */
+const lelangTahapId = ref(null);
+/** Payload leaderboard. */
+const lelangState = ref(null);
+/** Form konfigurasi lelang. */
+const lelangForm = reactive({
+  lelang_harga_pembuka: null,
+  lelang_harga_reserve: null,
+  lelang_penurunan_tipe: 'nominal',
+  lelang_penurunan_minimal: 1,
+  lelang_mulai: null,
+  lelang_selesai_terjadwal: null,
+  lelang_perpanjangan_menit: 5,
+  lelang_mode_visibilitas: 'rank_saja',
+  lelang_format: 'english',
+});
+/** Form bid vendor. */
+const bidForm = reactive({ lelang_bid_harga: null });
 /** Opsi tipe ronde. */
 const tipeOptions = ref([]);
 /** Ronde terpilih (detail). */
@@ -169,6 +191,13 @@ async function loadPicklists() {
         label: `${t.paket_judul || 'Paket'} — ${t.tahap_nama || 'E-Bidding'} (${statusLabel(t.paket_tahap_status)})`,
         value: t.paket_tahap_id,
       }));
+      const lelangRes = await module(MODULE_ID, 'bidding', 'paket_tahap_picklist', {
+        tahap_kode: 'reverse_auction',
+      });
+      lelangTahapOptions.value = unwrapList(lelangRes.result).map((t) => ({
+        label: `${t.paket_judul || 'Paket'} — ${t.tahap_nama || 'Lelang'} (${statusLabel(t.paket_tahap_status)})`,
+        value: t.paket_tahap_id,
+      }));
     }
   } catch {
     tahapOptions.value = [];
@@ -197,6 +226,103 @@ async function boot() {
     pageError.value = formatUserFacingError(e);
   } finally {
     loading.value = false;
+  }
+}
+
+/** Terapkan baris lelang ke form. */
+function applyLelangForm(row) {
+  if (!row) return;
+  lelangForm.lelang_harga_pembuka = row.lelang_harga_pembuka != null ? Number(row.lelang_harga_pembuka) : null;
+  lelangForm.lelang_harga_reserve = row.lelang_harga_reserve != null ? Number(row.lelang_harga_reserve) : null;
+  lelangForm.lelang_penurunan_tipe = row.lelang_penurunan_tipe || 'nominal';
+  lelangForm.lelang_penurunan_minimal = row.lelang_penurunan_minimal != null ? Number(row.lelang_penurunan_minimal) : 1;
+  lelangForm.lelang_mulai = row.lelang_mulai ? new Date(row.lelang_mulai) : null;
+  lelangForm.lelang_selesai_terjadwal = row.lelang_selesai_terjadwal
+    ? new Date(row.lelang_selesai_terjadwal)
+    : null;
+  lelangForm.lelang_perpanjangan_menit = Number(row.lelang_perpanjangan_menit ?? 5);
+  lelangForm.lelang_mode_visibilitas = row.lelang_mode_visibilitas || 'rank_saja';
+  lelangForm.lelang_format = row.lelang_format || 'english';
+}
+
+/** Muat leaderboard lelang (polling ringan). */
+async function loadLelang() {
+  if (!lelangTahapId.value || !can('lelang_leaderboard')) {
+    lelangState.value = null;
+    return;
+  }
+  const res = await module(MODULE_ID, 'lelang', 'leaderboard', {
+    paket_tahap_id: lelangTahapId.value,
+  });
+  const data = res.result ?? res;
+  lelangState.value = data;
+  if (data?.lelang) applyLelangForm(data.lelang);
+}
+
+/** Simpan konfigurasi lelang. */
+async function saveLelang() {
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'lelang', 'konfigurasi', {
+      paket_tahap_id: lelangTahapId.value,
+      ...lelangForm,
+      lelang_mulai: lelangForm.lelang_mulai ? new Date(lelangForm.lelang_mulai).toISOString() : null,
+      lelang_selesai_terjadwal: lelangForm.lelang_selesai_terjadwal
+        ? new Date(lelangForm.lelang_selesai_terjadwal).toISOString()
+        : null,
+    });
+    toast.success(res?.message || 'Konfigurasi lelang disimpan.');
+    await loadLelang();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Buka lelang. */
+async function openLelang() {
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'lelang', 'buka', { paket_tahap_id: lelangTahapId.value });
+    toast.success(res?.message || 'Lelang dibuka.');
+    await loadLelang();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Tutup lelang. */
+async function closeLelang() {
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'lelang', 'tutup', { paket_tahap_id: lelangTahapId.value });
+    toast.success(res?.message || 'Lelang ditutup.');
+    await loadLelang();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Submit bid vendor. */
+async function submitBid() {
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'lelang_bid', 'submit', {
+      paket_tahap_id: lelangTahapId.value,
+      lelang_bid_harga: bidForm.lelang_bid_harga,
+    });
+    toast.success(res?.message || 'Bid tercatat.');
+    bidForm.lelang_bid_harga = null;
+    await loadLelang();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
   }
 }
 
@@ -504,14 +630,26 @@ onMounted(boot);
     <div v-if="viewMode === 'list'" class="eb-shell">
       <div class="eb-shell-header">
         <div class="eb-shell-header-text">
-          <h2 class="eb-title">E-Bidding</h2>
+          <h2 class="eb-title">{{ workArea === 'lelang' ? 'Reverse Auction' : 'E-Bidding' }}</h2>
           <p class="eb-subtitle">
-            Kelola ronde dinamis dan penawaran tersegel per tahap paket.
+            {{
+              workArea === 'lelang'
+                ? 'Kompetisi harga live (English Reverse Auction) dengan leaderboard sesuai visibilitas.'
+                : 'Kelola ronde dinamis dan penawaran tersegel per tahap paket.'
+            }}
           </p>
         </div>
         <div class="eb-shell-header-actions">
           <Button
-            v-if="can('bidding_ronde_konfigurasi') && !isVendorRole"
+            :label="workArea === 'lelang' ? 'Ke ronde' : 'Ke lelang'"
+            icon="pi pi-sync"
+            severity="secondary"
+            outlined
+            size="small"
+            @click="workArea = workArea === 'lelang' ? 'ronde' : 'lelang'"
+          />
+          <Button
+            v-if="can('bidding_ronde_konfigurasi') && !isVendorRole && workArea === 'ronde'"
             label="Tambah ronde"
             icon="pi pi-plus"
             size="small"
@@ -530,7 +668,106 @@ onMounted(boot);
       </div>
 
       <div class="eb-shell-body">
-        <div class="eb-kpi">
+        <div v-if="workArea === 'lelang'" class="eb-lelang">
+          <div class="eb-toolbar">
+            <Select
+              v-model="lelangTahapId"
+              :options="lelangTahapOptions"
+              option-label="label"
+              option-value="value"
+              placeholder="Pilih tahap Reverse Auction"
+              show-clear
+              size="small"
+              @change="loadLelang"
+            />
+            <Button label="Muat" icon="pi pi-refresh" size="small" :disabled="!lelangTahapId" @click="loadLelang" />
+          </div>
+          <Message v-if="!lelangTahapId" severity="info" :closable="false" class="mb-3">
+            Pilih tahap Reverse Auction pada paket. Tahap ini terpisah dari ronde e-Bidding.
+          </Message>
+          <template v-if="lelangTahapId">
+            <p class="eb-subtitle mb-2">
+              Status: {{ lelangState?.lelang?.lelang_status || 'belum dikonfigurasi' }}
+              · Rank saya: {{ lelangState?.view?.rank_saya ?? '—' }}
+            </p>
+            <div v-if="can('lelang_konfigurasi') && !isVendorRole" class="eb-form-grid mb-3">
+              <div>
+                <label>Harga pembuka</label>
+                <InputNumber v-model="lelangForm.lelang_harga_pembuka" :min="0" fluid />
+              </div>
+              <div>
+                <label>Penurunan minimal</label>
+                <InputNumber v-model="lelangForm.lelang_penurunan_minimal" :min="0" fluid />
+              </div>
+              <div>
+                <label>Tipe penurunan</label>
+                <Select
+                  v-model="lelangForm.lelang_penurunan_tipe"
+                  :options="[{ label: 'Nominal', value: 'nominal' }, { label: 'Persentase', value: 'persentase' }]"
+                  option-label="label"
+                  option-value="value"
+                  fluid
+                />
+              </div>
+              <div>
+                <label>Visibilitas</label>
+                <Select
+                  v-model="lelangForm.lelang_mode_visibilitas"
+                  :options="[
+                    { label: 'Harga penuh', value: 'harga_penuh' },
+                    { label: 'Rank saja', value: 'rank_saja' },
+                    { label: 'Anonim', value: 'anonim' },
+                  ]"
+                  option-label="label"
+                  option-value="value"
+                  fluid
+                />
+              </div>
+              <div>
+                <label>Mulai</label>
+                <DatePicker v-model="lelangForm.lelang_mulai" show-time hour-format="24" fluid />
+              </div>
+              <div>
+                <label>Selesai</label>
+                <DatePicker v-model="lelangForm.lelang_selesai_terjadwal" show-time hour-format="24" fluid />
+              </div>
+              <div>
+                <label>Anti-sniping (menit)</label>
+                <InputNumber v-model="lelangForm.lelang_perpanjangan_menit" :min="0" fluid />
+              </div>
+              <div class="flex gap-2 align-items-end">
+                <Button label="Simpan" size="small" :loading="saving" @click="saveLelang" />
+                <Button
+                  v-if="lelangState?.lelang?.lelang_status === 'scheduled'"
+                  label="Buka"
+                  size="small"
+                  severity="success"
+                  @click="openLelang"
+                />
+                <Button
+                  v-if="lelangState?.lelang?.lelang_status === 'ongoing'"
+                  label="Tutup"
+                  size="small"
+                  severity="danger"
+                  @click="closeLelang"
+                />
+              </div>
+            </div>
+            <div v-if="isVendorRole && lelangState?.lelang?.lelang_status === 'ongoing'" class="eb-toolbar mb-3">
+              <InputNumber v-model="bidForm.lelang_bid_harga" :min="0" placeholder="Harga bid" />
+              <Button label="Kirim bid" size="small" :loading="saving" @click="submitBid" />
+            </div>
+            <DataTable :value="lelangState?.view?.bids || []" size="small" striped-rows empty-message="Belum ada bid.">
+              <Column field="lelang_bid_rank" header="Rank" />
+              <Column field="vendor_id" header="Penyedia" />
+              <Column header="Harga">
+                <template #body="{ data }">{{ money(data.lelang_bid_harga) }}</template>
+              </Column>
+            </DataTable>
+          </template>
+        </div>
+
+        <div v-if="workArea === 'ronde'" class="eb-kpi">
           <div class="eb-kpi-item">
             <span>Draf</span>
             <strong>{{ counts.draft }}</strong>
@@ -549,7 +786,7 @@ onMounted(boot);
           </div>
         </div>
 
-        <div class="eb-toolbar">
+        <div v-if="workArea === 'ronde'" class="eb-toolbar">
           <Select
             v-if="!isVendorRole && tahapOptions.length"
             v-model="filterTahapId"
@@ -571,6 +808,7 @@ onMounted(boot);
         </div>
 
         <DataTable
+          v-if="workArea === 'ronde'"
           :value="rondeRows"
           :loading="loading"
           data-key="bidding_ronde_id"

@@ -22,6 +22,8 @@ function flags(inventory_enabled: boolean): EprocFlags {
         anggaran_enabled: false,
         inventory_enabled,
         customer_enabled: false,
+        tte_enabled: false,
+        blast_vendor_enabled: false,
     };
 }
 

@@ -2,12 +2,15 @@
 
 ## 2026-09-07
 
+### Added
+- TTE internal (Fase 3): action `kontrak_tte_sign`, tabel `tte_dokumen`, flag `tte_enabled`, tombol di tab Kick Off.
+
 ### Changed
 - module_id diganti: hapus prefiks `eproc-` (folder, handler, Vue, registrasi RBAC, SPEC). Migrasi live: `docs/database/script/055_rename_module_id_drop_eproc_prefix.sql`.
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
-- (Handler/Vue MVP pola B + Fase 2 pola A/C/Kick Off selesai; TTE tetap stub)
+- (Handler/Vue MVP pola B + Fase 2 pola A/C/Kick Off + TTE internal Fase 3)
 
 ## 2026-09-07 — Plan 14 Fase 2
 

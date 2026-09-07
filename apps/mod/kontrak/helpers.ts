@@ -32,6 +32,8 @@ export const KONTRAK_MSG = {
     RETURN_ALASAN_REQUIRED: 'Isi alasan pengembalian ke Tim Pengadaan.',
     UNIQUE_CONFLICT: 'Data bentrok dengan entri yang sudah ada.',
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
+    TTE_DISABLED: 'Tanda tangan elektronik nonaktif untuk organisasi ini.',
+    TTE_ENTITAS_INVALID: 'Jenis dokumen TTE tidak dikenali.',
 } as const;
 
 /** Pola penutupan kontrak (selaras flag tenant). */

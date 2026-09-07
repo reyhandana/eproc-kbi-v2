@@ -20,9 +20,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 - Catatan gap (Plan 19, diperbarui setelah implementasi Fase 2 2026-09-07):
   - **Fase 2 (sudah dikerjakan):** `prakondisi`; approval tautan publik + OTP; formula HEA/MPV/FPPMKL + sanggah; kontrak pola A/C + Kick Off.
-  - **Fase 3 (sebagian, 2026-09-07):** modul `inventory` (Plan 17) + `customer` (Plan 18) sudah dikerjakan. Sisa: Reverse Auction / lelang realtime; TTE; blast vendor.
+  - **Fase 3 (2026-09-07):** `inventory`, `customer`, Reverse Auction (polling), TTE internal, blast vendor. SQL `074` sudah apply. Sisa di luar fase: Excel/PDF native laporan; TTE penyedia PKI eksternal.
   - **Ekspor:** Excel/PDF native di `laporan` (MVP = CSV saja).
-  - **Data seed happy-path:** DB live sudah punya 13 `module_id` domain terdaftar, tetapi tabel transaksi (`paket`/`vendor`/`usulan`/`kontrak`/`approval_tugas`) masih kosong — jalur fungsional ujung-ke-ujung perlu dijalankan manual di UI setelah seed/konfigurasi.
+  - **Data seed happy-path:** `075_seed_plan19_happy_path_mvp.sql` sudah apply (2026-09-07) — 1 paket selesai + rantai vendor/usulan/evaluasi/penetapan/kontrak/BAST di tenant demo.
 
 ### Changed
 

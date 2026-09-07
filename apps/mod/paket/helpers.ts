@@ -82,6 +82,7 @@ export const PAKET_MSG = {
 export const MVP_STAGE_CODES = [
     'aanwijzing',
     'e_bidding',
+    'reverse_auction',
     'evaluasi_teknis',
     'klarifikasi_negosiasi',
     'penetapan_pemenang',

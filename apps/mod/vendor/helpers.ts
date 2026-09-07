@@ -24,6 +24,8 @@ export const VENDOR_MSG = {
     TIKET_STATUS: 'Status tiket tidak valid.',
     PASSWORD_SHORT: 'Kata sandi minimal 6 karakter.',
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
+    BLAST_DISABLED: 'Pemberitahuan massal vendor nonaktif untuk organisasi ini.',
+    BLAST_REQUIRED: 'Judul dan isi pemberitahuan wajib diisi.',
 } as const;
 
 /** Status vendor yang diizinkan DDL. */

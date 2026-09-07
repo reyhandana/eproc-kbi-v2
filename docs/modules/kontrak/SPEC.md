@@ -2,13 +2,13 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Implemented MVP pola B + Fase 2 pola A/C & Kick Off (Plan 14) |
+| Status | Implemented MVP pola B + Fase 2 pola A/C & Kick Off + Fase 3 TTE internal (Plan 14) |
 | Plan | `docs/plans/14-kontrak.md` |
 | Requirement | FSD-7.1–7.4; PRD §5.7 (kontrak); Tech Spec §4 / §6.1 (`kontrak*`, `po_spk`, `agreement`, `bast`, `kick_off`) / §7; Stage Architecture §6.2 / §8 (dual tulis tahap paket) |
 
 ## Tujuan Modul
 
-Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repository versioning, tiga pola penutupan lewat flag tenant `contract_closure_pattern`, serta alur closure (PO/SPK → Agreement → BAST, handoff Legal, atau SPK sederhana). MVP mengimplementasikan **pola B** `po_spk_agreement_bast` end-to-end; **Fase 2** mengimplementasikan pola A `legal_handoff`, pola C `simple_spk` (+ `kontrak_tutup_simple`), dan Kick Off. TTE dokumen = stub terpisah.
+Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repository versioning, tiga pola penutupan lewat flag tenant `contract_closure_pattern`, serta alur closure (PO/SPK → Agreement → BAST, handoff Legal, atau SPK sederhana). MVP mengimplementasikan **pola B** `po_spk_agreement_bast` end-to-end; **Fase 2** mengimplementasikan pola A `legal_handoff`, pola C `simple_spk` (+ `kontrak_tutup_simple`), dan Kick Off. **Fase 3** mencatat TTE internal di `tte_dokumen` (bukan PKI eksternal).
 
 ## Flow
 
@@ -38,7 +38,8 @@ Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repositor
 
 ### Kick Off — Fase 2
 
-- `kick_off_upsert` / `kick_off_list` — jadwal (`kick_off_jadwal`) + notulen URL; satu baris umum per `kontrak_id`; TTE dokumen = stub.
+- `kick_off_upsert` / `kick_off_list` — jadwal (`kick_off_jadwal`) + notulen URL; satu baris umum per `kontrak_id`.
+- `kontrak_tte_sign` — catat TTE internal (`tte_dokumen`, provider `internal`) bila flag `tte_enabled`; bukan integrasi PKI eksternal.
 
 ### Status / state
 
@@ -65,7 +66,7 @@ Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repositor
 - FSD-7.1 — pola A handoff Legal [Fase 2 implemented]
 - FSD-7.2 — pola B PO/SPK + Agreement + BAST (+ Kick Off) [MVP + Kick Off Fase 2]
 - FSD-7.3 — pola C SPK sederhana [Fase 2 implemented]
-- FSD-7.4 — repository versioning, daftar kontrak, TTE opsional (TTE Fase 2)
+- FSD-7.4 — repository versioning, daftar kontrak, TTE internal opsional (Fase 3, flag `tte_enabled`)
 - Tech Spec §6.1 — tabel closure; mutasi sensitif `log=1`
 - Stage Architecture §8 — tabel milik `kontrak`; tahap paket boleh menulis Knex ke tabel yang sama
 
@@ -82,6 +83,7 @@ Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repositor
 | `agreement` | Dokumen Agreement; UNIQUE `kontrak_id` | `tenant_id` |
 | `bast` | Serah terima + status approval; FK pemeriksa → `fw_users` | `tenant_id` |
 | `kick_off` | Jadwal & notulen Kick Off (Fase 2 DDL) | `tenant_id` |
+| `tte_dokumen` | Jejak TTE internal (Fase 3, DDL `074`) | `tenant_id` |
 
 ### Dibaca (milik modul lain / fw) — **tidak** di-CREATE di 053
 
@@ -134,6 +136,7 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 | `kontrak_tutup_simple` | `kontrak` | `tutup_simple` | Tutup kontrak pola SPK sederhana (pola C) | `developer`, `tim-pengadaan` | 1 |
 | `kick_off_upsert` | `kick_off` | `upsert` | Buat/ubah Kick Off | `developer`, `tim-pengadaan` | 0 |
 | `kick_off_list` | `kick_off` | `list` | Daftar Kick Off | `developer`, `tim-pengadaan`, `executive` | 0 |
+| `kontrak_tte_sign` | `kontrak_tte` | `sign` | Catat TTE internal dokumen kontrak | `developer`, `tim-pengadaan`, `legal` | 1 |
 
 ## Event / Notifikasi
 
@@ -157,7 +160,6 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 
 - Menulis `penetapan` / Assign PIC (`penetapan`)
 - Orkestrasi open/close tahap paket (Stage Engine di `paket`); hook Stage di folder stages paket (Task 2)
-- Implementasi penuh TTE dokumen (stub terpisah)
+- Integrasi TTE penyedia PKI eksternal (Fase 3 hanya pencatatan internal `tte_dokumen`)
 - Penilaian kinerja vendor setelah BAST approved (plan 05 / modul kinerja)
 - History multi-kontrak per paket (MVP: UNIQUE `paket_id`)
-- (Handler/Vue MVP pola B selesai di Task 2; pola A/C + Kick Off + TTE tetap Fase 2)

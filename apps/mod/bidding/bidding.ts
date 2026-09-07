@@ -7,6 +7,9 @@ import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwMo
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     BIDDING_MSG,
+    computeMinNextBid,
+    extendSelesaiAktual,
+    isBidBelowMinimum,
     isPgCheckViolation,
     isPgUniqueViolation,
     isVendorOwnDataActor,
@@ -16,10 +19,15 @@ import {
     parseOptionalHarga,
     parseOptionalTkdn,
     parseOptionalUuid,
+    requireLelangFormat,
+    requirePenurunanTipe,
     requirePesertaStatus,
     requireText,
     requireUuid,
+    requireVisibilitas,
     resolveVendorId,
+    shapeLeaderboard,
+    shouldExtendAuction,
     validateCeilingHarga,
     validatePerbaikanHarga,
 } from './helpers.js';
@@ -125,9 +133,48 @@ async function requireOwnVendorId(knex: Knex, ctx: Ctx): Promise<string> {
     return own;
 }
 
-/** Stub lelang Fase 3 — pesan tetap. */
-function lelangStub(): never {
-    throw errValidate(BIDDING_MSG.LELANG_FASE3);
+/** Pastikan paket_tahap adalah reverse_auction milik tenant. */
+async function assertPaketTahapLelang(
+    knex: Knex,
+    tenantId: string,
+    paketTahapId: string,
+): Promise<Record<string, unknown>> {
+    await assertTable(knex, 'paket_tahap');
+    await assertTable(knex, 'tahap');
+    const row = await knex('paket_tahap as pt')
+        .join('tahap as t', 't.tahap_id', 'pt.tahap_id')
+        .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId })
+        .select('pt.*', 't.tahap_kode', 't.tahap_nama', 'pt.paket_id')
+        .first();
+    if (!row) {
+        throw errValidate(BIDDING_MSG.TAHAP_NOT_FOUND);
+    }
+    if (String((row as { tahap_kode?: unknown }).tahap_kode ?? '') !== 'reverse_auction') {
+        throw errValidate(BIDDING_MSG.TAHAP_NOT_LELANG);
+    }
+    return row as Record<string, unknown>;
+}
+
+/** Vendor lolos evaluasi bila ada snapshot hasil; jika belum ada hasil, izinkan. */
+async function assertLelangEligible(
+    knex: Knex,
+    tenantId: string,
+    paketId: string,
+    vendorId: string,
+): Promise<void> {
+    if (!(await knex.schema.hasTable('evaluasi_hasil'))) {
+        return;
+    }
+    const countRow = await knex('evaluasi_hasil').where({ tenant_id: tenantId, paket_id: paketId }).count({ c: '*' }).first();
+    if (Number(countRow?.c ?? 0) === 0) {
+        return;
+    }
+    const own = await knex('evaluasi_hasil')
+        .where({ tenant_id: tenantId, paket_id: paketId, vendor_id: vendorId })
+        .first();
+    if (!own) {
+        throw errValidate(BIDDING_MSG.LELANG_NOT_ELIGIBLE);
+    }
 }
 
 /** Ambil ronde milik tenant. */
@@ -931,7 +978,10 @@ async function biddingPaketTahapPicklist(knex: Knex, ctx: Ctx, params: Record<st
     let q = knex('paket_tahap as pt')
         .join('tahap as t', 't.tahap_id', 'pt.tahap_id')
         .leftJoin('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.tenant_id': tenantId, 't.tahap_kode': 'e_bidding' });
+        .where({
+            'pt.tenant_id': tenantId,
+            't.tahap_kode': String(params.tahap_kode ?? 'e_bidding').trim() || 'e_bidding',
+        });
 
     if (paketId) {
         q = q.andWhere({ 'pt.paket_id': paketId });
@@ -951,6 +1001,258 @@ async function biddingPaketTahapPicklist(knex: Knex, ctx: Ctx, params: Record<st
             't.tahap_nama',
             'p.paket_judul',
         );
+}
+
+/** Ambil lelang per tahap. */
+async function fetchLelangByTahap(
+    knex: Knex,
+    tenantId: string,
+    paketTahapId: string,
+): Promise<Record<string, unknown> | null> {
+    const row = await knex('lelang').where({ tenant_id: tenantId, paket_tahap_id: paketTahapId }).first();
+    return (row as Record<string, unknown> | undefined) ?? null;
+}
+
+/** Upsert konfigurasi lelang (hanya scheduled / baris baru). */
+async function lelangKonfigurasi(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'lelang');
+    const tenantId = tenantOf(ctx);
+    const paketTahapId = requireUuid(params.paket_tahap_id, BIDDING_MSG.TAHAP_NOT_FOUND);
+    await assertPaketTahapLelang(knex, tenantId, paketTahapId);
+
+    const hargaPembuka = parseOptionalHarga(params.lelang_harga_pembuka);
+    if (hargaPembuka == null) {
+        throw errValidate(BIDDING_MSG.HARGA_INVALID);
+    }
+    const reserve = parseOptionalHarga(params.lelang_harga_reserve);
+    const penurunanTipe = requirePenurunanTipe(params.lelang_penurunan_tipe);
+    const penurunanMinimal = parseOptionalHarga(params.lelang_penurunan_minimal);
+    if (penurunanMinimal == null || penurunanMinimal <= 0) {
+        throw errValidate(BIDDING_MSG.LELANG_BID_INVALID);
+    }
+    const existing = await fetchLelangByTahap(knex, tenantId, paketTahapId);
+    if (existing && String(existing.lelang_status) !== 'scheduled') {
+        throw errValidate(BIDDING_MSG.LELANG_NOT_SCHEDULED);
+    }
+
+    const mulai = params.lelang_mulai ? new Date(String(params.lelang_mulai)) : null;
+    const selesai = params.lelang_selesai_terjadwal ? new Date(String(params.lelang_selesai_terjadwal)) : null;
+    const patch = {
+        lelang_format: requireLelangFormat(params.lelang_format),
+        lelang_harga_pembuka: hargaPembuka,
+        lelang_harga_reserve: reserve,
+        lelang_penurunan_tipe: penurunanTipe,
+        lelang_penurunan_minimal: penurunanMinimal,
+        lelang_mulai: mulai,
+        lelang_selesai_terjadwal: selesai,
+        lelang_selesai_aktual: selesai,
+        lelang_perpanjangan_menit: Math.max(0, Number(params.lelang_perpanjangan_menit ?? 0) || 0),
+        lelang_mode_visibilitas: requireVisibilitas(params.lelang_mode_visibilitas),
+        updated_by: ctx.userId,
+        updated_at: knex.fn.now(),
+    };
+
+    let lelangId: string;
+    if (existing) {
+        lelangId = String(existing.lelang_id);
+        await knex('lelang').where({ lelang_id: lelangId }).update(patch);
+    } else {
+        lelangId = randomUUID();
+        await knex('lelang').insert({
+            lelang_id: lelangId,
+            tenant_id: tenantId,
+            paket_tahap_id: paketTahapId,
+            lelang_status: 'scheduled',
+            created_by: ctx.userId,
+            ...patch,
+        });
+    }
+    const after = await knex('lelang').where({ lelang_id: lelangId }).first();
+    await audit(knex, ctx, tenantId, 'lelang', lelangId, existing ? 'update' : 'insert', existing, after);
+    return { result: { ok: true, lelang_id: lelangId }, message: 'Konfigurasi lelang disimpan.' };
+}
+
+/** Buka lelang scheduled → ongoing. */
+async function lelangBuka(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'lelang');
+    const tenantId = tenantOf(ctx);
+    const paketTahapId = requireUuid(params.paket_tahap_id, BIDDING_MSG.TAHAP_NOT_FOUND);
+    const before = await fetchLelangByTahap(knex, tenantId, paketTahapId);
+    if (!before) {
+        throw errValidate(BIDDING_MSG.LELANG_NOT_FOUND);
+    }
+    if (String(before.lelang_status) !== 'scheduled') {
+        throw errValidate(BIDDING_MSG.LELANG_NOT_SCHEDULED);
+    }
+    await knex('lelang').where({ lelang_id: before.lelang_id }).update({
+        lelang_status: 'ongoing',
+        updated_by: ctx.userId,
+        updated_at: knex.fn.now(),
+    });
+    const after = await knex('lelang').where({ lelang_id: before.lelang_id }).first();
+    await audit(knex, ctx, tenantId, 'lelang', String(before.lelang_id), 'buka', before, after);
+    return { result: { ok: true, lelang_id: before.lelang_id }, message: 'Lelang dibuka.' };
+}
+
+/** Tutup lelang → closed (panitia atau waktu habis). */
+async function lelangTutup(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'lelang');
+    const tenantId = tenantOf(ctx);
+    const paketTahapId = requireUuid(params.paket_tahap_id, BIDDING_MSG.TAHAP_NOT_FOUND);
+    const before = await fetchLelangByTahap(knex, tenantId, paketTahapId);
+    if (!before) {
+        throw errValidate(BIDDING_MSG.LELANG_NOT_FOUND);
+    }
+    if (String(before.lelang_status) === 'closed') {
+        return { result: { ok: true, lelang_id: before.lelang_id }, message: 'Lelang sudah ditutup.' };
+    }
+    await knex('lelang').where({ lelang_id: before.lelang_id }).update({
+        lelang_status: 'closed',
+        updated_by: ctx.userId,
+        updated_at: knex.fn.now(),
+    });
+    await audit(knex, ctx, tenantId, 'lelang', String(before.lelang_id), 'tutup', before, { lelang_status: 'closed' });
+    return { result: { ok: true, lelang_id: before.lelang_id }, message: 'Lelang ditutup.' };
+}
+
+/** Hitung ulang rank bid (harga naik). */
+async function recomputeLelangRanks(trx: Knex, lelangId: string): Promise<void> {
+    const bids = await trx('lelang_bid').where({ lelang_id: lelangId }).orderBy('lelang_bid_harga', 'asc');
+    let rank = 1;
+    for (const bid of bids as { lelang_bid_id: string }[]) {
+        await trx('lelang_bid').where({ lelang_bid_id: bid.lelang_bid_id }).update({ lelang_bid_rank: rank });
+        rank += 1;
+    }
+}
+
+/** Vendor submit bid (row-lock + anti-sniping). */
+async function lelangBidSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'lelang');
+    await assertTable(knex, 'lelang_bid');
+    const tenantId = tenantOf(ctx);
+    const vendorId = await requireOwnVendorId(knex, ctx);
+    const paketTahapId = requireUuid(params.paket_tahap_id, BIDDING_MSG.TAHAP_NOT_FOUND);
+    const tahap = await assertPaketTahapLelang(knex, tenantId, paketTahapId);
+    await assertLelangEligible(knex, tenantId, String(tahap.paket_id), vendorId);
+    const harga = parseOptionalHarga(params.lelang_bid_harga);
+    if (harga == null) {
+        throw errValidate(BIDDING_MSG.LELANG_BID_INVALID);
+    }
+
+    const bidId = randomUUID();
+    try {
+        await knex.transaction(async (trx) => {
+            const state = await trx('lelang')
+                .where({ tenant_id: tenantId, paket_tahap_id: paketTahapId })
+                .forUpdate()
+                .first();
+            if (!state) {
+                throw errValidate(BIDDING_MSG.LELANG_NOT_FOUND);
+            }
+            if (String(state.lelang_status) !== 'ongoing') {
+                throw errValidate(BIDDING_MSG.LELANG_NOT_ONGOING);
+            }
+            const now = new Date();
+            const selesai = state.lelang_selesai_aktual ? new Date(String(state.lelang_selesai_aktual)) : null;
+            if (selesai && now.getTime() > selesai.getTime()) {
+                await trx('lelang').where({ lelang_id: state.lelang_id }).update({
+                    lelang_status: 'closed',
+                    updated_at: trx.fn.now(),
+                });
+                throw errValidate(BIDDING_MSG.LELANG_ENDED);
+            }
+
+            const lowest = await trx('lelang_bid')
+                .where({ lelang_id: state.lelang_id })
+                .orderBy('lelang_bid_harga', 'asc')
+                .first();
+            const batasAtas = lowest
+                ? Number((lowest as { lelang_bid_harga: number }).lelang_bid_harga)
+                : Number(state.lelang_harga_pembuka);
+            const minNext = computeMinNextBid(
+                batasAtas,
+                String(state.lelang_penurunan_tipe) as 'nominal' | 'persentase',
+                Number(state.lelang_penurunan_minimal),
+            );
+            if (!isBidBelowMinimum(harga, minNext)) {
+                throw errValidate(BIDDING_MSG.LELANG_BID_TOO_HIGH);
+            }
+
+            let memicu = false;
+            if (selesai) {
+                memicu = shouldExtendAuction(selesai, now, Number(state.lelang_perpanjangan_menit ?? 0));
+                if (memicu) {
+                    const baru = extendSelesaiAktual(selesai, Number(state.lelang_perpanjangan_menit));
+                    await trx('lelang').where({ lelang_id: state.lelang_id }).update({
+                        lelang_selesai_aktual: baru,
+                        updated_at: trx.fn.now(),
+                    });
+                }
+            }
+
+            await trx('lelang_bid').insert({
+                lelang_bid_id: bidId,
+                tenant_id: tenantId,
+                lelang_id: state.lelang_id,
+                vendor_id: vendorId,
+                lelang_bid_harga: harga,
+                lelang_bid_waktu: now,
+                lelang_bid_memicu_perpanjangan: memicu,
+                created_by: ctx.userId,
+            });
+            await recomputeLelangRanks(trx, String(state.lelang_id));
+        });
+    } catch (err) {
+        reraiseDb(err);
+    }
+
+    await audit(knex, ctx, tenantId, 'lelang_bid', bidId, 'submit', null, {
+        vendor_id: vendorId,
+        lelang_bid_harga: harga,
+    });
+    return { result: { ok: true, lelang_bid_id: bidId }, message: 'Bid tercatat.' };
+}
+
+/** Leaderboard + konfigurasi (reserve disembunyikan dari vendor). */
+async function lelangLeaderboard(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'lelang');
+    const tenantId = tenantOf(ctx);
+    const paketTahapId = requireUuid(params.paket_tahap_id, BIDDING_MSG.TAHAP_NOT_FOUND);
+    const lelang = await fetchLelangByTahap(knex, tenantId, paketTahapId);
+    if (!lelang) {
+        return { lelang: null, view: null };
+    }
+
+    const selesai = lelang.lelang_selesai_aktual ? new Date(String(lelang.lelang_selesai_aktual)) : null;
+    if (String(lelang.lelang_status) === 'ongoing' && selesai && Date.now() > selesai.getTime()) {
+        await knex('lelang').where({ lelang_id: lelang.lelang_id }).update({
+            lelang_status: 'closed',
+            updated_at: knex.fn.now(),
+        });
+        lelang.lelang_status = 'closed';
+    }
+
+    const isVendor = await isVendorOwnDataActor(knex, ctx.userId);
+    const ownVendorId = isVendor ? await resolveVendorId(knex, ctx.userId) : null;
+    const bids = await knex('lelang_bid')
+        .where({ lelang_id: lelang.lelang_id })
+        .orderBy('lelang_bid_harga', 'asc')
+        .select('vendor_id', 'lelang_bid_harga', 'lelang_bid_rank', 'lelang_bid_waktu');
+
+    const view = shapeLeaderboard({
+        bids: bids as { vendor_id: string; lelang_bid_harga: number; lelang_bid_rank: number | null }[],
+        mode: String(lelang.lelang_mode_visibilitas) as 'harga_penuh' | 'rank_saja' | 'anonim',
+        isVendor,
+        ownVendorId,
+        hargaPembuka: Number(lelang.lelang_harga_pembuka),
+        hargaReserve: lelang.lelang_harga_reserve == null ? null : Number(lelang.lelang_harga_reserve),
+    });
+
+    const publicLelang = { ...lelang };
+    if (isVendor) {
+        delete publicLelang.lelang_harga_reserve;
+    }
+    return { lelang: publicLelang, view };
 }
 
 /** Handler modul bidding. */
@@ -988,11 +1290,15 @@ export async function handle(
         case 'bidding_paket_tahap_picklist':
             return biddingPaketTahapPicklist(knex, ctx, params);
         case 'lelang_konfigurasi':
+            return lelangKonfigurasi(knex, ctx, params);
         case 'lelang_buka':
+            return lelangBuka(knex, ctx, params);
         case 'lelang_tutup':
+            return lelangTutup(knex, ctx, params);
         case 'lelang_bid_submit':
+            return lelangBidSubmit(knex, ctx, params);
         case 'lelang_leaderboard':
-            return lelangStub();
+            return lelangLeaderboard(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

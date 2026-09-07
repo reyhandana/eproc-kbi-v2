@@ -76,6 +76,10 @@ const showSkor = ref(false);
 const showTiket = ref(false);
 /** Saving flag modal. */
 const saving = ref(false);
+/** Dialog blast vendor. */
+const showBlast = ref(false);
+/** Form blast. */
+const blastForm = reactive({ judul: '', pesan: '' });
 
 /** Form registrasi. */
 const insertForm = reactive({
@@ -455,6 +459,25 @@ async function submitTiket() {
   }
 }
 
+/** Kirim blast ke vendor aktif. */
+async function sendBlast() {
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'vendor_blast', 'send', {
+      vendor_blast_judul: blastForm.judul,
+      vendor_blast_pesan: blastForm.pesan,
+    });
+    toast.success(res?.message || 'Pemberitahuan terkirim.');
+    showBlast.value = false;
+    blastForm.judul = '';
+    blastForm.pesan = '';
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
 /** Resolve tiket. */
 async function resolveTiket(row, status) {
   saving.value = true;
@@ -497,6 +520,15 @@ onMounted(() => {
           </p>
         </div>
         <div class="ev-shell-header-actions">
+          <Button
+            v-if="can('vendor_blast_send')"
+            label="Blast"
+            icon="pi pi-megaphone"
+            severity="secondary"
+            outlined
+            size="small"
+            @click="showBlast = true"
+          />
           <Button
             v-if="canInsert"
             label="Registrasi"
@@ -1016,6 +1048,30 @@ onMounted(() => {
       <template #footer>
         <Button label="Batal" severity="secondary" outlined @click="showTiket = false" />
         <Button label="Kirim" icon="pi pi-send" :loading="saving" @click="submitTiket" />
+      </template>
+    </AppModalDialog>
+
+    <AppModalDialog
+      v-model:visible="showBlast"
+      variant="info"
+      icon="pi pi-megaphone"
+      title="Blast vendor"
+      subtitle="Kirim pemberitahuan ke PIC vendor aktif"
+      size="md"
+    >
+      <div class="ev-form-grid">
+        <div class="ev-field ev-field-full">
+          <label for="bl-judul">Judul</label>
+          <InputText id="bl-judul" v-model="blastForm.judul" fluid />
+        </div>
+        <div class="ev-field ev-field-full">
+          <label for="bl-pesan">Pesan</label>
+          <Textarea id="bl-pesan" v-model="blastForm.pesan" rows="4" fluid />
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Batal" severity="secondary" outlined @click="showBlast = false" />
+        <Button label="Kirim" icon="pi pi-send" :loading="saving" @click="sendBlast" />
       </template>
     </AppModalDialog>
   </div>

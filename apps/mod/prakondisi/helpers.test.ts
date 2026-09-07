@@ -19,6 +19,8 @@ function flags(prinsip_enabled: boolean, anggaran_enabled: boolean): EprocFlags 
         anggaran_enabled,
         inventory_enabled: false,
         customer_enabled: false,
+        tte_enabled: false,
+        blast_vendor_enabled: false,
     };
 }
 

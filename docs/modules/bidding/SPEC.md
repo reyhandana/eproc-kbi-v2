@@ -10,7 +10,7 @@
 
 Modul ini adalah **mesin ronde e-Bidding dinamis**: Tim Pengadaan mengonfigurasi rangkaian `bidding_ronde` per `paket_tahap` (tahap `e_bidding`), menyaring peserta, membuka/menutup ronde, dan Vendor mengirim submission tersegel (dokumen dan/atau harga). Perilaku ronde **data-driven** dari master `bidding_tipe_ronde` (sudah di seed 030) + flag per ronde — **bukan** enum hardcoded jumlah/label ronde di kode.
 
-**Reverse Auction / lelang** (FSD-5.7) masuk kepemilikan modul yang sama (domain harga kompetitif), tetapi **Fase 3**: DDL `lelang` / `lelang_bid` disiapkan sekarang; action stub di Task 2 (tolak dengan pesan Fase 3 sampai diimplementasi).
+**Reverse Auction / lelang** (FSD-5.7) masuk kepemilikan modul yang sama (domain harga kompetitif). **Fase 3 implemented**: English Reverse Auction, validasi penurunan, anti-sniping, leaderboard visibilitas, Stage `reverse_auction`.
 
 Status tahap paket tetap SSOT di `paket_tahap` (`paket`). Handler bidding **boleh** baca/tulis tabel domain via Knex; **jangan** memanggil handler `paket` / `module('paket', …)`. Hook Stage (`onOpen` / `validateCanClose` / `getSummary`) di `paket/stages/bidding/` (Task 2).
 
@@ -43,10 +43,12 @@ Jumlah dan label ronde bebas. Tiga contoh konfigurasi Tim Pengadaan:
 5. Jika `bidding_ronde_wajib_dokumen` / `wajib_harga`: dokumen / harga wajib ada.
 6. Sealed sampai tutup ronde.
 
-### Lelang (Fase 3 stub)
+### Lelang (Fase 3)
 
-1. Tahap `reverse_auction` — tabel `lelang` (1 per `paket_tahap`) + `lelang_bid`.
-2. Action `lelang_*` didaftarkan di RBAC sekarang; Task 2 stub → `ERR_VALIDATE_422` "Lelang belum aktif (Fase 3)" kecuali implementasi Fase 3.
+1. Tahap `reverse_auction` — satu baris `lelang` per `paket_tahap`.
+2. Panitia `lelang_konfigurasi` (scheduled) → `lelang_buka` → vendor `lelang_bid_submit` (row-lock, penurunan minimal, anti-sniping) → `lelang_tutup` atau auto-close saat waktu habis.
+3. `lelang_leaderboard` menyesuaikan `lelang_mode_visibilitas`; harga reserve tidak dikirim ke vendor.
+4. Hanya vendor yang punya baris `evaluasi_hasil` (jika snapshot sudah ada) yang boleh bid.
 
 ### Status / state
 
@@ -61,14 +63,14 @@ Jumlah dan label ronde bebas. Tiga contoh konfigurasi Tim Pengadaan:
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer` | Akses penuh semua action (wajib) |
-| `tim-pengadaan` | Konfigurasi/buka/tutup ronde, filter peserta, list/unseal submission, picklist, lelang panitia (stub) |
-| `vendor` | Own-data: list ronde/submission, submit, leaderboard lelang stub |
-| `executive` | Baca opsional (list ronde/submission, leaderboard stub) |
+| `tim-pengadaan` | Konfigurasi/buka/tutup ronde, filter peserta, list/unseal submission, picklist, lelang panitia |
+| `vendor` | Own-data: list ronde/submission, submit, leaderboard lelang |
+| `executive` | Baca opsional (list ronde/submission, leaderboard) |
 
 ## Requirement yang Dicakup
 
 - FSD-5.2 — e-Bidding multi-ronde dinamis (konfigurasi, filter peserta, sealed, ceiling, wajib perbaikan harga)
-- FSD-5.7 — Reverse Auction / lelang (DDL sekarang; runtime Fase 3)
+- FSD-5.7 — Reverse Auction / lelang (runtime Fase 3 implemented)
 - Tech Spec §6.1 / §7.2 — katalog tabel + matriks action bidding/lelang
 - Stage Architecture §6.3 — flow ronde data-driven; Stage hook di Task 2
 
@@ -129,11 +131,11 @@ Tidak boleh: impor `{module_id}.ts` lain, `module('modul-lain', …)` dari Vue.
 | `bidding_submission_buka` | `bidding_submission` | `buka` | Unseal submission setelah ronde closed | `developer`, `tim-pengadaan` | 1 |
 | `bidding_tipe_ronde_picklist` | `bidding_tipe_ronde` | `picklist` | Picklist tipe ronde master | `developer`, `tim-pengadaan` | 0 |
 | `bidding_paket_tahap_picklist` | `bidding` | `paket_tahap_picklist` | Picklist tahap paket bidding | `developer`, `tim-pengadaan` | 0 |
-| `lelang_konfigurasi` | `lelang` | `konfigurasi` | Konfigurasi lelang (Fase 3 stub) | `developer`, `tim-pengadaan` | 1 |
-| `lelang_buka` | `lelang` | `buka` | Buka lelang (Fase 3 stub) | `developer`, `tim-pengadaan` | 1 |
-| `lelang_tutup` | `lelang` | `tutup` | Tutup lelang (Fase 3 stub) | `developer`, `tim-pengadaan` | 1 |
-| `lelang_bid_submit` | `lelang_bid` | `submit` | Submit bid (Fase 3 stub; vendor own-data) | `developer`, `vendor` | 1 |
-| `lelang_leaderboard` | `lelang` | `leaderboard` | Leaderboard (Fase 3 stub) | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
+| `lelang_konfigurasi` | `lelang` | `konfigurasi` | Konfigurasi lelang | `developer`, `tim-pengadaan` | 1 |
+| `lelang_buka` | `lelang` | `buka` | Buka lelang | `developer`, `tim-pengadaan` | 1 |
+| `lelang_tutup` | `lelang` | `tutup` | Tutup lelang | `developer`, `tim-pengadaan` | 1 |
+| `lelang_bid_submit` | `lelang_bid` | `submit` | Submit bid (vendor own-data) | `developer`, `vendor` | 1 |
+| `lelang_leaderboard` | `lelang` | `leaderboard` | Leaderboard | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
 
 ## Event / Notifikasi
 
@@ -157,4 +159,4 @@ Tidak boleh: impor `{module_id}.ts` lain, `module('modul-lain', …)` dari Vue.
 - Aanwijzing, undangan/apply, beauty contest (`tender`)
 - Master tipe ronde CRUD admin (`master-data` — tabel `bidding_tipe_ronde` sudah di 030)
 - Membuat ulang tabel `bidding_tipe_ronde`
-- Implementasi runtime Reverse Auction penuh (Fase 3 — hanya DDL + action stub)
+- Penetapan pemenang otomatis dari harga lelang (tetap lewat `penetapan`)

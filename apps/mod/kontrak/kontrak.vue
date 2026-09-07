@@ -608,6 +608,23 @@ async function saveKickOff() {
   }
 }
 
+/** Catat TTE internal pada kontrak. */
+async function signTte() {
+  if (!can('kontrak_tte_sign') || !selectedId.value) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'kontrak_tte', 'sign', {
+      tte_entitas: 'kontrak',
+      tte_entitas_id: selectedId.value,
+    });
+    toast.success(res?.message || 'TTE tercatat.');
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
 /** Tutup kontrak pola C (simple SPK). */
 async function tutupSimpleKontrak() {
   if (!can('kontrak_tutup_simple') || !selectedId.value) return;
@@ -1145,6 +1162,16 @@ onMounted(boot);
                           size="small"
                           :loading="saving"
                           @click="saveKickOff"
+                        />
+                        <Button
+                          v-if="can('kontrak_tte_sign')"
+                          label="TTE kontrak"
+                          icon="pi pi-pencil"
+                          size="small"
+                          severity="secondary"
+                          outlined
+                          :loading="saving"
+                          @click="signTte"
                         />
                       </div>
                     </div>

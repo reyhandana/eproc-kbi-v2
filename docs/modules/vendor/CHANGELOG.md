@@ -2,6 +2,9 @@
 
 ## 2026-09-07
 
+### Added
+- Blast vendor (FSD-9.6): action `vendor_blast_send`, tabel `vendor_blast`, UI dialog, flag `blast_vendor_enabled`.
+
 ### Changed
 - module_id diganti: hapus prefiks `eproc-` (folder, handler, Vue, registrasi RBAC, SPEC). Migrasi live: `docs/database/script/055_rename_module_id_drop_eproc_prefix.sql`.
 

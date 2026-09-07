@@ -3,11 +3,16 @@ import { describe, it } from 'node:test';
 import type { Knex } from 'knex';
 import {
     BIDDING_MSG,
+    computeMinNextBid,
+    extendSelesaiAktual,
+    isBidBelowMinimum,
     isWithinRoundWindow,
     maskSealedHarga,
     parseBool,
     parseOptionalHarga,
     resolveVendorId,
+    shapeLeaderboard,
+    shouldExtendAuction,
     unwrapList,
     validateCeilingHarga,
     validatePerbaikanHarga,
@@ -113,6 +118,45 @@ describe('unwrapList / msg', () => {
     it('unwrap + konstanta pesan lelang', () => {
         assert.deepEqual(unwrapList([1]), [1]);
         assert.deepEqual(unwrapList({ result: [2] }), [2]);
-        assert.equal(BIDDING_MSG.LELANG_FASE3, 'Lelang belum aktif (Fase 3)');
+        assert.equal(BIDDING_MSG.LELANG_NOT_FOUND, 'Data lelang tidak ditemukan.');
+    });
+});
+
+describe('lelang decrement / anti-sniping / leaderboard', () => {
+    it('menghitung batas bid berikutnya (nominal & persentase)', () => {
+        assert.equal(computeMinNextBid(100, 'nominal', 5), 95);
+        assert.equal(computeMinNextBid(200, 'persentase', 10), 180);
+    });
+
+    it('menolak bid yang tidak di bawah minimum', () => {
+        assert.equal(isBidBelowMinimum(94, 95), true);
+        assert.equal(isBidBelowMinimum(95, 95), false);
+    });
+
+    it('memicu perpanjangan di jendela menit terakhir', () => {
+        const end = new Date('2026-09-07T12:00:00Z');
+        const now = new Date('2026-09-07T11:55:00Z');
+        assert.equal(shouldExtendAuction(end, now, 10), true);
+        assert.equal(shouldExtendAuction(end, now, 0), false);
+        const extended = extendSelesaiAktual(end, 10);
+        assert.equal(extended.toISOString(), '2026-09-07T12:10:00.000Z');
+    });
+
+    it('menyembunyikan reserve dan harga dari vendor rank_saja', () => {
+        const view = shapeLeaderboard({
+            bids: [
+                { vendor_id: 'v1', lelang_bid_harga: 90, lelang_bid_rank: 1 },
+                { vendor_id: 'v2', lelang_bid_harga: 95, lelang_bid_rank: 2 },
+            ],
+            mode: 'rank_saja',
+            isVendor: true,
+            ownVendorId: 'v2',
+            hargaPembuka: 100,
+            hargaReserve: 70,
+        });
+        assert.equal(view.harga_reserve, null);
+        assert.equal(view.harga_terendah, null);
+        assert.equal(view.rank_saya, 2);
+        assert.equal(view.bid_saya, 95);
     });
 });

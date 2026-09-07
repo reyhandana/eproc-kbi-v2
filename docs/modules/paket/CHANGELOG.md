@@ -1,5 +1,16 @@
 # Changelog: paket
 
+## 2026-09-07 — Fase 3 Reverse Auction
+
+### Added
+
+- `stages/lelang/index.ts` — Stage `reverse_auction` (open/submit/close/summary) terdaftar di `bootstrap.ts`.
+- Action RBAC `stage_reverse_auction_{open,submit,close,summary}` di skrip `074`.
+
+### Changed
+
+- `MVP_STAGE_CODES` memuat `reverse_auction`.
+
 ## 2026-09-07
 
 ### Changed

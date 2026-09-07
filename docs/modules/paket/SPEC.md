@@ -53,6 +53,7 @@ Stub registry memakai **kode underscore seed**, bukan kebab:
 |------|--------------|-------------------|---------------|
 | aanwijzing | `aanwijzing` | `stage_aanwijzing_*` | `StageStubPanel` |
 | e-bidding | `e_bidding` | `stage_e_bidding_*` | `StageStubPanel` |
+| reverse auction | `reverse_auction` | `stage_reverse_auction_*` | `StageStubPanel` (hook nyata: ringkasan/validasi lelang) |
 | evaluasi teknis | `evaluasi_teknis` | `stage_evaluasi_teknis_*` | `StageStubPanel` |
 | klarifikasi / negosiasi | `klarifikasi_negosiasi` | `stage_klarifikasi_negosiasi_*` | `StageStubPanel` |
 | penetapan pemenang | `penetapan_pemenang` | `stage_penetapan_pemenang_*` | `StageStubPanel` (hook nyata: hard-close bila `penetapan` status `ditetapkan`) |
@@ -60,7 +61,7 @@ Stub registry memakai **kode underscore seed**, bukan kebab:
 | agreement | `agreement` | `stage_agreement_*` | `StageStubPanel` (hook nyata: hard-close bila baris `agreement` ada) |
 | bast | `bast` | `stage_bast_*` | `StageStubPanel` (hook nyata: hard-close bila BAST `approved`) |
 
-Katalog penuh seed tetap di `tahap`; materialisasi per paket hanya yang terpetakan di `metode_tahap`. Action RBAC = delapan kode di atas (skrip 044).
+Katalog penuh seed tetap di `tahap`; materialisasi per paket hanya yang terpetakan di `metode_tahap`. Action RBAC = sembilan kode di atas (skrip 044 + `074` untuk `reverse_auction`).
 
 ### Status / state
 
@@ -159,7 +160,7 @@ Routing HTTP: `POST /api/m/paket/stage/{open\|submit\|close\|summary}` dengan `p
 | `stage_{kode}_close` | `stage` | `close` | sama | **1** |
 | `stage_{kode}_summary` | `stage` | `summary` | sama | 0 |
 
-`{kode}` MVP: `aanwijzing`, `e_bidding`, `evaluasi_teknis`, `klarifikasi_negosiasi`, `penetapan_pemenang`, `po_spk`, `agreement`, `bast`.
+`{kode}` MVP + Fase 3: `aanwijzing`, `e_bidding`, `reverse_auction`, `evaluasi_teknis`, `klarifikasi_negosiasi`, `penetapan_pemenang`, `po_spk`, `agreement`, `bast`.
 
 ## Event / Notifikasi
 

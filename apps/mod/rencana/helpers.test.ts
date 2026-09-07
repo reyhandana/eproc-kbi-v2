@@ -26,6 +26,8 @@ function flags(plan_type: EprocFlags['plan_type']): EprocFlags {
         anggaran_enabled: false,
         inventory_enabled: false,
         customer_enabled: false,
+        tte_enabled: false,
+        blast_vendor_enabled: false,
     };
 }
 

@@ -161,6 +161,7 @@ Nama `action_id` mengikuti **plan Task 2** (bukan alias Tech Spec §7.1 seperti 
 | `vendor_skor_submit` | `vendor_skor` | `submit` | Submit skor kinerja | `developer`, `tim-pengadaan` | 1 |
 | `vendor_tiket_create` | `vendor_tiket` | `create` | Buat tiket helpdesk | `developer`, `vendor` | 1 |
 | `vendor_tiket_resolve` | `vendor_tiket` | `resolve` | Tindak lanjut / tutup tiket | `developer`, `admin-master-data`, `tim-pengadaan` | 1 |
+| `vendor_blast_send` | `vendor_blast` | `send` | Pemberitahuan massal (flag `blast_vendor_enabled`) | `developer`, `tim-pengadaan`, `admin-sistem` | 1 |
 
 ## Event / Notifikasi
 

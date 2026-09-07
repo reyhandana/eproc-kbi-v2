@@ -12,6 +12,8 @@ export type EprocFlags = {
     anggaran_enabled: boolean;
     inventory_enabled: boolean;
     customer_enabled: boolean;
+    tte_enabled: boolean;
+    blast_vendor_enabled: boolean;
 };
 
 /** Enum plan_type yang diizinkan. */
@@ -38,6 +40,8 @@ export const EPROC_FLAG_KEYS = [
     'anggaran_enabled',
     'inventory_enabled',
     'customer_enabled',
+    'tte_enabled',
+    'blast_vendor_enabled',
 ] as const;
 
 /** Nilai default feature flag tenant. */
@@ -52,6 +56,8 @@ export function defaultFlags(): EprocFlags {
         anggaran_enabled: false,
         inventory_enabled: false,
         customer_enabled: false,
+        tte_enabled: false,
+        blast_vendor_enabled: false,
     };
 }
 
@@ -97,6 +103,9 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
         src.inventory_enabled === undefined ? base.inventory_enabled : src.inventory_enabled;
     const customerEnabled =
         src.customer_enabled === undefined ? base.customer_enabled : src.customer_enabled;
+    const tteEnabled = src.tte_enabled === undefined ? base.tte_enabled : src.tte_enabled;
+    const blastEnabled =
+        src.blast_vendor_enabled === undefined ? base.blast_vendor_enabled : src.blast_vendor_enabled;
 
     if (!isOneOf(planType, PLAN_TYPES)) {
         return null;
@@ -125,6 +134,12 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
     if (typeof customerEnabled !== 'boolean') {
         return null;
     }
+    if (typeof tteEnabled !== 'boolean') {
+        return null;
+    }
+    if (typeof blastEnabled !== 'boolean') {
+        return null;
+    }
 
     return {
         plan_type: planType,
@@ -136,6 +151,8 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
         anggaran_enabled: anggaranEnabled,
         inventory_enabled: inventoryEnabled,
         customer_enabled: customerEnabled,
+        tte_enabled: tteEnabled,
+        blast_vendor_enabled: blastEnabled,
     };
 }
 

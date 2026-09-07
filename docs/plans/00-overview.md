@@ -78,9 +78,9 @@
 
 | Fase | Isi |
 |------|-----|
-| **1 MVP** | Plan 01–05, 06 (tipe `none` + satu jenis rencana), 08–11 (e-Bidding tanpa lelang), 12 (`lowest_price` + kerangka weighted), 13–16, 19 jalur happy-path |
+| **1 MVP** | Plan 01–05, 06 (tipe `none` + satu jenis rencana), 08–11 (e-Bidding tanpa lelang), 12 (`lowest_price` + kerangka weighted), 13–16, 19 jalur happy-path — seed `075` apply 2026-09-07 |
 | **2** | 07 prakondisi, formula Weighted/HEA/MPV/FPPMKL, sanggah, approval publik+OTP, pola kontrak A/C, Kick Off — **implemented 2026-09-07** (TTE tetap Fase 3) |
-| **3** | 17 inventory + 18 customer — **implemented 2026-09-07**; sisa: Reverse Auction, TTE, blast vendor |
+| **3** | 17 inventory + 18 customer + Reverse Auction + TTE internal + blast vendor — **implemented 2026-09-07** |
 
 ## Checklist setiap plan modul
 

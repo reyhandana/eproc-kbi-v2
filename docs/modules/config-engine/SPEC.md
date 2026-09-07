@@ -71,6 +71,8 @@ Kolom utama: `tenant_config_id` (PK UUID), `tenant_id` (UUID UNIQUE NOT NULL), `
 | `anggaran_enabled` | boolean |
 | `inventory_enabled` | boolean |
 | `customer_enabled` | boolean |
+| `tte_enabled` | boolean |
+| `blast_vendor_enabled` | boolean |
 
 **Ekstensi (reserved keys):** kunci di luar `EprocFlags` (mis. `plan_binding`, ambang HPS) **boleh disimpan** di JSON yang sama. Mutasi:
 

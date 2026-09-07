@@ -1393,6 +1393,42 @@ async function kontrakPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string,
         );
 }
 
+/** Catat TTE internal pada dokumen kontrak / agreement / BAST. */
+async function kontrakTteSign(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    if (!flags.tte_enabled) {
+        throw errValidate(KONTRAK_MSG.TTE_DISABLED);
+    }
+    if (!(await knex.schema.hasTable('tte_dokumen'))) {
+        throw errValidate(KONTRAK_MSG.NOT_AVAILABLE);
+    }
+    const entitas = String(params.tte_entitas ?? 'kontrak').trim();
+    if (!['kontrak', 'agreement', 'bast'].includes(entitas)) {
+        throw errValidate(KONTRAK_MSG.TTE_ENTITAS_INVALID);
+    }
+    const entitasId = requireUuid(params.tte_entitas_id, KONTRAK_MSG.REQUIRED_FIELD);
+    const id = randomUUID();
+    await knex('tte_dokumen').insert({
+        tte_dokumen_id: id,
+        tenant_id: tenantId,
+        tte_entitas: entitas,
+        tte_entitas_id: entitasId,
+        tte_status: 'signed',
+        tte_provider: 'internal',
+        tte_catatan: String(params.tte_catatan ?? '').trim() || null,
+        created_by: ctx.userId,
+    });
+    await audit(knex, ctx, tenantId, 'tte_dokumen', id, 'sign', null, {
+        tte_entitas: entitas,
+        tte_entitas_id: entitasId,
+    });
+    return {
+        result: { ok: true, tte_dokumen_id: id, tte_status: 'signed' },
+        message: 'Tanda tangan elektronik tercatat.',
+    };
+}
+
 /** Handler modul kontrak. */
 export async function handle(
     knex: Knex,
@@ -1437,6 +1473,8 @@ export async function handle(
             return kickOffList(knex, ctx, params);
         case 'kontrak_tutup_simple':
             return kontrakTutupSimple(knex, ctx, params);
+        case 'kontrak_tte_sign':
+            return kontrakTteSign(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

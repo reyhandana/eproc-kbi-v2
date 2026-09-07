@@ -10,7 +10,7 @@
 
 Modul ini adalah **mesin evaluasi & penentuan pemenang**: Tim Pengadaan mengentri skor manual per komponen profil metode, memicu perhitungan formula (`lowest_price` / `weighted_scoring` di Task 2), dan menyimpan **snapshot** ranking di `evaluasi_hasil` (termasuk `evaluasi_hasil_detail` JSONB untuk audit). Komponen bersumber `harga_otomatis` **tidak boleh** diisi manual — skor dihitung sistem dari harga unsealed ronde harga terakhir (`bidding_submission`).
 
-Profil metode (`evaluasi_metode` + komponen + katalog `evaluasi_formula`) sudah di master **030** — modul ini **hanya FK**, tidak recreate. Negosiasi + BA = MVP; **MPV / FPPMKL** = CRUD + adapter formula; **sanggah** = Fase 2 (CRUD via `sanggah_list` / `sanggah_upsert`). Hasil dibaca `penetapan` via Knex (bukan panggil handler evaluasi dari Vue penetapan).
+Profil metode (`evaluasi_metode` + komponen + katalog `evaluasi_formula`) sudah di master **030** — modul ini **hanya FK**, tidak recreate. Negosiasi + BA = MVP; **MPV / FPPMKL** = CRUD + adapter formula; **sanggah** = Fase 2 (CRUD via `sanggah_list` / `sanggah_upsert`). **Fase 3:** adapter `reverse_auction_lowest` membaca bid terendah `lelang_bid`. Hasil dibaca `penetapan` via Knex (bukan panggil handler evaluasi dari Vue penetapan).
 
 ## Flow
 
@@ -154,5 +154,5 @@ Hasil ranking dikonsumsi penetapan lewat **tabel** `evaluasi_hasil` (bukan actio
 - Orkestrasi open/close tahap paket (Stage Engine di `paket`); modul ini menyediakan data + hook Stage Task 2
 - Menulis `bidding_submission` / membuka ronde (`bidding`)
 - Penetapan pemenang formal / SPK (`penetapan`)
-- Runtime adapter `reverse_auction_lowest` / `ba_pemeriksa` (belum)
-- Handler/Vue di Task 1 — hanya SPEC + DDL + RBAC
+- Adapter `ba_pemeriksa` (belum)
+- Integrasi TTE penyedia PKI eksternal (bukan tanggung jawab evaluasi)

@@ -1,5 +1,13 @@
 # Changelog: evaluasi
 
+## 2026-09-07 — Reverse Auction adapter
+
+### Added
+- Formula `reverse_auction_lowest` (`formulas/reverseAuctionAdapter.ts`) — ranking dari bid terendah `lelang_bid`.
+
+### Changed
+- `registry.ts` — daftar adapter lelang.
+
 ## 2026-09-07 — Fase 2 formulas (HEA / MPV / FPPMKL)
 
 ### Added

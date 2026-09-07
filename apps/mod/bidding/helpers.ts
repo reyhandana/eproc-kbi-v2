@@ -29,6 +29,17 @@ export const BIDDING_MSG = {
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
     UNIQUE_CONFLICT: 'Data bentrok dengan entri yang sudah ada.',
     LELANG_FASE3: 'Lelang belum aktif (Fase 3)',
+    LELANG_NOT_FOUND: 'Data lelang tidak ditemukan.',
+    LELANG_NOT_SCHEDULED: 'Hanya lelang berstatus terjadwal yang dapat diubah atau dibuka.',
+    LELANG_NOT_ONGOING: 'Lelang tidak sedang berjalan.',
+    LELANG_ENDED: 'Waktu lelang sudah berakhir.',
+    LELANG_BID_TOO_HIGH: 'Bid harus lebih rendah dari harga terendah saat ini dikurangi penurunan minimal.',
+    LELANG_BID_INVALID: 'Harga bid tidak valid.',
+    LELANG_FORMAT_INVALID: 'Format lelang tidak dikenali.',
+    LELANG_VISIBILITAS_INVALID: 'Mode visibilitas tidak dikenali.',
+    LELANG_PENURUNAN_INVALID: 'Tipe penurunan tidak dikenali.',
+    LELANG_NOT_ELIGIBLE: 'Hanya penyedia yang lolos evaluasi yang dapat mengikuti lelang.',
+    TAHAP_NOT_LELANG: 'Tahap paket bukan tahap Reverse Auction.',
     PESERTA_STATUS_INVALID: 'Status peserta tidak valid.',
     FILTER_AFTER_ONGOING: 'Filter peserta massal hanya untuk ronde draf.',
 } as const;
@@ -38,6 +49,15 @@ export const BIDDING_RONDE_STATUS = ['draft', 'ongoing', 'closed'] as const;
 
 /** Status peserta ronde. */
 export const BIDDING_PESERTA_STATUS = ['included', 'excluded', 'withdrawn'] as const;
+
+/** Format lelang yang diizinkan (MVP: english). */
+export const LELANG_FORMAT = ['english', 'japanese', 'sealed_bid', 'vickrey'] as const;
+/** Tipe penurunan minimal. */
+export const LELANG_PENURUNAN = ['nominal', 'persentase'] as const;
+/** Mode visibilitas leaderboard. */
+export const LELANG_VISIBILITAS = ['harga_penuh', 'rank_saja', 'anonim'] as const;
+/** Status lelang. */
+export const LELANG_STATUS = ['scheduled', 'ongoing', 'closed'] as const;
 
 /** Payload list: array langsung atau legacy terbungkus. */
 export function unwrapList(data: unknown): unknown[] {
@@ -256,4 +276,122 @@ export function requirePesertaStatus(value: unknown): (typeof BIDDING_PESERTA_ST
         throw errValidate(BIDDING_MSG.PESERTA_STATUS_INVALID);
     }
     return s as (typeof BIDDING_PESERTA_STATUS)[number];
+}
+
+/** Parse format lelang (default english). */
+export function requireLelangFormat(value: unknown): (typeof LELANG_FORMAT)[number] {
+    const s = String(value ?? 'english').trim() || 'english';
+    if (!(LELANG_FORMAT as readonly string[]).includes(s)) {
+        throw errValidate(BIDDING_MSG.LELANG_FORMAT_INVALID);
+    }
+    return s as (typeof LELANG_FORMAT)[number];
+}
+
+/** Parse tipe penurunan. */
+export function requirePenurunanTipe(value: unknown): (typeof LELANG_PENURUNAN)[number] {
+    const s = String(value ?? '').trim();
+    if (!(LELANG_PENURUNAN as readonly string[]).includes(s)) {
+        throw errValidate(BIDDING_MSG.LELANG_PENURUNAN_INVALID);
+    }
+    return s as (typeof LELANG_PENURUNAN)[number];
+}
+
+/** Parse mode visibilitas. */
+export function requireVisibilitas(value: unknown): (typeof LELANG_VISIBILITAS)[number] {
+    const s = String(value ?? 'rank_saja').trim() || 'rank_saja';
+    if (!(LELANG_VISIBILITAS as readonly string[]).includes(s)) {
+        throw errValidate(BIDDING_MSG.LELANG_VISIBILITAS_INVALID);
+    }
+    return s as (typeof LELANG_VISIBILITAS)[number];
+}
+
+/**
+ * Harga maksimum yang masih sah untuk bid baru.
+ * Bid harus < batasAtas − penurunan (atau ≤ bila hasil = 0).
+ */
+export function computeMinNextBid(
+    batasAtas: number,
+    tipe: (typeof LELANG_PENURUNAN)[number],
+    minimal: number,
+): number {
+    const drop = tipe === 'persentase' ? batasAtas * (minimal / 100) : minimal;
+    return batasAtas - drop;
+}
+
+/** True bila harga bid memenuhi penurunan minimal. */
+export function isBidBelowMinimum(harga: number, minNext: number): boolean {
+    return Number.isFinite(harga) && harga < minNext;
+}
+
+/** True bila now masuk jendela anti-sniping (N menit terakhir). */
+export function shouldExtendAuction(
+    selesaiAktual: Date,
+    now: Date,
+    perpanjanganMenit: number,
+): boolean {
+    if (!Number.isFinite(perpanjanganMenit) || perpanjanganMenit <= 0) {
+        return false;
+    }
+    const jendelaMs = perpanjanganMenit * 60 * 1000;
+    return selesaiAktual.getTime() - now.getTime() <= jendelaMs;
+}
+
+/** Waktu selesai baru setelah perpanjangan. */
+export function extendSelesaiAktual(selesaiAktual: Date, perpanjanganMenit: number): Date {
+    return new Date(selesaiAktual.getTime() + perpanjanganMenit * 60 * 1000);
+}
+
+/** Baris bid untuk leaderboard. */
+export type LelangBidRow = {
+    vendor_id: string;
+    lelang_bid_harga: number;
+    lelang_bid_rank: number | null;
+    lelang_bid_waktu?: unknown;
+};
+
+/**
+ * Bentuk leaderboard sesuai visibilitas.
+ * Reserve tidak pernah dikirim ke vendor.
+ */
+export function shapeLeaderboard(opts: {
+    bids: LelangBidRow[];
+    mode: (typeof LELANG_VISIBILITAS)[number];
+    isVendor: boolean;
+    ownVendorId: string | null;
+    hargaPembuka: number;
+    hargaReserve: number | null;
+}): Record<string, unknown> {
+    const { bids, mode, isVendor, ownVendorId, hargaPembuka, hargaReserve } = opts;
+    const own = ownVendorId ? bids.find((b) => b.vendor_id === ownVendorId) : undefined;
+    const terendah = bids[0]?.lelang_bid_harga ?? hargaPembuka;
+
+    const base: Record<string, unknown> = {
+        mode,
+        bid_saya: own?.lelang_bid_harga ?? null,
+        rank_saya: own?.lelang_bid_rank ?? null,
+        harga_terendah: isVendor && mode !== 'harga_penuh' ? null : terendah,
+        harga_reserve: isVendor ? null : hargaReserve,
+        total_peserta: mode === 'anonim' && isVendor ? undefined : bids.length,
+    };
+
+    if (!isVendor) {
+        base.bids = bids;
+        return base;
+    }
+
+    if (mode === 'harga_penuh') {
+        base.bids = bids.map((b) => ({
+            vendor_id: b.vendor_id,
+            lelang_bid_harga: b.lelang_bid_harga,
+            lelang_bid_rank: b.lelang_bid_rank,
+        }));
+        return base;
+    }
+
+    base.bids = bids.map((b) => ({
+        vendor_id: mode === 'anonim' && b.vendor_id !== ownVendorId ? null : b.vendor_id,
+        lelang_bid_harga: null,
+        lelang_bid_rank: b.lelang_bid_rank,
+    }));
+    return base;
 }

@@ -885,6 +885,59 @@ async function vendorTiketResolve(knex: Knex, ctx: Ctx, params: Record<string, u
     };
 }
 
+/** Kirim pemberitahuan massal ke PIC vendor aktif (atau daftar terpilih). */
+async function vendorBlastSend(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    if (!flags.blast_vendor_enabled) {
+        throw errValidate(VENDOR_MSG.BLAST_DISABLED);
+    }
+    const judul = requireText(params.vendor_blast_judul, VENDOR_MSG.BLAST_REQUIRED);
+    const pesan = requireText(params.vendor_blast_pesan, VENDOR_MSG.BLAST_REQUIRED);
+
+    let q = knex('vendor_user as vu')
+        .join('vendor as v', 'v.vendor_id', 'vu.vendor_id')
+        .where({ 'v.tenant_id': tenantId, 'vu.vendor_user_utama': true })
+        .andWhere('v.vendor_status', 'active')
+        .select('vu.user_id', 'v.vendor_id');
+
+    const ids = Array.isArray(params.vendor_ids) ? params.vendor_ids.map((x) => String(x)) : [];
+    if (ids.length) {
+        q = q.whereIn('v.vendor_id', ids);
+    }
+
+    const targets = await q;
+    let sent = 0;
+    for (const row of targets as { user_id?: string; vendor_id?: string }[]) {
+        const uid = String(row.user_id ?? '').trim();
+        if (!uid) continue;
+        await notifySafe(knex, {
+            user_id: uid,
+            judul,
+            pesan,
+            entity_id: row.vendor_id ?? undefined,
+        });
+        sent += 1;
+    }
+
+    const blastId = randomUUID();
+    if (await knex.schema.hasTable('vendor_blast')) {
+        await knex('vendor_blast').insert({
+            vendor_blast_id: blastId,
+            tenant_id: tenantId,
+            vendor_blast_judul: judul,
+            vendor_blast_pesan: pesan,
+            vendor_blast_jumlah: sent,
+            created_by: ctx.userId,
+        });
+    }
+
+    return {
+        result: { ok: true, vendor_blast_id: blastId, sent },
+        message: sent > 0 ? `Pemberitahuan terkirim ke ${sent} penyedia.` : 'Tidak ada penerima aktif.',
+    };
+}
+
 /** Handler modul vendor. */
 export async function handle(
     knex: Knex,
@@ -917,6 +970,8 @@ export async function handle(
             return vendorTiketCreate(knex, ctx, params);
         case 'vendor_tiket_resolve':
             return vendorTiketResolve(knex, ctx, params);
+        case 'vendor_blast_send':
+            return vendorBlastSend(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

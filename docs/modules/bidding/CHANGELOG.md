@@ -2,6 +2,9 @@
 
 ## 2026-09-07
 
+### Added
+- Reverse Auction (Fase 3): handler `lelang_*` (konfigurasi, buka/tutup, bid + anti-sniping, leaderboard), UI tab Lelang, Stage `paket/stages/lelang`, formula `reverse_auction_lowest`.
+
 ### Changed
 - module_id diganti: hapus prefiks `eproc-` (folder, handler, Vue, registrasi RBAC, SPEC). Migrasi live: `docs/database/script/055_rename_module_id_drop_eproc_prefix.sql`.
 

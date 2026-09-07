@@ -140,6 +140,8 @@ function flagsInputFromParams(params: Record<string, unknown>): unknown {
         anggaran_enabled: params.anggaran_enabled,
         inventory_enabled: params.inventory_enabled,
         customer_enabled: params.customer_enabled,
+        tte_enabled: params.tte_enabled,
+        blast_vendor_enabled: params.blast_vendor_enabled,
     };
 }
 

@@ -2,6 +2,7 @@ import fppmklAdapter from './fppmklAdapter.js';
 import heaTkdn from './heaTkdn.js';
 import lowestPrice from './lowestPrice.js';
 import mpvAdapter from './mpvAdapter.js';
+import reverseAuctionAdapter from './reverseAuctionAdapter.js';
 import type { EvaluationFormulaModule } from './types.js';
 import weightedScoring from './weightedScoring.js';
 
@@ -42,7 +43,7 @@ export function bootstrapFormulas(): void {
         return;
     }
     bootstrapped = true;
-    const mods = [lowestPrice, weightedScoring, heaTkdn, mpvAdapter, fppmklAdapter];
+    const mods = [lowestPrice, weightedScoring, heaTkdn, mpvAdapter, fppmklAdapter, reverseAuctionAdapter];
     for (const mod of mods) {
         if (!formulaRegistry.has(mod.code)) {
             formulaRegistry.register(mod);
