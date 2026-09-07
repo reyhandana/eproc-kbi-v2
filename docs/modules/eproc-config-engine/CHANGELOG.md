@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-07 — Plan 06 (plan_binding UI)
+
+### Added
+
+- Select **Mode ikatan pagu** (`plan_binding`: strict|loose|multiple) di grup Rencana; disimpan lewat `extensions` pada `config_update`.
+
+### Changed
+
+- `SPEC.md` — dokumentasi ekstensi `plan_binding` + UI.
+
 ## 2026-09-04 — Plan 04 Task 1
 
 ### Added

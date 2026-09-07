@@ -73,6 +73,7 @@ Kolom utama: `tenant_config_id` (PK UUID), `tenant_id` (UUID UNIQUE NOT NULL), `
 - Field `EprocFlags` **wajib valid** — nilai enum/boolean salah → `ERR_VALIDATE_422`.
 - Kunci tidak dikenal **dipertahankan** (merge: payload flags menimpa field dikenal; kunci ekstensi lama yang tidak dikirim tetap ada; kunci ekstensi baru di payload `extensions` digabung).
 - Rumus bisnis **tidak** di-hardcode di modul ini.
+- **`plan_binding`** (`strict` \| `loose` \| `multiple`, default `loose`): UI Select di grup Rencana; disimpan lewat `extensions` pada `config_update`. Dibaca modul `eproc-rencana` / usulan — bukan field inti `EprocFlags`.
 
 ### Dibaca (milik modul lain / fw)
 

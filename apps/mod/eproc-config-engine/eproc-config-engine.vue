@@ -44,6 +44,7 @@ const tenantConfigId = ref(null);
 /** Form feature flag. */
 const form = reactive({
   plan_type: 'none',
+  plan_binding: 'loose',
   request_form: 'standalone_form',
   verification_model: 'drt_simple',
   contract_closure_pattern: 'po_spk_agreement_bast',
@@ -56,6 +57,12 @@ const planTypeOptions = [
   { label: 'RUP', value: 'rup' },
   { label: 'RKAT', value: 'rkat' },
   { label: 'RKAP', value: 'rkap' },
+];
+/** Opsi mode ikatan pagu (ekstensi plan_binding). */
+const planBindingOptions = [
+  { label: 'Longgar (indikatif)', value: 'loose' },
+  { label: 'Ketat (satu baris)', value: 'strict' },
+  { label: 'Gabungan beberapa baris', value: 'multiple' },
 ];
 /** Opsi bentuk usulan. */
 const requestFormOptions = [
@@ -85,7 +92,11 @@ const canUpdate = computed(() => can('config_update'));
 function applyConfig(payload) {
   const row = payload?.result ?? payload;
   const flags = row?.flags ?? row;
+  const extensions = row?.extensions ?? {};
   form.plan_type = flags?.plan_type ?? 'none';
+  form.plan_binding = ['strict', 'loose', 'multiple'].includes(extensions?.plan_binding)
+    ? extensions.plan_binding
+    : 'loose';
   form.request_form = flags?.request_form ?? 'standalone_form';
   form.verification_model = flags?.verification_model ?? 'drt_simple';
   form.contract_closure_pattern = flags?.contract_closure_pattern ?? 'po_spk_agreement_bast';
@@ -122,6 +133,7 @@ async function saveConfig() {
       verification_model: form.verification_model,
       contract_closure_pattern: form.contract_closure_pattern,
       require_ba_approval: form.require_ba_approval,
+      extensions: { plan_binding: form.plan_binding },
     });
     applyConfig(res);
     toast.success(res?.message || 'Konfigurasi berhasil disimpan.');
@@ -176,6 +188,7 @@ onMounted(() => {
               </h2>
               <p class="ece-group-hint">
                 Jenis rencana anggaran yang aktif. Pilih «Tanpa rencana» bila modul rencana tidak dipakai.
+                Mode ikatan memengaruhi batas HPS usulan (dibaca modul usulan).
               </p>
               <div class="ece-field">
                 <label for="ece-plan-type">Jenis rencana</label>
@@ -186,6 +199,18 @@ onMounted(() => {
                   option-label="label"
                   option-value="value"
                   :disabled="!canUpdate"
+                  fluid
+                />
+              </div>
+              <div class="ece-field">
+                <label for="ece-plan-binding">Mode ikatan pagu</label>
+                <Select
+                  id="ece-plan-binding"
+                  v-model="form.plan_binding"
+                  :options="planBindingOptions"
+                  option-label="label"
+                  option-value="value"
+                  :disabled="!canUpdate || form.plan_type === 'none'"
                   fluid
                 />
               </div>
