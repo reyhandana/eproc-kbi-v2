@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
+import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
@@ -145,9 +146,9 @@ async function fetchPaketTahapJoined(
     paketTahapId: string,
 ): Promise<Record<string, unknown>> {
     const row = await knex('paket_tahap as pt')
-        .join('tahap as t', 't.tahap_id', 'pt.tahap_id')
+        .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .leftJoin('metode_tahap as mt', function joinMt() {
+        .leftJoin(`${MD_TABLE.metodeTahap} as mt`, function joinMt() {
             this.on('mt.metode_id', '=', 'p.metode_id').andOn('mt.tahap_id', '=', 'pt.tahap_id');
         })
         .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId })
@@ -194,9 +195,9 @@ async function listTahapWithWajib(
     paketId: string,
 ): Promise<TahapWajibStatus[]> {
     const rows = await knex('paket_tahap as pt')
-        .join('tahap as t', 't.tahap_id', 'pt.tahap_id')
+        .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .leftJoin('metode_tahap as mt', function joinMt() {
+        .leftJoin(`${MD_TABLE.metodeTahap} as mt`, function joinMt() {
             this.on('mt.metode_id', '=', 'p.metode_id').andOn('mt.tahap_id', '=', 'pt.tahap_id');
         })
         .where({ 'pt.paket_id': paketId, 'pt.tenant_id': tenantId })
@@ -272,7 +273,7 @@ async function paketList(
     await assertTable(knex, 'paket');
     const { page, limit, offset } = parsePageLimit(params);
     const q = knex('paket as p')
-        .leftJoin('metode as m', 'm.metode_id', 'p.metode_id')
+        .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
         .where({ 'p.tenant_id': tenantId })
         .select(
             'p.paket_id',
@@ -319,9 +320,9 @@ async function paketGet(
 
     const detail = await knex('paket_detail').where({ paket_id: paketId, tenant_id: tenantId }).first();
     const tahapan = await knex('paket_tahap as pt')
-        .join('tahap as t', 't.tahap_id', 'pt.tahap_id')
+        .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as pk', 'pk.paket_id', 'pt.paket_id')
-        .leftJoin('metode_tahap as mt', function joinMt() {
+        .leftJoin(`${MD_TABLE.metodeTahap} as mt`, function joinMt() {
             this.on('mt.metode_id', '=', 'pk.metode_id').andOn('mt.tahap_id', '=', 'pt.tahap_id');
         })
         .where({ 'pt.paket_id': paketId, 'pt.tenant_id': tenantId })
@@ -354,7 +355,7 @@ async function paketGet(
     let metode: Record<string, unknown> | null = null;
     if (paket.metode_id) {
         metode =
-            ((await knex('metode').where({ metode_id: paket.metode_id }).first()) as Record<
+            ((await knex(MD_TABLE.metode).where({ metode_id: paket.metode_id }).first()) as Record<
                 string,
                 unknown
             >) ?? null;
@@ -379,7 +380,7 @@ async function paketInsert(
     const tenantId = tenantOf(ctx);
     await assertTable(knex, 'paket');
     await assertTable(knex, 'usulan');
-    await assertTable(knex, 'metode_tahap');
+    await assertTable(knex, MD_TABLE.metodeTahap);
 
     const usulanId = requireUuid(params.usulan_id, PAKET_MSG.USULAN_REQUIRED);
     const usulan = await knex('usulan')
@@ -398,15 +399,15 @@ async function paketInsert(
     }
 
     const metodeId = String((usulan as { metode_id: string }).metode_id);
-    const metode = await knex('metode').where({ metode_id: metodeId }).first();
+    const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId }).first();
     if (!metode) {
         throw errValidate(PAKET_MSG.CHECK_FAILED);
     }
 
     let jenisEvaluasiMetodeId: string | null = null;
     const jenisPengadaanId = parseOptionalUuid(params.jenis_pengadaan_id);
-    if (jenisPengadaanId && (await knex.schema.hasTable('jenis_pengadaan'))) {
-        const jenis = await knex('jenis_pengadaan')
+    if (jenisPengadaanId && (await knex.schema.hasTable(MD_TABLE.jenisPengadaan))) {
+        const jenis = await knex(MD_TABLE.jenisPengadaan)
             .where({ jenis_pengadaan_id: jenisPengadaanId })
             .first();
         jenisEvaluasiMetodeId = jenis
@@ -422,7 +423,7 @@ async function paketInsert(
         payloadEvaluasiMetodeId: parseOptionalUuid(params.evaluasi_metode_id),
     });
 
-    const mtRows = await knex('metode_tahap')
+    const mtRows = await knex(MD_TABLE.metodeTahap)
         .where({ metode_id: metodeId })
         .select(
             'tahap_id',
@@ -564,7 +565,7 @@ async function paketUbahEvaluasiMetode(
     const before = await fetchPaket(knex, tenantId, paketId);
 
     const evaluasiRows = await knex('paket_tahap as pt')
-        .join('tahap as t', 't.tahap_id', 'pt.tahap_id')
+        .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .where({ 'pt.paket_id': paketId, 'pt.tenant_id': tenantId })
         .where('t.tahap_kode', 'evaluasi_teknis')
         .whereIn('pt.paket_tahap_status', ['ongoing', 'closed'])
@@ -580,8 +581,8 @@ async function paketUbahEvaluasiMetode(
         throw errValidate(PAKET_MSG.EVALUASI_METODE_LOCKED);
     }
 
-    if (await knex.schema.hasTable('evaluasi_metode')) {
-        const em = await knex('evaluasi_metode')
+    if (await knex.schema.hasTable(MD_TABLE.evaluasiMetode)) {
+        const em = await knex(MD_TABLE.evaluasiMetode)
             .where({ evaluasi_metode_id: evaluasiMetodeId })
             .first();
         if (!em) {
@@ -635,10 +636,10 @@ async function paketEvaluasiMetodePicklist(
 ): Promise<unknown[]> {
     await ctx.authorize(ctx.moduleId, 'paket_evaluasi_metode_picklist');
     const tenantId = tenantOf(ctx);
-    if (!(await knex.schema.hasTable('evaluasi_metode'))) {
+    if (!(await knex.schema.hasTable(MD_TABLE.evaluasiMetode))) {
         return [];
     }
-    return knex('evaluasi_metode')
+    return knex(MD_TABLE.evaluasiMetode)
         .where({ tenant_id: tenantId })
         .whereIn('evaluasi_metode_status', ['aktif', 'draft'])
         .select('evaluasi_metode_id', 'evaluasi_metode_nama', 'evaluasi_metode_status')

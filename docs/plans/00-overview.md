@@ -30,7 +30,13 @@
 |-------------|------|------|------------------|
 | `_shared` (helper, bukan fw_module) | [01](01-shared-helpers.md) | 1 | Inti |
 | RBAC groups + seed | [02](02-rbac-groups.md) | 1 | Inti |
-| `master-data` | [03](03-master-data.md) | 1 | Inti |
+| `master-data` *(obsolete — lihat split di bawah)* | [03](03-master-data.md) | 1 | Inti |
+| `master-data-metode` | [03](03-master-data.md) | 1 | Inti |
+| `master-data-tahap` | [03](03-master-data.md) | 1 | Inti |
+| `master-data-pemetaan` | [03](03-master-data.md) | 1 | Inti |
+| `master-data-jenis-pengadaan` | [03](03-master-data.md) | 1 | Inti |
+| `master-data-kbli` | [03](03-master-data.md) | 1 | Inti |
+| `master-data-profil-evaluasi` | [03](03-master-data.md) | 1 | Inti |
 | `config-engine` | [04](04-config-engine.md) | 1 | Inti |
 | `vendor` | [05](05-vendor.md) | 1 | Inti |
 | `rencana` | [06](06-rencana.md) | 1 (on/off) | Pluggable |
@@ -53,7 +59,7 @@
 ```text
 01 shared + approval  →  02 RBAC
         ↓
-03 master-data  →  04 config-engine
+03 master-data (6 modul `master-data-*`, tabel `md_*`)  →  04 config-engine
         ↓
 05 vendor
         ↓

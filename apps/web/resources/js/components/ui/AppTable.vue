@@ -1,9 +1,12 @@
 <script setup>
-import { computed, provide, useAttrs, useSlots } from 'vue';
+import { computed, provide, ref, useAttrs, useSlots, watch } from 'vue';
+import { isEmbeddedTableContext, useAppTableFillHeight } from '@/composables/useAppTableFillHeight';
 import { useFwTableStyle } from '@/composables/useFwTableStyle';
 import AppTableColumnSlot from '@/components/ui/AppTableColumnSlot.vue';
 
 defineOptions({ inheritAttrs: false });
+
+const emit = defineEmits(['row-click']);
 
 const props = defineProps({
     /** Baris tabel (utama). */
@@ -51,18 +54,26 @@ const props = defineProps({
         default: 'flex',
     },
     /**
-     * Menimpa zebra global. `undefined` = ikuti Konfigurasi Tampilan.
+     * Isi tinggi sisa viewport agar scroll terjadi di tbody PrimeVue (bukan container modul).
+     * Default: aktif untuk halaman list (scrollable + flex), mati otomatis untuk widget embedded.
      */
-    stripedRows: {
+    fillViewport: {
         type: Boolean,
         default: undefined,
     },
-    /**
-     * Menimpa hover baris global. `undefined` = ikuti Konfigurasi Tampilan.
-     */
-    rowHover: {
+    /** Tinggi minimum (px) saat fillViewport aktif. */
+    fillMinHeight: {
+        type: Number,
+        default: 200,
+    },
+    /** Jarak bawah (px) tambahan setelah padding Card terukur otomatis. */
+    fillBottomGap: {
+        type: Number,
+        default: 0,
+    },
+    stripedRows: {
         type: Boolean,
-        default: undefined,
+        default: true,
     },
     /**
      * Menimpa konfigurasi global garis tabel (jarang).
@@ -85,7 +96,35 @@ const props = defineProps({
 
 const attrs = useAttrs();
 const slots = useSlots();
+const wrapperRef = ref(null);
 const { tableStyle } = useFwTableStyle();
+
+/** Konteks widget (dashboard grid, caption di bawah) — fill viewport dimatikan otomatis. */
+const embeddedContext = ref(false);
+
+/** Perbarui deteksi embedded setelah mount / perubahan DOM di parent. */
+function refreshEmbeddedContext() {
+    embeddedContext.value = isEmbeddedTableContext(wrapperRef.value);
+}
+
+/** Auto-fill tinggi: halaman list saja; widget/dashboard/dialog pakai prop eksplisit bila perlu. */
+const shouldFillViewport = computed(() => {
+    if (props.fillViewport !== undefined) {
+        return props.fillViewport;
+    }
+    if (!props.scrollable || props.scrollHeight !== 'flex') {
+        return false;
+    }
+    return !embeddedContext.value;
+});
+
+const { fillHeightPx } = useAppTableFillHeight(wrapperRef, () => ({
+    enabled: shouldFillViewport.value,
+    minHeight: props.fillMinHeight,
+    bottomGap: props.fillBottomGap,
+}));
+
+watch(wrapperRef, () => refreshEmbeddedContext(), { immediate: true });
 
 provide('fwTableSortEnabled', computed(() => tableStyle.value.sortEnabled));
 
@@ -123,27 +162,12 @@ const effectiveShowGridlines = computed(() => {
     return tableStyle.value.verticalBorder;
 });
 
-/** Zebra — prop menimpa konfigurasi tampilan. */
-const effectiveStripedRows = computed(() => {
-    if (props.stripedRows !== undefined) {
-        return props.stripedRows;
-    }
-    return tableStyle.value.striped !== false;
-});
-
-/** Hover baris — prop menimpa konfigurasi tampilan. */
-const effectiveRowHover = computed(() => {
-    if (props.rowHover !== undefined) {
-        return props.rowHover;
-    }
-    return tableStyle.value.rowHover !== false;
-});
-
 const wrapperClass = computed(() => [
     'app-table-wrapper',
+    shouldFillViewport.value ? 'app-table--fill-viewport' : '',
+    props.scrollable ? 'app-table--scrollable' : '',
     !effectiveShowGridlines.value ? 'app-table--no-vertical' : '',
     !tableStyle.value.sortEnabled ? 'app-table--sort-disabled' : '',
-    !effectiveRowHover.value ? 'app-table--no-row-hover' : '',
     tableStyle.value.fontSize ? 'app-table--custom-font' : '',
     attrs.class,
 ]);
@@ -153,24 +177,29 @@ const wrapperStyle = computed(() => {
         '--fw-table-header-bg': tableStyle.value.headerBg,
         '--fw-table-row-height': tableStyle.value.rowHeight,
     };
-    if (tableStyle.value.headerBgDark) {
-        style['--fw-table-header-bg-dark'] = tableStyle.value.headerBgDark;
-    }
     if (tableStyle.value.fontSize) {
         style['--fw-table-font-size'] = tableStyle.value.fontSize;
+    }
+    if (shouldFillViewport.value && fillHeightPx.value != null) {
+        style['--app-table-fill-height'] = `${fillHeightPx.value}px`;
     }
     return style;
 });
 
-/** Props DataTable (tanpa show-gridlines dari modul — ikuti konfigurasi global). */
+/** Props DataTable (tanpa show-gridlines / onRowClick — listener di-forward eksplisit). */
 const dataTableBind = computed(() => {
-    const { class: _c, style: _s, showGridlines: _sg, ...rest } = attrs;
+    const { class: _c, style: _s, showGridlines: _sg, onRowClick: _orc, ...rest } = attrs;
     return rest;
 });
+
+/** Teruskan row-click PrimeVue agar `$event.data` selalu ada di modul. */
+function onRowClick(event) {
+    emit('row-click', event);
+}
 </script>
 
 <template>
-    <div :class="wrapperClass" :style="[wrapperStyle, attrs.style]">
+    <div ref="wrapperRef" :class="wrapperClass" :style="[wrapperStyle, attrs.style]">
         <div v-if="$slots.toolbar" class="app-table-toolbar mb-3">
             <slot name="toolbar" />
         </div>
@@ -183,11 +212,11 @@ const dataTableBind = computed(() => {
             :row-class="rowClass"
             :scrollable="scrollable"
             :scroll-height="scrollHeight"
-            :striped-rows="effectiveStripedRows"
-            :row-hover="effectiveRowHover"
+            :striped-rows="stripedRows"
             :show-gridlines="effectiveShowGridlines"
             :removable-sort="removableSort"
             :class="tableClass"
+            @row-click="onRowClick"
         >
             <template v-if="useDeclarativeColumns">
                 <Column
@@ -242,6 +271,8 @@ const dataTableBind = computed(() => {
     display: flex;
     flex-direction: column;
     min-height: 0;
+    min-width: 0;
+    width: 100%;
 }
 
 .app-table-toolbar {

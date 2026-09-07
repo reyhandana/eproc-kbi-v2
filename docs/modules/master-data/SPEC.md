@@ -2,11 +2,29 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Draft |
-| Plan | `docs/plans/03-master-data.md` |
+| Status | **Obsolete** — modul monolit dihapus 2026-09-08; diganti 6 modul terpisah (lihat bawah) |
+| Plan | `docs/plans/03-master-data.md` (historis) |
+| Pengganti | Lihat **Modul pengganti** di bawah |
 | Requirement | FSD-4.1, FSD-4.2, FSD-5.2, FSD-5.4.1; PRD §2, §5 (master metode/tahap & mesin evaluasi); Tech Spec §4, §6.0–§6.2, §7, §7.3 |
 
-## Tujuan Modul
+## Modul pengganti (SSOT aktif)
+
+Monolit `apps/mod/master-data/` dihapus. Tabel domain direname ke prefiks `md_*`. Gunakan SPEC modul berikut:
+
+| `module_id` | SPEC |
+|-------------|------|
+| `master-data-metode` | [`docs/modules/master-data-metode/SPEC.md`](../master-data-metode/SPEC.md) |
+| `master-data-tahap` | [`docs/modules/master-data-tahap/SPEC.md`](../master-data-tahap/SPEC.md) |
+| `master-data-pemetaan` | [`docs/modules/master-data-pemetaan/SPEC.md`](../master-data-pemetaan/SPEC.md) |
+| `master-data-jenis-pengadaan` | [`docs/modules/master-data-jenis-pengadaan/SPEC.md`](../master-data-jenis-pengadaan/SPEC.md) |
+| `master-data-kbli` | [`docs/modules/master-data-kbli/SPEC.md`](../master-data-kbli/SPEC.md) |
+| `master-data-profil-evaluasi` | [`docs/modules/master-data-profil-evaluasi/SPEC.md`](../master-data-profil-evaluasi/SPEC.md) |
+
+Desain split: `docs/superpowers/specs/2026-09-07-split-master-data-modules-design.md`.
+
+---
+
+## Tujuan Modul (arsip)
 
 Modul ini adalah SSOT konfigurasi mesin metode & tahap eProcurement: Admin Master Data (dan Admin Sistem) mengelola katalog metode pengadaan, tahap, pemetaan metode–tahap, kriteria per tahap, dokumen per metode, jenis pengadaan, KBLI, katalog formula evaluasi, profil metode evaluasi beserta komponen berbobot, dan tipe ronde e-Bidding.
 

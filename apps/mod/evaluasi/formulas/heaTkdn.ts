@@ -1,4 +1,5 @@
 import { loadUnsealedPenawaranTerakhir } from './hargaOtomatis.js';
+import { MD_TABLE } from '../../_shared/eprocMdHelpers.js';
 import type { EvaluationFormulaModule, FormulaResult } from './types.js';
 
 /** Input satu vendor untuk hitung HEA-TKDN. */
@@ -70,7 +71,7 @@ const heaTkdn: EvaluationFormulaModule = {
     higherIsBetter: false,
 
     async compute(ctx) {
-        const metode = await ctx.knex('evaluasi_metode')
+        const metode = await ctx.knex(MD_TABLE.evaluasiMetode)
             .where({ evaluasi_metode_id: ctx.evaluasiMetodeId })
             .first();
         const preferensiMaks =

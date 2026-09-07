@@ -1,0 +1,106 @@
+# SPEC: master-data-pemetaan
+
+| Field | Nilai |
+|-------|-------|
+| Status | Implementasi |
+| Plan | `docs/superpowers/plans/2026-09-08-split-master-data-modules.md` |
+| Requirement | FSD-4.1; PRD §2, §5 (pemetaan metode–tahap); pecahan dari `master-data` |
+
+## Tujuan Modul
+
+Modul ini mengelola **pemetaan metode pengadaan ke tahap katalog** per tenant: urutan tahap dalam metode, kewajiban dilalui, dan apakah tahap tampil ke vendor. Merupakan pecahan dari monolit `master-data` agar Admin Master Data dapat mengatur alur tahap per metode tanpa membuka modul metode/tahap terpisah.
+
+## Flow
+
+1. Admin membuka modul `master-data-pemetaan` (`data_list`).
+2. Admin memfilter daftar pemetaan per metode (opsional) dan mencari tahap/metode.
+3. Admin menambah pemetaan — pilih metode tenant & tahap katalog, set urutan, wajib, tampil vendor.
+4. Admin mengubah atau menghapus pemetaan yang ada.
+
+### Status / state
+
+Bukan alur dokumen berjenjang. Baris pemetaan aktif selama ada; kombinasi metode+tahap unik per tenant (constraint DB).
+
+## Aktor
+
+| `group_id` | Peran di modul ini |
+|------------|-------------------|
+| `developer` | Akses penuh semua action (wajib development) |
+| `admin-master-data` | Aktor utama: CRUD pemetaan |
+| `admin-sistem` | Akses penuh (konfigurasi metode/tahap) |
+
+## Requirement yang Dicakup
+
+- FSD-4.1 — pemetaan tahap per metode pengadaan
+- PRD §2 — method engine (urutan & kewajiban tahap)
+- PRD §5 — master pemetaan metode–tahap
+- Plan split master-data Task 8
+
+## Tabel DB
+
+### Ditulis (milik modul ini)
+
+| Tabel (`MD_TABLE`) | Fungsi | Isolasi |
+|--------------------|--------|---------|
+| `md_metode_tahap` | Urutan tahap per metode, wajib, tampil vendor | `tenant_id` |
+
+### Dibaca (milik modul lain / shared)
+
+| Tabel | Pemilik | Alasan baca |
+|-------|---------|-------------|
+| `md_metode` | `master-data-metode` | FK pemetaan + picklist/filter |
+| `md_tahap` | `master-data-tahap` | FK pemetaan + picklist form |
+| `audit_log` | framework | Jejak audit opsional |
+| `fw_users` | framework | Audit `created_by` / `updated_by` |
+
+## Hubungan dengan Modul Lain
+
+| Modul | Arah | Mekanisme |
+|-------|------|-----------|
+| `master-data-metode` | baca `md_metode` | Knex join/picklist di handler ini |
+| `master-data-tahap` | baca `md_tahap` | Knex join/picklist di handler ini |
+
+Tidak boleh: impor handler modul lain, `module('modul-lain', …)` dari Vue.
+
+## Method Luar yang Tersedia (Action Proxy)
+
+| action_id | Untuk siapa (konsep) | Isi |
+|-----------|----------------------|-----|
+| `picklist_metode` | Filter & form pemetaan | Daftar metode tenant |
+| `picklist_tahap` | Form pemetaan | Daftar tahap katalog global |
+
+## Daftar option/action
+
+| action_id | option | action | Deskripsi | Group | log |
+|-----------|--------|--------|-----------|-------|-----|
+| `data_list` | `data` | `list` | Ringkasan jumlah pemetaan | `developer`, `admin-master-data`, `admin-sistem` | 0 |
+| `metode_tahap_list` | `metode_tahap` | `list` | Daftar pemetaan (filter metode, keyword) | `developer`, `admin-master-data`, `admin-sistem` | 0 |
+| `metode_tahap_insert` | `metode_tahap` | `insert` | Tambah pemetaan | `developer`, `admin-master-data`, `admin-sistem` | 1 |
+| `metode_tahap_update` | `metode_tahap` | `update` | Ubah pemetaan | `developer`, `admin-master-data`, `admin-sistem` | 1 |
+| `metode_tahap_delete` | `metode_tahap` | `delete` | Hapus pemetaan | `developer`, `admin-master-data`, `admin-sistem` | 1 |
+| `picklist_metode` | `picklist` | `metode` | Picklist metode untuk UI | `developer`, `admin-master-data`, `admin-sistem` | 0 |
+| `picklist_tahap` | `picklist` | `tahap` | Picklist tahap untuk UI | `developer`, `admin-master-data`, `admin-sistem` | 0 |
+
+Registrasi RBAC: `docs/database/script/077_insert_master-data-split_modules.sql` (eksekusi manual).
+
+## Event / Notifikasi
+
+| Peristiwa | Kanal | Penerima |
+|-----------|-------|----------|
+| — | — | Tidak ada |
+
+## Dependensi Helper `_shared`
+
+- `eprocMdHelpers` — `MD_TABLE`, `MASTER_DATA_MSG`, parse UUID/boolean
+- `eprocTenant` — `resolveTenantId`
+- `eprocAudit` — `writeAudit`
+- `fwModuleHelpers` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`
+- `fwUserFacingErrors` — `errValidate`
+- UI: `PemetaanView` (port `PemetaanPane`), CSS shell dari `master-data.css`
+
+## Bukan Tanggung Jawab Modul Ini
+
+- CRUD metode pengadaan & dokumen (`master-data-metode`)
+- CRUD tahap katalog & kriteria (`master-data-tahap`)
+- Profil evaluasi, jenis pengadaan, KBLI
+- Orkestrasi paket / runtime bidding

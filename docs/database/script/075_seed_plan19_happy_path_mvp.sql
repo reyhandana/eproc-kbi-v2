@@ -112,7 +112,7 @@ BEGIN
     );
 
     EXECUTE format(
-        $sql$ SELECT evaluasi_formula_id FROM %I.evaluasi_formula WHERE evaluasi_formula_kode = 'lowest_price' $sql$,
+        $sql$ SELECT evaluasi_formula_id FROM %I.md_evaluasi_formula WHERE evaluasi_formula_kode = 'lowest_price' $sql$,
         v_schema
     ) INTO v_formula;
     IF v_formula IS NULL THEN
@@ -120,7 +120,7 @@ BEGIN
     END IF;
 
     EXECUTE format(
-        $sql$ SELECT bidding_tipe_ronde_id FROM %I.bidding_tipe_ronde WHERE bidding_tipe_ronde_kode = 'harga' $sql$,
+        $sql$ SELECT bidding_tipe_ronde_id FROM %I.md_bidding_tipe_ronde WHERE bidding_tipe_ronde_kode = 'harga' $sql$,
         v_schema
     ) INTO v_tipe_harga;
     IF v_tipe_harga IS NULL THEN
@@ -147,7 +147,7 @@ BEGIN
     -- ── profil evaluasi ──
     EXECUTE format(
         $sql$
-        INSERT INTO %I.evaluasi_metode (
+        INSERT INTO %I.md_evaluasi_metode (
             evaluasi_metode_id, tenant_id, evaluasi_formula_id, evaluasi_metode_nama,
             evaluasi_metode_status, created_by, updated_by, created_at, updated_at
         )
@@ -161,13 +161,13 @@ BEGIN
         v_schema, v_eval, v_tenant, v_formula, v_actor, v_actor
     );
     EXECUTE format(
-        $sql$ SELECT evaluasi_metode_id FROM %I.evaluasi_metode WHERE tenant_id = %L AND evaluasi_metode_nama = 'Harga Terendah MVP' $sql$,
+        $sql$ SELECT evaluasi_metode_id FROM %I.md_evaluasi_metode WHERE tenant_id = %L AND evaluasi_metode_nama = 'Harga Terendah MVP' $sql$,
         v_schema, v_tenant
     ) INTO v_eval;
 
     EXECUTE format(
         $sql$
-        INSERT INTO %I.evaluasi_metode_komponen (
+        INSERT INTO %I.md_evaluasi_metode_komponen (
             evaluasi_metode_komponen_id, tenant_id, evaluasi_metode_id,
             evaluasi_metode_komponen_nama, evaluasi_metode_komponen_tipe,
             evaluasi_metode_komponen_sumber, evaluasi_metode_komponen_bobot,
@@ -180,7 +180,7 @@ BEGIN
     );
     EXECUTE format(
         $sql$
-        SELECT evaluasi_metode_komponen_id FROM %I.evaluasi_metode_komponen
+        SELECT evaluasi_metode_komponen_id FROM %I.md_evaluasi_metode_komponen
         WHERE evaluasi_metode_id = %L AND evaluasi_metode_komponen_urutan = 1
         $sql$,
         v_schema, v_eval
@@ -189,7 +189,7 @@ BEGIN
     -- ── metode + jenis ──
     EXECUTE format(
         $sql$
-        INSERT INTO %I.metode (
+        INSERT INTO %I.md_metode (
             metode_id, tenant_id, metode_kode, metode_nama, metode_deskripsi,
             metode_urutan, evaluasi_metode_id, created_by, updated_by, created_at, updated_at
         )
@@ -202,13 +202,13 @@ BEGIN
         v_schema, v_metode, v_tenant, v_eval, v_actor, v_actor
     );
     EXECUTE format(
-        $sql$ SELECT metode_id FROM %I.metode WHERE tenant_id = %L AND metode_kode = 'mvp-ebidding' $sql$,
+        $sql$ SELECT metode_id FROM %I.md_metode WHERE tenant_id = %L AND metode_kode = 'mvp-ebidding' $sql$,
         v_schema, v_tenant
     ) INTO v_metode;
 
     EXECUTE format(
         $sql$
-        INSERT INTO %I.jenis_pengadaan (
+        INSERT INTO %I.md_jenis_pengadaan (
             jenis_pengadaan_id, tenant_id, jenis_pengadaan_nama, evaluasi_metode_id,
             created_by, updated_by, created_at, updated_at
         )
@@ -229,7 +229,7 @@ BEGIN
     LOOP
         v_urut := v_urut + 1;
         EXECUTE format(
-            $sql$ SELECT tahap_id FROM %I.tahap WHERE tahap_kode = %L $sql$,
+            $sql$ SELECT tahap_id FROM %I.md_tahap WHERE tahap_kode = %L $sql$,
             v_schema, v_kode
         ) INTO v_tahap;
         IF v_tahap IS NULL THEN
@@ -237,7 +237,7 @@ BEGIN
         END IF;
         EXECUTE format(
             $sql$
-            INSERT INTO %I.metode_tahap (
+            INSERT INTO %I.md_metode_tahap (
                 tenant_id, metode_id, tahap_id, metode_tahap_urutan,
                 metode_tahap_wajib, metode_tahap_tampil_vendor,
                 created_by, updated_by, created_at, updated_at
@@ -357,7 +357,7 @@ BEGIN
     ]
     LOOP
         v_urut := v_urut + 1;
-        EXECUTE format($sql$ SELECT tahap_id FROM %I.tahap WHERE tahap_kode = %L $sql$, v_schema, v_kode) INTO v_tahap;
+        EXECUTE format($sql$ SELECT tahap_id FROM %I.md_tahap WHERE tahap_kode = %L $sql$, v_schema, v_kode) INTO v_tahap;
         v_pt := ('a19e0031-0000-4000-8000-00000000000' || v_urut::text)::uuid;
         EXECUTE format(
             $sql$

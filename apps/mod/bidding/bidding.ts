@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
+import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
@@ -140,9 +141,9 @@ async function assertPaketTahapLelang(
     paketTahapId: string,
 ): Promise<Record<string, unknown>> {
     await assertTable(knex, 'paket_tahap');
-    await assertTable(knex, 'tahap');
+    await assertTable(knex, MD_TABLE.tahap);
     const row = await knex('paket_tahap as pt')
-        .join('tahap as t', 't.tahap_id', 'pt.tahap_id')
+        .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId })
         .select('pt.*', 't.tahap_kode', 't.tahap_nama', 'pt.paket_id')
         .first();
@@ -199,9 +200,9 @@ async function assertPaketTahapBidding(
     paketTahapId: string,
 ): Promise<Record<string, unknown>> {
     await assertTable(knex, 'paket_tahap');
-    await assertTable(knex, 'tahap');
+    await assertTable(knex, MD_TABLE.tahap);
     const row = await knex('paket_tahap as pt')
-        .join('tahap as t', 't.tahap_id', 'pt.tahap_id')
+        .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId })
         .select('pt.*', 't.tahap_kode', 't.tahap_nama', 'pt.paket_id')
         .first();
@@ -293,7 +294,7 @@ async function primaryVendorUserId(knex: Knex, vendorId: string): Promise<string
 /** Query dasar daftar ronde. */
 function baseRondeQuery(knex: Knex, tenantId: string) {
     return knex('bidding_ronde as br')
-        .leftJoin('bidding_tipe_ronde as bt', 'bt.bidding_tipe_ronde_id', 'br.bidding_tipe_ronde_id')
+        .leftJoin(`${MD_TABLE.biddingTipeRonde} as bt`, 'bt.bidding_tipe_ronde_id', 'br.bidding_tipe_ronde_id')
         .leftJoin('paket_tahap as pt', 'pt.paket_tahap_id', 'br.paket_tahap_id')
         .leftJoin('paket as p', 'p.paket_id', 'pt.paket_id')
         .where({ 'br.tenant_id': tenantId });
@@ -440,7 +441,7 @@ async function biddingRondeList(knex: Knex, ctx: Ctx, params: Record<string, unk
 /** Insert/update ronde draft. */
 async function biddingRondeKonfigurasi(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'bidding_ronde');
-    await assertTable(knex, 'bidding_tipe_ronde');
+    await assertTable(knex, MD_TABLE.biddingTipeRonde);
     const tenantId = tenantOf(ctx);
     const biddingRondeId = parseOptionalUuid(params.bidding_ronde_id);
     const paketTahapId = requireUuid(params.paket_tahap_id ?? params.paketTahapId);
@@ -448,7 +449,7 @@ async function biddingRondeKonfigurasi(knex: Knex, ctx: Ctx, params: Record<stri
 
     const label = requireText(params.bidding_ronde_label ?? params.label);
     const tipeId = requireUuid(params.bidding_tipe_ronde_id);
-    const tipe = await knex('bidding_tipe_ronde').where({ bidding_tipe_ronde_id: tipeId }).first();
+    const tipe = await knex(MD_TABLE.biddingTipeRonde).where({ bidding_tipe_ronde_id: tipeId }).first();
     if (!tipe) {
         throw errValidate(BIDDING_MSG.REQUIRED_FIELD);
     }
@@ -950,10 +951,10 @@ async function biddingSubmissionBuka(knex: Knex, ctx: Ctx, params: Record<string
 
 /** Picklist tipe ronde master. */
 async function biddingTipeRondePicklist(knex: Knex, _ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'bidding_tipe_ronde');
+    await assertTable(knex, MD_TABLE.biddingTipeRonde);
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex('bidding_tipe_ronde');
-    if (await knex.schema.hasColumn('bidding_tipe_ronde', 'bidding_tipe_ronde_aktif')) {
+    let q = knex(MD_TABLE.biddingTipeRonde);
+    if (await knex.schema.hasColumn(MD_TABLE.biddingTipeRonde, 'bidding_tipe_ronde_aktif')) {
         q = q.where({ bidding_tipe_ronde_aktif: true });
     }
     q = applyKeywordIlike(q, keyword, ['bidding_tipe_ronde_kode', 'bidding_tipe_ronde_nama']);
@@ -970,13 +971,13 @@ async function biddingTipeRondePicklist(knex: Knex, _ctx: Ctx, params: Record<st
 /** Picklist paket_tahap tahap e_bidding. */
 async function biddingPaketTahapPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket_tahap');
-    await assertTable(knex, 'tahap');
+    await assertTable(knex, MD_TABLE.tahap);
     const tenantId = tenantOf(ctx);
     const keyword = String(params.keyword ?? '').trim();
     const paketId = parseOptionalUuid(params.paket_id);
 
     let q = knex('paket_tahap as pt')
-        .join('tahap as t', 't.tahap_id', 'pt.tahap_id')
+        .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .leftJoin('paket as p', 'p.paket_id', 'pt.paket_id')
         .where({
             'pt.tenant_id': tenantId,

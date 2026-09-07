@@ -9,16 +9,6 @@
     color: var(--p-datatable-header-cell-color, var(--fw-text));
 }
 
-html[data-theme='dark'] .app-table-wrapper .p-datatable-thead > tr > th,
-html[data-theme='dark'] .app-table-wrapper .p-datatable-header-cell,
-html.p-dark .app-table-wrapper .p-datatable-thead > tr > th,
-html.p-dark .app-table-wrapper .p-datatable-header-cell {
-    background: var(
-        --fw-table-header-bg-dark,
-        var(--fw-bg2, var(--p-datatable-header-cell-background))
-    ) !important;
-}
-
 .app-table-wrapper.app-table--no-vertical .p-datatable-tbody > tr > td,
 .app-table-wrapper.app-table--no-vertical .p-datatable-thead > tr > th {
     border-inline-end: none !important;
@@ -39,10 +29,127 @@ html.p-dark .app-table-wrapper .p-datatable-header-cell {
     display: none !important;
 }
 
-.app-table-wrapper.app-table--no-row-hover .p-datatable-tbody > tr:hover {
-    background: inherit !important;
+/* Kolom numerik — header selaras body (PrimeVue flex header) */
+.app-table-wrapper .p-datatable-thead > tr > th.text-right,
+.app-table-wrapper .p-datatable-tfoot > tr > td.text-right {
+    text-align: right;
+}
+.app-table-wrapper .p-datatable-thead > tr > th.text-right .p-datatable-column-header-content {
+    justify-content: flex-end;
+    width: 100%;
+}
+.app-table-wrapper .p-datatable-tbody > tr > td.text-right .app-d-num {
+    display: inline-block;
+    width: 100%;
+    text-align: right;
 }
 
-.app-table-wrapper.app-table--no-row-hover .p-datatable-tbody > tr:hover > td {
-    background: inherit !important;
+/* Kolom teks kiri / tengah — header selaras body */
+.app-table-wrapper .p-datatable-thead > tr > th.text-left,
+.app-table-wrapper .p-datatable-tbody > tr > td.text-left {
+    text-align: left;
+}
+.app-table-wrapper .p-datatable-thead > tr > th.text-left .p-datatable-column-header-content {
+    justify-content: flex-start;
+    width: 100%;
+}
+.app-table-wrapper .p-datatable-thead > tr > th.text-center,
+.app-table-wrapper .p-datatable-tbody > tr > td.text-center {
+    text-align: center;
+}
+.app-table-wrapper .p-datatable-thead > tr > th.text-center .p-datatable-column-header-content {
+    justify-content: center;
+    width: 100%;
+}
+
+/* ── Scroll internal (header tetap, tbody + scroll-x di table-container) ── */
+
+.app-table-wrapper.app-table--scrollable > .p-datatable {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.app-table-wrapper.app-table--scrollable .app-table-toolbar,
+.app-table-wrapper.app-table--scrollable .app-table-footerbar {
+    flex-shrink: 0;
+}
+
+.app-table-wrapper.app-table--scrollable .p-datatable-table-container {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+}
+
+.app-table-wrapper.app-table--scrollable .p-datatable-footer {
+    flex-shrink: 0;
+}
+
+/* Kolom frozen (aksi kanan) — latar solid agar isi tidak tembus saat scroll-x */
+.app-table-wrapper .p-datatable-thead > tr > th.p-datatable-frozen-column {
+    z-index: 2;
+    background: var(--fw-table-header-bg, var(--p-datatable-header-cell-background, var(--fw-bg2))) !important;
+}
+.app-table-wrapper .p-datatable-tbody > tr > td.p-datatable-frozen-column {
+    z-index: 1;
+    background: var(--p-datatable-row-background, var(--p-content-background, var(--fw-bg)));
+}
+.app-table-wrapper .p-datatable-tbody > tr:nth-child(even) > td.p-datatable-frozen-column {
+    background: var(--p-datatable-row-striped-background, var(--fw-bg2));
+}
+.app-table-wrapper .p-datatable-hoverable-rows .p-datatable-tbody > tr:hover > td.p-datatable-frozen-column {
+    background: var(--p-datatable-row-hover-background, var(--p-content-hover-background, var(--fw-bg2)));
+}
+
+/** Isi tinggi sisa viewport — diukur oleh useAppTableFillHeight di AppTable. */
+.app-table-wrapper.app-table--fill-viewport {
+    display: flex;
+    flex-direction: column;
+    height: var(--app-table-fill-height, 20rem);
+    max-height: var(--app-table-fill-height, 20rem);
+    min-height: 8rem;
+}
+
+.app-table-wrapper.app-table--fill-viewport > .p-datatable {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* ── Flex chain hanya di dalam Card/Tabs yang memuat AppTable fill (tidak sentuh layout global) ── */
+
+.p-card:has(.app-table--fill-viewport) > .p-card-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.p-card:has(.app-table--fill-viewport) .p-card-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.p-card:has(.app-table--fill-viewport) .p-tabs {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.p-card:has(.app-table--fill-viewport) .p-tabpanels {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.p-card:has(.app-table--fill-viewport) .p-tabpanel {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
 }

@@ -4,6 +4,7 @@ import { startApproval } from '../_shared/eprocApproval.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
+import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
@@ -149,18 +150,18 @@ export async function computeAndSnapshotResults(
     paketId: string,
     evaluasiMetodeId: string,
 ): Promise<{ count: number; formula: string }> {
-    await assertTable(knex, 'evaluasi_metode');
-    await assertTable(knex, 'evaluasi_formula');
+    await assertTable(knex, MD_TABLE.evaluasiMetode);
+    await assertTable(knex, MD_TABLE.evaluasiFormula);
     await assertTable(knex, 'evaluasi_hasil');
 
-    const metode = await knex('evaluasi_metode')
+    const metode = await knex(MD_TABLE.evaluasiMetode)
         .where({ evaluasi_metode_id: evaluasiMetodeId })
         .first();
     if (!metode) {
         throw errValidate(EVALUASI_MSG.PAKET_NO_METODE);
     }
 
-    const formula = await knex('evaluasi_formula')
+    const formula = await knex(MD_TABLE.evaluasiFormula)
         .where({
             evaluasi_formula_id: (metode as { evaluasi_formula_id?: string }).evaluasi_formula_id,
         })
@@ -263,7 +264,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     }
 
     let q = knex('paket as p')
-        .leftJoin('evaluasi_metode as em', 'em.evaluasi_metode_id', 'p.evaluasi_metode_id')
+        .leftJoin(`${MD_TABLE.evaluasiMetode} as em`, 'em.evaluasi_metode_id', 'p.evaluasi_metode_id')
         .where({ 'p.tenant_id': tenantId })
         .whereNotNull('p.evaluasi_metode_id');
     q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'em.evaluasi_metode_nama']);
@@ -306,7 +307,7 @@ async function evaluasiSkorList(knex: Knex, ctx: Ctx, params: Record<string, unk
     const vendorId = parseOptionalUuid(params.vendor_id);
     let q = knex('evaluasi_skor as es')
         .leftJoin(
-            'evaluasi_metode_komponen as k',
+            `${MD_TABLE.evaluasiMetodeKomponen} as k`,
             'k.evaluasi_metode_komponen_id',
             'es.evaluasi_metode_komponen_id',
         )
@@ -339,8 +340,8 @@ async function evaluasiSkorList(knex: Knex, ctx: Ctx, params: Record<string, unk
     let formulaKode: string | null = null;
     let formulaNama: string | null = null;
     let metodeNama: string | null = null;
-    if (metodeId && (await knex.schema.hasTable('evaluasi_metode_komponen'))) {
-        komponen = await knex('evaluasi_metode_komponen')
+    if (metodeId && (await knex.schema.hasTable(MD_TABLE.evaluasiMetodeKomponen))) {
+        komponen = await knex(MD_TABLE.evaluasiMetodeKomponen)
             .where({ evaluasi_metode_id: metodeId })
             .orderBy('evaluasi_metode_komponen_urutan', 'asc')
             .select(
@@ -352,9 +353,9 @@ async function evaluasiSkorList(knex: Knex, ctx: Ctx, params: Record<string, unk
                 'evaluasi_metode_komponen_urutan',
             );
     }
-    if (metodeId && (await knex.schema.hasTable('evaluasi_metode'))) {
-        const metode = await knex('evaluasi_metode as em')
-            .leftJoin('evaluasi_formula as ef', 'ef.evaluasi_formula_id', 'em.evaluasi_formula_id')
+    if (metodeId && (await knex.schema.hasTable(MD_TABLE.evaluasiMetode))) {
+        const metode = await knex(`${MD_TABLE.evaluasiMetode} as em`)
+            .leftJoin(`${MD_TABLE.evaluasiFormula} as ef`, 'ef.evaluasi_formula_id', 'em.evaluasi_formula_id')
             .where({ 'em.evaluasi_metode_id': metodeId })
             .select(
                 'em.evaluasi_metode_nama',
@@ -425,7 +426,7 @@ async function evaluasiSkorList(knex: Knex, ctx: Ctx, params: Record<string, unk
 /** Submit/upsert skor manual — tolak harga_otomatis. */
 async function evaluasiSkorSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'evaluasi_skor');
-    await assertTable(knex, 'evaluasi_metode_komponen');
+    await assertTable(knex, MD_TABLE.evaluasiMetodeKomponen);
     const tenantId = tenantOf(ctx);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id);
@@ -435,7 +436,7 @@ async function evaluasiSkorSubmit(knex: Knex, ctx: Ctx, params: Record<string, u
     const paket = await fetchPaket(knex, tenantId, paketId);
     const metodeId = requireMetodeId(paket);
 
-    const komponen = await knex('evaluasi_metode_komponen')
+    const komponen = await knex(MD_TABLE.evaluasiMetodeKomponen)
         .where({
             evaluasi_metode_komponen_id: komponenId,
             evaluasi_metode_id: metodeId,
@@ -1034,7 +1035,7 @@ async function evaluasiPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string
     const keyword = String(params.keyword ?? '').trim();
 
     let q = knex('paket as p')
-        .leftJoin('evaluasi_metode as em', 'em.evaluasi_metode_id', 'p.evaluasi_metode_id')
+        .leftJoin(`${MD_TABLE.evaluasiMetode} as em`, 'em.evaluasi_metode_id', 'p.evaluasi_metode_id')
         .where({ 'p.tenant_id': tenantId })
         .whereNotNull('p.evaluasi_metode_id');
     q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'em.evaluasi_metode_nama']);

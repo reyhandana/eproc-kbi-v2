@@ -3,6 +3,7 @@ import type { Knex } from 'knex';
 import { startApproval } from '../_shared/eprocApproval.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
+import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
@@ -484,9 +485,9 @@ async function usulanGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
     }
 
     let metode: Record<string, unknown> | null = null;
-    if (row.metode_id && (await knex.schema.hasTable('metode'))) {
+    if (row.metode_id && (await knex.schema.hasTable(MD_TABLE.metode))) {
         metode =
-            ((await knex('metode')
+            ((await knex(MD_TABLE.metode)
                 .where({ metode_id: row.metode_id, tenant_id: tenantId })
                 .first()) as Record<string, unknown> | undefined) ?? null;
     }
@@ -531,8 +532,8 @@ async function usulanInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
     assertPrakondisiRefs(flags, prinsipId, anggaranId);
     const deskripsi = String(params.usulan_deskripsi ?? '').trim() || null;
 
-    if (await knex.schema.hasTable('metode')) {
-        const metode = await knex('metode').where({ metode_id: metodeId, tenant_id: tenantId }).first();
+    if (await knex.schema.hasTable(MD_TABLE.metode)) {
+        const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId, tenant_id: tenantId }).first();
         if (!metode) {
             throw errValidate(USULAN_MSG.METODE_REQUIRED);
         }
@@ -693,8 +694,8 @@ async function usulanSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown
     const planBinding = await loadPlanBinding(knex, tenantId);
 
     let metodeKode = '';
-    if (await knex.schema.hasTable('metode')) {
-        const metode = await knex('metode').where({ metode_id: metodeId, tenant_id: tenantId }).first();
+    if (await knex.schema.hasTable(MD_TABLE.metode)) {
+        const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId, tenant_id: tenantId }).first();
         if (!metode) {
             throw errValidate(USULAN_MSG.METODE_REQUIRED);
         }
@@ -1056,11 +1057,11 @@ async function usulanDokumenDelete(knex: Knex, ctx: Ctx, params: Record<string, 
 
 /** Picklist metode aktif tenant. */
 async function usulanMetodePicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'metode');
+    await assertTable(knex, MD_TABLE.metode);
     const tenantId = tenantOf(ctx);
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex('metode').where({ tenant_id: tenantId });
-    if (await knex.schema.hasColumn('metode', 'metode_aktif')) {
+    let q = knex(MD_TABLE.metode).where({ tenant_id: tenantId });
+    if (await knex.schema.hasColumn(MD_TABLE.metode, 'metode_aktif')) {
         q = q.andWhere({ metode_aktif: true });
     }
     q = applyKeywordIlike(q, keyword, ['metode_nama', 'metode_kode']);

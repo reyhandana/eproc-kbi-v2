@@ -1,4 +1,5 @@
 import { computeHargaOtomatisFromMap, computeHargaOtomatisScores } from './hargaOtomatis.js';
+import { MD_TABLE } from '../../_shared/eprocMdHelpers.js';
 import type { EvaluationFormulaModule, FormulaResult, HargaOtomatisScore } from './types.js';
 
 /** Komponen metode evaluasi untuk hitung weighted. */
@@ -95,7 +96,7 @@ const weightedScoring: EvaluationFormulaModule = {
     higherIsBetter: true,
 
     async compute(ctx) {
-        const komponenRows = (await ctx.knex('evaluasi_metode_komponen')
+        const komponenRows = (await ctx.knex(MD_TABLE.evaluasiMetodeKomponen)
             .where({ evaluasi_metode_id: ctx.evaluasiMetodeId })
             .orderBy('evaluasi_metode_komponen_urutan', 'asc')) as WeightedKomponen[];
 

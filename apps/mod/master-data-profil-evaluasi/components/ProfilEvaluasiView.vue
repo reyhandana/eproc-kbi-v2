@@ -21,10 +21,12 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
-import { profilBolehDitawarkanSebagaiDefault, unwrapList } from '../helpers.ts';
+import { profilBolehDitawarkanSebagaiDefault, unwrapList } from '../../_shared/eprocMdHelpers.ts';
+
+const emit = defineEmits(['changed']);
 
 /** ID modul layar ini. */
-const MODULE_ID = 'master-data';
+const MODULE_ID = 'master-data-profil-evaluasi';
 
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
@@ -215,6 +217,7 @@ async function saveForm() {
     toast.success(formMode.value === 'edit' ? 'Profil diperbarui.' : 'Profil disimpan.');
     showForm.value = false;
     await loadList();
+    emit('changed');
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -230,6 +233,7 @@ async function handleDelete(row) {
     await module(MODULE_ID, 'evaluasi_metode', 'delete', { evaluasi_metode_id: row.evaluasi_metode_id });
     toast.success('Profil dihapus.');
     await loadList();
+    emit('changed');
   } catch (e) {
     toast.error(formatUserFacingError(e));
   }
@@ -316,12 +320,12 @@ async function handleKomponenDelete(row) {
   }
 }
 
-/** Buka set default. */
+/** Buka set default — picklist lokal modul ini. */
 async function openDefault(row) {
   try {
     const [mRes, jRes] = await Promise.all([
-      module(MODULE_ID, 'metode', 'list', { page: 1, limit: 200 }),
-      module(MODULE_ID, 'jenis_pengadaan', 'list', { page: 1, limit: 200 }),
+      module(MODULE_ID, 'picklist', 'metode', { page: 1, limit: 200 }),
+      module(MODULE_ID, 'picklist', 'jenis_pengadaan', { page: 1, limit: 200 }),
     ]);
     metodeOptions.value = unwrapList(mRes.result);
     jenisOptions.value = unwrapList(jRes.result);
@@ -337,7 +341,7 @@ async function openDefault(row) {
   showDefault.value = true;
 }
 
-/** Simpan default profil. */
+/** Simpan default profil ke md_metode / md_jenis_pengadaan. */
 async function saveDefault() {
   defaultSaving.value = true;
   try {
@@ -345,6 +349,7 @@ async function saveDefault() {
     toast.success('Profil default ditetapkan.');
     showDefault.value = false;
     await loadList();
+    emit('changed');
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
+import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
@@ -147,7 +148,7 @@ async function fetchPaketPublik(
     paketId: string,
 ): Promise<Record<string, unknown>> {
     const row = await knex('paket as p')
-        .leftJoin('metode as m', 'm.metode_id', 'p.metode_id')
+        .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
         .where({ 'p.paket_id': paketId, 'p.tenant_id': tenantId })
         .select(
             'p.paket_id',
@@ -220,7 +221,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     let q = knex('tender_undangan as tu')
         .join('paket as p', 'p.paket_id', 'tu.paket_id')
         .leftJoin('vendor as v', 'v.vendor_id', 'tu.vendor_id')
-        .leftJoin('metode as m', 'm.metode_id', 'p.metode_id')
+        .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
         .where({ 'tu.tenant_id': tenantId });
 
     if (ownData) {
@@ -276,7 +277,7 @@ async function paketPublikList(knex: Knex, ctx: Ctx, params: Record<string, unkn
     const keyword = String(params.keyword ?? '').trim();
 
     let q = knex('paket as p')
-        .leftJoin('metode as m', 'm.metode_id', 'p.metode_id')
+        .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
         .leftJoin('paket_detail as pd', 'pd.paket_id', 'p.paket_id')
         .where({ 'p.tenant_id': tenantId })
         .whereIn('p.paket_status', ['published', 'berjalan']);
@@ -539,7 +540,7 @@ async function aanwijzingGet(knex: Knex, ctx: Ctx, params: Record<string, unknow
         // Belum ada meeting: kembalikan stub dari paket_tahap bila ada
         if (paketTahapId && (await knex.schema.hasTable('paket_tahap'))) {
             const tahap = await knex('paket_tahap as pt')
-                .leftJoin('tahap as t', 't.tahap_id', 'pt.tahap_id')
+                .leftJoin(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
                 .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId })
                 .select('pt.*', 't.tahap_kode', 't.tahap_nama')
                 .first();
@@ -595,7 +596,7 @@ async function aanwijzingGet(knex: Knex, ctx: Ctx, params: Record<string, unknow
     let paketTahap: Record<string, unknown> | null = null;
     if (await knex.schema.hasTable('paket_tahap')) {
         const pt = await knex('paket_tahap as pt')
-            .leftJoin('tahap as t', 't.tahap_id', 'pt.tahap_id')
+            .leftJoin(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
             .where({ 'pt.paket_tahap_id': meeting.paket_tahap_id })
             .select('pt.*', 't.tahap_kode', 't.tahap_nama')
             .first();

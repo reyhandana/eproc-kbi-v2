@@ -1,4 +1,4 @@
-import { errValidate } from '../_shared/fwUserFacingErrors.js';
+import { errValidate } from './fwUserFacingErrors.js';
 
 /** Pesan validasi master data untuk pengguna. */
 export const MASTER_DATA_MSG = {
@@ -19,6 +19,21 @@ export const MASTER_DATA_MSG = {
     INVALID_SUMBER: 'Sumber komponen tidak valid.',
     DUPLICATE: 'Data dengan kode atau nama yang sama sudah ada.',
     SELF_PARENT: 'KBLI tidak boleh menjadi induk dirinya sendiri.',
+} as const;
+
+/** Nama tabel master setelah rename md_*. */
+export const MD_TABLE = {
+    metode: 'md_metode',
+    dokumenMetode: 'md_dokumen_metode',
+    tahap: 'md_tahap',
+    kriteriaEvaluasi: 'md_kriteria_evaluasi',
+    metodeTahap: 'md_metode_tahap',
+    jenisPengadaan: 'md_jenis_pengadaan',
+    kbli: 'md_kbli',
+    evaluasiMetode: 'md_evaluasi_metode',
+    evaluasiMetodeKomponen: 'md_evaluasi_metode_komponen',
+    evaluasiFormula: 'md_evaluasi_formula',
+    biddingTipeRonde: 'md_bidding_tipe_ronde',
 } as const;
 
 /** Draft komponen profil evaluasi (validasi bobot, belum baris DB). */

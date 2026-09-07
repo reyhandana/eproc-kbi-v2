@@ -6,12 +6,13 @@ import {
     assertHargaOtomatisBukanSkorManual,
     assertProfilBolehJadiDefault,
     assertTotalBobotSkor,
+    MD_TABLE,
     mergeKomponenForSave,
     parseOptionalBobot,
     profilBolehDitawarkanSebagaiDefault,
     unwrapList,
     type KomponenDraft,
-} from './helpers.js';
+} from './eprocMdHelpers.js';
 
 /** Komponen skor dengan bobot. */
 function skor(bobot: number, id = 'a'): KomponenDraft {
@@ -32,6 +33,12 @@ function passFail(id = 'pf'): KomponenDraft {
         evaluasi_metode_komponen_bobot: null,
     };
 }
+
+describe('MD_TABLE', () => {
+    it('memetakan nama tabel master md_*', () => {
+        assert.equal(MD_TABLE.metode, 'md_metode');
+    });
+});
 
 describe('assertHargaOtomatisBukanSkorManual', () => {
     it('menolak harga_otomatis dengan tipe pass_fail', () => {

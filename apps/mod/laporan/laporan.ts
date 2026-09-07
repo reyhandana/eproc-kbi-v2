@@ -3,6 +3,7 @@
  */
 
 import type { Knex } from 'knex';
+import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -125,15 +126,15 @@ async function lapVendor(knex: Knex, tenantId: string, from: string, to: string)
 /** Matriks metode × jenis (join lemah via evaluasi_metode_id). */
 async function lapMetodeJenis(knex: Knex, tenantId: string, from: string, to: string) {
     const columns = ['metode', 'jenis', 'jumlah', 'total_hps'];
-    if (!(await knex.schema.hasTable('paket')) || !(await knex.schema.hasTable('metode'))) {
+    if (!(await knex.schema.hasTable('paket')) || !(await knex.schema.hasTable(MD_TABLE.metode))) {
         return { period: { from, to }, columns, rows: [] };
     }
     let q = knex('paket as p')
-        .join('metode as m', 'm.metode_id', 'p.metode_id')
+        .join(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
         .where('p.tenant_id', tenantId);
     q = applyCreatedRange(q, from, to, 'p.created_at');
-    if (await knex.schema.hasTable('jenis_pengadaan')) {
-        q = q.leftJoin('jenis_pengadaan as j', function joinJenis() {
+    if (await knex.schema.hasTable(MD_TABLE.jenisPengadaan)) {
+        q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as j`, function joinJenis() {
             this.on('j.evaluasi_metode_id', '=', 'p.evaluasi_metode_id').andOn(
                 'j.tenant_id',
                 '=',

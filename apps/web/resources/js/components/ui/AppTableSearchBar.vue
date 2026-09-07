@@ -1,6 +1,6 @@
 <script setup>
 /**
- * Toolbar standar modul tabel: kiri = leading + search, kanan = Cari → Filter → aksi modul.
+ * Toolbar standar modul tabel: kiri = leading + search, kanan = beforeSearch → Cari → afterSearch → Filter → aksi modul.
  */
 import Button from 'primevue/button';
 
@@ -39,6 +39,7 @@ defineEmits(['search', 'filter']);
             <slot name="search" />
         </div>
         <div class="app-table-search-bar__actions flex gap-2 shrink-0 flex-wrap align-items-center">
+            <slot name="beforeSearch" />
             <Button
                 v-if="showSearch"
                 :label="searchLabel"
@@ -48,6 +49,7 @@ defineEmits(['search', 'filter']);
                 :disabled="searchDisabled"
                 @click="$emit('search')"
             />
+            <slot name="afterSearch" />
             <Button
                 v-if="showFilter"
                 :label="filterLabel"

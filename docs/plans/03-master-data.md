@@ -1,18 +1,35 @@
-# 03 — Modul `master-data`
+# 03 — Modul Master Data (`master-data-*`)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans.
 
-**Goal:** CRUD master metode, tahap, pemetaan metode–tahap, kriteria tahap, dokumen metode, jenis pengadaan, KBLI, kualifikasi/bentuk usaha, dan katalog `evaluasi_formula` + profil `evaluasi_metode` (kerangka; hitung di `evaluasi`).
+**Status:** Monolit `master-data` **obsolete** (2026-09-08). Kode & SSOT aktif = **6 modul** di bawah; tabel domain memakai prefiks **`md_*`** (rename fisik lewat skrip SQL terpisah).
 
-**Architecture:** Modul CRUD isolasi penuh. Tabel milik modul ini menjadi SSOT konfigurasi mesin metode/tahap. Default profil evaluasi per metode/jenis ditulis di sini; override per paket di `paket`.
+**Goal:** CRUD master metode, tahap, pemetaan metode–tahap, kriteria tahap, dokumen metode, jenis pengadaan, KBLI, dan katalog `evaluasi_formula` + profil `evaluasi_metode` (kerangka; hitung di `evaluasi`).
 
-**Tech Stack:** Vue 3 + PrimeVue (`dev-ref-customer`), Fastify handler, Knex.
+**Architecture:** Enam modul CRUD terisolasi (menu top-level **Master Data**). Shell UI bersama (`EprocMasterPage` / `AppTable`). Tabel `md_*` = SSOT konfigurasi mesin metode/tahap. Default profil evaluasi per metode/jenis ditulis di modul profil evaluasi; override per paket di `paket`.
+
+**Tech Stack:** Vue 3 + PrimeVue (`dev-ref-customer` / `AppTable`), Fastify handler, Knex.
+
+## Modul aktif
+
+| `module_id` | Tabel milik (`md_*`) | SPEC |
+|-------------|----------------------|------|
+| `master-data-metode` | `md_metode`, `md_dokumen_metode` | `docs/modules/master-data-metode/SPEC.md` |
+| `master-data-tahap` | `md_tahap`, `md_kriteria_evaluasi` | `docs/modules/master-data-tahap/SPEC.md` |
+| `master-data-pemetaan` | `md_metode_tahap` | `docs/modules/master-data-pemetaan/SPEC.md` |
+| `master-data-jenis-pengadaan` | `md_jenis_pengadaan` | `docs/modules/master-data-jenis-pengadaan/SPEC.md` |
+| `master-data-kbli` | `md_kbli` | `docs/modules/master-data-kbli/SPEC.md` |
+| `master-data-profil-evaluasi` | `md_evaluasi_metode`, `md_evaluasi_metode_komponen`, `md_evaluasi_formula`, `md_bidding_tipe_ronde` | `docs/modules/master-data-profil-evaluasi/SPEC.md` |
+
+Desain: `docs/superpowers/specs/2026-09-07-split-master-data-modules-design.md`.
 
 ## Global Constraints
 
-`00-overview.md`. `module_id`: `master-data`.
+`00-overview.md`. `module_id` per baris tabel di atas (bukan `master-data`).
 
 ---
+
+## Arsip — monolit `master-data` (Task 1–2, sebelum split)
 
 ### Task 1: SPEC + DDL
 

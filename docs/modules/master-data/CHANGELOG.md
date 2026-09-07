@@ -1,5 +1,17 @@
 # Changelog: master-data
 
+## 2026-09-08 — Split modul master-data
+
+### Removed
+
+- Folder kode `apps/mod/master-data/` (handler, Vue, helpers, komponen tab monolit).
+- Modul `master-data` diganti enam modul terisolasi; tabel domain → prefiks `md_*` (skrip SQL terpisah, belum dieksekusi di lingkungan ini).
+- CSS shell dipindah ke `apps/mod/_shared/eprocMasterData.css` (dipakai modul pemetaan & profil evaluasi).
+
+### Changed
+
+- SPEC ini ditandai **Obsolete**; SSOT aktif ada di `docs/modules/master-data-*/SPEC.md`.
+
 ## 2026-09-07
 
 ### Changed

@@ -21,10 +21,12 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
-import { unwrapList } from '../helpers.ts';
+import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
+
+const emit = defineEmits(['changed']);
 
 /** ID modul layar ini. */
-const MODULE_ID = 'master-data';
+const MODULE_ID = 'master-data-pemetaan';
 
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
@@ -72,11 +74,11 @@ const canUpdate = computed(() => can('metode_tahap_update'));
 /** Boleh hapus. */
 const canDelete = computed(() => can('metode_tahap_delete'));
 
-/** Muat picklist metode & tahap. */
+/** Muat picklist metode & tahap dari handler modul ini. */
 async function loadPicklists() {
   const [metodeRes, tahapRes] = await Promise.all([
-    module(MODULE_ID, 'metode', 'list', { page: 1, limit: 200 }),
-    module(MODULE_ID, 'tahap', 'list', { page: 1, limit: 200 }),
+    module(MODULE_ID, 'picklist', 'metode', { page: 1, limit: 200 }),
+    module(MODULE_ID, 'picklist', 'tahap', { page: 1, limit: 200 }),
   ]);
   metodeOptions.value = unwrapList(metodeRes.result);
   tahapOptions.value = unwrapList(tahapRes.result);
@@ -165,6 +167,7 @@ async function saveForm() {
     toast.success(formMode.value === 'edit' ? 'Pemetaan diperbarui.' : 'Pemetaan disimpan.');
     showForm.value = false;
     await loadList();
+    emit('changed');
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -180,6 +183,7 @@ async function handleDelete(row) {
     await module(MODULE_ID, 'metode_tahap', 'delete', { metode_tahap_id: row.metode_tahap_id });
     toast.success('Pemetaan dihapus.');
     await loadList();
+    emit('changed');
   } catch (e) {
     toast.error(formatUserFacingError(e));
   }
