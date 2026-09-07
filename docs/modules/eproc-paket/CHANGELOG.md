@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-07 — Plan 12 Task 2 (hook stage evaluasi)
+
+### Added
+
+- `stages/evaluasi/index.ts` — StageModule `evaluasi_teknis`: soft `validateCanClose` (selalu ok; alasan informatif bila skor/hasil kosong), `getSummary` counts skor/hasil.
+
+### Changed
+
+- `stages/bootstrap.ts` — daftar `createEvaluasiStage()` menggantikan stub `evaluasi_teknis`.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-09-07 — Plan 11 Task 2 (hook stage bidding)
 
 ### Added

@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Draft Task 1 (SPEC + DDL/RBAC; handler/UI/formulas = Task 2) |
+| Status | Implemented Task 2 (handler + formulas + UI; Stage evaluasi_teknis soft-close) |
 | Plan | `docs/plans/12-eproc-evaluasi.md` |
 | Requirement | FSD-5.4.1; PRD §5 (evaluasi); Tech Spec §4 / §6.1 (`evaluasi_skor`, `evaluasi_hasil`, `mpv`, `fppmkl`, `negosiasi`, `sanggah`) / §7.3; Stage Architecture §7 Formula Registry |
 
@@ -15,7 +15,7 @@ Profil metode (`evaluasi_metode` + komponen + katalog `evaluasi_formula`) sudah 
 ## Flow
 
 1. Paket punya `paket.evaluasi_metode_id` (resolusi/override di `eproc-paket`; **`paket_ubah_evaluasi_metode` milik eproc-paket** — hanya boleh sebelum tahap evaluasi berjalan).
-2. Tahap evaluasi dibuka Stage Engine (`evaluasi_teknis` / terkait — hook Stage di Task 2 pada `eproc-paket/stages/`).
+2. Tahap evaluasi dibuka Stage Engine (`evaluasi_teknis` / terkait — hook Stage di `eproc-paket/stages/evaluasi`: **soft close** — `validateCanClose` selalu `ok: true`; alasan informatif jika skor/hasil belum ada, tidak memblokir tutup tahap).
 3. Panitia `evaluasi_skor_submit` — skor manual per `(paket, vendor, evaluasi_metode_komponen_id)`; **tolak** jika komponen `sumber = harga_otomatis`.
 4. Panitia `evaluasi_hasil_hitung` → `computeAndSnapshotResults` (Task 2):
    - Baca harga unsealed dari `bidding_submission` (ronde harga terakhir).

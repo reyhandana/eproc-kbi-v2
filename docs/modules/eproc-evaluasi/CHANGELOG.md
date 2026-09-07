@@ -2,6 +2,27 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-07 — Plan 12 Task 2
+
+### Added
+
+- Handler `apps/mod/eproc-evaluasi/eproc-evaluasi.ts` — semua action 050; `computeAndSnapshotResults` overwrite `evaluasi_hasil`; tolak skor manual `harga_otomatis`; stub Fase 2 `mpv_*` / `fppmkl_*` / `sanggah_*`; negosiasi + BA (`startApproval` bila `require_ba_approval`).
+- Formula plugins: `formulas/hargaOtomatis.ts`, `lowestPrice.ts`, `weightedScoring.ts`, `registry.ts` + unit test di `helpers.test.ts`.
+- UI `eproc-evaluasi.vue` + CSS — matriks skor, hitung hasil, ranking, negosiasi/BA; hanya `module('eproc-evaluasi')`.
+- Stage `eproc-paket/stages/evaluasi` — `evaluasi_teknis` soft-close (tidak blokir keras tanpa hasil).
+
+### Changed
+
+- `SPEC.md` — status Implemented Task 2; dokumentasi soft-close tahap evaluasi.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-09-07 — Plan 12 Task 1
 
 ### Added

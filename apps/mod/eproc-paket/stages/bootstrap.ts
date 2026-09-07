@@ -1,4 +1,5 @@
 import { createBiddingStage } from './bidding/index.js';
+import { createEvaluasiStage } from './evaluasi/index.js';
 import { createStubStage } from './createStub.js';
 import { stageRegistry } from './registry.js';
 
@@ -7,7 +8,7 @@ let bootstrapped = false;
 
 /**
  * Daftarkan StageModule MVP.
- * e_bidding memakai implementasi nyata (bukan stub).
+ * e_bidding + evaluasi_teknis memakai implementasi nyata (bukan stub).
  */
 export function bootstrapStages(): void {
     if (bootstrapped) {
@@ -20,16 +21,16 @@ export function bootstrapStages(): void {
         stageRegistry.register(bidding);
     }
 
+    const evaluasi = createEvaluasiStage();
+    if (!stageRegistry.has(evaluasi.code)) {
+        stageRegistry.register(evaluasi);
+    }
+
     const stubs = [
         createStubStage({
             code: 'aanwijzing',
             name: 'Aanwijzing',
             category: 'meeting',
-        }),
-        createStubStage({
-            code: 'evaluasi_teknis',
-            name: 'Evaluasi Teknis',
-            category: 'scoring',
         }),
         createStubStage({
             code: 'klarifikasi_negosiasi',

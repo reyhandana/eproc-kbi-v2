@@ -1,0 +1,789 @@
+import { randomUUID } from 'node:crypto';
+import type { Knex } from 'knex';
+import { startApproval } from '../_shared/eprocApproval.js';
+import { writeAudit } from '../_shared/eprocAudit.js';
+import { loadFlags } from '../_shared/eprocFlags.js';
+import { eprocNotify } from '../_shared/eprocNotify.js';
+import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
+import { errValidate } from '../_shared/fwUserFacingErrors.js';
+import { bootstrapFormulas, formulaRegistry } from './formulas/registry.js';
+import {
+    assignRanks,
+    EPROC_EVALUASI_MSG,
+    fase2Stub,
+    isPgCheckViolation,
+    isPgUniqueViolation,
+    parseOptionalHarga,
+    parseOptionalUuid,
+    requireSkorNilai,
+    requireText,
+    requireUuid,
+} from './helpers.js';
+
+bootstrapFormulas();
+
+/** Context dispatcher modul (subset yang dipakai). */
+type Ctx = {
+    moduleId: string;
+    userId: string;
+    user: Record<string, unknown>;
+    authorize: (moduleId: string, actionId: string) => Promise<void>;
+};
+
+/** tenant_id sesi — pesan ramah bila meta kosong. */
+function tenantOf(ctx: Ctx): string {
+    try {
+        return resolveTenantId(ctx as unknown as EprocCtx);
+    } catch {
+        throw errValidate(EPROC_EVALUASI_MSG.TENANT);
+    }
+}
+
+/** Pastikan tabel domain ada. */
+async function assertTable(knex: Knex, table: string): Promise<void> {
+    const has = await knex.schema.hasTable(table);
+    if (!has) {
+        throw errValidate(EPROC_EVALUASI_MSG.NOT_AVAILABLE);
+    }
+}
+
+/** Ubah error unik/CHECK Postgres menjadi pesan pengguna. */
+function reraiseDb(err: unknown): never {
+    if (isPgUniqueViolation(err)) {
+        throw errValidate(EPROC_EVALUASI_MSG.UNIQUE_CONFLICT);
+    }
+    if (isPgCheckViolation(err)) {
+        throw errValidate(EPROC_EVALUASI_MSG.CHECK_FAILED);
+    }
+    throw err;
+}
+
+/** Tulis jejak audit bila tabel tersedia. */
+async function audit(
+    knex: Knex,
+    ctx: Ctx,
+    tenantId: string,
+    entity: string,
+    id: string,
+    action: string,
+    before?: unknown,
+    after?: unknown,
+): Promise<void> {
+    if (!(await knex.schema.hasTable('audit_log'))) {
+        return;
+    }
+    await writeAudit(knex, {
+        tenantId,
+        entity,
+        id,
+        action,
+        before: before ?? null,
+        after: after ?? null,
+        userId: ctx.userId,
+    });
+}
+
+/** Notifikasi non-kritis. */
+async function notifySafe(
+    knex: Knex,
+    params: {
+        user_id: string;
+        judul: string;
+        pesan?: string;
+        entity_type?: string;
+        entity_id?: string;
+    },
+): Promise<void> {
+    try {
+        await eprocNotify(knex, {
+            user_id: params.user_id,
+            jenis: 'info',
+            judul: params.judul,
+            pesan: params.pesan ?? null,
+            module_id: 'eproc-evaluasi',
+            entity_type: params.entity_type ?? 'evaluasi_hasil',
+            entity_id: params.entity_id ?? null,
+        });
+    } catch {
+        /* notifikasi bukan jalur kritis */
+    }
+}
+
+/** Ambil paket milik tenant. */
+async function fetchPaket(
+    knex: Knex,
+    tenantId: string,
+    paketId: string,
+): Promise<Record<string, unknown>> {
+    await assertTable(knex, 'paket');
+    const row = await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first();
+    if (!row) {
+        throw errValidate(EPROC_EVALUASI_MSG.PAKET_NOT_FOUND);
+    }
+    return row as Record<string, unknown>;
+}
+
+/** Resolusi evaluasi_metode_id dari paket. */
+function requireMetodeId(paket: Record<string, unknown>): string {
+    const id = String(paket.evaluasi_metode_id ?? '').trim();
+    if (id === '') {
+        throw errValidate(EPROC_EVALUASI_MSG.PAKET_NO_METODE);
+    }
+    return id;
+}
+
+/**
+ * Hitung formula + snapshot overwrite ke evaluasi_hasil (UNIQUE paket+vendor).
+ */
+export async function computeAndSnapshotResults(
+    knex: Knex,
+    ctx: Ctx,
+    tenantId: string,
+    paketId: string,
+    evaluasiMetodeId: string,
+): Promise<{ count: number; formula: string }> {
+    await assertTable(knex, 'evaluasi_metode');
+    await assertTable(knex, 'evaluasi_formula');
+    await assertTable(knex, 'evaluasi_hasil');
+
+    const metode = await knex('evaluasi_metode')
+        .where({ evaluasi_metode_id: evaluasiMetodeId })
+        .first();
+    if (!metode) {
+        throw errValidate(EPROC_EVALUASI_MSG.PAKET_NO_METODE);
+    }
+
+    const formula = await knex('evaluasi_formula')
+        .where({
+            evaluasi_formula_id: (metode as { evaluasi_formula_id?: string }).evaluasi_formula_id,
+        })
+        .first();
+    if (!formula) {
+        throw errValidate(EPROC_EVALUASI_MSG.FORMULA_UNSUPPORTED);
+    }
+
+    const kode = String(
+        (formula as { evaluasi_formula_kode?: string }).evaluasi_formula_kode ?? '',
+    ).trim();
+    let mod;
+    try {
+        mod = formulaRegistry.get(kode);
+    } catch {
+        throw errValidate(EPROC_EVALUASI_MSG.FORMULA_UNSUPPORTED);
+    }
+
+    let hasil;
+    try {
+        hasil = await mod.compute({
+            tenantId,
+            paketId,
+            evaluasiMetodeId,
+            knex,
+        });
+    } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('bobot')) {
+            throw errValidate(EPROC_EVALUASI_MSG.BOBOT_NOT_100);
+        }
+        throw err;
+    }
+
+    const ranked = assignRanks(hasil, mod.higherIsBetter);
+    const now = new Date();
+
+    await knex.transaction(async (trx) => {
+        await trx('evaluasi_hasil').where({ paket_id: paketId, tenant_id: tenantId }).del();
+
+        for (const r of ranked) {
+            const id = randomUUID();
+            await trx('evaluasi_hasil').insert({
+                evaluasi_hasil_id: id,
+                tenant_id: tenantId,
+                paket_id: paketId,
+                vendor_id: r.vendorId,
+                evaluasi_hasil_nilai_akhir: r.nilaiAkhir,
+                evaluasi_hasil_rank: r.rank,
+                evaluasi_hasil_detail: JSON.stringify({
+                    ...r.detail,
+                    formula: kode,
+                    higherIsBetter: mod.higherIsBetter,
+                }),
+                evaluasi_hasil_dihitung_pada: now,
+                created_by: ctx.userId,
+                updated_by: ctx.userId,
+                created_at: now,
+                updated_at: now,
+            });
+        }
+    });
+
+    await audit(knex, ctx, tenantId, 'evaluasi_hasil', paketId, 'hitung', null, {
+        count: ranked.length,
+        formula: kode,
+    });
+
+    return { count: ranked.length, formula: kode };
+}
+
+/** Ringkasan modul + list paket picklist ringkas. */
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const tenantId = tenantOf(ctx);
+    const { page, limit, offset } = parsePageLimit(params);
+    const keyword = String(params.keyword ?? '').trim();
+
+    let hasilCount = 0;
+    let skorCount = 0;
+    if (await knex.schema.hasTable('evaluasi_hasil')) {
+        const row = await knex('evaluasi_hasil')
+            .where({ tenant_id: tenantId })
+            .count('* as c')
+            .first();
+        hasilCount = Number((row as { c?: unknown })?.c ?? 0);
+    }
+    if (await knex.schema.hasTable('evaluasi_skor')) {
+        const row = await knex('evaluasi_skor')
+            .where({ tenant_id: tenantId })
+            .count('* as c')
+            .first();
+        skorCount = Number((row as { c?: unknown })?.c ?? 0);
+    }
+
+    if (!(await knex.schema.hasTable('paket'))) {
+        return {
+            summary: { hasil: hasilCount, skor: skorCount },
+            ...listResponse([], 0, page, limit),
+        };
+    }
+
+    let q = knex('paket as p')
+        .leftJoin('evaluasi_metode as em', 'em.evaluasi_metode_id', 'p.evaluasi_metode_id')
+        .where({ 'p.tenant_id': tenantId })
+        .whereNotNull('p.evaluasi_metode_id');
+    q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'em.evaluasi_metode_nama']);
+
+    const countRow = await q.clone().countDistinct('p.paket_id as c').first();
+    const total = Number((countRow as { c?: unknown })?.c ?? 0);
+
+    const rows = await q
+        .clone()
+        .orderBy('p.updated_at', 'desc')
+        .offset(offset)
+        .limit(limit)
+        .select(
+            'p.paket_id',
+            'p.paket_judul',
+            'p.evaluasi_metode_id',
+            'em.evaluasi_metode_nama',
+            'p.paket_status',
+            'p.updated_at',
+        );
+
+    return {
+        summary: { hasil: hasilCount, skor: skorCount },
+        result: rows,
+        total,
+        page,
+        limit,
+        pages: limit > 0 ? Math.ceil(total / limit) : 0,
+    };
+}
+
+/** Daftar skor per paket + meta komponen/formula/vendor untuk matriks UI. */
+async function evaluasiSkorList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'evaluasi_skor');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    const paket = await fetchPaket(knex, tenantId, paketId);
+    const metodeId = String(paket.evaluasi_metode_id ?? '').trim();
+
+    const vendorId = parseOptionalUuid(params.vendor_id);
+    let q = knex('evaluasi_skor as es')
+        .leftJoin(
+            'evaluasi_metode_komponen as k',
+            'k.evaluasi_metode_komponen_id',
+            'es.evaluasi_metode_komponen_id',
+        )
+        .leftJoin('vendor as v', 'v.vendor_id', 'es.vendor_id')
+        .where({ 'es.tenant_id': tenantId, 'es.paket_id': paketId });
+
+    if (vendorId) {
+        q = q.andWhere({ 'es.vendor_id': vendorId });
+    }
+
+    const skor = await q
+        .orderBy('v.vendor_nama', 'asc')
+        .orderBy('k.evaluasi_metode_komponen_urutan', 'asc')
+        .select(
+            'es.evaluasi_skor_id',
+            'es.paket_id',
+            'es.vendor_id',
+            'es.evaluasi_metode_komponen_id',
+            'es.evaluasi_skor_nilai',
+            'es.evaluasi_skor_evaluator_user_id',
+            'es.updated_at',
+            'k.evaluasi_metode_komponen_nama',
+            'k.evaluasi_metode_komponen_tipe',
+            'k.evaluasi_metode_komponen_sumber',
+            'k.evaluasi_metode_komponen_bobot',
+            'v.vendor_nama',
+        );
+
+    let komponen: unknown[] = [];
+    let formulaKode: string | null = null;
+    let formulaNama: string | null = null;
+    let metodeNama: string | null = null;
+    if (metodeId && (await knex.schema.hasTable('evaluasi_metode_komponen'))) {
+        komponen = await knex('evaluasi_metode_komponen')
+            .where({ evaluasi_metode_id: metodeId })
+            .orderBy('evaluasi_metode_komponen_urutan', 'asc')
+            .select(
+                'evaluasi_metode_komponen_id',
+                'evaluasi_metode_komponen_nama',
+                'evaluasi_metode_komponen_tipe',
+                'evaluasi_metode_komponen_sumber',
+                'evaluasi_metode_komponen_bobot',
+                'evaluasi_metode_komponen_urutan',
+            );
+    }
+    if (metodeId && (await knex.schema.hasTable('evaluasi_metode'))) {
+        const metode = await knex('evaluasi_metode as em')
+            .leftJoin('evaluasi_formula as ef', 'ef.evaluasi_formula_id', 'em.evaluasi_formula_id')
+            .where({ 'em.evaluasi_metode_id': metodeId })
+            .select(
+                'em.evaluasi_metode_nama',
+                'ef.evaluasi_formula_kode',
+                'ef.evaluasi_formula_nama',
+            )
+            .first();
+        metodeNama =
+            String((metode as { evaluasi_metode_nama?: string })?.evaluasi_metode_nama ?? '') ||
+            null;
+        formulaKode =
+            String((metode as { evaluasi_formula_kode?: string })?.evaluasi_formula_kode ?? '') ||
+            null;
+        formulaNama =
+            String((metode as { evaluasi_formula_nama?: string })?.evaluasi_formula_nama ?? '') ||
+            null;
+    }
+
+    /** Vendor kandidat: dari skor + submission unsealed ronde harga closed. */
+    const vendorMap = new Map<string, string>();
+    for (const row of skor as { vendor_id?: string; vendor_nama?: string }[]) {
+        const id = String(row.vendor_id ?? '').trim();
+        if (id) {
+            vendorMap.set(id, String(row.vendor_nama ?? id));
+        }
+    }
+    if (
+        (await knex.schema.hasTable('bidding_submission')) &&
+        (await knex.schema.hasTable('bidding_ronde')) &&
+        (await knex.schema.hasTable('paket_tahap'))
+    ) {
+        const bidVendors = await knex('bidding_submission as bs')
+            .join('bidding_ronde as br', 'bs.bidding_ronde_id', 'br.bidding_ronde_id')
+            .join('paket_tahap as pt', 'br.paket_tahap_id', 'pt.paket_tahap_id')
+            .leftJoin('vendor as v', 'v.vendor_id', 'bs.vendor_id')
+            .where('pt.paket_id', paketId)
+            .andWhere('br.bidding_ronde_wajib_harga', true)
+            .andWhere('br.bidding_ronde_status', 'closed')
+            .andWhere('bs.bidding_submission_disegel', false)
+            .whereNotNull('bs.bidding_submission_harga')
+            .select('bs.vendor_id', 'v.vendor_nama')
+            .groupBy('bs.vendor_id', 'v.vendor_nama');
+        for (const row of bidVendors as { vendor_id?: string; vendor_nama?: string }[]) {
+            const id = String(row.vendor_id ?? '').trim();
+            if (id && !vendorMap.has(id)) {
+                vendorMap.set(id, String(row.vendor_nama ?? id));
+            }
+        }
+    }
+
+    const vendors = [...vendorMap.entries()].map(([id, nama]) => ({
+        vendor_id: id,
+        vendor_nama: nama,
+    }));
+
+    return {
+        paket_id: paketId,
+        evaluasi_metode_id: metodeId || null,
+        evaluasi_metode_nama: metodeNama,
+        formula_kode: formulaKode,
+        formula_nama: formulaNama,
+        komponen,
+        vendors,
+        skor,
+    };
+}
+
+/** Submit/upsert skor manual — tolak harga_otomatis. */
+async function evaluasiSkorSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'evaluasi_skor');
+    await assertTable(knex, 'evaluasi_metode_komponen');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    const vendorId = requireUuid(params.vendor_id);
+    const komponenId = requireUuid(params.evaluasi_metode_komponen_id);
+    const nilai = requireSkorNilai(params.evaluasi_skor_nilai);
+
+    const paket = await fetchPaket(knex, tenantId, paketId);
+    const metodeId = requireMetodeId(paket);
+
+    const komponen = await knex('evaluasi_metode_komponen')
+        .where({
+            evaluasi_metode_komponen_id: komponenId,
+            evaluasi_metode_id: metodeId,
+        })
+        .first();
+    if (!komponen) {
+        throw errValidate(EPROC_EVALUASI_MSG.KOMPONEN_NOT_FOUND);
+    }
+
+    const sumber = String(
+        (komponen as { evaluasi_metode_komponen_sumber?: string }).evaluasi_metode_komponen_sumber ??
+            '',
+    );
+    if (sumber === 'harga_otomatis') {
+        throw errValidate(EPROC_EVALUASI_MSG.HARGA_OTOMATIS_MANUAL);
+    }
+
+    const now = new Date();
+    const existing = await knex('evaluasi_skor')
+        .where({
+            paket_id: paketId,
+            vendor_id: vendorId,
+            evaluasi_metode_komponen_id: komponenId,
+        })
+        .first();
+
+    try {
+        if (existing) {
+            await knex('evaluasi_skor')
+                .where({
+                    evaluasi_skor_id: (existing as { evaluasi_skor_id: string }).evaluasi_skor_id,
+                })
+                .update({
+                    evaluasi_skor_nilai: nilai,
+                    evaluasi_skor_evaluator_user_id: ctx.userId,
+                    updated_by: ctx.userId,
+                    updated_at: now,
+                });
+            await audit(
+                knex,
+                ctx,
+                tenantId,
+                'evaluasi_skor',
+                (existing as { evaluasi_skor_id: string }).evaluasi_skor_id,
+                'update',
+                existing,
+                { evaluasi_skor_nilai: nilai },
+            );
+            return {
+                result: {
+                    ok: true,
+                    evaluasi_skor_id: (existing as { evaluasi_skor_id: string }).evaluasi_skor_id,
+                },
+                message: 'Skor diperbarui.',
+            };
+        }
+
+        const id = randomUUID();
+        await knex('evaluasi_skor').insert({
+            evaluasi_skor_id: id,
+            tenant_id: tenantId,
+            paket_id: paketId,
+            vendor_id: vendorId,
+            evaluasi_metode_komponen_id: komponenId,
+            evaluasi_skor_nilai: nilai,
+            evaluasi_skor_evaluator_user_id: ctx.userId,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+        await audit(knex, ctx, tenantId, 'evaluasi_skor', id, 'insert', null, {
+            evaluasi_skor_nilai: nilai,
+        });
+        return { result: { ok: true, evaluasi_skor_id: id }, message: 'Skor disimpan.' };
+    } catch (err) {
+        reraiseDb(err);
+    }
+}
+
+/** Trigger hitung + snapshot. */
+async function evaluasiHasilHitung(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    const paket = await fetchPaket(knex, tenantId, paketId);
+    const metodeId = requireMetodeId(paket);
+
+    const out = await computeAndSnapshotResults(knex, ctx, tenantId, paketId, metodeId);
+    return {
+        result: { ok: true, ...out },
+        message: `Hasil dihitung (${out.formula}, ${out.count} vendor).`,
+    };
+}
+
+/** Ambil ranking/snapshot hasil. */
+async function evaluasiHasilGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'evaluasi_hasil');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    await fetchPaket(knex, tenantId, paketId);
+
+    return knex('evaluasi_hasil as eh')
+        .leftJoin('vendor as v', 'v.vendor_id', 'eh.vendor_id')
+        .where({ 'eh.tenant_id': tenantId, 'eh.paket_id': paketId })
+        .orderBy('eh.evaluasi_hasil_rank', 'asc')
+        .select(
+            'eh.evaluasi_hasil_id',
+            'eh.paket_id',
+            'eh.vendor_id',
+            'eh.evaluasi_hasil_nilai_akhir',
+            'eh.evaluasi_hasil_rank',
+            'eh.evaluasi_hasil_detail',
+            'eh.evaluasi_hasil_dihitung_pada',
+            'v.vendor_nama',
+        );
+}
+
+/** List negosiasi per paket. */
+async function negosiasiList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'negosiasi');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    await fetchPaket(knex, tenantId, paketId);
+    const vendorId = parseOptionalUuid(params.vendor_id);
+
+    let q = knex('negosiasi as n')
+        .leftJoin('vendor as v', 'v.vendor_id', 'n.vendor_id')
+        .where({ 'n.tenant_id': tenantId, 'n.paket_id': paketId });
+    if (vendorId) {
+        q = q.andWhere({ 'n.vendor_id': vendorId });
+    }
+
+    return q
+        .orderBy('n.negosiasi_ronde', 'asc')
+        .orderBy('v.vendor_nama', 'asc')
+        .select(
+            'n.negosiasi_id',
+            'n.paket_id',
+            'n.vendor_id',
+            'n.negosiasi_ronde',
+            'n.negosiasi_penawaran',
+            'n.negosiasi_tawar_balik',
+            'n.negosiasi_harga_akhir',
+            'n.negosiasi_ba_url',
+            'n.negosiasi_status_approval',
+            'n.updated_at',
+            'v.vendor_nama',
+        );
+}
+
+/** Buat/ubah ronde negosiasi. */
+async function negosiasiUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'negosiasi');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    const vendorId = requireUuid(params.vendor_id);
+    await fetchPaket(knex, tenantId, paketId);
+
+    const ronde = Math.max(1, Math.floor(Number(params.negosiasi_ronde ?? 1)));
+    if (!Number.isFinite(ronde) || ronde < 1) {
+        throw errValidate(EPROC_EVALUASI_MSG.CHECK_FAILED);
+    }
+
+    const penawaran = parseOptionalHarga(params.negosiasi_penawaran);
+    const tawarBalik = parseOptionalHarga(params.negosiasi_tawar_balik);
+    const hargaAkhir = parseOptionalHarga(params.negosiasi_harga_akhir);
+    const now = new Date();
+    const negosiasiId = parseOptionalUuid(params.negosiasi_id);
+
+    try {
+        if (negosiasiId) {
+            const existing = await knex('negosiasi')
+                .where({ negosiasi_id: negosiasiId, tenant_id: tenantId })
+                .first();
+            if (!existing) {
+                throw errValidate(EPROC_EVALUASI_MSG.NEGOSIASI_NOT_FOUND);
+            }
+            await knex('negosiasi').where({ negosiasi_id: negosiasiId }).update({
+                negosiasi_ronde: ronde,
+                negosiasi_penawaran: penawaran,
+                negosiasi_tawar_balik: tawarBalik,
+                negosiasi_harga_akhir: hargaAkhir,
+                updated_by: ctx.userId,
+                updated_at: now,
+            });
+            await audit(knex, ctx, tenantId, 'negosiasi', negosiasiId, 'update', existing, {
+                negosiasi_ronde: ronde,
+                negosiasi_penawaran: penawaran,
+                negosiasi_tawar_balik: tawarBalik,
+                negosiasi_harga_akhir: hargaAkhir,
+            });
+            return { result: { ok: true, negosiasi_id: negosiasiId }, message: 'Negosiasi diperbarui.' };
+        }
+
+        const id = randomUUID();
+        await knex('negosiasi').insert({
+            negosiasi_id: id,
+            tenant_id: tenantId,
+            paket_id: paketId,
+            vendor_id: vendorId,
+            negosiasi_ronde: ronde,
+            negosiasi_penawaran: penawaran,
+            negosiasi_tawar_balik: tawarBalik,
+            negosiasi_harga_akhir: hargaAkhir,
+            negosiasi_status_approval: 'draft',
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+        await audit(knex, ctx, tenantId, 'negosiasi', id, 'insert', null, { ronde });
+        return { result: { ok: true, negosiasi_id: id }, message: 'Negosiasi dibuat.' };
+    } catch (err) {
+        reraiseDb(err);
+    }
+}
+
+/** Simpan URL BA; bila require_ba_approval → startApproval. */
+async function negosiasiSubmitBa(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'negosiasi');
+    const tenantId = tenantOf(ctx);
+    const negosiasiId = requireUuid(params.negosiasi_id);
+    const baUrl = requireText(params.negosiasi_ba_url, EPROC_EVALUASI_MSG.BA_URL_REQUIRED);
+
+    const row = await knex('negosiasi')
+        .where({ negosiasi_id: negosiasiId, tenant_id: tenantId })
+        .first();
+    if (!row) {
+        throw errValidate(EPROC_EVALUASI_MSG.NEGOSIASI_NOT_FOUND);
+    }
+
+    const flags = await loadFlags(knex, tenantId);
+    const now = new Date();
+    const nextStatus = flags.require_ba_approval ? 'pending_ba' : 'approved';
+
+    await knex('negosiasi').where({ negosiasi_id: negosiasiId }).update({
+        negosiasi_ba_url: baUrl,
+        negosiasi_status_approval: nextStatus,
+        updated_by: ctx.userId,
+        updated_at: now,
+        ...(flags.require_ba_approval ? {} : { approved_by: ctx.userId }),
+    });
+
+    let approvalInstanceId: string | null = null;
+    if (flags.require_ba_approval) {
+        try {
+            const started = await startApproval(knex, ctx as unknown as EprocCtx, {
+                tipeDokumen: 'negosiasi_ba',
+                dokumenId: negosiasiId,
+                snapshot: {
+                    negosiasi: row,
+                    negosiasi_ba_url: baUrl,
+                },
+            });
+            approvalInstanceId = started.approval_instance_id;
+        } catch {
+            /* matrix belum ada — status tetap pending_ba; panitia bisa diingatkan admin */
+        }
+    }
+
+    await audit(knex, ctx, tenantId, 'negosiasi', negosiasiId, 'submit_ba', row, {
+        negosiasi_ba_url: baUrl,
+        negosiasi_status_approval: nextStatus,
+        approval_instance_id: approvalInstanceId,
+    });
+
+    await notifySafe(knex, {
+        user_id: ctx.userId,
+        judul: 'BA negosiasi disimpan',
+        pesan: flags.require_ba_approval
+            ? 'Berita acara menunggu persetujuan Tim Pemeriksa.'
+            : 'Berita acara negosiasi telah disimpan.',
+        entity_type: 'negosiasi',
+        entity_id: negosiasiId,
+    });
+
+    return {
+        result: {
+            ok: true,
+            negosiasi_id: negosiasiId,
+            negosiasi_status_approval: nextStatus,
+            approval_instance_id: approvalInstanceId,
+        },
+        message: flags.require_ba_approval
+            ? 'BA disimpan; menunggu approval.'
+            : 'BA disimpan.',
+    };
+}
+
+/** Picklist paket yang punya metode evaluasi. */
+async function evaluasiPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'paket');
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+
+    let q = knex('paket as p')
+        .leftJoin('evaluasi_metode as em', 'em.evaluasi_metode_id', 'p.evaluasi_metode_id')
+        .where({ 'p.tenant_id': tenantId })
+        .whereNotNull('p.evaluasi_metode_id');
+    q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'em.evaluasi_metode_nama']);
+
+    return q
+        .orderBy('p.paket_judul', 'asc')
+        .limit(100)
+        .select(
+            'p.paket_id',
+            'p.paket_judul',
+            'p.evaluasi_metode_id',
+            'em.evaluasi_metode_nama',
+            'p.paket_status',
+        );
+}
+
+/** Handler modul eproc-evaluasi. */
+export async function handle(
+    knex: Knex,
+    ctx: Ctx,
+    option: string,
+    action: string,
+    params: Record<string, unknown> = {},
+): Promise<unknown> {
+    const key = `${option}_${action}`;
+    await ctx.authorize(ctx.moduleId, key);
+
+    switch (key) {
+        case 'data_list':
+            return dataList(knex, ctx, params);
+        case 'evaluasi_skor_list':
+            return evaluasiSkorList(knex, ctx, params);
+        case 'evaluasi_skor_submit':
+            return evaluasiSkorSubmit(knex, ctx, params);
+        case 'evaluasi_hasil_hitung':
+            return evaluasiHasilHitung(knex, ctx, params);
+        case 'evaluasi_hasil_get':
+            return evaluasiHasilGet(knex, ctx, params);
+        case 'negosiasi_list':
+            return negosiasiList(knex, ctx, params);
+        case 'negosiasi_upsert':
+            return negosiasiUpsert(knex, ctx, params);
+        case 'negosiasi_submit_ba':
+            return negosiasiSubmitBa(knex, ctx, params);
+        case 'evaluasi_paket_picklist':
+            return evaluasiPaketPicklist(knex, ctx, params);
+        case 'mpv_list':
+        case 'mpv_upsert':
+        case 'fppmkl_list':
+        case 'fppmkl_upsert':
+        case 'sanggah_list':
+        case 'sanggah_upsert':
+            return fase2Stub();
+        default:
+            throw new Error(`ERR_ACTION_404: ${key}`);
+    }
+}
+
+/** Ekspor default selaras FwNodeModule. */
+export default { handle };
