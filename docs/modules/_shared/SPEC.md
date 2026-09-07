@@ -24,7 +24,7 @@ Bukan `fw_modules` — tidak ada UI atau registrasi RBAC sendiri. Handler modul 
 6. `startApproval` menolak bila sudah ada instance **non-terminal** (`menunggu` / `draft`) untuk tenant + tipe dokumen + `dokumen_id` yang sama (cek kode + partial unique index di DDL).
 7. Instance `ditolak` / `dikembalikan` menandai sisa tugas `tertunda`/`menunggu` sebagai `dilewati`.
 8. Delegasi aktif (`approval_delegasi`) mengizinkan aktor delegat memutuskan tugas pemilik.
-9. Mode tautan publik + OTP (`approval_tautan_publik`) **ditunda Fase 2** — stub di Task 2.
+9. Mode tautan publik + OTP (`approval_tautan_publik`) — `createPublicLink` menghasilkan token + OTP (OTP dikembalikan sekali; hash SHA-256 `tenant:otp:token` di DB). Kanal tugas → `public_otp`. Keputusan eksternal lewat `verifyPublicOtpAndDecide` atau route publik API tanpa JWT.
 
 ### Level group (MVP Plan 01)
 
@@ -64,7 +64,7 @@ Satu tugas per level `group`: assignee = anggota pertama `fw_group_has_users` me
 | `approval_level` | Level/urutan dalam matrix (tipe + referensi jabatan/alur) |
 | `approval_instance` | Instance approval per dokumen + snapshot dokumen pemanggil |
 | `approval_tugas` | Tugas approval per user/urutan pada instance |
-| `approval_tautan_publik` | Token + OTP hash untuk approval eksternal (Fase 2) |
+| `approval_tautan_publik` | Token + OTP hash untuk approval eksternal (Fase 2 aktif) |
 | `approval_delegasi` | Delegasi approval antar user dalam rentang waktu |
 | `audit_log` | Jejak audit append-only lintas entitas domain |
 
@@ -112,7 +112,7 @@ Tidak boleh: impor `{module_id}.ts` dari modul `eproc-*` lain ke helper `_shared
 | `eprocTenant.ts` | `resolveTenantId(ctx)` dari `fw_users.meta` / sesi |
 | `eprocAudit.ts` | `writeAudit(knex, { entity, id, action, before, after, userId })` |
 | `eprocNotify.ts` | Wrapper notifikasi FW (insert/API sesuai pola existing) |
-| `eprocApproval.ts` | `startApproval`, `decideApproval`, `listPendingForUser`, stub `createPublicLink` |
+| `eprocApproval.ts` | `startApproval`, `decideApproval`, `listPendingForUser`, `createPublicLink`, `verifyPublicOtpAndDecide`, `getPublicApprovalInfo` |
 | `eprocFlags.ts` | `defaultFlags()` / `loadFlags(knex, tenantId)` — baca `tenant_config` setelah Plan 04 |
 
 ## Konsumen Helper
@@ -124,5 +124,5 @@ Modul domain `eproc-*` yang membutuhkan submit/approve dokumen atau audit trail 
 - Registrasi `fw_modules` / RBAC (tidak ada modul UI `_shared`)
 - Definisi matrix approval per tenant (dikelola modul konfigurasi / master data di fase berikutnya)
 - UI daftar tugas approval (milik modul domain atau modul inbox terpisah)
-- Tautan publik + OTP aktif (Fase 2)
+- Halaman Vue khusus approval publik (MVP: route API + kirim OTP via `eprocNotify`/email stub)
 - Log aktivitas framework `fw_log_activity` — `audit_log` adalah jejak domain bisnis terpisah

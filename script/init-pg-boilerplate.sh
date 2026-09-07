@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bootstrap PostgreSQL untuk FW-Integra boilerplate (multi-app di satu host).
 # Menjalankan: role + database + schema (000), restore snapshot dengan remap schema,
-# dan menulis apps/api/.env (DB_*).
+# skrip bawaan FW 001–027, dan menulis apps/api/.env (DB_*).
 #
 # Prasyarat: psql, akses superuser PostgreSQL (biasanya postgres).
 #
@@ -145,6 +145,45 @@ run_psql_app() {
   PGPASSWORD="$DB_PASSWORD" psql -h "$PG_HOST" -p "$PG_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 "$@"
 }
 
+# Terapkan skrip bawaan FW 001–027 (wajib setelah restore; idempoten).
+# Kegagalan per-file dicatat sebagai peringatan (mis. PostGIS / modul target hilang).
+apply_fw_builtin_scripts() {
+  local script_dir="${ROOT}/docs/database/script"
+  local ok=0 fail=0
+  local f base num
+
+  echo "==> Memastikan ekstensi PostGIS (untuk skrip 008/009)..."
+  if ! run_psql_super "$DB_NAME" -c "CREATE EXTENSION IF NOT EXISTS postgis;" >/dev/null 2>&1; then
+    echo "    (peringatan) CREATE EXTENSION postgis gagal — 008/009 mungkin dilewati"
+  fi
+
+  echo "==> Menerapkan skrip bawaan FW (001–027)..."
+  shopt -s nullglob
+  for f in "${script_dir}"/0[0-2][0-9]_*.sql; do
+    base="$(basename "$f")"
+    num="${base%%_*}"
+    # Hanya 001–027 (bukan 000 bootstrap, bukan 028+ domain)
+    if ! [[ "$num" =~ ^[0-9]+$ ]]; then
+      continue
+    fi
+    if (( 10#$num < 1 || 10#$num > 27 )); then
+      continue
+    fi
+    if PGPASSWORD="$DB_PASSWORD" psql -h "$PG_HOST" -p "$PG_PORT" -U "$DB_USER" -d "$DB_NAME" \
+      -v ON_ERROR_STOP=1 \
+      -c "SELECT set_config('app.schema', '${DB_SCHEMA}', false);" \
+      -f "$f" >/dev/null; then
+      echo "    OK  ${base}"
+      ok=$((ok + 1))
+    else
+      echo "    WARN gagal ${base}"
+      fail=$((fail + 1))
+    fi
+  done
+  shopt -u nullglob
+  echo "    Ringkas skrip FW: ${ok} ok, ${fail} peringatan"
+}
+
 # Cek apakah database target sudah ada di cluster.
 database_exists() {
   local result
@@ -270,6 +309,7 @@ echo "  Role aplikasi : ${DB_USER}"
 echo "  Schema        : ${DB_SCHEMA}"
 echo "  Mode          : $([[ $ADD_SCHEMA_ONLY -eq 1 ]] && echo 'tambah schema di DB existing' || echo 'database + schema baru')"
 echo "  Snapshot      : ${SNAPSHOT_SCHEMA} → ${DB_SCHEMA} (struktur + data, tanpa DROP SCHEMA)"
+echo "  Skrip FW      : docs/database/script/001–027 (wajib setelah restore)"
 echo "  apps/api/.env  : $([[ $SKIP_ENV -eq 1 ]] && echo 'lewati' || echo 'buat/update DB_*')"
 echo "  .env (root)   : $([[ $SKIP_ENV -eq 1 ]] && echo 'lewati' || echo 'buat dari .env.example bila belum ada')"
 echo ""
@@ -298,20 +338,23 @@ sed \
   -e "s/^\\\\set app_schema       .*/\\\\set app_schema       ${DB_SCHEMA}/" \
   "$SQL_000" >"$TMP_000"
 
-echo "==> [1/4] Bootstrap role, database, schema..."
+echo "==> [1/5] Bootstrap role, database, schema..."
 run_psql_super postgres -f "$TMP_000"
 
-echo "==> [2/4] Restore struktur snapshot (sebagai ${DB_USER}, tanpa DROP SCHEMA)..."
+echo "==> [2/5] Restore struktur snapshot (sebagai ${DB_USER}, tanpa DROP SCHEMA)..."
 filter_snapshot_for_restore "$SNAPSHOT_STRUCTURE" | run_psql_app -f -
 
-echo "==> [3/4] Restore data inisialisasi..."
+echo "==> [3/5] Restore data inisialisasi..."
 filter_snapshot_for_restore "$SNAPSHOT_DATA" | run_psql_app -f -
 
+echo "==> [4/5] Skrip bawaan FW (docs/database/script/001–027)..."
+apply_fw_builtin_scripts
+
 if [[ $SKIP_ENV -eq 0 ]]; then
-  echo "==> [4/4] Menulis apps/api/.env dan .env root ..."
+  echo "==> [5/5] Menulis apps/api/.env dan .env root ..."
   write_env_files
 else
-  echo "==> [4/4] Lewati .env (--skip-env)"
+  echo "==> [5/5] Lewati .env (--skip-env)"
 fi
 
 echo ""
@@ -329,4 +372,4 @@ echo "  apps/api/.env  — DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_DATABASE, 
 echo "  .env (root)   — salin dari .env.example (proxy Vite; DB di apps/api/.env)"
 echo ""
 echo "Sesuaikan koneksi DB client / DATABASE_URI dengan kredensial yang sama (DB_HOST, DB_USER, DB_PG_SCHEMA di apps/api/.env)."
-echo "Skrip seed opsional: docs/database/script/002_*.sql (ganti schema manual bila bukan ${DB_SCHEMA})."
+echo "Skrip domain produk (028+): jalankan terpisah setelah bawaan FW — lihat docs/fw/01-FW-INTEGRA-DB-RBAC.md §2.1."

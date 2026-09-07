@@ -2,6 +2,9 @@
 
 ## 2026-09-07
 
+### Added
+- Flag `inventory_enabled` dan `customer_enabled` (Plan 17/18) di form Modul tambahan.
+
 ### Changed
 - module_id diganti: hapus prefiks `eproc-` (folder, handler, Vue, registrasi RBAC, SPEC). Migrasi live: `docs/database/script/055_rename_module_id_drop_eproc_prefix.sql`.
 

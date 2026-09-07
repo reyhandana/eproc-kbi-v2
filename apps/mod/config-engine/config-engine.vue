@@ -49,6 +49,10 @@ const form = reactive({
   verification_model: 'drt_simple',
   contract_closure_pattern: 'po_spk_agreement_bast',
   require_ba_approval: false,
+  prinsip_enabled: false,
+  anggaran_enabled: false,
+  inventory_enabled: false,
+  customer_enabled: false,
 });
 
 /** Opsi jenis rencana. */
@@ -101,6 +105,10 @@ function applyConfig(payload) {
   form.verification_model = flags?.verification_model ?? 'drt_simple';
   form.contract_closure_pattern = flags?.contract_closure_pattern ?? 'po_spk_agreement_bast';
   form.require_ba_approval = Boolean(flags?.require_ba_approval);
+  form.prinsip_enabled = Boolean(flags?.prinsip_enabled);
+  form.anggaran_enabled = Boolean(flags?.anggaran_enabled);
+  form.inventory_enabled = Boolean(flags?.inventory_enabled);
+  form.customer_enabled = Boolean(flags?.customer_enabled);
   isDefault.value = Boolean(row?.is_default);
   tenantConfigId.value = row?.tenant_config_id ?? null;
 }
@@ -133,6 +141,10 @@ async function saveConfig() {
       verification_model: form.verification_model,
       contract_closure_pattern: form.contract_closure_pattern,
       require_ba_approval: form.require_ba_approval,
+      prinsip_enabled: form.prinsip_enabled,
+      anggaran_enabled: form.anggaran_enabled,
+      inventory_enabled: form.inventory_enabled,
+      customer_enabled: form.customer_enabled,
       extensions: { plan_binding: form.plan_binding },
     });
     applyConfig(res);
@@ -270,6 +282,58 @@ onMounted(() => {
                   :disabled="!canUpdate"
                   fluid
                 />
+              </div>
+            </section>
+
+            <section class="ece-group" aria-labelledby="ece-prakondisi">
+              <h2 id="ece-prakondisi" class="ece-group-title">
+                <i class="pi pi-file-check" aria-hidden="true" /> Prakondisi
+              </h2>
+              <p class="ece-group-hint">
+                Aktifkan izin prinsip dan/atau persetujuan anggaran secara independen sebelum usulan
+                pengadaan.
+              </p>
+              <div class="ece-toggle-row">
+                <ToggleSwitch
+                  v-model="form.prinsip_enabled"
+                  :disabled="!canUpdate"
+                  input-id="ece-prinsip"
+                />
+                <label for="ece-prinsip">Izin prinsip aktif</label>
+              </div>
+              <div class="ece-toggle-row">
+                <ToggleSwitch
+                  v-model="form.anggaran_enabled"
+                  :disabled="!canUpdate"
+                  input-id="ece-anggaran"
+                />
+                <label for="ece-anggaran">Persetujuan anggaran aktif</label>
+              </div>
+            </section>
+
+            <section class="ece-group" aria-labelledby="ece-addon">
+              <h2 id="ece-addon" class="ece-group-title">
+                <i class="pi pi-box" aria-hidden="true" /> Modul tambahan
+              </h2>
+              <p class="ece-group-hint">
+                Inventory stok internal dan master mitra/pelanggan non-vendor. Nonaktif secara
+                default.
+              </p>
+              <div class="ece-toggle-row">
+                <ToggleSwitch
+                  v-model="form.inventory_enabled"
+                  :disabled="!canUpdate"
+                  input-id="ece-inventory"
+                />
+                <label for="ece-inventory">Inventory stok internal aktif</label>
+              </div>
+              <div class="ece-toggle-row">
+                <ToggleSwitch
+                  v-model="form.customer_enabled"
+                  :disabled="!canUpdate"
+                  input-id="ece-customer"
+                />
+                <label for="ece-customer">Master mitra / customer aktif</label>
               </div>
             </section>
 

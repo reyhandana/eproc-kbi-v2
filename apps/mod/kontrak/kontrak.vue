@@ -110,6 +110,18 @@ const bastForm = reactive({
   bast_pemeriksa_user_id: '',
 });
 
+/** Form handoff/return Legal (pola A). */
+const legalForm = reactive({
+  kontrak_legal_tanggal: null,
+  kontrak_legal_alasan_kembali: '',
+});
+
+/** Form Kick Off. */
+const kickOffForm = reactive({
+  kick_off_jadwal: null,
+  kick_off_notulen_url: '',
+});
+
 /** Opsi status kontrak. */
 const statusOptions = [
   { label: 'Semua status', value: null },
@@ -193,6 +205,73 @@ const latestBast = computed(() => {
   return Array.isArray(list) && list.length ? list[0] : null;
 });
 
+/** Pola penutupan kontrak terpilih. */
+const detailPola = computed(() => String(detail.value?.kontrak_pola_penutupan ?? '').trim());
+
+/** Pola A — handoff Legal. */
+const isPolaA = computed(() => detailPola.value === 'legal_handoff');
+
+/** Pola C — SPK sederhana. */
+const isPolaC = computed(() => detailPola.value === 'simple_spk');
+
+/** Record handoff Legal dari detail. */
+const legalRecord = computed(() => detail.value?.kontrak_legal ?? null);
+
+/** Kick Off pertama (satu per kontrak). */
+const kickOffRecord = computed(() => {
+  const list = detail.value?.kick_off;
+  return Array.isArray(list) && list.length ? list[0] : null;
+});
+
+/** Boleh handoff ke Legal. */
+const canHandoffUi = computed(() => {
+  if (!isPolaA.value || !detail.value) return false;
+  const st = legalRecord.value?.kontrak_legal_status ?? 'draft';
+  const ks = detail.value.kontrak_status ?? '';
+  if (ks === 'selesai' || ks === 'dibatalkan') return false;
+  return st === 'draft' || st === 'dikembalikan';
+});
+
+/** Boleh return dari Legal. */
+const canReturnUi = computed(
+  () => isPolaA.value && legalRecord.value?.kontrak_legal_status === 'handoff',
+);
+
+/** Boleh tutup kontrak pola C. */
+const canTutupSimpleUi = computed(() => {
+  if (!isPolaC.value || !detail.value) return false;
+  const ks = detail.value.kontrak_status ?? '';
+  if (ks === 'selesai' || ks === 'dibatalkan') return false;
+  const versiCount = Array.isArray(detail.value.versi) ? detail.value.versi.length : 0;
+  return versiCount > 0;
+});
+
+/** Label badge pola penutupan. */
+function polaLabel(pola) {
+  switch (String(pola || '').trim()) {
+    case 'legal_handoff':
+      return 'Pola A — Legal';
+    case 'simple_spk':
+      return 'Pola C — SPK';
+    default:
+      return 'Pola B — PO/BAST';
+  }
+}
+
+/** Severity status handoff Legal. */
+function legalSeverity(status) {
+  switch (String(status || '').trim()) {
+    case 'handoff':
+      return 'warn';
+    case 'dikembalikan':
+      return 'danger';
+    case 'selesai':
+      return 'success';
+    default:
+      return 'secondary';
+  }
+}
+
 /** Isi form dari detail. */
 function hydrateFormsFromDetail(d) {
   if (!d) return;
@@ -208,6 +287,13 @@ function hydrateFormsFromDetail(d) {
   const bast = Array.isArray(d.bast) && d.bast.length ? d.bast[0] : null;
   bastForm.bast_dokumen_url = bast?.bast_dokumen_url ?? '';
   bastForm.bast_pemeriksa_user_id = bast?.bast_pemeriksa_user_id ?? '';
+  legalForm.kontrak_legal_tanggal = d.kontrak_legal?.kontrak_legal_tanggal
+    ? new Date(d.kontrak_legal.kontrak_legal_tanggal)
+    : null;
+  legalForm.kontrak_legal_alasan_kembali = d.kontrak_legal?.kontrak_legal_alasan_kembali ?? '';
+  const ko = Array.isArray(d.kick_off) && d.kick_off.length ? d.kick_off[0] : null;
+  kickOffForm.kick_off_jadwal = ko?.kick_off_jadwal ? new Date(ko.kick_off_jadwal) : null;
+  kickOffForm.kick_off_notulen_url = ko?.kick_off_notulen_url ?? '';
 }
 
 /** Muat daftar kontrak. */
@@ -459,6 +545,91 @@ async function rejectBast() {
   }
 }
 
+/** Handoff kontrak ke Legal (pola A). */
+async function handoffLegal() {
+  if (!can('kontrak_handoff_legal') || !selectedId.value) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'kontrak', 'handoff_legal', {
+      kontrak_id: selectedId.value,
+      kontrak_legal_tanggal: legalForm.kontrak_legal_tanggal
+        ? new Date(legalForm.kontrak_legal_tanggal).toISOString().slice(0, 10)
+        : undefined,
+    });
+    toast.success(res.message || 'Diserahkan ke Legal');
+    await loadDetail(selectedId.value);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Kembalikan dari Legal ke Tim Pengadaan. */
+async function returnLegal() {
+  if (!can('kontrak_return_legal') || !selectedId.value) return;
+  if (!String(legalForm.kontrak_legal_alasan_kembali || '').trim()) {
+    toast.error('Isi alasan pengembalian.');
+    return;
+  }
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'kontrak', 'return_legal', {
+      kontrak_id: selectedId.value,
+      kontrak_legal_alasan_kembali: legalForm.kontrak_legal_alasan_kembali,
+    });
+    toast.success(res.message || 'Dikembalikan ke pengadaan');
+    await loadDetail(selectedId.value);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Simpan Kick Off. */
+async function saveKickOff() {
+  if (!can('kick_off_upsert') || !selectedId.value) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'kick_off', 'upsert', {
+      kontrak_id: selectedId.value,
+      kick_off_jadwal: kickOffForm.kick_off_jadwal
+        ? new Date(kickOffForm.kick_off_jadwal).toISOString()
+        : null,
+      kick_off_notulen_url: kickOffForm.kick_off_notulen_url || null,
+    });
+    toast.success(res.message || 'Kick Off disimpan');
+    await loadDetail(selectedId.value);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Tutup kontrak pola C (simple SPK). */
+async function tutupSimpleKontrak() {
+  if (!can('kontrak_tutup_simple') || !selectedId.value) return;
+  const ok = await confirm(
+    'Tutup kontrak?',
+    'Kontrak pola SPK sederhana akan ditandai selesai. Agreement dan BAST opsional.',
+  );
+  if (!ok) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'kontrak', 'tutup_simple', {
+      kontrak_id: selectedId.value,
+    });
+    toast.success(res.message || 'Kontrak ditutup');
+    await Promise.all([loadDetail(selectedId.value), loadList()]);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
 /** Cari / filter list. */
 function onSearch() {
   page.value = 1;
@@ -485,7 +656,7 @@ onMounted(boot);
         <div>
           <h2 class="ek-title">Kontrak &amp; Penutupan</h2>
           <p class="ek-subtitle">
-            Pola B: PO/SPK → Agreement → BAST. Kontrak dibuat dari penetapan yang sudah ditetapkan.
+            Pola penutupan dari flag tenant: A (Legal), B (PO/Agreement/BAST), C (SPK sederhana). Kick Off untuk semua pola.
           </p>
         </div>
         <div class="flex gap-2 flex-wrap">
@@ -612,6 +783,11 @@ onMounted(boot);
                   />
                 </template>
               </Column>
+              <Column field="kontrak_pola_penutupan" header="Pola" style="width: 8rem">
+                <template #body="{ data }">
+                  <Tag :value="polaLabel(data.kontrak_pola_penutupan)" severity="info" />
+                </template>
+              </Column>
             </DataTable>
             <p class="ek-muted mt-2">Total {{ total }} kontrak</p>
           </div>
@@ -623,7 +799,12 @@ onMounted(boot);
                   :value="detail.kontrak_status"
                   :severity="statusSeverity(detail.kontrak_status)"
                 />
-                <Tag :value="detail.kontrak_pola_penutupan" severity="info" />
+                <Tag :value="polaLabel(detail.kontrak_pola_penutupan)" severity="info" />
+                <Tag
+                  v-if="legalRecord?.kontrak_legal_status"
+                  :value="`Legal: ${legalRecord.kontrak_legal_status}`"
+                  :severity="legalSeverity(legalRecord.kontrak_legal_status)"
+                />
               </div>
               <p class="ek-muted mb-2">
                 {{ detail.paket_judul }} · {{ detail.vendor_nama || detail.vendor_id }}
@@ -661,6 +842,18 @@ onMounted(boot);
                       BAST
                     </span>
                   </Tab>
+                  <Tab v-if="isPolaA" value="legal">
+                    <span class="inline-flex align-items-center gap-2">
+                      <i class="pi pi-briefcase" aria-hidden="true" />
+                      Legal
+                    </span>
+                  </Tab>
+                  <Tab value="kickoff">
+                    <span class="inline-flex align-items-center gap-2">
+                      <i class="pi pi-calendar" aria-hidden="true" />
+                      Kick Off
+                    </span>
+                  </Tab>
                 </TabList>
                 <TabPanels>
                   <TabPanel value="ringkas">
@@ -669,6 +862,40 @@ onMounted(boot);
                     <p class="ek-muted">
                       Periode: {{ dt(detail.kontrak_mulai) }} – {{ dt(detail.kontrak_selesai) }}
                     </p>
+                    <Message v-if="isPolaC" severity="info" class="mt-2 mb-2" :closable="false">
+                      Pola C: cukup versi dokumen SPK. Agreement dan BAST opsional; gunakan tombol
+                      tutup kontrak setelah versi diunggah.
+                    </Message>
+                    <div v-if="isPolaA && (can('kontrak_handoff_legal') || can('kontrak_return_legal'))" class="ek-actions mt-2">
+                      <Button
+                        v-if="can('kontrak_handoff_legal') && canHandoffUi"
+                        label="Handoff ke Legal"
+                        icon="pi pi-send"
+                        size="small"
+                        :loading="saving"
+                        @click="handoffLegal"
+                      />
+                      <Button
+                        v-if="can('kontrak_return_legal') && canReturnUi"
+                        label="Kembalikan ke pengadaan"
+                        icon="pi pi-replay"
+                        severity="warn"
+                        size="small"
+                        outlined
+                        :loading="saving"
+                        @click="returnLegal"
+                      />
+                    </div>
+                    <Button
+                      v-if="can('kontrak_tutup_simple') && canTutupSimpleUi"
+                      label="Tutup kontrak (SPK)"
+                      icon="pi pi-check-circle"
+                      severity="success"
+                      size="small"
+                      class="mt-2"
+                      :loading="saving"
+                      @click="tutupSimpleKontrak"
+                    />
                   </TabPanel>
 
                   <TabPanel value="versi">
@@ -753,6 +980,9 @@ onMounted(boot);
                   </TabPanel>
 
                   <TabPanel value="agreement">
+                    <Message v-if="isPolaC" severity="secondary" class="mb-2" :closable="false">
+                      Agreement opsional pada pola SPK sederhana.
+                    </Message>
                     <div v-if="can('agreement_upsert')" class="ek-form-grid">
                       <div class="ek-field" style="grid-column: 1 / -1">
                         <label>URL Agreement</label>
@@ -781,6 +1011,9 @@ onMounted(boot);
                   </TabPanel>
 
                   <TabPanel value="bast">
+                    <Message v-if="isPolaC" severity="secondary" class="mb-2" :closable="false">
+                      BAST opsional pada pola SPK sederhana.
+                    </Message>
                     <div v-if="latestBast" class="ek-meta">
                       <Tag
                         :value="latestBast.bast_status"
@@ -830,6 +1063,95 @@ onMounted(boot);
                         @click="rejectBast"
                       />
                     </div>
+                  </TabPanel>
+
+                  <TabPanel v-if="isPolaA" value="legal">
+                    <div v-if="legalRecord" class="ek-meta mb-2">
+                      <Tag
+                        :value="legalRecord.kontrak_legal_status"
+                        :severity="legalSeverity(legalRecord.kontrak_legal_status)"
+                      />
+                    </div>
+                    <p v-if="legalRecord?.kontrak_legal_tanggal" class="ek-muted">
+                      Tanggal handoff: {{ dt(legalRecord.kontrak_legal_tanggal) }}
+                    </p>
+                    <p v-if="legalRecord?.kontrak_legal_alasan_kembali" class="ek-muted">
+                      Alasan kembali: {{ legalRecord.kontrak_legal_alasan_kembali }}
+                    </p>
+                    <div v-if="can('kontrak_handoff_legal')" class="ek-form-grid mt-2">
+                      <div class="ek-field">
+                        <label>Tanggal handoff</label>
+                        <DatePicker
+                          v-model="legalForm.kontrak_legal_tanggal"
+                          date-format="yy-mm-dd"
+                          show-icon
+                          class="w-full"
+                        />
+                      </div>
+                      <div class="ek-actions">
+                        <Button
+                          v-if="canHandoffUi"
+                          label="Handoff ke Legal"
+                          icon="pi pi-send"
+                          size="small"
+                          :loading="saving"
+                          @click="handoffLegal"
+                        />
+                      </div>
+                    </div>
+                    <div v-if="can('kontrak_return_legal') && canReturnUi" class="ek-form-grid mt-2">
+                      <div class="ek-field" style="grid-column: 1 / -1">
+                        <label>Alasan pengembalian</label>
+                        <Textarea
+                          v-model="legalForm.kontrak_legal_alasan_kembali"
+                          rows="3"
+                          class="w-full"
+                        />
+                      </div>
+                      <div class="ek-actions">
+                        <Button
+                          label="Kembalikan ke pengadaan"
+                          icon="pi pi-replay"
+                          severity="warn"
+                          size="small"
+                          outlined
+                          :loading="saving"
+                          @click="returnLegal"
+                        />
+                      </div>
+                    </div>
+                  </TabPanel>
+
+                  <TabPanel value="kickoff">
+                    <div v-if="can('kick_off_upsert')" class="ek-form-grid">
+                      <div class="ek-field">
+                        <label>Jadwal Kick Off</label>
+                        <DatePicker
+                          v-model="kickOffForm.kick_off_jadwal"
+                          show-time
+                          hour-format="24"
+                          show-icon
+                          class="w-full"
+                        />
+                      </div>
+                      <div class="ek-field" style="grid-column: 1 / -1">
+                        <label>URL notulen</label>
+                        <InputText v-model="kickOffForm.kick_off_notulen_url" class="w-full" />
+                      </div>
+                      <div class="ek-actions">
+                        <Button
+                          label="Simpan Kick Off"
+                          icon="pi pi-save"
+                          size="small"
+                          :loading="saving"
+                          @click="saveKickOff"
+                        />
+                      </div>
+                    </div>
+                    <p v-else class="ek-muted">Tidak ada izin mengubah Kick Off.</p>
+                    <p v-if="kickOffRecord?.kick_off_jadwal" class="ek-muted mt-2">
+                      Jadwal tersimpan: {{ dt(kickOffRecord.kick_off_jadwal) }}
+                    </p>
                   </TabPanel>
                 </TabPanels>
               </Tabs>

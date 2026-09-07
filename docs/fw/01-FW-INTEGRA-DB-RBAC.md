@@ -56,6 +56,33 @@ Snapshot tersebut berisi:
 
 Untuk project baru, snapshot ini adalah fondasi. Tabel domain bisnis seperti `*` harus ditambahkan terpisah, bukan dicampur sebagai modifikasi liar ke baseline.
 
+### 2.1 Init project — skrip bawaan FW wajib setelah restore
+
+Snapshot **tidak selalu** mencakup seluruh patch framework terbaru (kolom tambahan, action modul acuan, evolusi `fw-chat`, dll.). Karena itu, **setiap init / restore environment baru wajib** menjalankan skrip bawaan di `docs/database/script/` nomor **`001`–`027`** setelah struktur + data.
+
+Checklist init:
+
+1. Bootstrap role / database / schema (`script/init-pg-boilerplate.sh` atau `.ps1`, atau setara).
+2. Restore **struktur** lalu **data** snapshot `fw26-postgres-*.sql`.
+3. **Terapkan skrip bawaan FW `001`–`027`** (idempoten) lewat helper yang sama dengan init, atau:
+   `script/run-pg-sql.sh docs/database/script/{NNN}_….sql` dengan `DB_PG_SCHEMA` dari `apps/api/.env`.
+4. Pastikan user pengembang masuk grup **`developer`** (`fw_group_has_users`) agar boot/RBAC penuh di lingkungan lokal.
+5. Baru jalankan skrip **domain produk `028+`** (grup bisnis, DDL domain, registrasi modul produk).
+
+Yang termasuk “bawaan FW” (contoh):
+
+| Rentang | Isi tipikal |
+|---------|-------------|
+| `001`–`003`, `010`, `017` | Modul acuan UI / demo (`dev-ref-*`, `cbt-demo-modul`) + RBAC |
+| `004`, `012`, `013` | Patch kolom framework (`fw_groups.color` / `meta`, `fw_modules.slug`) |
+| `005`–`007`, `011`, `014`–`016` | Action tambahan modul management / log / db-explorer |
+| `008`–`009` | Geom `ex_customers` (butuh PostGIS) |
+| `018`–`027` | Modul + DDL/action `fw-chat` |
+
+**Jangan** menganggap restore snapshot saja cukup untuk login/boot production-ready framework. Tanpa `001`–`027`, gejala umum: error kolom hilang (`g.meta does not exist`), action 404/403 pada modul FW, atau fitur chat/acuan UI tidak lengkap.
+
+Rujukan ringkas di panduan utama: `docs/fw/00-FW-INTEGRA-GUIDE.md` §10.4. Inventaris file: `docs/database/script/README.md`.
+
 ---
 
 ## 3. Tabel Inti RBAC

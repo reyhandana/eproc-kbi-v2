@@ -2,13 +2,13 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Implemented MVP pola B (Plan 14 Task 2 — handler + UI + stages) |
+| Status | Implemented MVP pola B + Fase 2 pola A/C & Kick Off (Plan 14) |
 | Plan | `docs/plans/14-kontrak.md` |
 | Requirement | FSD-7.1–7.4; PRD §5.7 (kontrak); Tech Spec §4 / §6.1 (`kontrak*`, `po_spk`, `agreement`, `bast`, `kick_off`) / §7; Stage Architecture §6.2 / §8 (dual tulis tahap paket) |
 
 ## Tujuan Modul
 
-Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repository versioning, tiga pola penutupan lewat flag tenant `contract_closure_pattern`, serta alur closure (PO/SPK → Agreement → BAST, handoff Legal, atau SPK sederhana). MVP mengimplementasikan **pola B** `po_spk_agreement_bast` end-to-end; pola A `legal_handoff` dan pola C `simple_spk` plus Kick Off & TTE = **Fase 2** (DDL + stub action). BAST dengan approval grup `pemeriksa-bast` adalah kapabilitas Inti.
+Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repository versioning, tiga pola penutupan lewat flag tenant `contract_closure_pattern`, serta alur closure (PO/SPK → Agreement → BAST, handoff Legal, atau SPK sederhana). MVP mengimplementasikan **pola B** `po_spk_agreement_bast` end-to-end; **Fase 2** mengimplementasikan pola A `legal_handoff`, pola C `simple_spk` (+ `kontrak_tutup_simple`), dan Kick Off. TTE dokumen = stub terpisah.
 
 ## Flow
 
@@ -23,19 +23,22 @@ Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repositor
 7. `bast_approve` / `bast_reject` — grup `pemeriksa-bast`; `approved` \| `rejected`; `log=1`. Setelah **approved**, kinerja vendor (plan 05) menjadi next/batas — bukan tanggung jawab modul ini menulis skor.
 8. Stage hooks `po_spk` / `agreement` / `bast` di `paket/stages/` (Task 2): orkestrasi tahap paket menulis ke tabel domain yang sama lewat Knex (dualitas kepemilikan — lihat Hubungan).
 
-### Pola A — Fase 2 stub (`legal_handoff`)
+### Pola A — Fase 2 (`legal_handoff`)
 
-1. Setelah kontrak/SPK awal: `kontrak_handoff_legal` → catat di `kontrak_legal`.
-2. Legal dapat `kontrak_return_legal` (alasan kembali) ke Tim Pengadaan.
-3. Runtime Task 2: stub `FASE2_STUB` sampai diimplementasi.
+1. Prasyarat: `kontrak_pola_penutupan = legal_handoff` (dari flag tenant saat insert).
+2. `kontrak_handoff_legal` — insert/update `kontrak_legal` status `handoff`; `kontrak_status` → `berjalan`; audit + `eprocNotify` ke grup `legal`.
+3. `kontrak_return_legal` — set `kontrak_legal_alasan_kembali`, status `dikembalikan`; notifikasi grup `tim-pengadaan`.
+4. Handoff ulang diizinkan setelah status `dikembalikan`.
 
-### Pola C — Fase 2 stub (`simple_spk`)
+### Pola C — Fase 2 (`simple_spk`)
 
-- Upload SPK sederhana pada ruang kerja paket tanpa Agreement/BAST terpisah; DDL mendukung `kontrak_pola_penutupan = simple_spk`; action khusus ditunda.
+1. Kontrak dibuat dengan pola `simple_spk` bila flag tenant `contract_closure_pattern = simple_spk`.
+2. Cukup `kontrak_versi_add` (versi dokumen SPK); Agreement/BAST **opsional** (tidak wajib untuk penutupan).
+3. `kontrak_tutup_simple` — set `kontrak_status` → `selesai` bila minimal satu versi ada; `log=1`.
 
-### Kick Off & TTE — Fase 2
+### Kick Off — Fase 2
 
-- `kick_off_upsert` / `kick_off_list` — jadwal + notulen; TTE dokumen = stub.
+- `kick_off_upsert` / `kick_off_list` — jadwal (`kick_off_jadwal`) + notulen URL; satu baris umum per `kontrak_id`; TTE dokumen = stub.
 
 ### Status / state
 
@@ -44,25 +47,24 @@ Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repositor
 | `kontrak_pola_penutupan` | `legal_handoff` \| `po_spk_agreement_bast` \| `simple_spk` (flag `contract_closure_pattern`) |
 | `kontrak_status` | `draft` → `berjalan` → `selesai` \| `dibatalkan` |
 | `kontrak_versi_tipe` | `draft` \| `revisi` \| `addendum` |
+| `kontrak_legal_status` | `draft` → `handoff` → `dikembalikan` \| `selesai` |
 | `bast_status` | `draft` → `submitted` → `approved` \| `rejected` |
 
 **Isolasi kontrak (MVP):** UNIQUE `paket_id` — satu kontrak per paket.
-
-## Aktor
 
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer` | Akses penuh semua action (wajib) |
 | `tim-pengadaan` | Insert kontrak, versi, PO/SPK, Agreement, submit BAST, picklist, baca (pola B/C) |
-| `legal` | Handoff / return Legal (pola A stub) + baca |
+| `legal` | Handoff / return Legal (pola A) + baca |
 | `pemeriksa-bast` | Approve/reject BAST + baca |
 | `executive` | Baca opsional (list/get) |
 
 ## Requirement yang Dicakup
 
-- FSD-7.1 — pola A handoff Legal [Pluggable / Fase 2]
-- FSD-7.2 — pola B PO/SPK + Agreement + BAST (+ Kick Off Fase 2) [MVP inti alur B]
-- FSD-7.3 — pola C SPK sederhana [Pluggable / Fase 2]
+- FSD-7.1 — pola A handoff Legal [Fase 2 implemented]
+- FSD-7.2 — pola B PO/SPK + Agreement + BAST (+ Kick Off) [MVP + Kick Off Fase 2]
+- FSD-7.3 — pola C SPK sederhana [Fase 2 implemented]
 - FSD-7.4 — repository versioning, daftar kontrak, TTE opsional (TTE Fase 2)
 - Tech Spec §6.1 — tabel closure; mutasi sensitif `log=1`
 - Stage Architecture §8 — tabel milik `kontrak`; tahap paket boleh menulis Knex ke tabel yang sama
@@ -127,10 +129,11 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 | `bast_approve` | `bast` | `approve` | Setujui BAST | `developer`, `pemeriksa-bast` | 1 |
 | `bast_reject` | `bast` | `reject` | Tolak BAST | `developer`, `pemeriksa-bast` | 1 |
 | `kontrak_paket_picklist` | `kontrak` | `paket_picklist` | Picklist paket siap kontrak | `developer`, `tim-pengadaan` | 0 |
-| `kontrak_handoff_legal` | `kontrak` | `handoff_legal` | Handoff ke Legal (Fase 2 stub) | `developer`, `tim-pengadaan`, `legal` | 1 |
-| `kontrak_return_legal` | `kontrak` | `return_legal` | Kembalikan ke pengadaan (Fase 2 stub) | `developer`, `legal` | 1 |
-| `kick_off_upsert` | `kick_off` | `upsert` | Buat/ubah Kick Off (Fase 2 stub) | `developer`, `tim-pengadaan` | 0 |
-| `kick_off_list` | `kick_off` | `list` | Daftar Kick Off (Fase 2 stub) | `developer`, `tim-pengadaan`, `executive` | 0 |
+| `kontrak_handoff_legal` | `kontrak` | `handoff_legal` | Handoff ke Legal (pola A) | `developer`, `tim-pengadaan`, `legal` | 1 |
+| `kontrak_return_legal` | `kontrak` | `return_legal` | Kembalikan ke pengadaan (pola A) | `developer`, `legal` | 1 |
+| `kontrak_tutup_simple` | `kontrak` | `tutup_simple` | Tutup kontrak pola SPK sederhana (pola C) | `developer`, `tim-pengadaan` | 1 |
+| `kick_off_upsert` | `kick_off` | `upsert` | Buat/ubah Kick Off | `developer`, `tim-pengadaan` | 0 |
+| `kick_off_list` | `kick_off` | `list` | Daftar Kick Off | `developer`, `tim-pengadaan`, `executive` | 0 |
 
 ## Event / Notifikasi
 
@@ -138,7 +141,8 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 |-----------|-------|----------|
 | Kontrak dibuat / versi ditambah | `fw_log_activity` (`log=1`) | Audit internal |
 | BAST approve / reject | `fw_log_activity` (`log=1`) + `eprocNotify` / `fw-notifikasi` (Task 2) | Pemeriksa, PIC, Tim Pengadaan |
-| Handoff / return Legal (Fase 2) | `fw_log_activity` (`log=1`) + notifikasi | Legal / Tim Pengadaan |
+| Handoff / return Legal (Fase 2) | `fw_log_activity` (`log=1`) + `eprocNotify` ke grup `legal` / `tim-pengadaan` | Legal / Tim Pengadaan |
+| Tutup kontrak pola C | `fw_log_activity` (`log=1`) | Audit internal |
 | Reminder jatuh tempo | Filter UI (MVP) / job opsional | Tim Pengadaan |
 
 ## Dependensi Helper `_shared`
@@ -153,7 +157,7 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 
 - Menulis `penetapan` / Assign PIC (`penetapan`)
 - Orkestrasi open/close tahap paket (Stage Engine di `paket`); hook Stage di folder stages paket (Task 2)
-- Implementasi penuh pola A/C, Kick Off runtime, TTE (Fase 2)
+- Implementasi penuh TTE dokumen (stub terpisah)
 - Penilaian kinerja vendor setelah BAST approved (plan 05 / modul kinerja)
 - History multi-kontrak per paket (MVP: UNIQUE `paket_id`)
 - (Handler/Vue MVP pola B selesai di Task 2; pola A/C + Kick Off + TTE tetap Fase 2)

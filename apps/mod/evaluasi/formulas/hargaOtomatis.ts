@@ -101,3 +101,71 @@ export async function computeHargaOtomatisScores(
     const map = await loadUnsealedHargaTerakhir(knex, paketId);
     return computeHargaOtomatisFromMap(map);
 }
+
+/** Penawaran unsealed ronde harga terakhir (harga + TKDN). */
+export type PenawaranUnsealed = {
+    vendorId: string;
+    harga: number;
+    tkdn: number | null;
+};
+
+/**
+ * Harga + TKDN unsealed dari ronde harga terakhir yang closed.
+ * Sumber sama dengan `loadUnsealedHargaTerakhir` (bidding_submission).
+ */
+export async function loadUnsealedPenawaranTerakhir(
+    knex: Knex,
+    paketId: string,
+): Promise<PenawaranUnsealed[]> {
+    const hasSub = await knex.schema.hasTable('bidding_submission');
+    const hasRonde = await knex.schema.hasTable('bidding_ronde');
+    const hasTahap = await knex.schema.hasTable('paket_tahap');
+    if (!hasSub || !hasRonde || !hasTahap) {
+        return [];
+    }
+
+    const rows = await knex('bidding_submission as bs')
+        .join('bidding_ronde as br', 'bs.bidding_ronde_id', 'br.bidding_ronde_id')
+        .join('paket_tahap as pt', 'br.paket_tahap_id', 'pt.paket_tahap_id')
+        .where('pt.paket_id', paketId)
+        .andWhere('br.bidding_ronde_wajib_harga', true)
+        .andWhere('br.bidding_ronde_status', 'closed')
+        .andWhere('bs.bidding_submission_disegel', false)
+        .whereNotNull('bs.bidding_submission_harga')
+        .select(
+            'bs.vendor_id',
+            'bs.bidding_submission_harga',
+            'bs.bidding_submission_tkdn',
+            'br.bidding_ronde_urutan',
+        )
+        .orderBy('br.bidding_ronde_urutan', 'desc');
+
+    const seen = new Set<string>();
+    const result: PenawaranUnsealed[] = [];
+    for (const row of rows as {
+        vendor_id?: unknown;
+        bidding_submission_harga?: unknown;
+        bidding_submission_tkdn?: unknown;
+    }[]) {
+        const vendorId = String(row.vendor_id ?? '').trim();
+        if (vendorId === '' || seen.has(vendorId)) {
+            continue;
+        }
+        const harga = Number(row.bidding_submission_harga);
+        if (!Number.isFinite(harga) || harga <= 0) {
+            continue;
+        }
+        seen.add(vendorId);
+        const tkdnRaw = row.bidding_submission_tkdn;
+        const tkdn =
+            tkdnRaw === null || tkdnRaw === undefined || String(tkdnRaw).trim() === ''
+                ? null
+                : Number(tkdnRaw);
+        result.push({
+            vendorId,
+            harga,
+            tkdn: Number.isFinite(tkdn) ? tkdn : null,
+        });
+    }
+    return result;
+}

@@ -11,14 +11,20 @@ import { bootstrapFormulas, formulaRegistry } from './formulas/registry.js';
 import {
     assignRanks,
     EVALUASI_MSG,
-    fase2Stub,
     isPgCheckViolation,
     isPgUniqueViolation,
-    parseOptionalHarga,
+    isVendorOwnDataActor,
+    parseFase2PenilaianStatus,
+    parseOptionalText,
     parseOptionalUuid,
+    parseOptionalHarga,
+    parseOptionalJsonObject,
+    requireSanggahStatus,
     requireSkorNilai,
     requireText,
     requireUuid,
+    resolveSanggahVendorScope,
+    resolveVendorId,
 } from './helpers.js';
 
 bootstrapFormulas();
@@ -719,6 +725,308 @@ async function negosiasiSubmitBa(knex: Knex, ctx: Ctx, params: Record<string, un
     };
 }
 
+/** List MPV per paket. */
+async function mpvList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'mpv');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    await fetchPaket(knex, tenantId, paketId);
+    const vendorId = parseOptionalUuid(params.vendor_id);
+
+    let q = knex('mpv as m')
+        .leftJoin('vendor as v', 'v.vendor_id', 'm.vendor_id')
+        .where({ 'm.tenant_id': tenantId, 'm.paket_id': paketId });
+    if (vendorId) {
+        q = q.andWhere({ 'm.vendor_id': vendorId });
+    }
+
+    return q
+        .orderBy('v.vendor_nama', 'asc')
+        .select(
+            'm.mpv_id',
+            'm.paket_id',
+            'm.vendor_id',
+            'm.mpv_matriks',
+            'm.mpv_skor_total',
+            'm.mpv_status',
+            'm.updated_at',
+            'v.vendor_nama',
+        );
+}
+
+/** Buat/ubah entri MPV per vendor. */
+async function mpvUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'mpv');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    const vendorId = requireUuid(params.vendor_id);
+    await fetchPaket(knex, tenantId, paketId);
+
+    const skorTotal = parseOptionalHarga(params.mpv_skor_total);
+    const matriks = parseOptionalJsonObject(params.mpv_matriks);
+    const status = parseFase2PenilaianStatus(params.mpv_status);
+    const now = new Date();
+    const mpvId = parseOptionalUuid(params.mpv_id);
+
+    try {
+        if (mpvId) {
+            const existing = await knex('mpv')
+                .where({ mpv_id: mpvId, tenant_id: tenantId })
+                .first();
+            if (!existing) {
+                throw errValidate(EVALUASI_MSG.MPV_NOT_FOUND);
+            }
+            await knex('mpv').where({ mpv_id: mpvId }).update({
+                mpv_matriks: matriks,
+                mpv_skor_total: skorTotal,
+                mpv_status: status,
+                updated_by: ctx.userId,
+                updated_at: now,
+            });
+            await audit(knex, ctx, tenantId, 'mpv', mpvId, 'update', existing, {
+                mpv_skor_total: skorTotal,
+                mpv_status: status,
+            });
+            return { result: { ok: true, mpv_id: mpvId }, message: 'MPV diperbarui.' };
+        }
+
+        const id = randomUUID();
+        await knex('mpv').insert({
+            mpv_id: id,
+            tenant_id: tenantId,
+            paket_id: paketId,
+            vendor_id: vendorId,
+            mpv_matriks: matriks,
+            mpv_skor_total: skorTotal,
+            mpv_status: status,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+        await audit(knex, ctx, tenantId, 'mpv', id, 'insert', null, {
+            mpv_skor_total: skorTotal,
+            mpv_status: status,
+        });
+        return { result: { ok: true, mpv_id: id }, message: 'MPV disimpan.' };
+    } catch (err) {
+        reraiseDb(err);
+    }
+}
+
+/** List FPPMKL per paket. */
+async function fppmklList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'fppmkl');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    await fetchPaket(knex, tenantId, paketId);
+    const vendorId = parseOptionalUuid(params.vendor_id);
+
+    let q = knex('fppmkl as f')
+        .leftJoin('vendor as v', 'v.vendor_id', 'f.vendor_id')
+        .where({ 'f.tenant_id': tenantId, 'f.paket_id': paketId });
+    if (vendorId) {
+        q = q.andWhere({ 'f.vendor_id': vendorId });
+    }
+
+    return q
+        .orderBy('v.vendor_nama', 'asc')
+        .select(
+            'f.fppmkl_id',
+            'f.paket_id',
+            'f.vendor_id',
+            'f.fppmkl_kuesioner',
+            'f.fppmkl_skor_total',
+            'f.fppmkl_status',
+            'f.updated_at',
+            'v.vendor_nama',
+        );
+}
+
+/** Buat/ubah entri FPPMKL per vendor. */
+async function fppmklUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'fppmkl');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    const vendorId = requireUuid(params.vendor_id);
+    await fetchPaket(knex, tenantId, paketId);
+
+    const skorTotal = parseOptionalHarga(params.fppmkl_skor_total);
+    const kuesioner = parseOptionalJsonObject(params.fppmkl_kuesioner);
+    const status = parseFase2PenilaianStatus(params.fppmkl_status);
+    const now = new Date();
+    const fppmklId = parseOptionalUuid(params.fppmkl_id);
+
+    try {
+        if (fppmklId) {
+            const existing = await knex('fppmkl')
+                .where({ fppmkl_id: fppmklId, tenant_id: tenantId })
+                .first();
+            if (!existing) {
+                throw errValidate(EVALUASI_MSG.FPPMKL_NOT_FOUND);
+            }
+            await knex('fppmkl').where({ fppmkl_id: fppmklId }).update({
+                fppmkl_kuesioner: kuesioner,
+                fppmkl_skor_total: skorTotal,
+                fppmkl_status: status,
+                updated_by: ctx.userId,
+                updated_at: now,
+            });
+            await audit(knex, ctx, tenantId, 'fppmkl', fppmklId, 'update', existing, {
+                fppmkl_skor_total: skorTotal,
+                fppmkl_status: status,
+            });
+            return { result: { ok: true, fppmkl_id: fppmklId }, message: 'FPPMKL diperbarui.' };
+        }
+
+        const id = randomUUID();
+        await knex('fppmkl').insert({
+            fppmkl_id: id,
+            tenant_id: tenantId,
+            paket_id: paketId,
+            vendor_id: vendorId,
+            fppmkl_kuesioner: kuesioner,
+            fppmkl_skor_total: skorTotal,
+            fppmkl_status: status,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+        await audit(knex, ctx, tenantId, 'fppmkl', id, 'insert', null, {
+            fppmkl_skor_total: skorTotal,
+            fppmkl_status: status,
+        });
+        return { result: { ok: true, fppmkl_id: id }, message: 'FPPMKL disimpan.' };
+    } catch (err) {
+        reraiseDb(err);
+    }
+}
+
+/** List sanggah per paket (filter tenant + opsional vendor). */
+async function sanggahList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'sanggah');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    await fetchPaket(knex, tenantId, paketId);
+
+    const requestedVendorId = parseOptionalUuid(params.vendor_id);
+    const scope = await resolveSanggahVendorScope(knex, ctx.userId, requestedVendorId);
+
+    let q = knex('sanggah as s')
+        .leftJoin('vendor as v', 'v.vendor_id', 's.vendor_id')
+        .where({ 's.tenant_id': tenantId, 's.paket_id': paketId });
+    if (scope.vendorId) {
+        q = q.andWhere({ 's.vendor_id': scope.vendorId });
+    }
+
+    return q
+        .orderBy('s.created_at', 'desc')
+        .select(
+            's.sanggah_id',
+            's.paket_id',
+            's.vendor_id',
+            's.sanggah_alasan',
+            's.sanggah_status',
+            's.sanggah_tindak_lanjut',
+            's.created_at',
+            's.updated_at',
+            'v.vendor_nama',
+        );
+}
+
+/** Buat/ubah sanggah vendor atau tindak lanjut panitia. */
+async function sanggahUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'sanggah');
+    const tenantId = tenantOf(ctx);
+    const paketId = requireUuid(params.paket_id);
+    await fetchPaket(knex, tenantId, paketId);
+
+    const ownData = await isVendorOwnDataActor(knex, ctx.userId);
+    const sanggahId = parseOptionalUuid(params.sanggah_id);
+    const now = new Date();
+
+    try {
+        if (sanggahId) {
+            const existing = await knex('sanggah')
+                .where({ sanggah_id: sanggahId, tenant_id: tenantId, paket_id: paketId })
+                .first();
+            if (!existing) {
+                throw errValidate(EVALUASI_MSG.SANGGAH_NOT_FOUND);
+            }
+
+            if (ownData) {
+                const ownVendorId = await resolveVendorId(knex, ctx.userId);
+                if (!ownVendorId || String(existing.vendor_id) !== ownVendorId) {
+                    throw errValidate(EVALUASI_MSG.VENDOR_OWN_DATA_DENIED);
+                }
+            }
+
+            const patch: Record<string, unknown> = {
+                updated_by: ctx.userId,
+                updated_at: now,
+            };
+
+            if (ownData) {
+                patch.sanggah_alasan = requireText(
+                    params.sanggah_alasan ?? existing.sanggah_alasan,
+                    EVALUASI_MSG.REQUIRED_FIELD,
+                );
+                patch.sanggah_status = 'diajukan';
+            } else {
+                if (params.sanggah_alasan !== undefined) {
+                    patch.sanggah_alasan = requireText(params.sanggah_alasan, EVALUASI_MSG.REQUIRED_FIELD);
+                }
+                if (params.sanggah_status !== undefined) {
+                    patch.sanggah_status = requireSanggahStatus(params.sanggah_status);
+                }
+                if (params.sanggah_tindak_lanjut !== undefined) {
+                    patch.sanggah_tindak_lanjut = parseOptionalText(params.sanggah_tindak_lanjut);
+                }
+            }
+
+            await knex('sanggah').where({ sanggah_id: sanggahId }).update(patch);
+            await audit(knex, ctx, tenantId, 'sanggah', sanggahId, 'update', existing, patch);
+            return { result: { ok: true, sanggah_id: sanggahId }, message: 'Sanggah diperbarui.' };
+        }
+
+        const requestedVendorId = parseOptionalUuid(params.vendor_id);
+        const scope = await resolveSanggahVendorScope(knex, ctx.userId, requestedVendorId);
+        const vendorId = scope.vendorId ?? requireUuid(params.vendor_id, EVALUASI_MSG.SANGGAH_VENDOR_REQUIRED);
+        const alasan = requireText(params.sanggah_alasan, EVALUASI_MSG.REQUIRED_FIELD);
+        const status = ownData ? 'diajukan' : requireSanggahStatus(params.sanggah_status);
+        const tindakLanjut = ownData ? null : parseOptionalText(params.sanggah_tindak_lanjut);
+
+        const id = randomUUID();
+        await knex('sanggah').insert({
+            sanggah_id: id,
+            tenant_id: tenantId,
+            paket_id: paketId,
+            vendor_id: vendorId,
+            sanggah_alasan: alasan,
+            sanggah_status: status,
+            sanggah_tindak_lanjut: tindakLanjut,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+        await audit(knex, ctx, tenantId, 'sanggah', id, 'insert', null, {
+            vendor_id: vendorId,
+            sanggah_status: status,
+        });
+        return { result: { ok: true, sanggah_id: id }, message: 'Sanggah diajukan.' };
+    } catch (err) {
+        if (err instanceof Error && err.message === EVALUASI_MSG.SANGGAH_NOT_FOUND) {
+            throw err;
+        }
+        if (err instanceof Error && err.message === EVALUASI_MSG.VENDOR_OWN_DATA_DENIED) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+}
+
 /** Picklist paket yang punya metode evaluasi. */
 async function evaluasiPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
@@ -774,12 +1082,17 @@ export async function handle(
         case 'evaluasi_paket_picklist':
             return evaluasiPaketPicklist(knex, ctx, params);
         case 'mpv_list':
+            return mpvList(knex, ctx, params);
         case 'mpv_upsert':
+            return mpvUpsert(knex, ctx, params);
         case 'fppmkl_list':
+            return fppmklList(knex, ctx, params);
         case 'fppmkl_upsert':
+            return fppmklUpsert(knex, ctx, params);
         case 'sanggah_list':
+            return sanggahList(knex, ctx, params);
         case 'sanggah_upsert':
-            return fase2Stub();
+            return sanggahUpsert(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

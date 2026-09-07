@@ -20,6 +20,10 @@ const EXPECTED_DEFAULTS: EprocFlags = {
     verification_model: 'drt_simple',
     contract_closure_pattern: 'po_spk_agreement_bast',
     require_ba_approval: false,
+    prinsip_enabled: false,
+    anggaran_enabled: false,
+    inventory_enabled: false,
+    customer_enabled: false,
 };
 
 /** Mock Knex yang mengembalikan baris tenant_config (atau undefined). */
@@ -46,6 +50,10 @@ describe('parseFlagsFromJson', () => {
             verification_model: 'compliance_review',
             contract_closure_pattern: 'simple_spk',
             require_ba_approval: true,
+            prinsip_enabled: true,
+            anggaran_enabled: false,
+            inventory_enabled: true,
+            customer_enabled: false,
             plan_binding: 'strict',
         });
         assert.deepEqual(flags, {
@@ -54,7 +62,21 @@ describe('parseFlagsFromJson', () => {
             verification_model: 'compliance_review',
             contract_closure_pattern: 'simple_spk',
             require_ba_approval: true,
+            prinsip_enabled: true,
+            anggaran_enabled: false,
+            inventory_enabled: true,
+            customer_enabled: false,
         });
+    });
+
+    it('mengembalikan null bila boolean prakondisi tidak valid', () => {
+        assert.equal(
+            parseFlagsFromJson({
+                ...EXPECTED_DEFAULTS,
+                prinsip_enabled: 'yes',
+            }),
+            null,
+        );
     });
 
     it('mengembalikan null bila enum tidak valid', () => {
@@ -77,11 +99,11 @@ describe('extractExtensions / buildTenantConfigJson', () => {
     it('memisahkan kunci ekstensi dari flags', () => {
         const ext = extractExtensions({
             ...EXPECTED_DEFAULTS,
-            inventory_enabled: true,
+            plan_binding: 'strict',
         });
-        assert.deepEqual(ext, { inventory_enabled: true });
+        assert.deepEqual(ext, { plan_binding: 'strict' });
         assert.deepEqual(buildTenantConfigJson(EXPECTED_DEFAULTS, ext), {
-            inventory_enabled: true,
+            plan_binding: 'strict',
             ...EXPECTED_DEFAULTS,
         });
     });
@@ -118,9 +140,13 @@ describe('loadFlags', () => {
             verification_model: 'staged_onboarding',
             contract_closure_pattern: 'legal_handoff',
             require_ba_approval: true,
+            prinsip_enabled: true,
+            anggaran_enabled: true,
+            inventory_enabled: false,
+            customer_enabled: false,
         };
         const knex = mockKnexForTenantConfig({
-            tenant_config_json: { ...stored, inventory_enabled: false },
+            tenant_config_json: { ...stored, plan_binding: 'loose' },
         });
         const flags = await loadFlags(knex, TENANT_UUID);
         assert.deepEqual(flags, stored);

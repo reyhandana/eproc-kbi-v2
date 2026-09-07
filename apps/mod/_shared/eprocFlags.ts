@@ -8,6 +8,10 @@ export type EprocFlags = {
     verification_model: 'drt_simple' | 'compliance_review' | 'staged_onboarding';
     contract_closure_pattern: 'legal_handoff' | 'po_spk_agreement_bast' | 'simple_spk';
     require_ba_approval: boolean;
+    prinsip_enabled: boolean;
+    anggaran_enabled: boolean;
+    inventory_enabled: boolean;
+    customer_enabled: boolean;
 };
 
 /** Enum plan_type yang diizinkan. */
@@ -30,6 +34,10 @@ export const EPROC_FLAG_KEYS = [
     'verification_model',
     'contract_closure_pattern',
     'require_ba_approval',
+    'prinsip_enabled',
+    'anggaran_enabled',
+    'inventory_enabled',
+    'customer_enabled',
 ] as const;
 
 /** Nilai default feature flag tenant. */
@@ -40,6 +48,10 @@ export function defaultFlags(): EprocFlags {
         verification_model: 'drt_simple',
         contract_closure_pattern: 'po_spk_agreement_bast',
         require_ba_approval: false,
+        prinsip_enabled: false,
+        anggaran_enabled: false,
+        inventory_enabled: false,
+        customer_enabled: false,
     };
 }
 
@@ -77,6 +89,14 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
             : src.contract_closure_pattern;
     const requireBa =
         src.require_ba_approval === undefined ? base.require_ba_approval : src.require_ba_approval;
+    const prinsipEnabled =
+        src.prinsip_enabled === undefined ? base.prinsip_enabled : src.prinsip_enabled;
+    const anggaranEnabled =
+        src.anggaran_enabled === undefined ? base.anggaran_enabled : src.anggaran_enabled;
+    const inventoryEnabled =
+        src.inventory_enabled === undefined ? base.inventory_enabled : src.inventory_enabled;
+    const customerEnabled =
+        src.customer_enabled === undefined ? base.customer_enabled : src.customer_enabled;
 
     if (!isOneOf(planType, PLAN_TYPES)) {
         return null;
@@ -93,6 +113,18 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
     if (typeof requireBa !== 'boolean') {
         return null;
     }
+    if (typeof prinsipEnabled !== 'boolean') {
+        return null;
+    }
+    if (typeof anggaranEnabled !== 'boolean') {
+        return null;
+    }
+    if (typeof inventoryEnabled !== 'boolean') {
+        return null;
+    }
+    if (typeof customerEnabled !== 'boolean') {
+        return null;
+    }
 
     return {
         plan_type: planType,
@@ -100,6 +132,10 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
         verification_model: verificationModel,
         contract_closure_pattern: contractClosure,
         require_ba_approval: requireBa,
+        prinsip_enabled: prinsipEnabled,
+        anggaran_enabled: anggaranEnabled,
+        inventory_enabled: inventoryEnabled,
+        customer_enabled: customerEnabled,
     };
 }
 
@@ -134,7 +170,7 @@ export function assertValidFlags(input: unknown): EprocFlags {
     const parsed = parseFlagsFromJson(input);
     if (!parsed) {
         throw errValidate(
-            'Nilai konfigurasi tidak valid. Periksa jenis rencana, bentuk usulan, verifikasi vendor, pola kontrak, dan flag BA.',
+            'Nilai konfigurasi tidak valid. Periksa jenis rencana, bentuk usulan, verifikasi vendor, pola kontrak, flag BA, prakondisi, inventory, dan customer.',
         );
     }
     return parsed;

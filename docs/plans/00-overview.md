@@ -39,9 +39,9 @@
 | `paket` | [09](09-paket.md) | 1 | Inti (jantung stage engine) |
 | `tender` | [10](10-tender.md) | 1 | Inti |
 | `bidding` | [11](11-bidding.md) | 1 | Inti (lelang = Fase 3) |
-| `evaluasi` | [12](12-evaluasi.md) | 1 | Inti (`lowest_price`; formula lain Fase 2) |
+| `evaluasi` | [12](12-evaluasi.md) | 1–2 | Inti (`lowest_price` + Weighted/HEA/MPV/FPPMKL + sanggah) |
 | `penetapan` | [13](13-penetapan.md) | 1 | Inti |
-| `kontrak` | [14](14-kontrak.md) | 1 | Inti (pola B dulu; A/C Fase 2) |
+| `kontrak` | [14](14-kontrak.md) | 1–2 | Inti (pola B + A/C + Kick Off) |
 | `dashboard-procurement` | [15](15-dashboard.md) | 1 | Inti |
 | `laporan` | [16](16-laporan.md) | 1 | Inti |
 | `inventory` | [17](17-inventory.md) | 3 | Pluggable |
@@ -79,8 +79,8 @@
 | Fase | Isi |
 |------|-----|
 | **1 MVP** | Plan 01–05, 06 (tipe `none` + satu jenis rencana), 08–11 (e-Bidding tanpa lelang), 12 (`lowest_price` + kerangka weighted), 13–16, 19 jalur happy-path |
-| **2** | 07 prakondisi, formula Weighted/HEA/MPV/FPPMKL, sanggah, approval publik+OTP, pola kontrak A/C, Kick Off |
-| **3** | 17 inventory, 18 customer, Reverse Auction, TTE, blast vendor |
+| **2** | 07 prakondisi, formula Weighted/HEA/MPV/FPPMKL, sanggah, approval publik+OTP, pola kontrak A/C, Kick Off — **implemented 2026-09-07** (TTE tetap Fase 3) |
+| **3** | 17 inventory + 18 customer — **implemented 2026-09-07**; sisa: Reverse Auction, TTE, blast vendor |
 
 ## Checklist setiap plan modul
 

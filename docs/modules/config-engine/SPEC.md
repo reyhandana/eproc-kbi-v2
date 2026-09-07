@@ -17,7 +17,7 @@ Nilai dibaca runtime oleh semua handler eProcurement lewat `_shared/eprocFlags.l
 1. Admin Sistem (atau developer) membuka modul `config-engine` (`data_list`).
 2. UI memanggil `config_get` untuk tenant sesi (`resolveTenantId` dari `fw_users.meta.tenant_id`).
 3. Jika belum ada baris `tenant_config`, respons memakai `defaultFlags()` dengan `is_default: true` — form menampilkan nilai default sebagai titik awal onboarding.
-4. Admin mengisi form berkelompok: **Rencana**, **Usulan**, **Vendor**, **Kontrak**, **Evaluasi**.
+4. Admin mengisi form berkelompok: **Rencana**, **Usulan**, **Vendor**, **Kontrak**, **Modul tambahan**, **Evaluasi**.
 5. Simpan memanggil `config_update` — upsert by `tenant_id`, validasi enum `EprocFlags`, tulis `audit_log` bila tabel ada.
 6. Modul / handler lain membaca flag lewat `loadFlags` (bukan memanggil action modul ini dari Vue).
 
@@ -67,8 +67,12 @@ Kolom utama: `tenant_config_id` (PK UUID), `tenant_id` (UUID UNIQUE NOT NULL), `
 | `verification_model` | `drt_simple` \| `compliance_review` \| `staged_onboarding` |
 | `contract_closure_pattern` | `legal_handoff` \| `po_spk_agreement_bast` \| `simple_spk` |
 | `require_ba_approval` | boolean |
+| `prinsip_enabled` | boolean |
+| `anggaran_enabled` | boolean |
+| `inventory_enabled` | boolean |
+| `customer_enabled` | boolean |
 
-**Ekstensi (reserved keys):** kunci di luar `EprocFlags` (mis. `plan_binding`, `inventory_enabled`, ambang HPS) **boleh disimpan** di JSON yang sama. Mutasi:
+**Ekstensi (reserved keys):** kunci di luar `EprocFlags` (mis. `plan_binding`, ambang HPS) **boleh disimpan** di JSON yang sama. Mutasi:
 
 - Field `EprocFlags` **wajib valid** — nilai enum/boolean salah → `ERR_VALIDATE_422`.
 - Kunci tidak dikenal **dipertahankan** (merge: payload flags menimpa field dikenal; kunci ekstensi lama yang tidak dikirim tetap ada; kunci ekstensi baru di payload `extensions` digabung).

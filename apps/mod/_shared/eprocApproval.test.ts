@@ -4,8 +4,10 @@ import type { Knex } from 'knex';
 import {
     createPublicLink,
     decideApproval,
+    getPublicApprovalInfo,
     listPendingForUser,
     startApproval,
+    verifyPublicOtpAndDecide,
 } from './eprocApproval.js';
 import type { EprocCtx } from './eprocTenant.js';
 
@@ -39,6 +41,7 @@ function createApprovalKnexMock(initial: {
     tugas?: MockRow[];
     groupUsers?: MockRow[];
     delegasi?: MockRow[];
+    tautanPublik?: MockRow[];
 }): Knex {
     const store = {
         approval_matrix: [...(initial.matrix ?? [])],
@@ -47,6 +50,7 @@ function createApprovalKnexMock(initial: {
         approval_tugas: [...(initial.tugas ?? [])],
         fw_group_has_users: [...(initial.groupUsers ?? [])],
         approval_delegasi: [...(initial.delegasi ?? [])],
+        approval_tautan_publik: [...(initial.tautanPublik ?? [])],
     };
 
     const clone = <T>(rows: T[]): T[] => rows.map((r) => ({ ...r }));
@@ -127,6 +131,14 @@ function createApprovalKnexMock(initial: {
                     Object.assign(row, patch);
                 }
                 return Promise.resolve(matched.length);
+            },
+            del() {
+                const target = store[table as keyof typeof store] as MockRow[];
+                const before = target.length;
+                const kept = target.filter((row) => !state.filters.every((fn) => fn(row)));
+                target.length = 0;
+                target.push(...kept);
+                return Promise.resolve(before - kept.length);
             },
             async first(): Promise<MockRow | undefined> {
                 if (state.countAlias) {
@@ -792,7 +804,183 @@ describe('listPendingForUser', () => {
 });
 
 describe('createPublicLink', () => {
-    it('melempar belum aktif (Fase 2)', async () => {
-        await assert.rejects(() => createPublicLink(), /ERR_VALIDATE_422: belum aktif/);
+    it('membuat tautan OTP dan mengubah kanal tugas ke public_otp', async () => {
+        const knex = createApprovalKnexMock({
+            instances: [
+                {
+                    approval_instance_id: INSTANCE_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_tipe_dokumen: 'usulan',
+                    approval_instance_status: 'menunggu',
+                },
+            ],
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'menunggu',
+                    approval_tugas_kanal: 'in_app',
+                },
+            ],
+        });
+
+        const result = await createPublicLink(knex, ctx('admin-1'), {
+            approvalTugasId: TUGAS_ID,
+            ttlMinutes: 30,
+            otpLength: 6,
+        });
+
+        const store = (knex as unknown as { __store: Record<string, MockRow[]> }).__store;
+        assert.equal(store.approval_tautan_publik.length, 1);
+        assert.equal(store.approval_tautan_publik[0]?.approval_tautan_token, result.token);
+        assert.match(result.otp, /^\d{6}$/);
+        assert.equal(result.public_path, `/public/approval/${result.token}`);
+        assert.equal(store.approval_tugas[0]?.approval_tugas_kanal, 'public_otp');
+        assert.notEqual(
+            store.approval_tautan_publik[0]?.approval_tautan_otp_hash,
+            result.otp,
+        );
+    });
+
+    it('menolak tugas bukan status menunggu', async () => {
+        const knex = createApprovalKnexMock({
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'tertunda',
+                    approval_tugas_kanal: 'in_app',
+                },
+            ],
+        });
+
+        await assert.rejects(
+            () =>
+                createPublicLink(knex, ctx('admin-1'), {
+                    approvalTugasId: TUGAS_ID,
+                }),
+            /ERR_VALIDATE_422: tugas approval tidak menunggu keputusan/,
+        );
+    });
+});
+
+describe('verifyPublicOtpAndDecide', () => {
+    it('memutuskan approval via OTP valid tanpa cek kepemilikan in-app', async () => {
+        const knex = createApprovalKnexMock({
+            instances: [
+                {
+                    approval_instance_id: INSTANCE_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_status: 'menunggu',
+                },
+            ],
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'menunggu',
+                    approval_tugas_kanal: 'public_otp',
+                },
+            ],
+        });
+
+        const link = await createPublicLink(knex, ctx('admin-1'), {
+            approvalTugasId: TUGAS_ID,
+        });
+
+        await verifyPublicOtpAndDecide(knex, {
+            token: link.token,
+            otp: link.otp,
+            decision: 'approve',
+            actorLabel: 'Approver Eksternal',
+            catatan: 'setuju',
+        });
+
+        const store = (knex as unknown as { __store: Record<string, MockRow[]> }).__store;
+        assert.equal(store.approval_tugas[0]?.approval_tugas_status, 'disetujui');
+        assert.equal(store.approval_instance[0]?.approval_instance_status, 'disetujui');
+        assert.equal(store.approval_tugas[0]?.approval_tugas_catatan, '[Approver Eksternal] setuju');
+        assert.equal(store.approval_tautan_publik[0]?.approved_by, 'approver-1');
+    });
+
+    it('menolak OTP salah dengan pesan generik', async () => {
+        const knex = createApprovalKnexMock({
+            instances: [
+                {
+                    approval_instance_id: INSTANCE_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_status: 'menunggu',
+                },
+            ],
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'menunggu',
+                    approval_tugas_kanal: 'public_otp',
+                },
+            ],
+        });
+
+        const link = await createPublicLink(knex, ctx('admin-1'), {
+            approvalTugasId: TUGAS_ID,
+        });
+
+        await assert.rejects(
+            () =>
+                verifyPublicOtpAndDecide(knex, {
+                    token: link.token,
+                    otp: '000000',
+                    decision: 'approve',
+                }),
+            /ERR_VALIDATE_422: tautan atau kode OTP tidak valid/,
+        );
+    });
+});
+
+describe('getPublicApprovalInfo', () => {
+    it('mengembalikan metadata non-sensitif dari token', async () => {
+        const knex = createApprovalKnexMock({
+            instances: [
+                {
+                    approval_instance_id: INSTANCE_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_tipe_dokumen: 'usulan',
+                    approval_instance_status: 'menunggu',
+                },
+            ],
+            tugas: [
+                {
+                    approval_tugas_id: TUGAS_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_instance_id: INSTANCE_ID,
+                    approval_tugas_urutan: 1,
+                    approval_tugas_user_id: 'approver-1',
+                    approval_tugas_status: 'menunggu',
+                    approval_tugas_kanal: 'in_app',
+                },
+            ],
+        });
+
+        const link = await createPublicLink(knex, ctx('admin-1'), {
+            approvalTugasId: TUGAS_ID,
+        });
+
+        const info = await getPublicApprovalInfo(knex, link.token);
+        assert.equal(info.token, link.token);
+        assert.equal(info.approval_instance_tipe_dokumen, 'usulan');
+        assert.equal(info.kanal, 'public_otp');
     });
 });

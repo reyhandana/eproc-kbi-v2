@@ -10,12 +10,15 @@ import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     canDecideBast,
     canEditTop,
+    canHandoffLegal,
+    canReturnLegal,
     canSubmitBast,
+    canTutupSimpleSpk,
     KONTRAK_MSG,
-    fase2Stub,
     isPgCheckViolation,
     isPgUniqueViolation,
     parseOptionalDate,
+    parseOptionalDateTime,
     parseOptionalNumber,
     parseOptionalUuid,
     parseTerminJson,
@@ -149,6 +152,36 @@ async function fetchPaket(
         throw errValidate(KONTRAK_MSG.PAKET_NOT_FOUND);
     }
     return row as Record<string, unknown>;
+}
+
+/** Notifikasi semua anggota grup RBAC (non-kritis). */
+async function notifyGroupMembers(
+    knex: Knex,
+    groupId: string,
+    exceptUserId: string,
+    judul: string,
+    pesan: string,
+    entityType: string,
+    entityId: string,
+): Promise<void> {
+    if (!(await knex.schema.hasTable('fw_group_has_users'))) {
+        return;
+    }
+    const members = await knex('fw_group_has_users')
+        .where({ group_id: groupId })
+        .select('user_id');
+    for (const m of members as { user_id: string }[]) {
+        const uid = String(m.user_id ?? '').trim();
+        if (uid !== '' && uid !== exceptUserId) {
+            await notifySafe(knex, {
+                user_id: uid,
+                judul,
+                pesan,
+                entity_type: entityType,
+                entity_id: entityId,
+            });
+        }
+    }
 }
 
 /** Notifikasi PIC aktif paket (bila ada). */
@@ -405,12 +438,31 @@ async function kontrakGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
             .select('*');
     }
 
+    let kontrakLegal: Record<string, unknown> | null = null;
+    if (await knex.schema.hasTable('kontrak_legal')) {
+        kontrakLegal =
+            ((await knex('kontrak_legal')
+                .where({ kontrak_id: id, tenant_id: tenantId })
+                .orderBy('updated_at', 'desc')
+                .first()) as Record<string, unknown> | undefined) ?? null;
+    }
+
+    let kickOffRows: unknown[] = [];
+    if (await knex.schema.hasTable('kick_off')) {
+        kickOffRows = await knex('kick_off')
+            .where({ kontrak_id: id, tenant_id: tenantId })
+            .orderBy('kick_off_jadwal', 'asc')
+            .select('*');
+    }
+
     return {
         ...row,
         versi,
         po_spk: poSpk,
         agreement,
         bast: bastRows,
+        kontrak_legal: kontrakLegal,
+        kick_off: kickOffRows,
     };
 }
 
@@ -1011,6 +1063,290 @@ async function bastReject(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     };
 }
 
+/** Handoff kontrak ke Legal (pola A). */
+async function kontrakHandoffLegal(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'kontrak_legal');
+    const tenantId = tenantOf(ctx);
+    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
+
+    const pola = String(kontrak.kontrak_pola_penutupan ?? '').trim();
+    if (pola !== 'legal_handoff') {
+        throw errValidate(KONTRAK_MSG.POLA_ILLEGAL);
+    }
+
+    const existing = await knex('kontrak_legal')
+        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .first();
+    const legalStatus = existing
+        ? String((existing as { kontrak_legal_status?: string }).kontrak_legal_status ?? '')
+        : 'draft';
+    if (!canHandoffLegal(pola, String(kontrak.kontrak_status ?? ''), legalStatus)) {
+        throw errValidate(KONTRAK_MSG.LEGAL_STATUS_ILLEGAL);
+    }
+
+    const tanggal = parseOptionalDate(params.kontrak_legal_tanggal) ?? new Date().toISOString().slice(0, 10);
+    const now = new Date();
+
+    try {
+        let legalId: string;
+        if (existing) {
+            legalId = (existing as { kontrak_legal_id: string }).kontrak_legal_id;
+            await knex('kontrak_legal').where({ kontrak_legal_id: legalId }).update({
+                kontrak_legal_tanggal: tanggal,
+                kontrak_legal_status: 'handoff',
+                kontrak_legal_alasan_kembali: null,
+                updated_by: ctx.userId,
+                updated_at: now,
+            });
+        } else {
+            legalId = randomUUID();
+            await knex('kontrak_legal').insert({
+                kontrak_legal_id: legalId,
+                tenant_id: tenantId,
+                kontrak_id: kontrakId,
+                kontrak_legal_tanggal: tanggal,
+                kontrak_legal_status: 'handoff',
+                kontrak_legal_alasan_kembali: null,
+                created_by: ctx.userId,
+                updated_by: ctx.userId,
+                created_at: now,
+                updated_at: now,
+            });
+        }
+
+        await knex('kontrak')
+            .where({ kontrak_id: kontrakId })
+            .update({
+                kontrak_status: 'berjalan',
+                updated_by: ctx.userId,
+                updated_at: now,
+            });
+
+        await audit(knex, ctx, tenantId, 'kontrak_legal', legalId, 'handoff', existing, {
+            kontrak_id: kontrakId,
+            kontrak_legal_status: 'handoff',
+        });
+
+        await notifyGroupMembers(
+            knex,
+            'legal',
+            ctx.userId,
+            'Kontrak menunggu review Legal',
+            'Dokumen kontrak diajukan untuk review Tim Legal.',
+            'kontrak_legal',
+            legalId,
+        );
+
+        return {
+            result: {
+                ok: true,
+                kontrak_legal_id: legalId,
+                kontrak_id: kontrakId,
+                kontrak_legal_status: 'handoff',
+            },
+            message: 'Kontrak diserahkan ke Legal.',
+        };
+    } catch (err) {
+        if ((err as { message?: string })?.message?.startsWith('ERR_VALIDATE')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+}
+
+/** Kembalikan kontrak dari Legal ke Tim Pengadaan (pola A). */
+async function kontrakReturnLegal(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'kontrak_legal');
+    const tenantId = tenantOf(ctx);
+    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
+
+    if (String(kontrak.kontrak_pola_penutupan ?? '').trim() !== 'legal_handoff') {
+        throw errValidate(KONTRAK_MSG.POLA_ILLEGAL);
+    }
+
+    const existing = await knex('kontrak_legal')
+        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .first();
+    if (!existing) {
+        throw errValidate(KONTRAK_MSG.LEGAL_NOT_FOUND);
+    }
+
+    const legalStatus = String(
+        (existing as { kontrak_legal_status?: string }).kontrak_legal_status ?? '',
+    );
+    if (!canReturnLegal(legalStatus)) {
+        throw errValidate(KONTRAK_MSG.LEGAL_STATUS_ILLEGAL);
+    }
+
+    const alasan = requireText(params.kontrak_legal_alasan_kembali, KONTRAK_MSG.RETURN_ALASAN_REQUIRED);
+    const now = new Date();
+    const legalId = (existing as { kontrak_legal_id: string }).kontrak_legal_id;
+
+    await knex('kontrak_legal').where({ kontrak_legal_id: legalId }).update({
+        kontrak_legal_status: 'dikembalikan',
+        kontrak_legal_alasan_kembali: alasan,
+        updated_by: ctx.userId,
+        updated_at: now,
+    });
+
+    await audit(knex, ctx, tenantId, 'kontrak_legal', legalId, 'return', existing, {
+        kontrak_legal_status: 'dikembalikan',
+        kontrak_legal_alasan_kembali: alasan,
+    });
+
+    await notifyGroupMembers(
+        knex,
+        'tim-pengadaan',
+        ctx.userId,
+        'Kontrak dikembalikan dari Legal',
+        alasan,
+        'kontrak_legal',
+        legalId,
+    );
+
+    return {
+        result: {
+            ok: true,
+            kontrak_legal_id: legalId,
+            kontrak_id: kontrakId,
+            kontrak_legal_status: 'dikembalikan',
+        },
+        message: 'Kontrak dikembalikan ke Tim Pengadaan.',
+    };
+}
+
+/** Daftar Kick Off per kontrak. */
+async function kickOffList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'kick_off');
+    const tenantId = tenantOf(ctx);
+    const kontrakId = parseOptionalUuid(params.kontrak_id);
+
+    let q = knex('kick_off').where({ tenant_id: tenantId });
+    if (kontrakId) {
+        q = q.andWhere({ kontrak_id: kontrakId });
+    }
+
+    const rows = await q.orderBy('kick_off_jadwal', 'asc').select('*');
+    return rows;
+}
+
+/** Buat/ubah Kick Off (jadwal + notulen). */
+async function kickOffUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'kick_off');
+    const tenantId = tenantOf(ctx);
+    const kontrakId = requireUuid(params.kontrak_id);
+    await fetchKontrak(knex, tenantId, kontrakId);
+
+    const jadwal = parseOptionalDateTime(params.kick_off_jadwal);
+    const notulenUrl =
+        params.kick_off_notulen_url != null
+            ? String(params.kick_off_notulen_url).trim() || null
+            : undefined;
+    const now = new Date();
+
+    const existing = await knex('kick_off')
+        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .first();
+
+    try {
+        if (existing) {
+            const id = (existing as { kick_off_id: string }).kick_off_id;
+            const patch: Record<string, unknown> = {
+                updated_by: ctx.userId,
+                updated_at: now,
+            };
+            if (params.kick_off_jadwal !== undefined) {
+                patch.kick_off_jadwal = jadwal;
+            }
+            if (notulenUrl !== undefined) {
+                patch.kick_off_notulen_url = notulenUrl;
+            }
+            await knex('kick_off').where({ kick_off_id: id }).update(patch);
+            return {
+                result: { ok: true, kick_off_id: id, kontrak_id: kontrakId },
+                message: 'Kick Off diperbarui.',
+            };
+        }
+
+        const id = randomUUID();
+        await knex('kick_off').insert({
+            kick_off_id: id,
+            tenant_id: tenantId,
+            kontrak_id: kontrakId,
+            kick_off_jadwal: jadwal,
+            kick_off_notulen_url: notulenUrl ?? null,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+
+        return {
+            result: { ok: true, kick_off_id: id, kontrak_id: kontrakId },
+            message: 'Kick Off disimpan.',
+        };
+    } catch (err) {
+        if ((err as { message?: string })?.message?.startsWith('ERR_VALIDATE')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+}
+
+/** Tutup kontrak pola C (simple_spk) setelah ada versi dokumen. */
+async function kontrakTutupSimple(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const tenantId = tenantOf(ctx);
+    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
+
+    let versiCount = 0;
+    if (await knex.schema.hasTable('kontrak_versi')) {
+        const row = await knex('kontrak_versi')
+            .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+            .count('* as c')
+            .first();
+        versiCount = Number((row as { c?: unknown })?.c ?? 0);
+    }
+
+    if (
+        !canTutupSimpleSpk(
+            String(kontrak.kontrak_pola_penutupan ?? ''),
+            String(kontrak.kontrak_status ?? ''),
+            versiCount,
+        )
+    ) {
+        if (String(kontrak.kontrak_pola_penutupan ?? '').trim() !== 'simple_spk') {
+            throw errValidate(KONTRAK_MSG.POLA_ILLEGAL);
+        }
+        if (versiCount < 1) {
+            throw errValidate(KONTRAK_MSG.SIMPLE_VERSI_REQUIRED);
+        }
+        throw errValidate(KONTRAK_MSG.KONTRAK_ALREADY_SELESAI);
+    }
+
+    const now = new Date();
+    await knex('kontrak').where({ kontrak_id: kontrakId }).update({
+        kontrak_status: 'selesai',
+        updated_by: ctx.userId,
+        updated_at: now,
+    });
+
+    await audit(knex, ctx, tenantId, 'kontrak', kontrakId, 'tutup_simple', kontrak, {
+        kontrak_status: 'selesai',
+    });
+
+    return {
+        result: {
+            ok: true,
+            kontrak_id: kontrakId,
+            kontrak_status: 'selesai',
+        },
+        message: 'Kontrak ditutup (pola SPK sederhana).',
+    };
+}
+
 /** Picklist paket dengan penetapan ditetapkan dan belum punya kontrak. */
 async function kontrakPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
@@ -1092,10 +1428,15 @@ export async function handle(
         case 'kontrak_paket_picklist':
             return kontrakPaketPicklist(knex, ctx, params);
         case 'kontrak_handoff_legal':
+            return kontrakHandoffLegal(knex, ctx, params);
         case 'kontrak_return_legal':
+            return kontrakReturnLegal(knex, ctx, params);
         case 'kick_off_upsert':
+            return kickOffUpsert(knex, ctx, params);
         case 'kick_off_list':
-            return fase2Stub();
+            return kickOffList(knex, ctx, params);
+        case 'kontrak_tutup_simple':
+            return kontrakTutupSimple(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

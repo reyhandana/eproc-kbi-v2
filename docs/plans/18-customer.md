@@ -28,10 +28,10 @@
 - Tabel: `customer`.
 - Action: `data_list`, `customer_list/get/insert/update/delete`.
 
-- [ ] **Step 1:** SPEC perbedaan vs vendor tender.
-- [ ] **Step 2:** SQL + RBAC `admin-sistem`, `developer`.
-- [ ] **Step 3:** Handler + UI list/form.
-- [ ] **Step 4:** Build + changelog.
+- [x] **Step 1:** SPEC perbedaan vs vendor tender.
+- [x] **Step 2:** SQL + RBAC `admin-sistem`, `developer`.
+- [x] **Step 3:** Handler + UI list/form.
+- [x] **Step 4:** Build + changelog.
 
 ### Hubungan modul
 

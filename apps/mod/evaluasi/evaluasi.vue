@@ -16,6 +16,7 @@ import TabPanel from 'primevue/tabpanel';
 import TabPanels from 'primevue/tabpanels';
 import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
+import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
@@ -45,7 +46,7 @@ const { formatUserFacingError, formatCurrency, formatDate } = useUtils();
 const pageError = ref('');
 /** Sedang memuat. */
 const loading = ref(false);
-/** Tab aktif: skor | hasil | negosiasi. */
+/** Tab aktif: skor | hasil | negosiasi | mpv | fppmkl | sanggah. */
 const activeTab = ref('skor');
 /** Opsi paket picklist. */
 const paketOptions = ref([]);
@@ -59,12 +60,24 @@ const skorRows = ref([]);
 const hasilRows = ref([]);
 /** Baris negosiasi. */
 const negosiasiRows = ref([]);
+/** Baris MPV. */
+const mpvRows = ref([]);
+/** Baris FPPMKL. */
+const fppmklRows = ref([]);
+/** Baris sanggah. */
+const sanggahRows = ref([]);
 /** Saving flag. */
 const saving = ref(false);
 /** Dialog skor. */
 const showSkorForm = ref(false);
 /** Dialog negosiasi. */
 const showNegoForm = ref(false);
+/** Dialog MPV. */
+const showMpvForm = ref(false);
+/** Dialog FPPMKL. */
+const showFppmklForm = ref(false);
+/** Dialog sanggah. */
+const showSanggahForm = ref(false);
 /** Dialog BA. */
 const showBaForm = ref(false);
 
@@ -90,6 +103,46 @@ const baForm = reactive({
   negosiasi_id: null,
   negosiasi_ba_url: '',
 });
+
+/** Form MPV. */
+const mpvForm = reactive({
+  mpv_id: null,
+  vendor_id: null,
+  mpv_skor_total: null,
+  mpv_status: 'draft',
+});
+
+/** Form FPPMKL. */
+const fppmklForm = reactive({
+  fppmkl_id: null,
+  vendor_id: null,
+  fppmkl_skor_total: null,
+  fppmkl_status: 'draft',
+});
+
+/** Form sanggah. */
+const sanggahForm = reactive({
+  sanggah_id: null,
+  vendor_id: null,
+  sanggah_alasan: '',
+  sanggah_status: 'diajukan',
+  sanggah_tindak_lanjut: '',
+});
+
+/** Opsi status sanggah. */
+const sanggahStatusOptions = [
+  { label: 'Diajukan', value: 'diajukan' },
+  { label: 'Diproses', value: 'diproses' },
+  { label: 'Ditolak', value: 'ditolak' },
+  { label: 'Diterima', value: 'diterima' },
+];
+
+/** Opsi status MPV/FPPMKL. */
+const penilaianStatusOptions = [
+  { label: 'Draft', value: 'draft' },
+  { label: 'Submitted', value: 'submitted' },
+  { label: 'Final', value: 'final' },
+];
 
 /** Label formula aktif. */
 const formulaLabel = computed(() => {
@@ -123,6 +176,21 @@ const negoSeverity = {
   pending_ba: 'warn',
   approved: 'success',
   rejected: 'danger',
+};
+
+/** Severity status sanggah. */
+const sanggahSeverity = {
+  diajukan: 'warn',
+  diproses: 'info',
+  ditolak: 'danger',
+  diterima: 'success',
+};
+
+/** Severity status MPV/FPPMKL. */
+const penilaianSeverity = {
+  draft: 'secondary',
+  submitted: 'warn',
+  final: 'success',
 };
 
 /** Payload list: array langsung atau legacy terbungkus. */
@@ -214,6 +282,42 @@ async function loadNegosiasi() {
   negosiasiRows.value = unwrapList(res.result);
 }
 
+/** Muat sanggah. */
+async function loadSanggah() {
+  if (!selectedPaketId.value || !can('sanggah_list')) {
+    sanggahRows.value = [];
+    return;
+  }
+  const res = await module(MODULE_ID, 'sanggah', 'list', {
+    paket_id: selectedPaketId.value,
+  });
+  sanggahRows.value = unwrapList(res.result);
+}
+
+/** Muat MPV. */
+async function loadMpv() {
+  if (!selectedPaketId.value || !can('mpv_list')) {
+    mpvRows.value = [];
+    return;
+  }
+  const res = await module(MODULE_ID, 'mpv', 'list', {
+    paket_id: selectedPaketId.value,
+  });
+  mpvRows.value = unwrapList(res.result);
+}
+
+/** Muat FPPMKL. */
+async function loadFppmkl() {
+  if (!selectedPaketId.value || !can('fppmkl_list')) {
+    fppmklRows.value = [];
+    return;
+  }
+  const res = await module(MODULE_ID, 'fppmkl', 'list', {
+    paket_id: selectedPaketId.value,
+  });
+  fppmklRows.value = unwrapList(res.result);
+}
+
 /** Muat data paket terpilih. */
 async function loadPaketData() {
   if (!selectedPaketId.value) {
@@ -221,12 +325,15 @@ async function loadPaketData() {
     skorRows.value = [];
     hasilRows.value = [];
     negosiasiRows.value = [];
+    mpvRows.value = [];
+    fppmklRows.value = [];
+    sanggahRows.value = [];
     return;
   }
   loading.value = true;
   pageError.value = '';
   try {
-    await Promise.all([loadSkor(), loadHasil(), loadNegosiasi()]);
+    await Promise.all([loadSkor(), loadHasil(), loadNegosiasi(), loadMpv(), loadFppmkl(), loadSanggah()]);
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   } finally {
@@ -369,6 +476,130 @@ async function saveBa() {
   }
 }
 
+/** Buka form MPV. */
+function openMpvForm(row = null) {
+  if (row) {
+    mpvForm.mpv_id = row.mpv_id;
+    mpvForm.vendor_id = row.vendor_id;
+    mpvForm.mpv_skor_total = row.mpv_skor_total != null ? Number(row.mpv_skor_total) : null;
+    mpvForm.mpv_status = row.mpv_status || 'draft';
+  } else {
+    mpvForm.mpv_id = null;
+    mpvForm.vendor_id = vendorOptions.value[0]?.value ?? null;
+    mpvForm.mpv_skor_total = null;
+    mpvForm.mpv_status = 'draft';
+  }
+  showMpvForm.value = true;
+}
+
+/** Simpan MPV. */
+async function saveMpv() {
+  if (!can('mpv_upsert')) return;
+  saving.value = true;
+  try {
+    await module(MODULE_ID, 'mpv', 'upsert', {
+      paket_id: selectedPaketId.value,
+      mpv_id: mpvForm.mpv_id,
+      vendor_id: mpvForm.vendor_id,
+      mpv_skor_total: mpvForm.mpv_skor_total,
+      mpv_status: mpvForm.mpv_status,
+    });
+    toast.success('MPV disimpan');
+    showMpvForm.value = false;
+    await loadMpv();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Buka form FPPMKL. */
+function openFppmklForm(row = null) {
+  if (row) {
+    fppmklForm.fppmkl_id = row.fppmkl_id;
+    fppmklForm.vendor_id = row.vendor_id;
+    fppmklForm.fppmkl_skor_total = row.fppmkl_skor_total != null ? Number(row.fppmkl_skor_total) : null;
+    fppmklForm.fppmkl_status = row.fppmkl_status || 'draft';
+  } else {
+    fppmklForm.fppmkl_id = null;
+    fppmklForm.vendor_id = vendorOptions.value[0]?.value ?? null;
+    fppmklForm.fppmkl_skor_total = null;
+    fppmklForm.fppmkl_status = 'draft';
+  }
+  showFppmklForm.value = true;
+}
+
+/** Simpan FPPMKL. */
+async function saveFppmkl() {
+  if (!can('fppmkl_upsert')) return;
+  saving.value = true;
+  try {
+    await module(MODULE_ID, 'fppmkl', 'upsert', {
+      paket_id: selectedPaketId.value,
+      fppmkl_id: fppmklForm.fppmkl_id,
+      vendor_id: fppmklForm.vendor_id,
+      fppmkl_skor_total: fppmklForm.fppmkl_skor_total,
+      fppmkl_status: fppmklForm.fppmkl_status,
+    });
+    toast.success('FPPMKL disimpan');
+    showFppmklForm.value = false;
+    await loadFppmkl();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Ringkas teks panjang untuk tabel. */
+function excerpt(text, max = 80) {
+  const s = String(text ?? '').trim();
+  if (s.length <= max) return s || '—';
+  return `${s.slice(0, max)}…`;
+}
+
+/** Buka form sanggah. */
+function openSanggahForm(row = null) {
+  if (row) {
+    sanggahForm.sanggah_id = row.sanggah_id;
+    sanggahForm.vendor_id = row.vendor_id;
+    sanggahForm.sanggah_alasan = row.sanggah_alasan || '';
+    sanggahForm.sanggah_status = row.sanggah_status || 'diajukan';
+    sanggahForm.sanggah_tindak_lanjut = row.sanggah_tindak_lanjut || '';
+  } else {
+    sanggahForm.sanggah_id = null;
+    sanggahForm.vendor_id = vendorOptions.value[0]?.value ?? null;
+    sanggahForm.sanggah_alasan = '';
+    sanggahForm.sanggah_status = 'diajukan';
+    sanggahForm.sanggah_tindak_lanjut = '';
+  }
+  showSanggahForm.value = true;
+}
+
+/** Simpan sanggah. */
+async function saveSanggah() {
+  if (!can('sanggah_upsert')) return;
+  saving.value = true;
+  try {
+    await module(MODULE_ID, 'sanggah', 'upsert', {
+      paket_id: selectedPaketId.value,
+      sanggah_id: sanggahForm.sanggah_id,
+      vendor_id: sanggahForm.vendor_id,
+      sanggah_alasan: sanggahForm.sanggah_alasan,
+      sanggah_status: sanggahForm.sanggah_status,
+      sanggah_tindak_lanjut: sanggahForm.sanggah_tindak_lanjut,
+    });
+    toast.success('Sanggah disimpan');
+    showSanggahForm.value = false;
+    await loadSanggah();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
 watch(selectedPaketId, () => {
   loadPaketData();
 });
@@ -383,7 +614,7 @@ onMounted(boot);
         <div>
           <h2 class="ee-title">Evaluasi &amp; Ranking</h2>
           <p class="ee-subtitle">
-            Skor manual, hitung formula, snapshot hasil, dan negosiasi + BA.
+            Skor manual, hitung formula, snapshot hasil, negosiasi + BA, MPV/FPPMKL, dan sanggah.
           </p>
         </div>
         <div class="flex gap-2 flex-wrap">
@@ -446,6 +677,24 @@ onMounted(boot);
                 <span class="inline-flex align-items-center gap-2">
                   <i class="pi pi-comments" aria-hidden="true" />
                   Negosiasi
+                </span>
+              </Tab>
+              <Tab v-if="can('mpv_list')" value="mpv">
+                <span class="inline-flex align-items-center gap-2">
+                  <i class="pi pi-table" aria-hidden="true" />
+                  MPV
+                </span>
+              </Tab>
+              <Tab v-if="can('fppmkl_list')" value="fppmkl">
+                <span class="inline-flex align-items-center gap-2">
+                  <i class="pi pi-check-square" aria-hidden="true" />
+                  FPPMKL
+                </span>
+              </Tab>
+              <Tab v-if="can('sanggah_list')" value="sanggah">
+                <span class="inline-flex align-items-center gap-2">
+                  <i class="pi pi-exclamation-circle" aria-hidden="true" />
+                  Sanggah
                 </span>
               </Tab>
             </TabList>
@@ -583,6 +832,143 @@ onMounted(boot);
                   </Column>
                 </DataTable>
               </TabPanel>
+
+              <TabPanel v-if="can('mpv_list')" value="mpv">
+                <div class="flex justify-content-end mb-3">
+                  <Button
+                    v-if="can('mpv_upsert')"
+                    label="Input MPV"
+                    icon="pi pi-plus"
+                    size="small"
+                    @click="openMpvForm()"
+                  />
+                </div>
+                <DataTable :value="mpvRows" :loading="loading" size="small" striped-rows>
+                  <template #empty>
+                    <div class="ee-empty">
+                      <p>Belum ada penilaian MPV.</p>
+                    </div>
+                  </template>
+                  <Column field="vendor_nama" header="Vendor" />
+                  <Column field="mpv_skor_total" header="Skor total" style="width: 8rem" />
+                  <Column header="Status" style="width: 8rem">
+                    <template #body="{ data }">
+                      <Tag
+                        :value="data.mpv_status"
+                        :severity="penilaianSeverity[data.mpv_status] || 'secondary'"
+                      />
+                    </template>
+                  </Column>
+                  <Column header="Aksi" style="width: 6rem">
+                    <template #body="{ data }">
+                      <Button
+                        v-if="can('mpv_upsert')"
+                        icon="pi pi-pencil"
+                        text
+                        rounded
+                        size="small"
+                        aria-label="Ubah MPV"
+                        @click="openMpvForm(data)"
+                      />
+                    </template>
+                  </Column>
+                </DataTable>
+              </TabPanel>
+
+              <TabPanel v-if="can('fppmkl_list')" value="fppmkl">
+                <div class="flex justify-content-end mb-3">
+                  <Button
+                    v-if="can('fppmkl_upsert')"
+                    label="Input FPPMKL"
+                    icon="pi pi-plus"
+                    size="small"
+                    @click="openFppmklForm()"
+                  />
+                </div>
+                <DataTable :value="fppmklRows" :loading="loading" size="small" striped-rows>
+                  <template #empty>
+                    <div class="ee-empty">
+                      <p>Belum ada penilaian FPPMKL.</p>
+                    </div>
+                  </template>
+                  <Column field="vendor_nama" header="Vendor" />
+                  <Column field="fppmkl_skor_total" header="Skor total" style="width: 8rem" />
+                  <Column header="Status" style="width: 8rem">
+                    <template #body="{ data }">
+                      <Tag
+                        :value="data.fppmkl_status"
+                        :severity="penilaianSeverity[data.fppmkl_status] || 'secondary'"
+                      />
+                    </template>
+                  </Column>
+                  <Column header="Aksi" style="width: 6rem">
+                    <template #body="{ data }">
+                      <Button
+                        v-if="can('fppmkl_upsert')"
+                        icon="pi pi-pencil"
+                        text
+                        rounded
+                        size="small"
+                        aria-label="Ubah FPPMKL"
+                        @click="openFppmklForm(data)"
+                      />
+                    </template>
+                  </Column>
+                </DataTable>
+              </TabPanel>
+
+              <TabPanel v-if="can('sanggah_list')" value="sanggah">
+                <div class="flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                  <p class="ee-muted m-0">
+                    Sanggahan vendor setelah pengumuman; panitia memproses status dan tindak lanjut.
+                  </p>
+                  <Button
+                    v-if="can('sanggah_upsert')"
+                    label="Ajukan sanggah"
+                    icon="pi pi-plus"
+                    size="small"
+                    @click="openSanggahForm()"
+                  />
+                </div>
+                <DataTable :value="sanggahRows" :loading="loading" size="small" striped-rows>
+                  <template #empty>
+                    <div class="ee-empty">
+                      <p>Belum ada sanggah untuk paket ini.</p>
+                    </div>
+                  </template>
+                  <Column field="vendor_nama" header="Vendor" />
+                  <Column header="Alasan">
+                    <template #body="{ data }">{{ excerpt(data.sanggah_alasan) }}</template>
+                  </Column>
+                  <Column header="Status" style="width: 8rem">
+                    <template #body="{ data }">
+                      <Tag
+                        :value="data.sanggah_status"
+                        :severity="sanggahSeverity[data.sanggah_status] || 'secondary'"
+                      />
+                    </template>
+                  </Column>
+                  <Column header="Tindak lanjut">
+                    <template #body="{ data }">{{ excerpt(data.sanggah_tindak_lanjut) }}</template>
+                  </Column>
+                  <Column header="Diperbarui" style="width: 10rem">
+                    <template #body="{ data }">{{ dt(data.updated_at) }}</template>
+                  </Column>
+                  <Column header="Aksi" style="width: 6rem">
+                    <template #body="{ data }">
+                      <Button
+                        v-if="can('sanggah_upsert')"
+                        icon="pi pi-pencil"
+                        text
+                        rounded
+                        size="small"
+                        aria-label="Ubah sanggah"
+                        @click="openSanggahForm(data)"
+                      />
+                    </template>
+                  </Column>
+                </DataTable>
+              </TabPanel>
             </TabPanels>
           </Tabs>
         </template>
@@ -692,6 +1078,144 @@ onMounted(boot);
       <template #footer>
         <Button label="Batal" severity="secondary" outlined @click="showBaForm = false" />
         <Button label="Simpan BA" :loading="saving" @click="saveBa" />
+      </template>
+    </AppModalDialog>
+
+    <AppModalDialog
+      v-model:visible="showMpvForm"
+      variant="primary"
+      icon="pi pi-table"
+      title="Matriks Penilaian Vendor (MPV)"
+      size="form"
+    >
+      <div class="ee-form-grid">
+        <div class="ee-field">
+          <label>Vendor</label>
+          <Select
+            v-model="mpvForm.vendor_id"
+            :options="vendorOptions"
+            option-label="label"
+            option-value="value"
+            :disabled="!!mpvForm.mpv_id"
+            class="w-full"
+          />
+        </div>
+        <div class="ee-field">
+          <label>Skor total</label>
+          <InputNumber v-model="mpvForm.mpv_skor_total" :min="0" class="w-full" />
+        </div>
+        <div class="ee-field">
+          <label>Status</label>
+          <Select
+            v-model="mpvForm.mpv_status"
+            :options="penilaianStatusOptions"
+            option-label="label"
+            option-value="value"
+            class="w-full"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Batal" severity="secondary" outlined @click="showMpvForm = false" />
+        <Button label="Simpan" :loading="saving" @click="saveMpv" />
+      </template>
+    </AppModalDialog>
+
+    <AppModalDialog
+      v-model:visible="showFppmklForm"
+      variant="primary"
+      icon="pi pi-check-square"
+      title="FPPMKL"
+      size="form"
+    >
+      <div class="ee-form-grid">
+        <div class="ee-field">
+          <label>Vendor</label>
+          <Select
+            v-model="fppmklForm.vendor_id"
+            :options="vendorOptions"
+            option-label="label"
+            option-value="value"
+            :disabled="!!fppmklForm.fppmkl_id"
+            class="w-full"
+          />
+        </div>
+        <div class="ee-field">
+          <label>Skor total</label>
+          <InputNumber v-model="fppmklForm.fppmkl_skor_total" :min="0" class="w-full" />
+        </div>
+        <div class="ee-field">
+          <label>Status</label>
+          <Select
+            v-model="fppmklForm.fppmkl_status"
+            :options="penilaianStatusOptions"
+            option-label="label"
+            option-value="value"
+            class="w-full"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Batal" severity="secondary" outlined @click="showFppmklForm = false" />
+        <Button label="Simpan" :loading="saving" @click="saveFppmkl" />
+      </template>
+    </AppModalDialog>
+
+    <AppModalDialog
+      v-model:visible="showSanggahForm"
+      variant="primary"
+      icon="pi pi-exclamation-circle"
+      :title="sanggahForm.sanggah_id ? 'Ubah sanggah' : 'Ajukan sanggah'"
+      subtitle="Alasan wajib; panitia mengatur status dan tindak lanjut"
+      size="form"
+    >
+      <div class="ee-form-grid">
+        <div class="ee-field" style="grid-column: 1 / -1">
+          <label>Vendor</label>
+          <Select
+            v-model="sanggahForm.vendor_id"
+            :options="vendorOptions"
+            option-label="label"
+            option-value="value"
+            :disabled="!!sanggahForm.sanggah_id"
+            placeholder="Pilih vendor"
+            class="w-full"
+          />
+        </div>
+        <div class="ee-field" style="grid-column: 1 / -1">
+          <label for="ee-sanggah-alasan">Alasan sanggah</label>
+          <Textarea
+            id="ee-sanggah-alasan"
+            v-model="sanggahForm.sanggah_alasan"
+            rows="4"
+            class="w-full"
+            auto-resize
+          />
+        </div>
+        <div class="ee-field">
+          <label>Status</label>
+          <Select
+            v-model="sanggahForm.sanggah_status"
+            :options="sanggahStatusOptions"
+            option-label="label"
+            option-value="value"
+            class="w-full"
+          />
+        </div>
+        <div class="ee-field" style="grid-column: 1 / -1">
+          <label for="ee-sanggah-tl">Tindak lanjut panitia</label>
+          <Textarea
+            id="ee-sanggah-tl"
+            v-model="sanggahForm.sanggah_tindak_lanjut"
+            rows="3"
+            class="w-full"
+            auto-resize
+          />
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Batal" severity="secondary" outlined @click="showSanggahForm = false" />
+        <Button label="Simpan" :loading="saving" @click="saveSanggah" />
       </template>
     </AppModalDialog>
   </div>

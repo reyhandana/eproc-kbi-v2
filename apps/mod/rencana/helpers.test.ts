@@ -22,6 +22,10 @@ function flags(plan_type: EprocFlags['plan_type']): EprocFlags {
         verification_model: 'drt_simple',
         contract_closure_pattern: 'po_spk_agreement_bast',
         require_ba_approval: false,
+        prinsip_enabled: false,
+        anggaran_enabled: false,
+        inventory_enabled: false,
+        customer_enabled: false,
     };
 }
 

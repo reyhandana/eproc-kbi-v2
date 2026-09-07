@@ -136,6 +136,10 @@ function flagsInputFromParams(params: Record<string, unknown>): unknown {
         verification_model: params.verification_model,
         contract_closure_pattern: params.contract_closure_pattern,
         require_ba_approval: params.require_ba_approval,
+        prinsip_enabled: params.prinsip_enabled,
+        anggaran_enabled: params.anggaran_enabled,
+        inventory_enabled: params.inventory_enabled,
+        customer_enabled: params.customer_enabled,
     };
 }
 

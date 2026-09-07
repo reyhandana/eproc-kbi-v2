@@ -28,11 +28,11 @@
 - Tabel: `inventory`, `inventory_permintaan`, `inventory_mutasi`.
 - Action: `inventory_*`, `inventory_permintaan_*`, `inventory_mutasi_*` (masuk/keluar/opname).
 
-- [ ] **Step 1:** SPEC batasan vs tender formal.
-- [ ] **Step 2:** SQL + RBAC `unit-pemohon`, group gudang (buat `admin-gudang` di plan 02 jika belum).
-- [ ] **Step 3:** Handler stok tidak negatif pada keluar.
-- [ ] **Step 4:** UI + dashboard stok sederhana.
-- [ ] **Step 5:** Build + changelog.
+- [x] **Step 1:** SPEC batasan vs tender formal.
+- [x] **Step 2:** SQL + RBAC `unit-pemohon`, group gudang (buat `admin-gudang` di 071).
+- [x] **Step 3:** Handler stok tidak negatif pada keluar.
+- [x] **Step 4:** UI + dashboard stok sederhana.
+- [x] **Step 5:** Build + changelog.
 
 ### Hubungan modul
 

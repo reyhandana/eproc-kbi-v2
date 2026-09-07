@@ -548,6 +548,38 @@ Implikasi:
 - saat menulis technical spec, sebut juga kebutuhan skrip SQL
 - registrasi modul + action + RBAC juga bagian dari artefak SQL
 
+### 10.4 Inisialisasi project baru (wajib)
+
+Urutan bootstrap database untuk environment / fork baru:
+
+1. **Restore baseline** — `fw26-postgres-structure.sql` lalu `fw26-postgres-data.sql` (atau lewat `script/init-pg-boilerplate.sh` / `.ps1`).
+2. **Jalankan skrip bawaan FW** — semua file nomor **`001`–`027`** di `docs/database/script/` (idempoten; patch kolom, action, modul acuan, fw-chat, dll. yang belum/tertinggal di snapshot).
+3. **Baru kemudian** skrip domain produk (**`028+`**, mis. grup eProcurement, DDL bisnis, registrasi modul domain).
+
+Tanpa langkah 2, login/boot sering gagal atau hak modul FW tidak lengkap — contoh: kolom `fw_groups.meta` / `color`, `fw_modules.slug`, action `fw-chat` / `log-user-activity`, modul acuan UI.
+
+Cara menjalankan skrip bawaan (setelah `apps/api/.env` berisi `DB_*` / `DB_PG_SCHEMA`):
+
+```bash
+# Disarankan: init boilerplate sudah menerapkan 001–027 otomatis
+./script/init-pg-boilerplate.sh …
+
+# Atau manual per file / batch:
+./script/run-pg-sql.sh docs/database/script/001_insert_dev-ref-customer_module.sql
+# … ulangi untuk 002–027 (urut nomor)
+```
+
+Catatan operasional:
+
+| Item | Keterangan |
+|------|------------|
+| Helper | `script/run-pg-sql.sh` — set `app.schema` dari `DB_PG_SCHEMA` |
+| PostGIS (`008` / `009`) | Butuh `CREATE EXTENSION postgis` (biasanya superuser). Tanpa PostGIS, modul sebaran customer geom bisa dilewati |
+| `007` / `016` | Target modul `dev-user-group-management`; lewati jika modul itu tidak ada di DB (FK ke `fw_modules`) |
+| Domain `028+` | **Bukan** bagian skrip bawaan FW — jalankan sesuai rencana produk setelah langkah 2 |
+
+Detail RBAC + checklist: `docs/fw/01-FW-INTEGRA-DB-RBAC.md` §2.1. Inventaris file: `docs/database/script/README.md`.
+
 ---
 
 ## 11. UI Framework
@@ -798,7 +830,9 @@ Jika penulis dokumen atau developer ingin memahami FW lebih lanjut, baca file be
 - `apps/web/resources/js/composables/useApi.js`
 - `docs/database/fw26-postgres-structure.sql`
 - `docs/database/fw26-postgres-data.sql`
-- `docs/database/script/README.md`
+- `docs/database/script/README.md` (init: restore + **wajib** skrip bawaan FW `001`–`027`)
+- `docs/fw/01-FW-INTEGRA-DB-RBAC.md` §2.1
+- `script/init-pg-boilerplate.sh` / `script/init-pg-boilerplate.ps1`
 
 ---
 

@@ -26,14 +26,15 @@
 
 **Interfaces:**
 - Tabel: `prinsip`, `prinsip_dokumen`, `anggaran`, `anggaran_dokumen`.
-- Status: `draft → koreksi → ditandatangani | rejected`.
+- Status: `draft → koreksi → menunggu_approval → ditandatangani | rejected`.
 - Action: `prinsip_*`, `anggaran_*`, `prinsip_submit`, `anggaran_submit`.
+- Flag: `prinsip_enabled` / `anggaran_enabled` di `eprocFlags` + UI config-engine.
 
-- [ ] **Step 1:** SPEC dua flow terpisah.
-- [ ] **Step 2:** SQL + RBAC `unit-pemohon`, `approver`, `developer`.
-- [ ] **Step 3:** Handler + `startApproval` tipe `prinsip` / `anggaran`.
-- [ ] **Step 4:** UI dua tab.
-- [ ] **Step 5:** Usulan (plan 08) hanya mewajibkan FK bila flag on.
+- [x] **Step 1:** SPEC dua flow terpisah.
+- [x] **Step 2:** SQL + RBAC `unit-pemohon`, `approver`, `developer` (apply `038`+`039` setelah konfirmasi).
+- [x] **Step 3:** Handler + `startApproval` tipe `prinsip` / `anggaran`.
+- [x] **Step 4:** UI dua tab.
+- [x] **Step 5:** Usulan mewajibkan FK bila flag on (+ verify status ditandatangani saat submit).
 
 ### Hubungan modul
 

@@ -7,6 +7,22 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+- (Handler/Vue MVP pola B + Fase 2 pola A/C/Kick Off selesai; TTE tetap stub)
+
+## 2026-09-07 — Plan 14 Fase 2
+
+### Added
+
+- Handler Fase 2: `kontrak_handoff_legal`, `kontrak_return_legal`, `kick_off_list`, `kick_off_upsert`, `kontrak_tutup_simple` (pola C).
+- Helper gates: `canHandoffLegal`, `canReturnLegal`, `canTutupSimpleSpk`, `kontrakPolaLabel`, `parseOptionalDateTime`.
+- UI: tab Legal (pola A), Kick Off, badge pola, tombol handoff/return/tutup SPK; catatan Agreement/BAST opsional pola C.
+- Skrip `docs/database/script/058_kontrak_fase2_tutup_simple_rbac.sql` — action + RBAC `kontrak_tutup_simple`.
+
+### Changed
+
+- `kontrak_get` menyertakan `kontrak_legal` dan `kick_off`.
+- `SPEC.md` — status Fase 2 implemented.
+
 ## 2026-09-07 — Plan 14 Task 2
 
 ### Added

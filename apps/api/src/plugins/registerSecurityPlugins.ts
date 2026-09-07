@@ -101,8 +101,24 @@ export function captchaRouteRateLimitConfig(
     };
 }
 
+/** Opsi rate limit route approval publik + OTP — cegah brute-force token/OTP. */
+export function publicApprovalRouteRateLimitConfig(
+    env: AppEnv,
+): { config: { rateLimit: { max: number; timeWindow: number } } } | Record<string, never> {
+    if (!env.rateLimit.enabled) {
+        return {};
+    }
+    return {
+        config: {
+            rateLimit: {
+                max: Math.min(env.rateLimit.loginMax, 30),
+                timeWindow: env.rateLimit.loginWindowMs,
+            },
+        },
+    };
+}
+
 /**
- * Opsi rate limit khusus handshake SSE/WS (`/rt/sse`, `/rt/ws`) — lebih longgar
  * dari limit API umum (reconnect/heartbeat wajar), tapi tetap dibatasi (bukan
  * bypass total) agar percobaan tiket sampah/kadaluarsa tidak bisa spam bebas.
  */

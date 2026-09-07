@@ -16,14 +16,20 @@
 
 ### Task 1: Verifikasi teknis
 
-- [ ] **Step 1:** `npm run typecheck` — Expected: PASS.
-- [ ] **Step 2:** `npm run test` — Expected: PASS (tes FW existing tidak pecah).
-- [ ] **Step 3:** `npm run server:build` — Expected: artefak `eproc-*` di `artifact/mod/`.
-- [ ] **Step 4:** `npm run verify:modules` bila skrip mengenali modul baru.
+- [x] **Step 1:** `npm run typecheck` — PASS (`tsc --noEmit`, 2026-09-07).
+- [x] **Step 2:** `npm run test` — PASS (4 tes FW API/shared). Tambahan: 133 tes helper domain + `_shared` PASS.
+- [x] **Step 3:** `npm run server:build` — PASS. Artefak domain di `artifact/mod/{module_id}/` **tanpa** prefiks `eproc-` (13 modul domain + FW).
+- [x] **Step 4:** `npm run verify:module-isolation` PASS (281 file / 43 folder). `npm run verify:modules` — dist OK 42 modul (smoke `node` di bash Git mungkin PATH-missing; artefak tetap ada).
 
 ### Task 2: Verifikasi fungsional MVP (setelah user apply SQL)
 
 Siapkan user per group plan 02. Lalu:
+
+**Otomatis (2026-09-07):**
+- [x] **Step 9 (sebagian):** 13 modul domain + `_shared` punya `SPEC.md` + `CHANGELOG.md`; Vue domain tidak memanggil `module('modul-lain')` literal; 13 `module_id` terdaftar di `eproc.fw_modules`.
+- [ ] **Step 1–8:** **Belum** — tabel transaksi masih kosong (`paket`/`vendor`/`usulan`/`kontrak`/`approval_tugas` = 0). Perlu walkthrough UI / seed happy-path di tenant.
+
+Checklist manual (jalankan user):
 
 - [ ] **Step 1:** Admin isi `config-engine` (default flags MVP).
 - [ ] **Step 2:** Admin master: 1 metode + tahap (aanwijzing, bidding, evaluasi, penetapan, po-spk, agreement, bast) + 1 jenis pengadaan + profil `lowest_price`.
@@ -33,10 +39,10 @@ Siapkan user per group plan 02. Lalu:
 - [ ] **Step 6:** Vendor apply/undangan → aanwijzing presensi → submit 1 ronde harga → tutup ronde.
 - [ ] **Step 7:** Hitung evaluasi → tetapkan pemenang → buat kontrak pola B → BAST approve.
 - [ ] **Step 8:** Dashboard & laporan menampilkan paket selesai; `audit_log` / `fw_log_activity` terisi pada aksi `log=1`.
-- [ ] **Step 9:** Cek negatif: vendor A tidak lihat data vendor B; Vue tidak memanggil `module_id` lain; setiap `apps/mod/*/` punya `docs/modules/.../SPEC.md` + `CHANGELOG.md`.
+- [x] **Step 9:** Cek negatif (otomatis): Vue tidak memanggil `module_id` lain; setiap modul domain punya SPEC + CHANGELOG. *(Own-data vendor A≠B — uji manual saat ada 2 vendor.)*
 
 ### Task 3: Gap Fase 2/3
 
-Catat di `docs/modules/_shared/CHANGELOG.md` atau issue internal: prakondisi, OTP publik, HEA/MPV/FPPMKL, lelang, inventory, customer, TTE.
+- [x] Catat di `docs/modules/_shared/CHANGELOG.md` (2026-09-07). Fase 2 domain (prakondisi, OTP, formula HEA/MPV/FPPMKL, sanggah, kontrak A/C + Kick Off) **sudah diimplementasi**; sisa Fase 3: inventory, customer, lelang, TTE, blast vendor, Excel/PDF.
 
 Jangan kerjakan Fase 3 di sesi verifikasi MVP kecuali user meminta.

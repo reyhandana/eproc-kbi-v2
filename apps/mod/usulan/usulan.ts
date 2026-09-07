@@ -9,6 +9,7 @@ import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     assertEditableStatus,
     assertJustifikasiIfPenunjukan,
+    assertPrakondisiRefs,
     assertStandaloneRequestForm,
     computeSaldoAfterRelease,
     computeSaldoAfterReserve,
@@ -26,6 +27,7 @@ import {
     requireUuid,
     USULAN_SUBMITTABLE_STATUS,
     validatePaguBinding,
+    verifyPrakondisiSigned,
     type UsulanStatus,
 } from './helpers.js';
 
@@ -526,6 +528,7 @@ async function usulanInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
     const rencanaItemId = parseOptionalUuid(params.rencana_item_id);
     const prinsipId = parseOptionalUuid(params.prinsip_id);
     const anggaranId = parseOptionalUuid(params.anggaran_id);
+    assertPrakondisiRefs(flags, prinsipId, anggaranId);
     const deskripsi = String(params.usulan_deskripsi ?? '').trim() || null;
 
     if (await knex.schema.hasTable('metode')) {
@@ -626,6 +629,14 @@ async function usulanUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown
         patch.anggaran_id = parseOptionalUuid(params.anggaran_id);
     }
 
+    const nextPrinsipId = params.prinsip_id !== undefined
+        ? parseOptionalUuid(params.prinsip_id)
+        : parseOptionalUuid(before.prinsip_id);
+    const nextAnggaranId = params.anggaran_id !== undefined
+        ? parseOptionalUuid(params.anggaran_id)
+        : parseOptionalUuid(before.anggaran_id);
+    assertPrakondisiRefs(flags, nextPrinsipId, nextAnggaranId);
+
     try {
         await knex.transaction(async (trx) => {
             await trx('usulan').where({ usulan_id: usulanId }).update(patch);
@@ -675,6 +686,10 @@ async function usulanSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown
     const metodeId = requireUuid(before.metode_id, USULAN_MSG.METODE_REQUIRED);
     const hps = requireHps(before.usulan_hps);
     const rencanaItemId = parseOptionalUuid(before.rencana_item_id);
+    const prinsipId = parseOptionalUuid(before.prinsip_id);
+    const anggaranId = parseOptionalUuid(before.anggaran_id);
+    assertPrakondisiRefs(flags, prinsipId, anggaranId);
+    await verifyPrakondisiSigned(knex, tenantId, flags, prinsipId, anggaranId);
     const planBinding = await loadPlanBinding(knex, tenantId);
 
     let metodeKode = '';

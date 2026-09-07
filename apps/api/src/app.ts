@@ -16,6 +16,7 @@ import { registerDevFileExplorerPreviewRoutes } from './routes/devFileExplorerPr
 import { registerFwModuleRoutes } from './routes/fwModule.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerRealtimeRoutes } from './routes/realtime.js';
+import { registerPublicApprovalRoutes } from './routes/publicApproval.js';
 import { registerSpaRoutes } from './routes/spa.js';
 import { registerOpenApiPlugins } from './plugins/registerOpenApi.js';
 import {
@@ -84,6 +85,7 @@ export async function buildApp(env: AppEnv): Promise<FastifyInstance> {
             await registerFwAuthRoutes(scope, knex, env);
             await registerFwBrandingRoutes(scope, knex, env);
             await registerFwBootRoutes(scope, knex, env);
+            await registerPublicApprovalRoutes(scope, knex, env);
             await registerFwModuleRoutes(scope, knex, env);
             if (env.realtime.enabled) {
                 await registerRealtimeRoutes(scope, knex, env);

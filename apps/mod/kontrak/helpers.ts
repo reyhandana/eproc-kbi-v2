@@ -24,6 +24,12 @@ export const KONTRAK_MSG = {
     STATUS_ILLEGAL: 'Status kontrak tidak mengizinkan aksi ini.',
     TOP_FORBIDDEN: 'Anda tidak berhak mengubah Term of Payment (ToP).',
     FASE2_STUB: 'Fitur ini belum aktif (Fase 2).',
+    LEGAL_NOT_FOUND: 'Data handoff Legal belum ada.',
+    LEGAL_STATUS_ILLEGAL: 'Status handoff Legal tidak mengizinkan aksi ini.',
+    POLA_ILLEGAL: 'Pola penutupan kontrak tidak mengizinkan aksi ini.',
+    SIMPLE_VERSI_REQUIRED: 'Unggah minimal satu versi dokumen SPK sebelum menutup kontrak.',
+    KONTRAK_ALREADY_SELESAI: 'Kontrak sudah selesai atau dibatalkan.',
+    RETURN_ALASAN_REQUIRED: 'Isi alasan pengembalian ke Tim Pengadaan.',
     UNIQUE_CONFLICT: 'Data bentrok dengan entri yang sudah ada.',
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
 } as const;
@@ -52,6 +58,12 @@ export type KontrakVersiTipe = (typeof KONTRAK_VERSI_TIPE)[number];
 
 /** Status BAST yang diizinkan DDL. */
 export const BAST_STATUS = ['draft', 'submitted', 'approved', 'rejected'] as const;
+
+/** Status handoff Legal yang diizinkan DDL. */
+export const KONTRAK_LEGAL_STATUS = ['draft', 'handoff', 'dikembalikan', 'selesai'] as const;
+
+/** Alias status kontrak_legal. */
+export type KontrakLegalStatus = (typeof KONTRAK_LEGAL_STATUS)[number];
 
 /** Alias status BAST. */
 export type BastStatus = (typeof BAST_STATUS)[number];
@@ -165,6 +177,84 @@ export function requireVersiTipe(value: unknown): KontrakVersiTipe {
         throw errValidate(KONTRAK_MSG.VERSI_TIPE_INVALID);
     }
     return s as KontrakVersiTipe;
+}
+
+/** Tanggal/waktu opsional → ISO string atau null. */
+export function parseOptionalDateTime(value: unknown): string | null {
+    if (value === null || value === undefined || value === '') {
+        return null;
+    }
+    const d = value instanceof Date ? value : new Date(String(value));
+    if (Number.isNaN(d.getTime())) {
+        throw errValidate(KONTRAK_MSG.CHECK_FAILED);
+    }
+    return d.toISOString();
+}
+
+/** Label UI untuk pola penutupan. */
+export function kontrakPolaLabel(pola: string | null | undefined): string {
+    switch (String(pola ?? '').trim()) {
+        case 'legal_handoff':
+            return 'Pola A — Handoff Legal';
+        case 'simple_spk':
+            return 'Pola C — SPK sederhana';
+        default:
+            return 'Pola B — PO/Agreement/BAST';
+    }
+}
+
+/** Apakah kontrak boleh di-handoff ke Legal (pola A). */
+export function canHandoffLegal(
+    pola: string | null | undefined,
+    kontrakStatus: string | null | undefined,
+    legalStatus: string | null | undefined,
+): boolean {
+    if (String(pola ?? '').trim() !== 'legal_handoff') {
+        return false;
+    }
+    const ks = String(kontrakStatus ?? '').trim();
+    if (ks === 'selesai' || ks === 'dibatalkan') {
+        return false;
+    }
+    const ls = String(legalStatus ?? 'draft').trim();
+    return ls === 'draft' || ls === 'dikembalikan';
+}
+
+/** Apakah Legal boleh mengembalikan ke Tim Pengadaan. */
+export function canReturnLegal(legalStatus: string | null | undefined): boolean {
+    return String(legalStatus ?? '').trim() === 'handoff';
+}
+
+/** Apakah kontrak pola C boleh ditutup (selesai) hanya dengan versi SPK. */
+export function canTutupSimpleSpk(
+    pola: string | null | undefined,
+    kontrakStatus: string | null | undefined,
+    versiCount: number,
+): boolean {
+    if (String(pola ?? '').trim() !== 'simple_spk') {
+        return false;
+    }
+    const ks = String(kontrakStatus ?? '').trim();
+    if (ks === 'selesai' || ks === 'dibatalkan') {
+        return false;
+    }
+    return versiCount > 0;
+}
+
+/** Severity Tag UI untuk status handoff Legal. */
+export function legalStatusSeverity(
+    status: string | null | undefined,
+): 'secondary' | 'info' | 'warn' | 'success' | 'danger' {
+    switch (String(status ?? '').trim()) {
+        case 'handoff':
+            return 'warn';
+        case 'dikembalikan':
+            return 'danger';
+        case 'selesai':
+            return 'success';
+        default:
+            return 'secondary';
+    }
 }
 
 /** Parse ToP JSONB (array/object/string → object|array|null). */

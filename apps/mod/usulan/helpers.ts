@@ -53,6 +53,10 @@ export const USULAN_MSG = {
     DOKUMEN_REQUIRED: 'Jenis dan tautan lampiran wajib diisi.',
     TIM_REQUIRED: 'Daftar anggota tim tidak valid.',
     MATRIX_MISSING: 'Matrix approval usulan belum dikonfigurasi. Hubungi administrator.',
+    PRINSIP_REQUIRED: 'Izin prinsip wajib dipilih untuk organisasi ini.',
+    ANGGARAN_REQUIRED: 'Persetujuan anggaran wajib dipilih untuk organisasi ini.',
+    PRINSIP_NOT_SIGNED: 'Izin prinsip belum ditandatangani atau tidak ditemukan.',
+    ANGGARAN_NOT_SIGNED: 'Persetujuan anggaran belum ditandatangani atau tidak ditemukan.',
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
 } as const;
 
@@ -75,6 +79,60 @@ export function assertStandaloneRequestForm(flags: EprocFlags): void {
     }
     if (flags.request_form !== 'standalone_form') {
         throw errValidate(USULAN_MSG.EMBEDDED_INACTIVE);
+    }
+}
+
+/** Wajibkan FK prinsip/anggaran bila flag tenant aktif. */
+export function assertPrakondisiRefs(
+    flags: EprocFlags,
+    prinsipId: string | null,
+    anggaranId: string | null,
+): void {
+    if (flags.prinsip_enabled && !prinsipId) {
+        throw errValidate(USULAN_MSG.PRINSIP_REQUIRED);
+    }
+    if (flags.anggaran_enabled && !anggaranId) {
+        throw errValidate(USULAN_MSG.ANGGARAN_REQUIRED);
+    }
+}
+
+/** Pastikan baris prinsip/anggaran ada dan berstatus ditandatangani bila wajib/terisi. */
+export async function verifyPrakondisiSigned(
+    knex: Knex,
+    tenantId: string,
+    flags: EprocFlags,
+    prinsipId: string | null,
+    anggaranId: string | null,
+): Promise<void> {
+    const needPrinsip = flags.prinsip_enabled || Boolean(prinsipId);
+    const needAnggaran = flags.anggaran_enabled || Boolean(anggaranId);
+
+    if (needPrinsip) {
+        if (!prinsipId) {
+            throw errValidate(USULAN_MSG.PRINSIP_REQUIRED);
+        }
+        if (await knex.schema.hasTable('prinsip')) {
+            const row = await knex('prinsip')
+                .where({ prinsip_id: prinsipId, tenant_id: tenantId })
+                .first();
+            if (!row || String((row as { prinsip_status?: string }).prinsip_status) !== 'ditandatangani') {
+                throw errValidate(USULAN_MSG.PRINSIP_NOT_SIGNED);
+            }
+        }
+    }
+
+    if (needAnggaran) {
+        if (!anggaranId) {
+            throw errValidate(USULAN_MSG.ANGGARAN_REQUIRED);
+        }
+        if (await knex.schema.hasTable('anggaran')) {
+            const row = await knex('anggaran')
+                .where({ anggaran_id: anggaranId, tenant_id: tenantId })
+                .first();
+            if (!row || String((row as { anggaran_status?: string }).anggaran_status) !== 'ditandatangani') {
+                throw errValidate(USULAN_MSG.ANGGARAN_NOT_SIGNED);
+            }
+        }
     }
 }
 

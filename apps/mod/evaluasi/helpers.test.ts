@@ -4,6 +4,11 @@ import {
     computeHargaOtomatisFromMap,
     skorHargaOtomatis,
 } from './formulas/hargaOtomatis.js';
+import {
+    computeHeaTkdnPure,
+    computeKoefisienPreferensi,
+    preferensiTkdnToRatio,
+} from './formulas/heaTkdn.js';
 import { rankByLowestPrice } from './formulas/lowestPrice.js';
 import {
     computeWeightedScoringPure,
@@ -13,6 +18,7 @@ import {
     assignRanks,
     EVALUASI_MSG,
     fase2Stub,
+    requireSanggahStatus,
     unwrapList,
 } from './helpers.js';
 
@@ -118,6 +124,34 @@ describe('weighted_scoring', () => {
     });
 });
 
+describe('hea_tkdn', () => {
+    it('KP = (TKDN/100) × preferensi; HEA = (1-KP) × harga', () => {
+        assert.equal(preferensiTkdnToRatio(25), 0.25);
+        assert.equal(preferensiTkdnToRatio(1), 1);
+        assert.equal(computeKoefisienPreferensi(40, 25), 0.1);
+
+        const results = computeHeaTkdnPure({
+            preferensiMaks: 25,
+            items: [
+                { vendorId: 'a', harga: 1_000_000, tkdn: 40 },
+                { vendorId: 'b', harga: 900_000, tkdn: 0 },
+            ],
+        });
+        const byId = Object.fromEntries(results.map((r) => [r.vendorId, r]));
+        assert.equal(byId.a.nilaiAkhir, 900_000);
+        assert.equal(byId.b.nilaiAkhir, 900_000);
+        assert.equal(byId.a.detail.kp, 0.1);
+    });
+
+    it('preferensi default 1 → TKDN penuh sebagai rasio', () => {
+        const results = computeHeaTkdnPure({
+            preferensiMaks: null,
+            items: [{ vendorId: 'v', harga: 100, tkdn: 50 }],
+        });
+        assert.equal(results[0].nilaiAkhir, 50);
+    });
+});
+
 describe('assignRanks / helpers', () => {
     it('assignRanks higherIsBetter + gugur di akhir', () => {
         const ranked = assignRanks(
@@ -154,5 +188,11 @@ describe('assignRanks / helpers', () => {
             assert.ok(String(err.message).includes(EVALUASI_MSG.FASE2_STUB));
             return true;
         });
+    });
+
+    it('requireSanggahStatus — valid + default diajukan', () => {
+        assert.equal(requireSanggahStatus('diterima'), 'diterima');
+        assert.equal(requireSanggahStatus(''), 'diajukan');
+        assert.throws(() => requireSanggahStatus('invalid'));
     });
 });

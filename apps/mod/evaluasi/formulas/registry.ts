@@ -1,4 +1,7 @@
+import fppmklAdapter from './fppmklAdapter.js';
+import heaTkdn from './heaTkdn.js';
 import lowestPrice from './lowestPrice.js';
+import mpvAdapter from './mpvAdapter.js';
 import type { EvaluationFormulaModule } from './types.js';
 import weightedScoring from './weightedScoring.js';
 
@@ -33,17 +36,17 @@ export const formulaRegistry = new FormulaRegistry();
 /** Flag bootstrap idempotent. */
 let bootstrapped = false;
 
-/** Daftarkan formula MVP (lowest_price + weighted_scoring). */
+/** Daftarkan formula evaluasi (MVP + Fase 2). */
 export function bootstrapFormulas(): void {
     if (bootstrapped) {
         return;
     }
     bootstrapped = true;
-    if (!formulaRegistry.has(lowestPrice.code)) {
-        formulaRegistry.register(lowestPrice);
-    }
-    if (!formulaRegistry.has(weightedScoring.code)) {
-        formulaRegistry.register(weightedScoring);
+    const mods = [lowestPrice, weightedScoring, heaTkdn, mpvAdapter, fppmklAdapter];
+    for (const mod of mods) {
+        if (!formulaRegistry.has(mod.code)) {
+            formulaRegistry.register(mod);
+        }
     }
 }
 

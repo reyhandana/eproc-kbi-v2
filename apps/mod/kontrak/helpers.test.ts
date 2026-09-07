@@ -4,11 +4,17 @@ import {
     bastStatusSeverity,
     canDecideBast,
     canEditTop,
+    canHandoffLegal,
+    canReturnLegal,
     canSubmitBast,
+    canTutupSimpleSpk,
     KONTRAK_MSG,
     fase2Stub,
     isJatuhTempo,
+    kontrakPolaLabel,
     kontrakStatusSeverity,
+    legalStatusSeverity,
+    parseOptionalDateTime,
     parseTerminJson,
     requireVersiTipe,
     resolveKontrakPola,
@@ -62,6 +68,43 @@ describe('isJatuhTempo', () => {
         assert.equal(isJatuhTempo('2026-09-10', 0, now), false);
         assert.equal(isJatuhTempo('2026-09-10', 3, now), true);
         assert.equal(isJatuhTempo(null, 0, now), false);
+    });
+});
+
+describe('legal handoff gates', () => {
+    it('handoff hanya pola A dan status legal draft/dikembalikan', () => {
+        assert.equal(canHandoffLegal('legal_handoff', 'berjalan', 'draft'), true);
+        assert.equal(canHandoffLegal('legal_handoff', 'berjalan', 'dikembalikan'), true);
+        assert.equal(canHandoffLegal('legal_handoff', 'berjalan', 'handoff'), false);
+        assert.equal(canHandoffLegal('po_spk_agreement_bast', 'berjalan', 'draft'), false);
+        assert.equal(canHandoffLegal('legal_handoff', 'selesai', 'draft'), false);
+        assert.equal(canReturnLegal('handoff'), true);
+        assert.equal(canReturnLegal('draft'), false);
+    });
+});
+
+describe('simple_spk tutup', () => {
+    it('boleh tutup bila ada versi dan belum selesai', () => {
+        assert.equal(canTutupSimpleSpk('simple_spk', 'berjalan', 1), true);
+        assert.equal(canTutupSimpleSpk('simple_spk', 'draft', 2), true);
+        assert.equal(canTutupSimpleSpk('simple_spk', 'berjalan', 0), false);
+        assert.equal(canTutupSimpleSpk('simple_spk', 'selesai', 1), false);
+        assert.equal(canTutupSimpleSpk('po_spk_agreement_bast', 'berjalan', 1), false);
+    });
+});
+
+describe('pola label & legal severity', () => {
+    it('label pola dan severity legal', () => {
+        assert.equal(kontrakPolaLabel('legal_handoff'), 'Pola A — Handoff Legal');
+        assert.equal(kontrakPolaLabel('simple_spk'), 'Pola C — SPK sederhana');
+        assert.equal(legalStatusSeverity('handoff'), 'warn');
+        assert.equal(legalStatusSeverity('dikembalikan'), 'danger');
+    });
+
+    it('parseOptionalDateTime menerima ISO', () => {
+        const iso = parseOptionalDateTime('2026-09-07T10:00:00.000Z');
+        assert.ok(iso?.includes('2026-09-07'));
+        assert.equal(parseOptionalDateTime(null), null);
     });
 });
 

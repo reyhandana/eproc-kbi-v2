@@ -27,7 +27,27 @@ Helper CLI: [`script/run-pg-sql.sh`](../../../script/run-pg-sql.sh) — baca `DB
 
 ## Urutan inisialisasi (lingkungan baru)
 
-**Disarankan:** `script/init-pg-boilerplate.sh` (Linux/WSL) atau `script/init-pg-boilerplate.ps1` (Windows) — input **host/port PostgreSQL**, database, user, password, schema; remap snapshot `itgfw_nodejs` → schema target; restore **struktur + data** tanpa DROP SCHEMA; buat/update **`apps/api/.env`** (`DB_HOST`, `DB_PORT`, …) dan **`.env`** root.
+**Disarankan:** `script/init-pg-boilerplate.sh` (Linux/WSL) atau `script/init-pg-boilerplate.ps1` (Windows) — input **host/port PostgreSQL**, database, user, password, schema; remap snapshot `itgfw_nodejs` → schema target; restore **struktur + data** tanpa DROP SCHEMA; **menerapkan skrip bawaan FW `001`–`027`**; buat/update **`apps/api/.env`** (`DB_HOST`, `DB_PORT`, …) dan **`.env`** root.
+
+Urutan wajib (meski restore manual):
+
+1. Struktur + data snapshot `fw26-postgres-*.sql`
+2. **Skrip bawaan FW** di folder ini, nomor **`001`–`027`** (urut, idempoten) — lihat `docs/fw/00-FW-INTEGRA-GUIDE.md` §10.4 dan `docs/fw/01-FW-INTEGRA-DB-RBAC.md` §2.1
+3. Skrip **domain produk `028+`** (bila ada) — terpisah dari bawaan FW
+
+```bash
+# Setelah apps/api/.env berisi DB_* / DB_PG_SCHEMA:
+for f in docs/database/script/0{01..27}_*.sql; do
+  [ -f "$f" ] || continue
+  ./script/run-pg-sql.sh "$f" || echo "WARN: gagal $f (cek PostGIS / modul target)"
+done
+```
+
+Catatan:
+
+- **`008` / `009`**: butuh ekstensi PostGIS (`CREATE EXTENSION postgis` — biasanya superuser).
+- **`007` / `016`**: butuh baris `fw_modules` untuk `dev-user-group-management`; lewati jika modul tidak ada.
+- Init boilerplate mencoba `CREATE EXTENSION postgis` sebagai superuser lalu menjalankan `001`–`027` (kegagalan per-file dilaporkan, tidak menggagalkan seluruh init bila memungkinkan).
 
 **Keamanan:** bila schema target sudah ada, skrip **keluar tanpa perubahan** (exit 2) — tidak menghapus data. File struktur memuat `DROP SCHEMA IF EXISTS`; skrip init memfilter baris itu sebelum restore.
 
@@ -37,11 +57,12 @@ Helper CLI: [`script/run-pg-sql.sh`](../../../script/run-pg-sql.sh) — baca `DB
 # Disarankan: pakai init-pg-boilerplate.sh yang memfilter DROP SCHEMA
 psql -U itgfwnode -d integra_app -f docs/database/fw26-postgres-structure.sql
 psql -U itgfwnode -d integra_app -f docs/database/fw26-postgres-data.sql
+# Lalu wajib: skrip bawaan FW 001–027 (lihat di atas)
 ```
 
 Snapshot tidak memuat perintah `OWNER TO` — objek yang dibuat mengikuti **user sesi restore**. Restore sebagai **`DB_USER`** membuat owner langsung benar.
 
-Detail: [`docs/init-project-baru.md`](../../init-project-baru.md) §4.
+> Catatan: path `docs/init-project-baru.md` mungkin tidak ada di fork ini — acuan init = bagian ini + `docs/fw/` § di atas.
 
 ## Skrip di folder ini
 

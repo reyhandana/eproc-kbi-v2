@@ -1,5 +1,32 @@
 # Changelog: evaluasi
 
+## 2026-09-07 — Fase 2 formulas (HEA / MPV / FPPMKL)
+
+### Added
+
+- Formula `hea_tkdn` (`formulas/heaTkdn.ts`) — KP dari TKDN × preferensi maks; HEA = (1−KP)×harga; sumber harga+TKDN dari `bidding_submission` unsealed.
+- Adapter registry `mpv` / `fppmkl` (`mpvAdapter.ts`, `fppmklAdapter.ts`) — map `skor_total` ke `FormulaResult`.
+- Handler `mpv_list` / `mpv_upsert`, `fppmkl_list` / `fppmkl_upsert` (tenant-scoped, validasi paket, status DDL).
+- Unit test HEA di `helpers.test.ts`; tab MPV/FPPMKL di `evaluasi.vue`.
+
+### Changed
+
+- `registry.ts` — bootstrap `hea_tkdn`, `mpv`, `fppmkl`.
+- `SPEC.md` — dokumentasi formula Fase 2; action MPV/FPPMKL bukan stub.
+
+## 2026-09-07 — Fase 2 sanggah
+
+### Added
+
+- Handler `sanggah_list` / `sanggah_upsert` di `evaluasi.ts` — filter tenant + paket; own-data vendor; audit log.
+- Helper validasi sanggah + own-data vendor di `helpers.ts` (`requireSanggahStatus`, `resolveSanggahVendorScope`, dll.).
+- Tab **Sanggah** di `evaluasi.vue` — DataTable + `AppModalDialog` form (alasan, status, tindak lanjut).
+- Stage `paket/stages/sanggah` — tahap `masa_sanggah` soft-close (catatan sanggah aktif).
+
+### Changed
+
+- `SPEC.md` — dokumentasi flow sanggah Fase 2.
+
 ## 2026-09-07
 
 ### Changed

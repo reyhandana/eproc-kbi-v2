@@ -87,6 +87,42 @@ function Invoke-PsqlApp {
     if ($LASTEXITCODE -ne 0) { throw "psql gagal (exit $LASTEXITCODE)" }
 }
 
+# Terapkan skrip bawaan FW 001–027 (wajib setelah restore; idempoten).
+function Apply-FwBuiltinScripts {
+    $scriptDir = Join-Path $Root 'docs/database/script'
+    $ok = 0
+    $fail = 0
+
+    Write-Host '==> Memastikan ekstensi PostGIS (untuk skrip 008/009)...'
+    $env:PGPASSWORD = $script:PgSuperPassword
+    & psql -h $PgHost -p $PgPort -U $PgSuperuser -d $DbName -c 'CREATE EXTENSION IF NOT EXISTS postgis;' 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host '    (peringatan) CREATE EXTENSION postgis gagal — 008/009 mungkin dilewati'
+    }
+
+    Write-Host '==> Menerapkan skrip bawaan FW (001–027)...'
+    $files = Get-ChildItem -Path $scriptDir -Filter '0*_*.sql' | Sort-Object Name
+    foreach ($file in $files) {
+        $base = $file.Name
+        if ($base -notmatch '^(\d{3})_') { continue }
+        $num = [int]$Matches[1]
+        if ($num -lt 1 -or $num -gt 27) { continue }
+
+        $env:PGPASSWORD = $DbPassword
+        & psql -h $PgHost -p $PgPort -U $DbUser -d $DbName -v ON_ERROR_STOP=1 `
+            -c "SELECT set_config('app.schema', '$DbSchema', false);" `
+            -f $file.FullName 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "    OK  $base"
+            $ok++
+        } else {
+            Write-Host "    WARN gagal $base"
+            $fail++
+        }
+    }
+    Write-Host "    Ringkas skrip FW: $ok ok, $fail peringatan"
+}
+
 function Test-DatabaseExists {
     $env:PGPASSWORD = $script:PgSuperPassword
     $q = Escape-PsqlSingleQuoted $DbName
@@ -227,6 +263,7 @@ Write-Host "  Schema        : $DbSchema"
 $modeLabel = if ($AddSchemaOnly) { 'tambah schema di DB existing' } else { 'database + schema baru' }
 Write-Host "  Mode          : $modeLabel"
 Write-Host "  Snapshot      : ${SnapshotSchema} -> $DbSchema (struktur + data, tanpa DROP SCHEMA)"
+Write-Host '  Skrip FW      : docs/database/script/001–027 (wajib setelah restore)'
 $envLabel = if ($SkipEnv) { 'lewati' } else { 'buat/update DB_*' }
 Write-Host "  apps/api/.env  : $envLabel"
 $rootEnvLabel = if ($SkipEnv) { 'lewati' } else { 'buat dari .env.example bila belum ada' }
@@ -256,10 +293,10 @@ try {
     $sqlContent = $sqlContent -replace '(?m)^\\set app_schema\s+.*', "\\set app_schema       $DbSchema"
     Set-Content -Path $tmp000 -Value $sqlContent -NoNewline
 
-    Write-Host '==> [1/4] Bootstrap role, database, schema...'
+    Write-Host '==> [1/5] Bootstrap role, database, schema...'
     Invoke-PsqlSuper -Database 'postgres' -PsqlArgs @('-f', $tmp000)
 
-    Write-Host "==> [2/4] Restore struktur snapshot (sebagai $DbUser, tanpa DROP SCHEMA)..."
+    Write-Host "==> [2/5] Restore struktur snapshot (sebagai $DbUser, tanpa DROP SCHEMA)..."
     $filteredStructure = Get-FilteredSnapshot -Path $SnapshotStructure
     $tmpSnap = [System.IO.Path]::GetTempFileName()
     try {
@@ -269,7 +306,7 @@ try {
         Remove-Item -Force $tmpSnap -ErrorAction SilentlyContinue
     }
 
-    Write-Host '==> [3/4] Restore data inisialisasi...'
+    Write-Host '==> [3/5] Restore data inisialisasi...'
     $filteredData = Get-FilteredSnapshot -Path $SnapshotData
     $tmpData = [System.IO.Path]::GetTempFileName()
     try {
@@ -279,11 +316,14 @@ try {
         Remove-Item -Force $tmpData -ErrorAction SilentlyContinue
     }
 
+    Write-Host '==> [4/5] Skrip bawaan FW (docs/database/script/001–027)...'
+    Apply-FwBuiltinScripts
+
     if (-not $SkipEnv) {
-        Write-Host '==> [4/4] Menulis apps/api/.env dan .env root ...'
+        Write-Host '==> [5/5] Menulis apps/api/.env dan .env root ...'
         Write-EnvFiles
     } else {
-        Write-Host '==> [4/4] Lewati .env (-SkipEnv)'
+        Write-Host '==> [5/5] Lewati .env (-SkipEnv)'
     }
 } finally {
     Remove-Item -Force $tmp000 -ErrorAction SilentlyContinue
@@ -300,4 +340,5 @@ Write-Host '  apps/api/.env  — DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_DATA
 Write-Host '  .env (root)   — salin dari .env.example (proxy Vite; DB di apps/api/.env)'
 Write-Host ''
 Write-Host 'Langkah berikut: npm run server:dev  |  npm run dev'
+Write-Host 'Skrip domain produk (028+): jalankan terpisah setelah bawaan FW — lihat docs/fw/01-FW-INTEGRA-DB-RBAC.md §2.1.'
 Write-Host 'Sesuaikan MCP pgsql-itg dengan kredensial yang sama.'

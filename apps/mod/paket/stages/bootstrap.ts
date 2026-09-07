@@ -4,6 +4,7 @@ import { createBiddingStage } from './bidding/index.js';
 import { createEvaluasiStage } from './evaluasi/index.js';
 import { createPenetapanStage } from './penetapan/index.js';
 import { createPoSpkStage } from './po_spk/index.js';
+import { createSanggahStage } from './sanggah/index.js';
 import { createStubStage } from './createStub.js';
 import { stageRegistry } from './registry.js';
 
@@ -34,6 +35,11 @@ export function bootstrapStages(): void {
     const penetapan = createPenetapanStage();
     if (!stageRegistry.has(penetapan.code)) {
         stageRegistry.register(penetapan);
+    }
+
+    const sanggah = createSanggahStage();
+    if (!stageRegistry.has(sanggah.code)) {
+        stageRegistry.register(sanggah);
     }
 
     const poSpk = createPoSpkStage();
