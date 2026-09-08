@@ -14,6 +14,7 @@ import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './config-engine.css';
 
 // ============================================================
@@ -169,35 +170,31 @@ onMounted(() => {
 
 <template>
   <div class="module-config-engine">
-    <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
-
-    <div class="ece-shell">
-      <header class="ece-shell-header">
-        <div class="ece-shell-header-text">
-          <h1 class="ece-title">Konfigurasi Mesin Pengadaan</h1>
-          <p class="ece-subtitle">
-            Atur jenis rencana, bentuk usulan, verifikasi vendor, pola kontrak, dan flag evaluasi untuk
-            organisasi Anda. Perubahan memengaruhi alur modul lain tanpa mengubah kode.
-          </p>
-        </div>
+    <EprocDomainCard
+      title="Konfigurasi Mesin Pengadaan"
+      description="Atur jenis rencana, bentuk usulan, verifikasi vendor, pola kontrak, dan flag evaluasi untuk organisasi Anda. Perubahan memengaruhi alur modul lain tanpa mengubah kode."
+      icon="ti ti-settings"
+    >
+      <template #actions>
         <Tag
           v-if="!loading && !pageError"
           :value="isDefault ? 'Belum disimpan (default)' : 'Tersimpan'"
           :severity="isDefault ? 'warn' : 'success'"
         />
-      </header>
+      </template>
 
-      <div class="ece-shell-body">
-        <div v-if="loading" class="ece-loading">
-          <ProgressSpinner style="width: 2rem; height: 2rem" stroke-width="4" />
-          <span>Memuat konfigurasi…</span>
-        </div>
+      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
 
-        <template v-else-if="!pageError">
-          <Message v-if="isDefault" severity="info" :closable="false" class="mb-3">
-            Konfigurasi belum disimpan untuk organisasi ini. Nilai di bawah adalah default sistem —
-            sesuaikan lalu simpan untuk menyelesaikan onboarding.
-          </Message>
+      <div v-if="loading" class="ece-loading">
+        <ProgressSpinner style="width: 2rem; height: 2rem" stroke-width="4" />
+        <span>Memuat konfigurasi…</span>
+      </div>
+
+      <template v-else-if="!pageError">
+        <Message v-if="isDefault" severity="info" :closable="false" class="mb-3">
+          Konfigurasi belum disimpan untuk organisasi ini. Nilai di bawah adalah default sistem —
+          sesuaikan lalu simpan untuk menyelesaikan onboarding.
+        </Message>
 
           <div class="ece-groups">
             <section class="ece-group" aria-labelledby="ece-rencana">
@@ -376,26 +373,25 @@ onMounted(() => {
               </div>
             </section>
           </div>
-        </template>
-      </div>
 
-      <footer v-if="!loading && !pageError" class="ece-shell-footer">
-        <Button
-          label="Muat ulang"
-          icon="pi pi-refresh"
-          severity="secondary"
-          outlined
-          :disabled="saving"
-          @click="loadConfig"
-        />
-        <Button
-          v-if="canUpdate"
-          label="Simpan konfigurasi"
-          icon="pi pi-save"
-          :loading="saving"
-          @click="saveConfig"
-        />
-      </footer>
-    </div>
+          <div class="ece-form-actions">
+            <Button
+              label="Muat ulang"
+              icon="pi pi-refresh"
+              severity="secondary"
+              outlined
+              :disabled="saving"
+              @click="loadConfig"
+            />
+            <Button
+              v-if="canUpdate"
+              label="Simpan konfigurasi"
+              icon="pi pi-save"
+              :loading="saving"
+              @click="saveConfig"
+            />
+          </div>
+        </template>
+    </EprocDomainCard>
   </div>
 </template>

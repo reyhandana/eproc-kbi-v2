@@ -1,5 +1,10 @@
 # Changelog: inventory
 
+## 2026-09-08
+
+### Changed
+- Layout chrome `EprocDomainCard` + `AppTable` (selaras `master-data-metode`); tab, KPI, dan dialog tetap.
+
 ## 2026-09-07
 
 ### Added

@@ -1,5 +1,11 @@
 # Changelog: penetapan
 
+## 2026-09-08
+
+### Changed
+
+- UI: chrome `EprocDomainCard` + `AppTable` (pola `master-data-metode`); tab ranking / penetapan / PIC tetap.
+
 ## 2026-09-07
 
 ### Changed

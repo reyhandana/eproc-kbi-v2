@@ -14,7 +14,7 @@ Menyediakan **rekap operasional read-only** (usulan, pengadaan, vendor, metode×
 
 1. Pengguna membuka modul → pilih jenis laporan.
 2. UI memanggil `lap_*` dengan `period_from` / `period_to` (+ filter opsional).
-3. Tabel menampilkan baris agregat/detail ringkas.
+3. AppTable (chrome `EprocDomainCard`) menampilkan baris agregat/detail ringkas.
 4. Tombol ekspor memanggil `lap_export` dengan `report_type` yang sama → unduh CSV di browser.
 
 ### Status / state
@@ -82,6 +82,7 @@ Tidak ada.
 ## Dependensi Helper `_shared`
 
 - `eprocTenant`, `fwUserFacingErrors`, `fwModuleHelpers` (paging opsional)
+- UI: `EprocDomainCard` + `AppTable` (pola `master-data-metode`)
 
 ## Bukan Tanggung Jawab Modul Ini
 

@@ -1,105 +1,13 @@
-/* Token visual modul rencana — pola shell dev-ref-customer */
+/* Token visual modul rencana — form/panel di dalam EprocDomainCard */
 
 .module-rencana {
-  --er-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
   --er-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
-  --er-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
-  --er-text: var(--fw-text, var(--p-text-color, #0f172a));
   --er-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
   --er-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
   --er-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
-  --er-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
-  --er-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
 
-  font-family: var(--fw-font, inherit);
-  font-size: var(--er-font);
-  color: var(--er-text);
-  background: transparent;
-  min-width: 0;
-  min-height: 0;
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
-  height: 100%;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex: 1 1 auto;
-}
-
-.module-rencana.fw-dialog-host {
-  height: auto;
-  max-height: none;
-  overflow: visible;
-  display: block;
-  flex: none;
-  width: 100%;
-  margin-inline: 0;
-}
-
-.module-rencana .er-shell {
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--er-surface);
-  border: 1px solid var(--er-border);
-  border-radius: var(--er-radius);
-  box-shadow: var(--er-shadow);
-}
-
-.module-rencana .er-shell-header {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--er-border);
-}
-
-.module-rencana .er-shell-header-text {
-  flex: 1 1 12rem;
-}
-
-.module-rencana .er-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 650;
-}
-
-.module-rencana .er-subtitle {
-  margin: 0.2rem 0 0;
-  color: var(--er-text-muted);
-  font-size: 0.8rem;
-}
-
-.module-rencana .er-shell-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-left: auto;
-}
-
-.module-rencana .er-shell-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  background: var(--er-page-bg);
-}
-
-.module-rencana .er-shell-footer {
-  flex: 0 0 auto;
-  padding: 0.5rem 1rem;
-  border-top: 1px solid var(--er-border);
-  background: var(--er-surface);
+  font-size: var(--fw-font-size-md);
+  color: var(--fw-text, var(--p-text-color, #0f172a));
 }
 
 .module-rencana .er-toolbar {
@@ -107,6 +15,7 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+  width: 100%;
 }
 
 .module-rencana .er-toolbar .p-inputtext {

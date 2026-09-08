@@ -1,5 +1,10 @@
 # Changelog: config-engine
 
+## 2026-09-08
+
+### Changed
+- Layout chrome `EprocDomainCard` (form; tanpa tabel), selaras `master-data-metode`.
+
 ## 2026-09-07
 
 ### Added

@@ -13,7 +13,7 @@ Modul ini mengelola **profil metode evaluasi** per tenant (formula, status, amba
 ## Flow
 
 1. Admin membuka modul `master-data-profil-evaluasi` (`data_list`).
-2. Tab **Profil**: daftar profil tenant + CRUD; komponen berbobot (total skor = 100); set default ke metode/jenis.
+2. Tab **Profil** (Card + AppTable, pola `master-data-metode`): daftar profil tenant + CRUD; komponen berbobot (total skor = 100); set default ke metode/jenis.
 3. Tab **Katalog formula** / **Tipe ronde**: baca-only dari katalog global.
 4. `set_default`: pilih metode dan/atau jenis dari picklist lokal → handler update `md_metode.evaluasi_metode_id` / `md_jenis_pengadaan.evaluasi_metode_id`.
 
@@ -111,7 +111,7 @@ Registrasi RBAC: `docs/database/script/077_insert_master-data-split_modules.sql`
 - `eprocTenant` — `resolveTenantId`
 - `eprocAudit` — `writeAudit`
 - `fwModuleHelpers` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`
-- UI: `ProfilEvaluasiView` (port `ProfilEvaluasiPane`), CSS shell dari `master-data.css`
+- UI: `ProfilEvaluasiView` (Card + AppTable + Tabs, pola `master-data-metode`)
 
 ## Batas Tanggung Jawab
 

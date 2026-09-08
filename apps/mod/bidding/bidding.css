@@ -1,100 +1,13 @@
-/* Token visual modul bidding — pola shell tender / paket */
+/* Token visual modul bidding — KPI/form di dalam EprocDomainCard */
 
 .module-bidding {
-  --eb-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
-  --eb-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
   --eb-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
-  --eb-text: var(--fw-text, var(--p-text-color, #0f172a));
   --eb-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
   --eb-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
   --eb-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
-  --eb-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
-  --eb-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
 
-  font-family: var(--fw-font, inherit);
-  font-size: var(--eb-font);
-  color: var(--eb-text);
-  background: transparent;
-  min-width: 0;
-  min-height: 0;
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
-  height: 100%;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex: 1 1 auto;
-}
-
-.module-bidding.fw-dialog-host {
-  height: auto;
-  max-height: none;
-  overflow: visible;
-  display: block;
-  flex: none;
-  width: 100%;
-  margin-inline: 0;
-}
-
-.module-bidding .eb-shell {
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--eb-surface);
-  border: 1px solid var(--eb-border);
-  border-radius: var(--eb-radius);
-  box-shadow: var(--eb-shadow);
-}
-
-.module-bidding .eb-shell-header {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--eb-border);
-}
-
-.module-bidding .eb-shell-header-text {
-  flex: 1 1 12rem;
-}
-
-.module-bidding .eb-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 650;
-}
-
-.module-bidding .eb-subtitle {
-  margin: 0.2rem 0 0;
-  color: var(--eb-text-muted);
-  font-size: 0.8rem;
-}
-
-.module-bidding .eb-shell-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.module-bidding .eb-shell-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  padding: 0.75rem 1rem;
-}
-
-.module-bidding .eb-shell-footer {
-  flex: 0 0 auto;
-  border-top: 1px solid var(--eb-border);
-  padding: 0.35rem 0.5rem;
+  font-size: var(--fw-font-size-md);
+  color: var(--fw-text, var(--p-text-color, #0f172a));
 }
 
 .module-bidding .eb-toolbar {
@@ -176,4 +89,21 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
+}
+
+.module-bidding .eb-section-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.module-bidding .eb-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--eb-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-bidding .eb-muted {
+  color: var(--eb-text-muted);
+  font-size: 0.8rem;
 }

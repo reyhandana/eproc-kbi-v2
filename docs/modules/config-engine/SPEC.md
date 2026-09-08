@@ -14,7 +14,7 @@ Nilai dibaca runtime oleh semua handler eProcurement lewat `_shared/eprocFlags.l
 
 ## Flow
 
-1. Admin Sistem (atau developer) membuka modul `config-engine` (`data_list`).
+1. Admin Sistem (atau developer) membuka modul `config-engine` (`data_list`) — form di chrome `EprocDomainCard` (tanpa tabel).
 2. UI memanggil `config_get` untuk tenant sesi (`resolveTenantId` dari `fw_users.meta.tenant_id`).
 3. Jika belum ada baris `tenant_config`, respons memakai `defaultFlags()` dengan `is_default: true` — form menampilkan nilai default sebagai titik awal onboarding.
 4. Admin mengisi form berkelompok: **Rencana**, **Usulan**, **Vendor**, **Kontrak**, **Modul tambahan**, **Evaluasi**.
@@ -153,6 +153,7 @@ Tidak ada `fw-notifikasi` pada Task 1.
 - `eprocTenant.ts` — `resolveTenantId`
 - `eprocAudit.ts` — `writeAudit`
 - `fwUserFacingErrors.ts` — `errValidate`
+- UI: `EprocDomainCard` (form onboarding; tanpa tabel)
 
 ## Bukan Tanggung Jawab Modul Ini
 

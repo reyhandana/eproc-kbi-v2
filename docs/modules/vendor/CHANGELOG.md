@@ -1,5 +1,15 @@
 # Changelog: vendor
 
+## 2026-09-08
+
+### Added
+
+- Chrome list/detail `EprocDomainCard` + `AppTable` (toolbar `AppTableSearchBar`, paginator di `#footer`).
+
+### Changed
+
+- UI list/detail: ganti shell `ev-shell` agar selaras pola Card `master-data-metode`. Tab anak, dialog, handler, dan RBAC tidak berubah.
+
 ## 2026-09-07
 
 ### Added

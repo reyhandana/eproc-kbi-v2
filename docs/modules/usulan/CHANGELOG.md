@@ -1,5 +1,22 @@
 # Changelog: usulan
 
+## 2026-09-08
+
+### Added
+
+- Chrome list/detail `EprocDomainCard` + `AppTable` (toolbar `AppTableSearchBar`, paginator di `#footer`).
+- Buka form/detail lewat modul anak `usulan-edit` (wizard modal) dan `usulan-view` (profil tab).
+
+### Changed
+
+- UI daftar saja: form dialog dan detail in-page dipindah ke `usulan-edit` / `usulan-view`.
+- Handler list menjadi wrapper `_shared/eprocUsulanService` (mutasi API lama tetap ada).
+- Helper domain dipindah ke `_shared/eprocUsulanHelpers.ts`.
+
+### Removed
+
+- Form modal dan mode detail di `usulan.vue`.
+
 ## 2026-09-07
 
 ### Changed

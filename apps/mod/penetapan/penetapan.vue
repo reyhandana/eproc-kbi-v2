@@ -5,7 +5,6 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
@@ -16,12 +15,14 @@ import TabPanels from 'primevue/tabpanels';
 import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import AppTable from '@/components/ui/AppTable.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './penetapan.css';
 
 // ============================================================
@@ -301,28 +302,23 @@ onMounted(boot);
 
 <template>
   <div class="module-penetapan">
-    <div class="ep-shell">
-      <div class="ep-shell-header">
-        <div>
-          <h2 class="ep-title">Penetapan Pemenang &amp; PIC</h2>
-          <p class="ep-subtitle">
-            Rekomendasi dari ranking evaluasi, tetapkan pemenang, lalu assign PIC pelaksana.
-          </p>
-        </div>
-        <div class="flex gap-2 flex-wrap">
-          <Button
-            v-if="can('penetapan_tetapkan') && selectedPaketId && canTetapkanUi"
-            label="Tetapkan pemenang"
-            icon="pi pi-verified"
-            :loading="saving"
-            severity="success"
-            @click="tetapkanPemenang"
-          />
-        </div>
-      </div>
+    <EprocDomainCard
+      title="Penetapan Pemenang & PIC"
+      description="Rekomendasi dari ranking evaluasi, tetapkan pemenang, lalu assign PIC pelaksana."
+      icon="ti ti-trophy"
+    >
+      <template #actions>
+        <Button
+          v-if="can('penetapan_tetapkan') && selectedPaketId && canTetapkanUi"
+          label="Tetapkan pemenang"
+          icon="pi pi-verified"
+          :loading="saving"
+          severity="success"
+          @click="tetapkanPemenang"
+        />
+      </template>
 
-      <div class="ep-shell-body">
-        <AppPageAlert v-if="pageError" :message="pageError" class="mb-3" />
+      <AppPageAlert v-if="pageError" :message="pageError" class="mb-3" />
 
         <div class="ep-toolbar">
           <div class="ep-field" style="min-width: 22rem; flex: 1">
@@ -395,12 +391,11 @@ onMounted(boot);
                 <p class="ep-muted mb-3">
                   Ranking disalin dari hasil evaluasi (bukan harga lelang otomatis).
                 </p>
-                <DataTable
-                  :value="hasilRows"
+                <AppTable
+                  :items="hasilRows"
                   :loading="loading"
-                  size="small"
-                  striped-rows
-                  empty-message="Belum ada ranking."
+                  data-key="evaluasi_hasil_id"
+                  :fill-viewport="false"
                 >
                   <template #empty>
                     <div class="ep-empty">
@@ -411,7 +406,7 @@ onMounted(boot);
                   <Column field="evaluasi_hasil_rank" header="Rank" style="width: 5rem" />
                   <Column field="vendor_nama" header="Vendor" />
                   <Column field="evaluasi_hasil_nilai_akhir" header="Nilai akhir" style="width: 8rem" />
-                </DataTable>
+                </AppTable>
 
                 <div v-if="can('penetapan_rekomendasi') && canRekomendasiUi" class="ep-form-row mt-3">
                   <div class="ep-field" style="min-width: 18rem; flex: 1">
@@ -454,16 +449,16 @@ onMounted(boot);
                     Dasar ranking disalin dari hasil evaluasi saat rekomendasi atau penetapan (untuk jejak audit).
                   </Message>
 
-                  <DataTable
+                  <AppTable
                     v-if="Array.isArray(penetapanDetail.penetapan_dasar_ranking?.ranking)"
-                    :value="penetapanDetail.penetapan_dasar_ranking.ranking"
-                    size="small"
-                    striped-rows
+                    :items="penetapanDetail.penetapan_dasar_ranking.ranking"
+                    data-key="evaluasi_hasil_id"
+                    :fill-viewport="false"
                   >
                     <Column field="rank" header="Rank" style="width: 5rem" />
                     <Column field="vendor_nama" header="Vendor" />
                     <Column field="nilai_akhir" header="Nilai" style="width: 8rem" />
-                  </DataTable>
+                  </AppTable>
 
                   <div class="ep-actions">
                     <Button
@@ -504,11 +499,11 @@ onMounted(boot);
                   Hanya satu PIC aktif per paket. Assign baru menonaktifkan PIC aktif sebelumnya.
                 </p>
 
-                <DataTable
-                  :value="picRows"
+                <AppTable
+                  :items="picRows"
                   :loading="loading"
-                  size="small"
-                  striped-rows
+                  data-key="pic_id"
+                  :fill-viewport="false"
                 >
                   <template #empty>
                     <div class="ep-empty">
@@ -531,7 +526,7 @@ onMounted(boot);
                       {{ dt(data.updated_at) }}
                     </template>
                   </Column>
-                </DataTable>
+                </AppTable>
               </TabPanel>
             </TabPanels>
           </Tabs>
@@ -541,7 +536,6 @@ onMounted(boot);
           <img :src="emptyTableImg" alt="" width="96" height="96" />
           <p>Pilih paket untuk meninjau ranking dan menetapkan pemenang.</p>
         </div>
-      </div>
-    </div>
+    </EprocDomainCard>
   </div>
 </template>

@@ -1,5 +1,15 @@
 # Changelog: paket
 
+## 2026-09-08
+
+### Added
+
+- Chrome list/workspace `EprocDomainCard` + `AppTable` pada daftar (paginator di `#footer`).
+
+### Changed
+
+- UI list/workspace: ganti shell `ep-shell` agar selaras pola Card `master-data-metode`. Timeline tahap, dialog, handler, dan RBAC tidak berubah.
+
 ## 2026-09-07 — Fase 3 Reverse Auction
 
 ### Added

@@ -6,8 +6,9 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
+import IconField from 'primevue/iconfield';
+import InputIcon from 'primevue/inputicon';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
@@ -20,12 +21,15 @@ import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import AppTable from '@/components/ui/AppTable.vue';
+import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './kontrak.css';
 
 // ============================================================
@@ -653,6 +657,22 @@ function onSearch() {
   loadList();
 }
 
+/** Offset 0-based untuk paginator daftar kontrak. */
+const paginatorFirst = computed(() => (page.value - 1) * limit.value);
+
+/** Kelas baris kontrak yang sedang dibuka di panel kanan. */
+function kontrakRowClass(row) {
+  return row.kontrak_id === selectedId.value ? 'ek-row-selected' : '';
+}
+
+/** Ganti halaman atau ukuran daftar kontrak. */
+function onPage(event) {
+  const rowsPerPage = event.rows ?? limit.value;
+  limit.value = rowsPerPage;
+  page.value = Math.floor((event.first ?? 0) / rowsPerPage) + 1;
+  loadList();
+}
+
 watch(filterStatus, () => onSearch());
 watch(filterJatuhTempo, () => onSearch());
 
@@ -668,28 +688,23 @@ onMounted(boot);
 
 <template>
   <div class="module-kontrak">
-    <div class="ek-shell">
-      <div class="ek-shell-header">
-        <div>
-          <h2 class="ek-title">Kontrak &amp; Penutupan</h2>
-          <p class="ek-subtitle">
-            Pola penutupan dari flag tenant: A (Legal), B (PO/Agreement/BAST), C (SPK sederhana). Kick Off untuk semua pola.
-          </p>
-        </div>
-        <div class="flex gap-2 flex-wrap">
-          <Button
-            label="Muat ulang"
-            icon="pi pi-refresh"
-            severity="secondary"
-            outlined
-            :loading="loading"
-            @click="boot"
-          />
-        </div>
-      </div>
+    <EprocDomainCard
+      title="Kontrak & Penutupan"
+      description="Pola penutupan dari flag tenant: A (Legal), B (PO/Agreement/BAST), C (SPK sederhana). Kick Off untuk semua pola."
+      icon="ti ti-file-text"
+    >
+      <template #actions>
+        <Button
+          label="Muat ulang"
+          icon="pi pi-refresh"
+          severity="secondary"
+          outlined
+          :loading="loading"
+          @click="boot"
+        />
+      </template>
 
-      <div class="ek-shell-body">
-        <AppPageAlert v-if="pageError" :message="pageError" class="mb-3" />
+      <AppPageAlert v-if="pageError" :message="pageError" class="mb-3" />
 
         <div v-if="can('kontrak_insert')" class="ek-toolbar mb-3">
           <div class="ek-field" style="min-width: 18rem; flex: 1">
@@ -731,49 +746,49 @@ onMounted(boot);
 
         <div class="ek-split">
           <div>
-            <div class="ek-toolbar">
-              <div class="ek-field" style="min-width: 12rem; flex: 1">
-                <label for="ek-kw">Cari</label>
-                <InputText
-                  id="ek-kw"
-                  v-model="keyword"
-                  class="w-full"
-                  placeholder="Judul / vendor / nomor"
-                  @keyup.enter="onSearch"
-                />
-              </div>
-              <div class="ek-field" style="min-width: 10rem">
-                <label for="ek-st">Status</label>
-                <Select
-                  id="ek-st"
-                  v-model="filterStatus"
-                  :options="statusOptions"
-                  option-label="label"
-                  option-value="value"
-                  class="w-full"
-                />
-              </div>
-              <div class="ek-field flex-row align-items-center gap-2" style="padding-bottom: 0.15rem">
-                <Checkbox
-                  v-model="filterJatuhTempo"
-                  binary
-                  input-id="ek-jt"
-                />
-                <label for="ek-jt">Jatuh tempo</label>
-              </div>
-              <Button label="Cari" icon="pi pi-search" outlined @click="onSearch" />
-            </div>
-
-            <DataTable
-              :value="rows"
+            <AppTable
+              :items="rows"
               :loading="loading"
-              size="small"
-              striped-rows
-              selection-mode="single"
-              :selection="rows.find((r) => r.kontrak_id === selectedId) || null"
               data-key="kontrak_id"
-              @row-select="(e) => selectRow(e.data)"
+              :fill-viewport="false"
+              :row-class="kontrakRowClass"
+              @row-click="(e) => selectRow(e.data)"
             >
+              <template #toolbar>
+                <AppTableToolbar>
+                  <AppTableSearchBar :loading="loading" :show-filter="false" @search="onSearch">
+                    <template #search>
+                      <IconField>
+                        <InputIcon class="pi pi-search" />
+                        <InputText
+                          v-model="keyword"
+                          size="small"
+                          placeholder="Judul / vendor / nomor"
+                          style="min-width: 12rem; max-width: 18rem"
+                          @keyup.enter="onSearch"
+                        />
+                      </IconField>
+                      <Select
+                        id="ek-st"
+                        v-model="filterStatus"
+                        :options="statusOptions"
+                        option-label="label"
+                        option-value="value"
+                        size="small"
+                        style="min-width: 9rem"
+                      />
+                      <div class="ek-field flex-row align-items-center gap-2" style="padding-bottom: 0">
+                        <Checkbox
+                          v-model="filterJatuhTempo"
+                          binary
+                          input-id="ek-jt"
+                        />
+                        <label for="ek-jt">Jatuh tempo</label>
+                      </div>
+                    </template>
+                  </AppTableSearchBar>
+                </AppTableToolbar>
+              </template>
               <template #empty>
                 <div class="ek-empty">
                   <img :src="emptyTableImg" alt="" width="96" height="96" />
@@ -805,8 +820,16 @@ onMounted(boot);
                   <Tag :value="polaLabel(data.kontrak_pola_penutupan)" severity="info" />
                 </template>
               </Column>
-            </DataTable>
-            <p class="ek-muted mt-2">Total {{ total }} kontrak</p>
+              <template #footer>
+                <AppPaginatorBar
+                  :first="paginatorFirst"
+                  :rows="limit"
+                  :total-records="total"
+                  record-label="kontrak"
+                  @page="onPage"
+                />
+              </template>
+            </AppTable>
           </div>
 
           <div>
@@ -941,14 +964,14 @@ onMounted(boot);
                         />
                       </div>
                     </div>
-                    <DataTable :value="detail.versi || []" size="small" striped-rows>
+                    <AppTable :items="detail.versi || []" data-key="kontrak_versi_id" :fill-viewport="false">
                       <template #empty>
                         <p class="ek-muted">Belum ada versi dokumen.</p>
                       </template>
                       <Column field="kontrak_versi_nomor" header="#" style="width: 3rem" />
                       <Column field="kontrak_versi_tipe" header="Tipe" />
                       <Column field="kontrak_versi_url" header="URL" />
-                    </DataTable>
+                    </AppTable>
                   </TabPanel>
 
                   <TabPanel value="po">
@@ -1189,7 +1212,6 @@ onMounted(boot);
             </div>
           </div>
         </div>
-      </div>
-    </div>
+    </EprocDomainCard>
   </div>
 </template>

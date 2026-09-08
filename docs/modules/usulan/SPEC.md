@@ -22,11 +22,11 @@ MVP mengasumsikan `request_form=standalone_form`. Bentuk `embedded_in_letter` (s
 
 ### CRUD usulan (draft)
 
-1. Unit Pemohon membuka modul → `data_list` / `usulan_list`.
-2. Buat header (`usulan_insert`): status `draft`; isi judul, deskripsi, HPS, `metode_id`, opsional `unit_id`, `rencana_item_id`, `prinsip_id`, `anggaran_id`.
-3. Lengkapi `usulan_detail` (1:1): ruang lingkup; untuk metode penunjukan — justifikasi, penunjukan ke, potensi kenaikan harga.
-4. Lampiran (`usulan_dokumen_*`), susun tim (`usulan_tim_sync`), undang vendor (`usulan_vendor_add` / remove).
-5. Ubah draft (`usulan_update`) — **hanya** status `draft` atau `dikembalikan` (revisi). Setelah submit, edit dikunci.
+1. Unit Pemohon membuka modul → `data_list` / `usulan_list`. UI daftar memakai `EprocDomainCard` + `AppTable` (pola chrome `master-data-metode`).
+2. **Buat / ubah** dibuka di modul `usulan-edit` (wizard modal) lewat `useUsulanEdit` — bukan form inline.
+3. **Detail** dibuka di modul `usulan-view` (tab profil) lewat `useUsulanView`.
+4. Setelah wizard menyimpan/mengajukan, daftar mendengar event `fw:usulan-saved`.
+5. Handler list tetap dapat memproses mutasi lama (`usulan_insert` dst.) untuk kompatibilitas API; Vue daftar tidak memanggilnya.
 
 ### Heuristik metode penunjukan (justifikasi wajib)
 
@@ -127,6 +127,8 @@ Tidak memotong saldo bila approval bisa ditolak tanpa pernah reserve (mis. loose
 | `vendor` | baca | Knex ke `vendor` (bukan `module('vendor')`) |
 | `master-data` | baca | Knex ke `metode` |
 | `paket` | dibaca | Plan 09: baca usulan `disetujui` |
+| `usulan-edit` | buka wizard | composable `useUsulanEdit` (bukan `module('usulan-edit')` dari Vue daftar untuk data) |
+| `usulan-view` | buka profil | composable `useUsulanView` |
 | Approval engine | mulai / putuskan | `_shared/eprocApproval` |
 
 ## Method Luar yang Tersedia (Action Proxy)
@@ -164,9 +166,13 @@ Picklist **internal** (bukan proxy antar-modul Vue): `usulan_metode_picklist`, `
 | Insert / update / submit / tim / vendor / dokumen mutate | `fw_log_activity` (`log=1`) | Audit |
 | Tugas approval usulan | approval engine / `fw-notifikasi` | Approver matrix |
 | Status terminal | sync pada get/list (+ notifikasi fase UI) | Pemohon |
+| Simpan/ajukan di wizard | `fw:usulan-saved` (window) | Daftar memuat ulang |
 
 ## Dependensi Helper `_shared`
 
+- `EprocDomainCard.vue` — chrome Card daftar
+- `eprocUsulanService.ts` — query/mutasi domain (dipakai juga `usulan-edit` / `usulan-view`)
+- `eprocUsulanHelpers.ts` — gate request_form, penunjukan, pagu, reserve/release
 - `eprocFlags.ts` — `loadFlags`, `extractExtensions`
 - `eprocTenant.ts` — `resolveTenantId`
 - `eprocApproval.ts` — `startApproval`
@@ -174,10 +180,12 @@ Picklist **internal** (bukan proxy antar-modul Vue): `usulan_metode_picklist`, `
 - `fwUserFacingErrors.ts` — `errValidate`
 - `fwModuleHelpers.ts` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`
 
-Helper lokal: `helpers.ts` — gate request_form, penunjukan, pagu binding, reserve/release angka, map approval.
+Tes lokal tetap mengimpor `usulan/helpers.ts` (re-export `_shared`).
 
 ## Bukan Tanggung Jawab Modul Ini
 
+- UI form wizard — `usulan-edit`
+- UI profil detail — `usulan-view`
 - Membentuk / menjalankan paket & tahap tender — `paket` (Plan 09+)
 - Surat tertanam (`embedded_in_letter`) — Fase 2
 - DDL/tabel `prinsip` / `anggaran` — Plan 07

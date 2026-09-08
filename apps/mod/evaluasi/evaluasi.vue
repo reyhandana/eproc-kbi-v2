@@ -5,7 +5,6 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
@@ -18,12 +17,14 @@ import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import AppTable from '@/components/ui/AppTable.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './evaluasi.css';
 
 // ============================================================
@@ -609,27 +610,22 @@ onMounted(boot);
 
 <template>
   <div class="module-evaluasi">
-    <div class="ee-shell">
-      <div class="ee-shell-header">
-        <div>
-          <h2 class="ee-title">Evaluasi &amp; Ranking</h2>
-          <p class="ee-subtitle">
-            Skor manual, hitung formula, snapshot hasil, negosiasi + BA, MPV/FPPMKL, dan sanggah.
-          </p>
-        </div>
-        <div class="flex gap-2 flex-wrap">
-          <Button
-            v-if="can('evaluasi_hasil_hitung') && selectedPaketId"
-            label="Hitung hasil"
-            icon="pi pi-calculator"
-            :loading="saving"
-            @click="hitungHasil"
-          />
-        </div>
-      </div>
+    <EprocDomainCard
+      title="Evaluasi & Ranking"
+      description="Skor manual, hitung formula, snapshot hasil, negosiasi + BA, MPV/FPPMKL, dan sanggah."
+      icon="ti ti-chart-bar"
+    >
+      <template #actions>
+        <Button
+          v-if="can('evaluasi_hasil_hitung') && selectedPaketId"
+          label="Hitung hasil"
+          icon="pi pi-calculator"
+          :loading="saving"
+          @click="hitungHasil"
+        />
+      </template>
 
-      <div class="ee-shell-body">
-        <AppPageAlert v-if="pageError" :message="pageError" class="mb-3" />
+      <AppPageAlert v-if="pageError" :message="pageError" class="mb-3" />
 
         <div class="ee-toolbar">
           <div class="ee-field" style="min-width: 22rem; flex: 1">
@@ -713,12 +709,11 @@ onMounted(boot);
                   />
                 </div>
 
-                <DataTable
-                  :value="skorRows"
+                <AppTable
+                  :items="skorRows"
                   :loading="loading"
-                  size="small"
-                  striped-rows
-                  empty-message="Belum ada skor manual."
+                  data-key="evaluasi_skor_id"
+                  :fill-viewport="false"
                 >
                   <template #empty>
                     <div class="ee-empty">
@@ -731,7 +726,7 @@ onMounted(boot);
                   <Column field="evaluasi_metode_komponen_tipe" header="Tipe" style="width: 7rem" />
                   <Column field="evaluasi_metode_komponen_sumber" header="Sumber" style="width: 8rem" />
                   <Column field="evaluasi_skor_nilai" header="Nilai" style="width: 6rem" />
-                </DataTable>
+                </AppTable>
 
                 <Message
                   v-if="(skorMeta?.komponen || []).some((k) => k.evaluasi_metode_komponen_sumber === 'harga_otomatis')"
@@ -744,11 +739,11 @@ onMounted(boot);
               </TabPanel>
 
               <TabPanel value="hasil">
-                <DataTable
-                  :value="hasilRows"
+                <AppTable
+                  :items="hasilRows"
                   :loading="loading"
-                  size="small"
-                  striped-rows
+                  data-key="evaluasi_hasil_id"
+                  :fill-viewport="false"
                 >
                   <template #empty>
                     <div class="ee-empty">
@@ -768,7 +763,7 @@ onMounted(boot);
                       {{ dt(data.evaluasi_hasil_dihitung_pada) }}
                     </template>
                   </Column>
-                </DataTable>
+                </AppTable>
               </TabPanel>
 
               <TabPanel value="negosiasi">
@@ -781,7 +776,12 @@ onMounted(boot);
                     @click="openNegoForm()"
                   />
                 </div>
-                <DataTable :value="negosiasiRows" :loading="loading" size="small" striped-rows>
+                <AppTable
+                  :items="negosiasiRows"
+                  :loading="loading"
+                  data-key="negosiasi_id"
+                  :fill-viewport="false"
+                >
                   <template #empty>
                     <div class="ee-empty">
                       <p>Belum ada ronde negosiasi.</p>
@@ -830,7 +830,7 @@ onMounted(boot);
                       </div>
                     </template>
                   </Column>
-                </DataTable>
+                </AppTable>
               </TabPanel>
 
               <TabPanel v-if="can('mpv_list')" value="mpv">
@@ -843,7 +843,12 @@ onMounted(boot);
                     @click="openMpvForm()"
                   />
                 </div>
-                <DataTable :value="mpvRows" :loading="loading" size="small" striped-rows>
+                <AppTable
+                  :items="mpvRows"
+                  :loading="loading"
+                  data-key="mpv_id"
+                  :fill-viewport="false"
+                >
                   <template #empty>
                     <div class="ee-empty">
                       <p>Belum ada penilaian MPV.</p>
@@ -872,7 +877,7 @@ onMounted(boot);
                       />
                     </template>
                   </Column>
-                </DataTable>
+                </AppTable>
               </TabPanel>
 
               <TabPanel v-if="can('fppmkl_list')" value="fppmkl">
@@ -885,7 +890,12 @@ onMounted(boot);
                     @click="openFppmklForm()"
                   />
                 </div>
-                <DataTable :value="fppmklRows" :loading="loading" size="small" striped-rows>
+                <AppTable
+                  :items="fppmklRows"
+                  :loading="loading"
+                  data-key="fppmkl_id"
+                  :fill-viewport="false"
+                >
                   <template #empty>
                     <div class="ee-empty">
                       <p>Belum ada penilaian FPPMKL.</p>
@@ -914,7 +924,7 @@ onMounted(boot);
                       />
                     </template>
                   </Column>
-                </DataTable>
+                </AppTable>
               </TabPanel>
 
               <TabPanel v-if="can('sanggah_list')" value="sanggah">
@@ -930,7 +940,12 @@ onMounted(boot);
                     @click="openSanggahForm()"
                   />
                 </div>
-                <DataTable :value="sanggahRows" :loading="loading" size="small" striped-rows>
+                <AppTable
+                  :items="sanggahRows"
+                  :loading="loading"
+                  data-key="sanggah_id"
+                  :fill-viewport="false"
+                >
                   <template #empty>
                     <div class="ee-empty">
                       <p>Belum ada sanggah untuk paket ini.</p>
@@ -967,7 +982,7 @@ onMounted(boot);
                       />
                     </template>
                   </Column>
-                </DataTable>
+                </AppTable>
               </TabPanel>
             </TabPanels>
           </Tabs>
@@ -977,8 +992,7 @@ onMounted(boot);
           <img :src="emptyTableImg" alt="" width="120" height="120" />
           <p>Pilih paket untuk mulai evaluasi.</p>
         </div>
-      </div>
-    </div>
+    </EprocDomainCard>
 
     <AppModalDialog
       v-model:visible="showSkorForm"

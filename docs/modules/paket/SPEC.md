@@ -16,7 +16,7 @@ Plug-and-play tahap = sub-handler di `apps/mod/paket/stages/` yang di-resolve le
 
 ### Pembentukan paket (`paket_insert`)
 
-1. Tim Pengadaan memilih usulan berstatus **`disetujui`** (picklist lokal `paket_usulan_picklist` — baca tabel `usulan`, bukan `module('usulan')`).
+1. Tim Pengadaan memilih usulan berstatus **`disetujui`** (picklist lokal `paket_usulan_picklist` — baca tabel `usulan`, bukan `module('usulan')`). UI daftar + ruang kerja memakai `EprocDomainCard` + `AppTable` pada list (pola chrome `master-data-metode`); timeline tahap tetap di workspace.
 2. Handler menyalin data terkunci: judul → `paket_judul`, HPS → `paket_hps`, `metode_id`, `tenant_id`, `usulan_id`; status awal `draft`.
 3. **Resolusi `evaluasi_metode_id`** (urutan wajib):
    1. `metode.evaluasi_metode_id` bila terisi;
@@ -172,6 +172,7 @@ Routing HTTP: `POST /api/m/paket/stage/{open\|submit\|close\|summary}` dengan `p
 
 ## Dependensi Helper `_shared`
 
+- `EprocDomainCard.vue` — chrome Card list/workspace (pola `master-data-metode`)
 - `fwModuleHelpers` (`listResponse`, `applyKeywordIlike`, `parsePageLimit`)
 - `fwUserFacingErrors` / `errValidate`
 - `eprocNotify`, `eprocAudit`, `eprocTenant`

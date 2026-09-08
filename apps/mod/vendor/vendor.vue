@@ -17,12 +17,14 @@ import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppPaginatorBar from '@/components/ui/AppPaginatorBar.vue';
+import AppTable from '@/components/ui/AppTable.vue';
+import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './vendor.css';
 
 // ============================================================
@@ -510,179 +512,176 @@ onMounted(() => {
     <AppPageAlert v-if="pageError" :message="pageError" class="mb-2" @retry="loadList" />
 
     <!-- LIST -->
-    <div v-if="viewMode === 'list'" class="ev-shell">
-      <div class="ev-shell-header">
-        <div class="ev-shell-header-text">
-          <h2 class="ev-title">Manajemen Vendor</h2>
-          <p class="ev-subtitle">
-            Registrasi, verifikasi, blacklist, kinerja, dan helpdesk penyedia
-            <span v-if="summary?.total_vendor != null"> · {{ summary.total_vendor }} data</span>
-          </p>
-        </div>
-        <div class="ev-shell-header-actions">
-          <Button
-            v-if="can('vendor_blast_send')"
-            label="Blast"
-            icon="pi pi-megaphone"
-            severity="secondary"
-            outlined
-            size="small"
-            @click="showBlast = true"
-          />
-          <Button
-            v-if="canInsert"
-            label="Registrasi"
-            icon="pi pi-plus"
-            size="small"
-            @click="openInsert"
-          />
-          <Button
-            label="Muat ulang"
-            icon="pi pi-refresh"
-            severity="secondary"
-            outlined
-            size="small"
-            :loading="loading"
-            @click="loadList"
-          />
-        </div>
-      </div>
-
-      <div class="ev-shell-body">
-        <div v-if="canList" class="ev-toolbar">
-          <InputText
-            v-model="keyword"
-            placeholder="Cari nama / NPWP…"
-            class="w-full md:w-20rem"
-            @keyup.enter="onSearch"
-          />
-          <Select
-            v-model="filterStatus"
-            :options="statusOptions"
-            option-label="label"
-            option-value="value"
-            placeholder="Status"
-            show-clear
-            class="w-12rem"
-            @change="onSearch"
-          />
-          <Button label="Cari" icon="pi pi-search" size="small" @click="onSearch" />
-        </div>
-
-        <p v-if="!canList" class="ev-muted ev-panel m-0">
-          Akun penyedia: gunakan Registrasi bila belum terhubung, atau detail profil akan dibuka
-          otomatis setelah data tersedia.
-        </p>
-
-        <DataTable
-          v-if="canList"
-          :value="rows"
-          :loading="loading"
-          data-key="vendor_id"
-          striped-rows
+    <EprocDomainCard
+      v-if="viewMode === 'list'"
+      title="Manajemen Vendor"
+      :description="
+        summary?.total_vendor != null
+          ? `Registrasi, verifikasi, blacklist, kinerja, dan helpdesk penyedia · ${summary.total_vendor} data`
+          : 'Registrasi, verifikasi, blacklist, kinerja, dan helpdesk penyedia'
+      "
+      icon="ti ti-briefcase"
+    >
+      <template #actions>
+        <Button
+          v-if="can('vendor_blast_send')"
+          label="Blast"
+          icon="pi pi-megaphone"
+          severity="secondary"
+          outlined
           size="small"
-          class="ev-panel"
-        >
-          <Column field="vendor_nama" header="Nama penyedia" sortable />
-          <Column field="vendor_npwp" header="NPWP" style="width: 9rem" />
-          <Column header="Status" style="width: 8rem">
-            <template #body="{ data }">
-              <Tag :value="statusLabel(data.vendor_status)" :severity="statusSeverity(data.vendor_status)" />
-            </template>
-          </Column>
-          <Column field="vendor_rating_rata" header="Rating" style="width: 5rem" />
-          <Column header="" style="width: 5rem">
-            <template #body="{ data }">
-              <Button
-                icon="pi pi-eye"
-                text
-                rounded
-                size="small"
-                aria-label="Detail"
-                @click="openDetail(data.vendor_id)"
-              />
-            </template>
-          </Column>
-          <template #empty>
-            <p class="ev-muted p-3 m-0">Belum ada data penyedia.</p>
-          </template>
-        </DataTable>
-      </div>
-
-      <div v-if="canList" class="ev-shell-footer">
-        <AppPaginatorBar
-          :first="first"
-          :rows="limit"
-          :total-records="total"
-          :rows-per-page-options="rowsPerPageOptions"
-          @page="onPage"
+          @click="showBlast = true"
         />
-      </div>
-    </div>
+        <Button
+          v-if="canInsert"
+          label="Registrasi"
+          icon="pi pi-plus"
+          size="small"
+          @click="openInsert"
+        />
+      </template>
+
+      <p v-if="!canList" class="ev-muted ev-panel m-0">
+        Akun penyedia: gunakan Registrasi bila belum terhubung, atau detail profil akan dibuka
+        otomatis setelah data tersedia.
+      </p>
+
+      <AppTable
+        v-if="canList"
+        :items="rows"
+        :loading="loading"
+        data-key="vendor_id"
+        :fill-viewport="false"
+      >
+        <template #toolbar>
+          <AppTableToolbar>
+            <AppTableSearchBar :loading="loading" :show-filter="false" @search="onSearch">
+              <template #search>
+                <InputText
+                  v-model="keyword"
+                  placeholder="Cari nama / NPWP…"
+                  class="w-full md:w-20rem"
+                  @keyup.enter="onSearch"
+                />
+                <Select
+                  v-model="filterStatus"
+                  :options="statusOptions"
+                  option-label="label"
+                  option-value="value"
+                  placeholder="Status"
+                  show-clear
+                  class="w-12rem"
+                  @change="onSearch"
+                />
+              </template>
+              <template #actions>
+                <Button
+                  icon="pi pi-refresh"
+                  severity="secondary"
+                  outlined
+                  rounded
+                  size="small"
+                  aria-label="Muat ulang"
+                  :loading="loading"
+                  @click="loadList"
+                />
+              </template>
+            </AppTableSearchBar>
+          </AppTableToolbar>
+        </template>
+        <Column field="vendor_nama" header="Nama penyedia" sortable />
+        <Column field="vendor_npwp" header="NPWP" style="width: 9rem" />
+        <Column header="Status" style="width: 8rem">
+          <template #body="{ data }">
+            <Tag :value="statusLabel(data.vendor_status)" :severity="statusSeverity(data.vendor_status)" />
+          </template>
+        </Column>
+        <Column field="vendor_rating_rata" header="Rating" style="width: 5rem" />
+        <Column header="" style="width: 5rem">
+          <template #body="{ data }">
+            <Button
+              icon="pi pi-eye"
+              text
+              rounded
+              size="small"
+              aria-label="Detail"
+              @click="openDetail(data.vendor_id)"
+            />
+          </template>
+        </Column>
+        <template #empty>
+          <p class="ev-muted p-3 m-0">Belum ada data penyedia.</p>
+        </template>
+        <template #footer>
+          <AppPaginatorBar
+            :first="first"
+            :rows="limit"
+            :total-records="total"
+            :rows-per-page-options="rowsPerPageOptions"
+            @page="onPage"
+          />
+        </template>
+      </AppTable>
+    </EprocDomainCard>
 
     <!-- DETAIL -->
-    <div v-else-if="viewMode === 'detail' && currentVendor" class="ev-shell">
-      <div class="ev-shell-header">
-        <div class="ev-shell-header-text">
-          <h2 class="ev-title">{{ currentVendor.vendor_nama }}</h2>
-          <p class="ev-subtitle">
-            <Tag
-              :value="statusLabel(currentVendor.vendor_status)"
-              :severity="statusSeverity(currentVendor.vendor_status)"
-              class="mr-2"
-            />
-            <span v-if="currentVendor.vendor_npwp">NPWP {{ currentVendor.vendor_npwp }}</span>
-          </p>
-        </div>
-        <div class="ev-shell-header-actions">
-          <Button
-            v-if="canList"
-            label="Kembali"
-            icon="pi pi-arrow-left"
-            severity="secondary"
-            outlined
-            size="small"
-            @click="backToList"
-          />
-          <Button
-            v-if="canVerify"
-            label="Verifikasi"
-            icon="pi pi-check"
-            size="small"
-            :loading="detailLoading"
-            @click="openVerify"
-          />
-          <Button
-            v-if="canBlacklist"
-            label="Blacklist"
-            icon="pi pi-ban"
-            severity="danger"
-            outlined
-            size="small"
-            @click="openBlacklist"
-          />
-          <Button
-            v-if="canSkor"
-            label="Nilai kinerja"
-            icon="pi pi-star"
-            severity="secondary"
-            outlined
-            size="small"
-            @click="openSkor"
-          />
-          <Button
-            v-if="canTiketCreate"
-            label="Tiket"
-            icon="pi pi-ticket"
-            severity="secondary"
-            outlined
-            size="small"
-            @click="openTiket"
-          />
-        </div>
-      </div>
+    <EprocDomainCard
+      v-else-if="viewMode === 'detail' && currentVendor"
+      :title="currentVendor.vendor_nama"
+      :description="currentVendor.vendor_npwp ? `NPWP ${currentVendor.vendor_npwp}` : ''"
+      icon="ti ti-briefcase"
+    >
+      <template #actions>
+        <Tag
+          :value="statusLabel(currentVendor.vendor_status)"
+          :severity="statusSeverity(currentVendor.vendor_status)"
+        />
+        <Button
+          v-if="canList"
+          label="Kembali"
+          icon="pi pi-arrow-left"
+          severity="secondary"
+          outlined
+          size="small"
+          @click="backToList"
+        />
+        <Button
+          v-if="canVerify"
+          label="Verifikasi"
+          icon="pi pi-check"
+          size="small"
+          :loading="detailLoading"
+          @click="openVerify"
+        />
+        <Button
+          v-if="canBlacklist"
+          label="Blacklist"
+          icon="pi pi-ban"
+          severity="danger"
+          outlined
+          size="small"
+          @click="openBlacklist"
+        />
+        <Button
+          v-if="canSkor"
+          label="Nilai kinerja"
+          icon="pi pi-star"
+          severity="secondary"
+          outlined
+          size="small"
+          @click="openSkor"
+        />
+        <Button
+          v-if="canTiketCreate"
+          label="Tiket"
+          icon="pi pi-ticket"
+          severity="secondary"
+          outlined
+          size="small"
+          @click="openTiket"
+        />
+      </template>
 
-      <div class="ev-shell-body">
         <Tabs v-model:value="detailTab">
           <TabList>
             <Tab value="profil">
@@ -878,8 +877,7 @@ onMounted(() => {
             </TabPanel>
           </TabPanels>
         </Tabs>
-      </div>
-    </div>
+    </EprocDomainCard>
 
     <!-- Modal registrasi -->
     <AppModalDialog

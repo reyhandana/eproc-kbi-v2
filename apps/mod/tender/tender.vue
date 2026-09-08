@@ -6,7 +6,6 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
@@ -20,8 +19,8 @@ import TabPanels from 'primevue/tabpanels';
 import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
-import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppPaginatorBar from '@/components/ui/AppPaginatorBar.vue';
+import AppTable from '@/components/ui/AppTable.vue';
+import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
@@ -29,6 +28,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './tender.css';
 
 // ============================================================
@@ -44,7 +44,7 @@ const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatDate } = useUtils();
 /** Paginasi tabel dari Konfigurasi Tampilan. */
-const { first, rows, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
 
 // ============================================================
 // LOCAL STATE
@@ -216,7 +216,7 @@ async function boot() {
   pageError.value = '';
   loading.value = true;
   try {
-    const meta = await module(MODULE_ID, 'data', 'list', { page: 1, limit: rows.value });
+    const meta = await module(MODULE_ID, 'data', 'list', { page: 1, limit: limit.value });
     summary.value = meta?.summary ?? meta?.result?.summary ?? {
       role: meta?.result?.role,
       own_vendor_id: meta?.result?.own_vendor_id,
@@ -249,10 +249,10 @@ async function loadPortal() {
   loading.value = true;
   pageError.value = '';
   try {
-    const page = Math.floor(first.value / rows.value) + 1;
+    const page = Math.floor(first.value / limit.value) + 1;
     const res = await module(MODULE_ID, 'paket_publik', 'list', {
       page,
-      limit: rows.value,
+      limit: limit.value,
       keyword: keyword.value || undefined,
     });
     portalRows.value = unwrapList(res.result);
@@ -269,10 +269,10 @@ async function loadPartisipasi() {
   if (!can('data_list')) return;
   loading.value = true;
   try {
-    const page = Math.floor(first.value / rows.value) + 1;
+    const page = Math.floor(first.value / limit.value) + 1;
     const res = await module(MODULE_ID, 'data', 'list', {
       page,
-      limit: rows.value,
+      limit: limit.value,
       keyword: keyword.value || undefined,
     });
     summary.value = res?.summary ?? summary.value;
@@ -622,217 +622,223 @@ onMounted(() => {
     <AppPageAlert v-if="pageError" :message="pageError" class="mb-2" />
 
     <!-- LIST -->
-    <div v-if="viewMode === 'list'" class="et-shell">
-      <div class="et-shell-header">
-        <div class="et-shell-header-text">
-          <h2 class="et-title">Tender &amp; Aanwijzing</h2>
-          <p class="et-subtitle">
-            Portal paket terbit, undangan/apply, aanwijzing, dan beauty contest
-          </p>
-        </div>
-        <div class="et-shell-header-actions">
-          <Button
-            v-if="can('undangan_kirim')"
-            label="Kirim undangan"
-            icon="pi pi-send"
-            @click="openUndangan"
-          />
-          <Button
-            label="Muat ulang"
-            icon="pi pi-refresh"
-            severity="secondary"
-            outlined
-            :loading="loading"
-            @click="boot"
-          />
-        </div>
-      </div>
-
-      <div class="et-shell-body">
-        <div v-if="summary" class="et-kpi">
-          <div class="et-kpi-item">
-            <span class="et-kpi-label">Peran</span>
-            <span class="et-kpi-value">{{ summary.role || '—' }}</span>
-          </div>
-          <div class="et-kpi-item">
-            <span class="et-kpi-label">Partisipasi</span>
-            <span class="et-kpi-value">{{ summary.total_partisipasi ?? partisipasiTotal }}</span>
-          </div>
-        </div>
-
-        <Tabs :value="listTab" @update:value="onListTab">
-          <TabList>
-            <Tab value="portal">
-              <span class="inline-flex align-items-center gap-2">
-                <i class="pi pi-globe" aria-hidden="true" /> Portal paket
-              </span>
-            </Tab>
-            <Tab value="partisipasi">
-              <span class="inline-flex align-items-center gap-2">
-                <i class="pi pi-users" aria-hidden="true" /> Partisipasi
-              </span>
-            </Tab>
-          </TabList>
-          <TabPanels>
-            <TabPanel value="portal">
-              <div class="et-toolbar mb-2">
-                <InputText
-                  v-model="keyword"
-                  placeholder="Cari judul / metode…"
-                  @keyup.enter="onSearch"
-                />
-                <Button icon="pi pi-search" label="Cari" @click="onSearch" />
-              </div>
-              <DataTable
-                :value="portalRows"
-                :loading="loading"
-                data-key="paket_id"
-                size="small"
-                striped-rows
-              >
-                <template #empty>
-                  <div class="et-empty">
-                    <img :src="emptyTableImg" alt="" />
-                    <span>Belum ada paket terbit.</span>
-                  </div>
-                </template>
-                <Column field="paket_judul" header="Judul" />
-                <Column header="Metode">
-                  <template #body="{ data }">
-                    {{ data.metode_nama || data.metode_kode || '—' }}
-                    <Tag
-                      v-if="data.metode_terbuka"
-                      class="ml-1"
-                      severity="success"
-                      value="Terbuka"
-                    />
-                    <Tag v-else class="ml-1" severity="secondary" value="Terbatas" />
-                  </template>
-                </Column>
-                <Column header="Status">
-                  <template #body="{ data }">
-                    <Tag
-                      :severity="statusSeverity[data.paket_status] || 'secondary'"
-                      :value="statusLabel(data.paket_status)"
-                    />
-                  </template>
-                </Column>
-                <Column header="Aksi" style="width: 8rem">
-                  <template #body="{ data }">
-                    <Button
-                      icon="pi pi-eye"
-                      text
-                      rounded
-                      aria-label="Buka detail"
-                      @click="openPaket(data)"
-                    />
-                  </template>
-                </Column>
-              </DataTable>
-            </TabPanel>
-            <TabPanel value="partisipasi">
-              <div class="et-toolbar mb-2">
-                <InputText
-                  v-model="keyword"
-                  placeholder="Cari partisipasi…"
-                  @keyup.enter="onSearch"
-                />
-                <Button icon="pi pi-search" label="Cari" @click="onSearch" />
-              </div>
-              <DataTable
-                :value="partisipasiRows"
-                :loading="loading"
-                data-key="tender_undangan_id"
-                size="small"
-                striped-rows
-              >
-                <template #empty>
-                  <div class="et-empty">
-                    <img :src="emptyTableImg" alt="" />
-                    <span>Belum ada partisipasi.</span>
-                  </div>
-                </template>
-                <Column field="paket_judul" header="Paket" />
-                <Column v-if="!isVendorRole" field="vendor_nama" header="Penyedia" />
-                <Column header="Sumber">
-                  <template #body="{ data }">
-                    <Tag
-                      :severity="data.tender_undangan_sumber === 'apply' ? 'success' : 'info'"
-                      :value="data.tender_undangan_sumber"
-                    />
-                  </template>
-                </Column>
-                <Column header="Status paket">
-                  <template #body="{ data }">
-                    {{ statusLabel(data.paket_status) }}
-                  </template>
-                </Column>
-                <Column header="Aksi" style="width: 8rem">
-                  <template #body="{ data }">
-                    <Button
-                      icon="pi pi-eye"
-                      text
-                      rounded
-                      aria-label="Buka paket"
-                      @click="openPaket({
-                        paket_id: data.paket_id,
-                        paket_judul: data.paket_judul,
-                        paket_status: data.paket_status,
-                        metode_kode: data.metode_kode,
-                        metode_nama: data.metode_nama,
-                        metode_terbuka: false,
-                      })"
-                    />
-                  </template>
-                </Column>
-              </DataTable>
-            </TabPanel>
-          </TabPanels>
-        </Tabs>
-      </div>
-
-      <div class="et-shell-footer">
-        <AppPaginatorBar
-          :first="first"
-          :rows="rows"
-          :total-records="listTab === 'portal' ? portalTotal : partisipasiTotal"
-          :rows-per-page-options="rowsPerPageOptions"
-          @page="onPage"
+    <EprocDomainCard
+      v-if="viewMode === 'list'"
+      title="Tender &amp; Aanwijzing"
+      description="Portal paket terbit, undangan/apply, aanwijzing, dan beauty contest"
+      icon="ti ti-mail"
+    >
+      <template #actions>
+        <Button
+          v-if="can('undangan_kirim')"
+          label="Kirim undangan"
+          icon="pi pi-send"
+          @click="openUndangan"
         />
+        <Button
+          label="Muat ulang"
+          icon="pi pi-refresh"
+          severity="secondary"
+          outlined
+          :loading="loading"
+          @click="boot"
+        />
+      </template>
+
+      <div v-if="summary" class="et-kpi mb-3">
+        <div class="et-kpi-item">
+          <span class="et-kpi-label">Peran</span>
+          <span class="et-kpi-value">{{ summary.role || '—' }}</span>
+        </div>
+        <div class="et-kpi-item">
+          <span class="et-kpi-label">Partisipasi</span>
+          <span class="et-kpi-value">{{ summary.total_partisipasi ?? partisipasiTotal }}</span>
+        </div>
       </div>
-    </div>
+
+      <Tabs :value="listTab" @update:value="onListTab">
+        <TabList>
+          <Tab value="portal">
+            <span class="inline-flex align-items-center gap-2">
+              <i class="pi pi-globe" aria-hidden="true" /> Portal paket
+            </span>
+          </Tab>
+          <Tab value="partisipasi">
+            <span class="inline-flex align-items-center gap-2">
+              <i class="pi pi-users" aria-hidden="true" /> Partisipasi
+            </span>
+          </Tab>
+        </TabList>
+        <TabPanels>
+          <TabPanel value="portal">
+            <AppTable
+              :items="portalRows"
+              :loading="loading"
+              data-key="paket_id"
+              :fill-viewport="false"
+            >
+              <template #toolbar>
+                <AppTableToolbar>
+                  <AppTableSearchBar :loading="loading" :show-filter="false" @search="onSearch">
+                    <template #search>
+                      <InputText
+                        v-model="keyword"
+                        placeholder="Cari judul / metode…"
+                        @keyup.enter="onSearch"
+                      />
+                    </template>
+                  </AppTableSearchBar>
+                </AppTableToolbar>
+              </template>
+              <template #empty>
+                <div class="et-empty">
+                  <img :src="emptyTableImg" alt="" />
+                  <span>Belum ada paket terbit.</span>
+                </div>
+              </template>
+              <Column field="paket_judul" header="Judul" />
+              <Column header="Metode">
+                <template #body="{ data }">
+                  {{ data.metode_nama || data.metode_kode || '—' }}
+                  <Tag
+                    v-if="data.metode_terbuka"
+                    class="ml-1"
+                    severity="success"
+                    value="Terbuka"
+                  />
+                  <Tag v-else class="ml-1" severity="secondary" value="Terbatas" />
+                </template>
+              </Column>
+              <Column header="Status">
+                <template #body="{ data }">
+                  <Tag
+                    :severity="statusSeverity[data.paket_status] || 'secondary'"
+                    :value="statusLabel(data.paket_status)"
+                  />
+                </template>
+              </Column>
+              <Column header="Aksi" style="width: 8rem">
+                <template #body="{ data }">
+                  <Button
+                    icon="pi pi-eye"
+                    text
+                    rounded
+                    aria-label="Buka detail"
+                    @click="openPaket(data)"
+                  />
+                </template>
+              </Column>
+              <template #footer>
+                <AppPaginatorBar
+                  :first="first"
+                  :rows="limit"
+                  :total-records="portalTotal"
+                  :rows-per-page-options="rowsPerPageOptions"
+                  @page="onPage"
+                />
+              </template>
+            </AppTable>
+          </TabPanel>
+          <TabPanel value="partisipasi">
+            <AppTable
+              :items="partisipasiRows"
+              :loading="loading"
+              data-key="tender_undangan_id"
+              :fill-viewport="false"
+            >
+              <template #toolbar>
+                <AppTableToolbar>
+                  <AppTableSearchBar :loading="loading" :show-filter="false" @search="onSearch">
+                    <template #search>
+                      <InputText
+                        v-model="keyword"
+                        placeholder="Cari partisipasi…"
+                        @keyup.enter="onSearch"
+                      />
+                    </template>
+                  </AppTableSearchBar>
+                </AppTableToolbar>
+              </template>
+              <template #empty>
+                <div class="et-empty">
+                  <img :src="emptyTableImg" alt="" />
+                  <span>Belum ada partisipasi.</span>
+                </div>
+              </template>
+              <Column field="paket_judul" header="Paket" />
+              <Column v-if="!isVendorRole" field="vendor_nama" header="Penyedia" />
+              <Column header="Sumber">
+                <template #body="{ data }">
+                  <Tag
+                    :severity="data.tender_undangan_sumber === 'apply' ? 'success' : 'info'"
+                    :value="data.tender_undangan_sumber"
+                  />
+                </template>
+              </Column>
+              <Column header="Status paket">
+                <template #body="{ data }">
+                  {{ statusLabel(data.paket_status) }}
+                </template>
+              </Column>
+              <Column header="Aksi" style="width: 8rem">
+                <template #body="{ data }">
+                  <Button
+                    icon="pi pi-eye"
+                    text
+                    rounded
+                    aria-label="Buka paket"
+                    @click="openPaket({
+                      paket_id: data.paket_id,
+                      paket_judul: data.paket_judul,
+                      paket_status: data.paket_status,
+                      metode_kode: data.metode_kode,
+                      metode_nama: data.metode_nama,
+                      metode_terbuka: false,
+                    })"
+                  />
+                </template>
+              </Column>
+              <template #footer>
+                <AppPaginatorBar
+                  :first="first"
+                  :rows="limit"
+                  :total-records="partisipasiTotal"
+                  :rows-per-page-options="rowsPerPageOptions"
+                  @page="onPage"
+                />
+              </template>
+            </AppTable>
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+    </EprocDomainCard>
 
     <!-- DETAIL -->
-    <div v-else class="et-shell">
-      <div class="et-shell-header">
-        <div class="et-shell-header-text">
-          <h2 class="et-title">{{ selectedPaket?.paket_judul || 'Detail paket' }}</h2>
-          <p class="et-subtitle">
-            {{ statusLabel(selectedPaket?.paket_status) }}
-            · {{ selectedPaket?.metode_nama || selectedPaket?.metode_kode || '—' }}
-          </p>
-        </div>
-        <div class="et-shell-header-actions">
-          <Button
-            v-if="can('apply_paket') && selectedPaket?.metode_terbuka"
-            label="Apply"
-            icon="pi pi-check"
-            :loading="saving"
-            @click="onApply"
-          />
-          <Button
-            v-if="can('undangan_kirim')"
-            label="Undang"
-            icon="pi pi-send"
-            severity="secondary"
-            @click="openUndangan"
-          />
-          <Button label="Kembali" icon="pi pi-arrow-left" text @click="backToList" />
-        </div>
-      </div>
+    <EprocDomainCard
+      v-else
+      :title="selectedPaket?.paket_judul || 'Detail paket'"
+      :description="`${statusLabel(selectedPaket?.paket_status)} · ${selectedPaket?.metode_nama || selectedPaket?.metode_kode || '—'}`"
+      icon="ti ti-mail"
+    >
+      <template #actions>
+        <Button
+          v-if="can('apply_paket') && selectedPaket?.metode_terbuka"
+          label="Apply"
+          icon="pi pi-check"
+          :loading="saving"
+          @click="onApply"
+        />
+        <Button
+          v-if="can('undangan_kirim')"
+          label="Undang"
+          icon="pi pi-send"
+          severity="secondary"
+          @click="openUndangan"
+        />
+        <Button label="Kembali" icon="pi pi-arrow-left" text @click="backToList" />
+      </template>
 
-      <div class="et-shell-body">
-        <Tabs :value="detailTab" @update:value="onDetailTab">
+      <Tabs :value="detailTab" @update:value="onDetailTab">
           <TabList>
             <Tab value="info">
               <span class="inline-flex align-items-center gap-2">
@@ -947,24 +953,24 @@ onMounted(() => {
                 Belum ada meeting — masukkan paket_tahap_id lalu muat atau buat jadwal.
               </Message>
 
-              <h3 class="et-title" style="font-size: 0.95rem">Presensi</h3>
-              <DataTable
-                :value="aanwijzingData?.presensi || []"
-                size="small"
+              <h3 class="et-section-title">Presensi</h3>
+              <AppTable
+                :items="aanwijzingData?.presensi || []"
+                :fill-viewport="false"
                 class="mb-3"
               >
-                <template #empty><span class="et-subtitle">Belum ada presensi.</span></template>
+                <template #empty><span class="et-muted">Belum ada presensi.</span></template>
                 <Column field="vendor_nama" header="Penyedia" />
                 <Column header="Hadir">
                   <template #body="{ data }">
                     <Checkbox :model-value="!!data.aanwijzing_presensi_hadir" :binary="true" disabled />
                   </template>
                 </Column>
-              </DataTable>
+              </AppTable>
 
-              <h3 class="et-title" style="font-size: 0.95rem">Q&amp;A</h3>
-              <DataTable :value="aanwijzingData?.tanya_jawab || []" size="small">
-                <template #empty><span class="et-subtitle">Belum ada pertanyaan.</span></template>
+              <h3 class="et-section-title">Q&amp;A</h3>
+              <AppTable :items="aanwijzingData?.tanya_jawab || []" :fill-viewport="false">
+                <template #empty><span class="et-muted">Belum ada pertanyaan.</span></template>
                 <Column field="vendor_nama" header="Penyedia" />
                 <Column field="aanwijzing_pertanyaan" header="Pertanyaan" />
                 <Column field="aanwijzing_jawaban" header="Jawaban" />
@@ -979,7 +985,7 @@ onMounted(() => {
                     />
                   </template>
                 </Column>
-              </DataTable>
+              </AppTable>
             </TabPanel>
 
             <TabPanel value="bc">
@@ -1000,7 +1006,7 @@ onMounted(() => {
               <Message severity="secondary" :closable="false" class="mb-2">
                 Panel pluggable — kosong jika tahap beauty contest tidak ada di metode paket.
               </Message>
-              <DataTable :value="bcRows" size="small" data-key="beauty_contest_id">
+              <AppTable :items="bcRows" data-key="beauty_contest_id" :fill-viewport="false">
                 <template #empty>
                   <div class="et-empty">
                     <span>Tidak ada data beauty contest.</span>
@@ -1023,12 +1029,11 @@ onMounted(() => {
                     />
                   </template>
                 </Column>
-              </DataTable>
+              </AppTable>
             </TabPanel>
           </TabPanels>
         </Tabs>
-      </div>
-    </div>
+    </EprocDomainCard>
 
     <!-- Dialog undangan -->
     <AppModalDialog

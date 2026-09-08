@@ -5,7 +5,8 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
+import IconField from 'primevue/iconfield';
+import InputIcon from 'primevue/inputicon';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
@@ -18,13 +19,15 @@ import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppPaginatorBar from '@/components/ui/AppPaginatorBar.vue';
+import AppTable from '@/components/ui/AppTable.vue';
+import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './inventory.css';
 
 /** ID modul = folder / RBAC / dispatcher. */
@@ -37,7 +40,7 @@ const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatNumber } = useUtils();
 /** Paginasi tabel dari Konfigurasi Tampilan. */
-const { first, rows, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
 
 /** Error muat halaman. */
 const pageError = ref('');
@@ -145,8 +148,8 @@ async function loadList() {
   loading.value = true;
   pageError.value = '';
   try {
-    const page = Math.floor(first.value / rows.value) + 1;
-    const payload = { page, limit: rows.value, keyword: appliedKeyword.value };
+    const page = Math.floor(first.value / limit.value) + 1;
+    const payload = { page, limit: limit.value, keyword: appliedKeyword.value };
     let res;
     if (activeTab.value === 'barang') {
       res = await module(MODULE_ID, 'inventory', 'list', payload);
@@ -321,127 +324,181 @@ onMounted(() => {
 
 <template>
   <div class="module-inventory" :class="{ 'fw-dialog-host': showForm }">
-    <div class="drc-shell">
-      <header class="drc-shell-header">
-        <div class="flex justify-content-between align-items-start flex-wrap gap-2">
-          <div>
-            <h1 class="inv-title">Manajemen Inventory</h1>
-            <p class="inv-sub">Stok operasional internal — bukan pengganti usulan atau paket tender.</p>
-          </div>
-          <div class="flex gap-2 align-items-center">
-            <Tag v-if="!inventoryEnabled" value="Inventory nonaktif" severity="warn" />
-            <Button v-if="canCreate" :label="createLabel" icon="pi pi-plus" @click="openCreate" />
-          </div>
+    <EprocDomainCard
+      title="Manajemen Inventory"
+      description="Stok operasional internal — bukan pengganti usulan atau paket tender."
+      icon="ti ti-package"
+    >
+      <template #actions>
+        <Tag v-if="!inventoryEnabled" value="Inventory nonaktif" severity="warn" />
+        <Button v-if="canCreate" :label="createLabel" icon="pi pi-plus" size="small" @click="openCreate" />
+      </template>
+
+      <AppPageAlert v-if="pageError" class="mb-3">{{ pageError }}</AppPageAlert>
+
+      <Message v-if="!inventoryEnabled && !pageError" severity="warn" :closable="false" class="mb-3">
+        Fitur inventory nonaktif. Aktifkan di Konfigurasi Mesin Pengadaan bila organisasi ini
+        mengelola stok internal.
+      </Message>
+
+      <div v-if="inventoryEnabled" class="inv-kpi">
+        <div class="inv-kpi-card">
+          <p class="inv-kpi-label">Jumlah barang</p>
+          <p class="inv-kpi-value">{{ formatNumber(kpi.item_count) }}</p>
         </div>
-      </header>
-
-      <div class="drc-shell-body">
-        <AppPageAlert v-if="pageError" class="mb-3">{{ pageError }}</AppPageAlert>
-
-        <Message v-if="!inventoryEnabled && !pageError" severity="warn" :closable="false" class="mb-3">
-          Fitur inventory nonaktif. Aktifkan di Konfigurasi Mesin Pengadaan bila organisasi ini
-          mengelola stok internal.
-        </Message>
-
-        <div v-if="inventoryEnabled" class="inv-kpi">
-          <div class="inv-kpi-card">
-            <p class="inv-kpi-label">Jumlah barang</p>
-            <p class="inv-kpi-value">{{ formatNumber(kpi.item_count) }}</p>
-          </div>
-          <div class="inv-kpi-card">
-            <p class="inv-kpi-label">Stok habis</p>
-            <p class="inv-kpi-value">{{ formatNumber(kpi.stok_habis) }}</p>
-          </div>
-          <div class="inv-kpi-card">
-            <p class="inv-kpi-label">Permintaan terbuka</p>
-            <p class="inv-kpi-value">{{ formatNumber(kpi.permintaan_terbuka) }}</p>
-          </div>
+        <div class="inv-kpi-card">
+          <p class="inv-kpi-label">Stok habis</p>
+          <p class="inv-kpi-value">{{ formatNumber(kpi.stok_habis) }}</p>
         </div>
-
-        <Tabs v-if="inventoryEnabled" v-model:value="activeTab">
-          <TabList>
-            <Tab value="barang">Barang</Tab>
-            <Tab value="permintaan">Permintaan</Tab>
-            <Tab value="mutasi">Mutasi</Tab>
-          </TabList>
-          <TabPanels>
-            <TabPanel value="barang">
-              <div class="inv-toolbar">
-                <div class="inv-field flex-1">
-                  <label for="inv-kw">Cari</label>
-                  <InputText id="inv-kw" v-model="keyword" placeholder="Nama atau tipe…" @keydown.enter="applyFilter" />
-                </div>
-                <Button label="Terapkan" icon="pi pi-filter" severity="secondary" outlined @click="applyFilter" />
-              </div>
-              <DataTable :value="tableRows" :loading="loading" data-key="inventory_id" striped-rows>
-                <Column field="inventory_nama" header="Nama" />
-                <Column field="inventory_tipe" header="Tipe" />
-                <Column field="inventory_satuan" header="Satuan" />
-                <Column header="Stok">
-                  <template #body="{ data }">{{ formatNumber(data.inventory_stok) }}</template>
-                </Column>
-                <Column v-if="canMutateItem" header="" style="width: 6rem">
-                  <template #body="{ data }">
-                    <Button
-                      v-if="can('inventory_update')"
-                      icon="pi pi-pencil"
-                      text
-                      rounded
-                      aria-label="Ubah barang"
-                      @click="openItemEdit(data)"
-                    />
-                  </template>
-                </Column>
-              </DataTable>
-            </TabPanel>
-
-            <TabPanel value="permintaan">
-              <DataTable :value="tableRows" :loading="loading" data-key="inventory_permintaan_id" striped-rows>
-                <Column field="inventory_nama" header="Barang" />
-                <Column header="Qty">
-                  <template #body="{ data }">{{ formatNumber(data.inventory_permintaan_qty) }}</template>
-                </Column>
-                <Column header="Status">
-                  <template #body="{ data }">
-                    <Tag :value="data.inventory_permintaan_status" :severity="reqSeverity(data.inventory_permintaan_status)" />
-                  </template>
-                </Column>
-                <Column field="inventory_permintaan_catatan" header="Catatan" />
-                <Column v-if="canDecide" header="" style="width: 8rem">
-                  <template #body="{ data }">
-                    <template v-if="data.inventory_permintaan_status === 'diajukan'">
-                      <Button icon="pi pi-check" text rounded aria-label="Setujui" @click="decideReq(data, 'setujui')" />
-                      <Button icon="pi pi-times" text rounded severity="danger" aria-label="Tolak" @click="decideReq(data, 'tolak')" />
-                    </template>
-                  </template>
-                </Column>
-              </DataTable>
-            </TabPanel>
-
-            <TabPanel value="mutasi">
-              <DataTable :value="tableRows" :loading="loading" data-key="inventory_mutasi_id" striped-rows>
-                <Column field="inventory_nama" header="Barang" />
-                <Column field="inventory_mutasi_tipe" header="Jenis" />
-                <Column header="Qty">
-                  <template #body="{ data }">{{ formatNumber(data.inventory_mutasi_qty) }}</template>
-                </Column>
-                <Column field="inventory_mutasi_catatan" header="Catatan" />
-              </DataTable>
-            </TabPanel>
-          </TabPanels>
-        </Tabs>
+        <div class="inv-kpi-card">
+          <p class="inv-kpi-label">Permintaan terbuka</p>
+          <p class="inv-kpi-value">{{ formatNumber(kpi.permintaan_terbuka) }}</p>
+        </div>
       </div>
 
-      <footer class="drc-shell-footer">
-        <AppPaginatorBar
-          :first="first"
-          :rows="rows"
-          :total-records="tableTotal"
-          :rows-per-page-options="rowsPerPageOptions"
-          @page="onPage"
-        />
-      </footer>
-    </div>
+      <Tabs v-if="inventoryEnabled" v-model:value="activeTab">
+        <TabList>
+          <Tab value="barang">Barang</Tab>
+          <Tab value="permintaan">Permintaan</Tab>
+          <Tab value="mutasi">Mutasi</Tab>
+        </TabList>
+        <TabPanels>
+          <TabPanel value="barang">
+            <AppTable
+              :items="tableRows"
+              :loading="loading"
+              data-key="inventory_id"
+              :fill-viewport="false"
+            >
+              <template #toolbar>
+                <AppTableToolbar>
+                  <AppTableSearchBar :loading="loading" :show-filter="false" @search="applyFilter">
+                    <template #search>
+                      <IconField>
+                        <InputIcon class="pi pi-search" />
+                        <InputText
+                          id="inv-kw"
+                          v-model="keyword"
+                          size="small"
+                          placeholder="Nama atau tipe…"
+                          style="min-width: 12rem; max-width: 22rem"
+                          @keyup.enter="applyFilter"
+                        />
+                      </IconField>
+                    </template>
+                    <template #actions>
+                      <Button
+                        icon="pi pi-refresh"
+                        severity="secondary"
+                        outlined
+                        rounded
+                        size="small"
+                        aria-label="Muat ulang"
+                        :loading="loading"
+                        @click="loadList"
+                      />
+                    </template>
+                  </AppTableSearchBar>
+                </AppTableToolbar>
+              </template>
+              <Column field="inventory_nama" header="Nama">
+                <template #body="{ data }">
+                  <AppHighlightText :text="data.inventory_nama" :keyword="appliedKeyword" />
+                </template>
+              </Column>
+              <Column field="inventory_tipe" header="Tipe" />
+              <Column field="inventory_satuan" header="Satuan" />
+              <Column header="Stok">
+                <template #body="{ data }">{{ formatNumber(data.inventory_stok) }}</template>
+              </Column>
+              <Column v-if="canMutateItem" header="" style="width: 6rem">
+                <template #body="{ data }">
+                  <Button
+                    v-if="can('inventory_update')"
+                    icon="pi pi-pencil"
+                    text
+                    rounded
+                    aria-label="Ubah barang"
+                    @click="openItemEdit(data)"
+                  />
+                </template>
+              </Column>
+              <template #footer>
+                <AppPaginatorBar
+                  :first="first"
+                  :rows="limit"
+                  :total-records="tableTotal"
+                  :rows-per-page-options="rowsPerPageOptions"
+                  @page="onPage"
+                />
+              </template>
+            </AppTable>
+          </TabPanel>
+
+          <TabPanel value="permintaan">
+            <AppTable
+              :items="tableRows"
+              :loading="loading"
+              data-key="inventory_permintaan_id"
+              :fill-viewport="false"
+            >
+              <Column field="inventory_nama" header="Barang" />
+              <Column header="Qty">
+                <template #body="{ data }">{{ formatNumber(data.inventory_permintaan_qty) }}</template>
+              </Column>
+              <Column header="Status">
+                <template #body="{ data }">
+                  <Tag :value="data.inventory_permintaan_status" :severity="reqSeverity(data.inventory_permintaan_status)" />
+                </template>
+              </Column>
+              <Column field="inventory_permintaan_catatan" header="Catatan" />
+              <Column v-if="canDecide" header="" style="width: 8rem">
+                <template #body="{ data }">
+                  <template v-if="data.inventory_permintaan_status === 'diajukan'">
+                    <Button icon="pi pi-check" text rounded aria-label="Setujui" @click="decideReq(data, 'setujui')" />
+                    <Button icon="pi pi-times" text rounded severity="danger" aria-label="Tolak" @click="decideReq(data, 'tolak')" />
+                  </template>
+                </template>
+              </Column>
+              <template #footer>
+                <AppPaginatorBar
+                  :first="first"
+                  :rows="limit"
+                  :total-records="tableTotal"
+                  :rows-per-page-options="rowsPerPageOptions"
+                  @page="onPage"
+                />
+              </template>
+            </AppTable>
+          </TabPanel>
+
+          <TabPanel value="mutasi">
+            <AppTable
+              :items="tableRows"
+              :loading="loading"
+              data-key="inventory_mutasi_id"
+              :fill-viewport="false"
+            >
+              <Column field="inventory_nama" header="Barang" />
+              <Column field="inventory_mutasi_tipe" header="Jenis" />
+              <Column header="Qty">
+                <template #body="{ data }">{{ formatNumber(data.inventory_mutasi_qty) }}</template>
+              </Column>
+              <Column field="inventory_mutasi_catatan" header="Catatan" />
+              <template #footer>
+                <AppPaginatorBar
+                  :first="first"
+                  :rows="limit"
+                  :total-records="tableTotal"
+                  :rows-per-page-options="rowsPerPageOptions"
+                  @page="onPage"
+                />
+              </template>
+            </AppTable>
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+    </EprocDomainCard>
 
     <AppModalDialog
       v-model:visible="showForm"

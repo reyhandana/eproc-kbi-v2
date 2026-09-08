@@ -79,6 +79,7 @@ Alur sama dengan entitas `anggaran` / tipe dokumen `anggaran`.
 ## Dependensi Helper `_shared`
 
 - `eprocTenant`, `eprocFlags`, `eprocApproval`, `eprocAudit`, `fwModuleHelpers`, `fwUserFacingErrors`
+- UI: `EprocDomainCard` + `AppTable` (pola `master-data-metode`; dua tab + filter)
 
 ## Bukan Tanggung Jawab Modul Ini
 

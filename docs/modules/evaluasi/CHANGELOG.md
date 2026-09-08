@@ -1,5 +1,11 @@
 # Changelog: evaluasi
 
+## 2026-09-08
+
+### Changed
+
+- UI: chrome `EprocDomainCard` + `AppTable` (pola `master-data-metode`); tab skor / hasil / negosiasi / MPV / FPPMKL / sanggah tetap.
+
 ## 2026-09-07 — Reverse Auction adapter
 
 ### Added

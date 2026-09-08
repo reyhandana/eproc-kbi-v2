@@ -1,78 +1,13 @@
-/* Token visual modul kontrak — pola shell penetapan */
+/* Token visual modul kontrak — isi kartu EprocDomainCard */
 
 .module-kontrak {
-  --ek-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
-  --ek-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
-  --ek-text: var(--fw-text, var(--p-text-color, #0f172a));
   --ek-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
   --ek-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
-  --ek-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
-  --ek-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
   --ek-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
 
   font-family: var(--fw-font, inherit);
   font-size: var(--ek-font);
-  color: var(--ek-text);
-  background: transparent;
   min-width: 0;
-  min-height: 0;
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
-  height: 100%;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex: 1 1 auto;
-}
-
-.module-kontrak .ek-shell {
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--ek-surface);
-  border: 1px solid var(--ek-border);
-  border-radius: var(--ek-radius);
-  box-shadow: var(--ek-shadow);
-}
-
-.module-kontrak .ek-shell-header {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--ek-border);
-}
-
-.module-kontrak .ek-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 650;
-}
-
-.module-kontrak .ek-subtitle {
-  margin: 0.2rem 0 0;
-  color: var(--ek-text-muted);
-  font-size: 0.8rem;
-}
-
-.module-kontrak .ek-shell-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  padding: 0.75rem 1rem 1rem;
-}
-
-.module-kontrak .ek-shell-footer {
-  flex: 0 0 auto;
-  padding: 0.5rem 1rem;
-  border-top: 1px solid var(--ek-border);
 }
 
 .module-kontrak .ek-toolbar {
@@ -136,6 +71,10 @@
   grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
   gap: 1rem;
   min-height: 0;
+}
+
+.module-kontrak :deep(.ek-row-selected) {
+  background: color-mix(in srgb, var(--p-primary-color, #2563eb) 8%, transparent);
 }
 
 @media (max-width: 900px) {

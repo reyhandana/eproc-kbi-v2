@@ -5,19 +5,22 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
+import IconField from 'primevue/iconfield';
+import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppPaginatorBar from '@/components/ui/AppPaginatorBar.vue';
+import AppTable from '@/components/ui/AppTable.vue';
+import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './customer.css';
 
 /** ID modul = folder / RBAC / dispatcher. */
@@ -30,7 +33,7 @@ const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError } = useUtils();
 /** Paginasi tabel. */
-const { first, rows, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
 
 /** Error halaman. */
 const pageError = ref('');
@@ -85,10 +88,10 @@ async function loadList() {
   loading.value = true;
   pageError.value = '';
   try {
-    const page = Math.floor(first.value / rows.value) + 1;
+    const page = Math.floor(first.value / limit.value) + 1;
     const res = await module(MODULE_ID, 'customer', 'list', {
       page,
-      limit: rows.value,
+      limit: limit.value,
       keyword: appliedKeyword.value,
     });
     tableRows.value = unwrapList(res.result);
@@ -192,80 +195,99 @@ onMounted(() => {
 
 <template>
   <div class="module-customer" :class="{ 'fw-dialog-host': showForm }">
-    <div class="drc-shell">
-      <header class="drc-shell-header">
-        <div class="flex justify-content-between align-items-start flex-wrap gap-2">
-          <div>
-            <h1 class="cst-title">Mitra / Customer</h1>
-            <p class="cst-sub">Master mitra atau pelanggan non-vendor — terpisah dari penyedia tender.</p>
-          </div>
-          <div class="flex gap-2 align-items-center">
-            <Tag v-if="!customerEnabled" value="Customer nonaktif" severity="warn" />
-            <Button v-if="canInsert" label="Tambah mitra" icon="pi pi-plus" @click="openCreate" />
-          </div>
-        </div>
-      </header>
+    <EprocDomainCard
+      title="Mitra / Customer"
+      description="Master mitra atau pelanggan non-vendor — terpisah dari penyedia tender."
+      icon="ti ti-users"
+    >
+      <template #actions>
+        <Tag v-if="!customerEnabled" value="Customer nonaktif" severity="warn" />
+        <Button v-if="canInsert" label="Tambah mitra" icon="pi pi-plus" size="small" @click="openCreate" />
+      </template>
 
-      <div class="drc-shell-body">
-        <AppPageAlert v-if="pageError" class="mb-3">{{ pageError }}</AppPageAlert>
-        <Message v-if="!customerEnabled && !pageError" severity="warn" :closable="false" class="mb-3">
-          Master mitra nonaktif. Aktifkan di Konfigurasi Mesin Pengadaan bila organisasi ini
-          mengelola relasi non-vendor.
-        </Message>
+      <AppPageAlert v-if="pageError" class="mb-3">{{ pageError }}</AppPageAlert>
+      <Message v-if="!customerEnabled && !pageError" severity="warn" :closable="false" class="mb-3">
+        Master mitra nonaktif. Aktifkan di Konfigurasi Mesin Pengadaan bila organisasi ini
+        mengelola relasi non-vendor.
+      </Message>
 
-        <template v-if="customerEnabled">
-          <div class="cst-toolbar">
-            <div class="cst-field flex-1">
-              <label for="cst-kw">Cari</label>
-              <InputText
-                id="cst-kw"
-                v-model="keyword"
-                placeholder="Nama, kontak, atau alamat…"
-                @keydown.enter="applyFilter"
-              />
-            </div>
-            <Button label="Terapkan" icon="pi pi-filter" severity="secondary" outlined @click="applyFilter" />
-          </div>
-
-          <DataTable :value="tableRows" :loading="loading" data-key="customer_id" striped-rows>
-            <Column field="customer_nama" header="Nama" />
-            <Column field="customer_kontak" header="Kontak" />
-            <Column field="customer_alamat" header="Alamat" />
-            <Column header="" style="width: 8rem">
-              <template #body="{ data }">
+      <AppTable
+        v-if="customerEnabled"
+        :items="tableRows"
+        :loading="loading"
+        data-key="customer_id"
+        :fill-viewport="false"
+      >
+        <template #toolbar>
+          <AppTableToolbar>
+            <AppTableSearchBar :loading="loading" :show-filter="false" @search="applyFilter">
+              <template #search>
+                <IconField>
+                  <InputIcon class="pi pi-search" />
+                  <InputText
+                    id="cst-kw"
+                    v-model="keyword"
+                    size="small"
+                    placeholder="Nama, kontak, atau alamat…"
+                    style="min-width: 12rem; max-width: 22rem"
+                    @keyup.enter="applyFilter"
+                  />
+                </IconField>
+              </template>
+              <template #actions>
                 <Button
-                  v-if="can('customer_update')"
-                  icon="pi pi-pencil"
-                  text
+                  icon="pi pi-refresh"
+                  severity="secondary"
+                  outlined
                   rounded
-                  aria-label="Ubah mitra"
-                  @click="openEdit(data)"
-                />
-                <Button
-                  v-if="can('customer_delete')"
-                  icon="pi pi-trash"
-                  text
-                  rounded
-                  severity="danger"
-                  aria-label="Hapus mitra"
-                  @click="deleteRow(data)"
+                  size="small"
+                  aria-label="Muat ulang"
+                  :loading="loading"
+                  @click="loadList"
                 />
               </template>
-            </Column>
-          </DataTable>
+            </AppTableSearchBar>
+          </AppTableToolbar>
         </template>
-      </div>
-
-      <footer class="drc-shell-footer">
-        <AppPaginatorBar
-          :first="first"
-          :rows="rows"
-          :total-records="tableTotal"
-          :rows-per-page-options="rowsPerPageOptions"
-          @page="onPage"
-        />
-      </footer>
-    </div>
+        <Column field="customer_nama" header="Nama">
+          <template #body="{ data }">
+            <AppHighlightText :text="data.customer_nama" :keyword="appliedKeyword" />
+          </template>
+        </Column>
+        <Column field="customer_kontak" header="Kontak" />
+        <Column field="customer_alamat" header="Alamat" />
+        <Column header="" style="width: 8rem">
+          <template #body="{ data }">
+            <Button
+              v-if="can('customer_update')"
+              icon="pi pi-pencil"
+              text
+              rounded
+              aria-label="Ubah mitra"
+              @click="openEdit(data)"
+            />
+            <Button
+              v-if="can('customer_delete')"
+              icon="pi pi-trash"
+              text
+              rounded
+              severity="danger"
+              aria-label="Hapus mitra"
+              @click="deleteRow(data)"
+            />
+          </template>
+        </Column>
+        <template #footer>
+          <AppPaginatorBar
+            :first="first"
+            :rows="limit"
+            :total-records="tableTotal"
+            :rows-per-page-options="rowsPerPageOptions"
+            @page="onPage"
+          />
+        </template>
+      </AppTable>
+    </EprocDomainCard>
 
     <AppModalDialog
       v-model:visible="showForm"

@@ -1,5 +1,11 @@
 # Changelog: kontrak
 
+## 2026-09-08
+
+### Changed
+
+- UI: chrome `EprocDomainCard` + `AppTable` (pola `master-data-metode`); master–detail 2 kolom (daftar kiri / detail kanan) tetap di dalam kartu.
+
 ## 2026-09-07
 
 ### Added

@@ -1,5 +1,10 @@
 # Changelog: rencana
 
+## 2026-09-08
+
+### Changed
+- UI list/detail memakai `EprocDomainCard` + `AppTable` (pola master-data-metode); shell custom `er-shell` dihapus.
+
 ## 2026-09-07
 
 ### Changed

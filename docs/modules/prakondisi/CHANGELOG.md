@@ -1,5 +1,10 @@
 # Changelog: prakondisi
 
+## 2026-09-08
+
+### Changed
+- Layout list `drc-shell` diganti `EprocDomainCard` + `AppTable` (selaras modul pengadaan lain); tab, filter, dan dialog tetap.
+
 ## 2026-09-07
 
 ### Added

@@ -139,6 +139,8 @@ Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue.
 - `fwUserFacingErrors.ts` — `errValidate`
 - `fwModuleHelpers.ts` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`
 
+- UI: `EprocDomainCard` (chrome Card), `AppTable` / `AppTableToolbar` (list + detail item)
+
 Helper lokal: `apps/mod/rencana/helpers.ts` (gate `plan_type`, `plan_binding`, stub import, pesan matrix).
 
 ## Bukan Tanggung Jawab Modul Ini

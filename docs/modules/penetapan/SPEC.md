@@ -117,6 +117,11 @@ Konsumen kontrak membaca tabel `penetapan` langsung (bukan wajib lewat action pr
 - `eprocNotify` — notifikasi penetapan / PIC
 - `eprocAudit` — jejak domain bila `audit_log` ada
 - `eprocApproval` (opsional Fase 2) — approval berjenjang bila flag tenant aktif
+- `EprocDomainCard` — chrome Card UI (pola `master-data-metode`)
+
+## UI
+
+- Kartu `EprocDomainCard` + `AppTable` pada tab ranking / penetapan / PIC. Vue hanya `module('penetapan')`.
 
 ## Bukan Tanggung Jawab Modul Ini
 

@@ -1,4 +1,4 @@
-/* Token visual modul config-engine — pola shell dev-ref-customer */
+/* Token visual modul config-engine — form di dalam EprocDomainCard */
 
 .module-config-engine {
   --ece-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
@@ -7,82 +7,11 @@
   --ece-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
   --ece-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
   --ece-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
-  --ece-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
   --ece-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
 
   font-family: var(--fw-font, inherit);
   font-size: var(--ece-font);
   color: var(--ece-text);
-  background: transparent;
-  min-width: 0;
-  min-height: 0;
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
-  height: 100%;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex: 1 1 auto;
-}
-
-.module-config-engine .ece-shell {
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--ece-surface);
-  border: 1px solid var(--ece-border);
-  border-radius: var(--ece-radius);
-  box-shadow: var(--ece-shadow);
-}
-
-.module-config-engine .ece-shell-header {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--ece-border);
-}
-
-.module-config-engine .ece-shell-header-text {
-  flex: 1 1 12rem;
-}
-
-.module-config-engine .ece-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 650;
-}
-
-.module-config-engine .ece-subtitle {
-  margin: 0.2rem 0 0;
-  color: var(--ece-text-muted);
-  font-size: 0.8rem;
-}
-
-.module-config-engine .ece-shell-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  padding: 1rem;
-}
-
-.module-config-engine .ece-shell-footer {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  border-top: 1px solid var(--ece-border);
-  background: var(--ece-surface);
 }
 
 .module-config-engine .ece-groups {
@@ -145,4 +74,15 @@
   gap: 0.75rem;
   min-height: 8rem;
   color: var(--ece-text-muted);
+}
+
+.module-config-engine .ece-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--ece-border);
 }

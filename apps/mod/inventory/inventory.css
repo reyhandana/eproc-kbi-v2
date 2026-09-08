@@ -1,60 +1,14 @@
 /**
- * Token CSS modul inventory (shell CRUD).
+ * Token CSS modul inventory (chrome Card + AppTable).
  */
 
 .module-inventory {
-  --inv-bg: var(--fw-bg, var(--p-surface-ground));
   --inv-card: var(--p-surface-card, #fff);
   --inv-border: var(--fw-border, var(--p-surface-border));
-  --inv-text: var(--fw-text, var(--p-text-color));
   --inv-muted: var(--p-text-muted-color, #64748b);
   --inv-radius: var(--fw-radius, 0.75rem);
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  background: var(--inv-bg);
-  color: var(--inv-text);
+  color: var(--fw-text, var(--p-text-color));
   font-size: var(--fw-font-size-md, 0.925rem);
-}
-
-.module-inventory .drc-shell {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-
-.module-inventory .drc-shell-header {
-  flex-shrink: 0;
-  padding: 0.85rem 1rem;
-  border-bottom: 1px solid var(--inv-border);
-  background: var(--inv-card);
-}
-
-.module-inventory .drc-shell-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 1rem;
-}
-
-.module-inventory .drc-shell-footer {
-  flex-shrink: 0;
-  padding: 0.5rem 1rem;
-  border-top: 1px solid var(--inv-border);
-  background: var(--inv-card);
-}
-
-.module-inventory .inv-title {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 650;
-}
-
-.module-inventory .inv-sub {
-  margin: 0.2rem 0 0;
-  color: var(--inv-muted);
-  font-size: 0.85rem;
 }
 
 .module-inventory .inv-kpi {
@@ -81,14 +35,6 @@
   margin: 0.15rem 0 0;
   font-size: 1.25rem;
   font-weight: 650;
-}
-
-.module-inventory .inv-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: flex-end;
-  margin-bottom: 1rem;
 }
 
 .module-inventory .inv-field label {

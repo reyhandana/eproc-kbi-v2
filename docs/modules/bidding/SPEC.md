@@ -151,6 +151,7 @@ Tidak boleh: impor `{module_id}.ts` lain, `module('modul-lain', …)` dari Vue.
 - `fwModuleHelpers` (`listResponse`) — list paginasi
 - `fwUserFacingErrors` — pesan validasi submit/ceiling/jendela waktu
 - (Task 2) pola notifikasi domain bila sudah ada helper eproc notify
+- UI: `EprocDomainCard` (chrome Card), `AppTable` / `AppTableToolbar` (ronde, lelang, detail)
 
 ## Bukan Tanggung Jawab Modul Ini
 

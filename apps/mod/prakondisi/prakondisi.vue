@@ -5,7 +5,8 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
+import IconField from 'primevue/iconfield';
+import InputIcon from 'primevue/inputicon';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
@@ -17,7 +18,8 @@ import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppPaginatorBar from '@/components/ui/AppPaginatorBar.vue';
+import AppTable from '@/components/ui/AppTable.vue';
+import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
@@ -25,6 +27,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './prakondisi.css';
 
 // ============================================================
@@ -40,7 +43,7 @@ const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatCurrency } = useUtils();
 /** Paginasi tabel dari Konfigurasi Tampilan. */
-const { first, rows, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
 
 // ============================================================
 // LOCAL STATE
@@ -205,10 +208,10 @@ async function loadList() {
   loading.value = true;
   pageError.value = '';
   try {
-    const page = Math.floor(first.value / rows.value) + 1;
+    const page = Math.floor(first.value / limit.value) + 1;
     const res = await module(MODULE_ID, listOption, 'list', {
       page,
-      limit: rows.value,
+      limit: limit.value,
       keyword: keyword.value || undefined,
     });
     const list = unwrapList(res.result);
@@ -522,205 +525,234 @@ onMounted(() => {
 
 <template>
   <div class="module-prakondisi" :class="{ 'fw-dialog-host': showForm || showDokumenForm }">
-    <div class="drc-shell">
-      <header class="drc-shell-header">
-        <div class="flex justify-content-between align-items-start flex-wrap gap-2">
-          <div>
-            <h1 class="prk-title">Prakondisi Pengadaan</h1>
-            <p class="prk-sub">Kelola izin prinsip dan persetujuan anggaran sebelum usulan pengadaan.</p>
-          </div>
-          <div class="flex gap-2 align-items-center">
-            <Tag
-              v-if="!prinsipEnabled"
-              value="Izin prinsip nonaktif"
-              severity="warn"
-            />
-            <Tag
-              v-if="!anggaranEnabled"
-              value="Anggaran nonaktif"
-              severity="warn"
-            />
-            <Button
-              v-if="canInsertActive"
-              label="Buat baru"
-              icon="pi pi-plus"
-              @click="openCreate"
-            />
-          </div>
-        </div>
-      </header>
-
-      <div class="drc-shell-body">
-        <AppPageAlert v-if="pageError" class="mb-3">{{ pageError }}</AppPageAlert>
-
-        <Tabs v-model:value="activeTab">
-          <TabList>
-            <Tab value="prinsip">
-              <span class="inline-flex align-items-center gap-2">
-                <i class="pi pi-file-check" aria-hidden="true" />
-                Izin Prinsip
-              </span>
-            </Tab>
-            <Tab value="anggaran">
-              <span class="inline-flex align-items-center gap-2">
-                <i class="pi pi-wallet" aria-hidden="true" />
-                Persetujuan Anggaran
-              </span>
-            </Tab>
-          </TabList>
-
-          <TabPanels>
-            <TabPanel value="prinsip">
-              <Message v-if="!prinsipEnabled" severity="warn" :closable="false" class="mb-3">
-                Fitur izin prinsip nonaktif untuk organisasi ini. Aktifkan di Konfigurasi Mesin Pengadaan
-                bila diperlukan.
-              </Message>
-
-              <div class="prk-toolbar">
-                <div class="prk-field flex-1">
-                  <label for="prk-kw-prinsip">Cari</label>
-                  <InputText
-                    id="prk-kw-prinsip"
-                    v-model="keyword"
-                    placeholder="Judul, lokasi, unit…"
-                    @keydown.enter="applyFilter"
-                  />
-                </div>
-                <Button label="Terapkan" icon="pi pi-filter" severity="secondary" outlined @click="applyFilter" />
-                <Button
-                  icon="pi pi-refresh"
-                  severity="secondary"
-                  text
-                  aria-label="Muat ulang"
-                  :loading="loading"
-                  @click="loadList"
-                />
-              </div>
-
-              <DataTable
-                :value="prinsipRows"
-                :loading="loading"
-                data-key="prinsip_id"
-                size="small"
-                striped-rows
-              >
-                <template #empty>
-                  <div class="prk-empty">
-                    <img :src="emptyTableImg" alt="" />
-                    <span>Belum ada data izin prinsip.</span>
-                  </div>
-                </template>
-                <Column field="prinsip_judul" header="Judul" />
-                <Column field="unit_id" header="Unit" style="width: 6rem">
-                  <template #body="{ data }">{{ data.unit_id || '—' }}</template>
-                </Column>
-                <Column field="prinsip_pagu" header="Pagu" style="width: 9rem">
-                  <template #body="{ data }">{{ money(data.prinsip_pagu) }}</template>
-                </Column>
-                <Column field="prinsip_status" header="Status" style="width: 10rem">
-                  <template #body="{ data }">
-                    <Tag
-                      :value="statusLabel(data.prinsip_status)"
-                      :severity="statusSeverity[data.prinsip_status] || 'secondary'"
-                    />
-                  </template>
-                </Column>
-                <Column header="" style="width: 5rem">
-                  <template #body="{ data }">
-                    <Button
-                      v-if="can('prinsip_get')"
-                      label="Ubah"
-                      size="small"
-                      text
-                      @click="openEdit(data)"
-                    />
-                  </template>
-                </Column>
-              </DataTable>
-            </TabPanel>
-
-            <TabPanel value="anggaran">
-              <Message v-if="!anggaranEnabled" severity="warn" :closable="false" class="mb-3">
-                Fitur persetujuan anggaran nonaktif untuk organisasi ini. Aktifkan di Konfigurasi Mesin
-                Pengadaan bila diperlukan.
-              </Message>
-
-              <div class="prk-toolbar">
-                <div class="prk-field flex-1">
-                  <label for="prk-kw-anggaran">Cari</label>
-                  <InputText
-                    id="prk-kw-anggaran"
-                    v-model="keyword"
-                    placeholder="Judul, unit…"
-                    @keydown.enter="applyFilter"
-                  />
-                </div>
-                <Button label="Terapkan" icon="pi pi-filter" severity="secondary" outlined @click="applyFilter" />
-                <Button
-                  icon="pi pi-refresh"
-                  severity="secondary"
-                  text
-                  aria-label="Muat ulang"
-                  :loading="loading"
-                  @click="loadList"
-                />
-              </div>
-
-              <DataTable
-                :value="anggaranRows"
-                :loading="loading"
-                data-key="anggaran_id"
-                size="small"
-                striped-rows
-              >
-                <template #empty>
-                  <div class="prk-empty">
-                    <img :src="emptyTableImg" alt="" />
-                    <span>Belum ada data persetujuan anggaran.</span>
-                  </div>
-                </template>
-                <Column field="anggaran_judul" header="Judul" />
-                <Column field="unit_id" header="Unit" style="width: 6rem">
-                  <template #body="{ data }">{{ data.unit_id || '—' }}</template>
-                </Column>
-                <Column field="anggaran_nilai" header="Nilai" style="width: 9rem">
-                  <template #body="{ data }">{{ money(data.anggaran_nilai) }}</template>
-                </Column>
-                <Column field="anggaran_status" header="Status" style="width: 10rem">
-                  <template #body="{ data }">
-                    <Tag
-                      :value="statusLabel(data.anggaran_status)"
-                      :severity="statusSeverity[data.anggaran_status] || 'secondary'"
-                    />
-                  </template>
-                </Column>
-                <Column header="" style="width: 5rem">
-                  <template #body="{ data }">
-                    <Button
-                      v-if="can('anggaran_get')"
-                      label="Ubah"
-                      size="small"
-                      text
-                      @click="openEdit(data)"
-                    />
-                  </template>
-                </Column>
-              </DataTable>
-            </TabPanel>
-          </TabPanels>
-        </Tabs>
-      </div>
-
-      <footer class="drc-shell-footer">
-        <AppPaginatorBar
-          :first="first"
-          :rows="rows"
-          :total-records="isPrinsipTab ? prinsipTotal : anggaranTotal"
-          :rows-per-page-options="rowsPerPageOptions"
-          @page="onPage"
+    <EprocDomainCard
+      title="Prakondisi Pengadaan"
+      description="Kelola izin prinsip dan persetujuan anggaran sebelum usulan pengadaan."
+      icon="ti ti-file-check"
+    >
+      <template #actions>
+        <Tag
+          v-if="!prinsipEnabled"
+          value="Izin prinsip nonaktif"
+          severity="warn"
         />
-      </footer>
-    </div>
+        <Tag
+          v-if="!anggaranEnabled"
+          value="Anggaran nonaktif"
+          severity="warn"
+        />
+        <Button
+          v-if="canInsertActive"
+          label="Buat baru"
+          icon="pi pi-plus"
+          size="small"
+          @click="openCreate"
+        />
+      </template>
+
+      <AppPageAlert v-if="pageError" class="mb-3">{{ pageError }}</AppPageAlert>
+
+      <Tabs v-model:value="activeTab">
+        <TabList>
+          <Tab value="prinsip">
+            <span class="inline-flex align-items-center gap-2">
+              <i class="pi pi-file-check" aria-hidden="true" />
+              Izin Prinsip
+            </span>
+          </Tab>
+          <Tab value="anggaran">
+            <span class="inline-flex align-items-center gap-2">
+              <i class="pi pi-wallet" aria-hidden="true" />
+              Persetujuan Anggaran
+            </span>
+          </Tab>
+        </TabList>
+
+        <TabPanels>
+          <TabPanel value="prinsip">
+            <Message v-if="!prinsipEnabled" severity="warn" :closable="false" class="mb-3">
+              Fitur izin prinsip nonaktif untuk organisasi ini. Aktifkan di Konfigurasi Mesin Pengadaan
+              bila diperlukan.
+            </Message>
+
+            <AppTable
+              :items="prinsipRows"
+              :loading="loading"
+              data-key="prinsip_id"
+              :fill-viewport="false"
+            >
+              <template #toolbar>
+                <AppTableToolbar>
+                  <AppTableSearchBar :loading="loading" :show-filter="false" @search="applyFilter">
+                    <template #search>
+                      <IconField>
+                        <InputIcon class="pi pi-search" />
+                        <InputText
+                          id="prk-kw-prinsip"
+                          v-model="keyword"
+                          size="small"
+                          placeholder="Judul, lokasi, unit…"
+                          style="min-width: 12rem; max-width: 22rem"
+                          @keyup.enter="applyFilter"
+                        />
+                      </IconField>
+                    </template>
+                    <template #actions>
+                      <Button
+                        icon="pi pi-refresh"
+                        severity="secondary"
+                        outlined
+                        rounded
+                        size="small"
+                        aria-label="Muat ulang"
+                        :loading="loading"
+                        @click="loadList"
+                      />
+                    </template>
+                  </AppTableSearchBar>
+                </AppTableToolbar>
+              </template>
+              <template #empty>
+                <div class="prk-empty">
+                  <img :src="emptyTableImg" alt="" />
+                  <span>Belum ada data izin prinsip.</span>
+                </div>
+              </template>
+              <Column field="prinsip_judul" header="Judul">
+                <template #body="{ data }">
+                  <AppHighlightText :text="data.prinsip_judul" :keyword="keyword" />
+                </template>
+              </Column>
+              <Column field="unit_id" header="Unit" style="width: 6rem">
+                <template #body="{ data }">{{ data.unit_id || '—' }}</template>
+              </Column>
+              <Column field="prinsip_pagu" header="Pagu" style="width: 9rem">
+                <template #body="{ data }">{{ money(data.prinsip_pagu) }}</template>
+              </Column>
+              <Column field="prinsip_status" header="Status" style="width: 10rem">
+                <template #body="{ data }">
+                  <Tag
+                    :value="statusLabel(data.prinsip_status)"
+                    :severity="statusSeverity[data.prinsip_status] || 'secondary'"
+                  />
+                </template>
+              </Column>
+              <Column header="" style="width: 5rem">
+                <template #body="{ data }">
+                  <Button
+                    v-if="can('prinsip_get')"
+                    label="Ubah"
+                    size="small"
+                    text
+                    @click="openEdit(data)"
+                  />
+                </template>
+              </Column>
+              <template #footer>
+                <AppPaginatorBar
+                  :first="first"
+                  :rows="limit"
+                  :total-records="prinsipTotal"
+                  :rows-per-page-options="rowsPerPageOptions"
+                  @page="onPage"
+                />
+              </template>
+            </AppTable>
+          </TabPanel>
+
+          <TabPanel value="anggaran">
+            <Message v-if="!anggaranEnabled" severity="warn" :closable="false" class="mb-3">
+              Fitur persetujuan anggaran nonaktif untuk organisasi ini. Aktifkan di Konfigurasi Mesin
+              Pengadaan bila diperlukan.
+            </Message>
+
+            <AppTable
+              :items="anggaranRows"
+              :loading="loading"
+              data-key="anggaran_id"
+              :fill-viewport="false"
+            >
+              <template #toolbar>
+                <AppTableToolbar>
+                  <AppTableSearchBar :loading="loading" :show-filter="false" @search="applyFilter">
+                    <template #search>
+                      <IconField>
+                        <InputIcon class="pi pi-search" />
+                        <InputText
+                          id="prk-kw-anggaran"
+                          v-model="keyword"
+                          size="small"
+                          placeholder="Judul, unit…"
+                          style="min-width: 12rem; max-width: 22rem"
+                          @keyup.enter="applyFilter"
+                        />
+                      </IconField>
+                    </template>
+                    <template #actions>
+                      <Button
+                        icon="pi pi-refresh"
+                        severity="secondary"
+                        outlined
+                        rounded
+                        size="small"
+                        aria-label="Muat ulang"
+                        :loading="loading"
+                        @click="loadList"
+                      />
+                    </template>
+                  </AppTableSearchBar>
+                </AppTableToolbar>
+              </template>
+              <template #empty>
+                <div class="prk-empty">
+                  <img :src="emptyTableImg" alt="" />
+                  <span>Belum ada data persetujuan anggaran.</span>
+                </div>
+              </template>
+              <Column field="anggaran_judul" header="Judul">
+                <template #body="{ data }">
+                  <AppHighlightText :text="data.anggaran_judul" :keyword="keyword" />
+                </template>
+              </Column>
+              <Column field="unit_id" header="Unit" style="width: 6rem">
+                <template #body="{ data }">{{ data.unit_id || '—' }}</template>
+              </Column>
+              <Column field="anggaran_nilai" header="Nilai" style="width: 9rem">
+                <template #body="{ data }">{{ money(data.anggaran_nilai) }}</template>
+              </Column>
+              <Column field="anggaran_status" header="Status" style="width: 10rem">
+                <template #body="{ data }">
+                  <Tag
+                    :value="statusLabel(data.anggaran_status)"
+                    :severity="statusSeverity[data.anggaran_status] || 'secondary'"
+                  />
+                </template>
+              </Column>
+              <Column header="" style="width: 5rem">
+                <template #body="{ data }">
+                  <Button
+                    v-if="can('anggaran_get')"
+                    label="Ubah"
+                    size="small"
+                    text
+                    @click="openEdit(data)"
+                  />
+                </template>
+              </Column>
+              <template #footer>
+                <AppPaginatorBar
+                  :first="first"
+                  :rows="limit"
+                  :total-records="anggaranTotal"
+                  :rows-per-page-options="rowsPerPageOptions"
+                  @page="onPage"
+                />
+              </template>
+            </AppTable>
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+    </EprocDomainCard>
 
     <!-- Form entitas -->
     <AppModalDialog
@@ -829,7 +861,11 @@ onMounted(() => {
             @click="openDokumenCreate"
           />
         </div>
-        <DataTable :value="activeDokumen" size="small" data-key="prinsip_dokumen_id">
+        <AppTable
+          :items="activeDokumen"
+          :data-key="isPrinsipTab ? 'prinsip_dokumen_id' : 'anggaran_dokumen_id'"
+          :fill-viewport="false"
+        >
           <template #empty>
             <span class="text-color-secondary">Belum ada dokumen.</span>
           </template>
@@ -865,7 +901,7 @@ onMounted(() => {
               />
             </template>
           </Column>
-        </DataTable>
+        </AppTable>
       </div>
 
       <template #footer>

@@ -1,18 +1,20 @@
 <script setup>
 /**
- * Modul laporan — pilih jenis rekap, filter periode, DataTable, ekspor CSV.
+ * Modul laporan — pilih jenis rekap, filter periode, AppTable, ekspor CSV.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import Select from 'primevue/select';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import AppTable from '@/components/ui/AppTable.vue';
+import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './laporan.css';
 
 /** ID modul = folder / RBAC / dispatcher. */
@@ -175,6 +177,11 @@ const periodCaption = computed(() => {
   return `Periode ${formatDate(p.from, 'DM3Y')} – ${formatDate(p.to, 'DM3Y')}`;
 });
 
+/** Baris tampilan dengan kunci unik. */
+const tableItems = computed(() =>
+  rows.value.map((r, i) => ({ ...r, __row_key: String(i) })),
+);
+
 watch(reportType, () => {
   void loadReport();
 });
@@ -189,108 +196,99 @@ onMounted(async () => {
 
 <template>
   <div class="module-laporan">
-    <div class="drc-shell">
-      <header class="drc-shell-header">
-        <div class="flex justify-content-between align-items-start flex-wrap gap-2">
-          <div>
-            <h1 class="lap-title">Laporan & Rekap</h1>
-            <p class="lap-sub">
-              Rekap operasional pengadaan
-              <span v-if="periodCaption"> · {{ periodCaption }}</span>
-            </p>
-          </div>
-          <div class="flex gap-2">
-            <Button
-              label="Muat ulang"
-              icon="pi pi-refresh"
-              size="small"
-              severity="secondary"
-              outlined
-              :loading="loading"
-              @click="loadReport"
-            />
-            <Button
-              v-if="can('lap_export')"
-              label="Export CSV"
-              icon="pi pi-download"
-              size="small"
-              :loading="exportLoading"
-              @click="onExport"
-            />
-          </div>
-        </div>
-      </header>
-
-      <div class="drc-shell-body">
-        <AppPageAlert
-          v-if="pageError"
-          class="mb-3"
-        >
-          {{ pageError }}
-        </AppPageAlert>
-
-        <div class="lap-toolbar">
-          <div class="lap-field">
-            <label for="lap-type">Jenis laporan</label>
-            <Select
-              id="lap-type"
-              v-model="reportType"
-              :options="reportOptions"
-              option-label="label"
-              option-value="id"
-              placeholder="Pilih laporan"
-              class="w-16rem"
-            />
-          </div>
-          <div class="lap-field">
-            <label for="lap-period">Periode</label>
-            <DatePicker
-              id="lap-period"
-              v-model="periodDates"
-              selection-mode="range"
-              date-format="dd/mm/yy"
-              show-icon
-              hide-on-range-selection
-              class="w-18rem"
-            />
-          </div>
-          <Button
-            label="Terapkan"
-            icon="pi pi-check"
-            size="small"
-            :loading="loading"
-            @click="loadReport"
-          />
-        </div>
-
-        <DataTable
-          :value="rows"
-          :loading="loading"
+    <EprocDomainCard title="Laporan & Rekap" icon="ti ti-report-analytics">
+      <template #subtitle>
+        Rekap operasional pengadaan
+        <span v-if="periodCaption"> · {{ periodCaption }}</span>
+      </template>
+      <template #actions>
+        <Button
+          label="Muat ulang"
+          icon="pi pi-refresh"
           size="small"
-          striped-rows
-          show-gridlines
-          :paginator="rows.length > 15"
-          :rows="15"
-          empty-message="Tidak ada data untuk filter ini."
-        >
-          <Column
-            v-for="col in columns"
-            :key="col"
-            :field="col"
-            :header="colLabel(col)"
-          >
-            <template #body="{ data }">
-              {{ formatCell(col, data[col]) }}
-            </template>
-          </Column>
-        </DataTable>
-      </div>
+          severity="secondary"
+          outlined
+          :loading="loading"
+          @click="loadReport"
+        />
+        <Button
+          v-if="can('lap_export')"
+          label="Export CSV"
+          icon="pi pi-download"
+          size="small"
+          :loading="exportLoading"
+          @click="onExport"
+        />
+      </template>
 
-      <footer class="drc-shell-footer">
-        <span class="text-sm" style="color: var(--lap-muted)">
-          {{ formatNumber(rows.length) }} baris · ekspor CSV (Excel/PDF menyusul)
-        </span>
-      </footer>
-    </div>
+      <AppPageAlert v-if="pageError" class="mb-3">
+        {{ pageError }}
+      </AppPageAlert>
+
+      <AppTable
+        :items="tableItems"
+        :loading="loading"
+        data-key="__row_key"
+        :fill-viewport="false"
+      >
+        <template #toolbar>
+          <AppTableToolbar>
+            <div class="lap-toolbar">
+              <div class="lap-field">
+                <label for="lap-type">Jenis laporan</label>
+                <Select
+                  id="lap-type"
+                  v-model="reportType"
+                  :options="reportOptions"
+                  option-label="label"
+                  option-value="id"
+                  placeholder="Pilih laporan"
+                  class="w-16rem"
+                />
+              </div>
+              <div class="lap-field">
+                <label for="lap-period">Periode</label>
+                <DatePicker
+                  id="lap-period"
+                  v-model="periodDates"
+                  selection-mode="range"
+                  date-format="dd/mm/yy"
+                  show-icon
+                  hide-on-range-selection
+                  class="w-18rem"
+                />
+              </div>
+              <Button
+                label="Terapkan"
+                icon="pi pi-check"
+                size="small"
+                :loading="loading"
+                @click="loadReport"
+              />
+            </div>
+          </AppTableToolbar>
+        </template>
+
+        <Column
+          v-for="col in columns"
+          :key="col"
+          :field="col"
+          :header="colLabel(col)"
+        >
+          <template #body="{ data }">
+            {{ formatCell(col, data[col]) }}
+          </template>
+        </Column>
+
+        <template #empty>
+          Tidak ada data untuk filter ini.
+        </template>
+        <template #footer>
+          <span class="text-sm" style="color: var(--lap-muted)">
+            {{ formatNumber(rows.length) }} baris · ekspor CSV (Excel/PDF menyusul)
+          </span>
+        </template>
+      </AppTable>
+    </EprocDomainCard>
   </div>
 </template>

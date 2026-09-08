@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-08 — Unreleased / v0.2
+
+### Changed
+
+- Layout Card + AppTable + Tabs (Profil / Katalog formula / Tipe ronde), selaras `master-data-metode`.
+
 ## 2026-09-08 — Unreleased / v0.1
 
 ### Added

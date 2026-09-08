@@ -12,7 +12,8 @@ import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppPaginatorBar from '@/components/ui/AppPaginatorBar.vue';
+import AppTable from '@/components/ui/AppTable.vue';
+import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
@@ -20,6 +21,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import StageStubPanel from './components/stages/StageStubPanel.vue';
 import './paket.css';
 
@@ -36,7 +38,7 @@ const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatCurrency } = useUtils();
 /** Paginasi tabel dari Konfigurasi Tampilan. */
-const { first, rows, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
 
 // ============================================================
 // LOCAL STATE
@@ -197,10 +199,10 @@ async function loadList() {
   loading.value = true;
   pageError.value = '';
   try {
-    const page = Math.floor(first.value / rows.value) + 1;
+    const page = Math.floor(first.value / limit.value) + 1;
     const res = await module(MODULE_ID, 'paket', 'list', {
       page,
-      limit: rows.value,
+      limit: limit.value,
       keyword: keyword.value,
       status: filterStatus.value,
     });
@@ -513,141 +515,136 @@ onMounted(async () => {
     <AppPageAlert v-if="pageError" :message="pageError" class="mb-2" />
 
     <!-- LIST -->
-    <div v-if="viewMode === 'list'" class="ep-shell">
-      <div class="ep-shell-header">
-        <div class="ep-shell-header-text">
-          <h2 class="ep-title">Paket &amp; Tahap Pengadaan</h2>
-          <p class="ep-subtitle">Bentuk paket dari usulan disetujui dan orkestrasi tahap pengadaan.</p>
-        </div>
-        <div class="ep-shell-header-actions">
-          <Button
-            v-if="can('paket_insert')"
-            label="Bentuk paket"
-            icon="pi pi-plus"
-            @click="openCreate"
-          />
-        </div>
-      </div>
-
-      <div class="ep-shell-body">
-        <div class="ep-toolbar">
-          <InputText
-            v-model="keyword"
-            placeholder="Cari judul / metode…"
-            @keydown.enter="onSearch"
-          />
-          <Select
-            v-model="filterStatus"
-            :options="statusOptions"
-            option-label="label"
-            option-value="value"
-            placeholder="Status"
-            show-clear
-            @change="onSearch"
-          />
-          <Button label="Cari" icon="pi pi-search" outlined @click="onSearch" />
-        </div>
-
-        <DataTable
-          :value="rowsData"
-          :loading="loading"
-          data-key="paket_id"
-          striped-rows
-          size="small"
-        >
-          <template #empty>
-            <div class="ep-empty">
-              <img :src="emptyTableImg" alt="" />
-              <span>Belum ada paket.</span>
-            </div>
-          </template>
-          <Column header="Judul" field="paket_judul">
-            <template #body="{ data }">
-              <button type="button" class="p-link" @click="openWorkspace(data)">
-                {{ data.paket_judul }}
-              </button>
-            </template>
-          </Column>
-          <Column header="Metode" style="width: 10rem">
-            <template #body="{ data }">
-              {{ data.metode_nama || data.metode_kode || '—' }}
-            </template>
-          </Column>
-          <Column header="HPS" style="width: 8rem">
-            <template #body="{ data }">{{ money(data.paket_hps) }}</template>
-          </Column>
-          <Column header="Status" style="width: 8rem">
-            <template #body="{ data }">
-              <Tag
-                :value="statusLabel(data.paket_status)"
-                :severity="statusSeverity[data.paket_status] || 'secondary'"
-              />
-            </template>
-          </Column>
-          <Column header="" style="width: 6rem">
-            <template #body="{ data }">
-              <Button
-                icon="pi pi-eye"
-                text
-                rounded
-                aria-label="Buka ruang kerja"
-                @click="openWorkspace(data)"
-              />
-            </template>
-          </Column>
-        </DataTable>
-      </div>
-
-      <div class="ep-shell-footer">
-        <AppPaginatorBar
-          :first="first"
-          :rows="rows"
-          :total-records="total"
-          :rows-per-page-options="rowsPerPageOptions"
-          @page="onPage"
+    <EprocDomainCard
+      v-if="viewMode === 'list'"
+      title="Paket & Tahap Pengadaan"
+      description="Bentuk paket dari usulan disetujui dan orkestrasi tahap pengadaan."
+      icon="ti ti-package"
+    >
+      <template #actions>
+        <Button
+          v-if="can('paket_insert')"
+          label="Bentuk paket"
+          icon="pi pi-plus"
+          @click="openCreate"
         />
-      </div>
-    </div>
+      </template>
+
+      <AppTable
+        :items="rowsData"
+        :loading="loading"
+        data-key="paket_id"
+        :fill-viewport="false"
+      >
+        <template #toolbar>
+          <AppTableToolbar>
+            <AppTableSearchBar :loading="loading" :show-filter="false" @search="onSearch">
+              <template #search>
+                <InputText
+                  v-model="keyword"
+                  placeholder="Cari judul / metode…"
+                  @keydown.enter="onSearch"
+                />
+                <Select
+                  v-model="filterStatus"
+                  :options="statusOptions"
+                  option-label="label"
+                  option-value="value"
+                  placeholder="Status"
+                  show-clear
+                  @change="onSearch"
+                />
+              </template>
+            </AppTableSearchBar>
+          </AppTableToolbar>
+        </template>
+        <template #empty>
+          <div class="ep-empty">
+            <img :src="emptyTableImg" alt="" />
+            <span>Belum ada paket.</span>
+          </div>
+        </template>
+        <Column header="Judul" field="paket_judul">
+          <template #body="{ data }">
+            <button type="button" class="p-link" @click="openWorkspace(data)">
+              {{ data.paket_judul }}
+            </button>
+          </template>
+        </Column>
+        <Column header="Metode" style="width: 10rem">
+          <template #body="{ data }">
+            {{ data.metode_nama || data.metode_kode || '—' }}
+          </template>
+        </Column>
+        <Column header="HPS" style="width: 8rem">
+          <template #body="{ data }">{{ money(data.paket_hps) }}</template>
+        </Column>
+        <Column header="Status" style="width: 8rem">
+          <template #body="{ data }">
+            <Tag
+              :value="statusLabel(data.paket_status)"
+              :severity="statusSeverity[data.paket_status] || 'secondary'"
+            />
+          </template>
+        </Column>
+        <Column header="" style="width: 6rem">
+          <template #body="{ data }">
+            <Button
+              icon="pi pi-eye"
+              text
+              rounded
+              aria-label="Buka ruang kerja"
+              @click="openWorkspace(data)"
+            />
+          </template>
+        </Column>
+        <template #footer>
+          <AppPaginatorBar
+            :first="first"
+            :rows="limit"
+            :total-records="total"
+            :rows-per-page-options="rowsPerPageOptions"
+            @page="onPage"
+          />
+        </template>
+      </AppTable>
+    </EprocDomainCard>
 
     <!-- WORKSPACE -->
-    <div v-else class="ep-shell">
-      <div class="ep-shell-header">
-        <div class="ep-shell-header-text">
-          <h2 class="ep-title">{{ detail?.paket_judul || 'Ruang kerja paket' }}</h2>
-          <p class="ep-subtitle">
-            Status:
-            <Tag
-              :value="statusLabel(detail?.paket_status)"
-              :severity="statusSeverity[detail?.paket_status] || 'secondary'"
-            />
-          </p>
-        </div>
-        <div class="ep-shell-header-actions">
-          <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined @click="backToList" />
-          <Button
-            v-if="can('paket_publish') && detail?.paket_status === 'draft'"
-            label="Terbitkan"
-            icon="pi pi-send"
-            @click="publishPaket"
-          />
-          <Button
-            v-if="can('paket_ubah_evaluasi_metode')"
-            label="Profil evaluasi"
-            icon="pi pi-sliders-h"
-            outlined
-            @click="openEvalForm"
-          />
-          <Button
-            v-if="can('paket_dokumen_insert')"
-            label="Dokumen"
-            icon="pi pi-file"
-            outlined
-            @click="openDokumenForm"
-          />
-        </div>
-      </div>
+    <EprocDomainCard
+      v-else
+      :title="detail?.paket_judul || 'Ruang kerja paket'"
+      description="Ruang kerja tahap · Stage Engine internal paket"
+      icon="ti ti-package"
+    >
+      <template #actions>
+        <Tag
+          :value="statusLabel(detail?.paket_status)"
+          :severity="statusSeverity[detail?.paket_status] || 'secondary'"
+        />
+        <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined @click="backToList" />
+        <Button
+          v-if="can('paket_publish') && detail?.paket_status === 'draft'"
+          label="Terbitkan"
+          icon="pi pi-send"
+          @click="publishPaket"
+        />
+        <Button
+          v-if="can('paket_ubah_evaluasi_metode')"
+          label="Profil evaluasi"
+          icon="pi pi-sliders-h"
+          outlined
+          @click="openEvalForm"
+        />
+        <Button
+          v-if="can('paket_dokumen_insert')"
+          label="Dokumen"
+          icon="pi pi-file"
+          outlined
+          @click="openDokumenForm"
+        />
+      </template>
 
-      <div class="ep-shell-body">
         <div v-if="detailLoading" class="ep-empty">Memuat…</div>
         <template v-else-if="detail">
           <div class="ep-meta-grid">
@@ -760,12 +757,7 @@ onMounted(async () => {
             </div>
           </div>
         </template>
-      </div>
-
-      <div class="ep-shell-footer">
-        <span class="ep-subtitle">Ruang kerja tahap · Stage Engine internal paket</span>
-      </div>
-    </div>
+    </EprocDomainCard>
 
     <!-- FORM INSERT -->
     <AppModalDialog

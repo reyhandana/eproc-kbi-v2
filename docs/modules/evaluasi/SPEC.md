@@ -145,7 +145,12 @@ Hasil ranking dikonsumsi penetapan lewat **tabel** `evaluasi_hasil` (bukan actio
 
 - `fwModuleHelpers` (`listResponse`) — list paginasi (Task 2)
 - `fwUserFacingErrors` — tolak skor `harga_otomatis`, validasi bobot/hitung
+- `EprocDomainCard` — chrome Card UI (pola `master-data-metode`)
 - Formula plugins lokal di `apps/mod/evaluasi/formulas/` (Task 2 — bukan `_shared`)
+
+## UI
+
+- Kartu `EprocDomainCard` + `AppTable` per tab (skor / hasil / negosiasi / MPV / FPPMKL / sanggah); dialog form `AppModalDialog`. Vue hanya `module('evaluasi')`.
 
 ## Bukan Tanggung Jawab Modul Ini
 

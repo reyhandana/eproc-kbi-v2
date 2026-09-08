@@ -5,14 +5,13 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
-import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppPaginatorBar from '@/components/ui/AppPaginatorBar.vue';
+import AppTable from '@/components/ui/AppTable.vue';
+import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
@@ -20,6 +19,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './rencana.css';
 
 // ============================================================
@@ -35,7 +35,7 @@ const toast = useToast();
 const { confirm, confirmDelete } = useSwal();
 const { formatUserFacingError, formatCurrency } = useUtils();
 /** Paginasi tabel dari Konfigurasi Tampilan. */
-const { first, rows, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
 
 // ============================================================
 // LOCAL STATE
@@ -161,10 +161,10 @@ async function loadList() {
   loading.value = true;
   pageError.value = '';
   try {
-    const page = Math.floor(first.value / rows.value) + 1;
+    const page = Math.floor(first.value / limit.value) + 1;
     const res = await module(MODULE_ID, 'rencana', 'list', {
       page,
-      limit: rows.value,
+      limit: limit.value,
       rencana_tahun: filterTahun.value || undefined,
       unit_id: filterUnit.value || undefined,
     });
@@ -373,233 +373,226 @@ onMounted(() => {
     <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
 
     <!-- ── LIST ── -->
-    <div v-if="viewMode === 'list'" class="er-shell">
-      <header class="er-shell-header">
-        <div class="er-shell-header-text">
-          <h1 class="er-title">Rencana Anggaran</h1>
-          <p class="er-subtitle">
-            Susun rencana {{ planTypeLabel }} per tahun dan unit; kelola item pagu dan saldo.
-          </p>
-        </div>
-        <div class="er-shell-header-actions">
-          <Tag
-            v-if="summary"
-            :value="planEnabled ? `Aktif: ${planTypeLabel}` : 'Nonaktif (none)'"
-            :severity="planEnabled ? 'success' : 'warn'"
-          />
-          <Button
-            v-if="can('rencana_insert') && planEnabled"
-            label="Buat rencana"
-            icon="pi pi-plus"
-            @click="openCreate"
-          />
-        </div>
-      </header>
-
-      <div class="er-shell-body">
-        <Message v-if="summary && !planEnabled" severity="warn" :closable="false">
-          Fitur rencana nonaktif untuk organisasi ini (plan_type=none). Atur jenis rencana di Konfigurasi
-          Mesin Pengadaan bila ingin memakai modul ini.
-        </Message>
-
-        <div class="er-toolbar">
-          <InputNumber
-            v-model="filterTahun"
-            input-id="er-tahun"
-            :use-grouping="false"
-            placeholder="Tahun"
-            class="w-8rem"
-            @keydown.enter="applyFilter"
-          />
-          <InputText
-            v-model="filterUnit"
-            placeholder="Kode unit"
-            aria-label="Filter unit"
-            @keydown.enter="applyFilter"
-          />
-          <Button label="Terapkan" icon="pi pi-filter" severity="secondary" outlined @click="applyFilter" />
-          <Button
-            icon="pi pi-refresh"
-            severity="secondary"
-            text
-            aria-label="Muat ulang"
-            :loading="loading"
-            @click="loadList"
-          />
-        </div>
-
-        <DataTable
-          :value="rowsData"
-          :loading="loading"
-          data-key="rencana_id"
-          size="small"
-          striped-rows
-          class="er-table"
-        >
-          <template #empty>
-            <div class="er-empty">
-              <img :src="emptyTableImg" alt="" />
-              <span>Belum ada data rencana.</span>
-            </div>
-          </template>
-          <Column field="rencana_tahun" header="Tahun" style="width: 5rem" />
-          <Column field="unit_id" header="Unit">
-            <template #body="{ data }">{{ data.unit_id || '—' }}</template>
-          </Column>
-          <Column field="rencana_tipe" header="Tipe" style="width: 5rem">
-            <template #body="{ data }">{{ String(data.rencana_tipe || '').toUpperCase() }}</template>
-          </Column>
-          <Column field="rencana_status" header="Status" style="width: 10rem">
-            <template #body="{ data }">
-              <Tag
-                :value="statusLabel(data.rencana_status)"
-                :severity="statusSeverity[data.rencana_status] || 'secondary'"
-              />
-            </template>
-          </Column>
-          <Column header="" style="width: 6rem">
-            <template #body="{ data }">
-              <Button
-                v-if="can('rencana_get')"
-                label="Detail"
-                size="small"
-                text
-                @click="openDetail(data)"
-              />
-            </template>
-          </Column>
-        </DataTable>
-      </div>
-
-      <footer class="er-shell-footer">
-        <AppPaginatorBar
-          :first="first"
-          :rows="rows"
-          :total-records="total"
-          :rows-per-page-options="rowsPerPageOptions"
-          @page="onPage"
+    <EprocDomainCard
+      v-if="viewMode === 'list'"
+      title="Rencana Anggaran"
+      :description="`Susun rencana ${planTypeLabel} per tahun dan unit; kelola item pagu dan saldo.`"
+      icon="ti ti-file"
+    >
+      <template #actions>
+        <Tag
+          v-if="summary"
+          :value="planEnabled ? `Aktif: ${planTypeLabel}` : 'Nonaktif (none)'"
+          :severity="planEnabled ? 'success' : 'warn'"
         />
-      </footer>
-    </div>
+        <Button
+          v-if="can('rencana_insert') && planEnabled"
+          label="Buat rencana"
+          icon="pi pi-plus"
+          @click="openCreate"
+        />
+      </template>
+
+      <Message v-if="summary && !planEnabled" severity="warn" :closable="false" class="mb-3">
+        Fitur rencana nonaktif untuk organisasi ini (plan_type=none). Atur jenis rencana di Konfigurasi
+        Mesin Pengadaan bila ingin memakai modul ini.
+      </Message>
+
+      <AppTable
+        :items="rowsData"
+        :loading="loading"
+        data-key="rencana_id"
+        :fill-viewport="false"
+      >
+        <template #toolbar>
+          <AppTableToolbar>
+            <div class="er-toolbar">
+              <InputNumber
+                v-model="filterTahun"
+                input-id="er-tahun"
+                :use-grouping="false"
+                placeholder="Tahun"
+                class="w-8rem"
+                @keydown.enter="applyFilter"
+              />
+              <InputText
+                v-model="filterUnit"
+                placeholder="Kode unit"
+                aria-label="Filter unit"
+                @keydown.enter="applyFilter"
+              />
+              <Button label="Terapkan" icon="pi pi-filter" severity="secondary" outlined @click="applyFilter" />
+              <Button
+                icon="pi pi-refresh"
+                severity="secondary"
+                text
+                aria-label="Muat ulang"
+                :loading="loading"
+                @click="loadList"
+              />
+            </div>
+          </AppTableToolbar>
+        </template>
+        <template #empty>
+          <div class="er-empty">
+            <img :src="emptyTableImg" alt="" />
+            <span>Belum ada data rencana.</span>
+          </div>
+        </template>
+        <Column field="rencana_tahun" header="Tahun" style="width: 5rem" />
+        <Column field="unit_id" header="Unit">
+          <template #body="{ data }">{{ data.unit_id || '—' }}</template>
+        </Column>
+        <Column field="rencana_tipe" header="Tipe" style="width: 5rem">
+          <template #body="{ data }">{{ String(data.rencana_tipe || '').toUpperCase() }}</template>
+        </Column>
+        <Column field="rencana_status" header="Status" style="width: 10rem">
+          <template #body="{ data }">
+            <Tag
+              :value="statusLabel(data.rencana_status)"
+              :severity="statusSeverity[data.rencana_status] || 'secondary'"
+            />
+          </template>
+        </Column>
+        <Column header="" style="width: 6rem">
+          <template #body="{ data }">
+            <Button
+              v-if="can('rencana_get')"
+              label="Detail"
+              size="small"
+              text
+              @click="openDetail(data)"
+            />
+          </template>
+        </Column>
+        <template #footer>
+          <AppPaginatorBar
+            :first="first"
+            :rows="limit"
+            :total-records="total"
+            :rows-per-page-options="rowsPerPageOptions"
+            @page="onPage"
+          />
+        </template>
+      </AppTable>
+    </EprocDomainCard>
 
     <!-- ── DETAIL ── -->
-    <div v-else-if="viewMode === 'detail' && detail" class="er-shell">
-      <header class="er-shell-header">
-        <div class="er-shell-header-text">
-          <h1 class="er-title">Detail rencana {{ String(detail.rencana_tipe || '').toUpperCase() }}</h1>
-          <p class="er-subtitle">Tahun {{ detail.rencana_tahun }} · Unit {{ detail.unit_id || '—' }}</p>
-        </div>
-        <div class="er-shell-header-actions">
-          <Tag
-            :value="statusLabel(detail.rencana_status)"
-            :severity="statusSeverity[detail.rencana_status] || 'secondary'"
-          />
-          <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined @click="backToList" />
-          <Button
-            v-if="can('rencana_update') && detailEditable && planEnabled"
-            label="Ubah"
-            icon="pi pi-pencil"
-            severity="secondary"
-            outlined
-            @click="openEditHeader"
-          />
-          <Button
-            v-if="canSubmit && detail.rencana_status === 'draft'"
-            label="Ajukan"
-            icon="pi pi-send"
-            :loading="detailLoading"
-            @click="submitRencana"
-          />
-        </div>
-      </header>
-
-      <div class="er-shell-body">
-        <div class="er-panel">
-          <dl class="er-dl">
-            <dt>Tipe</dt>
-            <dd>{{ String(detail.rencana_tipe || '').toUpperCase() }}</dd>
-            <dt>Tahun</dt>
-            <dd>{{ detail.rencana_tahun }}</dd>
-            <dt>Unit</dt>
-            <dd>{{ detail.unit_id || '—' }}</dd>
-            <dt>Status</dt>
-            <dd>{{ statusLabel(detail.rencana_status) }}</dd>
-            <dt>Mode ikatan</dt>
-            <dd>{{ detail.plan_binding || summary?.plan_binding || 'loose' }}</dd>
-          </dl>
-        </div>
-
-        <div class="er-toolbar">
-          <strong>Item pagu</strong>
-          <span class="er-muted">Saldo diinisialisasi dari pagu; konsumsi oleh usulan/paket.</span>
-          <Button
-            v-if="can('rencana_item_insert') && detailEditable && planEnabled"
-            class="ml-auto"
-            label="Tambah item"
-            icon="pi pi-plus"
-            size="small"
-            @click="openCreateItem"
-          />
-        </div>
-
-        <DataTable
-          :value="detail.items || []"
+    <EprocDomainCard
+      v-else-if="viewMode === 'detail' && detail"
+      :title="`Detail rencana ${String(detail.rencana_tipe || '').toUpperCase()}`"
+      :description="`Tahun ${detail.rencana_tahun} · Unit ${detail.unit_id || '—'}`"
+      icon="ti ti-file"
+    >
+      <template #actions>
+        <Tag
+          :value="statusLabel(detail.rencana_status)"
+          :severity="statusSeverity[detail.rencana_status] || 'secondary'"
+        />
+        <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined @click="backToList" />
+        <Button
+          v-if="can('rencana_update') && detailEditable && planEnabled"
+          label="Ubah"
+          icon="pi pi-pencil"
+          severity="secondary"
+          outlined
+          @click="openEditHeader"
+        />
+        <Button
+          v-if="canSubmit && detail.rencana_status === 'draft'"
+          label="Ajukan"
+          icon="pi pi-send"
           :loading="detailLoading"
-          data-key="rencana_item_id"
-          size="small"
-          striped-rows
-        >
-          <template #empty>
-            <div class="er-empty">
-              <span>Belum ada item pagu.</span>
-            </div>
-          </template>
-          <Column field="rencana_item_nama" header="Nama" />
-          <Column field="rencana_item_kategori" header="Kategori" style="width: 6rem">
-            <template #body="{ data }">
-              {{ data.rencana_item_kategori ? String(data.rencana_item_kategori).toUpperCase() : '—' }}
-            </template>
-          </Column>
-          <Column field="rencana_item_pagu" header="Pagu" style="width: 9rem">
-            <template #body="{ data }">
-              <div class="er-money">{{ money(data.rencana_item_pagu) }}</div>
-            </template>
-          </Column>
-          <Column field="rencana_item_saldo" header="Saldo" style="width: 9rem">
-            <template #body="{ data }">
-              <div class="er-money">{{ money(data.rencana_item_saldo) }}</div>
-            </template>
-          </Column>
-          <Column v-if="detailEditable && planEnabled" header="" style="width: 8rem">
-            <template #body="{ data }">
-              <Button
-                v-if="can('rencana_item_update')"
-                icon="pi pi-pencil"
-                text
-                rounded
-                size="small"
-                aria-label="Ubah item"
-                @click="openEditItem(data)"
-              />
-              <Button
-                v-if="can('rencana_item_delete')"
-                icon="pi pi-trash"
-                text
-                rounded
-                severity="danger"
-                size="small"
-                aria-label="Hapus item"
-                @click="deleteItem(data)"
-              />
-            </template>
-          </Column>
-        </DataTable>
+          @click="submitRencana"
+        />
+      </template>
+
+      <div class="er-panel mb-3">
+        <dl class="er-dl">
+          <dt>Tipe</dt>
+          <dd>{{ String(detail.rencana_tipe || '').toUpperCase() }}</dd>
+          <dt>Tahun</dt>
+          <dd>{{ detail.rencana_tahun }}</dd>
+          <dt>Unit</dt>
+          <dd>{{ detail.unit_id || '—' }}</dd>
+          <dt>Status</dt>
+          <dd>{{ statusLabel(detail.rencana_status) }}</dd>
+          <dt>Mode ikatan</dt>
+          <dd>{{ detail.plan_binding || summary?.plan_binding || 'loose' }}</dd>
+        </dl>
       </div>
 
-      <footer class="er-shell-footer">
-        <span class="er-muted">{{ (detail.items || []).length }} item</span>
-      </footer>
-    </div>
+      <AppTable
+        :items="detail.items || []"
+        :loading="detailLoading"
+        data-key="rencana_item_id"
+        :fill-viewport="false"
+      >
+        <template #toolbar>
+          <AppTableToolbar>
+            <div class="er-toolbar">
+              <strong>Item pagu</strong>
+              <span class="er-muted">Saldo diinisialisasi dari pagu; konsumsi oleh usulan/paket.</span>
+              <Button
+                v-if="can('rencana_item_insert') && detailEditable && planEnabled"
+                class="ml-auto"
+                label="Tambah item"
+                icon="pi pi-plus"
+                size="small"
+                @click="openCreateItem"
+              />
+            </div>
+          </AppTableToolbar>
+        </template>
+        <template #empty>
+          <div class="er-empty">
+            <span>Belum ada item pagu.</span>
+          </div>
+        </template>
+        <Column field="rencana_item_nama" header="Nama" />
+        <Column field="rencana_item_kategori" header="Kategori" style="width: 6rem">
+          <template #body="{ data }">
+            {{ data.rencana_item_kategori ? String(data.rencana_item_kategori).toUpperCase() : '—' }}
+          </template>
+        </Column>
+        <Column field="rencana_item_pagu" header="Pagu" style="width: 9rem">
+          <template #body="{ data }">
+            <div class="er-money">{{ money(data.rencana_item_pagu) }}</div>
+          </template>
+        </Column>
+        <Column field="rencana_item_saldo" header="Saldo" style="width: 9rem">
+          <template #body="{ data }">
+            <div class="er-money">{{ money(data.rencana_item_saldo) }}</div>
+          </template>
+        </Column>
+        <Column v-if="detailEditable && planEnabled" header="" style="width: 8rem">
+          <template #body="{ data }">
+            <Button
+              v-if="can('rencana_item_update')"
+              icon="pi pi-pencil"
+              text
+              rounded
+              size="small"
+              aria-label="Ubah item"
+              @click="openEditItem(data)"
+            />
+            <Button
+              v-if="can('rencana_item_delete')"
+              icon="pi pi-trash"
+              text
+              rounded
+              severity="danger"
+              size="small"
+              aria-label="Hapus item"
+              @click="deleteItem(data)"
+            />
+          </template>
+        </Column>
+        <template #footer>
+          <span class="er-muted">{{ (detail.items || []).length }} item</span>
+        </template>
+      </AppTable>
+    </EprocDomainCard>
 
     <!-- ── Dialog header ── -->
     <AppModalDialog

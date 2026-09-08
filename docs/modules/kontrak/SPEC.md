@@ -155,6 +155,11 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 - `eprocNotify` — notifikasi BAST / handoff (Task 2)
 - `eprocAudit` — jejak domain bila dipakai
 - `eprocApproval` — opsional bila approval matrix dipakai untuk BAST di kemudian hari
+- `EprocDomainCard` — chrome Card UI (pola `master-data-metode`)
+
+## UI
+
+- Kartu `EprocDomainCard` + `AppTable` daftar kiri / detail kanan (2 kolom di dalam kartu); tab versi / PO / Agreement / BAST / Legal / Kick Off. Vue hanya `module('kontrak')`.
 
 ## Bukan Tanggung Jawab Modul Ini
 

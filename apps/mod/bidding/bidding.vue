@@ -6,7 +6,6 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
@@ -14,8 +13,8 @@ import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
-import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppPaginatorBar from '@/components/ui/AppPaginatorBar.vue';
+import AppTable from '@/components/ui/AppTable.vue';
+import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
@@ -23,6 +22,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
+import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './bidding.css';
 
 // ============================================================
@@ -38,7 +38,7 @@ const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatDate, formatCurrency } = useUtils();
 /** Paginasi tabel dari Konfigurasi Tampilan. */
-const { first, rows, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
 
 // ============================================================
 // LOCAL STATE
@@ -331,10 +331,10 @@ async function loadList() {
   loading.value = true;
   pageError.value = '';
   try {
-    const page = Math.floor(first.value / rows.value) + 1;
+    const page = Math.floor(first.value / limit.value) + 1;
     const res = await module(MODULE_ID, 'data', 'list', {
       page,
-      limit: rows.value,
+      limit: limit.value,
       keyword: keyword.value || undefined,
       paket_tahap_id: filterTahapId.value || undefined,
     });
@@ -627,47 +627,43 @@ onMounted(boot);
     <AppPageAlert v-if="pageError" :message="pageError" class="mb-2" />
 
     <!-- LIST -->
-    <div v-if="viewMode === 'list'" class="eb-shell">
-      <div class="eb-shell-header">
-        <div class="eb-shell-header-text">
-          <h2 class="eb-title">{{ workArea === 'lelang' ? 'Reverse Auction' : 'E-Bidding' }}</h2>
-          <p class="eb-subtitle">
-            {{
-              workArea === 'lelang'
-                ? 'Kompetisi harga live (English Reverse Auction) dengan leaderboard sesuai visibilitas.'
-                : 'Kelola ronde dinamis dan penawaran tersegel per tahap paket.'
-            }}
-          </p>
-        </div>
-        <div class="eb-shell-header-actions">
-          <Button
-            :label="workArea === 'lelang' ? 'Ke ronde' : 'Ke lelang'"
-            icon="pi pi-sync"
-            severity="secondary"
-            outlined
-            size="small"
-            @click="workArea = workArea === 'lelang' ? 'ronde' : 'lelang'"
-          />
-          <Button
-            v-if="can('bidding_ronde_konfigurasi') && !isVendorRole && workArea === 'ronde'"
-            label="Tambah ronde"
-            icon="pi pi-plus"
-            size="small"
-            @click="openCreateRonde"
-          />
-          <Button
-            icon="pi pi-refresh"
-            severity="secondary"
-            outlined
-            size="small"
-            aria-label="Muat ulang"
-            :loading="loading"
-            @click="loadList"
-          />
-        </div>
-      </div>
+    <EprocDomainCard
+      v-if="viewMode === 'list'"
+      :title="workArea === 'lelang' ? 'Reverse Auction' : 'E-Bidding'"
+      :description="
+        workArea === 'lelang'
+          ? 'Kompetisi harga live (English Reverse Auction) dengan leaderboard sesuai visibilitas.'
+          : 'Kelola ronde dinamis dan penawaran tersegel per tahap paket.'
+      "
+      icon="ti ti-list"
+    >
+      <template #actions>
+        <Button
+          :label="workArea === 'lelang' ? 'Ke ronde' : 'Ke lelang'"
+          icon="pi pi-sync"
+          severity="secondary"
+          outlined
+          size="small"
+          @click="workArea = workArea === 'lelang' ? 'ronde' : 'lelang'"
+        />
+        <Button
+          v-if="can('bidding_ronde_konfigurasi') && !isVendorRole && workArea === 'ronde'"
+          label="Tambah ronde"
+          icon="pi pi-plus"
+          size="small"
+          @click="openCreateRonde"
+        />
+        <Button
+          icon="pi pi-refresh"
+          severity="secondary"
+          outlined
+          size="small"
+          aria-label="Muat ulang"
+          :loading="loading"
+          @click="loadList"
+        />
+      </template>
 
-      <div class="eb-shell-body">
         <div v-if="workArea === 'lelang'" class="eb-lelang">
           <div class="eb-toolbar">
             <Select
@@ -757,13 +753,14 @@ onMounted(boot);
               <InputNumber v-model="bidForm.lelang_bid_harga" :min="0" placeholder="Harga bid" />
               <Button label="Kirim bid" size="small" :loading="saving" @click="submitBid" />
             </div>
-            <DataTable :value="lelangState?.view?.bids || []" size="small" striped-rows empty-message="Belum ada bid.">
+            <AppTable :items="lelangState?.view?.bids || []" :fill-viewport="false">
+              <template #empty><span class="eb-muted">Belum ada bid.</span></template>
               <Column field="lelang_bid_rank" header="Rank" />
               <Column field="vendor_id" header="Penyedia" />
               <Column header="Harga">
                 <template #body="{ data }">{{ money(data.lelang_bid_harga) }}</template>
               </Column>
-            </DataTable>
+            </AppTable>
           </template>
         </div>
 
@@ -786,36 +783,40 @@ onMounted(boot);
           </div>
         </div>
 
-        <div v-if="workArea === 'ronde'" class="eb-toolbar">
-          <Select
-            v-if="!isVendorRole && tahapOptions.length"
-            v-model="filterTahapId"
-            :options="tahapOptions"
-            option-label="label"
-            option-value="value"
-            placeholder="Filter tahap e-Bidding"
-            show-clear
-            size="small"
-            @change="onSearch"
-          />
-          <InputText
-            v-model="keyword"
-            placeholder="Cari label / paket…"
-            size="small"
-            @keyup.enter="onSearch"
-          />
-          <Button label="Cari" icon="pi pi-search" size="small" @click="onSearch" />
-        </div>
-
-        <DataTable
+        <AppTable
           v-if="workArea === 'ronde'"
-          :value="rondeRows"
+          :items="rondeRows"
           :loading="loading"
           data-key="bidding_ronde_id"
-          size="small"
-          striped-rows
-          empty-message="Belum ada ronde."
+          :fill-viewport="false"
         >
+          <template #toolbar>
+            <AppTableToolbar>
+              <AppTableSearchBar :loading="loading" :show-filter="false" @search="onSearch">
+                <template #leading>
+                  <Select
+                    v-if="!isVendorRole && tahapOptions.length"
+                    v-model="filterTahapId"
+                    :options="tahapOptions"
+                    option-label="label"
+                    option-value="value"
+                    placeholder="Filter tahap e-Bidding"
+                    show-clear
+                    size="small"
+                    @change="onSearch"
+                  />
+                </template>
+                <template #search>
+                  <InputText
+                    v-model="keyword"
+                    placeholder="Cari label / paket…"
+                    size="small"
+                    @keyup.enter="onSearch"
+                  />
+                </template>
+              </AppTableSearchBar>
+            </AppTableToolbar>
+          </template>
           <template #empty>
             <div class="eb-empty">
               <img :src="emptyTableImg" alt="" />
@@ -868,43 +869,36 @@ onMounted(boot);
               </div>
             </template>
           </Column>
-        </DataTable>
-      </div>
-
-      <div class="eb-shell-footer">
-        <AppPaginatorBar
-          :first="first"
-          :rows="rows"
-          :total-records="rondeTotal"
-          :rows-per-page-options="rowsPerPageOptions"
-          @page="onPage"
-        />
-      </div>
-    </div>
+          <template #footer>
+            <AppPaginatorBar
+              :first="first"
+              :rows="limit"
+              :total-records="rondeTotal"
+              :rows-per-page-options="rowsPerPageOptions"
+              @page="onPage"
+            />
+          </template>
+        </AppTable>
+    </EprocDomainCard>
 
     <!-- DETAIL -->
-    <div v-else class="eb-shell">
-      <div class="eb-shell-header">
-        <div class="eb-shell-header-text">
-          <h2 class="eb-title">{{ selectedRonde?.bidding_ronde_label || 'Detail ronde' }}</h2>
-          <p class="eb-subtitle">
-            {{ selectedRonde?.paket_judul || '—' }} · Urutan
-            {{ selectedRonde?.bidding_ronde_urutan || '—' }}
-          </p>
-        </div>
-        <div class="eb-shell-header-actions">
-          <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="backToList" />
-          <Button
-            v-if="can('bidding_ronde_konfigurasi') && !isVendorRole"
-            label="Tambah ronde"
-            icon="pi pi-plus"
-            size="small"
-            @click="openCreateRonde"
-          />
-        </div>
-      </div>
+    <EprocDomainCard
+      v-else
+      :title="selectedRonde?.bidding_ronde_label || 'Detail ronde'"
+      :description="`${selectedRonde?.paket_judul || '—'} · Urutan ${selectedRonde?.bidding_ronde_urutan || '—'}`"
+      icon="ti ti-list"
+    >
+      <template #actions>
+        <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="backToList" />
+        <Button
+          v-if="can('bidding_ronde_konfigurasi') && !isVendorRole"
+          label="Tambah ronde"
+          icon="pi pi-plus"
+          size="small"
+          @click="openCreateRonde"
+        />
+      </template>
 
-      <div class="eb-shell-body">
         <div class="eb-detail-meta">
           <span>
             Status:
@@ -921,13 +915,12 @@ onMounted(boot);
           Kirim penawaran pada ronde yang sedang berjalan. Harga disegel sampai panitia membuka submission.
         </Message>
 
-        <h3 class="eb-title" style="font-size: 0.95rem; margin-bottom: 0.5rem">Ronde pada tahap</h3>
-        <DataTable
-          :value="tahapRondeRows"
+        <h3 class="eb-section-title">Ronde pada tahap</h3>
+        <AppTable
+          :items="tahapRondeRows"
           :loading="detailLoading"
           data-key="bidding_ronde_id"
-          size="small"
-          striped-rows
+          :fill-viewport="false"
           class="mb-3"
         >
           <Column field="bidding_ronde_urutan" header="#" style="width: 3rem" />
@@ -1008,10 +1001,10 @@ onMounted(boot);
               </div>
             </template>
           </Column>
-        </DataTable>
+        </AppTable>
 
-        <div class="eb-shell-header-actions mb-2" style="justify-content: space-between">
-          <h3 class="eb-title" style="font-size: 0.95rem; margin: 0">Submission</h3>
+        <div class="eb-toolbar mb-2" style="justify-content: space-between">
+          <h3 class="eb-section-title" style="margin: 0">Submission</h3>
           <Button
             v-if="!isVendorRole && selectedRonde?.bidding_ronde_status === 'closed' && can('bidding_submission_buka')"
             label="Unseal"
@@ -1021,7 +1014,8 @@ onMounted(boot);
             @click="unsealSubmissions"
           />
         </div>
-        <DataTable :value="submissionRows" size="small" striped-rows empty-message="Belum ada submission.">
+        <AppTable :items="submissionRows" :fill-viewport="false">
+          <template #empty><span class="eb-muted">Belum ada submission.</span></template>
           <Column field="vendor_nama" header="Penyedia">
             <template #body="{ data }">{{ data.vendor_nama || data.vendor_id || '—' }}</template>
           </Column>
@@ -1043,9 +1037,8 @@ onMounted(boot);
           <Column header="Dikirim">
             <template #body="{ data }">{{ dt(data.bidding_submission_dikirim_pada) }}</template>
           </Column>
-        </DataTable>
-      </div>
-    </div>
+        </AppTable>
+    </EprocDomainCard>
 
     <!-- Modal konfigurasi ronde -->
     <AppModalDialog
