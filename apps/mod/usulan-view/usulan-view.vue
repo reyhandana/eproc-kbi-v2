@@ -35,7 +35,7 @@ const { can } = useRbac(MODULE_ID);
 const { can: canEdit } = useRbac('usulan-edit');
 const toast = useToast();
 const { confirm } = useSwal();
-const { formatUserFacingError, formatCurrency } = useUtils();
+const { formatUserFacingError, formatCurrency, formatDateOnly } = useUtils();
 const { openUsulanEdit } = useUsulanEdit(MODULE_ID);
 
 /** PK usulan dari payload tab. */
@@ -101,6 +101,27 @@ function money(val) {
   } catch {
     return String(val);
   }
+}
+
+/** Teks kosong → em dash. */
+function dash(val) {
+  const s = val == null ? '' : String(val).trim();
+  return s || '—';
+}
+
+/** Tanggal pengajuan tampilan. */
+function tanggalUsulan(val) {
+  if (!val) return '—';
+  try {
+    return formatDateOnly(val) || dash(val);
+  } catch {
+    return dash(val);
+  }
+}
+
+/** Jumlah subtotal rincian satu lingkup. */
+function lingkupTotal(row) {
+  return (row?.items || []).reduce((sum, it) => sum + Number(it.usulan_lingkup_item_subtotal || 0), 0);
 }
 
 /** Muat profil + meta flag. */
@@ -181,7 +202,7 @@ onUnmounted(() => {
       <header class="uv-hero">
         <div class="uv-hero-top">
           <div>
-            <p class="uv-kicker">Usulan pengadaan</p>
+            <p class="uv-kicker">{{ detail.usulan_nomor ? `Usulan ${detail.usulan_nomor}` : 'Usulan pengadaan' }}</p>
             <h2>{{ detail.usulan_judul }}</h2>
             <p class="uv-lead">{{ detail.usulan_deskripsi || 'Tidak ada deskripsi.' }}</p>
           </div>
@@ -220,14 +241,6 @@ onUnmounted(() => {
             <span>Lampiran</span>
             <strong>{{ (detail.dokumen || []).length }}</strong>
           </div>
-          <div class="uv-kpi">
-            <span>Tim</span>
-            <strong>{{ (detail.tim || []).length }}</strong>
-          </div>
-          <div class="uv-kpi">
-            <span>Penyedia</span>
-            <strong>{{ (detail.vendors || []).length }}</strong>
-          </div>
         </div>
       </header>
 
@@ -249,36 +262,62 @@ onUnmounted(() => {
                 <i class="pi pi-paperclip" aria-hidden="true" /> Lampiran
               </span>
             </Tab>
-            <Tab value="tim">
-              <span class="inline-flex align-items-center gap-2">
-                <i class="pi pi-users" aria-hidden="true" /> Tim
-              </span>
-            </Tab>
-            <Tab value="vendor">
-              <span class="inline-flex align-items-center gap-2">
-                <i class="pi pi-building" aria-hidden="true" /> Penyedia
-              </span>
-            </Tab>
           </TabList>
           <TabPanels>
             <TabPanel value="ringkasan">
               <dl class="uv-dl">
-                <dt>Metode</dt>
-                <dd>
-                  {{
-                    detail.metode
-                      ? `${detail.metode.metode_nama} (${detail.metode.metode_kode})`
-                      : detail.metode_id || '—'
-                  }}
-                </dd>
-                <dt>Item rencana</dt>
+                <dt>Rencana Umum Pengadaan</dt>
                 <dd>
                   {{
                     detail.rencana_item
                       ? `${detail.rencana_item.rencana_item_nama} · saldo ${money(detail.rencana_item.rencana_item_saldo)}`
-                      : detail.rencana_item_id || '—'
+                      : dash(detail.rencana_item_id)
                   }}
                 </dd>
+                <dt>Nomor pengajuan</dt>
+                <dd>{{ dash(detail.usulan_nomor) }}</dd>
+                <dt>Tanggal pengajuan</dt>
+                <dd>{{ tanggalUsulan(detail.usulan_tanggal) }}</dd>
+                <dt>Unit/departemen pemohon</dt>
+                <dd>{{ dash(detail.unit_id) }}</dd>
+                <dt>Pemohon / PIC</dt>
+                <dd>{{ dash(detail.usulan_pic) }}</dd>
+                <dt>Nama kegiatan</dt>
+                <dd>{{ dash(detail.usulan_judul) }}</dd>
+                <dt>Jenis pengadaan</dt>
+                <dd>{{ dash(detail.jenis_pengadaan?.jenis_pengadaan_nama) }}</dd>
+                <dt>Kategori pengadaan</dt>
+                <dd>{{ dash(detail.usulan_kategori) }}</dd>
+                <dt>Metode pengadaan</dt>
+                <dd>
+                  {{
+                    detail.metode
+                      ? `${detail.metode.metode_nama} (${detail.metode.metode_kode})`
+                      : dash(detail.metode_id)
+                  }}
+                </dd>
+                <dt>Sumber anggaran</dt>
+                <dd>{{ dash(detail.usulan_sumber_anggaran) }}</dd>
+                <dt>Kode anggaran</dt>
+                <dd>{{ dash(detail.usulan_kode_anggaran) }}</dd>
+                <dt>Pagu anggaran</dt>
+                <dd>{{ money(detail.usulan_pagu) }}</dd>
+                <dt>HPS / OE</dt>
+                <dd>{{ money(detail.usulan_hps) }}</dd>
+                <dt>Lokasi pekerjaan</dt>
+                <dd>{{ dash(detail.usulan_lokasi) }}</dd>
+                <dt>Target pelaksanaan</dt>
+                <dd>{{ dash(detail.detail?.usulan_target_pelaksanaan) }}</dd>
+                <dt>Jangka waktu pelaksanaan</dt>
+                <dd>{{ dash(detail.detail?.usulan_jangka_waktu) }}</dd>
+                <dt>Jenis kontrak</dt>
+                <dd>{{ dash(detail.detail?.usulan_jenis_kontrak) }}</dd>
+                <dt>Cara pembayaran</dt>
+                <dd>{{ dash(detail.detail?.usulan_cara_pembayaran) }}</dd>
+                <dt>Kebutuhan TKDN</dt>
+                <dd>{{ dash(detail.detail?.usulan_tkdn) }}</dd>
+                <dt>PIC teknis</dt>
+                <dd>{{ dash(detail.detail?.usulan_pic_teknis) }}</dd>
                 <dt>Mode ikatan</dt>
                 <dd>{{ detail.plan_binding || summary?.plan_binding || 'loose' }}</dd>
                 <dt>Status</dt>
@@ -286,15 +325,42 @@ onUnmounted(() => {
               </dl>
             </TabPanel>
             <TabPanel value="lingkup">
+              <p v-if="!(detail.lingkup || []).length" class="uv-empty">Belum ada ruang lingkup.</p>
+              <article
+                v-for="(row, i) in detail.lingkup || []"
+                :key="row.usulan_lingkup_id || i"
+                class="uv-lingkup-card"
+              >
+                <h4>{{ row.usulan_lingkup_nama || `Lingkup ${i + 1}` }}</h4>
+                <p class="uv-uraian">{{ row.usulan_lingkup_uraian || '—' }}</p>
+                <DataTable :value="row.items || []" data-key="usulan_lingkup_item_id" size="small">
+                  <template #empty>
+                    <div class="uv-empty">Belum ada rincian.</div>
+                  </template>
+                  <Column header="No" style="width: 3rem">
+                    <template #body="{ index }">{{ index + 1 }}</template>
+                  </Column>
+                  <Column field="usulan_lingkup_item_nama" header="Barang/Jasa" />
+                  <Column field="usulan_lingkup_item_qty" header="Qty" />
+                  <Column field="usulan_lingkup_item_satuan" header="Satuan" />
+                  <Column header="Estimasi harga satuan">
+                    <template #body="{ data }">{{ money(data.usulan_lingkup_item_harga_satuan) }}</template>
+                  </Column>
+                  <Column header="Subtotal">
+                    <template #body="{ data }">{{ money(data.usulan_lingkup_item_subtotal) }}</template>
+                  </Column>
+                </DataTable>
+                <p class="uv-lingkup-total">Subtotal: {{ money(lingkupTotal(row)) }}</p>
+              </article>
               <dl class="uv-dl">
-                <dt>Ruang lingkup</dt>
-                <dd>{{ detail.detail?.usulan_ruang_lingkup || '—' }}</dd>
                 <dt>Justifikasi</dt>
                 <dd>{{ detail.detail?.usulan_justifikasi || '—' }}</dd>
                 <dt>Penunjukan ke</dt>
                 <dd>{{ detail.detail?.usulan_penunjukan_ke || '—' }}</dd>
                 <dt>Potensi kenaikan</dt>
                 <dd>{{ detail.detail?.usulan_potensi_kenaikan_harga || '—' }}</dd>
+                <dt>Total HPS/OE</dt>
+                <dd>{{ money(detail.usulan_hps) }}</dd>
               </dl>
             </TabPanel>
             <TabPanel value="lampiran">
@@ -307,36 +373,6 @@ onUnmounted(() => {
                   <template #body="{ data }">{{ data.usulan_dokumen_nama || '—' }}</template>
                 </Column>
                 <Column field="usulan_dokumen_url" header="Tautan" />
-              </DataTable>
-            </TabPanel>
-            <TabPanel value="tim">
-              <DataTable :value="detail.tim || []" data-key="usulan_tim_id" size="small">
-                <template #empty>
-                  <div class="uv-empty">Belum ada anggota tim.</div>
-                </template>
-                <Column field="user_id" header="User" />
-                <Column field="usulan_tim_peran" header="Peran" />
-                <Column field="usulan_tim_otomatis" header="Otomatis" style="width: 7rem">
-                  <template #body="{ data }">
-                    <Tag
-                      :value="data.usulan_tim_otomatis ? 'Ya' : 'Tidak'"
-                      :severity="data.usulan_tim_otomatis ? 'info' : 'secondary'"
-                    />
-                  </template>
-                </Column>
-              </DataTable>
-            </TabPanel>
-            <TabPanel value="vendor">
-              <DataTable :value="detail.vendors || []" data-key="usulan_vendor_id" size="small">
-                <template #empty>
-                  <div class="uv-empty">Belum ada undangan penyedia.</div>
-                </template>
-                <Column field="vendor_nama" header="Nama">
-                  <template #body="{ data }">{{ data.vendor_nama || data.vendor_id }}</template>
-                </Column>
-                <Column field="vendor_npwp" header="NPWP">
-                  <template #body="{ data }">{{ data.vendor_npwp || '—' }}</template>
-                </Column>
               </DataTable>
             </TabPanel>
           </TabPanels>

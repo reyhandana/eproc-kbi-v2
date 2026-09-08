@@ -73,6 +73,7 @@ Satu tugas per level `group`: assignee = anggota pertama `fw_group_has_users` me
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
 | `fw_users` | framework | Resolve `tenant_id`, aktor audit, user approver |
+| `instansi`, `organisasi`, `jabatan`, `user_jabatan`, `user_instansi` | `master-instansi` / `master-organisasi` / `master-user-instansi` | Konteks user + picklist jabatan/unit (`eprocStruktur`) |
 | `fw-notifikasi` (via pola FW) | framework | Kirim notifikasi in-app (Task 2: `eprocNotify`) |
 | `tenant_config` | `config-engine` | Feature flag per tenant (Task 3; sementara default) |
 
@@ -114,6 +115,7 @@ Tidak boleh: impor `{module_id}.ts` dari modul `eproc-*` lain ke helper `_shared
 | `eprocNotify.ts` | Wrapper notifikasi FW (insert/API sesuai pola existing) |
 | `eprocApproval.ts` | `startApproval`, `decideApproval`, `listPendingForUser`, `createPublicLink`, `verifyPublicOtpAndDecide`, `getPublicApprovalInfo` |
 | `eprocFlags.ts` | `defaultFlags()` / `loadFlags(knex, tenantId)` — baca `tenant_config` setelah Plan 04 |
+| `eprocStruktur.ts` | `getStrukturUserContext`, `listStrukturJabatan`, `buildUserDomainContextForBoot`, `refreshUserInstansi`, `picklistInstansiForActor` — SSOT instansi/unit/jabatan (bukan `fw_users.meta`) |
 
 ## Konsumen Helper
 

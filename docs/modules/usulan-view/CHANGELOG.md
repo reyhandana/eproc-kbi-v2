@@ -2,6 +2,36 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-08 — picklist RUP
+
+### Changed
+
+- Ringkasan menampilkan **Rencana Umum Pengadaan** di atas identitas.
+
+## 2026-09-08 — tanpa tim & penyedia
+
+### Removed
+
+- Tab dan KPI Tim / Penyedia.
+
+## 2026-09-08 — metode opsional
+
+### Changed
+
+- Ringkasan menampilkan metode kosong bila unit belum mengusulkan.
+
+## 2026-09-08 — identitas & anggaran
+
+### Changed
+
+- Tab Ringkasan menampilkan seluruh field identitas/anggaran/pelaksanaan.
+
+## 2026-09-08 — multi ruang lingkup
+
+### Changed
+
+- Tab Lingkup menampilkan kartu ruang lingkup + tabel rincian + justifikasi + total HPS.
+
 ## 2026-09-08 — v0.1
 
 ### Added

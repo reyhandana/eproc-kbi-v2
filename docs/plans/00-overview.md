@@ -37,6 +37,9 @@
 | `master-data-jenis-pengadaan` | [03](03-master-data.md) | 1 | Inti |
 | `master-data-kbli` | [03](03-master-data.md) | 1 | Inti |
 | `master-data-profil-evaluasi` | [03](03-master-data.md) | 1 | Inti |
+| `master-instansi` | struktur organisasi (eoffice port) | 1 | Inti |
+| `master-organisasi` | struktur organisasi (eoffice port) | 1 | Inti |
+| `master-user-instansi` | struktur organisasi (eoffice port) | 1 | Inti |
 | `config-engine` | [04](04-config-engine.md) | 1 | Inti |
 | `vendor` | [05](05-vendor.md) | 1 | Inti |
 | `rencana` | [06](06-rencana.md) | 1 (on/off) | Pluggable |
@@ -60,6 +63,8 @@
 01 shared + approval  →  02 RBAC
         ↓
 03 master-data (6 modul `master-data-*`, tabel `md_*`)  →  04 config-engine
+        ↓
+master-instansi → master-organisasi → master-user-instansi
         ↓
 05 vendor
         ↓

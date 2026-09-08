@@ -40,6 +40,7 @@ function createApprovalKnexMock(initial: {
     instances?: MockRow[];
     tugas?: MockRow[];
     groupUsers?: MockRow[];
+    userJabatan?: MockRow[];
     delegasi?: MockRow[];
     tautanPublik?: MockRow[];
 }): Knex {
@@ -49,6 +50,7 @@ function createApprovalKnexMock(initial: {
         approval_instance: [...(initial.instances ?? [])],
         approval_tugas: [...(initial.tugas ?? [])],
         fw_group_has_users: [...(initial.groupUsers ?? [])],
+        user_jabatan: [...(initial.userJabatan ?? [])],
         approval_delegasi: [...(initial.delegasi ?? [])],
         approval_tautan_publik: [...(initial.tautanPublik ?? [])],
     };
@@ -70,10 +72,10 @@ function createApprovalKnexMock(initial: {
     function query(table: string) {
         const state: {
             filters: Array<(row: MockRow) => boolean>;
-            order?: { col: string; dir: 'asc' | 'desc' };
+            order: Array<{ col: string; dir: 'asc' | 'desc' }>;
             limitN?: number;
             countAlias?: string;
-        } = { filters: [] };
+        } = { filters: [], order: [] };
 
         const api = {
             where(
@@ -112,7 +114,7 @@ function createApprovalKnexMock(initial: {
                 return api;
             },
             orderBy(col: string, dir: 'asc' | 'desc' = 'asc') {
-                state.order = { col, dir };
+                state.order.push({ col, dir });
                 return api;
             },
             limit(n: number) {
@@ -169,14 +171,16 @@ function createApprovalKnexMock(initial: {
         function apply(): MockRow[] {
             const rows = clone(store[table as keyof typeof store] ?? []);
             let out = rows.filter((row) => state.filters.every((fn) => fn(row)));
-            if (state.order) {
-                const { col, dir } = state.order;
+            if (state.order.length) {
                 out.sort((a, b) => {
-                    const av = a[col] as number | string;
-                    const bv = b[col] as number | string;
-                    if (av === bv) return 0;
-                    const cmp = av > bv ? 1 : -1;
-                    return dir === 'asc' ? cmp : -cmp;
+                    for (const { col, dir } of state.order) {
+                        const av = a[col] as number | string;
+                        const bv = b[col] as number | string;
+                        if (av === bv) continue;
+                        const cmp = av > bv ? 1 : -1;
+                        return dir === 'asc' ? cmp : -cmp;
+                    }
+                    return 0;
                 });
             }
             if (state.limitN !== undefined) {
@@ -349,6 +353,87 @@ describe('startApproval', () => {
                 },
             ],
             groupUsers: [],
+        });
+
+        await assert.rejects(
+            () =>
+                startApproval(knex, ctx('submitter-1'), {
+                    tipeDokumen: 'usulan',
+                    dokumenId: DOKUMEN_ID,
+                    snapshot: {},
+                }),
+            /ERR_VALIDATE_422: approver level approval tidak ditemukan/,
+        );
+    });
+
+    it('resolve approver dari jabatan (pejabat is_primary)', async () => {
+        const jabatanId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+        const knex = createApprovalKnexMock({
+            matrix: [
+                {
+                    approval_matrix_id: MATRIX_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_tipe_dokumen: 'usulan',
+                },
+            ],
+            levels: [
+                {
+                    approval_level_id: LEVEL_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_id: MATRIX_ID,
+                    approval_level_urutan: 1,
+                    approval_level_tipe: 'jabatan',
+                    approval_level_referensi: jabatanId,
+                },
+            ],
+            userJabatan: [
+                {
+                    user_jabatan_id: 'uj-2',
+                    jabatan_id: jabatanId,
+                    user_id: 'staff-1',
+                    active: 1,
+                    is_primary: 0,
+                },
+                {
+                    user_jabatan_id: 'uj-1',
+                    jabatan_id: jabatanId,
+                    user_id: 'kepala-1',
+                    active: 1,
+                    is_primary: 1,
+                },
+            ],
+        });
+
+        await startApproval(knex, ctx('submitter-1'), {
+            tipeDokumen: 'usulan',
+            dokumenId: DOKUMEN_ID,
+            snapshot: {},
+        });
+
+        const store = (knex as unknown as { __store: Record<string, MockRow[]> }).__store;
+        assert.equal(store.approval_tugas[0]?.approval_tugas_user_id, 'kepala-1');
+    });
+
+    it('menolak jabatan tanpa pejabat aktif (422)', async () => {
+        const knex = createApprovalKnexMock({
+            matrix: [
+                {
+                    approval_matrix_id: MATRIX_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_tipe_dokumen: 'usulan',
+                },
+            ],
+            levels: [
+                {
+                    approval_level_id: LEVEL_ID,
+                    tenant_id: TENANT_UUID,
+                    approval_matrix_id: MATRIX_ID,
+                    approval_level_urutan: 1,
+                    approval_level_tipe: 'jabatan',
+                    approval_level_referensi: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+                },
+            ],
+            userJabatan: [],
         });
 
         await assert.rejects(

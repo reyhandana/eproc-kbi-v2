@@ -1,21 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import { startApproval } from '../_shared/eprocApproval.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
+import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     assertImportStub,
+    assertItemCanDelete,
+    assertItemCanSubmit,
+    assertItemEditable,
+    assertKirimComplete,
+    assertPaguUnlocked,
     assertPlanMutateAllowed,
     assertRencanaTipeMatchesFlag,
     RENCANA_MSG,
     isPgCheckViolation,
     loadPlanBinding,
-    mapApprovalMatrixError,
-    mapInstanceStatusToRencana,
+    parseOptionalDate,
     parseOptionalKategori,
+    parseOptionalText,
+    parseOptionalUuid,
+    parseOptionalVolume,
     RENCANA_EDITABLE_STATUS,
     requirePagu,
     requireTahun,
@@ -49,14 +56,24 @@ async function assertTable(knex: Knex, table: string): Promise<void> {
     }
 }
 
+/** Kolom form paket harus sudah dimigrasi. */
+async function assertPaketSchema(knex: Knex): Promise<void> {
+    await assertTable(knex, 'rencana');
+    await assertTable(knex, 'rencana_item');
+    if (!(await knex.schema.hasColumn('rencana_item', 'rencana_item_status'))) {
+        throw errValidate(RENCANA_MSG.NOT_AVAILABLE);
+    }
+}
+
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
     return Number(row?.[key] ?? 0);
 }
 
-/** Ubah error CHECK Postgres menjadi pesan pengguna. */
+/** Ubah error CHECK/FK Postgres menjadi pesan pengguna. */
 function reraiseDb(err: unknown): never {
-    if (isPgCheckViolation(err)) {
+    const code = (err as { code?: string })?.code;
+    if (isPgCheckViolation(err) || code === '23503') {
         throw errValidate(RENCANA_MSG.CHECK_FAILED);
     }
     throw err;
@@ -100,7 +117,51 @@ async function fetchRencana(
     return row as Record<string, unknown>;
 }
 
-/** Pastikan status boleh diedit. */
+/** Flag join master (dicek dulu — jangan await QueryBuilder Knex). */
+type PaketJoinFlags = { hasJenis: boolean; hasMetode: boolean };
+
+/** Cek tabel master untuk label jenis/metode. */
+async function paketJoinFlags(knex: Knex): Promise<PaketJoinFlags> {
+    return {
+        hasJenis: await knex.schema.hasTable(MD_TABLE.jenisPengadaan),
+        hasMetode: await knex.schema.hasTable(MD_TABLE.metode),
+    };
+}
+
+/** Ambil satu paket (item + tahun) atau 422. */
+async function fetchPaket(
+    knex: Knex,
+    tenantId: string,
+    itemId: string,
+): Promise<Record<string, unknown>> {
+    const join = await paketJoinFlags(knex);
+    const row = await paketSelect(knex, tenantId, join)
+        .where({ 'ri.rencana_item_id': itemId, 'ri.tenant_id': tenantId })
+        .first();
+    if (!row) {
+        throw errValidate(RENCANA_MSG.NOT_FOUND);
+    }
+    return row as Record<string, unknown>;
+}
+
+/** Query daftar/detail paket — sinkron; jangan di-await sebelum filter selesai. */
+function paketSelect(knex: Knex, tenantId: string, join: PaketJoinFlags): Knex.QueryBuilder {
+    let q: Knex.QueryBuilder = knex('rencana_item as ri')
+        .join('rencana as r', 'r.rencana_id', 'ri.rencana_id')
+        .where({ 'ri.tenant_id': tenantId });
+    const cols: string[] = ['ri.*', 'r.rencana_tahun', 'r.rencana_tipe'];
+    if (join.hasJenis) {
+        q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as jp`, 'jp.jenis_pengadaan_id', 'ri.jenis_pengadaan_id');
+        cols.push('jp.jenis_pengadaan_nama');
+    }
+    if (join.hasMetode) {
+        q = q.leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'ri.metode_id');
+        cols.push('m.metode_nama');
+    }
+    return q.select(cols);
+}
+
+/** Pastikan status header lama boleh diedit (action item_* kompatibilitas). */
 function assertEditableStatus(status: unknown, message: string = RENCANA_MSG.STATUS_EDIT): void {
     const s = String(status ?? '') as RencanaStatus;
     if (!(RENCANA_EDITABLE_STATUS as readonly string[]).includes(s)) {
@@ -108,53 +169,93 @@ function assertEditableStatus(status: unknown, message: string = RENCANA_MSG.STA
     }
 }
 
-/**
- * Selaraskan status header dengan instance approval terminal (tipe dokumen rencana).
- * Dipanggil saat get/list detail menunggu_approval.
- */
-async function syncApprovalStatus(
+/** Cari atau buat header per tenant + tahun + tipe flag. */
+async function ensureHeader(
     knex: Knex,
     ctx: Ctx,
     tenantId: string,
-    row: Record<string, unknown>,
+    planType: string,
+    tahun: number,
 ): Promise<Record<string, unknown>> {
-    if (String(row.rencana_status) !== 'menunggu_approval') {
-        return row;
-    }
-    if (!(await knex.schema.hasTable('approval_instance'))) {
-        return row;
-    }
-
-    const instance = await knex('approval_instance')
-        .where({
-            tenant_id: tenantId,
-            approval_instance_tipe_dokumen: 'rencana',
-            approval_instance_dokumen_id: String(row.rencana_id),
-        })
-        .orderBy('updated_at', 'desc')
+    const existing = await knex('rencana')
+        .where({ tenant_id: tenantId, rencana_tahun: tahun, rencana_tipe: planType })
+        .orderBy('created_at', 'asc')
         .first();
-
-    if (!instance) {
-        return row;
+    if (existing) {
+        return existing as Record<string, unknown>;
     }
 
-    const mapped = mapInstanceStatusToRencana(
-        String((instance as { approval_instance_status?: string }).approval_instance_status ?? ''),
-    );
-    if (!mapped || mapped === row.rencana_status) {
-        return row;
-    }
-
+    const rencanaId = randomUUID();
     const now = knex.fn.now();
-    await knex('rencana').where({ rencana_id: row.rencana_id }).update({
-        rencana_status: mapped,
+    const row = {
+        rencana_id: rencanaId,
+        tenant_id: tenantId,
+        rencana_tipe: planType,
+        rencana_tahun: tahun,
+        unit_id: null,
+        rencana_status: 'aktif',
+        created_by: ctx.userId,
         updated_by: ctx.userId,
+        created_at: now,
         updated_at: now,
-        approved_by: mapped === 'aktif' ? ctx.userId : row.approved_by,
-    });
-
-    return { ...row, rencana_status: mapped };
+    };
+    try {
+        await knex('rencana').insert(row);
+    } catch (err) {
+        reraiseDb(err);
+    }
+    return row;
 }
+
+/** Isi field form opsional dari payload. */
+function applyFormFields(
+    patch: Record<string, unknown>,
+    params: Record<string, unknown>,
+    keys: string[],
+): void {
+    for (const key of keys) {
+        if (params[key] === undefined) {
+            continue;
+        }
+        if (key === 'jenis_pengadaan_id' || key === 'metode_id') {
+            patch[key] = parseOptionalUuid(params[key]);
+            continue;
+        }
+        if (key === 'rencana_item_volume') {
+            patch[key] = parseOptionalVolume(params[key]);
+            continue;
+        }
+        if (key.startsWith('rencana_item_tgl_')) {
+            patch[key] = parseOptionalDate(params[key]);
+            continue;
+        }
+        patch[key] = parseOptionalText(params[key]);
+    }
+}
+
+/** Nama kolom form selain nama/pagu/status. */
+const FORM_OPTIONAL_KEYS = [
+    'rencana_item_unit',
+    'jenis_pengadaan_id',
+    'rencana_item_lokasi',
+    'rencana_item_uraian',
+    'rencana_item_latar_belakang',
+    'rencana_item_tujuan',
+    'rencana_item_ruang_lingkup',
+    'rencana_item_volume',
+    'rencana_item_satuan',
+    'rencana_item_sumber_anggaran',
+    'rencana_item_kode_anggaran',
+    'metode_id',
+    'rencana_item_jenis_kontrak',
+    'rencana_item_tgl_mulai_pengadaan',
+    'rencana_item_tgl_target_kontrak',
+    'rencana_item_tgl_mulai_pelaksanaan',
+    'rencana_item_tgl_selesai',
+    'rencana_item_pic',
+    'rencana_item_unit_kerja',
+    'rencana_item_catatan',
+];
 
 /** Ringkasan buka modul + meta plan. */
 async function dataList(knex: Knex, ctx: Ctx) {
@@ -163,8 +264,8 @@ async function dataList(knex: Knex, ctx: Ctx) {
     const planBinding = await loadPlanBinding(knex, tenantId);
 
     let total = 0;
-    if (await knex.schema.hasTable('rencana')) {
-        const countRow = await knex('rencana').where({ tenant_id: tenantId }).count({ c: '*' }).first();
+    if (await knex.schema.hasTable('rencana_item')) {
+        const countRow = await knex('rencana_item').where({ tenant_id: tenantId }).count({ c: '*' }).first();
         total = countNum(countRow as Record<string, unknown> | undefined);
     }
 
@@ -176,51 +277,36 @@ async function dataList(knex: Knex, ctx: Ctx) {
     };
 }
 
-/** Daftar rencana paginasi. */
+/** Daftar paket paginasi (filter tahun). */
 async function rencanaList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'rencana');
+    await assertPaketSchema(knex);
     const tenantId = tenantOf(ctx);
     const flags = await loadFlags(knex, tenantId);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const tahunRaw = params.rencana_tahun ?? params.tahun;
-    const unitId = String(params.unit_id ?? '').trim();
-    const status = String(params.rencana_status ?? params.status ?? '').trim();
 
-    let q = knex('rencana').where({ tenant_id: tenantId });
+    const join = await paketJoinFlags(knex);
+    let q = paketSelect(knex, tenantId, join);
     if (tahunRaw !== undefined && tahunRaw !== null && String(tahunRaw).trim() !== '') {
-        q = q.andWhere({ rencana_tahun: Number(tahunRaw) });
+        q = q.andWhere({ 'r.rencana_tahun': requireTahun(tahunRaw) });
     }
-    if (unitId !== '') {
-        q = q.andWhere({ unit_id: unitId });
-    }
-    if (status !== '') {
-        q = q.andWhere({ rencana_status: status });
-    }
-    // Filter default ke tipe flag aktif bila bukan none
     if (flags.plan_type !== 'none') {
-        q = q.andWhere({ rencana_tipe: flags.plan_type });
+        q = q.andWhere({ 'r.rencana_tipe': flags.plan_type });
     }
-    q = applyKeywordIlike(q, keyword, ['unit_id', 'rencana_tipe', 'rencana_status']);
+    q = applyKeywordIlike(q, keyword, ['ri.rencana_item_nama', 'ri.rencana_item_unit']);
 
-    const countRow = await q.clone().clearOrder().count({ c: '*' }).first();
+    const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
     const rows = (await q
         .clone()
-        .orderBy('rencana_tahun', 'desc')
-        .orderBy('updated_at', 'desc')
+        .orderBy('r.rencana_tahun', 'desc')
+        .orderBy('ri.updated_at', 'desc')
         .limit(limit)
-        .offset(offset)
-        .select('*')) as Record<string, unknown>[];
+        .offset(offset)) as Record<string, unknown>[];
 
-    const synced = [];
-    for (const row of rows) {
-        synced.push(await syncApprovalStatus(knex, ctx, tenantId, row));
-    }
-
-    // Meta plan_type/binding lewat summary agar tidak hilang di normalizeModuleHandlerResult
     return {
-        ...listResponse(synced, total, page, limit),
+        ...listResponse(rows, total, page, limit),
         summary: {
             plan_type: flags.plan_type,
             plan_binding: await loadPlanBinding(knex, tenantId),
@@ -228,115 +314,186 @@ async function rencanaList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     };
 }
 
-/** Detail rencana + daftar item. */
+/** Detail satu paket. */
 async function rencanaGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'rencana');
+    await assertPaketSchema(knex);
     const tenantId = tenantOf(ctx);
-    const rencanaId = requireUuid(params.rencana_id);
-    let row = await fetchRencana(knex, tenantId, rencanaId);
-    row = await syncApprovalStatus(knex, ctx, tenantId, row);
-
-    const items = (await knex.schema.hasTable('rencana_item'))
-        ? await knex('rencana_item')
-              .where({ rencana_id: rencanaId, tenant_id: tenantId })
-              .orderBy('created_at', 'asc')
-              .select('*')
-        : [];
-
+    const itemId = requireUuid(params.rencana_item_id);
+    const row = await fetchPaket(knex, tenantId, itemId);
     const flags = await loadFlags(knex, tenantId);
     return {
         ...row,
-        items,
         plan_type: flags.plan_type,
         plan_binding: await loadPlanBinding(knex, tenantId),
     };
 }
 
-/** Buat header rencana draft. */
+/** Buat paket draf; header tahun otomatis. */
 async function rencanaInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'rencana');
+    await assertPaketSchema(knex);
     const tenantId = tenantOf(ctx);
     const flags = await loadFlags(knex, tenantId);
     assertPlanMutateAllowed(flags);
+    assertRencanaTipeMatchesFlag(flags, flags.plan_type);
 
-    const tipeRaw = String(params.rencana_tipe ?? flags.plan_type).trim().toLowerCase();
-    assertRencanaTipeMatchesFlag(flags, tipeRaw);
     const tahun = requireTahun(params.rencana_tahun ?? params.tahun);
-    const unitId = String(params.unit_id ?? '').trim() || null;
+    const nama = requireText(params.rencana_item_nama);
+    const pagu = requirePagu(params.rencana_item_pagu);
+    const header = await ensureHeader(knex, ctx, tenantId, flags.plan_type, tahun);
 
-    const rencanaId = randomUUID();
+    const itemId = randomUUID();
     const now = knex.fn.now();
-    const row = {
-        rencana_id: rencanaId,
+    const row: Record<string, unknown> = {
+        rencana_item_id: itemId,
+        rencana_id: header.rencana_id,
         tenant_id: tenantId,
-        rencana_tipe: tipeRaw,
-        rencana_tahun: tahun,
-        unit_id: unitId,
-        rencana_status: 'draft',
+        rencana_item_nama: nama,
+        rencana_item_pagu: pagu,
+        rencana_item_saldo: pagu,
+        rencana_item_status: 'draft',
         created_by: ctx.userId,
         updated_by: ctx.userId,
         created_at: now,
         updated_at: now,
     };
+    applyFormFields(row, params, FORM_OPTIONAL_KEYS);
 
     try {
-        await knex('rencana').insert(row);
+        await knex('rencana_item').insert(row);
     } catch (err) {
         reraiseDb(err);
     }
 
-    await audit(knex, ctx, tenantId, 'rencana', rencanaId, 'insert', null, row);
+    await audit(knex, ctx, tenantId, 'rencana_item', itemId, 'insert', null, row);
 
     return {
-        result: { ok: true, rencana_id: rencanaId },
-        message: 'Rencana berhasil dibuat.',
+        result: { ok: true, rencana_item_id: itemId },
+        message: 'Paket rencana berhasil dibuat.',
     };
 }
 
-/** Ubah header (draft/ditolak). */
+/** Ubah paket (bukan final). */
 async function rencanaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'rencana');
+    await assertPaketSchema(knex);
     const tenantId = tenantOf(ctx);
     const flags = await loadFlags(knex, tenantId);
     assertPlanMutateAllowed(flags);
 
-    const rencanaId = requireUuid(params.rencana_id);
-    const before = await fetchRencana(knex, tenantId, rencanaId);
-    assertEditableStatus(before.rencana_status);
+    const itemId = requireUuid(params.rencana_item_id);
+    const before = await fetchPaket(knex, tenantId, itemId);
+    assertItemEditable(before.rencana_item_status);
 
     const patch: Record<string, unknown> = {
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
 
-    if (params.rencana_tahun !== undefined || params.tahun !== undefined) {
-        patch.rencana_tahun = requireTahun(params.rencana_tahun ?? params.tahun);
+    if (params.rencana_item_nama !== undefined) {
+        patch.rencana_item_nama = requireText(params.rencana_item_nama);
     }
-    if (params.unit_id !== undefined) {
-        const u = String(params.unit_id ?? '').trim();
-        patch.unit_id = u === '' ? null : u;
+    if (params.rencana_item_pagu !== undefined) {
+        const pagu = requirePagu(params.rencana_item_pagu);
+        if (pagu !== Number(before.rencana_item_pagu)) {
+            assertPaguUnlocked(before.rencana_item_pagu, before.rencana_item_saldo);
+            patch.rencana_item_pagu = pagu;
+            patch.rencana_item_saldo = pagu;
+        }
     }
-    // Kembalikan ke draft bila sebelumnya ditolak dan user menyimpan ulang
-    if (String(before.rencana_status) === 'ditolak') {
-        patch.rencana_status = 'draft';
-    }
+    applyFormFields(patch, params, FORM_OPTIONAL_KEYS);
 
     try {
-        await knex('rencana').where({ rencana_id: rencanaId, tenant_id: tenantId }).update(patch);
+        await knex('rencana_item').where({ rencana_item_id: itemId, tenant_id: tenantId }).update(patch);
     } catch (err) {
         reraiseDb(err);
     }
 
-    const after = await fetchRencana(knex, tenantId, rencanaId);
-    await audit(knex, ctx, tenantId, 'rencana', rencanaId, 'update', before, after);
+    const after = await fetchPaket(knex, tenantId, itemId);
+    await audit(knex, ctx, tenantId, 'rencana_item', itemId, 'update', before, after);
 
     return {
-        result: { ok: true, rencana_id: rencanaId },
-        message: 'Rencana berhasil diperbarui.',
+        result: { ok: true, rencana_item_id: itemId },
+        message: 'Paket rencana berhasil diperbarui.',
     };
 }
 
-/** Daftar item satu rencana. */
+/** Kirim draf → dikirim (tanpa approval). */
+async function rencanaSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertPaketSchema(knex);
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    assertPlanMutateAllowed(flags);
+
+    const itemId = requireUuid(params.rencana_item_id);
+    const before = await fetchPaket(knex, tenantId, itemId);
+    assertItemCanSubmit(before.rencana_item_status);
+    assertKirimComplete(before);
+
+    const now = knex.fn.now();
+    await knex('rencana_item').where({ rencana_item_id: itemId, tenant_id: tenantId }).update({
+        rencana_item_status: 'dikirim',
+        updated_by: ctx.userId,
+        updated_at: now,
+    });
+
+    const after = await fetchPaket(knex, tenantId, itemId);
+    await audit(knex, ctx, tenantId, 'rencana_item', itemId, 'submit', before, after);
+
+    return {
+        result: { ok: true, rencana_item_id: itemId, rencana_item_status: 'dikirim' },
+        message: 'Paket rencana dikirim.',
+    };
+}
+
+/** Hapus paket draf. */
+async function rencanaDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertPaketSchema(knex);
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    assertPlanMutateAllowed(flags);
+
+    const itemId = requireUuid(params.rencana_item_id);
+    const before = await fetchPaket(knex, tenantId, itemId);
+    assertItemCanDelete(before.rencana_item_status);
+
+    await knex('rencana_item').where({ rencana_item_id: itemId, tenant_id: tenantId }).del();
+    await audit(knex, ctx, tenantId, 'rencana_item', itemId, 'delete', before, null);
+
+    return {
+        result: { ok: true, rencana_item_id: itemId },
+        message: 'Paket rencana dihapus.',
+    };
+}
+
+/** Picklist jenis pengadaan tenant. */
+async function rencanaJenisPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const table = MD_TABLE.jenisPengadaan;
+    if (!(await knex.schema.hasTable(table))) {
+        return [];
+    }
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+    let q = knex(table).where({ tenant_id: tenantId });
+    q = applyKeywordIlike(q, keyword, ['jenis_pengadaan_nama']);
+    return q.clone().orderBy('jenis_pengadaan_nama', 'asc').limit(100).select('jenis_pengadaan_id', 'jenis_pengadaan_nama');
+}
+
+/** Picklist metode pengadaan tenant. */
+async function rencanaMetodePicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const table = MD_TABLE.metode;
+    if (!(await knex.schema.hasTable(table))) {
+        return [];
+    }
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+    let q = knex(table).where({ tenant_id: tenantId });
+    if (await knex.schema.hasColumn(table, 'metode_aktif')) {
+        q = q.andWhere({ metode_aktif: true });
+    }
+    q = applyKeywordIlike(q, keyword, ['metode_nama', 'metode_kode']);
+    return q.clone().orderBy('metode_nama', 'asc').limit(100).select('metode_id', 'metode_kode', 'metode_nama');
+}
+
+/** Daftar item satu header (kompatibilitas). */
 async function rencanaItemList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'rencana_item');
     const tenantId = tenantOf(ctx);
@@ -351,7 +508,7 @@ async function rencanaItemList(knex: Knex, ctx: Ctx, params: Record<string, unkn
     return rows;
 }
 
-/** Tambah item; saldo awal = pagu. */
+/** Tambah item pada header lama (kompatibilitas). */
 async function rencanaItemInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'rencana_item');
     const tenantId = tenantOf(ctx);
@@ -368,7 +525,7 @@ async function rencanaItemInsert(knex: Knex, ctx: Ctx, params: Record<string, un
     const itemId = randomUUID();
     const now = knex.fn.now();
 
-    const row = {
+    const row: Record<string, unknown> = {
         rencana_item_id: itemId,
         rencana_id: rencanaId,
         tenant_id: tenantId,
@@ -381,6 +538,9 @@ async function rencanaItemInsert(knex: Knex, ctx: Ctx, params: Record<string, un
         created_at: now,
         updated_at: now,
     };
+    if (await knex.schema.hasColumn('rencana_item', 'rencana_item_status')) {
+        row.rencana_item_status = 'draft';
+    }
 
     try {
         await knex('rencana_item').insert(row);
@@ -392,11 +552,11 @@ async function rencanaItemInsert(knex: Knex, ctx: Ctx, params: Record<string, un
 
     return {
         result: { ok: true, rencana_item_id: itemId },
-        message: 'Item rencana berhasil ditambahkan.',
+        message: 'Item rencana ditambahkan.',
     };
 }
 
-/** Ubah item (hanya draft header). */
+/** Ubah item header lama (kompatibilitas). */
 async function rencanaItemUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'rencana_item');
     const tenantId = tenantOf(ctx);
@@ -410,7 +570,6 @@ async function rencanaItemUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
     if (!before) {
         throw errValidate(RENCANA_MSG.NOT_FOUND);
     }
-
     const header = await fetchRencana(knex, tenantId, String((before as { rencana_id: string }).rencana_id));
     assertEditableStatus(header.rencana_status, RENCANA_MSG.STATUS_ITEM);
 
@@ -418,14 +577,12 @@ async function rencanaItemUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
-
     if (params.rencana_item_nama !== undefined) {
         patch.rencana_item_nama = requireText(params.rencana_item_nama);
     }
     if (params.rencana_item_pagu !== undefined) {
         const pagu = requirePagu(params.rencana_item_pagu);
         patch.rencana_item_pagu = pagu;
-        // Saldo mengikuti pagu hanya selama draft (belum dikonsumsi modul lain)
         patch.rencana_item_saldo = pagu;
     }
     if (params.rencana_item_kategori !== undefined) {
@@ -443,11 +600,11 @@ async function rencanaItemUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
 
     return {
         result: { ok: true, rencana_item_id: itemId },
-        message: 'Item rencana berhasil diperbarui.',
+        message: 'Item rencana diperbarui.',
     };
 }
 
-/** Hapus item (hanya draft). */
+/** Hapus item header lama (kompatibilitas). */
 async function rencanaItemDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'rencana_item');
     const tenantId = tenantOf(ctx);
@@ -461,7 +618,6 @@ async function rencanaItemDelete(knex: Knex, ctx: Ctx, params: Record<string, un
     if (!before) {
         throw errValidate(RENCANA_MSG.NOT_FOUND);
     }
-
     const header = await fetchRencana(knex, tenantId, String((before as { rencana_id: string }).rencana_id));
     assertEditableStatus(header.rencana_status, RENCANA_MSG.STATUS_ITEM);
 
@@ -471,82 +627,6 @@ async function rencanaItemDelete(knex: Knex, ctx: Ctx, params: Record<string, un
     return {
         result: { ok: true, rencana_item_id: itemId },
         message: 'Item rencana dihapus.',
-    };
-}
-
-/** Submit: RUP → approval; RKAT/RKAP → aktif langsung. */
-async function rencanaSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'rencana');
-    const tenantId = tenantOf(ctx);
-    const flags = await loadFlags(knex, tenantId);
-    assertPlanMutateAllowed(flags);
-
-    const rencanaId = requireUuid(params.rencana_id);
-    const header = await fetchRencana(knex, tenantId, rencanaId);
-    if (String(header.rencana_status) !== 'draft') {
-        throw errValidate(RENCANA_MSG.STATUS_SUBMIT);
-    }
-    assertRencanaTipeMatchesFlag(flags, String(header.rencana_tipe));
-
-    const itemCountRow = await knex('rencana_item')
-        .where({ rencana_id: rencanaId, tenant_id: tenantId })
-        .count({ c: '*' })
-        .first();
-    if (countNum(itemCountRow as Record<string, unknown> | undefined) < 1) {
-        throw errValidate(RENCANA_MSG.ITEM_EMPTY);
-    }
-
-    const items = await knex('rencana_item')
-        .where({ rencana_id: rencanaId, tenant_id: tenantId })
-        .select('*');
-    const tipe = String(header.rencana_tipe);
-    const now = knex.fn.now();
-
-    if (tipe === 'rup') {
-        try {
-            await knex.transaction(async (trx) => {
-                await startApproval(trx, ctx as unknown as EprocCtx, {
-                    tipeDokumen: 'rencana',
-                    dokumenId: rencanaId,
-                    snapshot: { rencana: header, items },
-                });
-                await trx('rencana').where({ rencana_id: rencanaId }).update({
-                    rencana_status: 'menunggu_approval',
-                    updated_by: ctx.userId,
-                    updated_at: now,
-                });
-            });
-        } catch (err) {
-            mapApprovalMatrixError(err);
-        }
-
-        await audit(knex, ctx, tenantId, 'rencana', rencanaId, 'submit', header, {
-            ...header,
-            rencana_status: 'menunggu_approval',
-        });
-
-        return {
-            result: { ok: true, rencana_id: rencanaId, rencana_status: 'menunggu_approval' },
-            message: 'Rencana diajukan untuk persetujuan.',
-        };
-    }
-
-    // Non-RUP: aktifkan langsung tanpa matrix
-    await knex('rencana').where({ rencana_id: rencanaId }).update({
-        rencana_status: 'aktif',
-        updated_by: ctx.userId,
-        approved_by: ctx.userId,
-        updated_at: now,
-    });
-
-    await audit(knex, ctx, tenantId, 'rencana', rencanaId, 'submit', header, {
-        ...header,
-        rencana_status: 'aktif',
-    });
-
-    return {
-        result: { ok: true, rencana_id: rencanaId, rencana_status: 'aktif' },
-        message: 'Rencana diaktifkan.',
     };
 }
 
@@ -580,6 +660,14 @@ export async function handle(
             return rencanaInsert(knex, ctx, params);
         case 'rencana_update':
             return rencanaUpdate(knex, ctx, params);
+        case 'rencana_submit':
+            return rencanaSubmit(knex, ctx, params);
+        case 'rencana_delete':
+            return rencanaDelete(knex, ctx, params);
+        case 'rencana_jenis_picklist':
+            return rencanaJenisPicklist(knex, ctx, params);
+        case 'rencana_metode_picklist':
+            return rencanaMetodePicklist(knex, ctx, params);
         case 'rencana_item_list':
             return rencanaItemList(knex, ctx, params);
         case 'rencana_item_insert':
@@ -588,8 +676,6 @@ export async function handle(
             return rencanaItemUpdate(knex, ctx, params);
         case 'rencana_item_delete':
             return rencanaItemDelete(knex, ctx, params);
-        case 'rencana_submit':
-            return rencanaSubmit(knex, ctx, params);
         case 'rencana_import':
             return rencanaImport(knex, ctx, params);
         default:

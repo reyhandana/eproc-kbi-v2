@@ -15,8 +15,8 @@ Mutasi form tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`usulan
 ## Flow
 
 1. Daftar `usulan` memanggil `openUsulanView({ usulan_id, usulan_judul })`.
-2. Handler `usulan_get` (plus sync approval) mengisi hero, KPI, dan tab Ringkasan / Lingkup / Lampiran / Tim / Penyedia.
-3. Tombol Ubah → `useUsulanEdit` (modal wizard).
+2. Handler `usulan_get` (plus sync approval) mengisi hero, KPI, dan tab Ringkasan (identitas & anggaran termasuk RUP; metode boleh kosong) / Lingkup (kartu + rincian) / Lampiran.
+3. Tombol Ubah → `useUsulanEdit` (wizard panel/tab).
 4. Tombol Ajukan → `usulan_submit` lalu event `fw:usulan-saved`.
 
 ### Status / state
@@ -49,8 +49,8 @@ Baca semua status. Edit/ajukan hanya `draft` / `dikembalikan`.
 
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
-| `usulan*` | domain usulan | Profil |
-| `md_metode` / `rencana_item` / `vendor` | modul tetangga | Label di bundel get |
+| `usulan*` / `usulan_lingkup*` | domain usulan | Profil + rincian HPS + identitas |
+| `md_metode` / `md_jenis_pengadaan` / `rencana_item` | modul tetangga | Label di bundel get |
 | `tenant_config` | `config-engine` | Flags |
 
 ## Hubungan dengan Modul Lain
@@ -83,7 +83,7 @@ Tidak boleh: impor handler modul lain, `module('usulan', …)` dari Vue.
 | Peristiwa | Kanal | Penerima |
 |-----------|-------|----------|
 | Submit | `fw_log_activity` + approval / `fw-notifikasi` | Approver |
-| Submit / edit di modal | `fw:usulan-saved` | Profil memuat ulang |
+| Submit / edit di panel | `fw:usulan-saved` | Profil memuat ulang |
 
 ## Dependensi Helper `_shared`
 

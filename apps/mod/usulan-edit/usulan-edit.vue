@@ -1,11 +1,12 @@
 <script setup>
 /**
- * Wizard buat/ubah usulan — dibuka modal dari daftar atau profil (`payload.usulan_id`).
+ * Wizard buat/ubah usulan — dibuka sebagai panel/tab (`payload.usulan_id`).
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
+import DatePicker from 'primevue/datepicker';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
@@ -17,8 +18,10 @@ import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
+import { useUserInstansi } from '@/composables/useUserInstansi';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
+import { rencanaAutofillPatch } from '../_shared/eprocUsulanHelpers.ts';
 import './usulan-edit.css';
 
 /** Payload dari openModule (create tanpa id, edit dengan usulan_id). */
@@ -29,22 +32,29 @@ const props = defineProps({
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'usulan-edit';
 
-// Dispatcher API + RBAC + toast + konfirmasi + formatter + tutup modal
+// Dispatcher API + RBAC + toast + konfirmasi + formatter + tutup tab panel
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
-const { formatUserFacingError, formatCurrency } = useUtils();
+const { formatUserFacingError, formatCurrency, formatDateOnly } = useUtils();
 const modulesStore = useModulesStore();
+/** Konteks instansi/unit dari boot. */
+const { activeOrganisasi } = useUserInstansi();
 
-/** Langkah wizard: 0 identitas … 5 tinjau. */
+/** Langkah wizard: 0 identitas … 3 tinjau. */
 const STEPS = [
-  { key: 'identitas', label: 'Identitas' },
-  { key: 'anggaran', label: 'Metode & anggaran' },
+  { key: 'identitas', label: 'Identitas & anggaran' },
   { key: 'lingkup', label: 'Lingkup' },
   { key: 'lampiran', label: 'Lampiran' },
-  { key: 'tim', label: 'Tim & penyedia' },
   { key: 'review', label: 'Tinjau' },
+];
+
+/** Opsi jenis kontrak yang umum. */
+const JENIS_KONTRAK_OPTIONS = [
+  { label: 'Lumpsum', value: 'Lumpsum' },
+  { label: 'Harga Satuan', value: 'Harga Satuan' },
+  { label: 'Gabungan', value: 'Gabungan' },
 ];
 
 /** Indeks langkah aktif. */
@@ -57,37 +67,58 @@ const loading = ref(false);
 const saving = ref(false);
 /** Ringkasan flag tenant dari data_list. */
 const summary = ref(null);
-/** Detail usulan setelah tersimpan (anak: dokumen/tim/vendor). */
+/** Detail usulan setelah tersimpan (anak: dokumen). */
 const detail = ref(null);
 /** Opsi metode. */
 const metodeOptions = ref([]);
 /** Opsi item rencana. */
 const rencanaItemOptions = ref([]);
-/** Opsi vendor aktif. */
-const vendorOptions = ref([]);
+/** Opsi jenis pengadaan. */
+const jenisPengadaanOptions = ref([]);
+/** Opsi unit kerja (organisasi). */
+const organisasiOptions = ref([]);
 /** Dialog tambah lampiran. */
 const showDokumenForm = ref(false);
-/** Dialog undang vendor. */
-const showVendorForm = ref(false);
-/** Vendor terpilih untuk undangan. */
-const vendorPick = ref(null);
-/** Teks anggota tim manual. */
-const timText = ref('');
 
-/** Form header + detail usulan. */
+/** Form header, identitas, anggaran, dan justifikasi. */
 const form = reactive({
   usulan_id: null,
+  usulan_nomor: '',
+  usulan_tanggal: new Date(),
   usulan_judul: '',
   usulan_deskripsi: '',
-  usulan_hps: null,
   metode_id: null,
+  organisasi_id: null,
   unit_id: '',
+  usulan_pic: '',
+  jenis_pengadaan_id: null,
+  usulan_kategori: '',
   rencana_item_id: null,
-  usulan_ruang_lingkup: '',
+  usulan_sumber_anggaran: '',
+  usulan_kode_anggaran: '',
+  usulan_pagu: null,
+  usulan_lokasi: '',
+  usulan_target_pelaksanaan: '',
+  usulan_jangka_waktu: '',
+  usulan_jenis_kontrak: null,
+  usulan_cara_pembayaran: '',
+  usulan_tkdn: '',
+  usulan_pic_teknis: '',
   usulan_justifikasi: '',
   usulan_penunjukan_ke: '',
   usulan_potensi_kenaikan_harga: '',
 });
+
+/** Daftar ruang lingkup + rincian kebutuhan. */
+const lingkup = ref([]);
+/** Dialog ruang lingkup (tambah / ubah / detail). */
+const showLingkupDialog = ref(false);
+/** Key remount dialog agar state maximize tidak menempel. */
+const lingkupDialogKey = ref(0);
+/** Indeks baris yang diubah; null = tambah baru. */
+const lingkupEditIndex = ref(null);
+/** Draf isian di dalam dialog. */
+const lingkupDraft = ref(null);
 
 /** Form lampiran sementara. */
 const dokumenForm = reactive({
@@ -113,6 +144,8 @@ const isPenunjukan = computed(() => {
   const label = String(opt?.label ?? '').toLowerCase();
   return label.includes('penunjukan');
 });
+/** Kontrak lumpsum: tepat 1 lingkup dan 1 baris. */
+const isLumpsum = computed(() => String(form.usulan_jenis_kontrak || '').trim().toLowerCase() === 'lumpsum');
 /** Boleh ajukan dari langkah tinjau. */
 const canSubmit = computed(
   () =>
@@ -153,40 +186,394 @@ function rencanaLabel() {
   return opt?.label || form.rencana_item_id || '—';
 }
 
+/** Label jenis pengadaan terpilih. */
+function jenisPengadaanLabel() {
+  const opt = jenisPengadaanOptions.value.find((m) => m.value === form.jenis_pengadaan_id);
+  return opt?.label || form.jenis_pengadaan_id || '—';
+}
+
+/** Label unit kerja terpilih. */
+function organisasiLabel() {
+  const opt = organisasiOptions.value.find((m) => m.organisasi_id === form.organisasi_id);
+  return opt?.label || form.unit_id || '—';
+}
+
+/** Pastikan opsi Select memuat unit yang sudah tersimpan. */
+function ensureOrganisasiOption(row) {
+  const id = row?.organisasi_id;
+  if (!id) return;
+  if (organisasiOptions.value.some((o) => o.organisasi_id === id)) return;
+  const kode = row.unit_id || '';
+  organisasiOptions.value = [
+    {
+      organisasi_id: id,
+      organisasi_kode: kode,
+      organisasi_nama: kode || 'Unit terpilih',
+      label: kode ? `${kode}` : 'Unit terpilih',
+    },
+    ...organisasiOptions.value,
+  ];
+}
+
+/** Default unit dari jabatan utama atau snapshot kode. */
+function applyDefaultOrganisasi() {
+  if (form.organisasi_id) {
+    ensureOrganisasiOption({ organisasi_id: form.organisasi_id, unit_id: form.unit_id });
+    return;
+  }
+  const fromCtx = activeOrganisasi.value?.organisasi_id;
+  if (fromCtx && organisasiOptions.value.some((o) => o.organisasi_id === fromCtx)) {
+    form.organisasi_id = fromCtx;
+    return;
+  }
+  const kode = String(form.unit_id || '').trim();
+  if (!kode) return;
+  const hit = organisasiOptions.value.find((o) => o.organisasi_kode === kode);
+  if (hit) form.organisasi_id = hit.organisasi_id;
+}
+
+/** Tanggal tampilan (lokal) dari Date atau string ISO. */
+function tanggalLabel(val) {
+  if (!val) return '—';
+  try {
+    return formatDateOnly(val) || '—';
+  } catch {
+    return String(val);
+  }
+}
+
+/** Date → `YYYY-MM-DD` (kalender lokal). */
+function toYmd(val) {
+  if (!val) return null;
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const d = String(val.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(val).trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : null;
+}
+
+/** String/Date API → DatePicker lokal. */
+function parseDateInput(val) {
+  const ymd = toYmd(val);
+  if (!ymd) return new Date();
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** Isi field usulan yang cocok saat paket RUP dipilih. */
+function onRencanaItemChange(id) {
+  const opt = rencanaItemOptions.value.find((m) => m.value === id);
+  if (!opt) return;
+  Object.assign(form, rencanaAutofillPatch(opt));
+  const unitKode = String(opt.rencana_item_unit || opt.unit_id || '').trim();
+  if (unitKode) {
+    const hit = organisasiOptions.value.find((o) => o.organisasi_kode === unitKode);
+    if (hit) form.organisasi_id = hit.organisasi_id;
+    else if (!form.unit_id) form.unit_id = unitKode;
+  }
+}
+
+/** Opsi jenis kontrak + nilai tersimpan yang di luar daftar. */
+const jenisKontrakSelectOptions = computed(() => {
+  const cur = String(form.usulan_jenis_kontrak || '').trim();
+  if (cur && !JENIS_KONTRAK_OPTIONS.some((o) => o.value === cur)) {
+    return [...JENIS_KONTRAK_OPTIONS, { label: cur, value: cur }];
+  }
+  return JENIS_KONTRAK_OPTIONS;
+});
+
+/** Kunci baris lokal untuk v-for. */
+function newRowKey() {
+  return `k-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/** Baris rincian kosong. */
+function emptyItem() {
+  return {
+    _key: newRowKey(),
+    usulan_lingkup_item_id: null,
+    usulan_lingkup_item_nama: '',
+    usulan_lingkup_item_qty: null,
+    usulan_lingkup_item_satuan: '',
+    usulan_lingkup_item_harga_satuan: null,
+  };
+}
+
+/** Kartu ruang lingkup baru (satu baris rincian). */
+function emptyLingkup() {
+  return {
+    _key: newRowKey(),
+    usulan_lingkup_id: null,
+    usulan_lingkup_nama: '',
+    usulan_lingkup_uraian: '',
+    items: [emptyItem()],
+  };
+}
+
+/** Apakah nilai jenis kontrak lumpsum. */
+function isLumpsumValue(val) {
+  return String(val || '').trim().toLowerCase() === 'lumpsum';
+}
+
+/** Ada isian lingkup/rincian yang akan hilang saat ganti ke lumpsum. */
+function lingkupHasContent() {
+  if (lingkup.value.length > 1) return true;
+  for (const row of lingkup.value) {
+    if (String(row.usulan_lingkup_nama || '').trim()) return true;
+    if (String(row.usulan_lingkup_uraian || '').trim()) return true;
+    const items = row.items || [];
+    if (items.length > 1) return true;
+    for (const it of items) {
+      if (String(it.usulan_lingkup_item_nama || '').trim()) return true;
+      if (String(it.usulan_lingkup_item_satuan || '').trim()) return true;
+      if (it.usulan_lingkup_item_qty != null && it.usulan_lingkup_item_qty !== '') return true;
+      if (it.usulan_lingkup_item_harga_satuan != null && it.usulan_lingkup_item_harga_satuan !== '') return true;
+    }
+  }
+  return false;
+}
+
+/** Reset ke 1 lingkup kosong + 1 baris kosong. */
+function resetLumpsumLingkup() {
+  showLingkupDialog.value = false;
+  lingkup.value = [emptyLingkup()];
+}
+
+/** Pastikan bentuk 1+1 tanpa mengosongkan isian yang ada. */
+function ensureLumpsumLingkupShape() {
+  if (lingkup.value.length === 0) {
+    lingkup.value = [emptyLingkup()];
+    return;
+  }
+  const first = cloneLingkup(lingkup.value[0]);
+  first.items = first.items.length ? [first.items[0]] : [emptyItem()];
+  lingkup.value = [first];
+}
+
+/** Ganti jenis kontrak; Lumpsum menghapus rincian lama setelah konfirmasi. */
+async function onJenisKontrakChange(next) {
+  const prev = form.usulan_jenis_kontrak;
+  if (next === prev) return;
+  if (isLumpsumValue(next) && !isLumpsumValue(prev)) {
+    if (lingkupHasContent()) {
+      const ok = await confirm(
+        'Ganti ke Lumpsum?',
+        'Semua ruang lingkup dan rincian yang sudah diisi akan dihapus, lalu tersisa 1 lingkup dan 1 baris kosong.',
+      );
+      if (!ok) return;
+    }
+    resetLumpsumLingkup();
+  }
+  form.usulan_jenis_kontrak = next || null;
+}
+
+/** Subtotal satu baris rincian (tampilan klien). */
+function itemSubtotal(item) {
+  const q = Number(item.usulan_lingkup_item_qty);
+  const h = Number(item.usulan_lingkup_item_harga_satuan);
+  if (!Number.isFinite(q) || !Number.isFinite(h)) return 0;
+  return Math.round(q * h * 100) / 100;
+}
+
+/** Subtotal satu ruang lingkup. */
+function lingkupSubtotal(row) {
+  return (row.items || []).reduce((sum, it) => sum + itemSubtotal(it), 0);
+}
+
+/** Total HPS/OE dari semua rincian. */
+const totalHps = computed(() => lingkup.value.reduce((sum, row) => sum + lingkupSubtotal(row), 0));
+
+/** Judul dialog lingkup. */
+const lingkupDialogTitle = computed(() => {
+  if (!editable.value) return 'Detail ruang lingkup';
+  return lingkupEditIndex.value === null ? 'Tambah ruang lingkup' : 'Ubah ruang lingkup';
+});
+
+/** Salin objek lingkup (hindari mutasi daftar saat batal). */
+function cloneLingkup(row) {
+  return {
+    _key: row._key || newRowKey(),
+    usulan_lingkup_id: row.usulan_lingkup_id ?? null,
+    usulan_lingkup_nama: row.usulan_lingkup_nama || '',
+    usulan_lingkup_uraian: row.usulan_lingkup_uraian || '',
+    items: (row.items || []).map((it) => ({
+      _key: it._key || newRowKey(),
+      usulan_lingkup_item_id: it.usulan_lingkup_item_id ?? null,
+      usulan_lingkup_item_nama: it.usulan_lingkup_item_nama || '',
+      usulan_lingkup_item_qty: it.usulan_lingkup_item_qty,
+      usulan_lingkup_item_satuan: it.usulan_lingkup_item_satuan || '',
+      usulan_lingkup_item_harga_satuan: it.usulan_lingkup_item_harga_satuan,
+    })),
+  };
+}
+
+/** Cuplikan uraian untuk kolom daftar. */
+function uraianPreview(text) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '—';
+  return s.length > 80 ? `${s.slice(0, 80)}…` : s;
+}
+
+/** Buka dialog tambah ruang lingkup. */
+function openLingkupCreate() {
+  if (isLumpsum.value) return;
+  lingkupEditIndex.value = null;
+  lingkupDraft.value = emptyLingkup();
+  lingkupDialogKey.value += 1;
+  showLingkupDialog.value = true;
+}
+
+/** Buka dialog ubah/detail baris daftar. */
+function openLingkupEdit(index) {
+  const row = lingkup.value[index];
+  if (!row) return;
+  lingkupEditIndex.value = index;
+  const draft = cloneLingkup(row);
+  if (!draft.items.length) draft.items = [emptyItem()];
+  lingkupDraft.value = draft;
+  lingkupDialogKey.value += 1;
+  showLingkupDialog.value = true;
+}
+
+/** Tutup dialog tanpa menyimpan draf. */
+function closeLingkupDialog() {
+  showLingkupDialog.value = false;
+}
+
+/** Terapkan draf dialog ke daftar. */
+function applyLingkupDialog() {
+  if (!lingkupDraft.value) return;
+  if (!String(lingkupDraft.value.usulan_lingkup_nama || '').trim()) {
+    toast.error('Nama ruang lingkup wajib diisi.');
+    return;
+  }
+  const snapshot = cloneLingkup(lingkupDraft.value);
+  if (lingkupEditIndex.value === null) {
+    lingkup.value.push(snapshot);
+  } else {
+    lingkup.value.splice(lingkupEditIndex.value, 1, snapshot);
+  }
+  showLingkupDialog.value = false;
+}
+
+/** Hapus ruang lingkup dari daftar setelah konfirmasi. */
+async function removeLingkup(index) {
+  const ok = await confirm('Hapus ruang lingkup?', 'Rincian di dalamnya ikut terhapus.');
+  if (!ok) return;
+  lingkup.value.splice(index, 1);
+}
+
+/** Tambah baris rincian di dialog. */
+function addDraftItem() {
+  if (!lingkupDraft.value) return;
+  lingkupDraft.value.items.push(emptyItem());
+}
+
+/** Hapus baris rincian di dialog. */
+function removeDraftItem(index) {
+  if (!lingkupDraft.value) return;
+  lingkupDraft.value.items.splice(index, 1);
+}
+
 /** Isi form dari bundel get. */
 function applyDetail(row) {
   detail.value = row;
   form.usulan_id = row.usulan_id;
+  form.usulan_nomor = row.usulan_nomor || '';
+  form.usulan_tanggal = parseDateInput(row.usulan_tanggal);
   form.usulan_judul = row.usulan_judul || '';
   form.usulan_deskripsi = row.usulan_deskripsi || '';
-  form.usulan_hps = row.usulan_hps != null ? Number(row.usulan_hps) : null;
   form.metode_id = row.metode_id || null;
+  form.organisasi_id = row.organisasi_id || null;
   form.unit_id = row.unit_id || '';
+  form.usulan_pic = row.usulan_pic || '';
+  form.jenis_pengadaan_id = row.jenis_pengadaan_id || null;
+  form.usulan_kategori = row.usulan_kategori || '';
   form.rencana_item_id = row.rencana_item_id || null;
+  form.usulan_sumber_anggaran = row.usulan_sumber_anggaran || '';
+  form.usulan_kode_anggaran = row.usulan_kode_anggaran || '';
+  form.usulan_pagu = row.usulan_pagu != null && row.usulan_pagu !== '' ? Number(row.usulan_pagu) : null;
+  form.usulan_lokasi = row.usulan_lokasi || '';
   const d = row.detail || {};
-  form.usulan_ruang_lingkup = d.usulan_ruang_lingkup || '';
+  form.usulan_target_pelaksanaan = d.usulan_target_pelaksanaan || '';
+  form.usulan_jangka_waktu = d.usulan_jangka_waktu || '';
+  form.usulan_jenis_kontrak = d.usulan_jenis_kontrak || null;
+  form.usulan_cara_pembayaran = d.usulan_cara_pembayaran || '';
+  form.usulan_tkdn = d.usulan_tkdn || '';
+  form.usulan_pic_teknis = d.usulan_pic_teknis || '';
   form.usulan_justifikasi = d.usulan_justifikasi || '';
   form.usulan_penunjukan_ke = d.usulan_penunjukan_ke || '';
   form.usulan_potensi_kenaikan_harga = d.usulan_potensi_kenaikan_harga || '';
-  const manual = (row.tim || []).filter((t) => !t.usulan_tim_otomatis);
-  timText.value = manual.map((t) => `${t.user_id},${t.usulan_tim_peran || 'anggota'}`).join('\n');
+  /** Pohon lingkup dari usulan_get. */
+  const rows = Array.isArray(row.lingkup) ? row.lingkup : [];
+  lingkup.value = rows.map((L) => ({
+    _key: L.usulan_lingkup_id || newRowKey(),
+    usulan_lingkup_id: L.usulan_lingkup_id || null,
+    usulan_lingkup_nama: L.usulan_lingkup_nama || '',
+    usulan_lingkup_uraian: L.usulan_lingkup_uraian || '',
+    items: (Array.isArray(L.items) ? L.items : []).map((it) => ({
+      _key: it.usulan_lingkup_item_id || newRowKey(),
+      usulan_lingkup_item_id: it.usulan_lingkup_item_id || null,
+      usulan_lingkup_item_nama: it.usulan_lingkup_item_nama || '',
+      usulan_lingkup_item_qty: it.usulan_lingkup_item_qty != null ? Number(it.usulan_lingkup_item_qty) : null,
+      usulan_lingkup_item_satuan: it.usulan_lingkup_item_satuan || '',
+      usulan_lingkup_item_harga_satuan:
+        it.usulan_lingkup_item_harga_satuan != null ? Number(it.usulan_lingkup_item_harga_satuan) : null,
+    })),
+  }));
+  if (isLumpsumValue(form.usulan_jenis_kontrak)) {
+    ensureLumpsumLingkupShape();
+  }
 }
 
 /** Payload header + detail untuk insert/update. */
 function headerPayload() {
   return {
+    usulan_nomor: form.usulan_nomor,
+    usulan_tanggal: toYmd(form.usulan_tanggal),
     usulan_judul: form.usulan_judul,
     usulan_deskripsi: form.usulan_deskripsi,
-    usulan_hps: form.usulan_hps,
     metode_id: form.metode_id,
-    unit_id: form.unit_id || null,
+    organisasi_id: form.organisasi_id,
+    unit_id:
+      organisasiOptions.value.find((o) => o.organisasi_id === form.organisasi_id)?.organisasi_kode ||
+      form.unit_id ||
+      null,
+    usulan_pic: form.usulan_pic,
+    jenis_pengadaan_id: form.jenis_pengadaan_id,
+    usulan_kategori: form.usulan_kategori,
     rencana_item_id: form.rencana_item_id,
+    usulan_sumber_anggaran: form.usulan_sumber_anggaran,
+    usulan_kode_anggaran: form.usulan_kode_anggaran,
+    usulan_pagu: form.usulan_pagu,
+    usulan_lokasi: form.usulan_lokasi,
     detail: {
-      usulan_ruang_lingkup: form.usulan_ruang_lingkup,
       usulan_justifikasi: form.usulan_justifikasi,
       usulan_penunjukan_ke: form.usulan_penunjukan_ke,
       usulan_potensi_kenaikan_harga: form.usulan_potensi_kenaikan_harga,
+      usulan_target_pelaksanaan: form.usulan_target_pelaksanaan,
+      usulan_jangka_waktu: form.usulan_jangka_waktu,
+      usulan_jenis_kontrak: form.usulan_jenis_kontrak,
+      usulan_cara_pembayaran: form.usulan_cara_pembayaran,
+      usulan_tkdn: form.usulan_tkdn,
+      usulan_pic_teknis: form.usulan_pic_teknis,
     },
+    lingkup: (isLumpsum.value ? lingkup.value.slice(0, 1) : lingkup.value).map((L) => ({
+      usulan_lingkup_id: L.usulan_lingkup_id,
+      usulan_lingkup_nama: L.usulan_lingkup_nama,
+      usulan_lingkup_uraian: L.usulan_lingkup_uraian,
+      items: (isLumpsum.value ? (L.items || []).slice(0, 1) : L.items || []).map((it) => ({
+        usulan_lingkup_item_id: it.usulan_lingkup_item_id,
+        usulan_lingkup_item_nama: it.usulan_lingkup_item_nama,
+        usulan_lingkup_item_qty: it.usulan_lingkup_item_qty,
+        usulan_lingkup_item_satuan: it.usulan_lingkup_item_satuan,
+        usulan_lingkup_item_harga_satuan: it.usulan_lingkup_item_harga_satuan,
+      })),
+    })),
   };
 }
 
@@ -199,17 +586,19 @@ function notifySaved() {
   );
 }
 
+/** Tutup tab panel wizard ini. */
+function closeWizard() {
+  const tabId = modulesStore.activeTab;
+  if (tabId) modulesStore.closeTab(tabId);
+}
+
 /** Validasi langkah sebelum lanjut (tanpa hit API). */
 function validateStep(index) {
   if (index === 0 && !String(form.usulan_judul || '').trim()) {
-    toast.error('Judul usulan wajib diisi.');
+    toast.error('Nama kegiatan wajib diisi.');
     return false;
   }
-  if (index === 1 && !form.metode_id) {
-    toast.error('Metode pengadaan wajib dipilih.');
-    return false;
-  }
-  if (index === 2 && isPenunjukan.value && !String(form.usulan_justifikasi || '').trim()) {
+  if (index === 1 && isPenunjukan.value && !String(form.usulan_justifikasi || '').trim()) {
     toast.error('Justifikasi wajib diisi untuk metode penunjukan.');
     return false;
   }
@@ -218,7 +607,7 @@ function validateStep(index) {
 
 /** Apakah langkah boleh diklik (anak butuh PK). */
 function canGoTo(index) {
-  if (index <= 2) return true;
+  if (index <= 1) return true;
   return hasId.value;
 }
 
@@ -241,33 +630,49 @@ async function loadPicklists() {
   }
   try {
     const res = await module(MODULE_ID, 'usulan', 'rencana_item_picklist', {});
-    rencanaItemOptions.value = unwrapList(res.result).map((m) => ({
-      label: `${m.rencana_item_nama} · saldo ${money(m.rencana_item_saldo)}`,
-      value: m.rencana_item_id,
-    }));
+    rencanaItemOptions.value = unwrapList(res.result).map((m) => {
+      const tahun = m.rencana_tahun ? ` · ${m.rencana_tahun}` : '';
+      const saldo = money(m.rencana_item_saldo);
+      return {
+        ...m,
+        label: `${m.rencana_item_nama}${tahun} · saldo ${saldo}`,
+        value: m.rencana_item_id,
+      };
+    });
   } catch {
     rencanaItemOptions.value = [];
   }
   try {
-    const res = await module(MODULE_ID, 'usulan', 'vendor_picklist', {});
-    vendorOptions.value = unwrapList(res.result).map((m) => ({
-      label: `${m.vendor_nama}${m.vendor_npwp ? ` · ${m.vendor_npwp}` : ''}`,
-      value: m.vendor_id,
+    const res = await module(MODULE_ID, 'usulan', 'jenis_pengadaan_picklist', {});
+    jenisPengadaanOptions.value = unwrapList(res.result).map((m) => ({
+      label: m.jenis_pengadaan_nama,
+      value: m.jenis_pengadaan_id,
     }));
   } catch {
-    vendorOptions.value = [];
+    jenisPengadaanOptions.value = [];
   }
+  try {
+    const res = await module(MODULE_ID, 'usulan', 'organisasi_picklist', {});
+    organisasiOptions.value = unwrapList(res.result).map((m) => ({
+      ...m,
+      label: `${m.organisasi_nama} (${m.organisasi_kode})`,
+    }));
+  } catch {
+    organisasiOptions.value = [];
+  }
+  applyDefaultOrganisasi();
 }
 
 /** Muat bundel usulan untuk form edit. */
 async function loadDetail(usulanId) {
   const res = await module(MODULE_ID, 'usulan', 'get', { usulan_id: usulanId });
   applyDetail(res?.result ?? res);
+  applyDefaultOrganisasi();
 }
 
 /** Simpan draf (insert atau update). */
 async function saveDraft() {
-  if (!validateStep(0) || !validateStep(1)) return false;
+  if (!validateStep(0)) return false;
   if (!editable.value) {
     toast.error('Usulan terkunci dan tidak dapat diubah.');
     return false;
@@ -301,7 +706,7 @@ async function saveDraft() {
 /** Lanjut ke langkah berikutnya; simpan draf saat meninggalkan lingkup. */
 async function nextStep() {
   if (!validateStep(step.value)) return;
-  if (step.value === 2) {
+  if (step.value === 1) {
     const ok = await saveDraft();
     if (!ok) return;
   }
@@ -334,7 +739,7 @@ async function submitUsulan() {
     const res = await module(MODULE_ID, 'usulan', 'submit', { usulan_id: form.usulan_id });
     toast.success(res.message || 'Usulan diajukan.');
     notifySaved();
-    modulesStore.closeModal();
+    closeWizard();
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -382,71 +787,6 @@ async function deleteDokumen(row) {
   }
 }
 
-/** Undang penyedia. */
-async function addVendor() {
-  if (!form.usulan_id || !vendorPick.value) return;
-  saving.value = true;
-  try {
-    await module(MODULE_ID, 'usulan_vendor', 'add', {
-      usulan_id: form.usulan_id,
-      vendor_id: vendorPick.value,
-    });
-    toast.success('Penyedia diundang.');
-    showVendorForm.value = false;
-    vendorPick.value = null;
-    await loadDetail(form.usulan_id);
-    notifySaved();
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Hapus undangan vendor. */
-async function removeVendor(row) {
-  const ok = await confirm('Hapus undangan?', row.vendor_nama || row.vendor_id || '');
-  if (!ok) return;
-  try {
-    await module(MODULE_ID, 'usulan_vendor', 'remove', {
-      usulan_id: form.usulan_id,
-      usulan_vendor_id: row.usulan_vendor_id,
-    });
-    toast.success('Undangan dihapus.');
-    await loadDetail(form.usulan_id);
-    notifySaved();
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  }
-}
-
-/** Sinkron anggota tim manual. */
-async function saveTim() {
-  if (!form.usulan_id) return;
-  saving.value = true;
-  try {
-    const members = timText.value
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const [user_id, peran] = line.split(',').map((x) => x.trim());
-        return { user_id, usulan_tim_peran: peran || 'anggota' };
-      });
-    await module(MODULE_ID, 'usulan_tim', 'sync', {
-      usulan_id: form.usulan_id,
-      members,
-    });
-    toast.success('Tim disinkronkan.');
-    await loadDetail(form.usulan_id);
-    notifySaved();
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  } finally {
-    saving.value = false;
-  }
-}
-
 /** Boot wizard: flag + picklist + muat edit bila ada id. */
 async function boot() {
   pageError.value = '';
@@ -486,7 +826,7 @@ onMounted(() => {
       <div>
         <h2>{{ wizardTitle }}</h2>
         <p class="ue-muted">
-          Lengkapi langkah demi langkah. Lampiran, tim, dan undangan penyedia tersedia setelah draf tersimpan.
+          Lengkapi langkah demi langkah. Lampiran tersedia setelah draf tersimpan.
         </p>
       </div>
       <Tag
@@ -515,89 +855,204 @@ onMounted(() => {
       </li>
     </ol>
 
-    <!-- ── 0 Identitas ── -->
+    <!-- ── 0 Identitas & anggaran ── -->
     <section v-if="step === 0" class="ue-panel">
-      <h3>Identitas usulan</h3>
-      <p class="ue-muted">Judul dan unit pemohon. Deskripsi membantu approver memahami kebutuhan.</p>
-      <div class="ue-form-grid">
-        <div class="ue-field ue-span-2">
-          <label for="ue-judul">Judul</label>
-          <InputText id="ue-judul" v-model="form.usulan_judul" class="w-full" :disabled="!editable" />
-        </div>
-        <div class="ue-field">
-          <label for="ue-unit">Unit</label>
-          <InputText id="ue-unit" v-model="form.unit_id" class="w-full" :disabled="!editable" />
-        </div>
-        <div class="ue-field ue-span-2">
-          <label for="ue-deskripsi">Deskripsi</label>
-          <Textarea id="ue-deskripsi" v-model="form.usulan_deskripsi" rows="4" class="w-full" :disabled="!editable" />
-        </div>
-      </div>
-    </section>
-
-    <!-- ── 1 Metode & anggaran ── -->
-    <section v-else-if="step === 1" class="ue-panel">
-      <h3>Metode dan anggaran</h3>
+      <h3>Identitas dan anggaran</h3>
       <p class="ue-muted">
-        Mode ikatan: {{ summary?.plan_binding || 'loose' }}. Item rencana wajib pada mode ketat.
+        Lengkapi data pengajuan. Pilih Rencana Umum Pengadaan untuk mengisi field yang cocok.
+        HPS/OE dihitung dari rincian ruang lingkup. Mode ikatan pagu: {{ summary?.plan_binding || 'loose' }}.
       </p>
       <div class="ue-form-grid">
-        <div class="ue-field">
-          <label for="ue-hps">HPS</label>
-          <InputNumber
-            id="ue-hps"
-            v-model="form.usulan_hps"
-            mode="currency"
-            currency="IDR"
-            locale="id-ID"
-            class="w-full"
-            :disabled="!editable"
-          />
-        </div>
-        <div class="ue-field">
-          <label for="ue-metode">Metode</label>
-          <Select
-            id="ue-metode"
-            v-model="form.metode_id"
-            :options="metodeOptions"
-            option-label="label"
-            option-value="value"
-            placeholder="Pilih metode"
-            class="w-full"
-            filter
-            :disabled="!editable"
-          />
-        </div>
+        <h4 class="ue-subhead">Rencana Umum Pengadaan</h4>
         <div class="ue-field ue-span-2">
-          <label for="ue-rencana">Item rencana</label>
+          <label for="ue-rencana">Paket rencana (status dikirim)</label>
           <Select
             id="ue-rencana"
             v-model="form.rencana_item_id"
             :options="rencanaItemOptions"
             option-label="label"
             option-value="value"
-            placeholder="Opsional / wajib (strict)"
+            placeholder="Pilih paket RUP"
+            class="w-full"
+            filter
+            show-clear
+            :disabled="!editable"
+            @update:model-value="onRencanaItemChange"
+          />
+          <p class="ue-muted">
+            Mengisi nama kegiatan, uraian, jenis, metode, lokasi, anggaran, PIC, dan jenis kontrak bila data rencana terisi.
+          </p>
+        </div>
+        <h4 class="ue-subhead">Pengajuan</h4>
+        <div class="ue-field">
+          <label for="ue-nomor">Nomor pengajuan</label>
+          <InputText
+            id="ue-nomor"
+            v-model="form.usulan_nomor"
+            class="w-full"
+            placeholder="PR-IT-2026-0047"
+            :disabled="!editable"
+          />
+        </div>
+        <div class="ue-field">
+          <label for="ue-tanggal">Tanggal pengajuan</label>
+          <DatePicker
+            id="ue-tanggal"
+            v-model="form.usulan_tanggal"
+            date-format="dd MM yy"
+            show-icon
+            class="w-full"
+            :disabled="!editable"
+          />
+        </div>
+        <div class="ue-field">
+          <label for="ue-unit">Unit/departemen pemohon</label>
+          <Select
+            id="ue-unit"
+            v-model="form.organisasi_id"
+            :options="organisasiOptions"
+            option-label="label"
+            option-value="organisasi_id"
+            placeholder="Pilih unit kerja"
+            filter
+            show-clear
+            class="w-full"
+            :disabled="!editable"
+          />
+        </div>
+        <div class="ue-field">
+          <label for="ue-pic">Pemohon / PIC</label>
+          <InputText id="ue-pic" v-model="form.usulan_pic" class="w-full" :disabled="!editable" />
+        </div>
+
+        <h4 class="ue-subhead">Kegiatan</h4>
+        <div class="ue-field ue-span-2">
+          <label for="ue-judul">Nama kegiatan</label>
+          <InputText id="ue-judul" v-model="form.usulan_judul" class="w-full" :disabled="!editable" />
+        </div>
+        <div class="ue-field ue-span-2">
+          <label for="ue-deskripsi">Deskripsi</label>
+          <Textarea id="ue-deskripsi" v-model="form.usulan_deskripsi" rows="3" class="w-full" :disabled="!editable" />
+        </div>
+
+        <h4 class="ue-subhead">Pengadaan</h4>
+        <div class="ue-field">
+          <label for="ue-jenis">Jenis pengadaan</label>
+          <Select
+            id="ue-jenis"
+            v-model="form.jenis_pengadaan_id"
+            :options="jenisPengadaanOptions"
+            option-label="label"
+            option-value="value"
+            placeholder="Pilih jenis"
             class="w-full"
             filter
             show-clear
             :disabled="!editable"
           />
         </div>
+        <div class="ue-field">
+          <label for="ue-kategori">Kategori pengadaan</label>
+          <InputText id="ue-kategori" v-model="form.usulan_kategori" class="w-full" :disabled="!editable" />
+        </div>
+        <div class="ue-field ue-span-2">
+          <label for="ue-metode">Metode pengadaan (usulan)</label>
+          <Select
+            id="ue-metode"
+            v-model="form.metode_id"
+            :options="metodeOptions"
+            option-label="label"
+            option-value="value"
+            placeholder="Opsional — dikunci Tim Pengadaan saat membentuk paket"
+            class="w-full"
+            filter
+            show-clear
+            :disabled="!editable"
+          />
+        </div>
+
+        <h4 class="ue-subhead">Anggaran</h4>
+        <div class="ue-field">
+          <label for="ue-sumber">Sumber anggaran</label>
+          <InputText id="ue-sumber" v-model="form.usulan_sumber_anggaran" class="w-full" :disabled="!editable" />
+        </div>
+        <div class="ue-field">
+          <label for="ue-kode">Kode anggaran</label>
+          <InputText id="ue-kode" v-model="form.usulan_kode_anggaran" class="w-full" :disabled="!editable" />
+        </div>
+        <div class="ue-field">
+          <label for="ue-pagu">Pagu anggaran</label>
+          <InputNumber
+            id="ue-pagu"
+            v-model="form.usulan_pagu"
+            mode="currency"
+            currency="IDR"
+            locale="id-ID"
+            class="w-full"
+            :min="0"
+            :disabled="!editable"
+          />
+        </div>
+        <div class="ue-field">
+          <label>HPS / OE</label>
+          <p class="ue-hps-value">{{ money(totalHps) }}</p>
+          <p class="ue-muted">Dihitung dari rincian ruang lingkup.</p>
+        </div>
+
+        <h4 class="ue-subhead">Pelaksanaan</h4>
+        <div class="ue-field">
+          <label for="ue-lokasi">Lokasi pekerjaan</label>
+          <InputText id="ue-lokasi" v-model="form.usulan_lokasi" class="w-full" :disabled="!editable" />
+        </div>
+        <div class="ue-field">
+          <label for="ue-target">Target pelaksanaan</label>
+          <InputText id="ue-target" v-model="form.usulan_target_pelaksanaan" class="w-full" :disabled="!editable" />
+        </div>
+        <div class="ue-field">
+          <label for="ue-jangka">Jangka waktu pelaksanaan</label>
+          <InputText id="ue-jangka" v-model="form.usulan_jangka_waktu" class="w-full" :disabled="!editable" />
+        </div>
+        <div class="ue-field">
+          <label for="ue-kontrak">Jenis kontrak</label>
+          <Select
+            id="ue-kontrak"
+            :model-value="form.usulan_jenis_kontrak"
+            :options="jenisKontrakSelectOptions"
+            option-label="label"
+            option-value="value"
+            placeholder="Pilih jenis kontrak"
+            class="w-full"
+            show-clear
+            :disabled="!editable"
+            @update:model-value="onJenisKontrakChange"
+          />
+        </div>
+        <div class="ue-field ue-span-2">
+          <label for="ue-bayar">Cara pembayaran</label>
+          <Textarea id="ue-bayar" v-model="form.usulan_cara_pembayaran" rows="2" class="w-full" :disabled="!editable" />
+        </div>
+        <div class="ue-field ue-span-2">
+          <label for="ue-tkdn">Kebutuhan TKDN (usulan)</label>
+          <Textarea id="ue-tkdn" v-model="form.usulan_tkdn" rows="2" class="w-full" :disabled="!editable" />
+        </div>
+        <div class="ue-field ue-span-2">
+          <label for="ue-pic-teknis">PIC teknis</label>
+          <InputText id="ue-pic-teknis" v-model="form.usulan_pic_teknis" class="w-full" :disabled="!editable" />
+        </div>
       </div>
     </section>
 
-    <!-- ── 2 Lingkup ── -->
-    <section v-else-if="step === 2" class="ue-panel">
+    <!-- ── 1 Lingkup ── -->
+    <section v-else-if="step === 1" class="ue-panel">
       <h3>Lingkup dan justifikasi</h3>
       <p class="ue-muted">Menyimpan langkah ini akan membuat atau memperbarui draf.</p>
       <Message v-if="isPenunjukan" severity="info" :closable="false">
         Metode penunjukan: justifikasi wajib sebelum pengajuan.
       </Message>
+      <Message v-if="isLumpsum" severity="info" :closable="false">
+        Kontrak lumpsum: satu ruang lingkup dan satu baris kebutuhan. HPS = subtotal baris itu.
+      </Message>
       <div class="ue-form-grid">
-        <div class="ue-field ue-span-2">
-          <label for="ue-lingkup">Ruang lingkup</label>
-          <Textarea id="ue-lingkup" v-model="form.usulan_ruang_lingkup" rows="4" class="w-full" :disabled="!editable" />
-        </div>
         <div class="ue-field ue-span-2">
           <label for="ue-justifikasi">Justifikasi</label>
           <Textarea id="ue-justifikasi" v-model="form.usulan_justifikasi" rows="3" class="w-full" :disabled="!editable" />
@@ -611,10 +1066,137 @@ onMounted(() => {
           <InputText id="ue-kenaikan" v-model="form.usulan_potensi_kenaikan_harga" class="w-full" :disabled="!editable" />
         </div>
       </div>
+
+      <template v-if="isLumpsum && lingkup[0] && lingkup[0].items[0]">
+        <h4 class="ue-subhead">Ruang lingkup</h4>
+        <div class="ue-form-grid">
+          <div class="ue-field ue-span-2">
+            <label for="ue-ls-nama">Nama ruang lingkup</label>
+            <InputText
+              id="ue-ls-nama"
+              v-model="lingkup[0].usulan_lingkup_nama"
+              class="w-full"
+              :disabled="!editable"
+            />
+          </div>
+          <div class="ue-field ue-span-2">
+            <label for="ue-ls-uraian">Uraian</label>
+            <Textarea
+              id="ue-ls-uraian"
+              v-model="lingkup[0].usulan_lingkup_uraian"
+              rows="3"
+              class="w-full"
+              :disabled="!editable"
+            />
+          </div>
+        </div>
+        <DataTable :value="lingkup[0].items" data-key="_key" size="small" class="ue-item-table">
+          <Column header="Barang/Jasa">
+            <template #body="{ data }">
+              <InputText v-model="data.usulan_lingkup_item_nama" class="w-full" :disabled="!editable" />
+            </template>
+          </Column>
+          <Column header="Qty" style="width: 7rem">
+            <template #body="{ data }">
+              <InputNumber
+                v-model="data.usulan_lingkup_item_qty"
+                :min="0"
+                :min-fraction-digits="0"
+                :max-fraction-digits="4"
+                class="w-full"
+                :disabled="!editable"
+              />
+            </template>
+          </Column>
+          <Column header="Satuan" style="width: 8rem">
+            <template #body="{ data }">
+              <InputText v-model="data.usulan_lingkup_item_satuan" class="w-full" :disabled="!editable" />
+            </template>
+          </Column>
+          <Column header="Estimasi harga satuan" style="width: 11rem">
+            <template #body="{ data }">
+              <InputNumber
+                v-model="data.usulan_lingkup_item_harga_satuan"
+                mode="currency"
+                currency="IDR"
+                locale="id-ID"
+                class="w-full"
+                :disabled="!editable"
+              />
+            </template>
+          </Column>
+          <Column header="Subtotal" style="width: 9rem">
+            <template #body="{ data }">
+              <span class="ue-money">{{ money(itemSubtotal(data)) }}</span>
+            </template>
+          </Column>
+        </DataTable>
+        <p class="ue-total-hps"><strong>Total HPS/OE:</strong> {{ money(totalHps) }}</p>
+      </template>
+
+      <template v-else>
+      <div class="ue-toolbar">
+        <h4 class="ue-subhead">Ruang lingkup</h4>
+        <Button
+          v-if="editable"
+          class="ml-auto"
+          label="Tambah ruang lingkup"
+          icon="pi pi-plus"
+          severity="secondary"
+          outlined
+          @click="openLingkupCreate"
+        />
+      </div>
+      <DataTable :value="lingkup" data-key="_key" size="small" class="ue-lingkup-table">
+        <template #empty>
+          <div class="ue-empty">Belum ada ruang lingkup. Tambahkan minimal satu sebelum mengajukan.</div>
+        </template>
+        <Column header="No" style="width: 3.5rem">
+          <template #body="{ index }">{{ index + 1 }}</template>
+        </Column>
+        <Column header="Nama">
+          <template #body="{ data }">{{ data.usulan_lingkup_nama || '—' }}</template>
+        </Column>
+        <Column header="Uraian">
+          <template #body="{ data }">
+            <span class="ue-uraian-preview">{{ uraianPreview(data.usulan_lingkup_uraian) }}</span>
+          </template>
+        </Column>
+        <Column header="Rincian" style="width: 7rem">
+          <template #body="{ data }">{{ (data.items || []).length }} baris</template>
+        </Column>
+        <Column header="Subtotal" style="width: 10rem">
+          <template #body="{ data }">{{ money(lingkupSubtotal(data)) }}</template>
+        </Column>
+        <Column header="" style="width: 7.5rem">
+          <template #body="{ index }">
+            <Button
+              :icon="editable ? 'pi pi-pencil' : 'pi pi-eye'"
+              text
+              rounded
+              size="small"
+              :aria-label="editable ? 'Ubah ruang lingkup' : 'Detail ruang lingkup'"
+              @click="openLingkupEdit(index)"
+            />
+            <Button
+              v-if="editable"
+              icon="pi pi-trash"
+              severity="danger"
+              text
+              rounded
+              size="small"
+              aria-label="Hapus ruang lingkup"
+              @click="removeLingkup(index)"
+            />
+          </template>
+        </Column>
+      </DataTable>
+      <p v-if="lingkup.length" class="ue-total-hps"><strong>Total HPS/OE:</strong> {{ money(totalHps) }}</p>
+      </template>
     </section>
 
-    <!-- ── 3 Lampiran ── -->
-    <section v-else-if="step === 3" class="ue-panel">
+    <!-- ── 2 Lampiran ── -->
+    <section v-else-if="step === 2" class="ue-panel">
       <div class="ue-toolbar">
         <h3>Lampiran</h3>
         <Button
@@ -669,118 +1251,68 @@ onMounted(() => {
       </div>
     </section>
 
-    <!-- ── 4 Tim & penyedia ── -->
-    <section v-else-if="step === 4" class="ue-panel">
-      <h3>Tim dan undangan penyedia</h3>
-      <p class="ue-muted">Anggota otomatis (kepatuhan/keu) tidak dihapus saat sinkron manual.</p>
-      <div class="ue-field">
-        <label for="ue-tim">Anggota manual (user_id,peran per baris)</label>
-        <Textarea
-          id="ue-tim"
-          v-model="timText"
-          rows="5"
-          class="w-full"
-          placeholder="user01,ketua&#10;user02,anggota"
-          :disabled="!editable"
-        />
-      </div>
-      <Button
-        v-if="can('usulan_tim_sync') && editable"
-        label="Simpan tim"
-        icon="pi pi-users"
-        size="small"
-        :loading="saving"
-        @click="saveTim"
-      />
-
-      <div class="ue-toolbar" style="margin-top: 1rem">
-        <strong>Penyedia diundang</strong>
-        <Button
-          v-if="can('usulan_vendor_add') && editable"
-          class="ml-auto"
-          label="Undang"
-          icon="pi pi-plus"
-          size="small"
-          @click="showVendorForm = true"
-        />
-      </div>
-      <div v-if="showVendorForm" class="ue-field">
-        <label for="ue-vendor">Penyedia aktif</label>
-        <Select
-          id="ue-vendor"
-          v-model="vendorPick"
-          :options="vendorOptions"
-          option-label="label"
-          option-value="value"
-          placeholder="Pilih penyedia"
-          class="w-full"
-          filter
-        />
-        <div class="ue-toolbar">
-          <Button label="Batal" severity="secondary" outlined size="small" @click="showVendorForm = false" />
-          <Button label="Undang" size="small" :loading="saving" :disabled="!vendorPick" @click="addVendor" />
-        </div>
-      </div>
-      <DataTable :value="detail?.vendors || []" data-key="usulan_vendor_id" size="small">
-        <template #empty>
-          <div class="ue-empty">Belum ada undangan penyedia.</div>
-        </template>
-        <Column field="vendor_nama" header="Nama">
-          <template #body="{ data }">{{ data.vendor_nama || data.vendor_id }}</template>
-        </Column>
-        <Column field="vendor_npwp" header="NPWP">
-          <template #body="{ data }">{{ data.vendor_npwp || '—' }}</template>
-        </Column>
-        <Column header="" style="width: 5rem">
-          <template #body="{ data }">
-            <Button
-              v-if="can('usulan_vendor_remove') && editable"
-              icon="pi pi-trash"
-              severity="danger"
-              text
-              size="small"
-              aria-label="Hapus undangan"
-              @click="removeVendor(data)"
-            />
-          </template>
-        </Column>
-      </DataTable>
-    </section>
-
-    <!-- ── 5 Tinjau ── -->
+    <!-- ── 3 Tinjau ── -->
     <section v-else class="ue-panel">
       <h3>Tinjau sebelum diajukan</h3>
       <p class="ue-muted">Periksa ringkasan. Anda masih dapat kembali ke langkah sebelumnya.</p>
       <div class="ue-review">
-        <article class="ue-review-card">
-          <h4>Identitas</h4>
+        <article class="ue-review-card ue-span-2">
+          <h4>Identitas & anggaran</h4>
           <dl class="ue-dl">
-            <dt>Judul</dt>
-            <dd>{{ form.usulan_judul || '—' }}</dd>
-            <dt>Unit</dt>
-            <dd>{{ form.unit_id || '—' }}</dd>
-            <dt>Deskripsi</dt>
-            <dd>{{ form.usulan_deskripsi || '—' }}</dd>
-          </dl>
-        </article>
-        <article class="ue-review-card">
-          <h4>Anggaran</h4>
-          <dl class="ue-dl">
-            <dt>HPS</dt>
-            <dd>{{ money(form.usulan_hps) }}</dd>
-            <dt>Metode</dt>
-            <dd>{{ metodeLabel() }}</dd>
-            <dt>Item rencana</dt>
+            <dt>Rencana Umum Pengadaan</dt>
             <dd>{{ rencanaLabel() }}</dd>
+            <dt>Nomor pengajuan</dt>
+            <dd>{{ form.usulan_nomor || '—' }}</dd>
+            <dt>Tanggal pengajuan</dt>
+            <dd>{{ tanggalLabel(form.usulan_tanggal) }}</dd>
+            <dt>Unit/departemen pemohon</dt>
+            <dd>{{ organisasiLabel() }}</dd>
+            <dt>Pemohon / PIC</dt>
+            <dd>{{ form.usulan_pic || '—' }}</dd>
+            <dt>Nama kegiatan</dt>
+            <dd>{{ form.usulan_judul || '—' }}</dd>
+            <dt>Jenis pengadaan</dt>
+            <dd>{{ jenisPengadaanLabel() }}</dd>
+            <dt>Kategori pengadaan</dt>
+            <dd>{{ form.usulan_kategori || '—' }}</dd>
+            <dt>Metode pengadaan (usulan)</dt>
+            <dd>{{ metodeLabel() }}</dd>
+            <dt>Sumber anggaran</dt>
+            <dd>{{ form.usulan_sumber_anggaran || '—' }}</dd>
+            <dt>Kode anggaran</dt>
+            <dd>{{ form.usulan_kode_anggaran || '—' }}</dd>
+            <dt>Pagu anggaran</dt>
+            <dd>{{ money(form.usulan_pagu) }}</dd>
+            <dt>HPS / OE</dt>
+            <dd>{{ money(totalHps) }}</dd>
+            <dt>Lokasi pekerjaan</dt>
+            <dd>{{ form.usulan_lokasi || '—' }}</dd>
+            <dt>Target pelaksanaan</dt>
+            <dd>{{ form.usulan_target_pelaksanaan || '—' }}</dd>
+            <dt>Jangka waktu pelaksanaan</dt>
+            <dd>{{ form.usulan_jangka_waktu || '—' }}</dd>
+            <dt>Jenis kontrak</dt>
+            <dd>{{ form.usulan_jenis_kontrak || '—' }}</dd>
+            <dt>Cara pembayaran</dt>
+            <dd>{{ form.usulan_cara_pembayaran || '—' }}</dd>
+            <dt>Kebutuhan TKDN</dt>
+            <dd>{{ form.usulan_tkdn || '—' }}</dd>
+            <dt>PIC teknis</dt>
+            <dd>{{ form.usulan_pic_teknis || '—' }}</dd>
           </dl>
         </article>
-        <article class="ue-review-card">
+        <article class="ue-review-card ue-span-2">
           <h4>Lingkup</h4>
-          <dl class="ue-dl">
-            <dt>Ruang lingkup</dt>
-            <dd>{{ form.usulan_ruang_lingkup || '—' }}</dd>
+          <p v-if="lingkup.length === 0" class="ue-muted">Belum ada ruang lingkup.</p>
+          <dl v-else class="ue-dl">
+            <template v-for="(row, i) in lingkup" :key="row._key">
+              <dt>{{ row.usulan_lingkup_nama || `Lingkup ${i + 1}` }}</dt>
+              <dd>{{ (row.items || []).length }} baris · {{ money(lingkupSubtotal(row)) }}</dd>
+            </template>
             <dt>Justifikasi</dt>
             <dd>{{ form.usulan_justifikasi || '—' }}</dd>
+            <dt>Total HPS/OE</dt>
+            <dd>{{ money(totalHps) }}</dd>
           </dl>
         </article>
         <article class="ue-review-card">
@@ -788,17 +1320,13 @@ onMounted(() => {
           <dl class="ue-dl">
             <dt>Lampiran</dt>
             <dd>{{ (detail?.dokumen || []).length }} berkas</dd>
-            <dt>Tim</dt>
-            <dd>{{ (detail?.tim || []).length }} anggota</dd>
-            <dt>Penyedia</dt>
-            <dd>{{ (detail?.vendors || []).length }} undangan</dd>
           </dl>
         </article>
       </div>
     </section>
 
     <div class="ue-footer">
-      <Button label="Batal" severity="secondary" outlined @click="modulesStore.closeModal()" />
+      <Button label="Batal" severity="secondary" outlined @click="closeWizard" />
       <Button
         v-if="editable && standaloneActive"
         label="Simpan draf"
@@ -824,5 +1352,124 @@ onMounted(() => {
         @click="submitUsulan"
       />
     </div>
+
+    <AppModalDialog
+      :key="lingkupDialogKey"
+      v-model:visible="showLingkupDialog"
+      variant="primary"
+      icon="pi pi-list"
+      :title="lingkupDialogTitle"
+      subtitle="Nama, uraian, dan rincian kebutuhan"
+      size="form"
+      maximizable
+    >
+      <div v-if="lingkupDraft" class="ue-form-grid">
+        <div class="ue-field ue-span-2">
+          <label for="ue-dlg-nama">Nama ruang lingkup</label>
+          <InputText
+            id="ue-dlg-nama"
+            v-model="lingkupDraft.usulan_lingkup_nama"
+            class="w-full"
+            :disabled="!editable"
+          />
+        </div>
+        <div class="ue-field ue-span-2">
+          <label for="ue-dlg-uraian">Uraian</label>
+          <Textarea
+            id="ue-dlg-uraian"
+            v-model="lingkupDraft.usulan_lingkup_uraian"
+            rows="3"
+            class="w-full"
+            :disabled="!editable"
+          />
+        </div>
+        <div class="ue-field ue-span-2">
+          <div class="ue-toolbar">
+            <span class="ue-subhead">Rincian kebutuhan</span>
+            <Button
+              v-if="editable"
+              class="ml-auto"
+              label="Tambah baris"
+              icon="pi pi-plus"
+              size="small"
+              severity="secondary"
+              outlined
+              @click="addDraftItem"
+            />
+          </div>
+          <DataTable :value="lingkupDraft.items" data-key="_key" size="small" class="ue-item-table">
+            <template #empty>
+              <div class="ue-empty">Belum ada rincian.</div>
+            </template>
+            <Column header="No" style="width: 3rem">
+              <template #body="{ index }">{{ index + 1 }}</template>
+            </Column>
+            <Column header="Barang/Jasa">
+              <template #body="{ data }">
+                <InputText v-model="data.usulan_lingkup_item_nama" class="w-full" :disabled="!editable" />
+              </template>
+            </Column>
+            <Column header="Qty" style="width: 7rem">
+              <template #body="{ data }">
+                <InputNumber
+                  v-model="data.usulan_lingkup_item_qty"
+                  :min="0"
+                  :min-fraction-digits="0"
+                  :max-fraction-digits="4"
+                  class="w-full"
+                  :disabled="!editable"
+                />
+              </template>
+            </Column>
+            <Column header="Satuan" style="width: 8rem">
+              <template #body="{ data }">
+                <InputText v-model="data.usulan_lingkup_item_satuan" class="w-full" :disabled="!editable" />
+              </template>
+            </Column>
+            <Column header="Estimasi harga satuan" style="width: 11rem">
+              <template #body="{ data }">
+                <InputNumber
+                  v-model="data.usulan_lingkup_item_harga_satuan"
+                  mode="currency"
+                  currency="IDR"
+                  locale="id-ID"
+                  class="w-full"
+                  :disabled="!editable"
+                />
+              </template>
+            </Column>
+            <Column header="Subtotal" style="width: 9rem">
+              <template #body="{ data }">
+                <span class="ue-money">{{ money(itemSubtotal(data)) }}</span>
+              </template>
+            </Column>
+            <Column v-if="editable" header="" style="width: 3.5rem">
+              <template #body="{ index }">
+                <Button
+                  icon="pi pi-times"
+                  severity="danger"
+                  text
+                  rounded
+                  aria-label="Hapus baris"
+                  @click="removeDraftItem(index)"
+                />
+              </template>
+            </Column>
+          </DataTable>
+          <p class="ue-total-hps">
+            <strong>Subtotal lingkup:</strong> {{ money(lingkupSubtotal(lingkupDraft)) }}
+          </p>
+        </div>
+      </div>
+      <template #footer>
+        <Button
+          :label="editable ? 'Batal' : 'Tutup'"
+          severity="secondary"
+          outlined
+          @click="closeLingkupDialog"
+        />
+        <Button v-if="editable" label="Simpan" icon="pi pi-check" @click="applyLingkupDialog" />
+      </template>
+    </AppModalDialog>
   </div>
 </template>

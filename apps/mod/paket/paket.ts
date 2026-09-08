@@ -18,6 +18,7 @@ import {
     requireText,
     requireUuid,
     resolveEvaluasiMetodeId,
+    resolvePaketMetodeId,
     resolveNextPendingTahap,
     shouldMarkPaketSelesai,
     toBool,
@@ -398,10 +399,13 @@ async function paketInsert(
         throw errValidate(PAKET_MSG.USULAN_HAS_PAKET);
     }
 
-    const metodeId = String((usulan as { metode_id: string }).metode_id);
+    const metodeId = resolvePaketMetodeId(
+        params.metode_id,
+        (usulan as { metode_id?: unknown }).metode_id,
+    );
     const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId }).first();
     if (!metode) {
-        throw errValidate(PAKET_MSG.CHECK_FAILED);
+        throw errValidate(PAKET_MSG.METODE_REQUIRED);
     }
 
     let jenisEvaluasiMetodeId: string | null = null;
@@ -626,6 +630,28 @@ async function paketUsulanPicklist(
 
     applyKeywordIlike(q, String(params.keyword ?? params.q ?? ''), ['u.usulan_judul']);
     return q;
+}
+
+/** Picklist metode pengadaan tenant (baca lokal, bukan modul usulan). */
+async function paketMetodePicklist(
+    knex: Knex,
+    ctx: Ctx,
+    params: Record<string, unknown>,
+): Promise<unknown[]> {
+    await ctx.authorize(ctx.moduleId, 'paket_metode_picklist');
+    const tenantId = tenantOf(ctx);
+    if (!(await knex.schema.hasTable(MD_TABLE.metode))) {
+        return [];
+    }
+    let q = knex(MD_TABLE.metode).where({ tenant_id: tenantId });
+    if (await knex.schema.hasColumn(MD_TABLE.metode, 'metode_aktif')) {
+        q = q.andWhere({ metode_aktif: true });
+    }
+    applyKeywordIlike(q, String(params.keyword ?? params.q ?? ''), ['metode_nama', 'metode_kode']);
+    return q
+        .select('metode_id', 'metode_kode', 'metode_nama')
+        .orderBy('metode_nama', 'asc')
+        .limit(200);
 }
 
 /** Picklist profil evaluasi aktif. */
@@ -966,6 +992,8 @@ async function handle(
             return paketUbahEvaluasiMetode(knex, ctx, params);
         case 'paket.usulan_picklist':
             return paketUsulanPicklist(knex, ctx, params);
+        case 'paket.metode_picklist':
+            return paketMetodePicklist(knex, ctx, params);
         case 'paket.evaluasi_metode_picklist':
             return paketEvaluasiMetodePicklist(knex, ctx, params);
         case 'paket_dokumen.list':

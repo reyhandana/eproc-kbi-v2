@@ -5,7 +5,7 @@
 --   • Nilai aktual proyek ini      : eproc (samakan v_schema_default)
 --   • Baseline restore boilerplate : itgfw_nodejs
 --
--- usulan-edit : onmenu=0, onview=modal — wizard buat/ubah
+-- usulan-edit : onmenu=0, onview=panel — wizard buat/ubah (tab panel, bukan modal)
 -- usulan-view : onmenu=0, onview=tabpanel — profil baca (tab multi-instance di klien)
 --
 -- Prasyarat: 041_insert_usulan_module.sql (modul daftar + grup bisnis)
@@ -41,14 +41,14 @@ BEGIN
             'usulan-edit',
             'UsulanEdit',
             'Buat / Ubah Usulan',
-            'Wizard buat dan ubah usulan pengadaan — dibuka sebagai dialog dari daftar atau profil.',
+            'Wizard buat dan ubah usulan pengadaan — dibuka sebagai panel dari daftar atau profil.',
             '010;E-Procurement;ti ti-building/',
             'ti ti-pencil',
             1,
             0,
-            'modal',
+            'panel',
             130,
-            '{"modal":{"size":"module","maximizable":true}}'::json,
+            NULL,
             NOW(),
             NOW()
         )

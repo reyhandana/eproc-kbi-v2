@@ -2,7 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-08 — Struktur organisasi
+
+### Added
+
+- `eprocStruktur.ts`: konteks user (jabatan utama), daftar jabatan+pejabat, boot `user_context`, sinkron `user_instansi`.
+- `eprocApproval.resolveLevelUserId`: cabang `tipe === 'jabatan'` (pejabat aktif `is_primary`).
+
 ## 2026-09-07 — Approval publik + OTP (Fase 2)
+
 
 ### Added
 

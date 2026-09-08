@@ -194,6 +194,19 @@ async function resolveLevelUserId(knex: Knex, level: ApprovalLevelRow): Promise<
         return referensi;
     }
 
+    if (tipe === 'jabatan') {
+        const pejabat = (await knex('user_jabatan')
+            .where({ jabatan_id: referensi, active: 1 })
+            .orderBy('is_primary', 'desc')
+            .orderBy('user_id', 'asc')
+            .first()) as { user_id?: string } | undefined;
+        const jabatanUserId = String(pejabat?.user_id ?? '').trim();
+        if (jabatanUserId === '') {
+            throw new Error('ERR_VALIDATE_422: approver level approval tidak ditemukan');
+        }
+        return jabatanUserId;
+    }
+
     const groupRow = (await knex('fw_group_has_users')
         .where({ group_id: referensi })
         .orderBy('user_id', 'asc')

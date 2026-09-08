@@ -11,13 +11,16 @@ export type PlanBinding = 'strict' | 'loose' | 'multiple';
 /** Tipe rencana yang boleh disimpan di baris (bukan none). */
 export type RencanaTipe = 'rup' | 'rkat' | 'rkap';
 
-/** Status header rencana. */
+/** Status header rencana (legacy; UI paket memakai RencanaItemStatus). */
 export type RencanaStatus =
     | 'draft'
     | 'menunggu_approval'
     | 'aktif'
     | 'ditolak'
     | 'arsip';
+
+/** Status satu paket RUP di rencana_item. */
+export type RencanaItemStatus = 'draft' | 'dikirim' | 'final';
 
 /** Pesan validasi domain rencana untuk pengguna. */
 export const RENCANA_MSG = {
@@ -30,6 +33,11 @@ export const RENCANA_MSG = {
     STATUS_EDIT: 'Rencana hanya dapat diubah saat berstatus draf atau ditolak.',
     STATUS_ITEM: 'Item hanya dapat diubah saat rencana masih draf.',
     STATUS_SUBMIT: 'Hanya rencana berstatus draf yang dapat diajukan.',
+    STATUS_FINAL: 'Paket rencana final tidak dapat diubah.',
+    STATUS_KIRIM: 'Hanya paket berstatus draf yang dapat dikirim.',
+    STATUS_HAPUS: 'Hanya paket berstatus draf yang dapat dihapus.',
+    PAGU_LOCKED: 'Pagu tidak dapat diubah karena sudah terikat usulan.',
+    KIRIM_INCOMPLETE: 'Lengkapi unit pengusul, jenis pengadaan, dan metode sebelum mengirim.',
     ITEM_EMPTY: 'Tambahkan minimal satu item pagu sebelum mengajukan rencana.',
     PAGU_INVALID: 'Nilai pagu harus angka lebih besar atau sama dengan nol.',
     TAHUN_INVALID: 'Tahun rencana tidak valid.',
@@ -46,6 +54,15 @@ export const RENCANA_TIPES = ['rup', 'rkat', 'rkap'] as const;
 
 /** Status yang boleh diedit header/item. */
 export const RENCANA_EDITABLE_STATUS: readonly RencanaStatus[] = ['draft', 'ditolak'];
+
+/** Nilai status paket yang diizinkan. */
+export const RENCANA_ITEM_STATUSES = ['draft', 'dikirim', 'final'] as const;
+
+/** Status paket yang boleh diubah (bukan final). */
+export const RENCANA_ITEM_EDITABLE: readonly RencanaItemStatus[] = ['draft', 'dikirim'];
+
+/** Status paket yang muncul di picklist usulan. */
+export const USULAN_RENCANA_PICKLIST_STATUS: RencanaItemStatus = 'dikirim';
 
 /** Default plan_binding bila kunci absen. */
 export const DEFAULT_PLAN_BINDING: PlanBinding = 'loose';
@@ -198,4 +215,95 @@ export function mapInstanceStatusToRencana(instanceStatus: string): RencanaStatu
 /** Unique / CHECK Postgres. */
 export function isPgCheckViolation(err: unknown): boolean {
     return (err as { code?: string })?.code === '23514';
+}
+
+/** Parse status paket; nilai tidak dikenal → 422. */
+export function parseItemStatus(value: unknown): RencanaItemStatus {
+    const s = String(value ?? '').trim().toLowerCase();
+    if ((RENCANA_ITEM_STATUSES as readonly string[]).includes(s)) {
+        return s as RencanaItemStatus;
+    }
+    throw errValidate(RENCANA_MSG.CHECK_FAILED);
+}
+
+/** Tolak mutasi pada paket final. */
+export function assertItemEditable(status: unknown): void {
+    if (parseItemStatus(status) === 'final') {
+        throw errValidate(RENCANA_MSG.STATUS_FINAL);
+    }
+}
+
+/** Kirim hanya dari draft. */
+export function assertItemCanSubmit(status: unknown): void {
+    if (parseItemStatus(status) !== 'draft') {
+        throw errValidate(RENCANA_MSG.STATUS_KIRIM);
+    }
+}
+
+/** Hapus hanya draft. */
+export function assertItemCanDelete(status: unknown): void {
+    if (parseItemStatus(status) !== 'draft') {
+        throw errValidate(RENCANA_MSG.STATUS_HAPUS);
+    }
+}
+
+/** Tolak ubah pagu bila saldo sudah beda (reserve usulan). */
+export function assertPaguUnlocked(pagu: unknown, saldo: unknown): void {
+    if (Number(pagu) !== Number(saldo)) {
+        throw errValidate(RENCANA_MSG.PAGU_LOCKED);
+    }
+}
+
+/** Syarat kirim: unit pengusul + jenis + metode. */
+export function assertKirimComplete(row: {
+    rencana_item_unit?: unknown;
+    jenis_pengadaan_id?: unknown;
+    metode_id?: unknown;
+}): void {
+    requireText(row.rencana_item_unit, RENCANA_MSG.KIRIM_INCOMPLETE);
+    requireUuid(row.jenis_pengadaan_id, RENCANA_MSG.KIRIM_INCOMPLETE);
+    requireUuid(row.metode_id, RENCANA_MSG.KIRIM_INCOMPLETE);
+}
+
+/** Teks opsional; kosong → null. */
+export function parseOptionalText(value: unknown): string | null {
+    const text = String(value ?? '').trim();
+    return text === '' ? null : text;
+}
+
+/** UUID opsional; kosong → null. */
+export function parseOptionalUuid(value: unknown): string | null {
+    const text = String(value ?? '').trim();
+    if (text === '') {
+        return null;
+    }
+    return requireUuid(text);
+}
+
+/** Tanggal opsional YYYY-MM-DD. */
+export function parseOptionalDate(value: unknown): string | null {
+    if (value == null || value === '') {
+        return null;
+    }
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+        return value.toISOString().slice(0, 10);
+    }
+    const text = String(value).trim();
+    const m = text.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (!m) {
+        throw errValidate(RENCANA_MSG.CHECK_FAILED);
+    }
+    return m[1];
+}
+
+/** Volume opsional ≥ 0. */
+export function parseOptionalVolume(value: unknown): number | null {
+    if (value == null || value === '') {
+        return null;
+    }
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0) {
+        throw errValidate(RENCANA_MSG.CHECK_FAILED);
+    }
+    return n;
 }

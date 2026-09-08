@@ -1,5 +1,15 @@
 # Changelog: paket
 
+## 2026-09-08 — metode dikunci di paket
+
+### Added
+
+- Action `paket_metode_picklist` (baca `md_metode`) agar Tim Pengadaan dapat mengunci metode bila usulan unit kosong (`084_usulan_metode_optional.sql`).
+
+### Changed
+
+- `paket_insert` memakai `metode_id` payload, fallback ke `usulan.metode_id`; wajib salah satunya.
+
 ## 2026-09-08
 
 ### Added

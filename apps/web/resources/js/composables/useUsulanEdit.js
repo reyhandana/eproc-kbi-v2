@@ -1,7 +1,7 @@
 import { useModulesStore } from '@/stores/modules';
 
 /**
- * Buka modul form usulan (`usulan-edit`) sebagai dialog/modal — buat atau ubah.
+ * Buka modul form usulan (`usulan-edit`) sebagai panel/tab — buat atau ubah.
  *
  * @param {string} [fromModuleId] Modul sumber — dikirim di payload (konteks pemanggil).
  * @returns {{
@@ -24,10 +24,10 @@ export function useUsulanEdit(fromModuleId) {
         modulesStore.openModule(
             {
                 module_id: 'usulan-edit',
-                name: 'Ubah usulan',
+                name: judul,
                 icon: 'pi pi-pencil',
             },
-            true,
+            false,
             {
                 mode: 'edit',
                 usulan_id: usulanId,
@@ -35,8 +35,7 @@ export function useUsulanEdit(fromModuleId) {
                 title: 'Ubah usulan',
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
-            false,
-            { size: 'module', maximizable: true },
+            true,
         );
     }
 
@@ -52,14 +51,13 @@ export function useUsulanEdit(fromModuleId) {
                 name: title,
                 icon: 'pi pi-plus',
             },
-            true,
+            false,
             {
                 mode: 'create',
                 title,
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
-            false,
-            { size: 'module', maximizable: true },
+            true,
         );
     }
 

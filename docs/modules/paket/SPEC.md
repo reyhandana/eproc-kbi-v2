@@ -16,8 +16,8 @@ Plug-and-play tahap = sub-handler di `apps/mod/paket/stages/` yang di-resolve le
 
 ### Pembentukan paket (`paket_insert`)
 
-1. Tim Pengadaan memilih usulan berstatus **`disetujui`** (picklist lokal `paket_usulan_picklist` — baca tabel `usulan`, bukan `module('usulan')`). UI daftar + ruang kerja memakai `EprocDomainCard` + `AppTable` pada list (pola chrome `master-data-metode`); timeline tahap tetap di workspace.
-2. Handler menyalin data terkunci: judul → `paket_judul`, HPS → `paket_hps`, `metode_id`, `tenant_id`, `usulan_id`; status awal `draft`.
+1. Tim Pengadaan memilih usulan berstatus **`disetujui`** (picklist lokal `paket_usulan_picklist` — baca tabel `usulan`, bukan `module('usulan')`) dan mengunci metode (`paket_metode_picklist` baca `md_metode`). UI daftar + ruang kerja memakai `EprocDomainCard` + `AppTable` pada list (pola chrome `master-data-metode`); timeline tahap tetap di workspace.
+2. Handler mengunci `metode_id` paket: params `metode_id` (Tim Pengadaan) bila ada, else `usulan.metode_id`. Keduanya kosong → `422`. Lalu salin judul → `paket_judul`, HPS → `paket_hps`, `tenant_id`, `usulan_id`; status awal `draft`.
 3. **Resolusi `evaluasi_metode_id`** (urutan wajib):
    1. `metode.evaluasi_metode_id` bila terisi;
    2. else `jenis_pengadaan.evaluasi_metode_id` bila `jenis_pengadaan_id` diberikan di payload insert (usulan MVP belum punya kolom jenis — opsional di payload);
@@ -144,6 +144,7 @@ Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue.
 | `paket_publish` | `paket` | `publish` | Terbitkan paket | `developer`, `tim-pengadaan` | 1 |
 | `paket_ubah_evaluasi_metode` | `paket` | `ubah_evaluasi_metode` | Override profil evaluasi (sebelum evaluasi) | `developer`, `tim-pengadaan` | 1 |
 | `paket_usulan_picklist` | `paket` | `usulan_picklist` | Usulan `disetujui` tanpa paket | `developer`, `tim-pengadaan` | 0 |
+| `paket_metode_picklist` | `paket` | `metode_picklist` | Metode pengadaan saat insert | `developer`, `tim-pengadaan` | 0 |
 | `paket_evaluasi_metode_picklist` | `paket` | `evaluasi_metode_picklist` | Profil evaluasi | `developer`, `tim-pengadaan` | 0 |
 | `paket_dokumen_list` | `paket_dokumen` | `list` | Daftar dokumen paket | baca groups | 0 |
 | `paket_dokumen_insert` | `paket_dokumen` | `insert` | Unggah dokumen (HPS → rahasia) | `developer`, `tim-pengadaan` | 1 |

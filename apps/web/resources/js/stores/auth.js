@@ -83,7 +83,7 @@ export const useAuthStore = defineStore('auth', {
         groups: [],
         /** `fw_sessions.group_id` efektif — hak menu & API memakai grup ini + override per-user. */
         active_group_id: null,
-        /** Konteks domain: instansi/jabatan/organisasi dari str_* (boot). */
+        /** Konteks domain: instansi/jabatan/organisasi dari user_jabatan (boot). */
         user_context: null,
         isLoaded: false,
     }),

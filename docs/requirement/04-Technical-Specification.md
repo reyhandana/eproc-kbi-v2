@@ -63,10 +63,13 @@ Berikut peta modul final, diturunkan dari FSD v0.3 dan disesuaikan aturan "kapan
 | `module_id` | Tanggung Jawab | Aktor Utama | Kategori UI |
 |---|---|---|---|
 | `master-data` | Master metode, tahap, kriteria/syarat, dokumen per metode, jenis pengadaan, KBLI, kualifikasi/bentuk usaha | Admin Master Data | CRUD |
+| `master-instansi` | Master instansi (akar struktur organisasi per tenant) | Admin Sistem / Admin Master Data | CRUD |
+| `master-organisasi` | Unit kerja (tree), jabatan, penugasan pejabat (`user_jabatan`) | Admin Sistem / Admin Master Data | CRUD |
+| `master-user-instansi` | Cakupan user ↔ instansi (`user_instansi`) | Admin Sistem / Admin Master Data | CRUD |
 | `config-engine` | `TenantConfig`, `ProcurementMethod`, `MethodStageMapping` — konfigurasi mesin metode & tahap | Admin Sistem | CRUD |
 | `rencana` | Plan abstraction: RUP / RKAT / RKAP (CAPEX/OPEX), impor E-RKAP/RKAT | Unit Pemohon, Approver Rencana | CRUD |
 | `prakondisi` | Izin Prinsip, Persetujuan Anggaran (modul on/off) | Unit Pemohon, Approver Prakondisi | CRUD |
-| `usulan` | Procurement Request/Usulan (form mandiri/embedded), susun tim pengadaan, submit approval | Unit Pemohon, Approver | CRUD |
+| `usulan` | Procurement Request/Usulan (form mandiri/embedded), submit approval | Unit Pemohon, Approver | CRUD |
 | `vendor` | Registrasi, profil kualifikasi, verifikasi (3 model), blacklist, penilaian kinerja, helpdesk | Vendor, Admin/Tim Pengadaan | CRUD |
 | `paket` | Pembentukan paket, **Stage Orchestration Engine** (jantung sistem — lihat dok. 05), dokumen paket (TOR/KAK, HPS) | Tim Pengadaan, PIC | CRUD + workflow |
 | `tender` | Sisi interaksi vendor (non-harga): halaman publik, invitation, aanwijzing, beauty contest | Vendor, Tim Pengadaan | CRUD |
@@ -187,10 +190,13 @@ CREATE TABLE {schema}.vendor_detail (
 | Modul Pemilik | Tabel Domain (mengikuti konvensi §6.0) |
 |---|---|
 | `master-data` | `metode`, `tahap`, `metode_tahap`, `kriteria_evaluasi`, `dokumen_metode`, `jenis_pengadaan`, `kbli` |
+| `master-instansi` | `instansi`, `instansi_level`, `organisasi_level` |
+| `master-organisasi` | `organisasi`, `jabatan`, `user_jabatan` |
+| `master-user-instansi` | `user_instansi` |
 | `config-engine` | `tenant_config` |
 | `rencana` | `rencana`, `rencana_item` |
 | `prakondisi` | `prinsip`, `prinsip_dokumen`, `anggaran`, `anggaran_dokumen` |
-| `usulan` | `usulan`, `usulan_detail`, `usulan_dokumen`, `usulan_tim`, `usulan_vendor` |
+| `usulan` | `usulan`, `usulan_detail`, `usulan_lingkup`, `usulan_lingkup_item`, `usulan_dokumen`, `usulan_tim`, `usulan_vendor` |
 | `vendor` | `vendor`, `vendor_detail`, `vendor_user`, `vendor_dokumen`, `vendor_verifikasi`, `vendor_blacklist`, `vendor_skor`, `vendor_tiket`, `vendor_riwayat` |
 | `paket` | `paket`, `paket_detail`, `paket_tahap`, `paket_dokumen` |
 | `tender` | `aanwijzing`, `aanwijzing_presensi`, `aanwijzing_tanya_jawab`, `beauty_contest` |
@@ -215,11 +221,20 @@ CREATE TABLE {schema}.vendor_detail (
 
 > **Perbedaan `kriteria_evaluasi` vs `evaluasi_metode_komponen`**: `kriteria_evaluasi` dipakai untuk kriteria pass/fail atau skor di level **tahap individual** (mis. syarat lolos Prakualifikasi). `evaluasi_metode_komponen` dipakai khusus untuk komponen **penentuan pemenang** (formula `weighted_scoring`) yang menghasilkan `evaluasi_hasil` — dua konsep yang berbeda meski terlihat mirip, sengaja dipisah agar kriteria prakualifikasi tidak tercampur dengan komponen keputusan akhir pemenang.
 | `rencana` | `rencana_tipe` (rup/rkat/rkap/none), `rencana_tahun`, `unit_id` |
-| `rencana_item` | `rencana_id`, `rencana_item_nama`, `rencana_item_pagu`, `rencana_item_saldo`, `rencana_item_kategori` (capex/opex) |
+| `rencana_item` | `rencana_id`, `rencana_item_nama`, `rencana_item_pagu`, `rencana_item_saldo`, `rencana_item_status` (draft/dikirim/final), `rencana_item_unit`, `jenis_pengadaan_id`, `metode_id`, uraian/jadwal/PIC form RUP, `rencana_item_kategori` (capex/opex, tidak di form) |
 | `prinsip` | `prinsip_judul`, `prinsip_deskripsi`, `prinsip_lokasi`, `prinsip_pagu`, `prinsip_status` |
 | `anggaran` | `anggaran_judul`, `anggaran_status` |
-| `usulan` | `unit_id`, `metode_id`, `rencana_item_id` (nullable), `usulan_judul`, `usulan_deskripsi`, `usulan_hps`, `usulan_status` |
-| `usulan_detail` | `usulan_id`, `usulan_ruang_lingkup`, `usulan_justifikasi`, `usulan_penunjukan_ke`, `usulan_potensi_kenaikan_harga` |
+| `instansi` | `instansi_kode`, `instansi_nama`, `instansi_singkat`, `instansi_alamat`, `parent_id`, `level_instansi_id` |
+| `instansi_level` | `instansi_id`, `instansi_level_nama`, `instansi_level_sort` |
+| `organisasi_level` | `instansi_level_id`, `organisasi_level_nama`, `organisasi_level_jabatan`, `organisasi_level_sort` |
+| `organisasi` | `instansi_id`, `parent_id`, `organisasi_kode`, `organisasi_nama`, `organisasi_nama_singkat`, `level_sort`, `active` (unit kerja) |
+| `jabatan` | `instansi_id`, `organisasi_id`, `jabatan_kode`, `jabatan_nama`, `jabatan_singkat`, `status_kepala`, `level_sort`, `active` |
+| `user_jabatan` | `user_id`, `instansi_id`, `organisasi_id`, `jabatan_id`, `is_primary`, `active`, `waktu_mulai`, `waktu_selesai`, snapshot nama/kode |
+| `user_instansi` | `user_id`, `instansi_id` (PK komposit — cakupan akses) |
+| `usulan` | `unit_id`, `organisasi_id` (nullable FK unit kerja), `metode_id` (nullable — usulan unit; dikunci di `paket`), `jenis_pengadaan_id` (nullable), `rencana_item_id` (nullable), `usulan_judul`, `usulan_deskripsi`, `usulan_nomor`, `usulan_tanggal`, `usulan_pic`, `usulan_kategori`, `usulan_lokasi`, `usulan_sumber_anggaran`, `usulan_kode_anggaran`, `usulan_pagu`, `usulan_hps`, `usulan_status` |
+| `usulan_detail` | `usulan_id`, `usulan_justifikasi`, `usulan_penunjukan_ke`, `usulan_potensi_kenaikan_harga`, `usulan_target_pelaksanaan`, `usulan_jangka_waktu`, `usulan_jenis_kontrak`, `usulan_cara_pembayaran`, `usulan_tkdn`, `usulan_pic_teknis` (`usulan_ruang_lingkup` legacy, tidak ditulis lagi) |
+| `usulan_lingkup` | `usulan_id`, `usulan_lingkup_nama`, `usulan_lingkup_uraian`, `usulan_lingkup_urutan` |
+| `usulan_lingkup_item` | `usulan_lingkup_id`, `usulan_lingkup_item_nama`, `usulan_lingkup_item_qty`, `usulan_lingkup_item_satuan`, `usulan_lingkup_item_harga_satuan`, `usulan_lingkup_item_subtotal`, `usulan_lingkup_item_urutan` |
 | `usulan_tim` | `usulan_id`, `user_id`, `usulan_tim_peran`, `usulan_tim_otomatis` |
 | `usulan_vendor` | `usulan_id`, `vendor_id`, `usulan_vendor_diundang_pada` |
 | `vendor` | `vendor_nama`, `vendor_npwp`, `vendor_alamat`, `vendor_kategori`, `vendor_status`, `vendor_rating_rata` |

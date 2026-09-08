@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
@@ -75,12 +75,17 @@ const showDokumenForm = ref(false);
 const showEvalForm = ref(false);
 /** Opsi usulan approved. */
 const usulanOptions = ref([]);
+/** Baris picklist usulan (termasuk metode usulan). */
+const usulanPickRows = ref([]);
+/** Opsi metode pengadaan. */
+const metodeOptions = ref([]);
 /** Opsi profil evaluasi. */
 const evaluasiOptions = ref([]);
 
 /** Form insert paket. */
 const form = reactive({
   usulan_id: null,
+  metode_id: null,
   evaluasi_metode_id: null,
 });
 
@@ -222,13 +227,26 @@ async function loadPicklists() {
   try {
     if (can('paket_usulan_picklist') || can('paket_insert')) {
       const res = await module(MODULE_ID, 'paket', 'usulan_picklist', {});
-      usulanOptions.value = unwrapList(res.result).map((u) => ({
+      usulanPickRows.value = unwrapList(res.result);
+      usulanOptions.value = usulanPickRows.value.map((u) => ({
         label: `${u.usulan_judul} (${money(u.usulan_hps)})`,
         value: u.usulan_id,
       }));
     }
   } catch {
+    usulanPickRows.value = [];
     usulanOptions.value = [];
+  }
+  try {
+    if (can('paket_metode_picklist') || can('paket_insert')) {
+      const res = await module(MODULE_ID, 'paket', 'metode_picklist', {});
+      metodeOptions.value = unwrapList(res.result).map((m) => ({
+        label: `${m.metode_nama}${m.metode_kode ? ` (${m.metode_kode})` : ''}`,
+        value: m.metode_id,
+      }));
+    }
+  } catch {
+    metodeOptions.value = [];
   }
   try {
     if (can('paket_evaluasi_metode_picklist') || can('paket_ubah_evaluasi_metode')) {
@@ -279,9 +297,16 @@ async function refreshDetail() {
   await openWorkspace(detail.value);
 }
 
+/** Isi metode dari usulan terpilih (boleh dikunci ulang oleh Tim). */
+function prefillMetodeFromUsulan(usulanId) {
+  const row = usulanPickRows.value.find((u) => u.usulan_id === usulanId);
+  form.metode_id = row?.metode_id || null;
+}
+
 /** Buka dialog bentuk paket. */
 async function openCreate() {
   form.usulan_id = null;
+  form.metode_id = null;
   form.evaluasi_metode_id = null;
   await loadPicklists();
   showForm.value = true;
@@ -293,9 +318,13 @@ async function savePaket() {
     toast.warning('Pilih usulan yang sudah disetujui.');
     return;
   }
+  if (!form.metode_id) {
+    toast.warning('Pilih metode pengadaan untuk membentuk paket.');
+    return;
+  }
   saving.value = true;
   try {
-    const payload = { usulan_id: form.usulan_id };
+    const payload = { usulan_id: form.usulan_id, metode_id: form.metode_id };
     if (form.evaluasi_metode_id) {
       payload.evaluasi_metode_id = form.evaluasi_metode_id;
     }
@@ -497,6 +526,14 @@ function onSearch() {
   first.value = 0;
   loadList();
 }
+
+/** Prefill metode saat usulan dipilih. */
+watch(
+  () => form.usulan_id,
+  (id) => {
+    prefillMetodeFromUsulan(id);
+  },
+);
 
 onMounted(async () => {
   try {
@@ -784,6 +821,19 @@ onMounted(async () => {
           />
         </div>
         <div class="ep-form-field">
+          <label for="ep-metode">Metode pengadaan</label>
+          <Select
+            id="ep-metode"
+            v-model="form.metode_id"
+            :options="metodeOptions"
+            option-label="label"
+            option-value="value"
+            placeholder="Wajib — dikunci di paket"
+            filter
+            fluid
+          />
+        </div>
+        <div class="ep-form-field">
           <label for="ep-eval">Profil evaluasi (opsional)</label>
           <Select
             id="ep-eval"
@@ -798,7 +848,8 @@ onMounted(async () => {
           />
         </div>
         <Message severity="info" :closable="false">
-          Tahap akan dimaterialisasi dari pemetaan metode–tahap. HPS dan judul disalin dari usulan.
+          Metode dikunci saat paket dibentuk. Bila unit belum mengusulkan metode, pilih di sini.
+          Tahap dimaterialisasi dari pemetaan metode–tahap. HPS dan judul disalin dari usulan.
         </Message>
       </div>
       <template #footer>

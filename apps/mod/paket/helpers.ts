@@ -62,6 +62,7 @@ export const PAKET_MSG = {
     USULAN_NOT_FOUND: 'Usulan tidak ditemukan.',
     USULAN_STATUS: 'Paket hanya dapat dibentuk dari usulan yang sudah disetujui.',
     USULAN_HAS_PAKET: 'Usulan ini sudah memiliki paket.',
+    METODE_REQUIRED: 'Metode pengadaan wajib dipilih untuk membentuk paket.',
     METODE_TAHAP_EMPTY: 'Pemetaan metode-tahap kosong. Lengkapi master metode terlebih dahulu.',
     EVALUASI_METODE_REQUIRED: 'Profil metode evaluasi wajib dipilih.',
     EVALUASI_METODE_LOCKED: 'Profil evaluasi tidak dapat diubah setelah evaluasi berjalan.',
@@ -120,6 +121,19 @@ export function parseOptionalUuid(value: unknown): string | null {
         return null;
     }
     return requireUuid(value);
+}
+
+/** Metode paket: pilihan Tim Pengadaan mengalahkan usulan unit. */
+export function resolvePaketMetodeId(payloadMetodeId: unknown, usulanMetodeId: unknown): string {
+    const fromPayload = parseOptionalUuid(payloadMetodeId);
+    if (fromPayload) {
+        return fromPayload;
+    }
+    const fromUsulan = parseOptionalUuid(usulanMetodeId);
+    if (fromUsulan) {
+        return fromUsulan;
+    }
+    throw errValidate(PAKET_MSG.METODE_REQUIRED);
 }
 
 /** Boolean dari kolom PG / payload. */

@@ -1,0 +1,89 @@
+/* Shell master-organisasi */
+
+.module-master-organisasi {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, #ffffff));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  font-size: var(--fw-font-size-md, 0.875rem);
+  color: var(--drc-text);
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.module-master-organisasi .drc-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+}
+
+.module-master-organisasi .drc-shell-header,
+.module-master-organisasi .drc-shell-footer {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--drc-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.module-master-organisasi .drc-shell-footer {
+  border-bottom: 0;
+  border-top: 1px solid var(--drc-border);
+}
+
+.module-master-organisasi .drc-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(16rem, 28%) 1fr;
+  gap: 0;
+}
+
+.module-master-organisasi .mo-pane {
+  min-height: 0;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+}
+
+.module-master-organisasi .mo-pane-tree {
+  border-right: 1px solid var(--drc-border);
+}
+
+.module-master-organisasi .mo-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.module-master-organisasi .mo-muted {
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+  margin: 0.15rem 0 0;
+}
+
+.module-master-organisasi .mo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.85rem;
+}
+
+.module-master-organisasi .mo-field label {
+  font-size: 0.8rem;
+  color: var(--drc-text-muted);
+}
+
+.module-master-organisasi .mo-pejabat {
+  font-size: 0.8rem;
+  color: var(--drc-text-muted);
+}

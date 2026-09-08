@@ -6,6 +6,7 @@ import {
     usulanDokumenList,
     usulanGet,
     usulanInsert,
+    usulanJenisPengadaanPicklist,
     usulanList,
     usulanMetodePicklist,
     usulanRencanaItemPicklist,
@@ -67,6 +68,8 @@ export async function handle(
             return usulanVendorPicklist(knex, ctx, params);
         case 'usulan_rencana_item_picklist':
             return usulanRencanaItemPicklist(knex, ctx, params);
+        case 'usulan_jenis_pengadaan_picklist':
+            return usulanJenisPengadaanPicklist(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

@@ -4,14 +4,18 @@ import { startApproval } from './eprocApproval.js';
 import { writeAudit } from './eprocAudit.js';
 import { loadFlags } from './eprocFlags.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
+import { getStrukturUserContext, listOrganisasiPicklist, STR_TABLE } from './eprocStruktur.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import {
     assertEditableStatus,
     assertJustifikasiIfPenunjukan,
+    assertLingkupForSubmit,
     assertPrakondisiRefs,
     assertStandaloneRequestForm,
+    clampLingkupListForJenisKontrak,
+    computeItemSubtotal,
     computeSaldoAfterRelease,
     computeSaldoAfterReserve,
     USULAN_MSG,
@@ -21,11 +25,13 @@ import {
     loadTimOtomatisAmbang,
     mapApprovalMatrixError,
     mapInstanceStatusToUsulan,
+    parseOptionalDate,
     parseOptionalHps,
     parseOptionalUuid,
     requireHps,
     requireText,
     requireUuid,
+    sumLingkupHps,
     USULAN_SUBMITTABLE_STATUS,
     validatePaguBinding,
     verifyPrakondisiSigned,
@@ -285,68 +291,133 @@ async function syncApprovalStatus(
     };
 }
 
-/** Sisip anggota group kepatuhan (+ keu opsional) bila HPS ≥ ambang. */
-async function ensureTimOtomatis(
+/** Kolom teks identitas di header usulan (selain tanggal / FK / pagu). */
+const USULAN_HEADER_TEXT_COLS = [
+    'usulan_nomor',
+    'usulan_pic',
+    'usulan_kategori',
+    'usulan_lokasi',
+    'usulan_sumber_anggaran',
+    'usulan_kode_anggaran',
+] as const;
+
+/** Kolom teks di usulan_detail termasuk pelaksanaan & kontrak. */
+const USULAN_DETAIL_TEXT_COLS = [
+    'usulan_justifikasi',
+    'usulan_penunjukan_ke',
+    'usulan_potensi_kenaikan_harga',
+    'usulan_target_pelaksanaan',
+    'usulan_jangka_waktu',
+    'usulan_jenis_kontrak',
+    'usulan_cara_pembayaran',
+    'usulan_tkdn',
+    'usulan_pic_teknis',
+] as const;
+
+/** Isi kolom identitas header bila kolom ada di skema. */
+async function applyHeaderIdentitas(
     knex: Knex,
-    opts: {
-        tenantId: string;
-        usulanId: string;
-        hps: number;
-        userId: string;
-    },
-): Promise<number> {
-    const ambang = await loadTimOtomatisAmbang(knex, opts.tenantId);
-    if (ambang === null || opts.hps < ambang) {
-        return 0;
-    }
-    if (!(await knex.schema.hasTable('fw_group_has_users'))) {
-        return 0;
-    }
-    if (!(await knex.schema.hasTable('usulan_tim'))) {
-        return 0;
-    }
-
-    const groups = ['kepatuhan', 'keu'];
-    const members = await knex('fw_group_has_users')
-        .whereIn('group_id', groups)
-        .select('user_id', 'group_id');
-
-    let inserted = 0;
-    const now = knex.fn.now();
-    for (const m of members as { user_id: string; group_id: string }[]) {
-        const uid = String(m.user_id ?? '').trim();
-        if (uid === '') {
+    target: Record<string, unknown>,
+    params: Record<string, unknown>,
+    mode: 'insert' | 'update',
+): Promise<void> {
+    for (const col of USULAN_HEADER_TEXT_COLS) {
+        if (mode === 'update' && params[col] === undefined) {
             continue;
         }
-        const exists = await knex('usulan_tim')
-            .where({ usulan_id: opts.usulanId, user_id: uid })
-            .first();
-        if (exists) {
-            continue;
+        if (await knex.schema.hasColumn('usulan', col)) {
+            target[col] = parseOptionalText(params[col]);
         }
-        const peran = m.group_id === 'keu' ? 'keu' : 'kepatuhan';
-        try {
-            await knex('usulan_tim').insert({
-                usulan_tim_id: randomUUID(),
-                tenant_id: opts.tenantId,
-                usulan_id: opts.usulanId,
-                user_id: uid,
-                usulan_tim_peran: peran,
-                usulan_tim_otomatis: true,
-                created_by: opts.userId,
-                updated_by: opts.userId,
-                created_at: now,
-                updated_at: now,
-            });
-            inserted += 1;
-        } catch (err) {
-            if (isPgUniqueViolation(err)) {
-                continue;
+    }
+    if (mode === 'insert' || params.usulan_tanggal !== undefined) {
+        if (await knex.schema.hasColumn('usulan', 'usulan_tanggal')) {
+            const ymd = parseOptionalDate(params.usulan_tanggal);
+            target.usulan_tanggal = ymd;
+        }
+    }
+    if (mode === 'insert' || params.jenis_pengadaan_id !== undefined) {
+        if (await knex.schema.hasColumn('usulan', 'jenis_pengadaan_id')) {
+            target.jenis_pengadaan_id = parseOptionalUuid(params.jenis_pengadaan_id);
+        }
+    }
+    if (mode === 'insert' || params.usulan_pagu !== undefined) {
+        if (await knex.schema.hasColumn('usulan', 'usulan_pagu')) {
+            const pagu = parseOptionalNumeric(params.usulan_pagu);
+            if (pagu != null && pagu < 0) {
+                throw errValidate(USULAN_MSG.CHECK_FAILED);
             }
-            throw err;
+            target.usulan_pagu = pagu;
         }
     }
-    return inserted;
+}
+
+/** Isi organisasi_id + snapshot unit_id dari unit kerja (kolom lama unit_id tetap). */
+async function applyOrganisasiAndUnit(
+    knex: Knex,
+    tenantId: string,
+    target: Record<string, unknown>,
+    params: Record<string, unknown>,
+    mode: 'insert' | 'update',
+    ctx: Ctx,
+): Promise<void> {
+    const hasOrgCol = await knex.schema.hasColumn('usulan', 'organisasi_id');
+    let hasOrgTable = false;
+    try {
+        hasOrgTable = await knex.schema.hasTable(STR_TABLE.organisasi);
+    } catch {
+        hasOrgTable = false;
+    }
+
+    let orgId: string | null | undefined;
+    if (mode === 'update' && params.organisasi_id === undefined) {
+        orgId = undefined;
+    } else {
+        orgId = parseOptionalUuid(params.organisasi_id);
+    }
+
+    if (mode === 'insert' && !orgId && hasOrgTable) {
+        try {
+            const struktur = await getStrukturUserContext(knex, { user_id: ctx.userId, flag: 'primary' });
+            orgId = struktur.organisasi_id;
+        } catch {
+            /* tabel struktur belum siap */
+        }
+    }
+
+    if (orgId === undefined) {
+        return;
+    }
+
+    if (orgId && hasOrgTable) {
+        const org = await knex(STR_TABLE.organisasi)
+            .where({ organisasi_id: orgId, tenant_id: tenantId })
+            .first('organisasi_id', 'organisasi_kode');
+        if (!org) {
+            throw errValidate(USULAN_MSG.UNIT_NOT_FOUND);
+        }
+        if (hasOrgCol) {
+            target.organisasi_id = org.organisasi_id;
+        }
+        target.unit_id = org.organisasi_kode != null ? String(org.organisasi_kode) : null;
+        return;
+    }
+
+    if (hasOrgCol) {
+        target.organisasi_id = orgId;
+    }
+}
+
+/** Picklist unit kerja aktif, di-scope instansi jabatan utama bila ada. */
+export async function usulanOrganisasiPicklist(knex: Knex, ctx: Ctx) {
+    const tenantId = tenantOf(ctx);
+    let instansiId: string | null = null;
+    try {
+        const struktur = await getStrukturUserContext(knex, { user_id: ctx.userId, flag: 'primary' });
+        instansiId = struktur.instansi_id;
+    } catch {
+        instansiId = null;
+    }
+    return listOrganisasiPicklist(knex, { tenant_id: tenantId, instansi_id: instansiId });
 }
 
 /** Upsert baris usulan_detail. */
@@ -357,20 +428,25 @@ async function upsertDetail(
         usulanId: string;
         userId: string;
         detail: Record<string, unknown>;
+        includeMissing: boolean;
     },
 ): Promise<void> {
     if (!(await knex.schema.hasTable('usulan_detail'))) {
         return;
     }
     const now = knex.fn.now();
-    const payload = {
-        usulan_ruang_lingkup: opts.detail.usulan_ruang_lingkup ?? null,
-        usulan_justifikasi: opts.detail.usulan_justifikasi ?? null,
-        usulan_penunjukan_ke: opts.detail.usulan_penunjukan_ke ?? null,
-        usulan_potensi_kenaikan_harga: opts.detail.usulan_potensi_kenaikan_harga ?? null,
+    const payload: Record<string, unknown> = {
         updated_by: opts.userId,
         updated_at: now,
     };
+    for (const col of USULAN_DETAIL_TEXT_COLS) {
+        if (!opts.includeMissing && opts.detail[col] === undefined) {
+            continue;
+        }
+        if (await knex.schema.hasColumn('usulan_detail', col)) {
+            payload[col] = parseOptionalText(opts.detail[col]);
+        }
+    }
     const existing = await knex('usulan_detail').where({ usulan_id: opts.usulanId }).first();
     if (existing) {
         await knex('usulan_detail').where({ usulan_id: opts.usulanId }).update(payload);
@@ -383,6 +459,205 @@ async function upsertDetail(
         created_by: opts.userId,
         created_at: now,
     });
+}
+
+/** Angka opsional; kosong → null. */
+function parseOptionalNumeric(value: unknown): number | null {
+    if (value === null || value === undefined || String(value).trim() === '') {
+        return null;
+    }
+    const n = Number(value);
+    if (!Number.isFinite(n)) {
+        throw errValidate(USULAN_MSG.CHECK_FAILED);
+    }
+    return n;
+}
+
+/** Teks opsional; kosong → null. */
+function parseOptionalText(value: unknown): string | null {
+    const text = String(value ?? '').trim();
+    return text === '' ? null : text;
+}
+
+/** Ganti set ruang lingkup + rincian milik satu usulan. */
+async function replaceSetLingkup(
+    trx: Knex.Transaction,
+    opts: {
+        tenantId: string;
+        usulanId: string;
+        userId: string;
+        lingkup: unknown[];
+    },
+): Promise<void> {
+    const now = trx.fn.now();
+    const keptLingkupIds: string[] = [];
+
+    for (let i = 0; i < opts.lingkup.length; i += 1) {
+        const raw = opts.lingkup[i];
+        if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+            throw errValidate(USULAN_MSG.CHECK_FAILED);
+        }
+        const L = raw as Record<string, unknown>;
+        let lingkupId = parseOptionalUuid(L.usulan_lingkup_id);
+        if (lingkupId) {
+            const owned = await trx('usulan_lingkup')
+                .where({
+                    usulan_lingkup_id: lingkupId,
+                    usulan_id: opts.usulanId,
+                    tenant_id: opts.tenantId,
+                })
+                .first();
+            if (!owned) {
+                lingkupId = null;
+            }
+        }
+        if (!lingkupId) {
+            lingkupId = randomUUID();
+        }
+
+        const lingkupPatch = {
+            usulan_lingkup_nama: parseOptionalText(L.usulan_lingkup_nama),
+            usulan_lingkup_uraian: parseOptionalText(L.usulan_lingkup_uraian),
+            usulan_lingkup_urutan: i + 1,
+            updated_by: opts.userId,
+            updated_at: now,
+        };
+        const existingLingkup = await trx('usulan_lingkup').where({ usulan_lingkup_id: lingkupId }).first();
+        if (existingLingkup) {
+            await trx('usulan_lingkup').where({ usulan_lingkup_id: lingkupId }).update(lingkupPatch);
+        } else {
+            await trx('usulan_lingkup').insert({
+                usulan_lingkup_id: lingkupId,
+                tenant_id: opts.tenantId,
+                usulan_id: opts.usulanId,
+                ...lingkupPatch,
+                created_by: opts.userId,
+                created_at: now,
+            });
+        }
+        keptLingkupIds.push(lingkupId);
+
+        const itemsRaw = Array.isArray(L.items) ? L.items : [];
+        const keptItemIds: string[] = [];
+        for (let j = 0; j < itemsRaw.length; j += 1) {
+            const itRaw = itemsRaw[j];
+            if (itRaw === null || typeof itRaw !== 'object' || Array.isArray(itRaw)) {
+                throw errValidate(USULAN_MSG.CHECK_FAILED);
+            }
+            const it = itRaw as Record<string, unknown>;
+            let itemId = parseOptionalUuid(it.usulan_lingkup_item_id);
+            if (itemId) {
+                const ownedItem = await trx('usulan_lingkup_item')
+                    .where({
+                        usulan_lingkup_item_id: itemId,
+                        usulan_lingkup_id: lingkupId,
+                        tenant_id: opts.tenantId,
+                    })
+                    .first();
+                if (!ownedItem) {
+                    itemId = null;
+                }
+            }
+            if (!itemId) {
+                itemId = randomUUID();
+            }
+
+            const qty = parseOptionalNumeric(it.usulan_lingkup_item_qty);
+            const harga = parseOptionalNumeric(it.usulan_lingkup_item_harga_satuan);
+            if (qty !== null && qty < 0) {
+                throw errValidate(USULAN_MSG.LINGKUP_ITEM_INCOMPLETE);
+            }
+            if (harga !== null && harga < 0) {
+                throw errValidate(USULAN_MSG.LINGKUP_HARGA_INVALID);
+            }
+            const subtotal = computeItemSubtotal(qty, harga);
+            const itemPatch = {
+                usulan_lingkup_item_nama: parseOptionalText(it.usulan_lingkup_item_nama),
+                usulan_lingkup_item_qty: qty,
+                usulan_lingkup_item_satuan: parseOptionalText(it.usulan_lingkup_item_satuan),
+                usulan_lingkup_item_harga_satuan: harga,
+                usulan_lingkup_item_subtotal: subtotal,
+                usulan_lingkup_item_urutan: j + 1,
+                updated_by: opts.userId,
+                updated_at: now,
+            };
+            const existingItem = await trx('usulan_lingkup_item').where({ usulan_lingkup_item_id: itemId }).first();
+            if (existingItem) {
+                await trx('usulan_lingkup_item').where({ usulan_lingkup_item_id: itemId }).update(itemPatch);
+            } else {
+                await trx('usulan_lingkup_item').insert({
+                    usulan_lingkup_item_id: itemId,
+                    tenant_id: opts.tenantId,
+                    usulan_lingkup_id: lingkupId,
+                    ...itemPatch,
+                    created_by: opts.userId,
+                    created_at: now,
+                });
+            }
+            keptItemIds.push(itemId);
+        }
+
+        if (keptItemIds.length === 0) {
+            await trx('usulan_lingkup_item').where({ usulan_lingkup_id: lingkupId }).del();
+        } else {
+            await trx('usulan_lingkup_item')
+                .where({ usulan_lingkup_id: lingkupId })
+                .whereNotIn('usulan_lingkup_item_id', keptItemIds)
+                .del();
+        }
+    }
+
+    if (keptLingkupIds.length === 0) {
+        await trx('usulan_lingkup').where({ usulan_id: opts.usulanId, tenant_id: opts.tenantId }).del();
+    } else {
+        await trx('usulan_lingkup')
+            .where({ usulan_id: opts.usulanId, tenant_id: opts.tenantId })
+            .whereNotIn('usulan_lingkup_id', keptLingkupIds)
+            .del();
+    }
+}
+
+/** Hitung ulang usulan_hps dari SUM subtotal rincian. */
+async function recalcUsulanHps(
+    trx: Knex.Transaction,
+    opts: { tenantId: string; usulanId: string; userId: string },
+): Promise<number> {
+    const rows = (await trx('usulan_lingkup_item as i')
+        .join('usulan_lingkup as l', 'l.usulan_lingkup_id', 'i.usulan_lingkup_id')
+        .where({ 'l.usulan_id': opts.usulanId, 'l.tenant_id': opts.tenantId })
+        .select('i.usulan_lingkup_item_subtotal')) as Array<{ usulan_lingkup_item_subtotal?: unknown }>;
+    const hps = sumLingkupHps(rows);
+    await trx('usulan').where({ usulan_id: opts.usulanId }).update({
+        usulan_hps: hps,
+        updated_by: opts.userId,
+        updated_at: trx.fn.now(),
+    });
+    return hps;
+}
+
+/** Muat pohon lingkup + item terurut. */
+async function loadLingkupTree(knex: Knex, usulanId: string): Promise<
+    Array<Record<string, unknown> & { items: Record<string, unknown>[] }>
+> {
+    if (!(await knex.schema.hasTable('usulan_lingkup'))) {
+        return [];
+    }
+    const lingkup = (await knex('usulan_lingkup')
+        .where({ usulan_id: usulanId })
+        .orderBy('usulan_lingkup_urutan', 'asc')) as Record<string, unknown>[];
+    if (lingkup.length === 0) {
+        return [];
+    }
+    const ids = lingkup.map((row) => String(row.usulan_lingkup_id));
+    const items = (await knex.schema.hasTable('usulan_lingkup_item'))
+        ? ((await knex('usulan_lingkup_item')
+              .whereIn('usulan_lingkup_id', ids)
+              .orderBy('usulan_lingkup_item_urutan', 'asc')) as Record<string, unknown>[])
+        : [];
+    return lingkup.map((row) => ({
+        ...row,
+        items: items.filter((it) => String(it.usulan_lingkup_id) === String(row.usulan_lingkup_id)),
+    }));
 }
 
 /** Ringkasan buka modul + meta flag. */
@@ -425,7 +700,11 @@ export async function usulanList(knex: Knex, ctx: Ctx, params: Record<string, un
     if (status !== '') {
         q = q.andWhere({ usulan_status: status });
     }
-    q = applyKeywordIlike(q, keyword, ['usulan_judul', 'usulan_deskripsi', 'unit_id']);
+    const kwCols = ['usulan_judul', 'usulan_deskripsi', 'unit_id'];
+    if (await knex.schema.hasColumn('usulan', 'usulan_nomor')) {
+        kwCols.push('usulan_nomor');
+    }
+    q = applyKeywordIlike(q, keyword, kwCols);
 
     const countRow = await q.clone().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
@@ -496,21 +775,46 @@ export async function usulanGet(knex: Knex, ctx: Ctx, params: Record<string, unk
 
     let rencanaItem: Record<string, unknown> | null = null;
     if (row.rencana_item_id && (await knex.schema.hasTable('rencana_item'))) {
-        rencanaItem =
-            ((await knex('rencana_item')
-                .where({ rencana_item_id: row.rencana_item_id, tenant_id: tenantId })
+        if (await knex.schema.hasTable('rencana')) {
+            rencanaItem =
+                ((await knex('rencana_item as ri')
+                    .leftJoin('rencana as r', 'r.rencana_id', 'ri.rencana_id')
+                    .where({ 'ri.rencana_item_id': row.rencana_item_id, 'ri.tenant_id': tenantId })
+                    .select(
+                        'ri.*',
+                        'r.rencana_tipe',
+                        'r.rencana_tahun',
+                        'r.unit_id as rencana_unit_id',
+                    )
+                    .first()) as Record<string, unknown> | undefined) ?? null;
+        } else {
+            rencanaItem =
+                ((await knex('rencana_item')
+                    .where({ rencana_item_id: row.rencana_item_id, tenant_id: tenantId })
+                    .first()) as Record<string, unknown> | undefined) ?? null;
+        }
+    }
+
+    let jenisPengadaan: Record<string, unknown> | null = null;
+    if (row.jenis_pengadaan_id && (await knex.schema.hasTable(MD_TABLE.jenisPengadaan))) {
+        jenisPengadaan =
+            ((await knex(MD_TABLE.jenisPengadaan)
+                .where({ jenis_pengadaan_id: row.jenis_pengadaan_id, tenant_id: tenantId })
                 .first()) as Record<string, unknown> | undefined) ?? null;
     }
 
     const flags = await loadFlags(knex, tenantId);
+    const lingkup = await loadLingkupTree(knex, usulanId);
     return {
         ...row,
         detail: detail ?? null,
+        lingkup,
         dokumen,
         tim,
         vendors,
         metode,
         rencana_item: rencanaItem,
+        jenis_pengadaan: jenisPengadaan,
         plan_type: flags.plan_type,
         plan_binding: await loadPlanBinding(knex, tenantId),
         request_form: flags.request_form,
@@ -525,8 +829,9 @@ export async function usulanInsert(knex: Knex, ctx: Ctx, params: Record<string, 
     assertStandaloneRequestForm(flags);
 
     const judul = requireText(params.usulan_judul, USULAN_MSG.JUDUL_REQUIRED);
-    const metodeId = requireUuid(params.metode_id, USULAN_MSG.METODE_REQUIRED);
-    const hps = parseOptionalHps(params.usulan_hps);
+    const metodeId = parseOptionalUuid(params.metode_id);
+    const hasLingkup = await knex.schema.hasTable('usulan_lingkup');
+    const hps = hasLingkup ? 0 : parseOptionalHps(params.usulan_hps);
     const unitId = String(params.unit_id ?? '').trim() || null;
     const rencanaItemId = parseOptionalUuid(params.rencana_item_id);
     const prinsipId = parseOptionalUuid(params.prinsip_id);
@@ -534,7 +839,7 @@ export async function usulanInsert(knex: Knex, ctx: Ctx, params: Record<string, 
     assertPrakondisiRefs(flags, prinsipId, anggaranId);
     const deskripsi = String(params.usulan_deskripsi ?? '').trim() || null;
 
-    if (await knex.schema.hasTable(MD_TABLE.metode)) {
+    if (metodeId && (await knex.schema.hasTable(MD_TABLE.metode))) {
         const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId, tenant_id: tenantId }).first();
         if (!metode) {
             throw errValidate(USULAN_MSG.METODE_REQUIRED);
@@ -563,6 +868,8 @@ export async function usulanInsert(knex: Knex, ctx: Ctx, params: Record<string, 
     if (await hasSaldoReservedCol(knex)) {
         row.usulan_saldo_reserved = false;
     }
+    await applyHeaderIdentitas(knex, row, params, 'insert');
+    await applyOrganisasiAndUnit(knex, tenantId, row, params, 'insert', ctx);
 
     try {
         await knex.transaction(async (trx) => {
@@ -572,13 +879,33 @@ export async function usulanInsert(knex: Knex, ctx: Ctx, params: Record<string, 
                 tenantId,
                 usulanId,
                 userId: ctx.userId,
+                includeMissing: true,
                 detail: {
-                    usulan_ruang_lingkup: detailIn.usulan_ruang_lingkup ?? null,
                     usulan_justifikasi: detailIn.usulan_justifikasi ?? null,
                     usulan_penunjukan_ke: detailIn.usulan_penunjukan_ke ?? null,
                     usulan_potensi_kenaikan_harga: detailIn.usulan_potensi_kenaikan_harga ?? null,
+                    usulan_target_pelaksanaan: detailIn.usulan_target_pelaksanaan ?? null,
+                    usulan_jangka_waktu: detailIn.usulan_jangka_waktu ?? null,
+                    usulan_jenis_kontrak: detailIn.usulan_jenis_kontrak ?? null,
+                    usulan_cara_pembayaran: detailIn.usulan_cara_pembayaran ?? null,
+                    usulan_tkdn: detailIn.usulan_tkdn ?? null,
+                    usulan_pic_teknis: detailIn.usulan_pic_teknis ?? null,
                 },
             });
+            if (hasLingkup) {
+                const rawLingkup = params.lingkup;
+                const list = clampLingkupListForJenisKontrak(
+                    Array.isArray(rawLingkup) ? rawLingkup : [],
+                    detailIn.usulan_jenis_kontrak,
+                );
+                await replaceSetLingkup(trx, {
+                    tenantId,
+                    usulanId,
+                    userId: ctx.userId,
+                    lingkup: list,
+                });
+                await recalcUsulanHps(trx, { tenantId, usulanId, userId: ctx.userId });
+            }
         });
     } catch (err) {
         reraiseDb(err);
@@ -613,11 +940,20 @@ export async function usulanUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
     if (params.usulan_deskripsi !== undefined) {
         patch.usulan_deskripsi = String(params.usulan_deskripsi ?? '').trim() || null;
     }
-    if (params.usulan_hps !== undefined) {
+    const hasLingkup = await knex.schema.hasTable('usulan_lingkup');
+    if (params.usulan_hps !== undefined && !hasLingkup) {
         patch.usulan_hps = parseOptionalHps(params.usulan_hps);
     }
     if (params.metode_id !== undefined) {
-        patch.metode_id = requireUuid(params.metode_id, USULAN_MSG.METODE_REQUIRED);
+        patch.metode_id = parseOptionalUuid(params.metode_id);
+        if (patch.metode_id && (await knex.schema.hasTable(MD_TABLE.metode))) {
+            const metode = await knex(MD_TABLE.metode)
+                .where({ metode_id: patch.metode_id, tenant_id: tenantId })
+                .first();
+            if (!metode) {
+                throw errValidate(USULAN_MSG.METODE_REQUIRED);
+            }
+        }
     }
     if (params.unit_id !== undefined) {
         patch.unit_id = String(params.unit_id ?? '').trim() || null;
@@ -631,6 +967,8 @@ export async function usulanUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
     if (params.anggaran_id !== undefined) {
         patch.anggaran_id = parseOptionalUuid(params.anggaran_id);
     }
+    await applyHeaderIdentitas(knex, patch, params, 'update');
+    await applyOrganisasiAndUnit(knex, tenantId, patch, params, 'update', ctx);
 
     const nextPrinsipId = params.prinsip_id !== undefined
         ? parseOptionalUuid(params.prinsip_id)
@@ -649,13 +987,27 @@ export async function usulanUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
                     tenantId,
                     usulanId,
                     userId: ctx.userId,
-                    detail: {
-                        usulan_ruang_lingkup: detailIn.usulan_ruang_lingkup,
-                        usulan_justifikasi: detailIn.usulan_justifikasi,
-                        usulan_penunjukan_ke: detailIn.usulan_penunjukan_ke,
-                        usulan_potensi_kenaikan_harga: detailIn.usulan_potensi_kenaikan_harga,
-                    },
+                    includeMissing: false,
+                    detail: detailIn,
                 });
+            }
+            if (hasLingkup && params.lingkup !== undefined) {
+                if (!Array.isArray(params.lingkup)) {
+                    throw errValidate(USULAN_MSG.CHECK_FAILED);
+                }
+                const detailIn = (params.detail as Record<string, unknown> | undefined) ?? params;
+                await replaceSetLingkup(trx, {
+                    tenantId,
+                    usulanId,
+                    userId: ctx.userId,
+                    lingkup: clampLingkupListForJenisKontrak(
+                        params.lingkup,
+                        detailIn.usulan_jenis_kontrak,
+                    ),
+                });
+            }
+            if (hasLingkup) {
+                await recalcUsulanHps(trx, { tenantId, usulanId, userId: ctx.userId });
             }
         });
     } catch (err) {
@@ -686,8 +1038,22 @@ export async function usulanSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
     }
 
     const judul = requireText(before.usulan_judul, USULAN_MSG.JUDUL_REQUIRED);
-    const metodeId = requireUuid(before.metode_id, USULAN_MSG.METODE_REQUIRED);
-    const hps = requireHps(before.usulan_hps);
+    const metodeId = parseOptionalUuid(before.metode_id);
+    const detail = (await knex.schema.hasTable('usulan_detail'))
+        ? await knex('usulan_detail').where({ usulan_id: usulanId }).first()
+        : null;
+    let hps: number;
+    let lingkupTree: Array<Record<string, unknown> & { items: Record<string, unknown>[] }> = [];
+    if (await knex.schema.hasTable('usulan_lingkup')) {
+        lingkupTree = await loadLingkupTree(knex, usulanId);
+        assertLingkupForSubmit(lingkupTree, {
+            jenisKontrak: (detail as { usulan_jenis_kontrak?: unknown } | null)?.usulan_jenis_kontrak,
+        });
+        const flatItems = lingkupTree.flatMap((row) => row.items);
+        hps = requireHps(sumLingkupHps(flatItems));
+    } else {
+        hps = requireHps(before.usulan_hps);
+    }
     const rencanaItemId = parseOptionalUuid(before.rencana_item_id);
     const prinsipId = parseOptionalUuid(before.prinsip_id);
     const anggaranId = parseOptionalUuid(before.anggaran_id);
@@ -696,7 +1062,7 @@ export async function usulanSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
     const planBinding = await loadPlanBinding(knex, tenantId);
 
     let metodeKode = '';
-    if (await knex.schema.hasTable(MD_TABLE.metode)) {
+    if (metodeId && (await knex.schema.hasTable(MD_TABLE.metode))) {
         const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId, tenant_id: tenantId }).first();
         if (!metode) {
             throw errValidate(USULAN_MSG.METODE_REQUIRED);
@@ -704,9 +1070,6 @@ export async function usulanSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
         metodeKode = String((metode as { metode_kode?: unknown }).metode_kode ?? '');
     }
 
-    const detail = (await knex.schema.hasTable('usulan_detail'))
-        ? await knex('usulan_detail').where({ usulan_id: usulanId }).first()
-        : null;
     assertJustifikasiIfPenunjukan(
         metodeKode,
         (detail as { usulan_justifikasi?: unknown } | null)?.usulan_justifikasi,
@@ -741,13 +1104,6 @@ export async function usulanSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
         throw errValidate(pagu.warning || USULAN_MSG.PAGU_EXCEEDED);
     }
 
-    await ensureTimOtomatis(knex, {
-        tenantId,
-        usulanId,
-        hps,
-        userId: ctx.userId,
-    });
-
     const reservedCol = await hasSaldoReservedCol(knex);
     const dokumen = (await knex.schema.hasTable('usulan_dokumen'))
         ? await knex('usulan_dokumen').where({ usulan_id: usulanId })
@@ -778,6 +1134,7 @@ export async function usulanSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
                 snapshot: {
                     usulan: { ...before, usulan_judul: judul, usulan_hps: hps },
                     detail,
+                    lingkup: lingkupTree,
                     dokumen,
                     tim,
                     vendors,
@@ -1075,6 +1432,24 @@ export async function usulanMetodePicklist(knex: Knex, ctx: Ctx, params: Record<
     return rows;
 }
 
+/** Picklist jenis pengadaan tenant (baca lokal). */
+export async function usulanJenisPengadaanPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const table = MD_TABLE.jenisPengadaan;
+    if (!(await knex.schema.hasTable(table))) {
+        return [];
+    }
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+    let q = knex(table).where({ tenant_id: tenantId });
+    q = applyKeywordIlike(q, keyword, ['jenis_pengadaan_nama']);
+    const rows = await q
+        .clone()
+        .orderBy('jenis_pengadaan_nama', 'asc')
+        .limit(100)
+        .select('jenis_pengadaan_id', 'jenis_pengadaan_nama');
+    return rows;
+}
+
 /** Picklist vendor active. */
 export async function usulanVendorPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
@@ -1090,7 +1465,7 @@ export async function usulanVendorPicklist(knex: Knex, ctx: Ctx, params: Record<
     return rows;
 }
 
-/** Picklist item rencana (aktif header) untuk ikatan pagu. */
+/** Picklist item rencana berstatus dikirim untuk ikatan pagu. */
 export async function usulanRencanaItemPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     if (!(await knex.schema.hasTable('rencana_item'))) {
         return [];
@@ -1098,26 +1473,47 @@ export async function usulanRencanaItemPicklist(knex: Knex, ctx: Ctx, params: Re
     const tenantId = tenantOf(ctx);
     const flags = await loadFlags(knex, tenantId);
     const keyword = String(params.keyword ?? '').trim();
+    const hasItemStatus = await knex.schema.hasColumn('rencana_item', 'rencana_item_status');
 
     let q = knex('rencana_item as ri')
         .join('rencana as r', 'r.rencana_id', 'ri.rencana_id')
-        .where({ 'ri.tenant_id': tenantId, 'r.rencana_status': 'aktif' });
+        .where({ 'ri.tenant_id': tenantId });
+    if (hasItemStatus) {
+        q = q.andWhere({ 'ri.rencana_item_status': 'dikirim' });
+    } else {
+        q = q.andWhere({ 'r.rencana_status': 'aktif' });
+    }
     if (flags.plan_type !== 'none') {
         q = q.andWhere({ 'r.rencana_tipe': flags.plan_type });
     }
-    q = applyKeywordIlike(q, keyword, ['ri.rencana_item_nama', 'r.unit_id']);
-    const rows = await q
-        .clone()
-        .orderBy('ri.rencana_item_nama', 'asc')
-        .limit(100)
-        .select(
-            'ri.rencana_item_id',
-            'ri.rencana_item_nama',
-            'ri.rencana_item_pagu',
-            'ri.rencana_item_saldo',
-            'r.rencana_tahun',
-            'r.unit_id',
-            'r.rencana_tipe',
-        );
+    q = applyKeywordIlike(q, keyword, ['ri.rencana_item_nama', 'ri.rencana_item_unit', 'r.unit_id']);
+    const selectCols: string[] = [
+        'ri.rencana_item_id',
+        'ri.rencana_item_nama',
+        'ri.rencana_item_pagu',
+        'ri.rencana_item_saldo',
+        'r.rencana_tahun',
+        'r.unit_id',
+        'r.rencana_tipe',
+    ];
+    const rupCols = [
+        'rencana_item_unit',
+        'jenis_pengadaan_id',
+        'metode_id',
+        'rencana_item_lokasi',
+        'rencana_item_uraian',
+        'rencana_item_sumber_anggaran',
+        'rencana_item_kode_anggaran',
+        'rencana_item_jenis_kontrak',
+        'rencana_item_pic',
+        'rencana_item_tgl_mulai_pelaksanaan',
+        'rencana_item_tgl_selesai',
+    ];
+    if (await knex.schema.hasColumn('rencana_item', 'rencana_item_lokasi')) {
+        for (const col of rupCols) {
+            selectCols.push(`ri.${col}`);
+        }
+    }
+    const rows = await q.clone().orderBy('ri.rencana_item_nama', 'asc').limit(100).select(selectCols);
     return rows;
 }

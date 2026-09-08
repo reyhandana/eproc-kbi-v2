@@ -1,11 +1,85 @@
 # Changelog: usulan
 
+## 2026-09-08 — picklist RUP + autofill
+
+### Changed
+
+- `usulan_rencana_item_picklist` mengembalikan field paket RUP untuk autofill form usulan.
+
+## 2026-09-08 — picklist RUP dikirim
+
+### Changed
+- Picklist item rencana hanya status `dikirim` (bukan header `aktif`).
+
+## 2026-09-08 — tanpa tim & penyedia
+
+### Changed
+
+- Submit tidak lagi menyisipkan anggota tim otomatis (kepatuhan/keu).
+
+### Removed
+
+- UI unit tidak lagi menyusun tim atau mengundang penyedia (tabel `usulan_tim` / `usulan_vendor` tetap; action lama hanya kompatibilitas API).
+
+## 2026-09-08 — metode opsional
+
+### Changed
+
+- `usulan.metode_id` boleh kosong sampai Tim Pengadaan mengunci metode saat membentuk paket (`084_usulan_metode_optional.sql`).
+- Insert/update/submit tidak mewajibkan metode; justifikasi penunjukan hanya jika metode penunjukan dipilih.
+
+## 2026-09-08 — lumpsum 1 lingkup 1 baris
+
+### Changed
+
+- Submit Lumpsum menolak lebih dari satu ruang lingkup atau satu baris kebutuhan.
+
+## 2026-09-08 — identitas & anggaran satu langkah
+
+### Added
+
+- Kolom identitas pengajuan (nomor, tanggal, PIC, jenis/kategori, lokasi, sumber/kode/pagu) + pelaksanaan/kontrak/TKDN di `usulan_detail` (`083_alter_usulan_identitas_fields.sql`).
+- Picklist `usulan_jenis_pengadaan_picklist` (baca `md_jenis_pengadaan` dari handler sendiri).
+
+### Changed
+
+- Label `usulan_judul` = nama kegiatan.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
+## 2026-09-08 — multi ruang lingkup
+
+### Added
+
+- Tabel `usulan_lingkup` + `usulan_lingkup_item` (`082_create_usulan_lingkup_tables.sql`).
+- Payload `lingkup[]` pada insert/update; HPS = jumlah subtotal rincian.
+- Tes helper subtotal / submit lingkup di `eprocUsulanHelpers.test.ts`.
+
+### Changed
+
+- HPS header tidak lagi diisi manual; `requireHps` menolak 0 saat submit.
+- `usulan_detail.usulan_ruang_lingkup` tidak ditulis lagi (teks lama dimigrasi jadi satu lingkup).
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-09-08
 
 ### Added
 
 - Chrome list/detail `EprocDomainCard` + `AppTable` (toolbar `AppTableSearchBar`, paginator di `#footer`).
-- Buka form/detail lewat modul anak `usulan-edit` (wizard modal) dan `usulan-view` (profil tab).
+- Buka form/detail lewat modul anak `usulan-edit` (wizard panel) dan `usulan-view` (profil tab).
 
 ### Changed
 

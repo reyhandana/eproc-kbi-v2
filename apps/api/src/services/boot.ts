@@ -111,17 +111,45 @@ async function loadUiAppearanceForBoot(knex: Knex): Promise<UiAppearanceBoot> {
     };
 }
 
-/** Konteks domain user — boilerplate tanpa struktur organisasi/jabatan. */
+/** Konteks domain user dari `eprocStruktur` (aman jika tabel/modul belum ada). */
 async function loadUserDomainContextForBoot(
-    _knex: Knex,
-    _user: FwUserPublicRow,
+    knex: Knex,
+    user: FwUserPublicRow,
 ): Promise<Record<string, unknown>> {
-    return {
+    const empty = {
         instansi: null,
         jabatan: null,
         organisasi: null,
-        instansi_list: [],
+        instansi_list: [] as unknown[],
     };
+    const root = resolveRepoRoot();
+    const candidates = sharedModuleCandidates(root, 'eprocStruktur');
+
+    for (const filePath of candidates) {
+        if (!existsSync(filePath)) {
+            continue;
+        }
+        try {
+            const mod = (await import(pathToFileURL(filePath).href)) as {
+                buildUserDomainContextForBoot?: (
+                    k: Knex,
+                    userId: string,
+                    apiUser?: Record<string, unknown>,
+                ) => Promise<Record<string, unknown>>;
+            };
+            if (typeof mod.buildUserDomainContextForBoot === 'function') {
+                return await mod.buildUserDomainContextForBoot(
+                    knex,
+                    user.user_id,
+                    user as unknown as Record<string, unknown>,
+                );
+            }
+        } catch {
+            /* coba path berikutnya */
+        }
+    }
+
+    return empty;
 }
 
 export async function getOrCreateSessionId(

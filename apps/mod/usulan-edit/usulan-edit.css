@@ -172,3 +172,39 @@
 .module-usulan-edit .ue-dl dd {
   margin: 0;
 }
+
+.module-usulan-edit .ue-hps-value {
+  margin: 0;
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.module-usulan-edit .ue-subhead {
+  grid-column: 1 / -1;
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+}
+
+.module-usulan-edit .ue-form-grid :deep(.p-datepicker),
+.module-usulan-edit .ue-form-grid :deep(.p-inputnumber) {
+  width: 100%;
+}
+
+.module-usulan-edit .ue-uraian-preview {
+  color: var(--ue-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-usulan-edit .ue-total-hps {
+  margin: 0.35rem 0 0;
+  text-align: right;
+}
+
+.module-usulan-edit .ue-money {
+  font-variant-numeric: tabular-nums;
+}
+
+.module-usulan-edit .ue-item-table :deep(.p-inputnumber),
+.module-usulan-edit .ue-item-table :deep(.p-inputtext) {
+  width: 100%;
+}

@@ -198,7 +198,7 @@ onUnmounted(() => {
 
     <EprocDomainCard
       title="Usulan Pengadaan"
-      description="Ajukan permintaan pengadaan, lampirkan dokumen, susun tim, dan undang penyedia."
+      description="Ajukan permintaan pengadaan dan lampirkan dokumen."
       icon="ti ti-file-plus"
     >
       <template #actions>
@@ -275,7 +275,10 @@ onUnmounted(() => {
             <span>Belum ada usulan.</span>
           </div>
         </template>
-        <Column field="usulan_judul" header="Judul" />
+        <Column field="usulan_nomor" header="Nomor" style="width: 10rem">
+          <template #body="{ data }">{{ data.usulan_nomor || '—' }}</template>
+        </Column>
+        <Column field="usulan_judul" header="Nama kegiatan" />
         <Column field="unit_id" header="Unit" style="width: 7rem">
           <template #body="{ data }">{{ data.unit_id || '—' }}</template>
         </Column>

@@ -7,9 +7,27 @@ import {
     isEvaluasiMetodeLocked,
     materializePaketTahapRows,
     resolveEvaluasiMetodeId,
+    resolvePaketMetodeId,
     resolveNextPendingTahap,
     shouldMarkPaketSelesai,
 } from './helpers.js';
+
+const UUID_A = '11111111-1111-4111-8111-111111111111';
+const UUID_B = '22222222-2222-4222-8222-222222222222';
+
+describe('resolvePaketMetodeId', () => {
+    it('payload Tim Pengadaan mengalahkan usulan unit', () => {
+        assert.equal(resolvePaketMetodeId(UUID_A, UUID_B), UUID_A);
+        assert.equal(resolvePaketMetodeId(null, UUID_B), UUID_B);
+    });
+
+    it('menolak bila keduanya kosong', () => {
+        assert.throws(
+            () => resolvePaketMetodeId(null, ''),
+            (err: Error) => err.message.includes(PAKET_MSG.METODE_REQUIRED),
+        );
+    });
+});
 
 describe('resolveEvaluasiMetodeId', () => {
     it('prioritas metode → jenis → payload', () => {

@@ -1,0 +1,23 @@
+# Changelog: master-organisasi
+
+Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
+
+## 2026-09-08 — Unreleased / v0.1
+
+### Added
+
+- Modul hub: pohon unit kerja (PrimeVue Tree), panel jabatan, dialog assign pejabat.
+- Snapshot nama/kode pada `user_jabatan`; sinkron `user_instansi` setelah assign.
+- Registrasi RBAC `docs/database/script/092_insert_master-organisasi_module.sql` (eksekusi manual).
+
+### Changed
+
+- (kosong)
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
