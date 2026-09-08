@@ -14,9 +14,9 @@ Modul ini mengelola **katalog tahap pengadaan** (global, tanpa `tenant_id`) dan 
 
 1. Admin membuka modul `master-data-tahap` (`data_list`).
 2. Admin melihat daftar tahap katalog global (paginasi, pencarian kode/nama/kategori).
-3. Admin menambah/mengubah tahap — kategori wajib (`Inti`, `Pluggable`, `Konfigurabel`).
+3. Admin menambah/mengubah tahap — kategori wajib (`Inti`, `Pluggable`, `Konfigurabel`) dan boleh menautkan **satu atau lebih modul** (`fw_modules`) lewat picklist.
 4. Admin membuka dialog **Kriteria evaluasi tahap** dari baris tahap untuk CRUD kriteria tenant.
-5. Penghapusan tahap ditolak bila masih dirujuk pemetaan metode–tahap, kriteria evaluasi, atau `paket_tahap`.
+5. Penghapusan tahap ditolak bila masih dirujuk pemetaan metode–tahap, kriteria evaluasi, atau `paket_tahap`. Tautan `md_tahap_module` ikut terhapus (CASCADE).
 
 ### Status / state
 
@@ -44,6 +44,7 @@ Tahap katalog global; kriteria evaluasi per tenant. Tidak ada status draft/aktif
 | Tabel (`MD_TABLE`) | Fungsi | Isolasi |
 |--------------------|--------|---------|
 | `md_tahap` | Katalog tahap pengadaan | **Global** (tanpa `tenant_id`) |
+| `md_tahap_module` | Relasi N:N tahap ↔ `fw_modules.module_id` | **Global** |
 | `md_kriteria_evaluasi` | Kriteria evaluasi per tahap | `tenant_id` |
 
 ### Dibaca (milik modul lain / shared)
@@ -52,6 +53,7 @@ Tahap katalog global; kriteria evaluasi per tenant. Tidak ada status draft/aktif
 |-------|---------|-------------|
 | `md_metode_tahap` | `master-data-pemetaan` | Cek rujukan sebelum hapus tahap |
 | `paket_tahap` | modul paket | Cek rujukan sebelum hapus tahap |
+| `fw_modules` | framework | Picklist + FK `md_tahap_module.module_id` |
 | `audit_log` | framework | Jejak audit opsional |
 | `fw_users` | framework | Audit `created_by` / `updated_by` |
 
@@ -80,12 +82,13 @@ Tidak boleh: impor handler modul lain, `module('modul-lain', …)` dari Vue.
 | `tahap_insert` | `tahap` | `insert` | Tambah tahap | `developer`, `admin-master-data`, `admin-sistem` | 1 |
 | `tahap_update` | `tahap` | `update` | Ubah tahap | `developer`, `admin-master-data`, `admin-sistem` | 1 |
 | `tahap_delete` | `tahap` | `delete` | Hapus tahap | `developer`, `admin-master-data`, `admin-sistem` | 1 |
+| `picklist_fw_modules` | `picklist` | `fw_modules` | Picklist modul aktif untuk tautan tahap | `developer`, `admin-master-data`, `admin-sistem` | 0 |
 | `kriteria_evaluasi_list` | `kriteria_evaluasi` | `list` | Daftar kriteria per tahap | `developer`, `admin-master-data`, `admin-sistem` | 0 |
 | `kriteria_evaluasi_insert` | `kriteria_evaluasi` | `insert` | Tambah kriteria | `developer`, `admin-master-data`, `admin-sistem` | 1 |
 | `kriteria_evaluasi_update` | `kriteria_evaluasi` | `update` | Ubah kriteria | `developer`, `admin-master-data`, `admin-sistem` | 1 |
 | `kriteria_evaluasi_delete` | `kriteria_evaluasi` | `delete` | Hapus kriteria | `developer`, `admin-master-data`, `admin-sistem` | 1 |
 
-Registrasi RBAC: `docs/database/script/077_insert_master-data-split_modules.sql` (eksekusi manual).
+Registrasi RBAC: `docs/database/script/077_insert_master-data-split_modules.sql` + `078_create_md_tahap_module.sql` (eksekusi manual).
 
 ## Event / Notifikasi
 
@@ -95,7 +98,7 @@ Registrasi RBAC: `docs/database/script/077_insert_master-data-split_modules.sql`
 
 ## Dependensi Helper `_shared`
 
-- `eprocMdHelpers` — `MD_TABLE`, `MASTER_DATA_MSG`, `TAHAP_KATEGORI`, `parseOptionalBobot`
+- `eprocMdHelpers` — `MD_TABLE`, `MASTER_DATA_MSG`, `TAHAP_KATEGORI`, `parseOptionalBobot`, `parseModuleIds`
 - `eprocTenant` — `resolveTenantId` (kriteria & audit)
 - `eprocAudit` — `writeAudit`
 - `fwModuleHelpers` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`

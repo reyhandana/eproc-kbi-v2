@@ -10,6 +10,7 @@ import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
+import MultiSelect from 'primevue/multiselect';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
@@ -90,6 +91,7 @@ const rowNumberOffset = computed(() => first.value);
 function defaultFieldValue(field) {
   if (field.type === 'toggle') return Boolean(field.default ?? false);
   if (field.type === 'number') return field.default ?? null;
+  if (field.type === 'multiselect') return field.default ?? [];
   return field.default ?? (field.type === 'select' ? null : '');
 }
 
@@ -106,7 +108,7 @@ function emptyForm() {
 async function loadSelectOptions() {
   const next = {};
   for (const field of props.fields) {
-    if (field.type !== 'select' || !field.loadOption) continue;
+    if ((field.type !== 'select' && field.type !== 'multiselect') || !field.loadOption) continue;
     const res = await module(props.moduleId, field.loadOption, field.loadAction || 'list', {
       page: 1,
       limit: 200,
@@ -433,6 +435,18 @@ defineExpose({ reload: loadList });
               :option-value="field.optionValue || 'value'"
               :placeholder="field.placeholder || 'Pilih'"
               show-clear
+              fluid
+            />
+            <MultiSelect
+              v-else-if="field.type === 'multiselect'"
+              :id="`emp-${option}-${field.key}`"
+              v-model="form[field.key]"
+              :options="field.options || selectOptions[field.key] || []"
+              :option-label="field.optionLabel || 'label'"
+              :option-value="field.optionValue || 'value'"
+              :placeholder="field.placeholder || 'Pilih'"
+              display="chip"
+              filter
               fluid
             />
             <ToggleSwitch

@@ -22,6 +22,7 @@ const tahapColumns = [
   { field: 'tahap_kode', header: 'Kode', highlight: true },
   { field: 'tahap_nama', header: 'Nama', highlight: true },
   { field: 'tahap_kategori', header: 'Kategori' },
+  { field: 'module_nama', header: 'Modul terkait' },
 ];
 
 /** Field form tahap katalog. */
@@ -34,6 +35,17 @@ const tahapFields = [
     type: 'select',
     required: true,
     options: tahapKategoriOptions,
+  },
+  {
+    key: 'module_ids',
+    label: 'Modul terkait',
+    type: 'multiselect',
+    full: true,
+    loadOption: 'picklist',
+    loadAction: 'fw_modules',
+    optionLabel: 'name',
+    optionValue: 'module_id',
+    placeholder: 'Pilih satu atau lebih modul',
   },
 ];
 

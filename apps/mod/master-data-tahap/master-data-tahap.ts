@@ -6,6 +6,7 @@ import {
     isPgUniqueViolation,
     MASTER_DATA_MSG,
     MD_TABLE,
+    parseModuleIds,
     parseOptionalBobot,
     requireText,
     requireUuid,
@@ -125,36 +126,6 @@ function keywordOf(params: Record<string, unknown>): string {
     return String(params.keyword ?? '').trim();
 }
 
-/** List paginasi tabel sederhana (opsional tenant + keyword). */
-async function simpleList(
-    knex: Knex,
-    table: string,
-    params: Record<string, unknown>,
-    opts: {
-        tenantId?: string;
-        keywordCols: readonly string[];
-        orderBy: string;
-    },
-) {
-    if (!(await knex.schema.hasTable(table))) {
-        const { page, limit } = parsePageLimit(params);
-        return listResponse([], 0, page, limit);
-    }
-    const { page, limit, offset } = parsePageLimit(params);
-    const q = knex(table);
-    if (opts.tenantId) {
-        void q.where(`${table}.tenant_id`, opts.tenantId);
-    }
-    const kw = keywordOf(params);
-    if (kw !== '') {
-        applyKeywordIlike(q, kw, opts.keywordCols);
-    }
-    const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
-    const total = countNum(countRow as Record<string, unknown> | undefined);
-    const rows = await q.clone().select('*').orderBy(opts.orderBy, 'asc').offset(offset).limit(limit);
-    return listResponse(rows, total, page, limit);
-}
-
 /** Ambil satu baris tenant-scoped. */
 async function getTenantRow(
     knex: Knex,
@@ -212,12 +183,102 @@ async function dataList(knex: Knex, ctx: Ctx) {
     };
 }
 
-/** Daftar tahap katalog global. */
+/** Pastikan semua module_id ada di fw_modules. */
+async function assertFwModulesExist(knex: Knex, moduleIds: string[]): Promise<void> {
+    if (moduleIds.length === 0) {
+        return;
+    }
+    const rows = (await knex('fw_modules').whereIn('module_id', moduleIds).select('module_id')) as Array<{
+        module_id: string;
+    }>;
+    if (rows.length !== moduleIds.length) {
+        throw errValidate(MASTER_DATA_MSG.INVALID_MODULE);
+    }
+}
+
+/** Ganti tautan tahap–modul sesuai daftar terpilih. */
+async function syncTahapModules(
+    knex: Knex,
+    tahapId: string,
+    moduleIds: string[],
+    userId: string,
+): Promise<void> {
+    await assertTable(knex, MD_TABLE.tahapModule);
+    await assertFwModulesExist(knex, moduleIds);
+    const existing = (await knex(MD_TABLE.tahapModule).where({ tahap_id: tahapId }).pluck('module_id')) as string[];
+    const want = new Set(moduleIds);
+    const have = new Set(existing);
+    const toDelete = existing.filter((id) => !want.has(id));
+    const toInsert = moduleIds.filter((id) => !have.has(id));
+    if (toDelete.length > 0) {
+        await knex(MD_TABLE.tahapModule).where({ tahap_id: tahapId }).whereIn('module_id', toDelete).delete();
+    }
+    if (toInsert.length > 0) {
+        await knex(MD_TABLE.tahapModule).insert(
+            toInsert.map((moduleId) => ({
+                tahap_id: tahapId,
+                module_id: moduleId,
+                created_by: userId,
+                updated_by: userId,
+            })),
+        );
+    }
+}
+
+/** Picklist fw_modules aktif untuk form tahap. */
+async function picklistFwModules(knex: Knex, params: Record<string, unknown>) {
+    if (!(await knex.schema.hasTable('fw_modules'))) {
+        return [];
+    }
+    const q = knex('fw_modules').where({ active: 1 });
+    const kw = keywordOf(params);
+    if (kw !== '') {
+        applyKeywordIlike(q, kw, ['module_id', 'name', 'description']);
+    }
+    return q
+        .select('module_id', 'name', 'menu', 'icon')
+        .orderBy('sort_order', 'asc')
+        .orderBy('name', 'asc')
+        .limit(400);
+}
+
+/** Daftar tahap katalog global + modul terkait. */
 async function tahapList(knex: Knex, params: Record<string, unknown>) {
-    return simpleList(knex, MD_TABLE.tahap, params, {
-        keywordCols: ['tahap_kode', 'tahap_nama', 'tahap_kategori'],
-        orderBy: 'tahap_kode',
-    });
+    if (!(await knex.schema.hasTable(MD_TABLE.tahap))) {
+        const { page, limit } = parsePageLimit(params);
+        return listResponse([], 0, page, limit);
+    }
+    const { page, limit, offset } = parsePageLimit(params);
+    const q = knex(`${MD_TABLE.tahap} as t`);
+    const kw = keywordOf(params);
+    if (kw !== '') {
+        applyKeywordIlike(q, kw, ['t.tahap_kode', 't.tahap_nama', 't.tahap_kategori']);
+    }
+    const countRow = await q.clone().clearSelect().clearOrder().count({ c: 't.tahap_id' }).first();
+    const total = countNum(countRow as Record<string, unknown> | undefined);
+    const hasLink = await knex.schema.hasTable(MD_TABLE.tahapModule);
+    const rows = hasLink
+        ? await q
+              .clone()
+              .leftJoin(`${MD_TABLE.tahapModule} as tm`, 'tm.tahap_id', 't.tahap_id')
+              .leftJoin('fw_modules as m', 'm.module_id', 'tm.module_id')
+              .select(
+                  't.*',
+                  knex.raw(
+                      "coalesce(array_agg(tm.module_id ORDER BY m.name) FILTER (WHERE tm.module_id IS NOT NULL), '{}') as module_ids",
+                  ),
+                  knex.raw("string_agg(m.name, ', ' ORDER BY m.name) as module_nama"),
+              )
+              .groupBy('t.tahap_id')
+              .orderBy('t.tahap_kode', 'asc')
+              .offset(offset)
+              .limit(limit)
+        : await q.clone().select('t.*').orderBy('t.tahap_kode', 'asc').offset(offset).limit(limit);
+    const mapped = (rows as Array<Record<string, unknown>>).map((row) => ({
+        ...row,
+        module_ids: parseModuleIds(row.module_ids),
+    }));
+    return listResponse(mapped, total, page, limit);
 }
 
 /** Tambah tahap katalog. */
@@ -233,6 +294,7 @@ async function tahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     };
     try {
         const inserted = firstReturning(await knex(MD_TABLE.tahap).insert(row).returning('*'));
+        await syncTahapModules(knex, String(inserted.tahap_id), parseModuleIds(params.module_ids), ctx.userId);
         await audit(knex, ctx, tenantId, 'tahap', String(inserted.tahap_id), 'insert', null, inserted);
         return { result: { ok: true, tahap_id: inserted.tahap_id }, message: 'Tahap disimpan.' };
     } catch (e) {
@@ -256,6 +318,7 @@ async function tahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
         const after = firstReturning(
             await knex(MD_TABLE.tahap).where({ tahap_id: id }).update(patch).returning('*'),
         );
+        await syncTahapModules(knex, id, parseModuleIds(params.module_ids), ctx.userId);
         await audit(knex, ctx, tenantId, 'tahap', id, 'update', before, after);
         return { result: { ok: true, tahap_id: id }, message: 'Tahap diperbarui.' };
     } catch (e) {
@@ -406,6 +469,8 @@ const masterDataTahapModule = {
                 return tahapUpdate(knex, ctx, params);
             case 'tahap.delete':
                 return tahapDelete(knex, ctx, params);
+            case 'picklist.fw_modules':
+                return picklistFwModules(knex, params);
             case 'kriteria_evaluasi.list':
                 return kriteriaList(knex, ctx, params);
             case 'kriteria_evaluasi.insert':

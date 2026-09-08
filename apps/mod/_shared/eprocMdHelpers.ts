@@ -19,6 +19,7 @@ export const MASTER_DATA_MSG = {
     INVALID_SUMBER: 'Sumber komponen tidak valid.',
     DUPLICATE: 'Data dengan kode atau nama yang sama sudah ada.',
     SELF_PARENT: 'KBLI tidak boleh menjadi induk dirinya sendiri.',
+    INVALID_MODULE: 'Modul yang dipilih tidak valid.',
 } as const;
 
 /** Nama tabel master setelah rename md_*. */
@@ -34,6 +35,7 @@ export const MD_TABLE = {
     evaluasiMetodeKomponen: 'md_evaluasi_metode_komponen',
     evaluasiFormula: 'md_evaluasi_formula',
     biddingTipeRonde: 'md_bidding_tipe_ronde',
+    tahapModule: 'md_tahap_module',
 } as const;
 
 /** Draft komponen profil evaluasi (validasi bobot, belum baris DB). */
@@ -208,6 +210,34 @@ export function parseOptionalBobot(value: unknown): number | null {
     const n = parseOptionalNumber(value);
     assertBobotRange(n);
     return n;
+}
+
+/** Daftar module_id unik dari payload form (array atau teks dipisah koma). */
+export function parseModuleIds(raw: unknown): string[] {
+    if (raw == null || raw === '') {
+        return [];
+    }
+    let list: unknown[];
+    if (Array.isArray(raw)) {
+        list = raw;
+    } else {
+        let text = String(raw).trim();
+        if (text.startsWith('{') && text.endsWith('}')) {
+            text = text.slice(1, -1);
+        }
+        list = text === '' ? [] : text.split(',');
+    }
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const item of list) {
+        const id = String(item ?? '').trim();
+        if (id === '' || seen.has(id)) {
+            continue;
+        }
+        seen.add(id);
+        ids.push(id);
+    }
+    return ids;
 }
 
 /** Unique violation Postgres. */

@@ -8,6 +8,7 @@ import {
     assertTotalBobotSkor,
     MD_TABLE,
     mergeKomponenForSave,
+    parseModuleIds,
     parseOptionalBobot,
     profilBolehDitawarkanSebagaiDefault,
     unwrapList,
@@ -37,6 +38,16 @@ function passFail(id = 'pf'): KomponenDraft {
 describe('MD_TABLE', () => {
     it('memetakan nama tabel master md_*', () => {
         assert.equal(MD_TABLE.metode, 'md_metode');
+        assert.equal(MD_TABLE.tahapModule, 'md_tahap_module');
+    });
+});
+
+describe('parseModuleIds', () => {
+    it('mengembalikan array unik dari array atau teks koma', () => {
+        assert.deepEqual(parseModuleIds(['paket', ' usulan ', 'paket']), ['paket', 'usulan']);
+        assert.deepEqual(parseModuleIds('paket,usulan, paket'), ['paket', 'usulan']);
+        assert.deepEqual(parseModuleIds('{paket,usulan}'), ['paket', 'usulan']);
+        assert.deepEqual(parseModuleIds(null), []);
     });
 });
 
