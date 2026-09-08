@@ -151,20 +151,34 @@ async function dataList(knex: Knex, ctx: Ctx) {
     };
 }
 
-/** Picklist metode pengadaan untuk filter/form pemetaan. */
+/** Picklist metode pengadaan untuk daftar kiri + form pemetaan. */
 async function picklistMetode(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const tenantId = tenantOf(ctx);
     if (!(await knex.schema.hasTable(MD_TABLE.metode))) {
         return [];
     }
     const { limit, offset } = parsePageLimit(params);
-    return knex(MD_TABLE.metode)
-        .where({ tenant_id: tenantId })
-        .select('metode_id', 'metode_kode', 'metode_nama', 'metode_urutan')
-        .orderBy('metode_urutan', 'asc')
-        .orderBy('metode_nama', 'asc')
-        .offset(offset)
-        .limit(limit);
+    const q = knex(`${MD_TABLE.metode} as m`).where('m.tenant_id', tenantId);
+    const kw = keywordOf(params);
+    if (kw !== '') {
+        applyKeywordIlike(q, kw, ['m.metode_kode', 'm.metode_nama']);
+    }
+    const hasMap = await knex.schema.hasTable(MD_TABLE.metodeTahap);
+    if (hasMap) {
+        q.select(
+            'm.metode_id',
+            'm.metode_kode',
+            'm.metode_nama',
+            'm.metode_urutan',
+            knex.raw(
+                '(select count(*)::int from ?? as mt where mt.metode_id = m.metode_id and mt.tenant_id = ?) as tahap_count',
+                [MD_TABLE.metodeTahap, tenantId],
+            ),
+        );
+    } else {
+        q.select('m.metode_id', 'm.metode_kode', 'm.metode_nama', 'm.metode_urutan');
+    }
+    return q.orderBy('m.metode_urutan', 'asc').orderBy('m.metode_nama', 'asc').offset(offset).limit(limit);
 }
 
 /** Picklist tahap katalog global untuk form pemetaan. */

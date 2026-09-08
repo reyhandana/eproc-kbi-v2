@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-08 — Unreleased / v0.2
+
+### Changed
+
+- Layout master–detail 2 kolom: kiri daftar metode, kanan tahap metode terpilih (pola Card `master-data-metode`).
+- Picklist metode menyertakan `tahap_count` dan pencarian kode/nama.
+
 ## 2026-09-08 — Unreleased / v0.1
 
 ### Added

@@ -12,10 +12,10 @@ Modul ini mengelola **pemetaan metode pengadaan ke tahap katalog** per tenant: u
 
 ## Flow
 
-1. Admin membuka modul `master-data-pemetaan` (`data_list`).
-2. Admin memfilter daftar pemetaan per metode (opsional) dan mencari tahap/metode.
-3. Admin menambah pemetaan — pilih metode tenant & tahap katalog, set urutan, wajib, tampil vendor.
-4. Admin mengubah atau menghapus pemetaan yang ada.
+1. Admin membuka modul `master-data-pemetaan` (`data_list` / `picklist_metode`).
+2. Admin melihat **daftar metode** di kolom kiri (pola Card seperti `master-data-metode`); klik satu metode.
+3. Kolom kanan menampilkan **tahap** yang terpetakan ke metode itu (urutan, wajib, tampil vendor).
+4. Admin menambah/mengubah/menghapus pemetaan tahap untuk metode terpilih.
 
 ### Status / state
 
@@ -66,7 +66,7 @@ Tidak boleh: impor handler modul lain, `module('modul-lain', …)` dari Vue.
 
 | action_id | Untuk siapa (konsep) | Isi |
 |-----------|----------------------|-----|
-| `picklist_metode` | Filter & form pemetaan | Daftar metode tenant |
+| `picklist_metode` | Panel kiri + form | Daftar metode tenant + `tahap_count` |
 | `picklist_tahap` | Form pemetaan | Daftar tahap katalog global |
 
 ## Daftar option/action
@@ -96,7 +96,7 @@ Registrasi RBAC: `docs/database/script/077_insert_master-data-split_modules.sql`
 - `eprocAudit` — `writeAudit`
 - `fwModuleHelpers` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`
 - `fwUserFacingErrors` — `errValidate`
-- UI: `PemetaanView` (port `PemetaanPane`), CSS shell dari `master-data.css`
+- UI: `PemetaanView` (layout 2 kolom metode | tahap), Card seperti `master-data-metode`
 
 ## Bukan Tanggung Jawab Modul Ini
 
