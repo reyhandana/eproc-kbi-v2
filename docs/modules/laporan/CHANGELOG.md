@@ -3,7 +3,7 @@
 ## 2026-09-08
 
 ### Changed
-- Layout chrome `EprocDomainCard` + `AppTable` (selaras `master-data-metode`); filter jenis/periode dan ekspor CSV tetap.
+- Layout chrome `EprocDomainCard` + `AppTable` (selaras `master-metode`); filter jenis/periode dan ekspor CSV tetap.
 
 ## 2026-09-07
 

@@ -30,9 +30,9 @@ BEGIN
             'MasterUserInstansi',
             'User Instansi',
             'Kelola cakupan instansi per pengguna (sinkron dari jabatan atau assign manual).',
-            '010;E-Procurement;ti ti-building/',
+            'Master Data',
             'ti ti-users',
-            1, 1, 'tabpanel', 112, NULL, NOW(), NOW()
+            1, 1, 'tabpanel', 130, NULL, NOW(), NOW()
         )
         ON CONFLICT (module_id) DO UPDATE
         SET

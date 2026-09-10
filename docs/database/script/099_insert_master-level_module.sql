@@ -30,9 +30,9 @@ BEGIN
             'MasterLevel',
             'Level',
             'Jenjang unit kerja (Direksi / Direktorat / Bagian / Subbagian) per level instansi.',
-            '010;E-Procurement;ti ti-building/',
+            'Master Data',
             'ti ti-list',
-            1, 1, 'tabpanel', 109, NULL, NOW(), NOW()
+            1, 1, 'tabpanel', 127, NULL, NOW(), NOW()
         )
         ON CONFLICT (module_id) DO UPDATE
         SET

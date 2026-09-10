@@ -34,9 +34,9 @@ BEGIN
             'MasterInstansi',
             'Instansi',
             'Kelola instansi (akar struktur organisasi) per organisasi tenant.',
-            '010;E-Procurement;ti ti-building/',
+            'Master Data',
             'ti ti-building',
-            1, 1, 'tabpanel', 110, NULL, NOW(), NOW()
+            1, 1, 'tabpanel', 128, NULL, NOW(), NOW()
         )
         ON CONFLICT (module_id) DO UPDATE
         SET

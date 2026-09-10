@@ -19,6 +19,8 @@ export const MASTER_DATA_MSG = {
     INVALID_SUMBER: 'Sumber komponen tidak valid.',
     DUPLICATE: 'Data dengan kode atau nama yang sama sudah ada.',
     SELF_PARENT: 'KBLI tidak boleh menjadi induk dirinya sendiri.',
+    PARENT_YEAR_MISMATCH: 'Induk KBLI harus dari edisi tahun yang sama.',
+    INVALID_YEAR: 'Tahun edisi KBLI tidak valid.',
     INVALID_MODULE: 'Modul yang dipilih tidak valid.',
 } as const;
 
@@ -36,6 +38,8 @@ export const MD_TABLE = {
     evaluasiFormula: 'md_evaluasi_formula',
     biddingTipeRonde: 'md_bidding_tipe_ronde',
     tahapModule: 'md_tahap_module',
+    jenisDokumen: 'md_jenis_dokumen',
+    jenisDokumenFlag: 'md_jenis_dokumen_flag',
 } as const;
 
 /** Draft komponen profil evaluasi (validasi bobot, belum baris DB). */

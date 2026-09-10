@@ -31,12 +31,12 @@
 | `_shared` (helper, bukan fw_module) | [01](01-shared-helpers.md) | 1 | Inti |
 | RBAC groups + seed | [02](02-rbac-groups.md) | 1 | Inti |
 | `master-data` *(obsolete — lihat split di bawah)* | [03](03-master-data.md) | 1 | Inti |
-| `master-data-metode` | [03](03-master-data.md) | 1 | Inti |
-| `master-data-tahap` | [03](03-master-data.md) | 1 | Inti |
-| `master-data-pemetaan` | [03](03-master-data.md) | 1 | Inti |
-| `master-data-jenis-pengadaan` | [03](03-master-data.md) | 1 | Inti |
-| `master-data-kbli` | [03](03-master-data.md) | 1 | Inti |
-| `master-data-profil-evaluasi` | [03](03-master-data.md) | 1 | Inti |
+| `master-metode` | [03](03-master-data.md) | 1 | Inti |
+| `master-tahap` | [03](03-master-data.md) | 1 | Inti |
+| `master-pemetaan` | [03](03-master-data.md) | 1 | Inti |
+| `master-jenis-pengadaan` | [03](03-master-data.md) | 1 | Inti |
+| `master-kbli` | [03](03-master-data.md) | 1 | Inti |
+| `master-profil-evaluasi` | [03](03-master-data.md) | 1 | Inti |
 | `master-instansi` | struktur organisasi (eoffice port) | 1 | Inti |
 | `master-organisasi` | struktur organisasi (eoffice port) | 1 | Inti |
 | `master-user-instansi` | struktur organisasi (eoffice port) | 1 | Inti |

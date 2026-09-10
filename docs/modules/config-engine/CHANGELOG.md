@@ -3,7 +3,7 @@
 ## 2026-09-08
 
 ### Changed
-- Layout chrome `EprocDomainCard` (form; tanpa tabel), selaras `master-data-metode`.
+- Layout chrome `EprocDomainCard` (form; tanpa tabel), selaras `master-metode`.
 
 ## 2026-09-07
 

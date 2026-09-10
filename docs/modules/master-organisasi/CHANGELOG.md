@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — Menu Master Data
+
+### Changed
+
+- Menu modul (unit + jabatan) dipindah ke folder **Master Data**.
+
 ## 2026-09-10 — Katalog jenjang terpisah
 
 ### Changed

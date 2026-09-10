@@ -82,7 +82,7 @@ Tidak ada.
 ## Dependensi Helper `_shared`
 
 - `eprocTenant`, `fwUserFacingErrors`, `fwModuleHelpers` (paging opsional)
-- UI: `EprocDomainCard` + `AppTable` (pola `master-data-metode`)
+- UI: `EprocDomainCard` + `AppTable` (pola `master-metode`)
 
 ## Bukan Tanggung Jawab Modul Ini
 

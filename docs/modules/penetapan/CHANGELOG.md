@@ -4,7 +4,7 @@
 
 ### Changed
 
-- UI: chrome `EprocDomainCard` + `AppTable` (pola `master-data-metode`); tab ranking / penetapan / PIC tetap.
+- UI: chrome `EprocDomainCard` + `AppTable` (pola `master-metode`); tab ranking / penetapan / PIC tetap.
 
 ## 2026-09-07
 

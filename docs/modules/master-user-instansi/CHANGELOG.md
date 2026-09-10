@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — Menu Master Data
+
+### Changed
+
+- Menu dipindah ke folder **Master Data**.
+
 ## 2026-09-08 — Unreleased / v0.1
 
 ### Added

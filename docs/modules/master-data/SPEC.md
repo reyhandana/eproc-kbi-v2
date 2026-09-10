@@ -13,12 +13,12 @@ Monolit `apps/mod/master-data/` dihapus. Tabel domain direname ke prefiks `md_*`
 
 | `module_id` | SPEC |
 |-------------|------|
-| `master-data-metode` | [`docs/modules/master-data-metode/SPEC.md`](../master-data-metode/SPEC.md) |
-| `master-data-tahap` | [`docs/modules/master-data-tahap/SPEC.md`](../master-data-tahap/SPEC.md) |
-| `master-data-pemetaan` | [`docs/modules/master-data-pemetaan/SPEC.md`](../master-data-pemetaan/SPEC.md) |
-| `master-data-jenis-pengadaan` | [`docs/modules/master-data-jenis-pengadaan/SPEC.md`](../master-data-jenis-pengadaan/SPEC.md) |
-| `master-data-kbli` | [`docs/modules/master-data-kbli/SPEC.md`](../master-data-kbli/SPEC.md) |
-| `master-data-profil-evaluasi` | [`docs/modules/master-data-profil-evaluasi/SPEC.md`](../master-data-profil-evaluasi/SPEC.md) |
+| `master-metode` | [`docs/modules/master-metode/SPEC.md`](../master-metode/SPEC.md) |
+| `master-tahap` | [`docs/modules/master-tahap/SPEC.md`](../master-tahap/SPEC.md) |
+| `master-pemetaan` | [`docs/modules/master-pemetaan/SPEC.md`](../master-pemetaan/SPEC.md) |
+| `master-jenis-pengadaan` | [`docs/modules/master-jenis-pengadaan/SPEC.md`](../master-jenis-pengadaan/SPEC.md) |
+| `master-kbli` | [`docs/modules/master-kbli/SPEC.md`](../master-kbli/SPEC.md) |
+| `master-profil-evaluasi` | [`docs/modules/master-profil-evaluasi/SPEC.md`](../master-profil-evaluasi/SPEC.md) |
 
 Desain split: `docs/superpowers/specs/2026-09-07-split-master-data-modules-design.md`.
 

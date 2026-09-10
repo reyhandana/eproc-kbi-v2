@@ -18,7 +18,7 @@
 
 ### Changed
 
-- UI list/workspace: ganti shell `ep-shell` agar selaras pola Card `master-data-metode`. Timeline tahap, dialog, handler, dan RBAC tidak berubah.
+- UI list/workspace: ganti shell `ep-shell` agar selaras pola Card `master-metode`. Timeline tahap, dialog, handler, dan RBAC tidak berubah.
 
 ## 2026-09-07 — Fase 3 Reverse Auction
 

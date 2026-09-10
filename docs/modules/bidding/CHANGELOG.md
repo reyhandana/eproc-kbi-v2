@@ -3,7 +3,7 @@
 ## 2026-09-08
 
 ### Changed
-- UI list/detail memakai `EprocDomainCard` + `AppTable` (pola master-data-metode); shell custom `eb-shell` dihapus.
+- UI list/detail memakai `EprocDomainCard` + `AppTable` (pola master-metode); shell custom `eb-shell` dihapus.
 
 ## 2026-09-07
 

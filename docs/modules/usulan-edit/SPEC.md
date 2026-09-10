@@ -55,7 +55,7 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
-| `md_metode` / `md_jenis_pengadaan` | `master-data-metode` / `master-data-jenis-pengadaan` | Picklist + heuristik penunjukan |
+| `md_metode` / `md_jenis_pengadaan` | `master-metode` / `master-jenis-pengadaan` | Picklist + heuristik penunjukan |
 | `organisasi` | `master-organisasi` | Picklist unit kerja (`usulan_organisasi_picklist`) |
 | `rencana` / `rencana_item` | `rencana` | Ikatan pagu |
 | `tenant_config` | `config-engine` | Flags |

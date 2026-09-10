@@ -12,7 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Changed
 
-- (kosong)
+- Menu dipindah ke folder **Master Data**.
 
 ### Fixed
 

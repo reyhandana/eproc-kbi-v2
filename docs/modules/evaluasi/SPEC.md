@@ -145,7 +145,7 @@ Hasil ranking dikonsumsi penetapan lewat **tabel** `evaluasi_hasil` (bukan actio
 
 - `fwModuleHelpers` (`listResponse`) — list paginasi (Task 2)
 - `fwUserFacingErrors` — tolak skor `harga_otomatis`, validasi bobot/hitung
-- `EprocDomainCard` — chrome Card UI (pola `master-data-metode`)
+- `EprocDomainCard` — chrome Card UI (pola `master-metode`)
 - Formula plugins lokal di `apps/mod/evaluasi/formulas/` (Task 2 — bukan `_shared`)
 
 ## UI

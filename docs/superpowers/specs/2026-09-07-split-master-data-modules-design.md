@@ -29,12 +29,12 @@ Kolom bisnis **tetap pola lama** (`metode_id`, `metode_kode`, `tahap_nama`, …)
 
 | `module_id` | `fw_modules.module` | Nama menu | Tabel milik (setelah rename) | Child / catatan |
 |-------------|---------------------|-----------|------------------------------|-----------------|
-| `master-data-metode` | `MasterDataMetode` | Metode | `md_metode`, `md_dokumen_metode` | CRUD dokumen di layar induk |
-| `master-data-tahap` | `MasterDataTahap` | Tahap | `md_tahap`, `md_kriteria_evaluasi` | CRUD kriteria di layar induk |
-| `master-data-pemetaan` | `MasterDataPemetaan` | Pemetaan | `md_metode_tahap` | Picklist metode/tahap di handler sendiri |
-| `master-data-jenis-pengadaan` | `MasterDataJenisPengadaan` | Jenis Pengadaan | `md_jenis_pengadaan` | — |
-| `master-data-kbli` | `MasterDataKbli` | KBLI | `md_kbli` | Hierarki induk opsional |
-| `master-data-profil-evaluasi` | `MasterDataProfilEvaluasi` | Profil Evaluasi | `md_evaluasi_metode`, `md_evaluasi_metode_komponen`, `md_evaluasi_formula`, `md_bidding_tipe_ronde` | Formula & tipe ronde katalog (formula read-only UI seperti sekarang) |
+| `master-metode` | `MasterDataMetode` | Metode | `md_metode`, `md_dokumen_metode` | CRUD dokumen di layar induk |
+| `master-tahap` | `MasterDataTahap` | Tahap | `md_tahap`, `md_kriteria_evaluasi` | CRUD kriteria di layar induk |
+| `master-pemetaan` | `MasterDataPemetaan` | Pemetaan | `md_metode_tahap` | Picklist metode/tahap di handler sendiri |
+| `master-jenis-pengadaan` | `MasterDataJenisPengadaan` | Jenis Pengadaan | `md_jenis_pengadaan` | — |
+| `master-kbli` | `MasterDataKbli` | KBLI | `md_kbli` | Hierarki induk opsional |
+| `master-profil-evaluasi` | `MasterDataProfilEvaluasi` | Profil Evaluasi | `md_evaluasi_metode`, `md_evaluasi_metode_komponen`, `md_evaluasi_formula`, `md_bidding_tipe_ronde` | Formula & tipe ronde katalog (formula read-only UI seperti sekarang) |
 
 ### Menu & RBAC
 
@@ -144,7 +144,7 @@ Update ringkas:
 ## 7. Alur data & error
 
 - Tenant: tetap lewat `eprocTenant` / pola `getTenantRow` yang ada; katalog global (`md_tahap`, `md_evaluasi_formula`, `md_bidding_tipe_ronde`) tanpa filter tenant seperti sekarang.
-- Validasi bobot komponen skor = 100, profil default, dll. **diport** ke `master-data-profil-evaluasi` (dan FK default di metode/jenis).
+- Validasi bobot komponen skor = 100, profil default, dll. **diport** ke `master-profil-evaluasi` (dan FK default di metode/jenis).
 - Error user-facing: `errValidate` / `FW_MSG` / `formatUserFacingError` + `AppPageAlert` — tanpa nama tabel mentah di UI.
 - Audit: `eprocAudit` dengan nama entitas/tabel baru `md_*` bila field audit menyimpan nama tabel.
 

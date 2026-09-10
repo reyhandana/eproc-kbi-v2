@@ -1,6 +1,6 @@
 <script setup>
 /**
- * Chrome Card bersama modul domain eProcurement — pola visual master-data-metode.
+ * Chrome Card bersama modul domain eProcurement — pola visual master-metode.
  */
 import Card from 'primevue/card';
 

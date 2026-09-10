@@ -5,7 +5,7 @@
 --   • Nilai aktual proyek ini      : eproc (samakan v_schema_default)
 --   • Baseline restore boilerplate : itgfw_nodejs
 --
--- Prasyarat: 076 (md_tahap) + 077 (modul master-data-tahap)
+-- Prasyarat: 076 (md_tahap) + 077 (modul master-tahap)
 -- Produces : eproc.md_tahap_module + action picklist_fw_modules
 --
 -- Relasi N:N — satu tahap banyak modul, satu modul banyak tahap.
@@ -118,7 +118,7 @@ BEGIN
         $sql$
         INSERT INTO %I.fw_actions (module_id, action_id, "option", action, description, log, created_at, updated_at)
         VALUES (
-            'master-data-tahap',
+            'master-tahap',
             'picklist_fw_modules',
             'picklist',
             'fw_modules',
@@ -143,7 +143,7 @@ BEGIN
         EXECUTE format(
             $sql$
             INSERT INTO %I.fw_group_has_actions (group_id, module_id, action_id, created_at, updated_at)
-            SELECT %L, 'master-data-tahap', 'picklist_fw_modules', NOW(), NOW()
+            SELECT %L, 'master-tahap', 'picklist_fw_modules', NOW(), NOW()
             WHERE EXISTS (SELECT 1 FROM %I.fw_groups WHERE group_id = %L)
             ON CONFLICT (group_id, module_id, action_id) DO NOTHING
             $sql$,

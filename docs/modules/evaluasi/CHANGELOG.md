@@ -4,7 +4,7 @@
 
 ### Changed
 
-- UI: chrome `EprocDomainCard` + `AppTable` (pola `master-data-metode`); tab skor / hasil / negosiasi / MPV / FPPMKL / sanggah tetap.
+- UI: chrome `EprocDomainCard` + `AppTable` (pola `master-metode`); tab skor / hasil / negosiasi / MPV / FPPMKL / sanggah tetap.
 
 ## 2026-09-07 — Reverse Auction adapter
 

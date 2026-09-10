@@ -8,6 +8,7 @@ import Card from 'primevue/card';
 import Column from 'primevue/column';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
+import AutoComplete from 'primevue/autocomplete';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import MultiSelect from 'primevue/multiselect';
@@ -23,14 +24,12 @@ import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import emptyTableImg from '@/assets/fw-empty-table.png';
 import EprocMasterChildPane from './EprocMasterChildPane.vue';
 import { profilBolehDitawarkanSebagaiDefault, unwrapList } from './eprocMdHelpers.ts';
 
 const props = defineProps({
   moduleId: { type: String, required: true },
   title: { type: String, required: true },
-  description: { type: String, default: '' },
   icon: { type: String, default: 'ti ti-database' },
   option: { type: String, required: true },
   pk: { type: String, required: true },
@@ -40,6 +39,9 @@ const props = defineProps({
   addLabel: { type: String, default: 'Tambah' },
   recordLabel: { type: String, default: 'data' },
   child: { type: Object, default: null },
+  toolbarFilters: { type: Array, default: () => [] },
+  /** Label di kiri kontrol (inline); default stacked di atas. */
+  formInline: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['changed']);
@@ -73,6 +75,14 @@ const form = ref({});
 const saving = ref(false);
 /** Opsi select yang di-load dari API modul ini. */
 const selectOptions = ref({});
+/** Saran AutoComplete per baris repeater. */
+const repeaterSuggestions = ref({});
+/** Nilai filter toolbar (mis. tahun edisi). */
+const toolbarFilterValues = ref(
+  Object.fromEntries((props.toolbarFilters || []).map((f) => [f.key, f.default ?? null])),
+);
+/** Opsi Select untuk filter toolbar. */
+const toolbarSelectOptions = ref({});
 /** Dialog anak terbuka. */
 const showChild = ref(false);
 /** Baris induk untuk CRUD anak. */
@@ -91,29 +101,100 @@ const rowNumberOffset = computed(() => first.value);
 function defaultFieldValue(field) {
   if (field.type === 'toggle') return Boolean(field.default ?? false);
   if (field.type === 'number') return field.default ?? null;
-  if (field.type === 'multiselect') return field.default ?? [];
+  if (field.type === 'multiselect' || field.type === 'repeater') return field.default ?? [];
   return field.default ?? (field.type === 'select' ? null : '');
+}
+
+/** Baris kosong untuk field repeater. */
+function emptyRepeaterItem(field) {
+  const o = {};
+  for (const item of field.itemFields || []) {
+    o[item.key] = defaultFieldValue(item);
+  }
+  return o;
 }
 
 /** Objek form kosong dari definisi fields. */
 function emptyForm() {
   const o = {};
   for (const field of props.fields) {
-    o[field.key] = defaultFieldValue(field);
+    if (field.type === 'repeater' && field.startOne) {
+      o[field.key] = [emptyRepeaterItem(field)];
+    } else {
+      o[field.key] = defaultFieldValue(field);
+    }
   }
   return o;
 }
 
-/** Muat opsi Select via action di modul yang sama. */
+/** Tambah baris repeater. */
+function addRepeaterRow(field) {
+  const list = Array.isArray(form.value[field.key]) ? [...form.value[field.key]] : [];
+  list.push(emptyRepeaterItem(field));
+  form.value[field.key] = list;
+}
+
+/** Hapus baris repeater. */
+function removeRepeaterRow(field, index) {
+  const list = Array.isArray(form.value[field.key]) ? [...form.value[field.key]] : [];
+  list.splice(index, 1);
+  form.value[field.key] = list;
+}
+
+/** Pastikan nilai repeater berupa array objek. */
+function normalizeRepeaterValues(draft) {
+  for (const field of props.fields) {
+    if (field.type !== 'repeater') continue;
+    let value = draft[field.key];
+    if (typeof value === 'string') {
+      try {
+        value = JSON.parse(value);
+      } catch {
+        value = [];
+      }
+    }
+    draft[field.key] = Array.isArray(value) ? value : [];
+  }
+}
+
+/** Field yang memuat opsi dari API (select / item repeater). */
+function loadableOptionFields() {
+  const list = [];
+  for (const field of props.fields) {
+    if ((field.type === 'select' || field.type === 'multiselect') && field.loadOption) {
+      list.push(field);
+    }
+    if (field.type === 'repeater') {
+      for (const item of field.itemFields || []) {
+        if (item.loadOption) list.push(item);
+      }
+    }
+  }
+  return list;
+}
+
+/** Muat opsi Select / AutoComplete via action di modul yang sama. */
 async function loadSelectOptions() {
   const next = {};
-  for (const field of props.fields) {
-    if ((field.type !== 'select' && field.type !== 'multiselect') || !field.loadOption) continue;
+  for (const field of loadableOptionFields()) {
+    const extra = { ...(field.loadExtra || {}) };
+    if (field.loadFormParams) {
+      for (const [param, formKey] of Object.entries(field.loadFormParams)) {
+        extra[param] = form.value[formKey];
+      }
+    }
     const res = await module(props.moduleId, field.loadOption, field.loadAction || 'list', {
       page: 1,
-      limit: 200,
+      limit: field.loadLimit || 200,
+      ...extra,
     });
     let opts = unwrapList(res.result);
+    if (field.excludeSelf) {
+      const currentId = form.value[props.pk];
+      if (currentId) {
+        opts = opts.filter((r) => r[props.pk] !== currentId);
+      }
+    }
     if (field.forDefaultProfil) {
       const current = form.value[field.key];
       const valueKey = field.optionValue || 'value';
@@ -123,9 +204,87 @@ async function loadSelectOptions() {
           r[valueKey] === current,
       );
     }
-    next[field.key] = opts;
+    next[field.key] =
+      field.type === 'autocomplete'
+        ? opts.map((row) => (typeof row === 'string' ? row : String(row[field.optionValue || field.key] ?? row.jenis_dokumen_flag ?? '')))
+        : opts;
   }
   selectOptions.value = next;
+}
+
+/** Saring saran AutoComplete; nilai ketikan ikut ditawarkan bila belum ada. */
+function onRepeaterComplete(field, itemField, idx, event) {
+  const source = (selectOptions.value[itemField.key] || itemField.options || []).map((s) => String(s));
+  const query = itemField.slug
+    ? sanitizeSlug(event.query ?? '')
+    : String(event.query ?? '').trim();
+  const q = query.toLowerCase();
+  let filtered = q === '' ? [...source] : source.filter((s) => s.toLowerCase().includes(q));
+  if (query !== '' && !filtered.some((s) => s.toLowerCase() === q)) {
+    filtered = [query, ...filtered];
+  }
+  repeaterSuggestions.value = {
+    ...repeaterSuggestions.value,
+    [`${field.key}-${idx}-${itemField.key}`]: filtered,
+  };
+}
+
+/** Normalisasi slug: huruf kecil, spasi → -, hanya a-z 0-9 dan minus. */
+function sanitizeSlug(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/_/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/-+/g, '-');
+}
+
+/** Saat ketik/pilih Autocomplete slug, paksa format. */
+function onRepeaterSlugUpdate(field, itemField, idx, value) {
+  const next = sanitizeSlug(value);
+  const list = Array.isArray(form.value[field.key]) ? [...form.value[field.key]] : [];
+  const row = { ...(list[idx] || emptyRepeaterItem(field)), [itemField.key]: next };
+  list[idx] = row;
+  form.value[field.key] = list;
+}
+
+/** Muat opsi filter toolbar (mis. tahun dari data_list). */
+async function loadToolbarFilterOptions() {
+  const next = { ...toolbarSelectOptions.value };
+  let needDataList = false;
+  for (const filter of props.toolbarFilters || []) {
+    if (filter.type === 'select' && filter.loadFrom === 'data_list') {
+      needDataList = true;
+      break;
+    }
+  }
+  /** Payload ringkas data_list bila filter butuh opsi dari situ. */
+  let dataPayload = null;
+  if (needDataList) {
+    const res = await module(props.moduleId, 'data', 'list', {});
+    dataPayload = res.result ?? {};
+  }
+  for (const filter of props.toolbarFilters || []) {
+    if (filter.type !== 'select') continue;
+    if (filter.loadFrom === 'data_list') {
+      const key = filter.optionsKey || filter.key;
+      const raw = dataPayload?.[key];
+      const list = Array.isArray(raw) ? raw : [];
+      next[filter.key] = list.map((v) =>
+        typeof v === 'object' && v !== null
+          ? v
+          : { label: String(v), value: v },
+      );
+      const cur = toolbarFilterValues.value[filter.key];
+      const values = next[filter.key].map((o) => o.value);
+      if ((cur === null || cur === undefined || cur === '' || !values.includes(cur)) && values.length > 0) {
+        toolbarFilterValues.value[filter.key] = values[0];
+      }
+    } else if (filter.options) {
+      next[filter.key] = filter.options;
+    }
+  }
+  toolbarSelectOptions.value = next;
 }
 
 /** Muat daftar utama dengan paginasi server. */
@@ -134,10 +293,18 @@ async function loadList() {
   pageError.value = '';
   try {
     const page = Math.floor(first.value / limit.value) + 1;
+    const extra = {};
+    for (const filter of props.toolbarFilters || []) {
+      const v = toolbarFilterValues.value[filter.key];
+      if (v !== null && v !== undefined && v !== '') {
+        extra[filter.key] = v;
+      }
+    }
     const res = await module(props.moduleId, props.option, 'list', {
       page,
       limit: limit.value,
       keyword: appliedKeyword.value,
+      ...extra,
     });
     rows.value = unwrapList(res.result);
     total.value = Number(res.total ?? 0);
@@ -148,6 +315,22 @@ async function loadList() {
   } finally {
     loading.value = false;
   }
+}
+
+/** Muat ulang opsi filter lalu daftar. */
+async function reloadAll() {
+  try {
+    await loadToolbarFilterOptions();
+  } catch (e) {
+    pageError.value = formatUserFacingError(e);
+  }
+  await loadList();
+}
+
+/** Terapkan filter toolbar dan muat ulang dari halaman 1. */
+function onToolbarFilterChange() {
+  first.value = 0;
+  void loadList();
 }
 
 /** Terapkan keyword pencarian dan muat ulang. */
@@ -179,7 +362,9 @@ async function openCreate() {
 /** Buka form ubah baris. */
 async function openEdit(row) {
   formMode.value = 'edit';
-  form.value = { ...emptyForm(), ...row };
+  const draft = { ...emptyForm(), ...row };
+  normalizeRepeaterValues(draft);
+  form.value = draft;
   try {
     await loadSelectOptions();
   } catch (e) {
@@ -198,7 +383,7 @@ async function saveForm() {
     toast.success(formMode.value === 'edit' ? 'Data diperbarui.' : 'Data disimpan.');
     showForm.value = false;
     emit('changed');
-    await loadList();
+    await reloadAll();
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -214,7 +399,7 @@ async function handleDelete(row) {
     await module(props.moduleId, props.option, 'delete', { [props.pk]: row[props.pk] });
     toast.success('Data dihapus.');
     emit('changed');
-    await loadList();
+    await reloadAll();
   } catch (e) {
     toast.error(formatUserFacingError(e));
   }
@@ -234,37 +419,30 @@ function openChild(row) {
   showChild.value = true;
 }
 
-/** Notifikasi perubahan dari pane anak. */
+/** Notifikasi perubahan dari pane anak — muat ulang induk agar ringkasan flag ikut. */
 function onChildChanged() {
   emit('changed');
+  void loadList();
 }
 
 onMounted(() => {
-  void loadList();
+  void reloadAll();
 });
 
-defineExpose({ reload: loadList });
+defineExpose({ reload: reloadAll });
 </script>
 
 <template>
   <div class="eproc-master-page" style="font-size: var(--fw-font-size-md)">
     <Card>
       <template #title>
-        <div class="emp-card-head flex flex-wrap align-items-center justify-content-between gap-2 w-full">
+        <div class="emp-card-head flex flex-wrap align-items-center gap-2 w-full">
           <span class="inline-flex align-items-center gap-2">
             <i :class="icon" aria-hidden="true" />
             {{ title }}
           </span>
-          <Button
-            v-if="canInsert"
-            :label="addLabel"
-            icon="pi pi-plus"
-            size="small"
-            @click="openCreate"
-          />
         </div>
       </template>
-      <template v-if="description" #subtitle>{{ description }}</template>
       <template #content>
         <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
 
@@ -291,6 +469,45 @@ defineExpose({ reload: loadList });
                   </IconField>
                 </template>
                 <template #actions>
+                  <div
+                    v-for="filter in toolbarFilters"
+                    :key="filter.key"
+                    class="emp-toolbar-filter"
+                  >
+                    <label :for="`emp-filter-${filter.key}`">{{ filter.label }}</label>
+                    <Select
+                      v-if="filter.type === 'select'"
+                      :id="`emp-filter-${filter.key}`"
+                      v-model="toolbarFilterValues[filter.key]"
+                      :options="toolbarSelectOptions[filter.key] || filter.options || []"
+                      :option-label="filter.optionLabel || 'label'"
+                      :option-value="filter.optionValue || 'value'"
+                      :placeholder="filter.placeholder || 'Pilih'"
+                      :show-clear="filter.clearable !== false"
+                      size="small"
+                      style="min-width: 7rem"
+                      @update:model-value="onToolbarFilterChange"
+                    />
+                    <InputNumber
+                      v-else
+                      :id="`emp-filter-${filter.key}`"
+                      v-model="toolbarFilterValues[filter.key]"
+                      :min="filter.min"
+                      :max="filter.max"
+                      :placeholder="filter.placeholder"
+                      size="small"
+                      :use-grouping="false"
+                      input-style="width: 6rem"
+                      @update:model-value="onToolbarFilterChange"
+                    />
+                  </div>
+                  <Button
+                    v-if="canInsert"
+                    :label="addLabel"
+                    icon="pi pi-plus"
+                    size="small"
+                    @click="openCreate"
+                  />
                   <Button
                     icon="pi pi-refresh"
                     severity="secondary"
@@ -299,7 +516,7 @@ defineExpose({ reload: loadList });
                     size="small"
                     aria-label="Muat ulang"
                     :loading="loading"
-                    @click="loadList"
+                    @click="reloadAll"
                   />
                 </template>
               </AppTableSearchBar>
@@ -364,9 +581,8 @@ defineExpose({ reload: loadList });
 
           <template #empty>
             <div class="emp-empty" role="status">
-              <img :src="emptyTableImg" alt="" class="emp-empty-illust" width="220" height="140" />
-              <h3 class="emp-empty-title">Belum ada data</h3>
-              <p>{{ title }} masih kosong. Tambahkan entri baru bila Anda berhak mengubah katalog ini.</p>
+              <i class="pi pi-inbox emp-empty-icon" aria-hidden="true" />
+              <p class="emp-empty-title">Belum ada data</p>
             </div>
           </template>
           <template #footer>
@@ -392,12 +608,12 @@ defineExpose({ reload: loadList });
       maximizable
     >
       <div class="fw-dialog-host">
-        <div class="emp-form-grid">
+        <div class="emp-form-grid" :class="{ 'emp-form-grid--inline': formInline }">
           <div
             v-for="field in fields"
             :key="field.key"
             class="emp-field"
-            :class="{ 'emp-field--full': field.full }"
+            :class="{ 'emp-field--full': field.full || formInline, 'emp-field--inline': formInline }"
           >
             <label :for="`emp-${option}-${field.key}`">
               {{ field.label }}
@@ -425,6 +641,7 @@ defineExpose({ reload: loadList });
               :max="field.max"
               :min-fraction-digits="field.fraction || 0"
               :max-fraction-digits="field.fraction || 0"
+              :use-grouping="field.useGrouping === true"
             />
             <Select
               v-else-if="field.type === 'select'"
@@ -434,6 +651,8 @@ defineExpose({ reload: loadList });
               :option-label="field.optionLabel || 'label'"
               :option-value="field.optionValue || 'value'"
               :placeholder="field.placeholder || 'Pilih'"
+              :filter="Boolean(field.filter)"
+              :filter-placeholder="field.filterPlaceholder || 'Cari…'"
               show-clear
               fluid
             />
@@ -454,6 +673,67 @@ defineExpose({ reload: loadList });
               :input-id="`emp-${option}-${field.key}`"
               v-model="form[field.key]"
             />
+            <div v-else-if="field.type === 'repeater'" class="emp-repeater">
+              <div
+                v-for="(item, idx) in form[field.key] || []"
+                :key="`${field.key}-${idx}`"
+                class="emp-repeater-row"
+              >
+                <template v-for="itemField in field.itemFields" :key="itemField.key">
+                  <AutoComplete
+                    v-if="itemField.type === 'autocomplete'"
+                    :input-id="`emp-${option}-${field.key}-${idx}-${itemField.key}`"
+                    :model-value="item[itemField.key]"
+                    :suggestions="repeaterSuggestions[`${field.key}-${idx}-${itemField.key}`] || []"
+                    dropdown
+                    fluid
+                    :placeholder="itemField.placeholder || itemField.label"
+                    empty-search-message="Tidak ada yang cocok — nilai ketikan tetap dipakai"
+                    @complete="onRepeaterComplete(field, itemField, idx, $event)"
+                    @update:model-value="
+                      itemField.slug
+                        ? onRepeaterSlugUpdate(field, itemField, idx, $event)
+                        : (item[itemField.key] = $event)
+                    "
+                  />
+                  <InputText
+                    v-else-if="itemField.type === 'text' || itemField.type === 'string' || !itemField.type"
+                    :id="`emp-${option}-${field.key}-${idx}-${itemField.key}`"
+                    v-model="item[itemField.key]"
+                    :placeholder="itemField.label"
+                    fluid
+                  />
+                  <div v-else-if="itemField.type === 'toggle'" class="emp-repeater-toggle">
+                    <ToggleSwitch
+                      :input-id="`emp-${option}-${field.key}-${idx}-${itemField.key}`"
+                      v-model="item[itemField.key]"
+                    />
+                    <label :for="`emp-${option}-${field.key}-${idx}-${itemField.key}`">
+                      {{ itemField.label }}
+                    </label>
+                  </div>
+                </template>
+                <Button
+                  icon="pi pi-trash"
+                  text
+                  rounded
+                  size="small"
+                  severity="danger"
+                  aria-label="Hapus baris"
+                  @click="removeRepeaterRow(field, idx)"
+                />
+              </div>
+              <div class="emp-repeater-actions">
+                <Button
+                  :label="field.addLabel || 'Tambah baris'"
+                  icon="pi pi-plus"
+                  size="small"
+                  severity="secondary"
+                  outlined
+                  @click="addRepeaterRow(field)"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -488,26 +768,36 @@ defineExpose({ reload: loadList });
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  padding: 2rem 1rem;
+  gap: 0.65rem;
+  padding: 2.5rem 1rem;
   text-align: center;
   color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
 }
 
-.emp-empty-illust {
-  opacity: 0.92;
+.emp-empty-icon {
+  font-size: 2.25rem;
+  line-height: 1;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #94a3b8));
 }
 
 .emp-empty-title {
   margin: 0;
-  color: var(--fw-text, var(--p-text-color, #0f172a));
-  font-size: 1rem;
+  letter-spacing: normal;
+  word-spacing: normal;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  font-size: 0.9rem;
+  font-weight: 500;
 }
 
 .emp-form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   gap: 0.85rem 1rem;
+}
+
+.emp-form-grid--inline {
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
 }
 
 .emp-field {
@@ -518,6 +808,24 @@ defineExpose({ reload: loadList });
 
 .emp-field--full {
   grid-column: 1 / -1;
+}
+
+.emp-field--inline {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.75rem 1rem;
+}
+
+.emp-field--inline > label {
+  flex: 0 0 7.5rem;
+  padding-top: 0.55rem;
+  line-height: 1.2;
+}
+
+.emp-field--inline > :not(label) {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
 }
 
 .emp-field label {
@@ -533,5 +841,50 @@ defineExpose({ reload: loadList });
   display: inline-flex;
   gap: 0.25rem;
   justify-content: flex-end;
+}
+
+.emp-toolbar-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.emp-toolbar-filter label {
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+.emp-repeater {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.emp-repeater-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.emp-repeater-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) auto auto;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.emp-repeater-row :deep(.p-autocomplete) {
+  width: 100%;
+}
+
+.emp-repeater-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.emp-repeater-toggle label {
+  font-weight: 500;
+  font-size: 0.8rem;
 }
 </style>

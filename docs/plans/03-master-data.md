@@ -14,12 +14,12 @@
 
 | `module_id` | Tabel milik (`md_*`) | SPEC |
 |-------------|----------------------|------|
-| `master-data-metode` | `md_metode`, `md_dokumen_metode` | `docs/modules/master-data-metode/SPEC.md` |
-| `master-data-tahap` | `md_tahap`, `md_kriteria_evaluasi` | `docs/modules/master-data-tahap/SPEC.md` |
-| `master-data-pemetaan` | `md_metode_tahap` | `docs/modules/master-data-pemetaan/SPEC.md` |
-| `master-data-jenis-pengadaan` | `md_jenis_pengadaan` | `docs/modules/master-data-jenis-pengadaan/SPEC.md` |
-| `master-data-kbli` | `md_kbli` | `docs/modules/master-data-kbli/SPEC.md` |
-| `master-data-profil-evaluasi` | `md_evaluasi_metode`, `md_evaluasi_metode_komponen`, `md_evaluasi_formula`, `md_bidding_tipe_ronde` | `docs/modules/master-data-profil-evaluasi/SPEC.md` |
+| `master-metode` | `md_metode`, `md_dokumen_metode` | `docs/modules/master-metode/SPEC.md` |
+| `master-tahap` | `md_tahap`, `md_kriteria_evaluasi` | `docs/modules/master-tahap/SPEC.md` |
+| `master-pemetaan` | `md_metode_tahap` | `docs/modules/master-pemetaan/SPEC.md` |
+| `master-jenis-pengadaan` | `md_jenis_pengadaan` | `docs/modules/master-jenis-pengadaan/SPEC.md` |
+| `master-kbli` | `md_kbli` | `docs/modules/master-kbli/SPEC.md` |
+| `master-profil-evaluasi` | `md_evaluasi_metode`, `md_evaluasi_metode_komponen`, `md_evaluasi_formula`, `md_bidding_tipe_ronde` | `docs/modules/master-profil-evaluasi/SPEC.md` |
 
 Desain: `docs/superpowers/specs/2026-09-07-split-master-data-modules-design.md`.
 

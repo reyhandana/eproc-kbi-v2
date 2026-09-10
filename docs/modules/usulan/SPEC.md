@@ -22,7 +22,7 @@ MVP mengasumsikan `request_form=standalone_form`. Bentuk `embedded_in_letter` (s
 
 ### CRUD usulan (draft)
 
-1. Unit Pemohon membuka modul → `data_list` / `usulan_list`. UI daftar memakai `EprocDomainCard` + `AppTable` (pola chrome `master-data-metode`).
+1. Unit Pemohon membuka modul → `data_list` / `usulan_list`. UI daftar memakai `EprocDomainCard` + `AppTable` (pola chrome `master-metode`).
 2. **Buat / ubah** dibuka di modul `usulan-edit` (wizard panel/tab) lewat `useUsulanEdit` — bukan form inline.
 3. **Detail** dibuka di modul `usulan-view` (tab profil) lewat `useUsulanView`.
 4. Setelah wizard menyimpan/mengajukan, daftar mendengar event `fw:usulan-saved`.

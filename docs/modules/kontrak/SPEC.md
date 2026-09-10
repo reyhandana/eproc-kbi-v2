@@ -155,7 +155,7 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 - `eprocNotify` — notifikasi BAST / handoff (Task 2)
 - `eprocAudit` — jejak domain bila dipakai
 - `eprocApproval` — opsional bila approval matrix dipakai untuk BAST di kemudian hari
-- `EprocDomainCard` — chrome Card UI (pola `master-data-metode`)
+- `EprocDomainCard` — chrome Card UI (pola `master-metode`)
 
 ## UI
 

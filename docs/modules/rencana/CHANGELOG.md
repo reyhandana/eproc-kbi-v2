@@ -18,7 +18,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 ## 2026-09-08 — UI card
 
 ### Changed
-- UI list/detail memakai `EprocDomainCard` + `AppTable` (pola master-data-metode); shell custom `er-shell` dihapus.
+- UI list/detail memakai `EprocDomainCard` + `AppTable` (pola master-metode); shell custom `er-shell` dihapus.
 
 ## 2026-09-07
 

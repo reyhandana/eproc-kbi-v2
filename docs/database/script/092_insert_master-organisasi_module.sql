@@ -31,9 +31,9 @@ BEGIN
             'MasterOrganisasi',
             'Organisasi',
             'Kelola unit kerja, jabatan, dan penugasan pejabat.',
-            '010;E-Procurement;ti ti-building/',
+            'Master Data',
             'ti ti-sitemap',
-            1, 1, 'tabpanel', 111, NULL, NOW(), NOW()
+            1, 1, 'tabpanel', 129, NULL, NOW(), NOW()
         )
         ON CONFLICT (module_id) DO UPDATE
         SET

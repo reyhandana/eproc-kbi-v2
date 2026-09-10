@@ -30,9 +30,9 @@ BEGIN
             'MasterLevelInstansi',
             'Level Instansi',
             'Katalog tier instansi (Pusat / Regional / Cabang) per tenant.',
-            '010;E-Procurement;ti ti-building/',
+            'Master Data',
             'ti ti-stack-2',
-            1, 1, 'tabpanel', 108, NULL, NOW(), NOW()
+            1, 1, 'tabpanel', 126, NULL, NOW(), NOW()
         )
         ON CONFLICT (module_id) DO UPDATE
         SET

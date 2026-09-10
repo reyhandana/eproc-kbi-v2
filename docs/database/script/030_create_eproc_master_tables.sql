@@ -330,6 +330,7 @@ BEGIN
         CREATE TABLE IF NOT EXISTS %I.kbli (
             kbli_id       UUID NOT NULL DEFAULT gen_random_uuid(),
             tenant_id     UUID NOT NULL,
+            kbli_tahun    INTEGER NOT NULL DEFAULT 2023,
             kbli_kode     VARCHAR(32) NOT NULL,
             kbli_nama     VARCHAR(512) NOT NULL,
             kbli_induk_id UUID NULL,
@@ -391,6 +392,8 @@ BEGIN
         $expr$evaluasi_metode_komponen_sumber <> 'harga_otomatis' OR evaluasi_metode_komponen_tipe = 'skor'$expr$);
     PERFORM pg_temp.eproc_md_add_chk(v_schema, 'kriteria_evaluasi', 'chk_kriteria_evaluasi_bobot',
         $expr$kriteria_bobot IS NULL OR (kriteria_bobot >= 0 AND kriteria_bobot <= 100)$expr$);
+    PERFORM pg_temp.eproc_md_add_chk(v_schema, 'kbli', 'chk_kbli_tahun',
+        $expr$kbli_tahun BETWEEN 1990 AND 2100$expr$);
 
     -- Unique + index
     EXECUTE format(
@@ -436,8 +439,11 @@ BEGIN
         $sql$ CREATE UNIQUE INDEX IF NOT EXISTS uk_dokumen_metode_metode_nama
             ON %I.dokumen_metode (metode_id, dokumen_metode_nama) $sql$, v_schema);
     EXECUTE format(
-        $sql$ CREATE UNIQUE INDEX IF NOT EXISTS uk_kbli_tenant_kode
-            ON %I.kbli (tenant_id, kbli_kode) $sql$, v_schema);
+        $sql$ CREATE UNIQUE INDEX IF NOT EXISTS uk_kbli_tenant_tahun_kode
+            ON %I.kbli (tenant_id, kbli_tahun, kbli_kode) $sql$, v_schema);
+    EXECUTE format(
+        $sql$ CREATE INDEX IF NOT EXISTS idx_kbli_tenant_tahun
+            ON %I.kbli (tenant_id, kbli_tahun) $sql$, v_schema);
     EXECUTE format(
         $sql$ CREATE INDEX IF NOT EXISTS idx_kbli_induk
             ON %I.kbli (kbli_induk_id) $sql$, v_schema);

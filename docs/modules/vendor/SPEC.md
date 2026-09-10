@@ -16,7 +16,7 @@ Modul ini adalah SSOT data vendor yang dibaca modul undangan/paket/kontrak lewat
 
 ### Registrasi mandiri (`vendor_insert`)
 
-1. Calon vendor mengisi formulir portal (akun + data badan usaha). UI daftar/detail memakai `EprocDomainCard` + `AppTable` (pola chrome `master-data-metode`).
+1. Calon vendor mengisi formulir portal (akun + data badan usaha). UI daftar/detail memakai `EprocDomainCard` + `AppTable` (pola chrome `master-metode`).
 2. Handler (Task 2) dalam **satu transaksi Knex**:
    - insert `fw_users` + assign group `vendor`;
    - insert `vendor` (+ opsional `vendor_detail` / dokumen awal);
@@ -176,7 +176,7 @@ Task 2: notifikasi opsional lewat `eprocNotify` pada verifikasi, blacklist, dan 
 
 ## Dependensi Helper `_shared`
 
-- `EprocDomainCard.vue` — chrome Card list/detail (pola `master-data-metode`)
+- `EprocDomainCard.vue` — chrome Card list/detail (pola `master-metode`)
 - `eprocFlags.ts` — `loadFlags` / `verification_model`
 - `eprocTenant.ts` — `resolveTenantId`
 - `fwUserFacingErrors.ts` — `errValidate` / pesan domain

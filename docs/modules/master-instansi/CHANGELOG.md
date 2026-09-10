@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — Menu Master Data
+
+### Changed
+
+- Menu modul dipindah ke folder **Master Data** (`docs/database/script/100_update_struktur_menu_master_data.sql`).
+
 ## 2026-09-10 — Modul katalog terpisah
 
 ### Changed

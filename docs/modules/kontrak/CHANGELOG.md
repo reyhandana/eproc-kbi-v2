@@ -4,7 +4,7 @@
 
 ### Changed
 
-- UI: chrome `EprocDomainCard` + `AppTable` (pola `master-data-metode`); master–detail 2 kolom (daftar kiri / detail kanan) tetap di dalam kartu.
+- UI: chrome `EprocDomainCard` + `AppTable` (pola `master-metode`); master–detail 2 kolom (daftar kiri / detail kanan) tetap di dalam kartu.
 
 ## 2026-09-07
 

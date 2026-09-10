@@ -3,7 +3,7 @@
 ## 2026-09-08
 
 ### Changed
-- Layout chrome `EprocDomainCard` + `AppTable` (selaras `master-data-metode`); pencarian dan dialog tetap.
+- Layout chrome `EprocDomainCard` + `AppTable` (selaras `master-metode`); pencarian dan dialog tetap.
 
 ## 2026-09-07
 

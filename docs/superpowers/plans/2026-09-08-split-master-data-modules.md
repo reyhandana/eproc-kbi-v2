@@ -156,12 +156,12 @@ Prasyarat `030`; eksekusi manual via `./script/run-pg-sql.sh docs/database/scrip
 
 | module_id | module | name | icon | sort |
 |-----------|--------|------|------|------|
-| `master-data-metode` | `MasterDataMetode` | Metode | `ti ti-sitemap` | 120 |
-| `master-data-tahap` | `MasterDataTahap` | Tahap | `ti ti-list` | 121 |
-| `master-data-pemetaan` | `MasterDataPemetaan` | Pemetaan | `ti ti-link` | 122 |
-| `master-data-jenis-pengadaan` | `MasterDataJenisPengadaan` | Jenis Pengadaan | `ti ti-tags` | 123 |
-| `master-data-kbli` | `MasterDataKbli` | KBLI | `ti ti-th-large` | 124 |
-| `master-data-profil-evaluasi` | `MasterDataProfilEvaluasi` | Profil Evaluasi | `ti ti-percentage` | 125 |
+| `master-metode` | `MasterDataMetode` | Metode | `ti ti-sitemap` | 120 |
+| `master-tahap` | `MasterDataTahap` | Tahap | `ti ti-list` | 121 |
+| `master-pemetaan` | `MasterDataPemetaan` | Pemetaan | `ti ti-link` | 122 |
+| `master-jenis-pengadaan` | `MasterDataJenisPengadaan` | Jenis Pengadaan | `ti ti-tags` | 123 |
+| `master-kbli` | `MasterDataKbli` | KBLI | `ti ti-th-large` | 124 |
+| `master-profil-evaluasi` | `MasterDataProfilEvaluasi` | Profil Evaluasi | `ti ti-percentage` | 125 |
 
 Semua: `menu = 'Master Data'`, `active=1`, `onmenu=1`, `onview='tabpanel'`.  
 `ON CONFLICT (module_id) DO UPDATE` untuk name/menu/icon/sort.
@@ -292,13 +292,13 @@ Port perilaku form + child dari `CatalogPane.vue`.
 
 ---
 
-### Task 6: Modul `master-data-metode`
+### Task 6: Modul `master-metode`
 
 **Files:**
-- Create: `docs/modules/master-data-metode/SPEC.md`, `CHANGELOG.md`
-- Create: `apps/mod/master-data-metode/master-data-metode.ts`
-- Create: `apps/mod/master-data-metode/master-data-metode.vue`
-- Create: `apps/mod/master-data-metode/master-data-metode.css` (opsional)
+- Create: `docs/modules/master-metode/SPEC.md`, `CHANGELOG.md`
+- Create: `apps/mod/master-metode/master-metode.ts`
+- Create: `apps/mod/master-metode/master-metode.vue`
+- Create: `apps/mod/master-metode/master-metode.css` (opsional)
 
 **Interfaces:**
 - Consumes: `MD_TABLE`, helpers; Knex `md_metode`, `md_dokumen_metode`, join/picklist `md_evaluasi_metode`
@@ -306,20 +306,20 @@ Port perilaku form + child dari `CatalogPane.vue`.
 
 - [ ] **Step 1: SPEC + CHANGELOG** (template eproc-module-spec).
 
-- [ ] **Step 2: Port handler** dari `master-data.ts` (`metode*`, `dokumenMetode*`, `dataList` ringkas). Ganti `knex('metode')` → `knex(MD_TABLE.metode)`. Export `module_id: 'master-data-metode'`.
+- [ ] **Step 2: Port handler** dari `master-data.ts` (`metode*`, `dokumenMetode*`, `dataList` ringkas). Ganti `knex('metode')` → `knex(MD_TABLE.metode)`. Export `module_id: 'master-metode'`.
 
-- [ ] **Step 3: Vue** memakai `EprocMasterPage`; columns/fields/dokumenChild dari monolit. Select profil memakai `picklist_evaluasi_metode` di modul ini (bukan `module('master-data-profil-evaluasi')`).
+- [ ] **Step 3: Vue** memakai `EprocMasterPage`; columns/fields/dokumenChild dari monolit. Select profil memakai `picklist_evaluasi_metode` di modul ini (bukan `module('master-profil-evaluasi')`).
 
 - [ ] **Step 4: `npm run server:build`**
 
 ---
 
-### Task 7: Modul `master-data-tahap`
+### Task 7: Modul `master-tahap`
 
 **Files:**
-- Create: `docs/modules/master-data-tahap/SPEC.md`, `CHANGELOG.md`
-- Create: `apps/mod/master-data-tahap/master-data-tahap.ts`
-- Create: `apps/mod/master-data-tahap/master-data-tahap.vue`
+- Create: `docs/modules/master-tahap/SPEC.md`, `CHANGELOG.md`
+- Create: `apps/mod/master-tahap/master-tahap.ts`
+- Create: `apps/mod/master-tahap/master-tahap.vue`
 
 **Interfaces:**
 - Consumes: `MD_TABLE.tahap`, `MD_TABLE.kriteriaEvaluasi`; `TAHAP_KATEGORI`
@@ -335,13 +335,13 @@ Port perilaku form + child dari `CatalogPane.vue`.
 
 ---
 
-### Task 8: Modul `master-data-pemetaan`
+### Task 8: Modul `master-pemetaan`
 
 **Files:**
-- Create: `docs/modules/master-data-pemetaan/SPEC.md`, `CHANGELOG.md`
-- Create: `apps/mod/master-data-pemetaan/master-data-pemetaan.ts`
-- Create: `apps/mod/master-data-pemetaan/master-data-pemetaan.vue`
-- Create: `apps/mod/master-data-pemetaan/components/PemetaanView.vue` (port `PemetaanPane.vue`)
+- Create: `docs/modules/master-pemetaan/SPEC.md`, `CHANGELOG.md`
+- Create: `apps/mod/master-pemetaan/master-pemetaan.ts`
+- Create: `apps/mod/master-pemetaan/master-pemetaan.vue`
+- Create: `apps/mod/master-pemetaan/components/PemetaanView.vue` (port `PemetaanPane.vue`)
 
 **Interfaces:**
 - Consumes: `md_metode_tahap`; picklist Knex → `md_metode`, `md_tahap`
@@ -351,13 +351,13 @@ Port perilaku form + child dari `CatalogPane.vue`.
 
 - [ ] **Step 2: Port `metodeTahap*`** + picklist; Vue **tidak** memanggil modul metode/tahap.
 
-- [ ] **Step 3: UI** — `PemetaanView` dengan AppTable; `MODULE_ID = 'master-data-pemetaan'`.
+- [ ] **Step 3: UI** — `PemetaanView` dengan AppTable; `MODULE_ID = 'master-pemetaan'`.
 
 - [ ] **Step 4: `npm run server:build`**
 
 ---
 
-### Task 9: Modul `master-data-jenis-pengadaan` + `master-data-kbli`
+### Task 9: Modul `master-jenis-pengadaan` + `master-kbli`
 
 **Files:**
 - Create: SPEC/CHANGELOG + `{id}.ts` + `{id}.vue` untuk kedua `module_id`
@@ -376,13 +376,13 @@ Port perilaku form + child dari `CatalogPane.vue`.
 
 ---
 
-### Task 10: Modul `master-data-profil-evaluasi`
+### Task 10: Modul `master-profil-evaluasi`
 
 **Files:**
-- Create: `docs/modules/master-data-profil-evaluasi/SPEC.md`, `CHANGELOG.md`
-- Create: `apps/mod/master-data-profil-evaluasi/master-data-profil-evaluasi.ts`
-- Create: `apps/mod/master-data-profil-evaluasi/master-data-profil-evaluasi.vue`
-- Create: `apps/mod/master-data-profil-evaluasi/components/ProfilEvaluasiView.vue`
+- Create: `docs/modules/master-profil-evaluasi/SPEC.md`, `CHANGELOG.md`
+- Create: `apps/mod/master-profil-evaluasi/master-profil-evaluasi.ts`
+- Create: `apps/mod/master-profil-evaluasi/master-profil-evaluasi.vue`
+- Create: `apps/mod/master-profil-evaluasi/components/ProfilEvaluasiView.vue`
 
 **Interfaces:**
 - Consumes: `md_evaluasi_metode`, `md_evaluasi_metode_komponen`, `md_evaluasi_formula`, `md_bidding_tipe_ronde`; set_default menulis `md_metode` / `md_jenis_pengadaan`
