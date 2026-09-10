@@ -71,6 +71,17 @@ describe('materializePaketTahapRows', () => {
         assert.equal(rows[0].metode_tahap_wajib, true);
         assert.equal(rows[1].metode_tahap_wajib, false);
     });
+
+    it('mengabaikan tahap yang bukan default', () => {
+        const rows = materializePaketTahapRows([
+            { tahap_id: 'a', metode_tahap_urutan: 1, metode_tahap_default: true },
+            { tahap_id: 'b', metode_tahap_urutan: 2, metode_tahap_default: false },
+            { tahap_id: 'c', metode_tahap_urutan: 3 },
+        ]);
+        assert.equal(rows.length, 2);
+        assert.equal(rows[0].tahap_id, 'a');
+        assert.equal(rows[1].tahap_id, 'c');
+    });
 });
 
 describe('buildStageActionId', () => {

@@ -1,12 +1,23 @@
 # Changelog: master-pemetaan
 
+Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
+
+## 2026-09-10 — Flag default tahap
+
+### Added
+
+- Kolom `metode_tahap_default` pada `md_metode_tahap` (skrip `108_alter_md_metode_tahap_default.sql`).
+- UI: kolom/toggle **Default** — tahap non-default tidak ikut otomatis saat membentuk pengadaan/paket.
+
+### Changed
+
+- Semantik: **Default** (muncul otomatis) terpisah dari **Wajib** (harus dilalui).
 
 ## 2026-09-10 — Rename module_id
 
 ### Changed
 
 - module_id / folder diganti dari `master-data-*` menjadi `master-*` (selaras konvensi master lain). Skrip DB: `105_rename_master-data_to_master.sql`.
-Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ## 2026-09-08 — Unreleased / v0.2
 
@@ -23,15 +34,3 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 - Action `picklist_metode` dan `picklist_tahap` agar Vue tidak memanggil modul metode/tahap.
 - UI `master-pemetaan.vue` + `PemetaanView.vue` (port `PemetaanPane`, filter metode + tabel pemetaan).
 - Registrasi RBAC direncanakan di skrip `077_insert_master-data-split_modules.sql` (belum dieksekusi).
-
-### Changed
-
-- (kosongkan bila tidak ada)
-
-### Fixed
-
-- (kosongkan bila tidak ada)
-
-### Removed
-
-- (kosongkan bila tidak ada)

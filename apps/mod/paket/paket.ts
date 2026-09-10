@@ -427,14 +427,18 @@ async function paketInsert(
         payloadEvaluasiMetodeId: parseOptionalUuid(params.evaluasi_metode_id),
     });
 
+    const mtSelect = [
+        'tahap_id',
+        'metode_tahap_urutan',
+        'metode_tahap_wajib',
+        'metode_tahap_tampil_vendor',
+    ];
+    if (await knex.schema.hasColumn(MD_TABLE.metodeTahap, 'metode_tahap_default')) {
+        mtSelect.push('metode_tahap_default');
+    }
     const mtRows = await knex(MD_TABLE.metodeTahap)
         .where({ metode_id: metodeId })
-        .select(
-            'tahap_id',
-            'metode_tahap_urutan',
-            'metode_tahap_wajib',
-            'metode_tahap_tampil_vendor',
-        )
+        .select(mtSelect)
         .orderBy('metode_tahap_urutan', 'asc');
 
     const materialized = materializePaketTahapRows(
@@ -442,6 +446,7 @@ async function paketInsert(
             tahap_id: string;
             metode_tahap_urutan: number;
             metode_tahap_wajib?: boolean;
+            metode_tahap_default?: boolean;
             metode_tahap_tampil_vendor?: boolean;
         }[],
     );

@@ -1450,6 +1450,32 @@ export async function usulanJenisPengadaanPicklist(knex: Knex, ctx: Ctx, params:
     return rows;
 }
 
+/** Picklist jenis kontrak tenant (kode + flag sistem). */
+export async function usulanJenisKontrakPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const table = MD_TABLE.jenisKontrak;
+    if (!(await knex.schema.hasTable(table))) {
+        return [];
+    }
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+    let q = knex(table).where({ tenant_id: tenantId });
+    q = applyKeywordIlike(q, keyword, ['jenis_kontrak_kode', 'jenis_kontrak']);
+    const rows = await q
+        .clone()
+        .orderBy('jenis_kontrak', 'asc')
+        .limit(100)
+        .select(
+            'jenis_kontrak_id',
+            'jenis_kontrak_kode',
+            'jenis_kontrak',
+            'is_boq',
+            'is_milestone',
+            'is_kpi',
+            'is_po_turunan',
+        );
+    return rows;
+}
+
 /** Picklist vendor active. */
 export async function usulanVendorPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');

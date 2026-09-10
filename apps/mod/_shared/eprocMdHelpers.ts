@@ -40,6 +40,7 @@ export const MD_TABLE = {
     tahapModule: 'md_tahap_module',
     jenisDokumen: 'md_jenis_dokumen',
     jenisDokumenFlag: 'md_jenis_dokumen_flag',
+    jenisKontrak: 'md_jenis_kontrak',
 } as const;
 
 /** Draft komponen profil evaluasi (validasi bobot, belum baris DB). */

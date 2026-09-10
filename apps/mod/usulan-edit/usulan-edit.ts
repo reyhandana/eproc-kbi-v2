@@ -6,6 +6,7 @@ import {
     usulanDokumenList,
     usulanGet,
     usulanInsert,
+    usulanJenisKontrakPicklist,
     usulanJenisPengadaanPicklist,
     usulanMetodePicklist,
     usulanOrganisasiPicklist,
@@ -68,6 +69,8 @@ export async function handle(
             return usulanRencanaItemPicklist(knex, ctx, params);
         case 'usulan_jenis_pengadaan_picklist':
             return usulanJenisPengadaanPicklist(knex, ctx, params);
+        case 'usulan_jenis_kontrak_picklist':
+            return usulanJenisKontrakPicklist(knex, ctx, params);
         case 'usulan_organisasi_picklist':
             return usulanOrganisasiPicklist(knex, ctx);
         default:

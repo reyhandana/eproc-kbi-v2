@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — UI EprocMasterPage
+
+### Changed
+
+- Layout diselaraskan dengan master KBLI (`EprocMasterPage`); tombol `size="small"`.
+
 ## 2026-09-10 — Menu Master Data
 
 ### Changed

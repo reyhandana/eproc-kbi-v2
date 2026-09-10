@@ -647,13 +647,6 @@ onMounted(boot);
           @click="workArea = workArea === 'lelang' ? 'ronde' : 'lelang'"
         />
         <Button
-          v-if="can('bidding_ronde_konfigurasi') && !isVendorRole && workArea === 'ronde'"
-          label="Tambah ronde"
-          icon="pi pi-plus"
-          size="small"
-          @click="openCreateRonde"
-        />
-        <Button
           icon="pi pi-refresh"
           severity="secondary"
           outlined
@@ -661,6 +654,13 @@ onMounted(boot);
           aria-label="Muat ulang"
           :loading="loading"
           @click="loadList"
+        />
+        <Button
+          v-if="can('bidding_ronde_konfigurasi') && !isVendorRole && workArea === 'ronde'"
+          label="Tambah ronde"
+          icon="pi pi-plus"
+          size="small"
+          @click="openCreateRonde"
         />
       </template>
 

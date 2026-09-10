@@ -4,6 +4,7 @@
 // ============================================================
 import { computed, onMounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
+import Card from 'primevue/card';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
@@ -386,143 +387,168 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="module-master-organisasi">
-    <div class="drc-shell">
-      <div class="drc-shell-header">
-        <div>
-          <h2 class="mo-title">Organisasi</h2>
-          <p class="mo-muted">Unit kerja, jabatan, dan pejabat.</p>
-        </div>
-        <div class="flex gap-2 align-items-center">
+  <div class="module-master-organisasi" style="font-size: var(--fw-font-size-md)">
+    <Card>
+      <template #title>
+        <span class="inline-flex align-items-center gap-2">
+          <i class="ti ti-building-community" aria-hidden="true" />
+          Organisasi
+        </span>
+      </template>
+      <template #content>
+        <div class="mo-toolbar flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
           <Select
             v-if="instansiOptions.length > 1"
             v-model="curInstansi"
             :options="instansiOptions"
             option-label="instansi_nama"
             placeholder="Instansi"
-            class="w-16rem"
+            size="small"
+            style="min-width: 12rem"
           />
-          <Button v-if="can('data_insert')" label="Unit baru" icon="pi pi-plus" @click="openOrgCreate" />
-        </div>
-      </div>
-      <div class="drc-shell-body">
-        <div class="mo-pane mo-pane-tree">
-          <AppPageAlert v-if="pageError" :message="pageError" />
-          <Tree
-            v-model:selection-keys="selectedKey"
-            :value="treeNodes"
-            selection-mode="single"
-            :loading="loading"
-            class="w-full"
-            @node-select="onTreeSelect"
-          />
-        </div>
-        <div class="mo-pane">
-          <div class="flex justify-content-between align-items-center mb-2">
-            <div>
-              <strong>{{ selectedOrgLabel }}</strong>
-              <p class="mo-muted" v-if="selectedOrg">{{ selectedOrg.organisasi_kode }}</p>
-            </div>
-            <div class="flex gap-1">
-              <Button
-                v-if="selectedOrg && can('data_update')"
-                icon="pi pi-pencil"
-                text
-                rounded
-                aria-label="Ubah unit"
-                @click="openOrgEdit"
-              />
-              <Button
-                v-if="selectedOrg && can('data_delete')"
-                icon="pi pi-trash"
-                text
-                rounded
-                severity="danger"
-                aria-label="Hapus unit"
-                @click="deleteOrg"
-              />
-              <Button
-                v-if="selectedOrg && can('jabatan_insert')"
-                label="Jabatan"
-                icon="pi pi-plus"
-                size="small"
-                @click="openJabCreate"
-              />
-            </div>
+          <span v-else />
+          <div class="flex gap-2 align-items-center">
+            <Button
+              icon="pi pi-refresh"
+              severity="secondary"
+              outlined
+              rounded
+              size="small"
+              aria-label="Muat ulang"
+              :loading="loading"
+              @click="loadOrg"
+            />
+            <Button
+              v-if="can('data_insert')"
+              label="Unit baru"
+              icon="pi pi-plus"
+              size="small"
+              @click="openOrgCreate"
+            />
           </div>
-          <DataTable :value="jabatanRows" data-key="jabatan_id" size="small" striped-rows>
-            <Column field="jabatan_kode" header="Kode" />
-            <Column field="jabatan_nama" header="Jabatan" />
-            <Column header="Kepala">
-              <template #body="{ data }">
-                {{ Number(data.status_kepala) === 1 ? 'Ya' : '' }}
-              </template>
-            </Column>
-            <Column header="Pejabat">
-              <template #body="{ data }">
-                <div class="mo-pejabat">{{ pejabatLabel(data) }}</div>
+        </div>
+
+        <div class="mo-split">
+          <div class="mo-pane mo-pane-tree">
+            <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+            <Tree
+              v-model:selection-keys="selectedKey"
+              :value="treeNodes"
+              selection-mode="single"
+              :loading="loading"
+              class="w-full"
+              @node-select="onTreeSelect"
+            />
+          </div>
+          <div class="mo-pane">
+            <div class="flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+              <div>
+                <strong>{{ selectedOrgLabel }}</strong>
+                <p v-if="selectedOrg" class="mo-muted">{{ selectedOrg.organisasi_kode }}</p>
+              </div>
+              <div class="flex gap-1 align-items-center">
                 <Button
-                  v-for="p in data.pejabat || []"
-                  :key="p.user_jabatan_id"
-                  icon="pi pi-times"
+                  v-if="selectedOrg && can('data_update')"
+                  icon="pi pi-pencil"
+                  text
+                  rounded
+                  size="small"
+                  aria-label="Ubah unit"
+                  @click="openOrgEdit"
+                />
+                <Button
+                  v-if="selectedOrg && can('data_delete')"
+                  icon="pi pi-trash"
                   text
                   rounded
                   size="small"
                   severity="danger"
-                  :aria-label="'Akhiri ' + (p.nama || '')"
-                  @click="endAssign(p)"
-                />
-              </template>
-            </Column>
-            <Column style="width: 8rem">
-              <template #body="{ data }">
-                <Button
-                  v-if="can('jabatan_update')"
-                  icon="pi pi-pencil"
-                  text
-                  rounded
-                  aria-label="Ubah jabatan"
-                  @click="openJabEdit(data)"
+                  aria-label="Hapus unit"
+                  @click="deleteOrg"
                 />
                 <Button
-                  v-if="can('user_jabatan_insert')"
-                  icon="pi pi-user-plus"
-                  text
-                  rounded
-                  aria-label="Assign pejabat"
-                  @click="openAssign(data)"
+                  v-if="selectedOrg && can('jabatan_insert')"
+                  label="Jabatan"
+                  icon="pi pi-plus"
+                  size="small"
+                  @click="openJabCreate"
                 />
-                <Button
-                  v-if="can('jabatan_delete')"
-                  icon="pi pi-trash"
-                  text
-                  rounded
-                  severity="danger"
-                  aria-label="Hapus jabatan"
-                  @click="deleteJab(data)"
-                />
-              </template>
-            </Column>
-          </DataTable>
+              </div>
+            </div>
+            <DataTable :value="jabatanRows" data-key="jabatan_id" size="small" striped-rows>
+              <Column field="jabatan_kode" header="Kode" />
+              <Column field="jabatan_nama" header="Jabatan" />
+              <Column header="Kepala">
+                <template #body="{ data }">
+                  {{ Number(data.status_kepala) === 1 ? 'Ya' : '' }}
+                </template>
+              </Column>
+              <Column header="Pejabat">
+                <template #body="{ data }">
+                  <div class="mo-pejabat">{{ pejabatLabel(data) }}</div>
+                  <Button
+                    v-for="p in data.pejabat || []"
+                    :key="p.user_jabatan_id"
+                    icon="pi pi-times"
+                    text
+                    rounded
+                    size="small"
+                    severity="danger"
+                    :aria-label="'Akhiri ' + (p.nama || '')"
+                    @click="endAssign(p)"
+                  />
+                </template>
+              </Column>
+              <Column style="width: 8rem" body-class="text-right">
+                <template #body="{ data }">
+                  <Button
+                    v-if="can('jabatan_update')"
+                    icon="pi pi-pencil"
+                    text
+                    rounded
+                    size="small"
+                    aria-label="Ubah jabatan"
+                    @click="openJabEdit(data)"
+                  />
+                  <Button
+                    v-if="can('user_jabatan_insert')"
+                    icon="pi pi-user-plus"
+                    text
+                    rounded
+                    size="small"
+                    aria-label="Assign pejabat"
+                    @click="openAssign(data)"
+                  />
+                  <Button
+                    v-if="can('jabatan_delete')"
+                    icon="pi pi-trash"
+                    text
+                    rounded
+                    size="small"
+                    severity="danger"
+                    aria-label="Hapus jabatan"
+                    @click="deleteJab(data)"
+                  />
+                </template>
+              </Column>
+            </DataTable>
+          </div>
         </div>
-      </div>
-      <div class="drc-shell-footer">
-        <span class="mo-muted">{{ orgRows.length }} unit</span>
-      </div>
-    </div>
+      </template>
+    </Card>
 
     <AppModalDialog v-model:visible="showOrgForm" variant="primary" :title="orgForm.organisasi_id ? 'Ubah unit' : 'Unit kerja baru'" size="form">
       <div class="mo-field">
         <label>Kode</label>
-        <InputText v-model="orgForm.organisasi_kode" class="w-full" />
+        <InputText v-model="orgForm.organisasi_kode" size="small" class="w-full" />
       </div>
       <div class="mo-field">
         <label>Nama</label>
-        <InputText v-model="orgForm.organisasi_nama" class="w-full" />
+        <InputText v-model="orgForm.organisasi_nama" size="small" class="w-full" />
       </div>
       <div class="mo-field">
         <label>Nama singkat</label>
-        <InputText v-model="orgForm.organisasi_nama_singkat" class="w-full" />
+        <InputText v-model="orgForm.organisasi_nama_singkat" size="small" class="w-full" />
       </div>
       <div class="mo-field">
         <label>Induk</label>
@@ -533,35 +559,36 @@ onMounted(async () => {
           option-value="organisasi_id"
           show-clear
           placeholder="Tanpa induk"
+          size="small"
           class="w-full"
         />
       </div>
       <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showOrgForm = false" />
-        <Button label="Simpan" :loading="saving" @click="saveOrg" />
+        <Button label="Batal" severity="secondary" outlined size="small" @click="showOrgForm = false" />
+        <Button label="Simpan" size="small" :loading="saving" @click="saveOrg" />
       </template>
     </AppModalDialog>
 
     <AppModalDialog v-model:visible="showJabForm" variant="primary" :title="jabForm.jabatan_id ? 'Ubah jabatan' : 'Jabatan baru'" size="form">
       <div class="mo-field">
         <label>Kode</label>
-        <InputText v-model="jabForm.jabatan_kode" class="w-full" />
+        <InputText v-model="jabForm.jabatan_kode" size="small" class="w-full" />
       </div>
       <div class="mo-field">
         <label>Nama jabatan</label>
-        <InputText v-model="jabForm.jabatan_nama" class="w-full" />
+        <InputText v-model="jabForm.jabatan_nama" size="small" class="w-full" />
       </div>
       <div class="mo-field">
         <label>Singkat</label>
-        <InputText v-model="jabForm.jabatan_singkat" class="w-full" />
+        <InputText v-model="jabForm.jabatan_singkat" size="small" class="w-full" />
       </div>
       <div class="mo-field flex-row align-items-center gap-2">
         <Checkbox v-model="jabForm.status_kepala" :binary="true" :true-value="1" :false-value="0" input-id="kepala" />
         <label for="kepala">Kepala unit</label>
       </div>
       <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showJabForm = false" />
-        <Button label="Simpan" :loading="saving" @click="saveJab" />
+        <Button label="Batal" severity="secondary" outlined size="small" @click="showJabForm = false" />
+        <Button label="Simpan" size="small" :loading="saving" @click="saveJab" />
       </template>
     </AppModalDialog>
 
@@ -569,8 +596,8 @@ onMounted(async () => {
       <div class="mo-field">
         <label>Cari pengguna</label>
         <div class="flex gap-2">
-          <InputText v-model="userKeyword" class="w-full" @keyup.enter="searchUsers" />
-          <Button icon="pi pi-search" aria-label="Cari user" @click="searchUsers" />
+          <InputText v-model="userKeyword" size="small" class="w-full" @keyup.enter="searchUsers" />
+          <Button icon="pi pi-search" size="small" aria-label="Cari user" @click="searchUsers" />
         </div>
       </div>
       <div class="mo-field">
@@ -580,12 +607,13 @@ onMounted(async () => {
           :options="userOptions"
           option-label="nama"
           option-value="user_id"
+          size="small"
           class="w-full"
         />
       </div>
       <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showAssign = false" />
-        <Button label="Simpan" :loading="saving" @click="saveAssign" />
+        <Button label="Batal" severity="secondary" outlined size="small" @click="showAssign = false" />
+        <Button label="Simpan" size="small" :loading="saving" @click="saveAssign" />
       </template>
     </AppModalDialog>
   </div>

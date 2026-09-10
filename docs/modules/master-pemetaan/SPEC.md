@@ -8,18 +8,19 @@
 
 ## Tujuan Modul
 
-Modul ini mengelola **pemetaan metode pengadaan ke tahap katalog** per tenant: urutan tahap dalam metode, kewajiban dilalui, dan apakah tahap tampil ke vendor. Merupakan pecahan dari monolit `master-data` agar Admin Master Data dapat mengatur alur tahap per metode tanpa membuka modul metode/tahap terpisah.
+Modul ini mengelola **pemetaan metode pengadaan ke tahap katalog** per tenant: urutan tahap dalam metode, apakah tahap **default** (ikut otomatis saat buat pengadaan), kewajiban dilalui, dan apakah tahap tampil ke vendor. Merupakan pecahan dari monolit `master-data` agar Admin Master Data dapat mengatur alur tahap per metode tanpa membuka modul metode/tahap terpisah.
 
 ## Flow
 
 1. Admin membuka modul `master-pemetaan` (`data_list` / `picklist_metode`).
 2. Admin melihat **daftar metode** di kolom kiri (pola Card seperti `master-metode`); klik satu metode.
-3. Kolom kanan menampilkan **tahap** yang terpetakan ke metode itu (urutan, wajib, tampil vendor).
+3. Kolom kanan menampilkan **tahap** yang terpetakan ke metode itu (urutan, **default**, wajib, tampil vendor).
 4. Admin menambah/mengubah/menghapus pemetaan tahap untuk metode terpilih.
+5. Saat Tim Pengadaan membentuk paket (`paket_insert`), hanya tahap dengan **default = Ya** yang di-materialisasi ke `paket_tahap`. Tahap non-default tetap di katalog pemetaan tetapi tidak muncul otomatis.
 
 ### Status / state
 
-Bukan alur dokumen berjenjang. Baris pemetaan aktif selama ada; kombinasi metode+tahap unik per tenant (constraint DB).
+Bukan alur dokumen berjenjang. Baris pemetaan aktif selama ada; kombinasi metode+tahap unik per tenant (constraint DB). **Default** ≠ **wajib**: default mengontrol kemunculan awal; wajib mengontrol apakah tahap harus dilalui (tidak boleh di-skip).
 
 ## Aktor
 
@@ -42,7 +43,7 @@ Bukan alur dokumen berjenjang. Baris pemetaan aktif selama ada; kombinasi metode
 
 | Tabel (`MD_TABLE`) | Fungsi | Isolasi |
 |--------------------|--------|---------|
-| `md_metode_tahap` | Urutan tahap per metode, wajib, tampil vendor | `tenant_id` |
+| `md_metode_tahap` | Urutan tahap per metode; flag default / wajib / tampil vendor | `tenant_id` |
 
 ### Dibaca (milik modul lain / shared)
 

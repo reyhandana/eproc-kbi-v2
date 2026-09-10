@@ -22,7 +22,7 @@ Plug-and-play tahap = sub-handler di `apps/mod/paket/stages/` yang di-resolve le
    1. `metode.evaluasi_metode_id` bila terisi;
    2. else `jenis_pengadaan.evaluasi_metode_id` bila `jenis_pengadaan_id` diberikan di payload insert (usulan MVP belum punya kolom jenis — opsional di payload);
    3. else params `evaluasi_metode_id`; else **null** (boleh dilengkapi lewat `paket_ubah_evaluasi_metode` sebelum evaluasi).
-4. **Materialisasi `paket_tahap`**: salin baris `metode_tahap` untuk `metode_id` paket, urut `metode_tahap_urutan` → `paket_tahap_urutan`, status awal `pending`. Bila 0 baris → `422` "pemetaan metode-tahap kosong".
+4. **Materialisasi `paket_tahap`**: salin baris `metode_tahap` dengan **`metode_tahap_default = true`** untuk `metode_id` paket, urut `metode_tahap_urutan` → `paket_tahap_urutan`, status awal `pending`. Tahap non-default tidak ikut otomatis. Bila 0 baris default → `422` (pesan: tidak ada tahap default pada metode).
 5. Buat baris `paket_detail` 1:1 (tanggal mulai/publish/selesai masih kosong sampai publish/selesai).
 
 ### Publish & jalankan tahap

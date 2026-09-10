@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — UI selaras master lain
+
+### Changed
+
+- Layout Card + `AppTableSearchBar` seperti KBLI; filter/Cari kiri, refresh/Tambah kanan `size="small"`.
+
 ## 2026-09-10 — Menu Master Data
 
 ### Changed

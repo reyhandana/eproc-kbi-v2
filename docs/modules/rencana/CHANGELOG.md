@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — picklist jenis kontrak
+
+### Added
+
+- Action `rencana_jenis_kontrak_picklist`; form paket memilih dari `md_jenis_kontrak` (simpan kode). Skrip `111`.
+
 ## 2026-09-08
 
 ### Added

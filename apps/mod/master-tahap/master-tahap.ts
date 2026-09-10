@@ -8,6 +8,7 @@ import {
     MD_TABLE,
     parseModuleIds,
     parseOptionalBobot,
+    parseOptionalNumber,
     requireText,
     requireUuid,
     TAHAP_KATEGORI,
@@ -23,6 +24,18 @@ type Ctx = {
     user: Record<string, unknown>;
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
+
+/** Durasi default tahap (hari) untuk SLA; kosong = belum ditetapkan. */
+function parseOptionalDefaultDay(value: unknown): number | null {
+    const n = parseOptionalNumber(value);
+    if (n === null) {
+        return null;
+    }
+    if (!Number.isInteger(n) || n < 0) {
+        throw errValidate('Default hari harus bilangan bulat 0 atau lebih.');
+    }
+    return n;
+}
 
 /** tenant_id sesi — pesan ramah bila meta kosong. */
 function tenantOf(ctx: Ctx): string {
@@ -285,13 +298,17 @@ async function tahapList(knex: Knex, params: Record<string, unknown>) {
 async function tahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.tahap);
     const tenantId = tenantOf(ctx);
-    const row = {
+    const hasDefaultDay = await knex.schema.hasColumn(MD_TABLE.tahap, 'default_day');
+    const row: Record<string, unknown> = {
         tahap_kode: requireText(params.tahap_kode, 'Kode tahap wajib diisi.'),
         tahap_nama: requireText(params.tahap_nama, 'Nama tahap wajib diisi.'),
         tahap_kategori: requireTahapKategori(params.tahap_kategori),
         created_by: ctx.userId,
         updated_by: ctx.userId,
     };
+    if (hasDefaultDay) {
+        row.default_day = parseOptionalDefaultDay(params.default_day);
+    }
     try {
         const inserted = firstReturning(await knex(MD_TABLE.tahap).insert(row).returning('*'));
         await syncTahapModules(knex, String(inserted.tahap_id), parseModuleIds(params.module_ids), ctx.userId);
@@ -307,13 +324,17 @@ async function tahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     const tenantId = tenantOf(ctx);
     const id = requireUuid(params.tahap_id, 'Tahap belum dipilih.');
     const before = await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', id);
-    const patch = {
+    const hasDefaultDay = await knex.schema.hasColumn(MD_TABLE.tahap, 'default_day');
+    const patch: Record<string, unknown> = {
         tahap_kode: requireText(params.tahap_kode, 'Kode tahap wajib diisi.'),
         tahap_nama: requireText(params.tahap_nama, 'Nama tahap wajib diisi.'),
         tahap_kategori: requireTahapKategori(params.tahap_kategori),
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
+    if (hasDefaultDay) {
+        patch.default_day = parseOptionalDefaultDay(params.default_day);
+    }
     try {
         const after = firstReturning(
             await knex(MD_TABLE.tahap).where({ tahap_id: id }).update(patch).returning('*'),

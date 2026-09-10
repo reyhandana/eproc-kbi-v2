@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — UI EprocMasterPage
+
+### Changed
+
+- Layout diselaraskan dengan master KBLI (`EprocMasterPage`): Card, toolbar `size="small"`, filter level instansi + Cari kiri, refresh/Tambah kanan.
+
 ## 2026-09-10 — Unreleased / v0.1
 
 ### Added

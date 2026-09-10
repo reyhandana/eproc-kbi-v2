@@ -94,6 +94,15 @@ const canInsert = computed(() => can(`${props.option}_insert`));
 const canUpdate = computed(() => can(`${props.option}_update`));
 /** Boleh hapus baris. */
 const canDelete = computed(() => can(`${props.option}_delete`));
+/** Tambah dinonaktifkan bila filter wajib toolbar belum terisi. */
+const addDisabled = computed(() => {
+  for (const filter of props.toolbarFilters || []) {
+    if (!filter.required) continue;
+    const v = toolbarFilterValues.value[filter.key];
+    if (v === null || v === undefined || v === '') return true;
+  }
+  return false;
+});
 /** Offset nomor baris untuk paginator. */
 const rowNumberOffset = computed(() => first.value);
 
@@ -124,7 +133,33 @@ function emptyForm() {
       o[field.key] = defaultFieldValue(field);
     }
   }
+  // Prefill dari filter toolbar bila nama key sama (mis. instansi_level_id).
+  for (const filter of props.toolbarFilters || []) {
+    if (!Object.prototype.hasOwnProperty.call(o, filter.key)) continue;
+    const v = toolbarFilterValues.value[filter.key];
+    if (v !== null && v !== undefined && v !== '') {
+      o[filter.key] = v;
+    }
+  }
   return o;
+}
+
+/** Setelah ganti select form: kosongkan + muat ulang field yang bergantung. */
+async function onSelectFieldChange(field) {
+  let needReload = false;
+  for (const f of props.fields) {
+    if (!f.loadFormParams) continue;
+    if (Object.values(f.loadFormParams).includes(field.key)) {
+      form.value[f.key] = f.type === 'multiselect' ? [] : null;
+      needReload = true;
+    }
+  }
+  if (!needReload) return;
+  try {
+    await loadSelectOptions();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  }
 }
 
 /** Tambah baris repeater. */
@@ -183,6 +218,9 @@ async function loadSelectOptions() {
         extra[param] = form.value[formKey];
       }
     }
+    if (field.passPkAs) {
+      extra[field.passPkAs] = form.value[props.pk] ?? null;
+    }
     const res = await module(props.moduleId, field.loadOption, field.loadAction || 'list', {
       page: 1,
       limit: field.loadLimit || 200,
@@ -192,7 +230,8 @@ async function loadSelectOptions() {
     if (field.excludeSelf) {
       const currentId = form.value[props.pk];
       if (currentId) {
-        opts = opts.filter((r) => r[props.pk] !== currentId);
+        const valueKey = field.optionValue || props.pk;
+        opts = opts.filter((r) => r[valueKey] !== currentId);
       }
     }
     if (field.forDefaultProfil) {
@@ -248,7 +287,22 @@ function onRepeaterSlugUpdate(field, itemField, idx, value) {
   form.value[field.key] = list;
 }
 
-/** Muat opsi filter toolbar (mis. tahun dari data_list). */
+/** Ambil nilai opsi select (objek atau primitif). */
+function optionValuesOf(list, valueKey) {
+  return (list || []).map((o) => (typeof o === 'object' && o !== null ? o[valueKey] : o));
+}
+
+/** Pastikan filter toolbar punya nilai awal dari opsi yang tersedia. */
+function ensureToolbarFilterValue(filter, list) {
+  const valueKey = filter.optionValue || 'value';
+  const values = optionValuesOf(list, valueKey);
+  const cur = toolbarFilterValues.value[filter.key];
+  if ((cur === null || cur === undefined || cur === '' || !values.includes(cur)) && values.length > 0) {
+    toolbarFilterValues.value[filter.key] = values[0];
+  }
+}
+
+/** Muat opsi filter toolbar (data_list, picklist action, atau options statis). */
 async function loadToolbarFilterOptions() {
   const next = { ...toolbarSelectOptions.value };
   let needDataList = false;
@@ -275,13 +329,18 @@ async function loadToolbarFilterOptions() {
           ? v
           : { label: String(v), value: v },
       );
-      const cur = toolbarFilterValues.value[filter.key];
-      const values = next[filter.key].map((o) => o.value);
-      if ((cur === null || cur === undefined || cur === '' || !values.includes(cur)) && values.length > 0) {
-        toolbarFilterValues.value[filter.key] = values[0];
-      }
+      ensureToolbarFilterValue(filter, next[filter.key]);
+    } else if (filter.loadOption) {
+      const res = await module(props.moduleId, filter.loadOption, filter.loadAction || 'list', {
+        page: 1,
+        limit: filter.loadLimit || 200,
+        ...(filter.loadExtra || {}),
+      });
+      next[filter.key] = unwrapList(res.result);
+      ensureToolbarFilterValue(filter, next[filter.key]);
     } else if (filter.options) {
       next[filter.key] = filter.options;
+      ensureToolbarFilterValue(filter, next[filter.key]);
     }
   }
   toolbarSelectOptions.value = next;
@@ -502,13 +561,6 @@ defineExpose({ reload: reloadAll });
                     />
                   </div>
                   <Button
-                    v-if="canInsert"
-                    :label="addLabel"
-                    icon="pi pi-plus"
-                    size="small"
-                    @click="openCreate"
-                  />
-                  <Button
                     icon="pi pi-refresh"
                     severity="secondary"
                     outlined
@@ -517,6 +569,14 @@ defineExpose({ reload: reloadAll });
                     aria-label="Muat ulang"
                     :loading="loading"
                     @click="reloadAll"
+                  />
+                  <Button
+                    v-if="canInsert"
+                    :label="addLabel"
+                    icon="pi pi-plus"
+                    size="small"
+                    :disabled="addDisabled"
+                    @click="openCreate"
                   />
                 </template>
               </AppTableSearchBar>
@@ -653,8 +713,10 @@ defineExpose({ reload: reloadAll });
               :placeholder="field.placeholder || 'Pilih'"
               :filter="Boolean(field.filter)"
               :filter-placeholder="field.filterPlaceholder || 'Cari…'"
-              show-clear
+              :show-clear="field.clearable !== false"
+              :disabled="Boolean(field.disabled)"
               fluid
+              @update:model-value="onSelectFieldChange(field)"
             />
             <MultiSelect
               v-else-if="field.type === 'multiselect'"

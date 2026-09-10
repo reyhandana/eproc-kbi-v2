@@ -172,6 +172,7 @@ BEGIN
             tahap_kode     VARCHAR(64) NOT NULL,
             tahap_nama     VARCHAR(255) NOT NULL,
             tahap_kategori VARCHAR(32) NOT NULL,
+            default_day    INTEGER NULL,
             created_by     VARCHAR(50) NULL,
             updated_by     VARCHAR(50) NULL,
             approved_by    VARCHAR(50) NULL,
@@ -274,6 +275,7 @@ BEGIN
             tahap_id                   UUID NOT NULL,
             metode_tahap_urutan        INTEGER NOT NULL,
             metode_tahap_wajib         BOOLEAN NOT NULL DEFAULT true,
+            metode_tahap_default       BOOLEAN NOT NULL DEFAULT true,
             metode_tahap_tampil_vendor BOOLEAN NOT NULL DEFAULT true,
             created_by                 VARCHAR(50) NULL,
             updated_by                 VARCHAR(50) NULL,
@@ -380,6 +382,8 @@ BEGIN
     -- CHECK longgar (total bobot 100 = handler, bukan agregat SQL)
     PERFORM pg_temp.eproc_md_add_chk(v_schema, 'tahap', 'chk_tahap_kategori',
         $expr$tahap_kategori IN ('Inti', 'Pluggable', 'Konfigurabel')$expr$);
+    PERFORM pg_temp.eproc_md_add_chk(v_schema, 'tahap', 'chk_tahap_default_day',
+        $expr$default_day IS NULL OR default_day >= 0$expr$);
     PERFORM pg_temp.eproc_md_add_chk(v_schema, 'evaluasi_metode', 'chk_evaluasi_metode_status',
         $expr$evaluasi_metode_status IN ('draft', 'aktif', 'nonaktif')$expr$);
     PERFORM pg_temp.eproc_md_add_chk(v_schema, 'evaluasi_metode_komponen', 'chk_evaluasi_metode_komponen_tipe',

@@ -1,5 +1,15 @@
 # Changelog: usulan
 
+## 2026-09-10 — picklist jenis kontrak
+
+### Added
+
+- Action `usulan_jenis_kontrak_picklist` di `usulan-edit` (baca `md_jenis_kontrak`); form menyimpan `jenis_kontrak_kode`. Skrip `111_insert_jenis_kontrak_picklist_actions.sql`.
+
+### Changed
+
+- Deteksi Lumsum menerima kode `lumsum` dan teks legacy `Lumpsum`.
+
 ## 2026-09-08 — picklist RUP + autofill
 
 ### Changed

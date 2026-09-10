@@ -241,6 +241,7 @@ function metodeTahapPayload(params: Record<string, unknown>, tenantId: string, u
         tahap_id: requireUuid(params.tahap_id, 'Tahap belum dipilih.'),
         metode_tahap_urutan: requireInt(params.metode_tahap_urutan, 'Urutan tahap tidak valid.'),
         metode_tahap_wajib: parseBoolean(params.metode_tahap_wajib, true),
+        metode_tahap_default: parseBoolean(params.metode_tahap_default, true),
         metode_tahap_tampil_vendor: parseBoolean(params.metode_tahap_tampil_vendor, true),
         created_by: userId,
         updated_by: userId,
@@ -254,6 +255,10 @@ async function metodeTahapInsert(knex: Knex, ctx: Ctx, params: Record<string, un
     await getTenantRow(knex, MD_TABLE.metode, 'metode_id', requireUuid(params.metode_id, 'Metode belum dipilih.'), tenantId);
     await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', requireUuid(params.tahap_id, 'Tahap belum dipilih.'));
     const row = metodeTahapPayload(params, tenantId, ctx.userId);
+    const hasDefault = await knex.schema.hasColumn(MD_TABLE.metodeTahap, 'metode_tahap_default');
+    if (!hasDefault) {
+        delete (row as { metode_tahap_default?: boolean }).metode_tahap_default;
+    }
     try {
         const inserted = firstReturning(await knex(MD_TABLE.metodeTahap).insert(row).returning('*'));
         await audit(knex, ctx, tenantId, 'metode_tahap', String(inserted.metode_tahap_id), 'insert', null, inserted);
@@ -263,14 +268,17 @@ async function metodeTahapInsert(knex: Knex, ctx: Ctx, params: Record<string, un
     }
 }
 
-/** Ubah urutan/wajib/tampil vendor. */
+/** Ubah urutan/wajib/default/tampil vendor. */
 async function metodeTahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const tenantId = tenantOf(ctx);
     const id = requireUuid(params.metode_tahap_id, 'Pemetaan belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.metodeTahap, 'metode_tahap_id', id, tenantId);
-    const patch = {
-        metode_id: requireUuid(params.metode_id ?? before.metode_id, 'Metode belum dipilih.'),
-        tahap_id: requireUuid(params.tahap_id ?? before.tahap_id, 'Tahap belum dipilih.'),
+    const hasDefault = await knex.schema.hasColumn(MD_TABLE.metodeTahap, 'metode_tahap_default');
+    const metodeId = requireUuid(params.metode_id ?? before.metode_id, 'Metode belum dipilih.');
+    const tahapId = requireUuid(params.tahap_id ?? before.tahap_id, 'Tahap belum dipilih.');
+    const patch: Record<string, unknown> = {
+        metode_id: metodeId,
+        tahap_id: tahapId,
         metode_tahap_urutan: requireInt(
             params.metode_tahap_urutan ?? before.metode_tahap_urutan,
             'Urutan tahap tidak valid.',
@@ -283,8 +291,14 @@ async function metodeTahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
-    await getTenantRow(knex, MD_TABLE.metode, 'metode_id', patch.metode_id, tenantId);
-    await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', patch.tahap_id);
+    if (hasDefault) {
+        patch.metode_tahap_default = parseBoolean(
+            params.metode_tahap_default,
+            Boolean(before.metode_tahap_default ?? true),
+        );
+    }
+    await getTenantRow(knex, MD_TABLE.metode, 'metode_id', metodeId, tenantId);
+    await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', tahapId);
     try {
         const after = firstReturning(
             await knex(MD_TABLE.metodeTahap).where({ metode_tahap_id: id, tenant_id: tenantId }).update(patch).returning('*'),

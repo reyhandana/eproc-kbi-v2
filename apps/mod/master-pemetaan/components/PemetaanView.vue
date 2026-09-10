@@ -88,6 +88,7 @@ const form = ref({
   tahap_id: null,
   metode_tahap_urutan: 1,
   metode_tahap_wajib: true,
+  metode_tahap_default: true,
   metode_tahap_tampil_vendor: true,
 });
 /** Menyimpan form pemetaan. */
@@ -237,6 +238,7 @@ async function openCreate() {
     tahap_id: null,
     metode_tahap_urutan: nextUrutan.value,
     metode_tahap_wajib: true,
+    metode_tahap_default: true,
     metode_tahap_tampil_vendor: true,
   };
   showForm.value = true;
@@ -257,6 +259,7 @@ async function openEdit(row) {
     tahap_id: row.tahap_id,
     metode_tahap_urutan: row.metode_tahap_urutan,
     metode_tahap_wajib: Boolean(row.metode_tahap_wajib),
+    metode_tahap_default: row.metode_tahap_default === undefined ? true : Boolean(row.metode_tahap_default),
     metode_tahap_tampil_vendor: Boolean(row.metode_tahap_tampil_vendor),
   };
   showForm.value = true;
@@ -417,14 +420,6 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
                 </template>
                 <template #actions>
                   <Button
-                    v-if="canInsert"
-                    label="Tambah tahap"
-                    icon="pi pi-plus"
-                    size="small"
-                    :disabled="!selectedMetode"
-                    @click="openCreate"
-                  />
-                  <Button
                     icon="pi pi-refresh"
                     severity="secondary"
                     outlined
@@ -433,6 +428,14 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
                     aria-label="Muat ulang tahap"
                     :loading="tahapLoading"
                     @click="loadTahapList"
+                  />
+                  <Button
+                    v-if="canInsert"
+                    label="Tambah tahap"
+                    icon="pi pi-plus"
+                    size="small"
+                    :disabled="!selectedMetode"
+                    @click="openCreate"
                   />
                 </template>
               </AppTableSearchBar>
@@ -448,6 +451,14 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
             </template>
           </Column>
           <Column field="metode_tahap_urutan" header="Urutan" style="width: 5.5rem" />
+          <Column header="Default" style="width: 5.5rem">
+            <template #body="{ data }">
+              <Tag
+                :value="(data.metode_tahap_default === undefined ? true : data.metode_tahap_default) ? 'Ya' : 'Tidak'"
+                :severity="(data.metode_tahap_default === undefined ? true : data.metode_tahap_default) ? 'success' : 'secondary'"
+              />
+            </template>
+          </Column>
           <Column header="Wajib" style="width: 5.5rem">
             <template #body="{ data }">
               <Tag
@@ -493,7 +504,7 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
           <template #empty>
             <div class="emp-empty emp-empty--compact" role="status">
               <h3 class="emp-empty-title">Belum ada tahap</h3>
-              <p>Hubungkan tahap katalog ke metode ini. Urutan dan kewajiban diatur di sini.</p>
+              <p>Hubungkan tahap katalog ke metode ini. Atur urutan, default (otomatis saat buat pengadaan), dan kewajiban.</p>
             </div>
           </template>
           <template #footer>
@@ -536,6 +547,10 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
           <div class="emp-field">
             <label for="emp-mt-urutan">Urutan <span class="emp-req">*</span></label>
             <InputNumber id="emp-mt-urutan" v-model="form.metode_tahap_urutan" fluid :min="0" />
+          </div>
+          <div class="emp-field">
+            <label for="emp-mt-default">Default (otomatis saat buat pengadaan)</label>
+            <ToggleSwitch input-id="emp-mt-default" v-model="form.metode_tahap_default" />
           </div>
           <div class="emp-field">
             <label for="emp-mt-wajib">Wajib dilalui</label>

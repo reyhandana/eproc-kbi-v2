@@ -1,12 +1,20 @@
 # Changelog: master-tahap
 
+Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
+
+## 2026-09-10 — default_day (SLA)
+
+### Added
+
+- Kolom `default_day` pada `md_tahap`: patokan lama pelaksanaan tahap (hari) untuk acuan SLA.
+- Skrip `107_alter_md_tahap_default_day.sql`.
+- UI: kolom **Default hari** + field form **Default hari (SLA)**.
 
 ## 2026-09-10 — Rename module_id
 
 ### Changed
 
 - module_id / folder diganti dari `master-data-*` menjadi `master-*` (selaras konvensi master lain). Skrip DB: `105_rename_master-data_to_master.sql`.
-Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ## 2026-09-08 — Unreleased / v0.2
 
@@ -23,15 +31,3 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 - Tahap katalog global (`getGlobalRow`); kriteria evaluasi scoped tenant.
 - UI `master-tahap.vue` memakai `EprocMasterPage` + child pane kriteria evaluasi.
 - Registrasi RBAC direncanakan di skrip `077_insert_master-data-split_modules.sql` (belum dieksekusi).
-
-### Changed
-
-- (kosongkan bila tidak ada)
-
-### Fixed
-
-- (kosongkan bila tidak ada)
-
-### Removed
-
-- (kosongkan bila tidak ada)

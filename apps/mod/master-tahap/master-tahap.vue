@@ -23,6 +23,7 @@ const tahapColumns = [
   { field: 'tahap_nama', header: 'Nama', highlight: true },
   { field: 'tahap_kategori', header: 'Kategori' },
   { field: 'module_nama', header: 'Modul terkait' },
+  { field: 'default_day', header: 'Default hari', style: 'width: 7rem' },
 ];
 
 /** Field form tahap katalog. */
@@ -35,6 +36,14 @@ const tahapFields = [
     type: 'select',
     required: true,
     options: tahapKategoriOptions,
+  },
+  {
+    key: 'default_day',
+    label: 'Default hari (SLA)',
+    type: 'number',
+    min: 0,
+    max: 999,
+    default: null,
   },
   {
     key: 'module_ids',

@@ -206,6 +206,7 @@ describe('isJenisKontrakLumpsum / clampLingkupListForJenisKontrak', () => {
     it('mengenali lumpsum tanpa peduli kapital', () => {
         assert.equal(isJenisKontrakLumpsum('Lumpsum'), true);
         assert.equal(isJenisKontrakLumpsum('LUMPSUM'), true);
+        assert.equal(isJenisKontrakLumpsum('lumsum'), true);
         assert.equal(isJenisKontrakLumpsum('Harga Satuan'), false);
     });
 

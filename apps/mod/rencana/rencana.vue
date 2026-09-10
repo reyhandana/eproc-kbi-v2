@@ -74,13 +74,8 @@ const formMode = ref('create');
 const jenisOptions = ref([]);
 /** Opsi metode pengadaan. */
 const metodeOptions = ref([]);
-
-/** Opsi jenis kontrak. */
-const jenisKontrakOptions = [
-  { label: 'Lumsum', value: 'Lumsum' },
-  { label: 'Harga Satuan', value: 'Harga Satuan' },
-  { label: 'Gabungan', value: 'Gabungan' },
-];
+/** Opsi jenis kontrak dari master (value = kode). */
+const jenisKontrakOptions = ref([]);
 
 /** Form paket lima bagian. */
 const form = reactive({
@@ -284,13 +279,26 @@ function formPayload() {
   };
 }
 
-/** Muat picklist jenis & metode. */
+/** Muat picklist jenis, metode, dan jenis kontrak. */
 async function loadPicklists() {
-  if (!can('rencana_jenis_picklist') && !can('rencana_metode_picklist')) return;
+  if (
+    !can('rencana_jenis_picklist') &&
+    !can('rencana_metode_picklist') &&
+    !can('rencana_jenis_kontrak_picklist')
+  ) {
+    return;
+  }
   try {
-    const [jenisRes, metodeRes] = await Promise.all([
-      can('rencana_jenis_picklist') ? module(MODULE_ID, 'rencana', 'jenis_picklist', {}) : Promise.resolve({ result: [] }),
-      can('rencana_metode_picklist') ? module(MODULE_ID, 'rencana', 'metode_picklist', {}) : Promise.resolve({ result: [] }),
+    const [jenisRes, metodeRes, kontrakRes] = await Promise.all([
+      can('rencana_jenis_picklist')
+        ? module(MODULE_ID, 'rencana', 'jenis_picklist', {})
+        : Promise.resolve({ result: [] }),
+      can('rencana_metode_picklist')
+        ? module(MODULE_ID, 'rencana', 'metode_picklist', {})
+        : Promise.resolve({ result: [] }),
+      can('rencana_jenis_kontrak_picklist')
+        ? module(MODULE_ID, 'rencana', 'jenis_kontrak_picklist', {})
+        : Promise.resolve({ result: [] }),
     ]);
     jenisOptions.value = unwrapList(jenisRes.result).map((r) => ({
       label: r.jenis_pengadaan_nama,
@@ -300,6 +308,15 @@ async function loadPicklists() {
       label: r.metode_nama || r.metode_kode,
       value: r.metode_id,
     }));
+    const kontrakBase = unwrapList(kontrakRes.result).map((r) => ({
+      label: r.jenis_kontrak,
+      value: r.jenis_kontrak_kode,
+    }));
+    const cur = String(form.rencana_item_jenis_kontrak || '').trim();
+    jenisKontrakOptions.value =
+      cur && !kontrakBase.some((o) => o.value === cur)
+        ? [...kontrakBase, { label: cur, value: cur }]
+        : kontrakBase;
   } catch (e) {
     toast.error(formatUserFacingError(e));
   }
@@ -376,10 +393,10 @@ async function openForm(row) {
   formLoading.value = true;
   formError.value = '';
   try {
-    await loadPicklists();
     const res = await module(MODULE_ID, 'rencana', 'get', { rencana_item_id: row.rencana_item_id });
     const detail = res?.result ?? res;
     fillForm(detail);
+    await loadPicklists();
     formMode.value = 'edit';
     formDialogKey.value += 1;
     showForm.value = true;

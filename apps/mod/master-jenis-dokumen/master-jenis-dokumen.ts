@@ -204,7 +204,9 @@ async function syncFlags(
     })) as Array<Record<string, unknown>>;
     const existingIds = new Set(existing.map((row) => String(row.jenis_dokumen_flag_id)));
     const keepIds = new Set(
-        flags.map((f) => f.jenis_dokumen_flag_id).filter((id): id is string => Boolean(id) && existingIds.has(id)),
+        flags
+            .map((f) => f.jenis_dokumen_flag_id)
+            .filter((id): id is string => typeof id === 'string' && id !== '' && existingIds.has(id)),
     );
     const toDelete = existing.filter((row) => !keepIds.has(String(row.jenis_dokumen_flag_id)));
     if (toDelete.length > 0) {

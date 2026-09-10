@@ -447,13 +447,6 @@ onMounted(async () => {
                                 <template #actions>
                                     <Button label="Refresh" icon="pi pi-refresh" severity="secondary" variant="outlined" size="small" @click="loadUsers" />
                                     <Button
-                                        v-if="can('user_update')"
-                                        label="Tambah User"
-                                        icon="pi pi-plus"
-                                        size="small"
-                                        @click="openCreate"
-                                    />
-                                    <Button
                                         v-if="can('password_update')"
                                         label="Update Password"
                                         icon="pi pi-key"
@@ -461,6 +454,13 @@ onMounted(async () => {
                                         variant="outlined"
                                         size="small"
                                         @click="openPasswordDialog"
+                                    />
+                                    <Button
+                                        v-if="can('user_update')"
+                                        label="Tambah User"
+                                        icon="pi pi-plus"
+                                        size="small"
+                                        @click="openCreate"
                                     />
                                 </template>
                             </AppTableSearchBar>                            

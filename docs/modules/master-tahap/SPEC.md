@@ -13,8 +13,8 @@ Modul ini mengelola **katalog tahap pengadaan** (global, tanpa `tenant_id`) dan 
 ## Flow
 
 1. Admin membuka modul `master-tahap` (`data_list`).
-2. Admin melihat daftar tahap katalog global (paginasi, pencarian kode/nama/kategori).
-3. Admin menambah/mengubah tahap — kategori wajib (`Inti`, `Pluggable`, `Konfigurabel`) dan boleh menautkan **satu atau lebih modul** (`fw_modules`) lewat picklist.
+2. Admin melihat daftar tahap katalog global (paginasi, pencarian kode/nama/kategori, kolom **Default hari**).
+3. Admin menambah/mengubah tahap — kategori wajib (`Inti`, `Pluggable`, `Konfigurabel`), opsional **default_day** (hari, patokan SLA), dan boleh menautkan **satu atau lebih modul** (`fw_modules`) lewat picklist.
 4. Admin membuka dialog **Kriteria evaluasi tahap** dari baris tahap untuk CRUD kriteria tenant.
 5. Penghapusan tahap ditolak bila masih dirujuk pemetaan metode–tahap, kriteria evaluasi, atau `paket_tahap`. Tautan `md_tahap_module` ikut terhapus (CASCADE).
 
@@ -43,7 +43,7 @@ Tahap katalog global; kriteria evaluasi per tenant. Tidak ada status draft/aktif
 
 | Tabel (`MD_TABLE`) | Fungsi | Isolasi |
 |--------------------|--------|---------|
-| `md_tahap` | Katalog tahap pengadaan | **Global** (tanpa `tenant_id`) |
+| `md_tahap` | Katalog tahap pengadaan (+ `default_day` patokan SLA hari) | **Global** (tanpa `tenant_id`) |
 | `md_tahap_module` | Relasi N:N tahap ↔ `fw_modules.module_id` | **Global** |
 | `md_kriteria_evaluasi` | Kriteria evaluasi per tahap | `tenant_id` |
 

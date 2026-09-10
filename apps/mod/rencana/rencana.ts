@@ -493,6 +493,31 @@ async function rencanaMetodePicklist(knex: Knex, ctx: Ctx, params: Record<string
     return q.clone().orderBy('metode_nama', 'asc').limit(100).select('metode_id', 'metode_kode', 'metode_nama');
 }
 
+/** Picklist jenis kontrak tenant (kode + flag). */
+async function rencanaJenisKontrakPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const table = MD_TABLE.jenisKontrak;
+    if (!(await knex.schema.hasTable(table))) {
+        return [];
+    }
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+    let q = knex(table).where({ tenant_id: tenantId });
+    q = applyKeywordIlike(q, keyword, ['jenis_kontrak_kode', 'jenis_kontrak']);
+    return q
+        .clone()
+        .orderBy('jenis_kontrak', 'asc')
+        .limit(100)
+        .select(
+            'jenis_kontrak_id',
+            'jenis_kontrak_kode',
+            'jenis_kontrak',
+            'is_boq',
+            'is_milestone',
+            'is_kpi',
+            'is_po_turunan',
+        );
+}
+
 /** Daftar item satu header (kompatibilitas). */
 async function rencanaItemList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'rencana_item');
@@ -668,6 +693,8 @@ export async function handle(
             return rencanaJenisPicklist(knex, ctx, params);
         case 'rencana_metode_picklist':
             return rencanaMetodePicklist(knex, ctx, params);
+        case 'rencana_jenis_kontrak_picklist':
+            return rencanaJenisKontrakPicklist(knex, ctx, params);
         case 'rencana_item_list':
             return rencanaItemList(knex, ctx, params);
         case 'rencana_item_insert':

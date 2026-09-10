@@ -50,12 +50,8 @@ const STEPS = [
   { key: 'review', label: 'Tinjau' },
 ];
 
-/** Opsi jenis kontrak yang umum. */
-const JENIS_KONTRAK_OPTIONS = [
-  { label: 'Lumpsum', value: 'Lumpsum' },
-  { label: 'Harga Satuan', value: 'Harga Satuan' },
-  { label: 'Gabungan', value: 'Gabungan' },
-];
+/** Opsi jenis kontrak dari master (value = kode). */
+const jenisKontrakOptions = ref([]);
 
 /** Indeks langkah aktif. */
 const step = ref(0);
@@ -144,8 +140,8 @@ const isPenunjukan = computed(() => {
   const label = String(opt?.label ?? '').toLowerCase();
   return label.includes('penunjukan');
 });
-/** Kontrak lumpsum: tepat 1 lingkup dan 1 baris. */
-const isLumpsum = computed(() => String(form.usulan_jenis_kontrak || '').trim().toLowerCase() === 'lumpsum');
+/** Kontrak lumsum: tepat 1 lingkup dan 1 baris. */
+const isLumpsum = computed(() => isLumpsumValue(form.usulan_jenis_kontrak));
 /** Boleh ajukan dari langkah tinjau. */
 const canSubmit = computed(
   () =>
@@ -277,13 +273,14 @@ function onRencanaItemChange(id) {
   }
 }
 
-/** Opsi jenis kontrak + nilai tersimpan yang di luar daftar. */
+/** Opsi jenis kontrak + nilai tersimpan yang di luar katalog. */
 const jenisKontrakSelectOptions = computed(() => {
+  const base = jenisKontrakOptions.value;
   const cur = String(form.usulan_jenis_kontrak || '').trim();
-  if (cur && !JENIS_KONTRAK_OPTIONS.some((o) => o.value === cur)) {
-    return [...JENIS_KONTRAK_OPTIONS, { label: cur, value: cur }];
+  if (cur && !base.some((o) => o.value === cur)) {
+    return [...base, { label: cur, value: cur }];
   }
-  return JENIS_KONTRAK_OPTIONS;
+  return base;
 });
 
 /** Kunci baris lokal untuk v-for. */
@@ -314,9 +311,10 @@ function emptyLingkup() {
   };
 }
 
-/** Apakah nilai jenis kontrak lumpsum. */
+/** Apakah nilai jenis kontrak lumsum (kode master atau legacy Lumpsum). */
 function isLumpsumValue(val) {
-  return String(val || '').trim().toLowerCase() === 'lumpsum';
+  const s = String(val || '').trim().toLowerCase();
+  return s === 'lumsum' || s === 'lumpsum';
 }
 
 /** Ada isian lingkup/rincian yang akan hilang saat ganti ke lumpsum. */
@@ -650,6 +648,19 @@ async function loadPicklists() {
     }));
   } catch {
     jenisPengadaanOptions.value = [];
+  }
+  try {
+    const res = await module(MODULE_ID, 'usulan', 'jenis_kontrak_picklist', {});
+    jenisKontrakOptions.value = unwrapList(res.result).map((m) => ({
+      label: m.jenis_kontrak,
+      value: m.jenis_kontrak_kode,
+      is_boq: m.is_boq,
+      is_milestone: m.is_milestone,
+      is_kpi: m.is_kpi,
+      is_po_turunan: m.is_po_turunan,
+    }));
+  } catch {
+    jenisKontrakOptions.value = [];
   }
   try {
     const res = await module(MODULE_ID, 'usulan', 'organisasi_picklist', {});

@@ -21,6 +21,7 @@ export type MetodeTahapRow = {
     tahap_id: string;
     metode_tahap_urutan: number;
     metode_tahap_wajib?: boolean | number | string | null;
+    metode_tahap_default?: boolean | number | string | null;
     metode_tahap_tampil_vendor?: boolean | number | string | null;
 };
 
@@ -63,7 +64,8 @@ export const PAKET_MSG = {
     USULAN_STATUS: 'Paket hanya dapat dibentuk dari usulan yang sudah disetujui.',
     USULAN_HAS_PAKET: 'Usulan ini sudah memiliki paket.',
     METODE_REQUIRED: 'Metode pengadaan wajib dipilih untuk membentuk paket.',
-    METODE_TAHAP_EMPTY: 'Pemetaan metode-tahap kosong. Lengkapi master metode terlebih dahulu.',
+    METODE_TAHAP_EMPTY:
+        'Tidak ada tahap default pada metode ini. Tandai tahap sebagai default di Pemetaan Metode–Tahap.',
     EVALUASI_METODE_REQUIRED: 'Profil metode evaluasi wajib dipilih.',
     EVALUASI_METODE_LOCKED: 'Profil evaluasi tidak dapat diubah setelah evaluasi berjalan.',
     PUBLISH_STATUS: 'Hanya paket berstatus draf yang dapat diterbitkan.',
@@ -177,11 +179,11 @@ export function resolveEvaluasiMetodeId(input: ResolveEvaluasiMetodeInput): stri
     return null;
 }
 
-/** Materialisasi baris paket_tahap dari metode_tahap (urut ascending). */
+/** Materialisasi baris paket_tahap dari metode_tahap (hanya yang default; urut ascending). */
 export function materializePaketTahapRows(rows: MetodeTahapRow[]): MaterializedPaketTahap[] {
-    const sorted = [...rows].sort(
-        (a, b) => Number(a.metode_tahap_urutan) - Number(b.metode_tahap_urutan),
-    );
+    const sorted = [...rows]
+        .filter((row) => toBool(row.metode_tahap_default, true))
+        .sort((a, b) => Number(a.metode_tahap_urutan) - Number(b.metode_tahap_urutan));
     return sorted.map((row) => ({
         tahap_id: String(row.tahap_id),
         paket_tahap_urutan: Number(row.metode_tahap_urutan),

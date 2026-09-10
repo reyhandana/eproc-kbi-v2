@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — UI selaras master lain
+
+### Changed
+
+- Chrome Card tanpa subtitle; toolbar refresh + Unit baru `size="small"` di kanan.
+
 ## 2026-09-10 — Menu Master Data
 
 ### Changed

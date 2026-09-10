@@ -1,5 +1,11 @@
 # Changelog: paket
 
+## 2026-09-10 — Materialisasi tahap default saja
+
+### Changed
+
+- `paket_insert` / `materializePaketTahapRows` hanya memasukkan tahap pemetaan dengan `metode_tahap_default = true` (lihat `master-pemetaan` + skrip `108`).
+
 ## 2026-09-08 — metode dikunci di paket
 
 ### Added

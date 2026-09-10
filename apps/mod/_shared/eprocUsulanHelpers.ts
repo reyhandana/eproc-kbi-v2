@@ -646,9 +646,10 @@ export function assertLingkupForSubmit(
     return rows;
 }
 
-/** True bila jenis kontrak lumpsum (abaikan kapitalisasi). */
+/** True bila jenis kontrak lumsum (kode master `lumsum` atau legacy `Lumpsum`). */
 export function isJenisKontrakLumpsum(value: unknown): boolean {
-    return String(value ?? '').trim().toLowerCase() === 'lumpsum';
+    const s = String(value ?? '').trim().toLowerCase();
+    return s === 'lumsum' || s === 'lumpsum';
 }
 
 /** Lumpsum: sisakan lingkup pertama dan baris pertama saja. */
