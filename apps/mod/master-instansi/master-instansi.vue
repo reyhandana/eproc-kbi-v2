@@ -47,6 +47,10 @@ const showForm = ref(false);
 const saving = ref(false);
 /** Opsi parent instansi. */
 const parentOptions = ref([]);
+/** Opsi katalog level instansi. */
+const levelOptions = ref([]);
+/** Cegah reload parent saat inisialisasi form. */
+const suppressLevelChange = ref(false);
 /** Form instansi. */
 const form = ref({
   instansi_id: null,
@@ -54,6 +58,7 @@ const form = ref({
   instansi_nama: '',
   instansi_singkat: '',
   instansi_alamat: '',
+  level_instansi_id: null,
   parent_id: null,
 });
 
@@ -80,42 +85,79 @@ async function loadRows() {
   }
 }
 
-/** Muat picklist parent. */
+/** Muat katalog level instansi. */
+async function loadLevels() {
+  const res = await module(MODULE_ID, 'picklist', 'level_instansi', {});
+  levelOptions.value = unwrapList(res.result);
+}
+
+/** Muat picklist parent sesuai level terpilih. */
 async function loadParents(excludeId) {
-  const res = await module(MODULE_ID, 'picklist', 'parent', { exclude_id: excludeId ?? null });
+  const lid = form.value.level_instansi_id;
+  if (!lid) {
+    parentOptions.value = [];
+    return;
+  }
+  const res = await module(MODULE_ID, 'picklist', 'parent', {
+    level_instansi_id: lid,
+    exclude_id: excludeId ?? form.value.instansi_id ?? null,
+  });
   parentOptions.value = unwrapList(res.result);
+  const pid = form.value.parent_id;
+  if (pid != null && !parentOptions.value.some((p) => p.instansi_id === pid)) {
+    form.value.parent_id = null;
+  }
+}
+
+/** Ganti level: muat ulang induk. */
+async function onLevelPicked() {
+  if (suppressLevelChange.value) return;
+  form.value.parent_id = null;
+  await loadParents(form.value.instansi_id);
 }
 
 /** Buka form tambah. */
 async function openCreate() {
+  suppressLevelChange.value = true;
   form.value = {
     instansi_id: null,
     instansi_kode: '',
     instansi_nama: '',
     instansi_singkat: '',
     instansi_alamat: '',
+    level_instansi_id: null,
     parent_id: null,
   };
-  await loadParents(null);
+  await loadLevels();
+  parentOptions.value = [];
+  suppressLevelChange.value = false;
   showForm.value = true;
 }
 
 /** Buka form ubah. */
 async function openEdit(row) {
+  suppressLevelChange.value = true;
   form.value = {
     instansi_id: row.instansi_id,
     instansi_kode: row.instansi_kode ?? '',
     instansi_nama: row.instansi_nama ?? '',
     instansi_singkat: row.instansi_singkat ?? '',
     instansi_alamat: row.instansi_alamat ?? '',
+    level_instansi_id: row.level_instansi_id ?? null,
     parent_id: row.parent_id ?? null,
   };
+  await loadLevels();
   await loadParents(row.instansi_id);
+  suppressLevelChange.value = false;
   showForm.value = true;
 }
 
 /** Simpan instansi. */
 async function onSave() {
+  if (!form.value.level_instansi_id) {
+    toast.error('Level instansi wajib dipilih.');
+    return;
+  }
   saving.value = true;
   try {
     const action = form.value.instansi_id ? 'update' : 'insert';
@@ -181,7 +223,7 @@ onMounted(() => {
           <Column field="instansi_kode" header="Kode" />
           <Column field="instansi_nama" header="Nama" />
           <Column field="instansi_singkat" header="Singkat" />
-          <Column field="level_instansi" header="Tier" />
+          <Column field="level_instansi" header="Level" />
           <Column field="parent_nama" header="Induk" />
           <Column header="" style="width: 8rem">
             <template #body="{ data }">
@@ -231,6 +273,20 @@ onMounted(() => {
         <InputText id="mi-singkat" v-model="form.instansi_singkat" class="w-full" />
       </div>
       <div class="mi-field">
+        <label for="mi-level">Level</label>
+        <Select
+          id="mi-level"
+          v-model="form.level_instansi_id"
+          :options="levelOptions"
+          option-label="level_instansi"
+          option-value="instansi_level_id"
+          placeholder="Pilih level"
+          filter
+          class="w-full"
+          @update:model-value="onLevelPicked"
+        />
+      </div>
+      <div class="mi-field">
         <label for="mi-parent">Induk (opsional)</label>
         <Select
           id="mi-parent"
@@ -240,7 +296,9 @@ onMounted(() => {
           option-value="instansi_id"
           placeholder="Tanpa induk"
           show-clear
+          filter
           class="w-full"
+          :disabled="!form.level_instansi_id"
         />
       </div>
       <div class="mi-field">

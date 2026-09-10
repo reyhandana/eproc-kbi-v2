@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — Modul katalog terpisah
+
+### Changed
+
+- Kepemilikan `instansi_level` / `organisasi_level` pindah ke `master-level-instansi` dan `master-level`. Modul ini tetap memakai picklist lokal.
+
+## 2026-09-10 — Level instansi (katalog)
+
+### Added
+
+- Select **Level** di form (wajib), katalog Pusat / Regional / Cabang.
+- Picklist parent difilter menurut `instansi_level_sort` (induk hanya level di atas).
+- Skrip `docs/database/script/095_alter_instansi_level_catalog.sql` — `instansi_id` katalog boleh NULL.
+
+### Changed
+
+- Insert tidak lagi membuat tier dummy "Utama" per instansi.
+
 ## 2026-09-08 — Unreleased / v0.1
 
 ### Added

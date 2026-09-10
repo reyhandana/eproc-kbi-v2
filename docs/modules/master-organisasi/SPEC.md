@@ -52,7 +52,9 @@ Hub **unit kerja** (`organisasi` tree), **jabatan** (kursi di unit), dan **penug
 
 | Tabel | Pemilik | Alasan |
 |-------|---------|--------|
-| `instansi`, `instansi_level`, `organisasi_level` | `master-instansi` | Scope + jenjang |
+| `instansi` | `master-instansi` | Scope instansi |
+| `instansi_level` | `master-level-instansi` | Tier instansi |
+| `organisasi_level` | `master-level` | Jenjang unit |
 | `fw_users` | framework | Nama pejabat, picklist user |
 
 ## Hubungan dengan Modul Lain

@@ -8,14 +8,15 @@
 
 ## Tujuan Modul
 
-Mengelola **instansi** (badan/entitas hukum) per tenant: kode, nama, singkat, alamat, parent, dan tier (`instansi_level`). Instansi adalah akar hierarki unit kerja (`organisasi`) dan jabatan.
+Mengelola **instansi** (badan/entitas hukum) per tenant: kode, nama, singkat, alamat, **level instansi** (katalog), dan parent. Instansi adalah akar hierarki unit kerja (`organisasi`) dan jabatan.
 
 ## Flow
 
-1. Admin membuka modul (`data_list`) — daftar instansi tenant (pencarian kode/nama).
-2. Admin menambah instansi — sistem membuat tier default **Utama** (`instansi_level`) dan jenjang unit default **Unit** (`organisasi_level`).
-3. Admin mengubah data instansi (kode unik per tenant; parent tidak boleh diri sendiri).
-4. Hapus ditolak bila masih ada unit, user-instansi, anak instansi, atau level.
+1. Admin membuka modul (`data_list`) — daftar instansi tenant (pencarian kode/nama/level).
+2. Admin menambah instansi — wajib pilih **level** dari katalog `instansi_level` (Pusat / Regional / Cabang; dibuat otomatis per tenant bila belum ada).
+3. Parent hanya instansi dengan urutan level lebih tinggi (sort lebih kecil), sama pola eoffice.
+4. Admin mengubah data instansi (kode unik per tenant; parent tidak boleh diri sendiri).
+5. Hapus ditolak bila masih ada unit, user-instansi, atau anak instansi.
 
 ### Status / state
 
@@ -42,13 +43,13 @@ Instansi aktif selama baris ada. Tidak ada workflow approval.
 | Tabel | Fungsi |
 |-------|--------|
 | `instansi` | Master instansi |
-| `instansi_level` | Tier instansi (dibuat default saat insert) |
-| `organisasi_level` | Jenjang unit default saat insert instansi |
 
 ### Dibaca (milik modul lain / fw)
 
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
+| `instansi_level` | `master-level-instansi` | Picklist tier + filter parent |
+| `organisasi_level` | `master-level` | Seed jenjang default jika katalog kosong |
 | `organisasi` | `master-organisasi` | Cegah hapus jika masih ada unit |
 | `user_instansi` | `master-user-instansi` | Cegah hapus jika masih dipakai user |
 | `fw_users` | framework | Audit `created_by` / `updated_by` |
@@ -91,6 +92,8 @@ Tidak ada.
 
 ## Bukan Tanggung Jawab Modul Ini
 
+- Katalog level instansi — `master-level-instansi`
+- Jenjang unit (Direksi / Bagian / …) — `master-level`
 - Unit kerja / jabatan / assign pejabat — `master-organisasi`
 - Akses user↔instansi — `master-user-instansi`
 - Alur surat, sekretaris, Plt/Plh

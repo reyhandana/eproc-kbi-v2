@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — Katalog jenjang terpisah
+
+### Changed
+
+- `organisasi_level` / `instansi_level` didokumentasikan sebagai milik `master-level` / `master-level-instansi`.
+
 ## 2026-09-08 — Unreleased / v0.1
 
 ### Added

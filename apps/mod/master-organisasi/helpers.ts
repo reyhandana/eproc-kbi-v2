@@ -317,15 +317,28 @@ export async function picklistInstansiTenant(knex: Knex, ctx: OrgCtx) {
         .orderBy('instansi_kode');
 }
 
-/** Picklist jenjang unit. */
+/** Picklist jenjang unit — filter `level_instansi_id` instansi (katalog), bukan instansi_id. */
 export async function picklistLevel(knex: Knex, ctx: OrgCtx, params: Record<string, unknown>) {
     const tenantId = tenantOf(ctx);
+    let levelId = uuidOrNull(params.level_instansi_id);
     const instansiId = uuidOrNull(params.instansi_id);
+    if (!levelId && instansiId) {
+        const inst = await knex(STR_TABLE.instansi)
+            .where({ instansi_id: instansiId, tenant_id: tenantId })
+            .first('level_instansi_id');
+        levelId = inst?.level_instansi_id != null ? String(inst.level_instansi_id) : null;
+    }
     let q = knex(`${STR_TABLE.organisasiLevel} as ol`)
         .innerJoin(`${STR_TABLE.instansiLevel} as il`, 'il.instansi_level_id', 'ol.instansi_level_id')
         .where('ol.tenant_id', tenantId)
-        .select('ol.organisasi_level_id', 'ol.organisasi_level_nama', 'ol.organisasi_level_sort', 'il.instansi_id');
-    if (instansiId) q = q.andWhere('il.instansi_id', instansiId);
+        .select(
+            'ol.organisasi_level_id',
+            'ol.organisasi_level_nama',
+            'ol.organisasi_level_sort',
+            'ol.instansi_level_id',
+            'il.instansi_id',
+        );
+    if (levelId) q = q.andWhere('ol.instansi_level_id', levelId);
     return q.orderBy('ol.organisasi_level_sort');
 }
 

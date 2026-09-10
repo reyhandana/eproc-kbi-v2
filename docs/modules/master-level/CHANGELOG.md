@@ -1,0 +1,23 @@
+# Changelog: master-level
+
+Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
+
+## 2026-09-10 — Unreleased / v0.1
+
+### Added
+
+- Modul CRUD jenjang unit per level instansi (port eoffice `MasterLevelStruktur`).
+- Filter toolbar: pilih level instansi dulu, lalu kelola Direksi / Direktorat / Bagian / Subbagian.
+- Registrasi RBAC `docs/database/script/099_insert_master-level_module.sql`.
+
+### Changed
+
+- (kosong)
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)

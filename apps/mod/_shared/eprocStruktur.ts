@@ -24,6 +24,11 @@ export const STRUKTUR_MSG = {
     STILL_REFERENCED: 'Data masih dipakai dan tidak dapat dihapus.',
     FROM_JABATAN: 'Akses instansi ini berasal dari jabatan aktif dan tidak dapat dihapus.',
     PARENT_SELF: 'Induk tidak boleh data yang sama.',
+    LEVEL_REQUIRED: 'Level instansi wajib dipilih.',
+    LEVEL_NAMA_REQUIRED: 'Nama level wajib diisi.',
+    LEVEL_SORT_REQUIRED: 'Urutan level wajib diisi.',
+    LEVEL_DUP_NAMA: 'Nama level sudah dipakai.',
+    LEVEL_DUP_SORT: 'Urutan level sudah dipakai.',
 } as const;
 
 /** Flag konteks user: jabatan utama aktif (default) atau semua penugasan aktif. */

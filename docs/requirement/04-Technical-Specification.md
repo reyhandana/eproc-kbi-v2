@@ -63,6 +63,8 @@ Berikut peta modul final, diturunkan dari FSD v0.3 dan disesuaikan aturan "kapan
 | `module_id` | Tanggung Jawab | Aktor Utama | Kategori UI |
 |---|---|---|---|
 | `master-data` | Master metode, tahap, kriteria/syarat, dokumen per metode, jenis pengadaan, KBLI, kualifikasi/bentuk usaha | Admin Master Data | CRUD |
+| `master-level-instansi` | Katalog tier instansi (Pusat / Regional / Cabang) | Admin Sistem / Admin Master Data | CRUD |
+| `master-level` | Jenjang unit kerja per level instansi (Direksi / Bagian / Subbagian) | Admin Sistem / Admin Master Data | CRUD |
 | `master-instansi` | Master instansi (akar struktur organisasi per tenant) | Admin Sistem / Admin Master Data | CRUD |
 | `master-organisasi` | Unit kerja (tree), jabatan, penugasan pejabat (`user_jabatan`) | Admin Sistem / Admin Master Data | CRUD |
 | `master-user-instansi` | Cakupan user ↔ instansi (`user_instansi`) | Admin Sistem / Admin Master Data | CRUD |
@@ -190,7 +192,9 @@ CREATE TABLE {schema}.vendor_detail (
 | Modul Pemilik | Tabel Domain (mengikuti konvensi §6.0) |
 |---|---|
 | `master-data` | `metode`, `tahap`, `metode_tahap`, `kriteria_evaluasi`, `dokumen_metode`, `jenis_pengadaan`, `kbli` |
-| `master-instansi` | `instansi`, `instansi_level`, `organisasi_level` |
+| `master-level-instansi` | `instansi_level` |
+| `master-level` | `organisasi_level` |
+| `master-instansi` | `instansi` |
 | `master-organisasi` | `organisasi`, `jabatan`, `user_jabatan` |
 | `master-user-instansi` | `user_instansi` |
 | `config-engine` | `tenant_config` |

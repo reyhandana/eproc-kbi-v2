@@ -1,0 +1,23 @@
+# Changelog: master-level-instansi
+
+Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
+
+## 2026-09-10 — Unreleased / v0.1
+
+### Added
+
+- Modul CRUD katalog level instansi (port eoffice `MasterLevelInstansi`).
+- Kolom `instansi_level_keterangan` — `docs/database/script/097_alter_instansi_level_keterangan.sql`.
+- Registrasi RBAC `docs/database/script/098_insert_master-level-instansi_module.sql`.
+
+### Changed
+
+- (kosong)
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
