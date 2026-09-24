@@ -1,0 +1,210 @@
+/* Wizard form request — token selaras list request */
+
+.module-request-edit {
+  --ue-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --ue-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --ue-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --ue-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --ue-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --ue-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --ue-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--ue-font);
+  color: var(--ue-text);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.module-request-edit .ue-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.module-request-edit .ue-head h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.1rem;
+}
+
+.module-request-edit .ue-muted {
+  color: var(--ue-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-request-edit .ue-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.module-request-edit .ue-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--ue-border);
+  background: var(--ue-surface);
+  color: var(--ue-text);
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.module-request-edit .ue-step-btn.is-active {
+  border-color: var(--ue-primary);
+  color: var(--ue-primary);
+  font-weight: 600;
+}
+
+.module-request-edit .ue-step-btn.is-done {
+  border-color: color-mix(in srgb, var(--ue-primary) 40%, var(--ue-border));
+}
+
+.module-request-edit .ue-step-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.module-request-edit .ue-step-num {
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--ue-primary) 12%, transparent);
+  font-size: 0.72rem;
+}
+
+.module-request-edit .ue-panel {
+  background: var(--ue-surface);
+  border: 1px solid var(--ue-border);
+  border-radius: var(--ue-radius);
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.module-request-edit .ue-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.module-request-edit .ue-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.module-request-edit .ue-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.module-request-edit .ue-field label {
+  font-size: 0.8rem;
+  color: var(--ue-text-muted);
+}
+
+.module-request-edit .ue-span-2 {
+  grid-column: 1 / -1;
+}
+
+.module-request-edit .ue-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.module-request-edit .ue-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.module-request-edit .ue-empty {
+  padding: 1rem 0;
+  color: var(--ue-text-muted);
+}
+
+.module-request-edit .ue-review {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.75rem;
+}
+
+.module-request-edit .ue-review-card {
+  border: 1px solid var(--ue-border);
+  border-radius: var(--ue-radius);
+  padding: 0.75rem 1rem;
+}
+
+.module-request-edit .ue-review-card h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  color: var(--ue-text-muted);
+}
+
+.module-request-edit .ue-dl {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 0.3rem 0.6rem;
+  margin: 0;
+}
+
+.module-request-edit .ue-dl dt {
+  color: var(--ue-text-muted);
+  font-size: 0.78rem;
+}
+
+.module-request-edit .ue-dl dd {
+  margin: 0;
+}
+
+.module-request-edit .ue-hps-value {
+  margin: 0;
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.module-request-edit .ue-subhead {
+  grid-column: 1 / -1;
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+}
+
+.module-request-edit .ue-form-grid :deep(.p-datepicker),
+.module-request-edit .ue-form-grid :deep(.p-inputnumber) {
+  width: 100%;
+}
+
+.module-request-edit .ue-uraian-preview {
+  color: var(--ue-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-request-edit .ue-total-hps {
+  margin: 0.35rem 0 0;
+  text-align: right;
+}
+
+.module-request-edit .ue-money {
+  font-variant-numeric: tabular-nums;
+}
+
+.module-request-edit .ue-item-table :deep(.p-inputnumber),
+.module-request-edit .ue-item-table :deep(.p-inputtext) {
+  width: 100%;
+}

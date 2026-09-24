@@ -46,7 +46,7 @@ export type ExecutiveDash = {
         paket_selesai: number;
         nilai_hps_berjalan: number;
         nilai_kontrak: number;
-        usulan_aktif: number;
+        request_aktif: number;
         vendor_active: number;
     };
     data_source: 'live' | 'dummy';
@@ -129,7 +129,7 @@ export function getExecutiveDummy(): ExecutiveDash {
             paket_selesai: 8,
             nilai_hps_berjalan: 2_100_000_000,
             nilai_kontrak: 1_800_000_000,
-            usulan_aktif: 6,
+            request_aktif: 6,
             vendor_active: 42,
         },
         data_source: 'dummy',
@@ -144,12 +144,12 @@ export function getPendingApprovalDummy(): PendingApprovalDash {
             {
                 approval_tugas_id: 'demo-1',
                 approval_instance_id: 'demo-i1',
-                tipe_dokumen: 'usulan',
-                tipe_label: 'usulan',
+                tipe_dokumen: 'request',
+                tipe_label: 'request',
                 dokumen_id: '00000000-0000-0000-0000-000000000001',
                 status_instance: 'menunggu',
                 created_at: new Date().toISOString(),
-                deep_link: '/m/usulan',
+                deep_link: '/m/request',
             },
         ],
         total: 1,

@@ -50,19 +50,19 @@ async function dataList() {
     };
 }
 
-/** Rekap usulan per status (+ total HPS). */
-async function lapUsulan(knex: Knex, tenantId: string, from: string, to: string) {
-    if (!(await knex.schema.hasTable('usulan'))) {
+/** Rekap request per status (+ total HPS). */
+async function lapRequest(knex: Knex, tenantId: string, from: string, to: string) {
+    if (!(await knex.schema.hasTable('request'))) {
         return { period: { from, to }, columns: ['status', 'jumlah', 'total_hps'], rows: [] };
     }
-    let q = knex('usulan').where({ tenant_id: tenantId });
+    let q = knex('request').where({ tenant_id: tenantId });
     q = applyCreatedRange(q, from, to);
     const rows = (await q
-        .select('usulan_status as status')
+        .select('request_status as status')
         .count('* as jumlah')
-        .sum({ total_hps: 'usulan_hps' })
-        .groupBy('usulan_status')
-        .orderBy('usulan_status')) as Record<string, unknown>[];
+        .sum({ total_hps: 'request_hps' })
+        .groupBy('request_status')
+        .orderBy('request_status')) as Record<string, unknown>[];
     return {
         period: { from, to },
         columns: ['status', 'jumlah', 'total_hps'],
@@ -284,8 +284,8 @@ async function runReport(
     const { from, to } = resolvePeriod(params);
     const metodeId = params.metode_id ? String(params.metode_id) : undefined;
     switch (reportType) {
-        case 'usulan':
-            return lapUsulan(knex, tenantId, from, to);
+        case 'request':
+            return lapRequest(knex, tenantId, from, to);
         case 'pengadaan':
             return lapPengadaan(knex, tenantId, from, to, metodeId);
         case 'vendor':
@@ -329,8 +329,8 @@ const laporanModule = {
         switch (key) {
             case 'data.list':
                 return dataList();
-            case 'lap.usulan':
-                return runReport(knex, tenantId, 'usulan', p);
+            case 'lap.request':
+                return runReport(knex, tenantId, 'request', p);
             case 'lap.pengadaan':
                 return runReport(knex, tenantId, 'pengadaan', p);
             case 'lap.vendor':

@@ -179,6 +179,20 @@ function requireTahapKategori(raw: unknown): string {
     return v;
 }
 
+/** Kategori dari payload, atau fallback (UI form tidak lagi mengisi kategori). */
+function resolveTahapKategori(raw: unknown, fallback: string): string {
+    const text = String(raw ?? '').trim();
+    if (text === '') {
+        return requireTahapKategori(fallback);
+    }
+    return requireTahapKategori(text);
+}
+
+/** True bila payload secara eksplisit mengirim module_ids (termasuk array kosong). */
+function hasModuleIdsParam(params: Record<string, unknown>): boolean {
+    return Object.prototype.hasOwnProperty.call(params, 'module_ids');
+}
+
 /** Ringkasan jumlah baris tahap (global) & kriteria (tenant). */
 async function dataList(knex: Knex, ctx: Ctx) {
     const tenantId = tenantOf(ctx);
@@ -302,7 +316,7 @@ async function tahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     const row: Record<string, unknown> = {
         tahap_kode: requireText(params.tahap_kode, 'Kode tahap wajib diisi.'),
         tahap_nama: requireText(params.tahap_nama, 'Nama tahap wajib diisi.'),
-        tahap_kategori: requireTahapKategori(params.tahap_kategori),
+        tahap_kategori: resolveTahapKategori(params.tahap_kategori, 'Konfigurabel'),
         created_by: ctx.userId,
         updated_by: ctx.userId,
     };
@@ -311,7 +325,9 @@ async function tahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     }
     try {
         const inserted = firstReturning(await knex(MD_TABLE.tahap).insert(row).returning('*'));
-        await syncTahapModules(knex, String(inserted.tahap_id), parseModuleIds(params.module_ids), ctx.userId);
+        if (hasModuleIdsParam(params) && (await knex.schema.hasTable(MD_TABLE.tahapModule))) {
+            await syncTahapModules(knex, String(inserted.tahap_id), parseModuleIds(params.module_ids), ctx.userId);
+        }
         await audit(knex, ctx, tenantId, 'tahap', String(inserted.tahap_id), 'insert', null, inserted);
         return { result: { ok: true, tahap_id: inserted.tahap_id }, message: 'Tahap disimpan.' };
     } catch (e) {
@@ -328,7 +344,7 @@ async function tahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     const patch: Record<string, unknown> = {
         tahap_kode: requireText(params.tahap_kode, 'Kode tahap wajib diisi.'),
         tahap_nama: requireText(params.tahap_nama, 'Nama tahap wajib diisi.'),
-        tahap_kategori: requireTahapKategori(params.tahap_kategori),
+        tahap_kategori: resolveTahapKategori(params.tahap_kategori, String(before.tahap_kategori ?? 'Konfigurabel')),
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
@@ -339,7 +355,9 @@ async function tahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
         const after = firstReturning(
             await knex(MD_TABLE.tahap).where({ tahap_id: id }).update(patch).returning('*'),
         );
-        await syncTahapModules(knex, id, parseModuleIds(params.module_ids), ctx.userId);
+        if (hasModuleIdsParam(params) && (await knex.schema.hasTable(MD_TABLE.tahapModule))) {
+            await syncTahapModules(knex, id, parseModuleIds(params.module_ids), ctx.userId);
+        }
         await audit(knex, ctx, tenantId, 'tahap', id, 'update', before, after);
         return { result: { ok: true, tahap_id: id }, message: 'Tahap diperbarui.' };
     } catch (e) {

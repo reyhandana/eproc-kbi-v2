@@ -11,7 +11,7 @@ export const LAPORAN_MSG = {
 
 /** Katalog jenis laporan untuk UI + export. */
 export const REPORT_CATALOG = [
-    { id: 'usulan', label: 'Usulan', action: 'usulan' },
+    { id: 'request', label: 'Purchase Request', action: 'request' },
     { id: 'pengadaan', label: 'Pengadaan', action: 'pengadaan' },
     { id: 'vendor', label: 'Vendor', action: 'vendor' },
     { id: 'metode_jenis', label: 'Metode × Jenis', action: 'metode_jenis' },

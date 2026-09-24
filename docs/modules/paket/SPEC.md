@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Modul ini adalah **jantung siklus pengadaan**: membentuk **paket** dari usulan yang sudah `disetujui`, menyimpan dokumen paket (TOR/KAK, HPS rahasia, undangan, BA, hasil evaluasi, penetapan), dan **mengorkestrasi tahap** lewat Stage Registry internal di dalam boundary `module_id = paket` (bukan `fw_modules` terpisah per tahap).
+Modul ini adalah **jantung siklus pengadaan**: membentuk **paket** (Procurement Request) dari **satu/banyak `request`** disetujui dan/atau **`plan_item` saja** (plan-only), menyimpan dokumen paket (TOR/KAK, HPS rahasia, undangan, BA, hasil evaluasi, penetapan), dan **mengorkestrasi tahap** lewat Stage Registry internal di dalam boundary `module_id = paket` (bukan `fw_modules` terpisah per tahap).
 
 Plug-and-play tahap = sub-handler di `apps/mod/paket/stages/` yang di-resolve lewat dispatcher `option=stage` + otorisasi granular `stage_{tahap_kode}_{open|submit|close|summary}`. Modul tetangga (tender/bidding/evaluasi/kontrak) berinteraksi lewat **tabel domain bersama** (`paket_tahap` sebagai SSOT status), bukan panggilan handler antar-modul.
 
@@ -16,15 +16,16 @@ Plug-and-play tahap = sub-handler di `apps/mod/paket/stages/` yang di-resolve le
 
 ### Pembentukan paket (`paket_insert`)
 
-1. Tim Pengadaan memilih usulan berstatus **`disetujui`** (picklist lokal `paket_usulan_picklist` — baca tabel `usulan`, bukan `module('usulan')`) dan mengunci metode (`paket_metode_picklist` baca `md_metode`). UI daftar + ruang kerja memakai `EprocDomainCard` + `AppTable` pada list (pola chrome `master-metode`); timeline tahap tetap di workspace.
-2. Handler mengunci `metode_id` paket: params `metode_id` (Tim Pengadaan) bila ada, else `usulan.metode_id`. Keduanya kosong → `422`. Lalu salin judul → `paket_judul`, HPS → `paket_hps`, `tenant_id`, `usulan_id`; status awal `draft`.
+1. Tim Pengadaan memilih **`request_ids[]`** (0..N, status `disetujui`) dan/atau **`plan_item_id`** (status `dikirim`). Wajib minimal satu sumber. Picklist: `paket_request_picklist`, `paket_plan_item_picklist`.
+2. Handler mengunci `metode_id`: payload Tim, else metode request pertama, else metode plan_item. Kosong → `422`. Insert `paket` (+ `plan_item_id` bila ada) dan baris **`paket_request`** per request; status awal `draft`.
 3. **Resolusi `evaluasi_metode_id`** (urutan wajib):
    1. `metode.evaluasi_metode_id` bila terisi;
-   2. else `jenis_pengadaan.evaluasi_metode_id` bila `jenis_pengadaan_id` diberikan di payload insert (usulan MVP belum punya kolom jenis — opsional di payload);
+   2. else `jenis_pengadaan.evaluasi_metode_id` bila `jenis_pengadaan_id` diberikan di payload insert;
    3. else params `evaluasi_metode_id`; else **null** (boleh dilengkapi lewat `paket_ubah_evaluasi_metode` sebelum evaluasi).
 4. **Materialisasi `paket_tahap`**: salin baris `metode_tahap` dengan **`metode_tahap_default = true`** untuk `metode_id` paket, urut `metode_tahap_urutan` → `paket_tahap_urutan`, status awal `pending`. Tahap non-default tidak ikut otomatis. Bila 0 baris default → `422` (pesan: tidak ada tahap default pada metode).
 5. Buat baris `paket_detail` 1:1 (tanggal mulai/publish/selesai masih kosong sampai publish/selesai).
 
+**Aturan N:M:** satu request boleh masuk beberapa paket; satu paket boleh banyak request; paket boleh tanpa request (hanya `plan_item_id`).
 ### Publish & jalankan tahap
 
 1. `paket_publish`: set `paket_status = published`, isi `paket_detail.paket_tanggal_publish` (+ mulai).
@@ -81,7 +82,7 @@ Katalog penuh seed tetap di `tahap`; materialisasi per paket hanya yang terpetak
 ## Requirement yang Dicakup
 
 - FSD-4.2 — katalog tahap & pemetaan metode–tahap (materialisasi `paket_tahap`)
-- FSD-4.3 — pembentukan paket dari usulan disetujui + status paket
+- FSD-4.3 — pembentukan paket dari request disetujui + status paket
 - FSD-4.4 — dokumen paket; HPS rahasia
 - FSD-4.5 — monitoring (baca untuk executive; dashboard di modul lain)
 - FSD-5.4.1 — resolusi default `evaluasi_metode` metode → jenis → manual
@@ -94,7 +95,7 @@ Katalog penuh seed tetap di `tahap`; materialisasi per paket hanya yang terpetak
 
 | Tabel | Fungsi | Isolasi |
 |-------|--------|---------|
-| `paket` | Header paket + status + HPS + FK usulan/metode/evaluasi + PIC | `tenant_id` |
+| `paket` | Header paket + status + HPS + FK request/metode/evaluasi + PIC | `tenant_id` |
 | `paket_detail` | Tanggal mulai/publish/selesai (1:1) | `tenant_id`; PK = `paket_id` |
 | `paket_tahap` | Instance tahap per paket (SSOT status) | `tenant_id`; UNIQUE `(paket_id, tahap_id)`, `(paket_id, paket_tahap_urutan)` |
 | `paket_dokumen` | TOR/KAK, HPS (rahasia), undangan, BA, hasil evaluasi, penetapan | `tenant_id` |
@@ -105,7 +106,7 @@ Katalog penuh seed tetap di `tahap`; materialisasi per paket hanya yang terpetak
 
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
-| `usulan` | `usulan` | Sumber pembentukan (status `disetujui`) |
+| `request` | `request` | Sumber pembentukan (status `disetujui`) |
 | `metode` / `metode_tahap` / `tahap` | `master-data` | Salin metode + materialisasi tahap + flag wajib |
 | `evaluasi_metode` / `jenis_pengadaan` | `master-data` | Resolusi & override profil evaluasi |
 | `fw_users` / `fw_group_has_users` | framework | FK PIC / audit / groups di StageContext |
@@ -115,7 +116,7 @@ Katalog penuh seed tetap di `tahap`; materialisasi per paket hanya yang terpetak
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `usulan` | baca | Knex `usulan` status `disetujui` |
+| `request` | baca | Knex `request` status `disetujui` |
 | `master-data` | baca | `metode`, `metode_tahap`, `tahap`, `evaluasi_metode`, `jenis_pengadaan` |
 | `tender` | tulis tabel anak | Neighbor tulis `aanwijzing*` dari handler mereka; baca `paket_tahap` |
 | `bidding` | tulis tabel anak | `bidding_*` / `lelang*` — bukan UI submit harga di modul ini |
@@ -140,10 +141,10 @@ Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue.
 | `data_list` | `data` | `list` | Buka modul | `developer`, `tim-pengadaan`, `executive`, `pemeriksa-bast` | 0 |
 | `paket_list` | `paket` | `list` | Daftar paket | sama baca + `tim-pengadaan` | 0 |
 | `paket_get` | `paket` | `get` | Detail + tahap + dokumen | sama | 0 |
-| `paket_insert` | `paket` | `insert` | Bentuk paket dari usulan + materialisasi tahap | `developer`, `tim-pengadaan` | 1 |
+| `paket_insert` | `paket` | `insert` | Bentuk paket dari request + materialisasi tahap | `developer`, `tim-pengadaan` | 1 |
 | `paket_publish` | `paket` | `publish` | Terbitkan paket | `developer`, `tim-pengadaan` | 1 |
 | `paket_ubah_evaluasi_metode` | `paket` | `ubah_evaluasi_metode` | Override profil evaluasi (sebelum evaluasi) | `developer`, `tim-pengadaan` | 1 |
-| `paket_usulan_picklist` | `paket` | `usulan_picklist` | Usulan `disetujui` tanpa paket | `developer`, `tim-pengadaan` | 0 |
+| `paket_request_picklist` | `paket` | `request_picklist` | Request `disetujui` tanpa paket | `developer`, `tim-pengadaan` | 0 |
 | `paket_metode_picklist` | `paket` | `metode_picklist` | Metode pengadaan saat insert | `developer`, `tim-pengadaan` | 0 |
 | `paket_evaluasi_metode_picklist` | `paket` | `evaluasi_metode_picklist` | Profil evaluasi | `developer`, `tim-pengadaan` | 0 |
 | `paket_dokumen_list` | `paket_dokumen` | `list` | Daftar dokumen paket | baca groups | 0 |
@@ -186,5 +187,5 @@ Routing HTTP: `POST /api/m/paket/stage/{open\|submit\|close\|summary}` dengan `p
 - Penetapan pemenang + `vendor_id` pemenang → `penetapan` (Plan 13)
 - Dokumen kontrak legal / pola closure penuh → `kontrak`
 - CRUD master metode/tahap/profil evaluasi → `master-data`
-- Approval usulan & reserve saldo → `usulan`
+- Approval request & reserve saldo → `request`
 - Tabel anak tahap (`aanwijzing`, `bidding_ronde`, `bast`, …) — dibuat di plan modul pemiliknya; stub Task 2 hanya lifecycle SSOT di `paket_tahap`

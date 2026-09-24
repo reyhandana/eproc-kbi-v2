@@ -7,8 +7,8 @@ import { describe, it } from 'node:test';
 import { deepLinkForTipeDokumen, labelTipeDokumen, num } from './helpers.js';
 
 describe('deepLinkForTipeDokumen', () => {
-    it('memetakan usulan ke /m/usulan', () => {
-        assert.equal(deepLinkForTipeDokumen('usulan'), '/m/usulan');
+    it('memetakan request ke /m/request', () => {
+        assert.equal(deepLinkForTipeDokumen('request'), '/m/request');
     });
     it('memetakan bast ke kontrak', () => {
         assert.equal(deepLinkForTipeDokumen('bast'), '/m/kontrak');

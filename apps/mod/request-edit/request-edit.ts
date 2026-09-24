@@ -1,0 +1,82 @@
+import type { Knex } from 'knex';
+import {
+    dataList,
+    requestDokumenDelete,
+    requestDokumenInsert,
+    requestDokumenList,
+    requestGet,
+    requestInsert,
+    requestJenisKontrakPicklist,
+    requestJenisPengadaanPicklist,
+    requestMetodePicklist,
+    requestOrganisasiPicklist,
+    requestPlanItemPicklist,
+    requestSubmit,
+    requestTimSync,
+    requestUpdate,
+    requestVendorAdd,
+    requestVendorPicklist,
+    requestVendorRemove,
+} from '../_shared/eprocRequestService.js';
+
+/** Context dispatcher modul (subset yang dipakai). */
+type Ctx = {
+    moduleId: string;
+    userId: string;
+    user: Record<string, unknown>;
+    authorize: (moduleId: string, actionId: string) => Promise<void>;
+};
+
+/** Handler form buat/ubah request (wizard). */
+export async function handle(
+    knex: Knex,
+    ctx: Ctx,
+    option: string,
+    action: string,
+    params: Record<string, unknown> = {},
+): Promise<unknown> {
+    const key = `${option}_${action}`;
+    await ctx.authorize(ctx.moduleId, key);
+
+    switch (key) {
+        case 'data_list':
+            return dataList(knex, ctx);
+        case 'request_get':
+            return requestGet(knex, ctx, params);
+        case 'request_insert':
+            return requestInsert(knex, ctx, params);
+        case 'request_update':
+            return requestUpdate(knex, ctx, params);
+        case 'request_submit':
+            return requestSubmit(knex, ctx, params);
+        case 'request_tim_sync':
+            return requestTimSync(knex, ctx, params);
+        case 'request_vendor_add':
+            return requestVendorAdd(knex, ctx, params);
+        case 'request_vendor_remove':
+            return requestVendorRemove(knex, ctx, params);
+        case 'request_dokumen_list':
+            return requestDokumenList(knex, ctx, params);
+        case 'request_dokumen_insert':
+            return requestDokumenInsert(knex, ctx, params);
+        case 'request_dokumen_delete':
+            return requestDokumenDelete(knex, ctx, params);
+        case 'request_metode_picklist':
+            return requestMetodePicklist(knex, ctx, params);
+        case 'request_vendor_picklist':
+            return requestVendorPicklist(knex, ctx, params);
+        case 'request_plan_item_picklist':
+            return requestPlanItemPicklist(knex, ctx, params);
+        case 'request_jenis_pengadaan_picklist':
+            return requestJenisPengadaanPicklist(knex, ctx, params);
+        case 'request_jenis_kontrak_picklist':
+            return requestJenisKontrakPicklist(knex, ctx, params);
+        case 'request_organisasi_picklist':
+            return requestOrganisasiPicklist(knex, ctx);
+        default:
+            throw new Error(`ERR_ACTION_404: ${key}`);
+    }
+}
+
+/** Ekspor default selaras FwNodeModule. */
+export default { handle };

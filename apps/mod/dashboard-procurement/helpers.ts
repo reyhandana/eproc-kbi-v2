@@ -13,8 +13,8 @@ export const DASH_PROC_MSG = {
 
 /** Pemetaan tipe dokumen approval → module_id FW untuk deep-link. */
 const TIPE_TO_MODULE: Record<string, string> = {
-    usulan: 'usulan',
-    rencana: 'rencana',
+    request: 'request',
+    plan: 'plan',
     bast: 'kontrak',
     kontrak: 'kontrak',
     po_spk: 'kontrak',

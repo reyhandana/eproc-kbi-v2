@@ -1,0 +1,714 @@
+import { randomUUID } from 'node:crypto';
+import type { Knex } from 'knex';
+import { writeAudit } from '../_shared/eprocAudit.js';
+import { loadFlags } from '../_shared/eprocFlags.js';
+import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
+import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
+import { errValidate } from '../_shared/fwUserFacingErrors.js';
+import {
+    assertImportStub,
+    assertItemCanDelete,
+    assertItemCanSubmit,
+    assertItemEditable,
+    assertKirimComplete,
+    assertPaguUnlocked,
+    assertPlanMutateAllowed,
+    assertPlanTipeMatchesFlag,
+    PLAN_MSG,
+    isPgCheckViolation,
+    loadPlanBinding,
+    parseOptionalDate,
+    parseOptionalKategori,
+    parseOptionalText,
+    parseOptionalUuid,
+    parseOptionalVolume,
+    PLAN_EDITABLE_STATUS,
+    requirePagu,
+    requireTahun,
+    requireText,
+    requireUuid,
+    type PlanStatus,
+} from './helpers.js';
+
+/** Context dispatcher modul (subset yang dipakai). */
+type Ctx = {
+    moduleId: string;
+    userId: string;
+    user: Record<string, unknown>;
+    authorize: (moduleId: string, actionId: string) => Promise<void>;
+};
+
+/** tenant_id sesi — pesan ramah bila meta kosong. */
+function tenantOf(ctx: Ctx): string {
+    try {
+        return resolveTenantId(ctx as unknown as EprocCtx);
+    } catch {
+        throw errValidate(PLAN_MSG.TENANT);
+    }
+}
+
+/** Pastikan tabel domain ada. */
+async function assertTable(knex: Knex, table: string): Promise<void> {
+    const has = await knex.schema.hasTable(table);
+    if (!has) {
+        throw errValidate(PLAN_MSG.NOT_AVAILABLE);
+    }
+}
+
+/** Kolom form paket harus sudah dimigrasi. */
+async function assertPaketSchema(knex: Knex): Promise<void> {
+    await assertTable(knex, 'plan');
+    await assertTable(knex, 'plan_item');
+    if (!(await knex.schema.hasColumn('plan_item', 'plan_item_status'))) {
+        throw errValidate(PLAN_MSG.NOT_AVAILABLE);
+    }
+}
+
+/** Ambil angka count Knex. */
+function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
+    return Number(row?.[key] ?? 0);
+}
+
+/** Ubah error CHECK/FK Postgres menjadi pesan pengguna. */
+function reraiseDb(err: unknown): never {
+    const code = (err as { code?: string })?.code;
+    if (isPgCheckViolation(err) || code === '23503') {
+        throw errValidate(PLAN_MSG.CHECK_FAILED);
+    }
+    throw err;
+}
+
+/** Tulis jejak audit bila tabel tersedia. */
+async function audit(
+    knex: Knex,
+    ctx: Ctx,
+    tenantId: string,
+    entity: string,
+    id: string,
+    action: string,
+    before?: unknown,
+    after?: unknown,
+): Promise<void> {
+    if (!(await knex.schema.hasTable('audit_log'))) {
+        return;
+    }
+    await writeAudit(knex, {
+        tenantId,
+        entity,
+        id,
+        action,
+        before: before ?? null,
+        after: after ?? null,
+        userId: ctx.userId,
+    });
+}
+
+/** Ambil header plan milik tenant atau 422. */
+async function fetchPlan(
+    knex: Knex,
+    tenantId: string,
+    planId: string,
+): Promise<Record<string, unknown>> {
+    const row = await knex('plan').where({ plan_id: planId, tenant_id: tenantId }).first();
+    if (!row) {
+        throw errValidate(PLAN_MSG.NOT_FOUND);
+    }
+    return row as Record<string, unknown>;
+}
+
+/** Flag join master (dicek dulu — jangan await QueryBuilder Knex). */
+type PaketJoinFlags = { hasJenis: boolean; hasMetode: boolean };
+
+/** Cek tabel master untuk label jenis/metode. */
+async function paketJoinFlags(knex: Knex): Promise<PaketJoinFlags> {
+    return {
+        hasJenis: await knex.schema.hasTable(MD_TABLE.jenisPengadaan),
+        hasMetode: await knex.schema.hasTable(MD_TABLE.metode),
+    };
+}
+
+/** Ambil satu paket (item + tahun) atau 422. */
+async function fetchPaket(
+    knex: Knex,
+    tenantId: string,
+    itemId: string,
+): Promise<Record<string, unknown>> {
+    const join = await paketJoinFlags(knex);
+    const row = await paketSelect(knex, tenantId, join)
+        .where({ 'ri.plan_item_id': itemId, 'ri.tenant_id': tenantId })
+        .first();
+    if (!row) {
+        throw errValidate(PLAN_MSG.NOT_FOUND);
+    }
+    return row as Record<string, unknown>;
+}
+
+/** Query daftar/detail paket — sinkron; jangan di-await sebelum filter selesai. */
+function paketSelect(knex: Knex, tenantId: string, join: PaketJoinFlags): Knex.QueryBuilder {
+    let q: Knex.QueryBuilder = knex('plan_item as ri')
+        .join('plan as r', 'r.plan_id', 'ri.plan_id')
+        .where({ 'ri.tenant_id': tenantId });
+    const cols: string[] = ['ri.*', 'r.plan_tahun', 'r.plan_tipe'];
+    if (join.hasJenis) {
+        q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as jp`, 'jp.jenis_pengadaan_id', 'ri.jenis_pengadaan_id');
+        cols.push('jp.jenis_pengadaan_nama');
+    }
+    if (join.hasMetode) {
+        q = q.leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'ri.metode_id');
+        cols.push('m.metode_nama');
+    }
+    return q.select(cols);
+}
+
+/** Pastikan status header lama boleh diedit (action item_* kompatibilitas). */
+function assertEditableStatus(status: unknown, message: string = PLAN_MSG.STATUS_EDIT): void {
+    const s = String(status ?? '') as PlanStatus;
+    if (!(PLAN_EDITABLE_STATUS as readonly string[]).includes(s)) {
+        throw errValidate(message);
+    }
+}
+
+/** Cari atau buat header per tenant + tahun + tipe flag. */
+async function ensureHeader(
+    knex: Knex,
+    ctx: Ctx,
+    tenantId: string,
+    planType: string,
+    tahun: number,
+): Promise<Record<string, unknown>> {
+    const existing = await knex('plan')
+        .where({ tenant_id: tenantId, plan_tahun: tahun, plan_tipe: planType })
+        .orderBy('created_at', 'asc')
+        .first();
+    if (existing) {
+        return existing as Record<string, unknown>;
+    }
+
+    const planId = randomUUID();
+    const now = knex.fn.now();
+    const row = {
+        plan_id: planId,
+        tenant_id: tenantId,
+        plan_tipe: planType,
+        plan_tahun: tahun,
+        unit_id: null,
+        plan_status: 'aktif',
+        created_by: ctx.userId,
+        updated_by: ctx.userId,
+        created_at: now,
+        updated_at: now,
+    };
+    try {
+        await knex('plan').insert(row);
+    } catch (err) {
+        reraiseDb(err);
+    }
+    return row;
+}
+
+/** Isi field form opsional dari payload. */
+function applyFormFields(
+    patch: Record<string, unknown>,
+    params: Record<string, unknown>,
+    keys: string[],
+): void {
+    for (const key of keys) {
+        if (params[key] === undefined) {
+            continue;
+        }
+        if (key === 'jenis_pengadaan_id' || key === 'metode_id') {
+            patch[key] = parseOptionalUuid(params[key]);
+            continue;
+        }
+        if (key === 'plan_item_volume') {
+            patch[key] = parseOptionalVolume(params[key]);
+            continue;
+        }
+        if (key.startsWith('plan_item_tgl_')) {
+            patch[key] = parseOptionalDate(params[key]);
+            continue;
+        }
+        patch[key] = parseOptionalText(params[key]);
+    }
+}
+
+/** Nama kolom form selain nama/pagu/status. */
+const FORM_OPTIONAL_KEYS = [
+    'plan_item_unit',
+    'jenis_pengadaan_id',
+    'plan_item_lokasi',
+    'plan_item_uraian',
+    'plan_item_latar_belakang',
+    'plan_item_tujuan',
+    'plan_item_ruang_lingkup',
+    'plan_item_volume',
+    'plan_item_satuan',
+    'plan_item_sumber_anggaran',
+    'plan_item_kode_anggaran',
+    'metode_id',
+    'plan_item_jenis_kontrak',
+    'plan_item_tgl_mulai_pengadaan',
+    'plan_item_tgl_target_kontrak',
+    'plan_item_tgl_mulai_pelaksanaan',
+    'plan_item_tgl_selesai',
+    'plan_item_pic',
+    'plan_item_unit_kerja',
+    'plan_item_catatan',
+];
+
+/** Ringkasan buka modul + meta plan. */
+async function dataList(knex: Knex, ctx: Ctx) {
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    const planBinding = await loadPlanBinding(knex, tenantId);
+
+    let total = 0;
+    if (await knex.schema.hasTable('plan_item')) {
+        const countRow = await knex('plan_item').where({ tenant_id: tenantId }).count({ c: '*' }).first();
+        total = countNum(countRow as Record<string, unknown> | undefined);
+    }
+
+    return {
+        plan_type: flags.plan_type,
+        plan_binding: planBinding,
+        total_plan: total,
+        plan_enabled: flags.plan_type !== 'none',
+    };
+}
+
+/** Daftar paket paginasi (filter tahun). */
+async function planList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertPaketSchema(knex);
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    const { page, limit, offset } = parsePageLimit(params);
+    const keyword = String(params.keyword ?? '').trim();
+    const tahunRaw = params.plan_tahun ?? params.tahun;
+
+    const join = await paketJoinFlags(knex);
+    let q = paketSelect(knex, tenantId, join);
+    if (tahunRaw !== undefined && tahunRaw !== null && String(tahunRaw).trim() !== '') {
+        q = q.andWhere({ 'r.plan_tahun': requireTahun(tahunRaw) });
+    }
+    if (flags.plan_type !== 'none') {
+        q = q.andWhere({ 'r.plan_tipe': flags.plan_type });
+    }
+    q = applyKeywordIlike(q, keyword, ['ri.plan_item_nama', 'ri.plan_item_unit']);
+
+    const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
+    const total = countNum(countRow as Record<string, unknown> | undefined);
+    const rows = (await q
+        .clone()
+        .orderBy('r.plan_tahun', 'desc')
+        .orderBy('ri.updated_at', 'desc')
+        .limit(limit)
+        .offset(offset)) as Record<string, unknown>[];
+
+    return {
+        ...listResponse(rows, total, page, limit),
+        summary: {
+            plan_type: flags.plan_type,
+            plan_binding: await loadPlanBinding(knex, tenantId),
+        },
+    };
+}
+
+/** Detail satu paket. */
+async function planGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertPaketSchema(knex);
+    const tenantId = tenantOf(ctx);
+    const itemId = requireUuid(params.plan_item_id);
+    const row = await fetchPaket(knex, tenantId, itemId);
+    const flags = await loadFlags(knex, tenantId);
+    return {
+        ...row,
+        plan_type: flags.plan_type,
+        plan_binding: await loadPlanBinding(knex, tenantId),
+    };
+}
+
+/** Buat paket draf; header tahun otomatis. */
+async function planInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertPaketSchema(knex);
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    assertPlanMutateAllowed(flags);
+    assertPlanTipeMatchesFlag(flags, flags.plan_type);
+
+    const tahun = requireTahun(params.plan_tahun ?? params.tahun);
+    const nama = requireText(params.plan_item_nama);
+    const pagu = requirePagu(params.plan_item_pagu);
+    const header = await ensureHeader(knex, ctx, tenantId, flags.plan_type, tahun);
+
+    const itemId = randomUUID();
+    const now = knex.fn.now();
+    const row: Record<string, unknown> = {
+        plan_item_id: itemId,
+        plan_id: header.plan_id,
+        tenant_id: tenantId,
+        plan_item_nama: nama,
+        plan_item_pagu: pagu,
+        plan_item_saldo: pagu,
+        plan_item_status: 'draft',
+        created_by: ctx.userId,
+        updated_by: ctx.userId,
+        created_at: now,
+        updated_at: now,
+    };
+    applyFormFields(row, params, FORM_OPTIONAL_KEYS);
+
+    try {
+        await knex('plan_item').insert(row);
+    } catch (err) {
+        reraiseDb(err);
+    }
+
+    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'insert', null, row);
+
+    return {
+        result: { ok: true, plan_item_id: itemId },
+        message: 'Paket plan berhasil dibuat.',
+    };
+}
+
+/** Ubah paket (bukan final). */
+async function planUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertPaketSchema(knex);
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    assertPlanMutateAllowed(flags);
+
+    const itemId = requireUuid(params.plan_item_id);
+    const before = await fetchPaket(knex, tenantId, itemId);
+    assertItemEditable(before.plan_item_status);
+
+    const patch: Record<string, unknown> = {
+        updated_by: ctx.userId,
+        updated_at: knex.fn.now(),
+    };
+
+    if (params.plan_item_nama !== undefined) {
+        patch.plan_item_nama = requireText(params.plan_item_nama);
+    }
+    if (params.plan_item_pagu !== undefined) {
+        const pagu = requirePagu(params.plan_item_pagu);
+        if (pagu !== Number(before.plan_item_pagu)) {
+            assertPaguUnlocked(before.plan_item_pagu, before.plan_item_saldo);
+            patch.plan_item_pagu = pagu;
+            patch.plan_item_saldo = pagu;
+        }
+    }
+    applyFormFields(patch, params, FORM_OPTIONAL_KEYS);
+
+    try {
+        await knex('plan_item').where({ plan_item_id: itemId, tenant_id: tenantId }).update(patch);
+    } catch (err) {
+        reraiseDb(err);
+    }
+
+    const after = await fetchPaket(knex, tenantId, itemId);
+    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'update', before, after);
+
+    return {
+        result: { ok: true, plan_item_id: itemId },
+        message: 'Paket plan berhasil diperbarui.',
+    };
+}
+
+/** Kirim draf → dikirim (tanpa approval). */
+async function planSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertPaketSchema(knex);
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    assertPlanMutateAllowed(flags);
+
+    const itemId = requireUuid(params.plan_item_id);
+    const before = await fetchPaket(knex, tenantId, itemId);
+    assertItemCanSubmit(before.plan_item_status);
+    assertKirimComplete(before);
+
+    const now = knex.fn.now();
+    await knex('plan_item').where({ plan_item_id: itemId, tenant_id: tenantId }).update({
+        plan_item_status: 'dikirim',
+        updated_by: ctx.userId,
+        updated_at: now,
+    });
+
+    const after = await fetchPaket(knex, tenantId, itemId);
+    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'submit', before, after);
+
+    return {
+        result: { ok: true, plan_item_id: itemId, plan_item_status: 'dikirim' },
+        message: 'Paket plan dikirim.',
+    };
+}
+
+/** Hapus paket draf. */
+async function planDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertPaketSchema(knex);
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    assertPlanMutateAllowed(flags);
+
+    const itemId = requireUuid(params.plan_item_id);
+    const before = await fetchPaket(knex, tenantId, itemId);
+    assertItemCanDelete(before.plan_item_status);
+
+    await knex('plan_item').where({ plan_item_id: itemId, tenant_id: tenantId }).del();
+    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'delete', before, null);
+
+    return {
+        result: { ok: true, plan_item_id: itemId },
+        message: 'Paket plan dihapus.',
+    };
+}
+
+/** Picklist jenis pengadaan tenant. */
+async function planJenisPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const table = MD_TABLE.jenisPengadaan;
+    if (!(await knex.schema.hasTable(table))) {
+        return [];
+    }
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+    let q = knex(table).where({ tenant_id: tenantId });
+    q = applyKeywordIlike(q, keyword, ['jenis_pengadaan_nama']);
+    return q.clone().orderBy('jenis_pengadaan_nama', 'asc').limit(100).select('jenis_pengadaan_id', 'jenis_pengadaan_nama');
+}
+
+/** Picklist metode pengadaan tenant. */
+async function planMetodePicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const table = MD_TABLE.metode;
+    if (!(await knex.schema.hasTable(table))) {
+        return [];
+    }
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+    let q = knex(table).where({ tenant_id: tenantId });
+    if (await knex.schema.hasColumn(table, 'metode_aktif')) {
+        q = q.andWhere({ metode_aktif: true });
+    }
+    q = applyKeywordIlike(q, keyword, ['metode_nama', 'metode_kode']);
+    return q.clone().orderBy('metode_nama', 'asc').limit(100).select('metode_id', 'metode_kode', 'metode_nama');
+}
+
+/** Picklist jenis kontrak tenant (kode + flag). */
+async function planJenisKontrakPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const table = MD_TABLE.jenisKontrak;
+    if (!(await knex.schema.hasTable(table))) {
+        return [];
+    }
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+    let q = knex(table).where({ tenant_id: tenantId });
+    q = applyKeywordIlike(q, keyword, ['jenis_kontrak_kode', 'jenis_kontrak']);
+    return q
+        .clone()
+        .orderBy('jenis_kontrak', 'asc')
+        .limit(100)
+        .select(
+            'jenis_kontrak_id',
+            'jenis_kontrak_kode',
+            'jenis_kontrak',
+            'is_boq',
+            'is_milestone',
+            'is_kpi',
+            'is_po_turunan',
+        );
+}
+
+/** Daftar item satu header (kompatibilitas). */
+async function planItemList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'plan_item');
+    const tenantId = tenantOf(ctx);
+    const planId = requireUuid(params.plan_id);
+    await fetchPlan(knex, tenantId, planId);
+
+    const rows = await knex('plan_item')
+        .where({ plan_id: planId, tenant_id: tenantId })
+        .orderBy('created_at', 'asc')
+        .select('*');
+
+    return rows;
+}
+
+/** Tambah item pada header lama (kompatibilitas). */
+async function planItemInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'plan_item');
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    assertPlanMutateAllowed(flags);
+
+    const planId = requireUuid(params.plan_id);
+    const header = await fetchPlan(knex, tenantId, planId);
+    assertEditableStatus(header.plan_status, PLAN_MSG.STATUS_ITEM);
+
+    const nama = requireText(params.plan_item_nama);
+    const pagu = requirePagu(params.plan_item_pagu);
+    const kategori = parseOptionalKategori(params.plan_item_kategori);
+    const itemId = randomUUID();
+    const now = knex.fn.now();
+
+    const row: Record<string, unknown> = {
+        plan_item_id: itemId,
+        plan_id: planId,
+        tenant_id: tenantId,
+        plan_item_nama: nama,
+        plan_item_pagu: pagu,
+        plan_item_saldo: pagu,
+        plan_item_kategori: kategori,
+        created_by: ctx.userId,
+        updated_by: ctx.userId,
+        created_at: now,
+        updated_at: now,
+    };
+    if (await knex.schema.hasColumn('plan_item', 'plan_item_status')) {
+        row.plan_item_status = 'draft';
+    }
+
+    try {
+        await knex('plan_item').insert(row);
+    } catch (err) {
+        reraiseDb(err);
+    }
+
+    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'insert', null, row);
+
+    return {
+        result: { ok: true, plan_item_id: itemId },
+        message: 'Item plan ditambahkan.',
+    };
+}
+
+/** Ubah item header lama (kompatibilitas). */
+async function planItemUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'plan_item');
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    assertPlanMutateAllowed(flags);
+
+    const itemId = requireUuid(params.plan_item_id);
+    const before = await knex('plan_item')
+        .where({ plan_item_id: itemId, tenant_id: tenantId })
+        .first();
+    if (!before) {
+        throw errValidate(PLAN_MSG.NOT_FOUND);
+    }
+    const header = await fetchPlan(knex, tenantId, String((before as { plan_id: string }).plan_id));
+    assertEditableStatus(header.plan_status, PLAN_MSG.STATUS_ITEM);
+
+    const patch: Record<string, unknown> = {
+        updated_by: ctx.userId,
+        updated_at: knex.fn.now(),
+    };
+    if (params.plan_item_nama !== undefined) {
+        patch.plan_item_nama = requireText(params.plan_item_nama);
+    }
+    if (params.plan_item_pagu !== undefined) {
+        const pagu = requirePagu(params.plan_item_pagu);
+        patch.plan_item_pagu = pagu;
+        patch.plan_item_saldo = pagu;
+    }
+    if (params.plan_item_kategori !== undefined) {
+        patch.plan_item_kategori = parseOptionalKategori(params.plan_item_kategori);
+    }
+
+    try {
+        await knex('plan_item').where({ plan_item_id: itemId }).update(patch);
+    } catch (err) {
+        reraiseDb(err);
+    }
+
+    const after = await knex('plan_item').where({ plan_item_id: itemId }).first();
+    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'update', before, after);
+
+    return {
+        result: { ok: true, plan_item_id: itemId },
+        message: 'Item plan diperbarui.',
+    };
+}
+
+/** Hapus item header lama (kompatibilitas). */
+async function planItemDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'plan_item');
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    assertPlanMutateAllowed(flags);
+
+    const itemId = requireUuid(params.plan_item_id);
+    const before = await knex('plan_item')
+        .where({ plan_item_id: itemId, tenant_id: tenantId })
+        .first();
+    if (!before) {
+        throw errValidate(PLAN_MSG.NOT_FOUND);
+    }
+    const header = await fetchPlan(knex, tenantId, String((before as { plan_id: string }).plan_id));
+    assertEditableStatus(header.plan_status, PLAN_MSG.STATUS_ITEM);
+
+    await knex('plan_item').where({ plan_item_id: itemId }).del();
+    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'delete', before, null);
+
+    return {
+        result: { ok: true, plan_item_id: itemId },
+        message: 'Item plan dihapus.',
+    };
+}
+
+/** Stub impor E-RKAP. */
+async function planImport(_knex: Knex, ctx: Ctx, _params: Record<string, unknown>) {
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(_knex, tenantId);
+    assertPlanMutateAllowed(flags);
+    assertImportStub();
+}
+
+/** Handler modul plan. */
+export async function handle(
+    knex: Knex,
+    ctx: Ctx,
+    option: string,
+    action: string,
+    params: Record<string, unknown> = {},
+): Promise<unknown> {
+    const key = `${option}_${action}`;
+    await ctx.authorize(ctx.moduleId, key);
+
+    switch (key) {
+        case 'data_list':
+            return dataList(knex, ctx);
+        case 'plan_list':
+            return planList(knex, ctx, params);
+        case 'plan_get':
+            return planGet(knex, ctx, params);
+        case 'plan_insert':
+            return planInsert(knex, ctx, params);
+        case 'plan_update':
+            return planUpdate(knex, ctx, params);
+        case 'plan_submit':
+            return planSubmit(knex, ctx, params);
+        case 'plan_delete':
+            return planDelete(knex, ctx, params);
+        case 'plan_jenis_picklist':
+            return planJenisPicklist(knex, ctx, params);
+        case 'plan_metode_picklist':
+            return planMetodePicklist(knex, ctx, params);
+        case 'plan_jenis_kontrak_picklist':
+            return planJenisKontrakPicklist(knex, ctx, params);
+        case 'plan_item_list':
+            return planItemList(knex, ctx, params);
+        case 'plan_item_insert':
+            return planItemInsert(knex, ctx, params);
+        case 'plan_item_update':
+            return planItemUpdate(knex, ctx, params);
+        case 'plan_item_delete':
+            return planItemDelete(knex, ctx, params);
+        case 'plan_import':
+            return planImport(knex, ctx, params);
+        default:
+            throw new Error(`ERR_ACTION_404: ${key}`);
+    }
+}
+
+/** Ekspor default selaras FwNodeModule. */
+export default { handle };

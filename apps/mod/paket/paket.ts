@@ -62,7 +62,7 @@ function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
 /** Ubah error unik/CHECK Postgres menjadi pesan pengguna. */
 function reraiseDb(err: unknown): never {
     if (isPgUniqueViolation(err)) {
-        throw errValidate(PAKET_MSG.USULAN_HAS_PAKET);
+        throw errValidate(PAKET_MSG.CHECK_FAILED);
     }
     if (isPgCheckViolation(err)) {
         throw errValidate(PAKET_MSG.CHECK_FAILED);
@@ -278,7 +278,7 @@ async function paketList(
         .where({ 'p.tenant_id': tenantId })
         .select(
             'p.paket_id',
-            'p.usulan_id',
+            'p.plan_item_id',
             'p.metode_id',
             'p.evaluasi_metode_id',
             'p.paket_judul',
@@ -362,16 +362,34 @@ async function paketGet(
             >) ?? null;
     }
 
+    /** Request sumber lewat junction (boleh kosong bila plan-only). */
+    let requests: unknown[] = [];
+    if (await knex.schema.hasTable('paket_request')) {
+        requests = await knex('paket_request as pr')
+            .leftJoin('request as r', 'r.request_id', 'pr.request_id')
+            .where({ 'pr.paket_id': paketId, 'pr.tenant_id': tenantId })
+            .select(
+                'pr.paket_request_id',
+                'pr.request_id',
+                'pr.paket_request_qty',
+                'pr.paket_request_nilai',
+                'r.request_judul',
+                'r.request_hps',
+                'r.request_status',
+            );
+    }
+
     return {
         ...paket,
         detail: detail ?? null,
         metode,
         tahapan: tahapanEnriched,
+        requests,
         dokumen,
     };
 }
 
-/** paket.insert — dari usulan disetujui + materialisasi tahap. */
+/** paket.insert — dari request[] dan/atau plan_item + materialisasi tahap. */
 async function paketInsert(
     knex: Knex,
     ctx: Ctx,
@@ -380,29 +398,63 @@ async function paketInsert(
     await ctx.authorize(ctx.moduleId, 'paket_insert');
     const tenantId = tenantOf(ctx);
     await assertTable(knex, 'paket');
-    await assertTable(knex, 'usulan');
     await assertTable(knex, MD_TABLE.metodeTahap);
 
-    const usulanId = requireUuid(params.usulan_id, PAKET_MSG.USULAN_REQUIRED);
-    const usulan = await knex('usulan')
-        .where({ usulan_id: usulanId, tenant_id: tenantId })
-        .first();
-    if (!usulan) {
-        throw errValidate(PAKET_MSG.USULAN_NOT_FOUND);
+    /** Daftar request sumber (kompatibel: request_id tunggal atau request_ids[]). */
+    const requestIds: string[] = [];
+    const rawIds = params.request_ids;
+    if (Array.isArray(rawIds)) {
+        for (const x of rawIds) {
+            const id = parseOptionalUuid(x);
+            if (id && !requestIds.includes(id)) requestIds.push(id);
+        }
     }
-    if (String((usulan as { usulan_status?: string }).usulan_status) !== 'disetujui') {
-        throw errValidate(PAKET_MSG.USULAN_STATUS);
+    const single = parseOptionalUuid(params.request_id);
+    if (single && !requestIds.includes(single)) requestIds.push(single);
+
+    const planItemId = parseOptionalUuid(params.plan_item_id);
+    if (requestIds.length === 0 && !planItemId) {
+        throw errValidate(PAKET_MSG.SOURCE_REQUIRED);
     }
 
-    const existing = await knex('paket').where({ usulan_id: usulanId }).first();
-    if (existing) {
-        throw errValidate(PAKET_MSG.USULAN_HAS_PAKET);
+    /** Baris request yang divalidasi. */
+    const requests: Record<string, unknown>[] = [];
+    if (requestIds.length > 0) {
+        await assertTable(knex, 'request');
+        for (const requestId of requestIds) {
+            const request = await knex('request')
+                .where({ request_id: requestId, tenant_id: tenantId })
+                .first();
+            if (!request) {
+                throw errValidate(PAKET_MSG.REQUEST_NOT_FOUND);
+            }
+            if (String((request as { request_status?: string }).request_status) !== 'disetujui') {
+                throw errValidate(PAKET_MSG.REQUEST_STATUS);
+            }
+            requests.push(request as Record<string, unknown>);
+        }
     }
 
-    const metodeId = resolvePaketMetodeId(
-        params.metode_id,
-        (usulan as { metode_id?: unknown }).metode_id,
-    );
+    /** Item rencana untuk jalur plan-only / referensi. */
+    let planItem: Record<string, unknown> | null = null;
+    if (planItemId) {
+        await assertTable(knex, 'plan_item');
+        planItem = (await knex('plan_item')
+            .where({ plan_item_id: planItemId, tenant_id: tenantId })
+            .first()) as Record<string, unknown> | null;
+        if (!planItem) {
+            throw errValidate(PAKET_MSG.PLAN_ITEM_NOT_FOUND);
+        }
+        if (String(planItem.plan_item_status ?? '') !== 'dikirim') {
+            throw errValidate(PAKET_MSG.PLAN_ITEM_STATUS);
+        }
+    }
+
+    const metodeFallback =
+        (requests[0] as { metode_id?: unknown } | undefined)?.metode_id ??
+        planItem?.metode_id ??
+        null;
+    const metodeId = resolvePaketMetodeId(params.metode_id, metodeFallback);
     const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId }).first();
     if (!metode) {
         throw errValidate(PAKET_MSG.METODE_REQUIRED);
@@ -454,6 +506,17 @@ async function paketInsert(
         throw errValidate(PAKET_MSG.METODE_TAHAP_EMPTY);
     }
 
+    const judulFromParams = String(params.paket_judul ?? '').trim();
+    const paketJudul =
+        judulFromParams ||
+        String(requests[0]?.request_judul ?? planItem?.plan_item_nama ?? 'Paket pengadaan');
+    let paketHps: number | null = null;
+    if (requests.length > 0) {
+        paketHps = requests.reduce((sum, r) => sum + Number(r.request_hps ?? 0), 0);
+    } else if (planItem) {
+        paketHps = Number(planItem.plan_item_pagu ?? 0) || null;
+    }
+
     const paketId = randomUUID();
     const now = knex.fn.now();
     const pic = parseOptionalUuid(params.paket_pic_user_id);
@@ -463,12 +526,12 @@ async function paketInsert(
             await trx('paket').insert({
                 paket_id: paketId,
                 tenant_id: tenantId,
-                usulan_id: usulanId,
+                plan_item_id: planItemId,
                 metode_id: metodeId,
                 evaluasi_metode_id: evaluasiMetodeId,
                 paket_pic_user_id: pic,
-                paket_judul: String((usulan as { usulan_judul: string }).usulan_judul),
-                paket_hps: (usulan as { usulan_hps?: number | null }).usulan_hps ?? null,
+                paket_judul: paketJudul,
+                paket_hps: paketHps,
                 paket_tkdn: null,
                 paket_status: 'draft',
                 created_by: ctx.userId,
@@ -488,6 +551,23 @@ async function paketInsert(
                 created_at: now,
                 updated_at: now,
             });
+
+            if (requests.length > 0 && (await trx.schema.hasTable('paket_request'))) {
+                for (const r of requests) {
+                    await trx('paket_request').insert({
+                        paket_request_id: randomUUID(),
+                        tenant_id: tenantId,
+                        paket_id: paketId,
+                        request_id: String(r.request_id),
+                        paket_request_qty: null,
+                        paket_request_nilai: r.request_hps ?? null,
+                        created_by: ctx.userId,
+                        updated_by: ctx.userId,
+                        created_at: now,
+                        updated_at: now,
+                    });
+                }
+            }
 
             for (const mt of materialized) {
                 await trx('paket_tahap').insert({
@@ -510,7 +590,11 @@ async function paketInsert(
         reraiseDb(err);
     }
 
-    await audit(knex, ctx, tenantId, 'paket', paketId, 'insert', null, { paket_id: paketId });
+    await audit(knex, ctx, tenantId, 'paket', paketId, 'insert', null, {
+        paket_id: paketId,
+        request_ids: requestIds,
+        plan_item_id: planItemId,
+    });
     return { result: { ok: true, paket_id: paketId }, message: 'Paket berhasil dibentuk' };
 }
 
@@ -616,28 +700,53 @@ async function paketUbahEvaluasiMetode(
     };
 }
 
-/** Picklist usulan disetujui tanpa paket. */
-async function paketUsulanPicklist(
+/** Picklist request disetujui (boleh sudah terpakai di paket lain — pecah diizinkan). */
+async function paketRequestPicklist(
     knex: Knex,
     ctx: Ctx,
     params: Record<string, unknown>,
 ): Promise<unknown[]> {
-    await ctx.authorize(ctx.moduleId, 'paket_usulan_picklist');
+    await ctx.authorize(ctx.moduleId, 'paket_request_picklist');
     const tenantId = tenantOf(ctx);
-    await assertTable(knex, 'usulan');
-    const q = knex('usulan as u')
-        .leftJoin('paket as p', 'p.usulan_id', 'u.usulan_id')
-        .where({ 'u.tenant_id': tenantId, 'u.usulan_status': 'disetujui' })
-        .whereNull('p.paket_id')
-        .select('u.usulan_id', 'u.usulan_judul', 'u.usulan_hps', 'u.metode_id', 'u.updated_at')
+    await assertTable(knex, 'request');
+    const q = knex('request as u')
+        .where({ 'u.tenant_id': tenantId, 'u.request_status': 'disetujui' })
+        .select('u.request_id', 'u.request_judul', 'u.request_hps', 'u.metode_id', 'u.updated_at')
         .orderBy('u.updated_at', 'desc')
         .limit(Math.min(Number(params.limit ?? 100) || 100, 200));
 
-    applyKeywordIlike(q, String(params.keyword ?? params.q ?? ''), ['u.usulan_judul']);
+    applyKeywordIlike(q, String(params.keyword ?? params.q ?? ''), ['u.request_judul']);
     return q;
 }
 
-/** Picklist metode pengadaan tenant (baca lokal, bukan modul usulan). */
+/** Picklist plan_item berstatus dikirim (jalur plan-only). */
+async function paketPlanItemPicklist(
+    knex: Knex,
+    ctx: Ctx,
+    params: Record<string, unknown>,
+): Promise<unknown[]> {
+    await ctx.authorize(ctx.moduleId, 'paket_plan_item_picklist');
+    const tenantId = tenantOf(ctx);
+    if (!(await knex.schema.hasTable('plan_item'))) {
+        return [];
+    }
+    const q = knex('plan_item as pi')
+        .where({ 'pi.tenant_id': tenantId, 'pi.plan_item_status': 'dikirim' })
+        .select(
+            'pi.plan_item_id',
+            'pi.plan_item_nama',
+            'pi.plan_item_pagu',
+            'pi.plan_item_saldo',
+            'pi.metode_id',
+            'pi.updated_at',
+        )
+        .orderBy('pi.updated_at', 'desc')
+        .limit(Math.min(Number(params.limit ?? 100) || 100, 200));
+    applyKeywordIlike(q, String(params.keyword ?? params.q ?? ''), ['pi.plan_item_nama']);
+    return q;
+}
+
+/** Picklist metode pengadaan tenant (baca lokal, bukan modul request). */
 async function paketMetodePicklist(
     knex: Knex,
     ctx: Ctx,
@@ -995,8 +1104,10 @@ async function handle(
             return paketPublish(knex, ctx, params);
         case 'paket.ubah_evaluasi_metode':
             return paketUbahEvaluasiMetode(knex, ctx, params);
-        case 'paket.usulan_picklist':
-            return paketUsulanPicklist(knex, ctx, params);
+        case 'paket.request_picklist':
+            return paketRequestPicklist(knex, ctx, params);
+        case 'paket.plan_item_picklist':
+            return paketPlanItemPicklist(knex, ctx, params);
         case 'paket.metode_picklist':
             return paketMetodePicklist(knex, ctx, params);
         case 'paket.evaluasi_metode_picklist':

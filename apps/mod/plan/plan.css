@@ -1,0 +1,109 @@
+/* Token visual modul plan — form/panel di dalam EprocDomainCard */
+
+.module-plan {
+  --er-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --er-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --er-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --er-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+
+  font-size: var(--fw-font-size-md);
+  color: var(--fw-text, var(--p-text-color, #0f172a));
+}
+
+.module-plan .er-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  width: 100%;
+}
+
+.module-plan .er-toolbar .p-inputtext {
+  min-width: 10rem;
+}
+
+.module-plan .er-panel {
+  background: var(--er-surface);
+  border: 1px solid var(--er-border);
+  border-radius: var(--er-radius);
+  padding: 0.75rem 1rem;
+}
+
+.module-plan .er-dl {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.module-plan .er-dl dt {
+  color: var(--er-text-muted);
+  margin: 0;
+}
+
+.module-plan .er-dl dd {
+  margin: 0;
+}
+
+.module-plan .er-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.module-plan .er-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.module-plan .er-field label {
+  display: block;
+  margin-bottom: 0;
+  font-size: 0.8rem;
+  color: var(--er-text-muted);
+}
+
+.module-plan .er-span-2 {
+  grid-column: 1 / -1;
+}
+
+.module-plan .er-block {
+  border: 1px solid var(--er-border);
+  border-radius: var(--er-radius);
+  background: var(--er-surface);
+  padding: 0.75rem 1rem 1rem;
+  margin: 0 0 0.85rem;
+}
+
+.module-plan .er-block legend {
+  padding: 0 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.module-plan .er-muted {
+  color: var(--er-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-plan .er-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--er-text-muted);
+}
+
+.module-plan .er-empty img {
+  max-width: 8rem;
+  opacity: 0.85;
+}
+
+.module-plan .er-money {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

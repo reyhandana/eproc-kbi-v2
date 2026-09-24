@@ -278,7 +278,7 @@ async function metodeDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown
     await assertNotReferenced(knex, [
         { table: MD_TABLE.metodeTahap, where: { metode_id: id } },
         { table: MD_TABLE.dokumenMetode, where: { metode_id: id } },
-        { table: 'usulan', where: { metode_id: id } },
+        { table: 'request', where: { metode_id: id } },
         { table: 'paket', where: { metode_id: id } },
     ]);
     await knex(MD_TABLE.metode).where({ metode_id: id, tenant_id: tenantId }).delete();

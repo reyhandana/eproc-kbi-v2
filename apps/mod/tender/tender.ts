@@ -153,7 +153,7 @@ async function fetchPaketPublik(
         .select(
             'p.paket_id',
             'p.tenant_id',
-            'p.usulan_id',
+            'p.plan_item_id',
             'p.metode_id',
             'p.paket_judul',
             'p.paket_status',
@@ -288,7 +288,7 @@ async function paketPublikList(knex: Knex, ctx: Ctx, params: Record<string, unkn
         'p.paket_id',
         'p.paket_judul',
         'p.paket_status',
-        'p.usulan_id',
+        'p.plan_item_id',
         'p.metode_id',
         'm.metode_kode',
         'm.metode_nama',
@@ -344,17 +344,17 @@ async function undanganKirim(knex: Knex, ctx: Ctx, params: Record<string, unknow
     const paketId = requireUuid(params.paket_id);
     const paket = await fetchPaketPublik(knex, tenantId, paketId);
 
-    const fromUsulan: string[] = [];
-    const usulanId = String(paket.usulan_id ?? '').trim();
-    // Prefer usulan_vendor bila paket punya usulan sumber.
-    if (usulanId && (await knex.schema.hasTable('usulan_vendor'))) {
-        const uvRows = await knex('usulan_vendor')
-            .where({ usulan_id: usulanId, tenant_id: tenantId })
-            .select('vendor_id');
+    const fromRequest: string[] = [];
+    // Prefer request_vendor dari semua request terhubung paket (N:M).
+    if (await knex.schema.hasTable('paket_request') && (await knex.schema.hasTable('request_vendor'))) {
+        const uvRows = await knex('paket_request as pr')
+            .join('request_vendor as rv', 'rv.request_id', 'pr.request_id')
+            .where({ 'pr.paket_id': paketId, 'pr.tenant_id': tenantId })
+            .select('rv.vendor_id');
         for (const r of uvRows) {
             const vid = String((r as { vendor_id?: unknown }).vendor_id ?? '').trim();
-            if (vid) {
-                fromUsulan.push(vid);
+            if (vid && !fromRequest.includes(vid)) {
+                fromRequest.push(vid);
             }
         }
     }
@@ -376,11 +376,11 @@ async function undanganKirim(knex: Knex, ctx: Ctx, params: Record<string, unknow
     }
 
     // Payload menang: undangan hanya ke yang dipilih UI.
-    // Bila payload kosong → bulk dari usulan_vendor (kandidat sumber paket).
+    // Bila payload kosong → bulk dari request_vendor (kandidat sumber paket).
     const vendorIds =
         payloadIds.length > 0
-            ? mergeUndanganVendorIds({ fromUsulanVendor: [], fromPayload: payloadIds })
-            : mergeUndanganVendorIds({ fromUsulanVendor: fromUsulan, fromPayload: [] });
+            ? mergeUndanganVendorIds({ fromRequestVendor: [], fromPayload: payloadIds })
+            : mergeUndanganVendorIds({ fromRequestVendor: fromRequest, fromPayload: [] });
     if (vendorIds.length === 0) {
         throw errValidate(TENDER_MSG.REQUIRED_FIELD);
     }
@@ -986,29 +986,31 @@ async function tenderPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, 
         .clone()
         .orderBy('paket_judul', 'asc')
         .limit(100)
-        .select('paket_id', 'paket_judul', 'paket_status', 'usulan_id', 'metode_id');
+        .select('paket_id', 'paket_judul', 'paket_status', 'plan_item_id', 'metode_id');
 }
 
-/** Picklist vendor active (+ opsional filter usulan). */
+/** Picklist vendor active (+ opsional filter request). */
 async function tenderVendorPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     const tenantId = tenantOf(ctx);
     const keyword = String(params.keyword ?? '').trim();
-    const usulanId = parseOptionalUuid(params.usulan_id);
+    const requestId = parseOptionalUuid(params.request_id);
     const paketId = parseOptionalUuid(params.paket_id);
 
-    // Bila paket_id → resolve usulan_id dari paket (prefer usulan_vendor).
-    let filterUsulan = usulanId;
-    if (!filterUsulan && paketId) {
-        const paket = await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first();
-        filterUsulan = parseOptionalUuid((paket as { usulan_id?: unknown } | undefined)?.usulan_id);
+    // Bila paket_id → resolve request lewat paket_request (ambil yang pertama untuk filter).
+    let filterRequest = requestId;
+    if (!filterRequest && paketId && (await knex.schema.hasTable('paket_request'))) {
+        const link = await knex('paket_request')
+            .where({ paket_id: paketId, tenant_id: tenantId })
+            .first();
+        filterRequest = parseOptionalUuid((link as { request_id?: unknown } | undefined)?.request_id);
     }
 
-    if (filterUsulan && (await knex.schema.hasTable('usulan_vendor'))) {
-        let q = knex('usulan_vendor as uv')
+    if (filterRequest && (await knex.schema.hasTable('request_vendor'))) {
+        let q = knex('request_vendor as uv')
             .join('vendor as v', 'v.vendor_id', 'uv.vendor_id')
             .where({
-                'uv.usulan_id': filterUsulan,
+                'uv.request_id': filterRequest,
                 'uv.tenant_id': tenantId,
                 'v.vendor_status': 'active',
             });

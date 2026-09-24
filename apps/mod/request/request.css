@@ -1,0 +1,95 @@
+/* Token visual modul request — chrome Card + AppTable */
+
+.module-request {
+  --eu-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --eu-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --eu-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --eu-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --eu-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --eu-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --eu-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --eu-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --eu-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--eu-font);
+  color: var(--eu-text);
+  background: transparent;
+  min-width: 0;
+}
+
+.module-request .eu-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.module-request .eu-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  color: var(--eu-text-muted);
+}
+
+.module-request .eu-empty img {
+  width: 7rem;
+  opacity: 0.85;
+}
+
+.module-request .eu-panel {
+  background: var(--eu-surface);
+  border: 1px solid var(--eu-border);
+  border-radius: var(--eu-radius);
+  padding: 0.75rem 1rem;
+}
+
+.module-request .eu-dl {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+}
+
+.module-request .eu-dl dt {
+  color: var(--eu-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-request .eu-dl dd {
+  margin: 0;
+}
+
+.module-request .eu-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.module-request .eu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.module-request .eu-field label {
+  font-size: 0.8rem;
+  color: var(--eu-text-muted);
+}
+
+.module-request .eu-muted {
+  color: var(--eu-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-request .eu-table {
+  background: var(--eu-surface);
+  border-radius: var(--eu-radius);
+}
+
+.module-request .eu-money {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

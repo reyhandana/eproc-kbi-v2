@@ -85,7 +85,7 @@ describe('mergeUndanganVendorIds', () => {
     it('mengutamakan usulan lalu payload, unik', () => {
         assert.deepEqual(
             mergeUndanganVendorIds({
-                fromUsulanVendor: ['a', 'b'],
+                fromRequestVendor: ['a', 'b'],
                 fromPayload: ['b', 'c', ''],
             }),
             ['a', 'b', 'c'],

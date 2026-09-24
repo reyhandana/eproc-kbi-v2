@@ -185,7 +185,7 @@ export async function getExecutiveLive(knex: Knex, tenantId: string): Promise<Ex
     let paketSelesai = 0;
     let nilaiHps = 0;
     let nilaiKontrak = 0;
-    let usulanAktif = 0;
+    let requestAktif = 0;
     let vendorActive = 0;
 
     if (await knex.schema.hasTable('paket')) {
@@ -217,11 +217,11 @@ export async function getExecutiveLive(knex: Knex, tenantId: string): Promise<Ex
         nilaiKontrak = Number(sumRow?.s ?? 0);
     }
 
-    if (await knex.schema.hasTable('usulan')) {
-        usulanAktif = num(
-            (await knex('usulan')
+    if (await knex.schema.hasTable('request')) {
+        requestAktif = num(
+            (await knex('request')
                 .where({ tenant_id: tenantId })
-                .whereIn('usulan_status', ['dikirim', 'pending', 'disetujui'])
+                .whereIn('request_status', ['dikirim', 'pending', 'disetujui'])
                 .count('* as c')
                 .first()) as Record<string, unknown>,
         );
@@ -242,7 +242,7 @@ export async function getExecutiveLive(knex: Knex, tenantId: string): Promise<Ex
             paket_selesai: paketSelesai,
             nilai_hps_berjalan: nilaiHps,
             nilai_kontrak: nilaiKontrak,
-            usulan_aktif: usulanAktif,
+            request_aktif: requestAktif,
             vendor_active: vendorActive,
         },
         data_source: 'live',

@@ -1,5 +1,22 @@
 # Changelog: paket
 
+## 2026-09-10 — N:M request + plan-only
+
+### Added
+
+- Tabel `paket_request` (junction); `paket.plan_item_id` nullable.
+- Action `paket_plan_item_picklist`; insert menerima `request_ids[]` dan/atau `plan_item_id`.
+- Skrip `114`–`116` (rename domain + RBAC).
+
+### Changed
+
+- Hapus unik 1 request = 1 paket; UI MultiSelect request + opsi plan-only.
+- Detail paket mengembalikan array `requests`.
+
+### Removed
+
+- Kolom `paket.usulan_id` / FK 1:1 (diganti junction).
+
 ## 2026-09-10 — Materialisasi tahap default saja
 
 ### Changed
@@ -10,11 +27,11 @@
 
 ### Added
 
-- Action `paket_metode_picklist` (baca `md_metode`) agar Tim Pengadaan dapat mengunci metode bila usulan unit kosong (`084_usulan_metode_optional.sql`).
+- Action `paket_metode_picklist` (baca `md_metode`) agar Tim Pengadaan dapat mengunci metode bila request unit kosong (`084_request_metode_optional.sql`).
 
 ### Changed
 
-- `paket_insert` memakai `metode_id` payload, fallback ke `usulan.metode_id`; wajib salah satunya.
+- `paket_insert` memakai `metode_id` payload, fallback ke `request.metode_id`; wajib salah satunya.
 
 ## 2026-09-08
 
@@ -124,7 +141,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 - Dispatcher `paket.ts` — `paket_*`, dokumen, picklist, `stage.open|submit|close|summary` dengan authorize `stage_{tahap_kode}_{action}`; `activateNextStage` tanpa auto-open; skip opsional via `skip=true`; notifikasi `eprocNotify`.
 - Helper + tes: resolusi evaluasi metode, materialisasi urutan, builder action_id, skip optional, selesai paket.
 - UI `paket.vue` + CSS + `StageStubPanel` — list, ruang kerja timeline, form insert/dokumen/evaluasi.
-- Action picklist di skrip `043`: `paket_usulan_picklist`, `paket_evaluasi_metode_picklist`.
+- Action picklist di skrip `043`: `paket_request_picklist`, `paket_evaluasi_metode_picklist`.
 
 ### Changed
 
@@ -142,7 +159,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Added
 
-- `SPEC.md` — flow pembentukan paket dari usulan `disetujui`, resolusi `evaluasi_metode_id`, materialisasi `paket_tahap`, publish/open/close tahap, dokumen TOR/HPS (HPS rahasia), mapping stub Task 2 ke `tahap_kode` seed, matriks action/RBAC, batas vs tender/bidding/evaluasi/kontrak.
+- `SPEC.md` — flow pembentukan paket dari request `disetujui`, resolusi `evaluasi_metode_id`, materialisasi `paket_tahap`, publish/open/close tahap, dokumen TOR/HPS (HPS rahasia), mapping stub Task 2 ke `tahap_kode` seed, matriks action/RBAC, batas vs tender/bidding/evaluasi/kontrak.
 - Skrip `docs/database/script/042_create_paket_tables.sql` — DDL `paket`, `paket_detail`, `paket_tahap`, `paket_dokumen`.
 - Skrip `docs/database/script/043_insert_paket_module.sql` — registrasi modul + action inti + RBAC `developer` / `tim-pengadaan` / `executive` (baca).
 - Skrip `docs/database/script/044_insert_paket_stage_actions.sql` — action granular `stage_{kode}_{open|submit|close|summary}` untuk 8 kode seed MVP; `log=1` pada close; `pemeriksa-bast` untuk BAST.

@@ -35,7 +35,7 @@ const pageError = ref('');
 /** Opsi jenis laporan dari API. */
 const reportOptions = ref([]);
 /** Jenis laporan terpilih. */
-const reportType = ref('usulan');
+const reportType = ref('request');
 /** Rentang tanggal (Date[]). */
 const periodDates = ref(null);
 /** Kolom hasil. */
@@ -84,7 +84,7 @@ async function loadCatalog() {
 /** Muat data laporan aktif. */
 async function loadReport() {
   const actionMap = {
-    usulan: 'usulan',
+    request: 'request',
     pengadaan: 'pengadaan',
     vendor: 'vendor',
     metode_jenis: 'metode_jenis',

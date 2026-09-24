@@ -13,7 +13,7 @@ import {
 
 describe('isReportType / resolvePeriod', () => {
     it('mengenali jenis laporan', () => {
-        assert.equal(isReportType('usulan'), true);
+        assert.equal(isReportType('request'), true);
         assert.equal(isReportType('xyz'), false);
     });
     it('menormalkan periode terbalik', () => {

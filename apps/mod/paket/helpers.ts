@@ -59,10 +59,12 @@ export const PAKET_MSG = {
     NOT_AVAILABLE: 'Data paket belum tersedia. Hubungi administrator.',
     TENANT: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
     REQUIRED_FIELD: 'Lengkapi isian yang wajib.',
-    USULAN_REQUIRED: 'Usulan wajib dipilih.',
-    USULAN_NOT_FOUND: 'Usulan tidak ditemukan.',
-    USULAN_STATUS: 'Paket hanya dapat dibentuk dari usulan yang sudah disetujui.',
-    USULAN_HAS_PAKET: 'Usulan ini sudah memiliki paket.',
+    SOURCE_REQUIRED: 'Pilih minimal satu request dan/atau item rencana (plan).',
+    REQUEST_REQUIRED: 'Request wajib dipilih bila tidak memakai item rencana.',
+    REQUEST_NOT_FOUND: 'Request tidak ditemukan.',
+    REQUEST_STATUS: 'Paket hanya dapat dibentuk dari request yang sudah disetujui.',
+    PLAN_ITEM_NOT_FOUND: 'Item rencana tidak ditemukan.',
+    PLAN_ITEM_STATUS: 'Paket dari rencana hanya dari item berstatus dikirim.',
     METODE_REQUIRED: 'Metode pengadaan wajib dipilih untuk membentuk paket.',
     METODE_TAHAP_EMPTY:
         'Tidak ada tahap default pada metode ini. Tandai tahap sebagai default di Pemetaan Metode–Tahap.',
@@ -125,15 +127,15 @@ export function parseOptionalUuid(value: unknown): string | null {
     return requireUuid(value);
 }
 
-/** Metode paket: pilihan Tim Pengadaan mengalahkan usulan unit. */
-export function resolvePaketMetodeId(payloadMetodeId: unknown, usulanMetodeId: unknown): string {
+/** Metode paket: pilihan Tim Pengadaan mengalahkan request unit. */
+export function resolvePaketMetodeId(payloadMetodeId: unknown, requestMetodeId: unknown): string {
     const fromPayload = parseOptionalUuid(payloadMetodeId);
     if (fromPayload) {
         return fromPayload;
     }
-    const fromUsulan = parseOptionalUuid(usulanMetodeId);
-    if (fromUsulan) {
-        return fromUsulan;
+    const fromRequest = parseOptionalUuid(requestMetodeId);
+    if (fromRequest) {
+        return fromRequest;
     }
     throw errValidate(PAKET_MSG.METODE_REQUIRED);
 }

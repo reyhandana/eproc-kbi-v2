@@ -274,7 +274,7 @@ async function jenisDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     const id = requireUuid(params.jenis_pengadaan_id, 'Jenis pengadaan belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.jenisPengadaan, 'jenis_pengadaan_id', id, tenantId);
     await assertNotReferenced(knex, [
-        { table: 'usulan', where: { jenis_pengadaan_id: id } },
+        { table: 'request', where: { jenis_pengadaan_id: id } },
         { table: 'paket', where: { jenis_pengadaan_id: id } },
     ]);
     await knex(MD_TABLE.jenisPengadaan).where({ jenis_pengadaan_id: id, tenant_id: tenantId }).delete();

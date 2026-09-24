@@ -42,10 +42,10 @@
 | `master-user-instansi` | struktur organisasi (eoffice port) | 1 | Inti |
 | `config-engine` | [04](04-config-engine.md) | 1 | Inti |
 | `vendor` | [05](05-vendor.md) | 1 | Inti |
-| `rencana` | [06](06-rencana.md) | 1 (on/off) | Pluggable |
+| `plan` | [06](06-rencana.md) | 1 (on/off) | Pluggable |
 | `prakondisi` | [07](07-prakondisi.md) | 2 | Pluggable |
-| `usulan` | [08](08-usulan.md) | 1 | Inti |
-| `paket` | [09](09-paket.md) | 1 | Inti (jantung stage engine) |
+| `request` | [08](08-usulan.md) | 1 | Inti |
+| `paket` | [09](09-paket.md) | 1 | Inti (jantung stage engine; N:M `paket_request` + plan-only) |
 | `tender` | [10](10-tender.md) | 1 | Inti |
 | `bidding` | [11](11-bidding.md) | 1 | Inti (lelang = Fase 3) |
 | `evaluasi` | [12](12-evaluasi.md) | 1–2 | Inti (`lowest_price` + Weighted/HEA/MPV/FPPMKL + sanggah) |
@@ -68,9 +68,9 @@ master-instansi → master-organisasi → master-user-instansi
         ↓
 05 vendor
         ↓
-06 rencana (opsional)  →  07 prakondisi (Fase 2)
+06 plan (opsional)  →  07 prakondisi (Fase 2)
         ↓
-08 usulan  →  09 paket (stage registry)
+08 request  →  09 paket (stage registry; N:M request + plan-only)
         ↓
    ┌────┼────┬──────────┐
 10 tender  11 bidding  12 evaluasi

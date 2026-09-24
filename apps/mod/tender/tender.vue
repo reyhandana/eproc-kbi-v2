@@ -184,7 +184,7 @@ async function loadPicklists() {
       paketOptions.value = unwrapList(res.result).map((p) => ({
         label: `${p.paket_judul} (${statusLabel(p.paket_status)})`,
         value: p.paket_id,
-        usulan_id: p.usulan_id,
+        request_id: p.request_id,
       }));
     }
   } catch {
@@ -1041,7 +1041,7 @@ onMounted(() => {
       variant="primary"
       icon="pi pi-send"
       title="Kirim undangan"
-      subtitle="Prefer usulan_vendor bila paket punya usulan; boleh tambah dari picklist"
+      subtitle="Prefer request_vendor bila paket punya request; boleh tambah dari picklist"
       size="form"
       maximizable
     >
@@ -1060,7 +1060,7 @@ onMounted(() => {
           />
         </div>
         <div class="et-form-field">
-          <label for="und-vendor">Penyedia (opsional — kosong = hanya dari usulan)</label>
+          <label for="und-vendor">Penyedia (opsional — kosong = hanya dari request)</label>
           <MultiSelect
             id="und-vendor"
             v-model="undanganForm.vendor_ids"

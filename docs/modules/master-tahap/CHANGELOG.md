@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-10 — list tanpa kategori/modul
+
+### Changed
+
+- Kolom daftar **Kategori** dan **Modul terkait** disembunyikan.
+- Form tahap juga tanpa field kategori & modul terkait (kategori default `Konfigurabel` saat insert; tautan modul tidak diubah dari UI).
+
 ## 2026-09-10 — default_day (SLA)
 
 ### Added

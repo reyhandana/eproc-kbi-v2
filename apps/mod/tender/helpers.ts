@@ -207,16 +207,16 @@ export async function isVendorOwnDataActor(knex: Knex, userId: string): Promise<
 /**
  * Gabung unik ID vendor undangan.
  * Pemakaian di handler: bila payload non-kosong → hanya payload;
- * bila payload kosong → bulk dari usulan_vendor. Helper ini tetap
- * menggabungkan urutan usulan lalu payload untuk tes / reuse.
+ * bila payload kosong → bulk dari request_vendor. Helper ini tetap
+ * menggabungkan urutan request lalu payload untuk tes / reuse.
  */
 export function mergeUndanganVendorIds(opts: {
-    fromUsulanVendor: string[];
+    fromRequestVendor: string[];
     fromPayload: string[];
 }): string[] {
     const seen = new Set<string>();
     const out: string[] = [];
-    for (const id of [...opts.fromUsulanVendor, ...opts.fromPayload]) {
+    for (const id of [...opts.fromRequestVendor, ...opts.fromPayload]) {
         const v = String(id ?? '').trim();
         if (v === '' || seen.has(v)) {
             continue;

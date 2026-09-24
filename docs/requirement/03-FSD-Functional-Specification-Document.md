@@ -68,10 +68,11 @@
   1. Unit Pemohon mengisi data & melampirkan dokumen.
   2. (Bila tim wajib aktif) Sistem menyusun/menyarankan komposisi tim berdasar aturan ambang.
   3. Submit → approval berjenjang (in-app dan/atau tautan publik + OTP, sesuai konfigurasi — lihat FSD-8.1).
-  4. Approved → **1 usulan menjadi 1 paket** (aturan konsisten di ketiga sistem sumber).
+  4. Approved → request siap dipakai Tim Pengadaan membentuk **paket** (boleh digabung dengan request lain, atau dipecah ke beberapa paket — lihat FSD-4.3). Request **bukan** wajib untuk setiap paket: paket juga boleh dari `plan_item` saja.
 - **Status/State**: Draft → (Dikirim) → Pending Pemeriksa/Koreksi → Ditandatangani/Disetujui | Ditolak | Dikembalikan
 - **Business Rules**:
-  - Usulan tidak dapat diedit setelah submit kecuali dikembalikan untuk revisi.
+  - Request tidak dapat diedit setelah submit kecuali dikembalikan untuk revisi.
+  - Request boleh tanpa ikatan `plan_item` bila `plan_type=none` atau mode `loose` mengizinkan.
   - Aksi pada langkah approval yang sudah selesai tidak boleh diulang (no double-approval).
   - Seluruh perubahan status tercatat di audit trail.
 
@@ -123,7 +124,15 @@
 
 ### FSD-4.3 Pembentukan Paket
 - **Aktor**: Tim Pengadaan
-- **Main Flow**: Permintaan/usulan yang disetujui otomatis atau manual (tergantung konfigurasi `request_form`) menjadi Paket/Kegiatan. Data terkunci dari usulan (unit, metode, pagu) disalin ke paket; Tim Pengadaan melengkapi jadwal, PIC awal, dan menerbitkan.
+- **Sumber paket** (salah satu atau kombinasi):
+  1. Satu atau banyak **`request`** berstatus disetujui (konsolidasi N:M lewat `paket_request`); atau
+  2. Langsung dari **`plan_item`** (plan-only, tanpa request); atau
+  3. Kombinasi `plan_item_id` + daftar `request_ids`.
+- **Main Flow**: Tim memilih sumber → kunci metode & profil evaluasi → materialisasi `paket_tahap` → lengkapi jadwal/PIC → publish.
+- **Business Rules**:
+  - Satu request boleh masuk ke **beberapa** paket (pecah).
+  - Satu paket boleh merujuk **beberapa** request (gabung).
+  - Tidak ada unik 1 request = 1 paket.
 - **Status/State Paket**: Belum Dipublish → Berjalan (tahap aktif berjalan sesuai urutan) → Evaluasi → Selesai/Ditutup/Dibatalkan; cabang **Tender Ulang/Publish Ulang**.
 
 ### FSD-4.4 Dokumen Paket

@@ -259,9 +259,9 @@ async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     const nama = String(before.jenis_kontrak ?? '');
     const values = [...new Set([kode, nama, kode === 'lumsum' ? 'Lumpsum' : '', kode === 'lumsum' ? 'lumpsum' : ''].filter(Boolean))];
 
-    for (const table of ['usulan_detail', 'rencana_item'] as const) {
+    for (const table of ['request_detail', 'plan_item'] as const) {
         if (!(await knex.schema.hasTable(table))) continue;
-        const col = table === 'usulan_detail' ? 'usulan_jenis_kontrak' : 'rencana_item_jenis_kontrak';
+        const col = table === 'request_detail' ? 'request_jenis_kontrak' : 'plan_item_jenis_kontrak';
         if (!(await knex.schema.hasColumn(table, col))) continue;
         const n = await countIfTable(knex, table, { tenant_id: tenantId });
         if (n === 0) continue;

@@ -1,0 +1,148 @@
+/* Profil request — hero + tab, token selaras list */
+
+.module-request-view {
+  --uv-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --uv-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --uv-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --uv-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --uv-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --uv-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --uv-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--uv-font);
+  color: var(--uv-text);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.module-request-view .uv-hero {
+  background: var(--uv-surface);
+  border: 1px solid var(--uv-border);
+  border-radius: var(--uv-radius);
+  padding: 1.15rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.module-request-view .uv-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.module-request-view .uv-kicker {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--uv-text-muted);
+}
+
+.module-request-view .uv-hero h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.25rem;
+}
+
+.module-request-view .uv-lead {
+  margin: 0;
+  color: var(--uv-text-muted);
+  max-width: 48rem;
+}
+
+.module-request-view .uv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.module-request-view .uv-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.6rem;
+}
+
+.module-request-view .uv-kpi {
+  border: 1px solid var(--uv-border);
+  border-radius: var(--uv-radius);
+  padding: 0.65rem 0.8rem;
+}
+
+.module-request-view .uv-kpi span {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--uv-text-muted);
+}
+
+.module-request-view .uv-kpi strong {
+  font-size: 1rem;
+}
+
+.module-request-view .uv-body {
+  background: var(--uv-surface);
+  border: 1px solid var(--uv-border);
+  border-radius: var(--uv-radius);
+  padding: 0.75rem 1rem 1rem;
+}
+
+.module-request-view .uv-dl {
+  display: grid;
+  grid-template-columns: minmax(11rem, 14rem) 1fr;
+  gap: 0.4rem 0.85rem;
+  margin: 0.75rem 0 0;
+}
+
+.module-request-view .uv-dl dt {
+  color: var(--uv-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-request-view .uv-dl dd {
+  margin: 0;
+}
+
+.module-request-view .uv-empty {
+  padding: 1.25rem 0;
+  color: var(--uv-text-muted);
+}
+
+.module-request-view .uv-note {
+  margin: 0.85rem 0 0;
+  font-size: 0.8rem;
+  color: var(--uv-text-muted);
+}
+
+.module-request-view .uv-missing {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--uv-text-muted);
+}
+
+.module-request-view .uv-lingkup-card {
+  border: 1px solid var(--uv-border);
+  border-radius: var(--uv-radius);
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.module-request-view .uv-lingkup-card h4 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+
+.module-request-view .uv-uraian {
+  margin: 0 0 0.65rem;
+  color: var(--uv-text-muted);
+  white-space: pre-wrap;
+}
+
+.module-request-view .uv-lingkup-total {
+  margin: 0.5rem 0 0;
+  text-align: right;
+  font-weight: 600;
+}

@@ -10,6 +10,7 @@ import DataTable from 'primevue/datatable';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
+import MultiSelect from 'primevue/multiselect';
 import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import AppTable from '@/components/ui/AppTable.vue';
@@ -73,10 +74,12 @@ const saving = ref(false);
 const showDokumenForm = ref(false);
 /** Dialog ubah evaluasi. */
 const showEvalForm = ref(false);
-/** Opsi usulan approved. */
-const usulanOptions = ref([]);
-/** Baris picklist usulan (termasuk metode usulan). */
-const usulanPickRows = ref([]);
+/** Opsi request approved. */
+const requestOptions = ref([]);
+/** Baris picklist request (termasuk metode request). */
+const requestPickRows = ref([]);
+/** Opsi plan_item dikirim (plan-only). */
+const planItemOptions = ref([]);
 /** Opsi metode pengadaan. */
 const metodeOptions = ref([]);
 /** Opsi profil evaluasi. */
@@ -84,7 +87,8 @@ const evaluasiOptions = ref([]);
 
 /** Form insert paket. */
 const form = reactive({
-  usulan_id: null,
+  request_ids: [],
+  plan_item_id: null,
   metode_id: null,
   evaluasi_metode_id: null,
 });
@@ -222,20 +226,32 @@ async function loadList() {
   }
 }
 
-/** Muat picklist usulan & evaluasi. */
+/** Muat picklist request, plan item & evaluasi. */
 async function loadPicklists() {
   try {
-    if (can('paket_usulan_picklist') || can('paket_insert')) {
-      const res = await module(MODULE_ID, 'paket', 'usulan_picklist', {});
-      usulanPickRows.value = unwrapList(res.result);
-      usulanOptions.value = usulanPickRows.value.map((u) => ({
-        label: `${u.usulan_judul} (${money(u.usulan_hps)})`,
-        value: u.usulan_id,
+    if (can('paket_request_picklist') || can('paket_insert')) {
+      const res = await module(MODULE_ID, 'paket', 'request_picklist', {});
+      requestPickRows.value = unwrapList(res.result);
+      requestOptions.value = requestPickRows.value.map((u) => ({
+        label: `${u.request_judul} (${money(u.request_hps)})`,
+        value: u.request_id,
       }));
     }
   } catch {
-    usulanPickRows.value = [];
-    usulanOptions.value = [];
+    requestPickRows.value = [];
+    requestOptions.value = [];
+  }
+  try {
+    if (can('paket_plan_item_picklist') || can('paket_insert')) {
+      const res = await module(MODULE_ID, 'paket', 'plan_item_picklist', {});
+      planItemOptions.value = unwrapList(res.result).map((pi) => ({
+        label: `${pi.plan_item_nama} (${money(pi.plan_item_pagu)})`,
+        value: pi.plan_item_id,
+        metode_id: pi.metode_id,
+      }));
+    }
+  } catch {
+    planItemOptions.value = [];
   }
   try {
     if (can('paket_metode_picklist') || can('paket_insert')) {
@@ -297,15 +313,23 @@ async function refreshDetail() {
   await openWorkspace(detail.value);
 }
 
-/** Isi metode dari usulan terpilih (boleh dikunci ulang oleh Tim). */
-function prefillMetodeFromUsulan(usulanId) {
-  const row = usulanPickRows.value.find((u) => u.usulan_id === usulanId);
-  form.metode_id = row?.metode_id || null;
+/** Isi metode dari request terpilih (boleh dikunci ulang oleh Tim). */
+function prefillMetodeFromRequest(requestIds) {
+  const ids = Array.isArray(requestIds) ? requestIds : [];
+  const firstId = ids[0];
+  const row = requestPickRows.value.find((u) => u.request_id === firstId);
+  if (row?.metode_id) {
+    form.metode_id = row.metode_id;
+    return;
+  }
+  const pi = planItemOptions.value.find((p) => p.value === form.plan_item_id);
+  if (pi?.metode_id) form.metode_id = pi.metode_id;
 }
 
 /** Buka dialog bentuk paket. */
 async function openCreate() {
-  form.usulan_id = null;
+  form.request_ids = [];
+  form.plan_item_id = null;
   form.metode_id = null;
   form.evaluasi_metode_id = null;
   await loadPicklists();
@@ -314,8 +338,9 @@ async function openCreate() {
 
 /** Simpan paket baru. */
 async function savePaket() {
-  if (!form.usulan_id) {
-    toast.warning('Pilih usulan yang sudah disetujui.');
+  const ids = Array.isArray(form.request_ids) ? form.request_ids.filter(Boolean) : [];
+  if (ids.length === 0 && !form.plan_item_id) {
+    toast.warning('Pilih minimal satu request dan/atau item rencana.');
     return;
   }
   if (!form.metode_id) {
@@ -324,7 +349,9 @@ async function savePaket() {
   }
   saving.value = true;
   try {
-    const payload = { usulan_id: form.usulan_id, metode_id: form.metode_id };
+    const payload = { metode_id: form.metode_id };
+    if (ids.length > 0) payload.request_ids = ids;
+    if (form.plan_item_id) payload.plan_item_id = form.plan_item_id;
     if (form.evaluasi_metode_id) {
       payload.evaluasi_metode_id = form.evaluasi_metode_id;
     }
@@ -527,11 +554,11 @@ function onSearch() {
   loadList();
 }
 
-/** Prefill metode saat usulan dipilih. */
+/** Prefill metode saat request / plan item dipilih. */
 watch(
-  () => form.usulan_id,
-  (id) => {
-    prefillMetodeFromUsulan(id);
+  () => [form.request_ids, form.plan_item_id],
+  () => {
+    prefillMetodeFromRequest(form.request_ids);
   },
 );
 
@@ -555,7 +582,7 @@ onMounted(async () => {
     <EprocDomainCard
       v-if="viewMode === 'list'"
       title="Paket & Tahap Pengadaan"
-      description="Bentuk paket dari usulan disetujui dan orkestrasi tahap pengadaan."
+      description="Bentuk paket dari request disetujui dan orkestrasi tahap pengadaan."
       icon="ti ti-package"
     >
       <template #actions>
@@ -802,20 +829,35 @@ onMounted(async () => {
       variant="primary"
       icon="pi pi-plus"
       title="Bentuk paket"
-      subtitle="Dari usulan yang sudah disetujui"
+      subtitle="Dari request (boleh banyak) dan/atau item rencana"
       size="form"
       maximizable
     >
       <div class="ep-form-grid">
         <div class="ep-form-field">
-          <label for="ep-usulan">Usulan disetujui</label>
-          <Select
-            id="ep-usulan"
-            v-model="form.usulan_id"
-            :options="usulanOptions"
+          <label for="ep-request">Request disetujui (boleh beberapa)</label>
+          <MultiSelect
+            id="ep-request"
+            v-model="form.request_ids"
+            :options="requestOptions"
             option-label="label"
             option-value="value"
-            placeholder="Pilih usulan"
+            placeholder="Pilih request"
+            filter
+            display="chip"
+            fluid
+          />
+        </div>
+        <div class="ep-form-field">
+          <label for="ep-plan-item">Item rencana (opsional / plan-only)</label>
+          <Select
+            id="ep-plan-item"
+            v-model="form.plan_item_id"
+            :options="planItemOptions"
+            option-label="label"
+            option-value="value"
+            placeholder="Tanpa rencana atau pilih item"
+            show-clear
             filter
             fluid
           />
@@ -849,7 +891,7 @@ onMounted(async () => {
         </div>
         <Message severity="info" :closable="false">
           Metode dikunci saat paket dibentuk. Bila unit belum mengusulkan metode, pilih di sini.
-          Tahap dimaterialisasi dari pemetaan metode–tahap. HPS dan judul disalin dari usulan.
+          Tahap dimaterialisasi dari pemetaan metode–tahap. HPS dan judul disalin dari request.
         </Message>
       </div>
       <template #footer>

@@ -10,33 +10,17 @@ import EprocMasterPage from '../_shared/EprocMasterPage.vue';
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'master-tahap';
 
-/** Kategori tahap (selaras DDL TAHAP_KATEGORI). */
-const tahapKategoriOptions = [
-  { label: 'Inti', value: 'Inti' },
-  { label: 'Pluggable', value: 'Pluggable' },
-  { label: 'Konfigurabel', value: 'Konfigurabel' },
-];
-
 /** Kolom tabel tahap katalog. */
 const tahapColumns = [
   { field: 'tahap_kode', header: 'Kode', highlight: true },
   { field: 'tahap_nama', header: 'Nama', highlight: true },
-  { field: 'tahap_kategori', header: 'Kategori' },
-  { field: 'module_nama', header: 'Modul terkait' },
   { field: 'default_day', header: 'Default hari', style: 'width: 7rem' },
 ];
 
-/** Field form tahap katalog. */
+/** Field form tahap katalog (tanpa kategori & modul terkait). */
 const tahapFields = [
   { key: 'tahap_kode', label: 'Kode', required: true },
   { key: 'tahap_nama', label: 'Nama', required: true },
-  {
-    key: 'tahap_kategori',
-    label: 'Kategori',
-    type: 'select',
-    required: true,
-    options: tahapKategoriOptions,
-  },
   {
     key: 'default_day',
     label: 'Default hari (SLA)',
@@ -44,17 +28,6 @@ const tahapFields = [
     min: 0,
     max: 999,
     default: null,
-  },
-  {
-    key: 'module_ids',
-    label: 'Modul terkait',
-    type: 'multiselect',
-    full: true,
-    loadOption: 'picklist',
-    loadAction: 'fw_modules',
-    optionLabel: 'name',
-    optionValue: 'module_id',
-    placeholder: 'Pilih satu atau lebih modul',
   },
 ];
 

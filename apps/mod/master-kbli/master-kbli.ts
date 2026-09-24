@@ -314,7 +314,7 @@ async function kbliDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     await assertNotReferenced(knex, [
         { table: MD_TABLE.kbli, where: { kbli_induk_id: id } },
         { table: 'vendor', where: { kbli_id: id } },
-        { table: 'usulan', where: { kbli_id: id } },
+        { table: 'request', where: { kbli_id: id } },
     ]);
     await knex(MD_TABLE.kbli).where({ kbli_id: id, tenant_id: tenantId }).delete();
     await audit(knex, ctx, tenantId, 'kbli', id, 'delete', before, null);
