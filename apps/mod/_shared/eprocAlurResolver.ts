@@ -211,11 +211,20 @@ export async function resolveAlurForApproval(
 ): Promise<AlurApprovalPlan | null> {
     const nilai = params.nilai === undefined || params.nilai === null || !Number.isFinite(params.nilai) ? null : params.nilai;
     const candidates = await store.loadCandidates(params.tipeDokumen);
-    if (candidates.length === 0) return null;
+    if (candidates.length === 0) {
+        console.warn(`[eproc-alur] tidak ada alur aktif berflag "${params.tipeDokumen}" → fallback approval_matrix`);
+        return null;
+    }
 
     const assignment = await store.requesterAssignment(requesterUserId);
     const alur = pickAlur(candidates, { instansiId: assignment?.instansi_id ?? null, nilai });
-    if (!alur) return null;
+    if (!alur) {
+        console.warn(
+            `[eproc-alur] ${candidates.length} alur berflag "${params.tipeDokumen}" tidak cocok ` +
+                `(instansi pemohon=${assignment?.instansi_id ?? 'tidak ada penempatan'}, nilai=${nilai ?? 'kosong'}) → fallback approval_matrix`,
+        );
+        return null;
+    }
 
     if (!assignment) {
         throw errValidate(ALUR_APPROVAL_MSG.PEMOHON_TANPA_JABATAN);
