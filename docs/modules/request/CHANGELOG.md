@@ -1,5 +1,10 @@
 # Changelog: request
 
+## 2026-09-29 — approval berjenjang dari alur master
+
+### Changed
+- `request_submit` mengirim `nilai` (HPS) ke `startApproval` agar alur master alur sistem dipilih menurut rentang nilai.
+
 ## 2026-09-10 — Rename usulan → request + N:M paket
 
 ### Changed

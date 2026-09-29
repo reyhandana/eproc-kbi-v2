@@ -23,6 +23,10 @@ export const ALUR_MSG = {
     FLAG_INVALID: 'Flag alur tidak valid.',
     DEFAULT_TANPA_PAKAI: 'Jenis dokumen bawaan harus juga dipilih sebagai pemakai alur.',
     FLAG_KOSONG_JENIS_DOKUMEN: 'Isi minimal satu flag alur sebelum memilih jenis dokumen.',
+    NILAI_INVALID: 'Nilai minimum dan maksimum harus berupa angka nol atau lebih.',
+    NILAI_MIN_MAX: 'Nilai minimum harus lebih kecil dari nilai maksimum.',
+    NILAI_TUMPANG_TINDIH:
+        'Rentang nilai bertabrakan dengan alur lain yang memakai flag dan instansi yang sama. Ubah rentang salah satu alur.',
 } as const;
 
 /** Payload langkah yang sudah dinormalisasi (referensi tak relevan di-NULL-kan). */
@@ -163,4 +167,43 @@ export function planReorder(orderedIds: unknown, existingIds: string[]): { id: s
         throw errValidate(ALUR_MSG.URUTAN_INVALID);
     }
     return ids.map((id, i) => ({ id, sort: i + 1 }));
+}
+
+/** Rentang nilai dokumen (NULL = tanpa batas). */
+export type NilaiRange = { min: number | null; max: number | null };
+
+/** Angka opsional ≥ 0 dari isian form; kosong → null. */
+function optionalNonNegative(raw: unknown): number | null {
+    if (raw === null || raw === undefined || String(raw).trim() === '') {
+        return null;
+    }
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) {
+        throw errValidate(ALUR_MSG.NILAI_INVALID);
+    }
+    return n;
+}
+
+/** Validasi rentang nilai alur: opsional, ≥ 0, dan min < max bila keduanya terisi. */
+export function parseNilaiRange(minRaw: unknown, maxRaw: unknown): NilaiRange {
+    const min = optionalNonNegative(minRaw);
+    const max = optionalNonNegative(maxRaw);
+    if (min !== null && max !== null && min >= max) {
+        throw errValidate(ALUR_MSG.NILAI_MIN_MAX);
+    }
+    return { min, max };
+}
+
+/** Dua rentang [min, max) bertabrakan (NULL = tak terbatas); rentang kosong-kosong = tanpa rentang, tidak bertabrakan. */
+export function rangesOverlap(a: NilaiRange, b: NilaiRange): boolean {
+    const aNone = a.min === null && a.max === null;
+    const bNone = b.min === null && b.max === null;
+    if (aNone || bNone) {
+        return false;
+    }
+    const aMin = a.min ?? Number.NEGATIVE_INFINITY;
+    const aMax = a.max ?? Number.POSITIVE_INFINITY;
+    const bMin = b.min ?? Number.NEGATIVE_INFINITY;
+    const bMax = b.max ?? Number.POSITIVE_INFINITY;
+    return aMin < bMax && bMin < aMax;
 }

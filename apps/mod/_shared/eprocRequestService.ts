@@ -1131,6 +1131,8 @@ export async function requestSubmit(knex: Knex, ctx: Ctx, params: Record<string,
             await startApproval(trx, ctx as unknown as EprocCtx, {
                 tipeDokumen: 'request',
                 dokumenId: requestId,
+                // HPS menentukan alur berjenjang yang dipakai (rentang nilai di master alur sistem).
+                nilai: hps,
                 snapshot: {
                     request: { ...before, request_judul: judul, request_hps: hps },
                     detail,

@@ -72,7 +72,7 @@ Tidak memotong saldo bila approval bisa ditolak tanpa pernah reserve (mis. loose
 
 ### Submit & approval
 
-1. `request_submit`: validasi field wajib + pagu + justifikasi; kunci edit; status `pending`; `startApproval(tipeDokumen: 'request')`.
+1. `request_submit`: validasi field wajib + pagu + justifikasi; kunci edit; status `pending`; `startApproval(tipeDokumen: 'request', nilai: HPS)` — alur berjenjang dipilih dari master alur sistem (flag `request`, rentang nilai = HPS), fallback `approval_matrix`.
 2. Sync terminal pada `request_list` / `request_get`: baca `approval_instance` → `disetujui` \| `ditolak` \| `dikembalikan` (+ release/commit saldo).
 3. **Satu request `disetujui` = satu paket** — pembentukan paket di Plan 09.
 

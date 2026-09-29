@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue';
 import AutoComplete from 'primevue/autocomplete';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
+import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
@@ -42,6 +43,9 @@ const alurNama = ref('');
 const alurKeterangan = ref('');
 /** Flag alur (array string). */
 const alurFlag = ref([]);
+/** Batas nilai dokumen (opsional): alur dipakai bila nilai ≥ minimum dan < maksimum. */
+const nilaiMin = ref(null);
+const nilaiMax = ref(null);
 /** Alur aktif. */
 const alurActive = ref(true);
 /** Isi otomatis. */
@@ -79,6 +83,8 @@ function resetForm() {
   alurNama.value = a?.alur_nama ?? '';
   alurKeterangan.value = a?.alur_keterangan ?? '';
   alurFlag.value = Array.isArray(a?.alur_flag) ? [...a.alur_flag] : [];
+  nilaiMin.value = a?.alur_nilai_min != null ? Number(a.alur_nilai_min) : null;
+  nilaiMax.value = a?.alur_nilai_max != null ? Number(a.alur_nilai_max) : null;
   alurActive.value = a ? Number(a.alur_active) === 1 : true;
   alurAutofill.value = a ? Number(a.alur_autofill) === 1 : false;
   const map = {};
@@ -110,6 +116,10 @@ function submit() {
     formError.value = 'Nama alur wajib diisi.';
     return;
   }
+  if (nilaiMin.value != null && nilaiMax.value != null && nilaiMin.value >= nilaiMax.value) {
+    formError.value = 'Nilai minimum harus lebih kecil dari nilai maksimum.';
+    return;
+  }
   const jenisDokumen = Object.entries(picks.value)
     .filter(([, v]) => v.pakai)
     .map(([id, v]) => ({ jenis_dokumen_id: id, as_default: v.as_default }));
@@ -123,6 +133,8 @@ function submit() {
     alur_nama: alurNama.value.trim(),
     alur_keterangan: alurKeterangan.value.trim(),
     alur_flag: alurFlag.value,
+    alur_nilai_min: nilaiMin.value,
+    alur_nilai_max: nilaiMax.value,
     alur_active: alurActive.value ? 1 : 0,
     alur_autofill: alurAutofill.value ? 1 : 0,
     jenis_dokumen: jenisDokumen,
@@ -199,6 +211,19 @@ watch(
         </div>
         <p class="mas-hint">Flag menentukan dokumen atau proses mana yang boleh memakai alur ini.</p>
       </div>
+      <div class="mas-field">
+        <label for="mas-alur-nmin">Nilai minimum (opsional)</label>
+        <InputNumber id="mas-alur-nmin" v-model="nilaiMin" mode="currency" currency="IDR" locale="id-ID" :min="0" fluid />
+      </div>
+      <div class="mas-field">
+        <label for="mas-alur-nmax">Nilai maksimum (opsional)</label>
+        <InputNumber id="mas-alur-nmax" v-model="nilaiMax" mode="currency" currency="IDR" locale="id-ID" :min="0" fluid />
+      </div>
+      <p class="mas-hint mas-full" style="margin-top: -0.5rem">
+        Isi bila jumlah langkah persetujuan bergantung pada nilai dokumen, misalnya HPS. Dokumen dengan nilai
+        sama dengan atau di atas minimum dan di bawah maksimum memakai alur ini. Kosongkan untuk semua nilai.
+        Flag alur harus sama dengan jenis dokumen persetujuan (mis. request, prinsip, anggaran, bast).
+      </p>
       <div class="mas-field flex align-items-center gap-2">
         <ToggleSwitch v-model="alurActive" input-id="mas-alur-active" />
         <label for="mas-alur-active" class="mb-0">Aktif</label>

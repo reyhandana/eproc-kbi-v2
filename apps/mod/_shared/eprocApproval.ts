@@ -1,5 +1,6 @@
 import { createHash, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Knex } from 'knex';
+import { knexAlurStore, resolveAlurForApproval, type AlurApprovalPlan } from './eprocAlurResolver.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
 
 /** Keputusan approver pada satu tugas approval. */
@@ -22,6 +23,8 @@ export type StartApprovalParams = {
     tipeDokumen: string;
     dokumenId: string;
     snapshot: unknown;
+    /** Nilai dokumen (mis. HPS) untuk memilih alur master menurut rentang nilai; kosong = alur tanpa rentang. */
+    nilai?: number | null;
 };
 
 /** Parameter keputusan approver pada satu tugas. */
@@ -240,6 +243,65 @@ async function skipRemainingTugas(
         });
 }
 
+/** Cache ada-tidaknya kolom tautan alur (skrip 119 mungkin belum dijalankan). */
+let alurLinkColumnsCache: boolean | null = null;
+
+/** Buat instance + tugas dari rencana alur master; kolom tautan diisi bila skrip 119 sudah ada. */
+async function createInstanceFromAlur(
+    knex: Knex,
+    ctx: EprocCtx,
+    tenantId: string,
+    params: StartApprovalParams,
+    plan: AlurApprovalPlan,
+): Promise<{ approval_instance_id: string }> {
+    if (alurLinkColumnsCache === null) {
+        alurLinkColumnsCache = await knex.schema.hasColumn('approval_instance', 'approval_instance_alur_id');
+    }
+    const linkCols = alurLinkColumnsCache;
+    const approvalInstanceId = randomUUID();
+    const now = new Date();
+
+    // Ringkasan alur ikut snapshot agar riwayat tetap terbaca walau alur diedit/dihapus.
+    const base = params.snapshot ?? {};
+    const snapshot =
+        typeof base === 'object' && base !== null && !Array.isArray(base)
+            ? { ...(base as Record<string, unknown>), _alur: plan.snapshot }
+            : { value: base, _alur: plan.snapshot };
+
+    await knex('approval_instance').insert({
+        approval_instance_id: approvalInstanceId,
+        tenant_id: tenantId,
+        approval_instance_tipe_dokumen: String(params.tipeDokumen).trim(),
+        approval_instance_dokumen_id: String(params.dokumenId).trim(),
+        approval_instance_snapshot: snapshot,
+        approval_instance_status: 'menunggu',
+        ...(linkCols ? { approval_instance_alur_id: plan.alur.alur_id } : {}),
+        created_by: ctx.userId,
+        updated_by: ctx.userId,
+        created_at: now,
+        updated_at: now,
+    });
+
+    for (const t of plan.tugas) {
+        await knex('approval_tugas').insert({
+            approval_tugas_id: randomUUID(),
+            tenant_id: tenantId,
+            approval_instance_id: approvalInstanceId,
+            approval_tugas_urutan: t.urutan,
+            approval_tugas_user_id: t.userId,
+            approval_tugas_status: t.urutan === 1 ? TUGAS_STATUS_AKTIF : TUGAS_STATUS_TERTUNDA,
+            approval_tugas_catatan: null,
+            approval_tugas_kanal: 'in_app',
+            ...(linkCols ? { approval_tugas_alur_level_id: t.alurLevelId } : {}),
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+    }
+    return { approval_instance_id: approvalInstanceId };
+}
+
 /** Isi startApproval — dijalankan dalam transaksi (trx pemanggil atau baru). */
 async function startApprovalInTrx(
     knex: Knex,
@@ -267,6 +329,15 @@ async function startApprovalInTrx(
 
     if (activeInstance !== undefined) {
         throw new Error('ERR_VALIDATE_422: instance approval aktif sudah ada');
+    }
+
+    // Alur master (md_alur) jadi sumber utama; tanpa alur yang cocok → approval_matrix lama (fallback).
+    const alurPlan = await resolveAlurForApproval(knexAlurStore(knex, tenantId), ctx.userId, {
+        tipeDokumen,
+        nilai: params.nilai ?? null,
+    });
+    if (alurPlan !== null) {
+        return createInstanceFromAlur(knex, ctx, tenantId, params, alurPlan);
     }
 
     const matrix = (await knex('approval_matrix')

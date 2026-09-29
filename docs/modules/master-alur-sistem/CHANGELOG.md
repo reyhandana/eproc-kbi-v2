@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-29 — integrasi approval
+
+### Added
+- Rentang nilai alur (`alur_nilai_min`/`alur_nilai_max`, skrip `119_alter_approval_alur_link.sql`) + validasi min<max dan cegah tabrakan rentang per flag+instansi.
+- Form alur: isian nilai minimum/maksimum; daftar menampilkan rentang; peringatan langkah Pilihan / aksi Ulangi.
+- Saran flag menyertakan tipe dokumen approval (`request`, `prinsip`, `anggaran`, `bast`, `negosiasi_ba`).
+
+### Changed
+- Alur dibaca `eprocApproval` (sumber utama, `approval_matrix` fallback).
+
 ## 2026-09-29 — modul baru
 
 ### Added

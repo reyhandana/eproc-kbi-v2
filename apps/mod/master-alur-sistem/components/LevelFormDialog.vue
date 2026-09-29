@@ -169,6 +169,16 @@ watch(
   >
     <Message v-if="formError" severity="error" class="mb-3" :closable="false">{{ formError }}</Message>
 
+    <Message
+      v-if="alurStep === 'Pilihan' || alurAksi === 'loop'"
+      severity="warn"
+      class="mb-3"
+      :closable="false"
+    >
+      Langkah "Pilihan pengguna" dan aksi "Ulangi sampai selesai" belum dapat dipakai pada persetujuan
+      dokumen. Alur yang memuatnya akan ditolak saat dokumen diajukan.
+    </Message>
+
     <div class="mas-form-grid">
       <div class="mas-field mas-full">
         <label for="mas-lv-step">Penerima langkah</label>

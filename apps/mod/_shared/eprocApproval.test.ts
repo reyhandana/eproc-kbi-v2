@@ -214,6 +214,11 @@ function createApprovalKnexMock(initial: {
     (knexFn as unknown as { __store: typeof store }).__store = store;
     Object.assign(knexFn, {
         isTransaction: false,
+        // Alur master (md_alur) tidak tersedia di mock → startApproval jatuh ke approval_matrix (fallback).
+        schema: {
+            hasTable: async () => false,
+            hasColumn: async () => false,
+        },
         transaction(fn: (trx: Knex) => Promise<unknown>) {
             return fn(knexFn);
         },

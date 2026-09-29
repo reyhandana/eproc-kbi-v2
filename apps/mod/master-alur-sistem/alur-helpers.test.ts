@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseAlurFlags, parseJenisDokumenPicks, parseLevelPayload, planReorder } from './alur-helpers.js';
+import {
+    parseAlurFlags,
+    parseJenisDokumenPicks,
+    parseLevelPayload,
+    parseNilaiRange,
+    planReorder,
+    rangesOverlap,
+} from './alur-helpers.js';
 
 /** UUID contoh valid untuk referensi langkah. */
 const UID = '11111111-1111-4111-8111-111111111111';
@@ -91,5 +98,33 @@ describe('planReorder', () => {
         assert.throws(() => planReorder([UID, UID], [UID, UID2]));
         assert.throws(() => planReorder([UID, 'x'], [UID, UID2]));
         assert.throws(() => planReorder([], []));
+    });
+});
+
+describe('parseNilaiRange', () => {
+    it('kosong → tanpa batas', () => {
+        assert.deepEqual(parseNilaiRange('', null), { min: null, max: null });
+    });
+    it('menerima angka valid (string atau number)', () => {
+        assert.deepEqual(parseNilaiRange('0', 50000000), { min: 0, max: 50000000 });
+    });
+    it('menolak negatif, bukan angka, dan min >= max', () => {
+        assert.throws(() => parseNilaiRange(-1, null), /angka nol atau lebih/);
+        assert.throws(() => parseNilaiRange('abc', null), /angka nol atau lebih/);
+        assert.throws(() => parseNilaiRange(10, 10), /lebih kecil/);
+        assert.throws(() => parseNilaiRange(20, 10), /lebih kecil/);
+    });
+});
+
+describe('rangesOverlap', () => {
+    it('rentang berdampingan [0,50) dan [50,∞) tidak bertabrakan', () => {
+        assert.equal(rangesOverlap({ min: 0, max: 50 }, { min: 50, max: null }), false);
+    });
+    it('rentang beririsan bertabrakan', () => {
+        assert.equal(rangesOverlap({ min: 0, max: 60 }, { min: 50, max: null }), true);
+        assert.equal(rangesOverlap({ min: null, max: 100 }, { min: 10, max: 20 }), true);
+    });
+    it('tanpa rentang tidak dianggap bertabrakan', () => {
+        assert.equal(rangesOverlap({ min: null, max: null }, { min: 0, max: 10 }), false);
     });
 });

@@ -43,7 +43,7 @@ const { module } = useApi();
 const { can } = useRbac(props.moduleId);
 const toast = useToast();
 const { confirmDelete } = useSwal();
-const { formatUserFacingError } = useUtils();
+const { formatUserFacingError, formatRupiah } = useUtils();
 const auth = useAuthStore();
 /** Paginasi server-side dengan default dari Konfigurasi Tampilan. */
 const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
@@ -453,6 +453,16 @@ async function handleAlurDelete(row) {
   }
 }
 
+/** Label rentang nilai alur (kosong bila tanpa batas). */
+function rangeLabel(row) {
+  const min = row.alur_nilai_min;
+  const max = row.alur_nilai_max;
+  if (min == null && max == null) return '';
+  const f = (v) => formatRupiah(Number(v));
+  if (min != null && max != null) return `${f(min)} s.d. < ${f(max)}`;
+  return min != null ? `≥ ${f(min)}` : `< ${f(max)}`;
+}
+
 /** Kelas baris alur: sorot yang dipilih. */
 function alurRowClass(row) {
   return row.alur_id === selectedAlur.value?.alur_id ? 'mas-row-selected' : '';
@@ -582,6 +592,7 @@ defineExpose({ reload: loadRows });
                     <RefHighlightText :text="data.alur_keterangan" :keyword="appliedKeyword" />
                   </span>
                   <span class="mas-sub">{{ data.instansi_nama || 'Semua instansi' }} · {{ data.jumlah_level }} langkah</span>
+                  <span v-if="rangeLabel(data)" class="mas-sub">Nilai dokumen: {{ rangeLabel(data) }}</span>
                 </template>
               </Column>
               <Column header="Flag / jenis dokumen" style="min-width: 10rem">

@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-29 — approval memakai alur master
+
+### Added
+- `eprocAlurResolver.ts`: `pickAlur`, `planTugasFromLevels`, `resolveAlurLevelUser`, `resolveAlurForApproval`, `knexAlurStore`.
+- `startApproval`: parameter `nilai?`; alur master (`md_alur`) jadi sumber utama, `approval_matrix` fallback; tautan `approval_instance_alur_id` / `approval_tugas_alur_level_id` (skrip 119) dan `_alur` di snapshot.
+
 ## 2026-09-08 — Struktur organisasi
 
 ### Added

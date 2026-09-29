@@ -2,13 +2,13 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Implementasi (belum dikonsumsi engine approval) |
+| Status | Implementasi (dikonsumsi `eprocApproval` sejak 2026-09-29) |
 | Plan | `/home/rezanialwi/.claude/plans/eager-mixing-nautilus.md` (port dari modul PHP `MasterAlurSistem`, repo `eproc-pid`) |
 | Requirement | Master workflow: alur, langkah berjenjang, alur bawaan per jenis dokumen |
 
 ## Tujuan Modul
 
-Admin mengelola **alur (workflow)** berjenjang: header alur, **langkah** berurutan (siapa yang mengerjakan dan apa yang terjadi sesudahnya), dan **jenis dokumen** yang memakai alur, termasuk penanda **alur bawaan**. Modul ini hanya master data; pembacaan alur oleh proses persetujuan (`eprocApproval`) adalah tahap lanjut.
+Admin mengelola **alur (workflow)** berjenjang: header alur, **langkah** berurutan (siapa yang mengerjakan dan apa yang terjadi sesudahnya), dan **jenis dokumen** yang memakai alur, termasuk penanda **alur bawaan**. Alur dibaca `eprocApproval.startApproval` (lihat Hubungan): flag alur = tipe dokumen approval, rentang nilai menentukan alur mana yang dipakai.
 
 ## Flow
 
@@ -28,6 +28,14 @@ Admin mengelola **alur (workflow)** berjenjang: header alur, **langkah** berurut
 | `Pilihan` | `pilihan_flag` (kode pilihan pengguna) |
 
 Referensi selain yang sesuai tipe selalu di-NULL-kan (server dan CHECK DB). `alur_aksi`: `next` (lanjut), `finish` (selesai), `loop` (ulangi). Sifat langkah: `approval`, `edit_all`, `tembusan`, `sign` (0/1). Deskripsi tugas minimal 3 karakter. Urutan `alur_level_sort` unik per alur (DEFERRABLE) dan rapat 1..n.
+
+### Rentang nilai (skrip 119)
+
+`alur_nilai_min` (inklusif) dan `alur_nilai_max` (eksklusif), opsional; kosong = tanpa batas. Beberapa alur per flag dan instansi boleh berbeda rentang (mis. <50 jt dua level, ≥50 jt empat level); rentang alur aktif yang bertabrakan untuk flag + instansi yang sama ditolak. Salinan alur tidak membawa rentang.
+
+### Pemakaian di persetujuan
+
+Langkah `tembusan` bukan tugas; `finish` memotong langkah berikutnya; `Pilihan` dan aksi `loop` belum didukung dan menyebabkan pengajuan ditolak dengan pesan pengguna. Approver langkah: `Jabatan` = pemegang jabatan, `Organisasi` = kepala unit, `Level`/`All Level` = kepala unit di level itu pada rantai induk unit pemohon; langkah yang jatuh ke pemohon sendiri dilewati.
 
 ### Alur bawaan
 
@@ -67,7 +75,7 @@ Satu alur bawaan per (`jenis_dokumen_id`, `alur_flag`, instansi; instansi NULL =
 |-------|------|-----------|
 | `master-organisasi`, `master-level`, `master-instansi` | baca tabelnya | Query Knex dari handler sendiri (tanpa impor handler) |
 | `master-jenis-dokumen` | baca tabelnya | Picklist jenis dokumen |
-| `eprocApproval` (`_shared`) | belum terhubung | Tahap lanjut: resolver langkah dari `md_alur` menggantikan/melengkapi `approval_matrix` |
+| `eprocApproval` (`_shared/eprocAlurResolver.ts`) | membaca `md_alur*` | Alur aktif dengan `alur_flag` = tipe dokumen (`request`, `prinsip`, `anggaran`, `bast`, `negosiasi_ba`) dipilih menurut instansi + rentang nilai; tanpa alur cocok → fallback `approval_matrix` |
 
 Tidak boleh: impor handler modul lain, `module('modul-lain', …)` dari Vue.
 
@@ -83,7 +91,7 @@ Semua action diberikan ke `developer`, `admin-master-data`, `admin-sistem`.
 
 | action_id | option | action | Deskripsi | log |
 |-----------|--------|--------|-----------|-----|
-| `alur_list` | `alur` | `list` | Daftar alur (paginasi, filter instansi/flag/kata kunci) | 0 |
+| `alur_list` | `alur` | `list` | Daftar alur (paginasi, filter instansi/flag/kata kunci; + rentang nilai) | 0 |
 | `alur_insert` | `alur` | `insert` | Tambah alur + pemakai jenis dokumen | 1 |
 | `alur_update` | `alur` | `update` | Ubah alur + sinkron jenis dokumen | 1 |
 | `alur_delete` | `alur` | `delete` | Hapus alur (cascade) | 1 |
@@ -113,7 +121,7 @@ Tidak ada.
 - Referensi penerima memakai UUID (`organisasi_level_id`, `organisasi_id`, `jabatan_id`) bukan kode/`level_sort`.
 - Flag alur bebas + relasi ke `md_jenis_dokumen` (bukan `surat-masuk/surat-keluar`).
 - Perbaikan: urutan memakai parameter ter-binding, referensi tak relevan dikosongkan, bawaan alur "semua instansi" konsisten, salin alur lengkap, validasi di server.
-- Tidak dicakup: simulasi disposisi, engine pembaca alur (`getCurAlurLevel`, `getAlurNext`), `ref_pilihan_user` (pilihan pengguna hanya menyimpan kode).
+- Tidak dicakup: simulasi disposisi, disposisi dua arah (`getCurAlurLevel`, `getAlurNext`), `ref_pilihan_user` (pilihan pengguna hanya menyimpan kode), notifikasi penerima tembusan.
 
 ## Bukan Tanggung Jawab Modul Ini
 

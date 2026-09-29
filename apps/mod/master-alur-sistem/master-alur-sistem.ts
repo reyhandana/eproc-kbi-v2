@@ -20,8 +20,11 @@ import {
     parseAlurFlags,
     parseJenisDokumenPicks,
     parseLevelPayload,
+    parseNilaiRange,
     planReorder,
+    rangesOverlap,
     type JenisDokumenPick,
+    type NilaiRange,
 } from './alur-helpers.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
@@ -34,6 +37,9 @@ type Ctx = {
 
 /** Parameter payload dispatcher. */
 type Params = Record<string, unknown>;
+
+/** Tipe dokumen approval yang dikenal engine (saran flag alur). */
+const APPROVAL_TIPE_DOKUMEN = ['request', 'prinsip', 'anggaran', 'bast', 'negosiasi_ba'] as const;
 
 /** UUID nol: pengganti instansi NULL ("semua instansi") saat membandingkan alur bawaan. */
 const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
@@ -205,7 +211,7 @@ async function syncJenisDokumen(
     await trx(MD_TABLE.alurJenisDokumen).insert(rows);
 }
 
-/** Payload header alur. */
+/** Payload header alur (rentang nilai dipisah karena kolomnya baru ada setelah skrip 119). */
 function parseAlurPayload(params: Params) {
     return {
         alur_nama: requireText(params.alur_nama, ALUR_MSG.NAMA_REQUIRED).slice(0, 255),
@@ -213,7 +219,63 @@ function parseAlurPayload(params: Params) {
         alur_flag: parseAlurFlags(params.alur_flag),
         alur_active: parseBoolean(params.alur_active, true) ? 1 : 0,
         alur_autofill: parseBoolean(params.alur_autofill, false) ? 1 : 0,
+        nilai: parseNilaiRange(params.alur_nilai_min, params.alur_nilai_max),
     };
+}
+
+/** Cache ada-tidaknya kolom rentang nilai md_alur (skrip 119). */
+let nilaiColumnsCache: boolean | null = null;
+
+/** Apakah md_alur sudah punya kolom alur_nilai_min/max. */
+async function hasNilaiColumns(knex: Knex | Knex.Transaction): Promise<boolean> {
+    if (nilaiColumnsCache === null) {
+        nilaiColumnsCache = await knex.schema.hasColumn(MD_TABLE.alur, 'alur_nilai_min');
+    }
+    return nilaiColumnsCache;
+}
+
+/** Kolom rentang nilai untuk insert/update; tanpa kolom + rentang diisi → pesan "belum tersedia". */
+async function nilaiColumnsForSave(knex: Knex | Knex.Transaction, range: NilaiRange): Promise<Record<string, unknown>> {
+    if (await hasNilaiColumns(knex)) {
+        return { alur_nilai_min: range.min, alur_nilai_max: range.max };
+    }
+    if (range.min !== null || range.max !== null) {
+        throw errValidate(MASTER_DATA_MSG.NOT_AVAILABLE);
+    }
+    return {};
+}
+
+/** Tolak rentang yang bertabrakan dengan alur aktif lain (flag + instansi sama). */
+async function assertNoRangeOverlap(
+    trx: Knex.Transaction,
+    tenantId: string,
+    alurId: string | null,
+    instansiId: string | null,
+    flags: string[],
+    active: number,
+    range: NilaiRange,
+): Promise<void> {
+    if (active !== 1 || (range.min === null && range.max === null) || flags.length === 0) {
+        return;
+    }
+    if (!(await hasNilaiColumns(trx))) {
+        return;
+    }
+    const q = trx(MD_TABLE.alur)
+        .where({ tenant_id: tenantId, alur_active: 1 })
+        .whereRaw('instansi_id IS NOT DISTINCT FROM ?::uuid', [instansiId])
+        .whereRaw('jsonb_exists_any(alur_flag, ?::text[])', [flags])
+        .select('alur_nilai_min', 'alur_nilai_max');
+    if (alurId) {
+        q.whereNot({ alur_id: alurId });
+    }
+    const others = (await q) as Record<string, unknown>[];
+    const toNum = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+    for (const o of others) {
+        if (rangesOverlap(range, { min: toNum(o.alur_nilai_min), max: toNum(o.alur_nilai_max) })) {
+            throw errValidate(ALUR_MSG.NILAI_TUMPANG_TINDIH);
+        }
+    }
 }
 
 // ── ALUR ──────────────────────────────────────────────────────────────────────
@@ -245,10 +307,12 @@ async function alurList(knex: Knex, ctx: Ctx, params: Params) {
 
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
+    const nilaiCols = (await hasNilaiColumns(knex)) ? ['a.alur_nilai_min', 'a.alur_nilai_max'] : [];
     const rows = (await q
         .clone()
         .leftJoin(`${STR_TABLE.instansi} as i`, 'i.instansi_id', 'a.instansi_id')
         .select(
+            ...nilaiCols,
             'a.alur_id',
             'a.instansi_id',
             'i.instansi_nama',
@@ -307,12 +371,15 @@ async function alurInsert(knex: Knex, ctx: Ctx, params: Params) {
     try {
         const inserted = await knex.transaction(async (trx) => {
             const instansiId = await resolveInstansi(trx, tenantId, params.instansi_id);
+            await assertNoRangeOverlap(trx, tenantId, null, instansiId, payload.alur_flag, payload.alur_active, payload.nilai);
+            const { nilai, ...header } = payload;
             const row = firstReturning(
                 await trx(MD_TABLE.alur)
                     .insert({
                         tenant_id: tenantId,
                         instansi_id: instansiId,
-                        ...payload,
+                        ...header,
+                        ...(await nilaiColumnsForSave(trx, nilai)),
                         alur_flag: JSON.stringify(payload.alur_flag),
                         created_by: ctx.userId,
                         updated_by: ctx.userId,
@@ -339,12 +406,15 @@ async function alurUpdate(knex: Knex, ctx: Ctx, params: Params) {
         const { before, after } = await knex.transaction(async (trx) => {
             const prev = await getAlur(trx, id, tenantId);
             const instansiId = await resolveInstansi(trx, tenantId, params.instansi_id);
+            await assertNoRangeOverlap(trx, tenantId, id, instansiId, payload.alur_flag, payload.alur_active, payload.nilai);
+            const { nilai, ...header } = payload;
             const next = firstReturning(
                 await trx(MD_TABLE.alur)
                     .where({ alur_id: id, tenant_id: tenantId })
                     .update({
                         instansi_id: instansiId,
-                        ...payload,
+                        ...header,
+                        ...(await nilaiColumnsForSave(trx, nilai)),
                         alur_flag: JSON.stringify(payload.alur_flag),
                         updated_by: ctx.userId,
                         updated_at: trx.fn.now(),
@@ -663,7 +733,8 @@ async function pickJabatan(knex: Knex, ctx: Ctx, params: Params) {
 /** Flag yang sudah dipakai alur atau ditetapkan pada jenis dokumen (untuk saran isian). */
 async function pickFlag(knex: Knex, ctx: Ctx) {
     const tenantId = tenantOf(ctx);
-    const flags = new Set<string>();
+    // Tipe dokumen yang memakai approval berjenjang — flag alur harus sama agar alur terpakai.
+    const flags = new Set<string>(APPROVAL_TIPE_DOKUMEN);
     if (await knex.schema.hasTable(MD_TABLE.alur)) {
         const r = await knex.raw(
             `SELECT DISTINCT jsonb_array_elements_text(alur_flag) AS f FROM ${MD_TABLE.alur} WHERE tenant_id = ?`,
