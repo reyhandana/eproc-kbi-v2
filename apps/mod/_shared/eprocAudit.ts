@@ -11,6 +11,19 @@ export type WriteAuditParams = {
     userId: string;
 };
 
+/** Objek Knex (Raw/QueryBuilder, mis. knex.fn.now()) — tidak dapat diserialisasi ke JSON. */
+function isKnexObject(v: unknown): boolean {
+    return typeof v === 'object' && v !== null && typeof (v as { toSQL?: unknown }).toSQL === 'function';
+}
+
+/** Salinan JSON-aman untuk kolom audit: nilai objek Knex dibuang, Date → ISO string. */
+export function toAuditJson(value: unknown): unknown {
+    if (value === null || value === undefined) {
+        return null;
+    }
+    return JSON.parse(JSON.stringify(value, (_key, v) => (isKnexObject(v) ? undefined : v))) as unknown;
+}
+
 /** Tulis baris audit_log — gagal insert dibiarkan propagate ke transaksi pemanggil. */
 export async function writeAudit(knex: Knex, params: WriteAuditParams): Promise<void> {
     const tenantId = String(params.tenantId ?? '').trim();
@@ -40,7 +53,7 @@ export async function writeAudit(knex: Knex, params: WriteAuditParams): Promise<
         audit_log_id_entitas: entityId,
         audit_log_aksi: action,
         audit_log_aktor_user_id: userId,
-        audit_log_sebelum: params.before ?? null,
-        audit_log_sesudah: params.after ?? null,
+        audit_log_sebelum: toAuditJson(params.before),
+        audit_log_sesudah: toAuditJson(params.after),
     });
 }

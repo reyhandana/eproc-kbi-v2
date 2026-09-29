@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Knex } from 'knex';
-import { writeAudit } from './eprocAudit.js';
+import { toAuditJson, writeAudit } from './eprocAudit.js';
 
 const TENANT_UUID = '11111111-1111-4111-8111-111111111111';
 const ENTITY_UUID = '22222222-2222-4222-8222-222222222222';
@@ -60,5 +60,21 @@ describe('writeAudit', () => {
                 }),
             /insert gagal/,
         );
+    });
+});
+
+describe('toAuditJson', () => {
+    it('membuang objek Knex (mis. knex.fn.now()) yang melingkar', () => {
+        const raw: Record<string, unknown> = { sql: 'CURRENT_TIMESTAMP', toSQL: () => ({}) };
+        raw.client = { timer: raw }; // referensi melingkar seperti Knex Raw
+        const out = toAuditJson({ nama: 'Paket', created_at: raw, pagu: 10 }) as Record<string, unknown>;
+        assert.deepEqual(out, { nama: 'Paket', pagu: 10 });
+    });
+
+    it('Date menjadi ISO string; null/undefined menjadi null', () => {
+        const out = toAuditJson({ tgl: new Date('2026-01-02T00:00:00Z') }) as { tgl: string };
+        assert.equal(out.tgl, '2026-01-02T00:00:00.000Z');
+        assert.equal(toAuditJson(undefined), null);
+        assert.equal(toAuditJson(null), null);
     });
 });
