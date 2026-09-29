@@ -1,0 +1,322 @@
+/* Token visual modul master-alur-sistem — ikut pola dev-ref-customer; dark via fallback --fw-* / --p-* */
+
+.module-master-alur-sistem {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--drc-primary) 12%, transparent));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --drc-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+  --drc-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--drc-font);
+  color: var(--drc-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  /* Rapat ke tepi .fw-content: batalkan padding horizontal container utama */
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+/* ── Shell header · body · footer ── */
+.module-master-alur-sistem .drc-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+}
+
+.module-master-alur-sistem .drc-shell-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--drc-border);
+  background: var(--drc-surface);
+}
+
+.module-master-alur-sistem .drc-shell-header-text {
+  flex: 1 1 12rem;
+}
+
+.module-master-alur-sistem .drc-shell-header-actions {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+.module-master-alur-sistem .drc-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem;
+  background: var(--drc-page-bg);
+}
+
+.module-master-alur-sistem .drc-shell-footer {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.75rem;
+  border-top: 1px solid var(--drc-border);
+  background: var(--drc-surface);
+}
+
+.module-master-alur-sistem .drc-page-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--drc-text);
+}
+
+.module-master-alur-sistem .drc-page-title .pi,
+.module-master-alur-sistem .drc-page-title .ti {
+  font-size: 1.15rem;
+  color: var(--drc-primary);
+}
+
+.module-master-alur-sistem .drc-page-subtitle {
+  margin: 0.35rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.module-master-alur-sistem .drc-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+}
+
+/* ── Panel alur (kiri) + langkah (kanan) ── */
+.module-master-alur-sistem .mas-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+@media (max-width: 1100px) {
+  .module-master-alur-sistem .mas-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-master-alur-sistem .mas-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 16rem;
+  overflow: hidden;
+}
+
+.module-master-alur-sistem .mas-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--drc-border);
+}
+
+.module-master-alur-sistem .mas-panel-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.module-master-alur-sistem .mas-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  align-items: center;
+}
+
+.module-master-alur-sistem .mas-filters .mas-filter-field {
+  flex: 1 1 10rem;
+  min-width: 8rem;
+}
+
+.module-master-alur-sistem .mas-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-master-alur-sistem .mas-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}
+
+.module-master-alur-sistem .mas-row-selected {
+  background: var(--drc-primary-soft) !important;
+}
+
+.module-master-alur-sistem .mas-row-inactive {
+  opacity: 0.6;
+}
+
+.module-master-alur-sistem .mas-row-tembusan {
+  background: var(--drc-warn-soft);
+}
+
+/* ── Badge ── */
+.module-master-alur-sistem .drc-status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.module-master-alur-sistem .drc-status-tag--active {
+  background: var(--drc-success-soft);
+  color: #15803d;
+}
+
+.module-master-alur-sistem .drc-status-tag--inactive {
+  background: color-mix(in srgb, #64748b 14%, transparent);
+  color: #475569;
+}
+
+html.p-dark .module-master-alur-sistem .drc-status-tag--active,
+html[data-theme='dark'] .module-master-alur-sistem .drc-status-tag--active {
+  color: #4ade80;
+}
+
+html.p-dark .module-master-alur-sistem .drc-status-tag--inactive,
+html[data-theme='dark'] .module-master-alur-sistem .drc-status-tag--inactive {
+  color: #cbd5e1;
+}
+
+.module-master-alur-sistem .mas-chip {
+  display: inline-block;
+  margin: 0 0.25rem 0.2rem 0;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  background: var(--drc-info-soft);
+  color: var(--drc-info);
+}
+
+.module-master-alur-sistem .mas-chip--default {
+  background: var(--drc-success-soft);
+  color: #15803d;
+}
+
+.module-master-alur-sistem .mas-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-right: 0.15rem;
+  border-radius: 0.3rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+}
+
+.module-master-alur-sistem .drc-hl-match {
+  background: color-mix(in srgb, #fde047 55%, transparent);
+  border-radius: 0.15rem;
+  padding: 0 0.1rem;
+}
+
+html.p-dark .module-master-alur-sistem .drc-hl-match,
+html[data-theme='dark'] .module-master-alur-sistem .drc-hl-match {
+  background: color-mix(in srgb, #ca8a04 45%, transparent);
+}
+
+/* ── Form dialog ── */
+.mas-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.mas-form-grid .mas-full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .mas-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.mas-field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.mas-jd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.mas-jd-table th,
+.mas-jd-table td {
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  text-align: left;
+}
+
+.mas-jd-table th.mas-center,
+.mas-jd-table td.mas-center {
+  width: 6rem;
+  text-align: center;
+}
+
+.mas-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+}
