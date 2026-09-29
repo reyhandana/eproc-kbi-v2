@@ -23,7 +23,7 @@ Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handl
 ### CRUD paket
 
 1. Unit Pemohon membuka modul → daftar paket (`plan_list`) filter **tahun**, **status** (chip ringkasan) dan kata kunci; **Detail** dibuka dari baris (tampilan list ⇄ detail bergaya `dev-ref-customer`).
-2. Tambah / Ubah membuka **dialog** (`AppModalDialog`). Insert: header tahun di-find-or-create (`plan_status=aktif`); item status `draft`. Wajib: tahun, nama paket, pagu ≥ 0. Field lama (lokasi, latar belakang, tujuan, ruang lingkup, volume, satuan, kode anggaran, jenis kontrak, jadwal pelaksanaan, unit kerja) tidak lagi tampil di UI tetapi tetap diterima API.
+2. Tambah / Ubah membuka **dialog** (`AppModalDialog`). Insert: header tahun di-find-or-create (`plan_status=aktif`); item status `draft`. Wajib: tahun, nama paket, pagu ≥ 0. Unit pengusul dipilih dari daftar Direktorat / Kantor Cabang (disimpan sebagai nama unit). Field lama (lokasi, latar belakang, tujuan, ruang lingkup, volume, satuan, kode anggaran, jenis kontrak, jadwal pelaksanaan, unit kerja) tidak lagi tampil di UI tetapi tetap diterima API.
 3. Ubah (`plan_update`) hanya pada `draft` dan `dikembalikan`. Paket `disetujui` hanya dapat **dilihat** (detail); pagu tidak boleh diubah jika saldo sudah beda dari pagu (terikat request).
 4. **Kirim approval** (`plan_submit`): `draft` / `dikembalikan` → `menunggu_approval`; wajib unit pengusul, `jenis_pengadaan_id`, `metode_id`, pagu > 0. `startApproval(tipeDokumen:'plan', nilai: pagu)`; alur tidak ditemukan → pesan pengguna.
 5. Hapus (`plan_delete`) pada `draft`, `dikembalikan`, `ditolak`.
@@ -90,6 +90,7 @@ DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`; status approval:
 |-------|---------|-------------|
 | `tenant_config` | `config-engine` | `plan_type`; `plan_binding` |
 | `md_jenis_pengadaan` / `md_metode` | master-data-* | Picklist + label list |
+| `organisasi` | `master-organisasi` | Picklist unit pengusul (level 1) |
 | `approval_instance` / `approval_tugas` | `_shared` (engine) | Sinkron status + timeline |
 | `fw_users` | framework | FK audit + nama approver |
 | `audit_log` | `_shared` | Jejak mutasi |
@@ -123,6 +124,7 @@ Tidak ada. Request baca `plan_item` dari handler sendiri.
 | `plan_delete` | `plan` | `delete` | Hapus paket (draft/dikembalikan/ditolak) | `developer`, `unit-pemohon` | 1 |
 | `plan_jenis_picklist` | `plan` | `jenis_picklist` | Picklist jenis pengadaan | `developer`, `unit-pemohon`, `approver` | 0 |
 | `plan_metode_picklist` | `plan` | `metode_picklist` | Picklist metode | `developer`, `unit-pemohon`, `approver` | 0 |
+| `plan_unit_picklist` | `plan` | `unit_picklist` | Picklist unit pengusul: unit aktif level Direktorat / Kantor Cabang (`organisasi.level_sort = 1`) | `developer`, `unit-pemohon`, `approver` | 0 |
 | `plan_item_*` | `plan_item` | * | Kompatibilitas API — UI tidak memakai | sama seperti 037 | * |
 | `plan_import` | `plan` | `import` | Stub impor E-RKAP | `developer`, `unit-pemohon` | 0 |
 

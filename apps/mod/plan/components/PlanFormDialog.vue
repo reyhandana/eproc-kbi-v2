@@ -25,6 +25,8 @@ const props = defineProps({
   jenisOptions: { type: Array, default: () => [] },
   /** Pilihan metode pengadaan [{ label, value }]. */
   metodeOptions: { type: Array, default: () => [] },
+  /** Pilihan unit pengusul (Direktorat / Kantor Cabang) [{ label, value }]. */
+  unitOptions: { type: Array, default: () => [] },
   /** Sedang menyimpan. */
   saving: { type: Boolean, default: false },
   /** Pesan galat dari server untuk ditampilkan di dialog. */
@@ -58,6 +60,15 @@ const localError = ref('');
 // ============================================================
 // COMPUTED
 // ============================================================
+/** Opsi unit; nilai lama di luar daftar (data terdahulu) tetap muncul agar tidak hilang. */
+const unitSelectOptions = computed(() => {
+  const cur = String(form.plan_item_unit || '').trim();
+  if (cur && !props.unitOptions.some((o) => o.value === cur)) {
+    return [...props.unitOptions, { label: cur, value: cur }];
+  }
+  return props.unitOptions;
+});
+
 /** Mode edit bila ada baris. */
 const isEdit = computed(() => Boolean(props.row?.plan_item_id));
 /** Judul dialog. */
@@ -130,7 +141,7 @@ function submit() {
   emit('save', {
     plan_item_id: props.row?.plan_item_id ?? null,
     plan_tahun: form.plan_tahun,
-    plan_item_unit: form.plan_item_unit.trim(),
+    plan_item_unit: String(form.plan_item_unit ?? '').trim(),
     plan_item_nama: form.plan_item_nama.trim(),
     jenis_pengadaan_id: form.jenis_pengadaan_id,
     metode_id: form.metode_id,
@@ -181,7 +192,17 @@ watch(
       </div>
       <div class="pl-field">
         <label for="pl-unit">Unit pengusul</label>
-        <InputText id="pl-unit" v-model="form.plan_item_unit" maxlength="255" class="w-full" />
+        <Select
+          id="pl-unit"
+          v-model="form.plan_item_unit"
+          :options="unitSelectOptions"
+          option-label="label"
+          option-value="value"
+          filter
+          show-clear
+          placeholder="Pilih direktorat"
+          class="w-full"
+        />
       </div>
       <div class="pl-field pl-full">
         <label for="pl-nama">Nama paket</label>

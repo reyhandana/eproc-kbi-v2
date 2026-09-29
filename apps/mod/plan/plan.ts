@@ -26,6 +26,7 @@ import {
     loadPlanBinding,
     mapApprovalMatrixError,
     PLAN_ITEM_STATUSES,
+    PLAN_UNIT_LEVEL_SORT,
     parseOptionalDate,
     parseOptionalKategori,
     parseOptionalText,
@@ -519,6 +520,22 @@ async function planJenisPicklist(knex: Knex, ctx: Ctx, params: Record<string, un
     return q.clone().orderBy('jenis_pengadaan_nama', 'asc').limit(100).select('jenis_pengadaan_id', 'jenis_pengadaan_nama');
 }
 
+/** Picklist unit pengusul: unit organisasi aktif level Direktorat (level_sort 1) milik tenant. */
+async function planUnitPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    if (!(await knex.schema.hasTable('organisasi'))) {
+        return [];
+    }
+    const tenantId = tenantOf(ctx);
+    const keyword = String(params.keyword ?? '').trim();
+    let q = knex('organisasi').where({ tenant_id: tenantId, active: 1, level_sort: PLAN_UNIT_LEVEL_SORT });
+    q = applyKeywordIlike(q, keyword, ['organisasi_nama', 'organisasi_kode']);
+    return q
+        .clone()
+        .orderBy('organisasi_kode', 'asc')
+        .limit(100)
+        .select('organisasi_id', 'organisasi_kode', 'organisasi_nama');
+}
+
 /** Picklist metode pengadaan tenant. */
 async function planMetodePicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const table = MD_TABLE.metode;
@@ -733,6 +750,8 @@ export async function handle(
             return planDelete(knex, ctx, params);
         case 'plan_jenis_picklist':
             return planJenisPicklist(knex, ctx, params);
+        case 'plan_unit_picklist':
+            return planUnitPicklist(knex, ctx, params);
         case 'plan_metode_picklist':
             return planMetodePicklist(knex, ctx, params);
         case 'plan_jenis_kontrak_picklist':

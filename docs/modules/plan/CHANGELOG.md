@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-29 — unit pengusul dari master organisasi
+
+### Added
+- Action `plan_unit_picklist` (skrip `128`): daftar Direktorat / Kantor Cabang (`organisasi.level_sort = 1`).
+
+### Changed
+- Field **Unit pengusul** pada form paket kini berupa pilihan (bukan teks bebas); nilai lama di luar daftar tetap tampil.
+
 ## 2026-09-29 — paket disetujui hanya lihat
 
 ### Changed

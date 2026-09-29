@@ -92,17 +92,25 @@ const saving = ref(false);
 /** Pilihan jenis pengadaan dan metode. */
 const jenisOptions = ref([]);
 const metodeOptions = ref([]);
+/** Pilihan unit pengusul (Direktorat / Kantor Cabang). */
+const unitOptions = ref([]);
 
 // ============================================================
 // PICKLIST
 // ============================================================
-/** Muat pilihan jenis pengadaan dan metode (sesuai hak akses). */
+/** Muat pilihan jenis pengadaan, metode, dan unit pengusul (sesuai hak akses). */
 async function loadPicklists() {
   try {
-    const [jenisRes, metodeRes] = await Promise.all([
+    const [jenisRes, metodeRes, unitRes] = await Promise.all([
       can('plan_jenis_picklist') ? module(MODULE_ID, 'plan', 'jenis_picklist', {}) : Promise.resolve({ result: [] }),
       can('plan_metode_picklist') ? module(MODULE_ID, 'plan', 'metode_picklist', {}) : Promise.resolve({ result: [] }),
+      can('plan_unit_picklist') ? module(MODULE_ID, 'plan', 'unit_picklist', {}) : Promise.resolve({ result: [] }),
     ]);
+    // Unit disimpan sebagai nama (kompatibel autofill request), jadi value = nama unit.
+    unitOptions.value = unwrapList(unitRes.result).map((r) => ({
+      label: r.organisasi_nama,
+      value: r.organisasi_nama,
+    }));
     jenisOptions.value = unwrapList(jenisRes.result).map((r) => ({
       label: r.jenis_pengadaan_nama,
       value: r.jenis_pengadaan_id,
@@ -157,7 +165,7 @@ async function goDetail(row) {
 async function openCreate() {
   formRow.value = null;
   formError.value = '';
-  if (!jenisOptions.value.length && !metodeOptions.value.length) await loadPicklists();
+  if (!jenisOptions.value.length && !metodeOptions.value.length && !unitOptions.value.length) await loadPicklists();
   formVisible.value = true;
 }
 
@@ -167,7 +175,7 @@ async function openEdit(row) {
   try {
     const res = await module(MODULE_ID, 'plan', 'get', { plan_item_id: row.plan_item_id });
     formRow.value = res?.result ?? res;
-    if (!jenisOptions.value.length && !metodeOptions.value.length) await loadPicklists();
+    if (!jenisOptions.value.length && !metodeOptions.value.length && !unitOptions.value.length) await loadPicklists();
     formVisible.value = true;
   } catch (e) {
     toast.error(formatUserFacingError(e));
@@ -286,6 +294,7 @@ onMounted(loadPicklists);
       :row="formRow"
       :jenis-options="jenisOptions"
       :metode-options="metodeOptions"
+      :unit-options="unitOptions"
       :saving="saving"
       :error="formError"
       @save="handleSave"

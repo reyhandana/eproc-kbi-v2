@@ -86,6 +86,9 @@ export const PLAN_ITEM_DELETABLE: readonly PlanItemStatus[] = ['draft', 'dikemba
 /** Status paket yang muncul di picklist request/paket. */
 export const REQUEST_PLAN_PICKLIST_STATUS: PlanItemStatus = 'disetujui';
 
+/** level_sort unit pengusul RUP: Direktorat / Kantor Cabang (level 1 di pohon organisasi; Direksi = 0). */
+export const PLAN_UNIT_LEVEL_SORT = 1;
+
 /** Default plan_binding bila kunci absen. */
 export const DEFAULT_PLAN_BINDING: PlanBinding = 'loose';
 
