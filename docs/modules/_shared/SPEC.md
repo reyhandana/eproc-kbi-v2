@@ -24,6 +24,7 @@ Bukan `fw_modules` — tidak ada UI atau registrasi RBAC sendiri. Handler modul 
 6. `startApproval` menolak bila sudah ada instance **non-terminal** (`menunggu` / `draft`) untuk tenant + tipe dokumen + `dokumen_id` yang sama (cek kode + partial unique index di DDL).
 7. Instance `ditolak` / `dikembalikan` menandai sisa tugas `tertunda`/`menunggu` sebagai `dilewati`.
 8. Delegasi aktif (`approval_delegasi`) mengizinkan aktor delegat memutuskan tugas pemilik.
+9. Paket RUP (`plan_item`): `eprocPlanApproval.ts` — `submitPlanItemForApproval` (tipe `plan`, nilai = pagu), `syncPlanItemApproval` (lazy sync status paket dari instance terminal), `loadPlanApprovalTimeline`, konstanta `PLAN_ITEM_STATUS_SIAP` (`disetujui`); dipakai `plan`, `plan-approval`, `paket`, `request`.
 9. Mode tautan publik + OTP (`approval_tautan_publik`) — `createPublicLink` menghasilkan token + OTP (OTP dikembalikan sekali; hash SHA-256 `tenant:otp:token` di DB). Kanal tugas → `public_otp`. Keputusan eksternal lewat `verifyPublicOtpAndDecide` atau route publik API tanpa JWT.
 
 ### Level group (MVP Plan 01)

@@ -3,6 +3,12 @@ import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
+import {
+    loadPlanApprovalTimeline,
+    PLAN_ITEM_STATUS_MENUNGGU,
+    submitPlanItemForApproval,
+    syncPlanItemApproval,
+} from '../_shared/eprocPlanApproval.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
@@ -18,6 +24,8 @@ import {
     PLAN_MSG,
     isPgCheckViolation,
     loadPlanBinding,
+    mapApprovalMatrixError,
+    PLAN_ITEM_STATUSES,
     parseOptionalDate,
     parseOptionalKategori,
     parseOptionalText,
@@ -296,20 +304,52 @@ async function planList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     }
     q = applyKeywordIlike(q, keyword, ['ri.plan_item_nama', 'ri.plan_item_unit']);
 
+    // Hitungan per status untuk kartu ringkasan (tanpa filter status).
+    const countsRaw = (await q
+        .clone()
+        .clearSelect()
+        .clearOrder()
+        .groupBy('ri.plan_item_status')
+        .select('ri.plan_item_status')
+        .count({ c: '*' })) as Record<string, unknown>[];
+    const statusCounts: Record<string, number> = {};
+    for (const r of countsRaw) {
+        statusCounts[String(r.plan_item_status)] = countNum(r);
+    }
+
+    const statusRaw = String(params.status ?? params.plan_item_status ?? '').trim().toLowerCase();
+    if (statusRaw !== '') {
+        if (!(PLAN_ITEM_STATUSES as readonly string[]).includes(statusRaw)) {
+            throw errValidate(PLAN_MSG.CHECK_FAILED);
+        }
+        q = q.andWhere({ 'ri.plan_item_status': statusRaw });
+    }
+
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
-    const rows = (await q
+    const fetched = (await q
         .clone()
         .orderBy('r.plan_tahun', 'desc')
         .orderBy('ri.updated_at', 'desc')
         .limit(limit)
         .offset(offset)) as Record<string, unknown>[];
 
+    // Selaraskan paket yang masih menunggu dengan hasil approval terminal (mis. jalur tautan publik).
+    const rows: Record<string, unknown>[] = [];
+    for (const r of fetched) {
+        rows.push(
+            String(r.plan_item_status) === PLAN_ITEM_STATUS_MENUNGGU
+                ? await syncPlanItemApproval(knex, ctx as unknown as EprocCtx, tenantId, r)
+                : r,
+        );
+    }
+
     return {
         ...listResponse(rows, total, page, limit),
         summary: {
             plan_type: flags.plan_type,
             plan_binding: await loadPlanBinding(knex, tenantId),
+            status_counts: statusCounts,
         },
     };
 }
@@ -319,12 +359,14 @@ async function planGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
     const tenantId = tenantOf(ctx);
     const itemId = requireUuid(params.plan_item_id);
-    const row = await fetchPaket(knex, tenantId, itemId);
+    const fetched = await fetchPaket(knex, tenantId, itemId);
+    const row = await syncPlanItemApproval(knex, ctx as unknown as EprocCtx, tenantId, fetched);
     const flags = await loadFlags(knex, tenantId);
     return {
         ...row,
         plan_type: flags.plan_type,
         plan_binding: await loadPlanBinding(knex, tenantId),
+        approval: await loadPlanApprovalTimeline(knex, tenantId, itemId),
     };
 }
 
@@ -416,7 +458,7 @@ async function planUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     };
 }
 
-/** Kirim draf → dikirim (tanpa approval). */
+/** Ajukan paket (draf / dikembalikan) ke approval berjenjang. */
 async function planSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
     const tenantId = tenantOf(ctx);
@@ -428,23 +470,23 @@ async function planSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     assertItemCanSubmit(before.plan_item_status);
     assertKirimComplete(before);
 
-    const now = knex.fn.now();
-    await knex('plan_item').where({ plan_item_id: itemId, tenant_id: tenantId }).update({
-        plan_item_status: 'dikirim',
-        updated_by: ctx.userId,
-        updated_at: now,
-    });
+    // Alur master (atau matrix lama) dipilih menurut pagu; kegagalan dipetakan ke pesan pengguna.
+    try {
+        await submitPlanItemForApproval(knex, ctx as unknown as EprocCtx, tenantId, before);
+    } catch (err) {
+        mapApprovalMatrixError(err);
+    }
 
     const after = await fetchPaket(knex, tenantId, itemId);
     await audit(knex, ctx, tenantId, 'plan_item', itemId, 'submit', before, after);
 
     return {
-        result: { ok: true, plan_item_id: itemId, plan_item_status: 'dikirim' },
-        message: 'Paket plan dikirim.',
+        result: { ok: true, plan_item_id: itemId, plan_item_status: PLAN_ITEM_STATUS_MENUNGGU },
+        message: 'Paket diajukan untuk persetujuan.',
     };
 }
 
-/** Hapus paket draf. */
+/** Hapus paket (draf, dikembalikan, atau ditolak). */
 async function planDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
     const tenantId = tenantOf(ctx);

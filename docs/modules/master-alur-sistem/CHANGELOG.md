@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-29 — seed alur RUP
+
+### Added
+- Data dummy alur flag `plan` (`123_seed_dummy_alur_plan.sql`): RUP Pusat < Rp 500 jt, RUP Pusat ≥ Rp 500 jt, RUP Cabang Surabaya.
+
 ## 2026-09-29 — integrasi approval
 
 ### Added

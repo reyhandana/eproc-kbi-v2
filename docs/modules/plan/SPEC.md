@@ -2,15 +2,15 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Implementasi (form paket RUP) |
+| Status | Implementasi (form ringkas + approval berjenjang) |
 | Plan | `docs/plans/06-plan.md`; `docs/superpowers/plans/2026-09-08-plan-rup-paket-form.md` |
 | Requirement | FSD-2.1, PRD §5.2; Tech Spec §4 / §6.1 (`plan`, `plan_item`) / §7 |
 
 ## Tujuan Modul
 
-Modul ini adalah **abstraksi plan anggaran** per tenant: RUP, RKAT, atau RKAP. Satu baris UI = **satu paket** (`plan_item`) dengan form lima bagian (informasi umum, kebutuhan, anggaran, jadwal pengadaan, PIC). Header `plan` dibuat otomatis per tenant+tahun+tipe (tersembunyi). Bila `plan_type=none`, mutasi ditolak dan UI menampilkan pesan nonaktif.
+Modul ini adalah **abstraksi plan anggaran** per tenant: RUP, RKAT, atau RKAP. Satu baris UI = **satu paket** (`plan_item`) dengan form ringkas 12 field (tahun, unit, nama, jenis, metode, pagu, sumber anggaran, target mulai pengadaan, target kontrak, uraian, PIC, catatan). Header `plan` dibuat otomatis per tenant+tahun+tipe (tersembunyi). Bila `plan_type=none`, mutasi ditolak dan UI menampilkan pesan nonaktif.
 
-Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handler `request` / `paket` lewat query ke `plan_item`. **Tidak ada approval RUP.** Submit user: Draft → Dikirim. Status **Final** dikunci; writer dari pengadaan belum ada.
+Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handler `request` / `paket` lewat query ke `plan_item`. Paket **diajukan ke approval berjenjang** (`plan_submit` → `startApproval` tipe `plan`, alur dari master alur sistem menurut pagu); keputusan diambil di modul `plan-approval`. Hanya paket **Disetujui** yang muncul di picklist request/paket. Status **Final** dikunci; writer dari pengadaan belum ada.
 
 ## Flow
 
@@ -22,21 +22,25 @@ Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handl
 
 ### CRUD paket
 
-1. Unit Pemohon membuka modul → daftar paket (`plan_list`) filter **tahun**.
-2. Tambah / Ubah membuka **dialog** (`AppModalDialog`); daftar tetap di belakang. Insert: header tahun di-find-or-create (`plan_status=aktif`); item status `draft`. Wajib: tahun, nama paket, pagu ≥ 0. Cara pengadaan = **metode** (`metode_id`).
-3. Ubah (`plan_update`) bila status bukan `final`. Pagu tidak boleh diubah jika saldo sudah beda dari pagu (terikat request).
-4. Kirim (`plan_submit`): Draft → Dikirim; wajib unit pengusul, `jenis_pengadaan_id`, `metode_id`. Tanpa approval.
-5. Hapus (`plan_delete`) hanya Draft.
+1. Unit Pemohon membuka modul → daftar paket (`plan_list`) filter **tahun**, **status** (chip ringkasan) dan kata kunci; **Detail** dibuka dari baris (tampilan list ⇄ detail bergaya `dev-ref-customer`).
+2. Tambah / Ubah membuka **dialog** (`AppModalDialog`). Insert: header tahun di-find-or-create (`plan_status=aktif`); item status `draft`. Wajib: tahun, nama paket, pagu ≥ 0. Field lama (lokasi, latar belakang, tujuan, ruang lingkup, volume, satuan, kode anggaran, jenis kontrak, jadwal pelaksanaan, unit kerja) tidak lagi tampil di UI tetapi tetap diterima API.
+3. Ubah (`plan_update`) pada `draft`, `dikembalikan`, `disetujui`. Pagu tidak boleh diubah jika saldo sudah beda dari pagu (terikat request).
+4. **Kirim approval** (`plan_submit`): `draft` / `dikembalikan` → `menunggu_approval`; wajib unit pengusul, `jenis_pengadaan_id`, `metode_id`, pagu > 0. `startApproval(tipeDokumen:'plan', nilai: pagu)`; alur tidak ditemukan → pesan pengguna.
+5. Hapus (`plan_delete`) pada `draft`, `dikembalikan`, `ditolak`.
+6. Detail (`plan_get`) menyertakan timeline persetujuan (`approval`); paket `menunggu_approval` disinkronkan dengan instance approval terminal (lazy, `syncPlanItemApproval`).
 
 ### Status / state
 
-`draft` → `dikirim` → `final` (final ditandai nanti dari pengadaan)
+`draft` → `menunggu_approval` → `disetujui` \| `ditolak` \| `dikembalikan`; `final` (writer dari pengadaan belum ada). `dikembalikan` dapat diubah dan diajukan ulang; `ditolak` final (hanya hapus).
 
-| Status | Edit | Request picklist |
-|--------|------|-----------------|
-| Draft | ya | tidak |
-| Dikirim | ya (pagu terkunci bila saldo berubah) | ya |
-| Final | tidak | tidak (writer Final di luar modul ini) |
+| Status | Edit | Ajukan | Hapus | Request/paket picklist |
+|--------|------|--------|-------|------------------------|
+| Draft | ya | ya | ya | tidak |
+| Menunggu approval | tidak | – | tidak | tidak |
+| Dikembalikan | ya | ya (ulang) | ya | tidak |
+| Ditolak | tidak | tidak | ya | tidak |
+| Disetujui | ya (pagu terkunci bila saldo berubah) | – | tidak | **ya** |
+| Final | tidak | – | tidak | tidak |
 
 ### Impor
 
@@ -52,7 +56,7 @@ Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handl
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer` | Akses penuh semua action (wajib) |
-| `unit-pemohon` | Buat/ubah/kirim/hapus draf; picklist jenis/metode |
+| `unit-pemohon` | Buat/ubah/ajukan/hapus paket; picklist jenis/metode |
 | `approver` | Baca daftar/detail; picklist jenis/metode |
 
 Tidak assign `admin-master-data`.
@@ -76,9 +80,9 @@ Tidak assign `admin-master-data`.
 Kolom kunci:
 
 - `plan`: `plan_id`, `tenant_id`, `plan_tipe`, `plan_tahun`, `unit_id` nullable tanpa FK, `plan_status` (header selalu `aktif` pada insert baru), audit.
-- `plan_item`: `plan_item_nama`, `plan_item_pagu`, `plan_item_saldo`, `plan_item_status` (`draft`\|`dikirim`\|`final`), `plan_item_unit`, `jenis_pengadaan_id`, `metode_id`, uraian/latar/tujuan/lingkup, volume/satuan, sumber/kode anggaran, jenis kontrak, empat tanggal, PIC/unit kerja/catatan, `plan_item_kategori` (tetap di DB, tidak di form).
+- `plan_item`: `plan_item_nama`, `plan_item_pagu`, `plan_item_saldo`, `plan_item_status` (`draft`\|`menunggu_approval`\|`disetujui`\|`ditolak`\|`dikembalikan`\|`final`), `plan_item_unit`, `jenis_pengadaan_id`, `metode_id`, uraian/latar/tujuan/lingkup, volume/satuan, sumber/kode anggaran, jenis kontrak, empat tanggal, PIC/unit kerja/catatan, `plan_item_kategori` (tetap di DB, tidak di form).
 
-DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`.
+DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`; status approval: `121_alter_plan_item_status_approval.sql`.
 
 ### Dibaca (milik modul lain / fw)
 
@@ -86,7 +90,8 @@ DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`.
 |-------|---------|-------------|
 | `tenant_config` | `config-engine` | `plan_type`; `plan_binding` |
 | `md_jenis_pengadaan` / `md_metode` | master-data-* | Picklist + label list |
-| `fw_users` | framework | FK audit |
+| `approval_instance` / `approval_tugas` | `_shared` (engine) | Sinkron status + timeline |
+| `fw_users` | framework | FK audit + nama approver |
 | `audit_log` | `_shared` | Jejak mutasi |
 
 ## Hubungan dengan Modul Lain
@@ -94,7 +99,8 @@ DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`.
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `config-engine` | baca flags | `loadFlags` |
-| `request` | baca item dikirim; tulis saldo | Knex; picklist `plan_item_status=dikirim` |
+| `request` | baca item disetujui; tulis saldo | Knex; picklist `plan_item_status=disetujui` |
+| `plan-approval` | keputusan approver | Modul terpisah; sama-sama memakai `_shared/eprocPlanApproval.ts` |
 | `paket` | tulis saldo; **Final nanti** | Knex ke `plan_item` (bukan `module('plan')`) |
 | `prakondisi` | terpisah | Bukan modul ini |
 
@@ -109,12 +115,12 @@ Tidak ada. Request baca `plan_item` dari handler sendiri.
 | action_id | option | action | Deskripsi | Group | log |
 |-----------|--------|--------|-----------|-------|-----|
 | `data_list` | `data` | `list` | Meta `plan_type` / `plan_binding` | `developer`, `unit-pemohon`, `approver` | 0 |
-| `plan_list` | `plan` | `list` | Daftar paket (filter tahun) | `developer`, `unit-pemohon`, `approver` | 0 |
-| `plan_get` | `plan` | `get` | Detail satu paket (`plan_item_id`) | `developer`, `unit-pemohon`, `approver` | 0 |
+| `plan_list` | `plan` | `list` | Daftar paket (filter tahun/status/kata kunci; `summary.status_counts`) | `developer`, `unit-pemohon`, `approver` | 0 |
+| `plan_get` | `plan` | `get` | Detail satu paket (`plan_item_id`) + timeline approval | `developer`, `unit-pemohon`, `approver` | 0 |
 | `plan_insert` | `plan` | `insert` | Buat paket draf | `developer`, `unit-pemohon` | 1 |
 | `plan_update` | `plan` | `update` | Ubah paket (bukan final) | `developer`, `unit-pemohon` | 1 |
-| `plan_submit` | `plan` | `submit` | Draft → Dikirim | `developer`, `unit-pemohon` | 1 |
-| `plan_delete` | `plan` | `delete` | Hapus paket draf | `developer`, `unit-pemohon` | 1 |
+| `plan_submit` | `plan` | `submit` | Kirim approval (draft/dikembalikan → menunggu_approval) | `developer`, `unit-pemohon` | 1 |
+| `plan_delete` | `plan` | `delete` | Hapus paket (draft/dikembalikan/ditolak) | `developer`, `unit-pemohon` | 1 |
 | `plan_jenis_picklist` | `plan` | `jenis_picklist` | Picklist jenis pengadaan | `developer`, `unit-pemohon`, `approver` | 0 |
 | `plan_metode_picklist` | `plan` | `metode_picklist` | Picklist metode | `developer`, `unit-pemohon`, `approver` | 0 |
 | `plan_item_*` | `plan_item` | * | Kompatibilitas API — UI tidak memakai | sama seperti 037 | * |
@@ -134,14 +140,15 @@ Tidak ada. Request baca `plan_item` dari handler sendiri.
 - `eprocAudit.ts` — `writeAudit`
 - `fwUserFacingErrors.ts` — `errValidate`
 - `fwModuleHelpers.ts` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`
-- UI: `EprocDomainCard`, `AppTable`, `AppModalDialog` (form paket)
+- `eprocPlanApproval.ts` — `submitPlanItemForApproval`, `syncPlanItemApproval`, `loadPlanApprovalTimeline`, `PLAN_ITEM_STATUS_SIAP`
+- UI: pola `dev-ref-customer` (`drc-shell`, `DataTable`), `AppModalDialog` (form paket)
 
 Helper lokal: `apps/mod/plan/helpers.ts` (status paket, gate pagu, kirim lengkap).
 
 ## Bukan Tanggung Jawab Modul Ini
 
 - Menandai Final dari pengadaan — handler `paket` nanti
-- Approval matrix tipe `plan`
+- Konfigurasi alur persetujuan — `master-alur-sistem` (flag `plan`); keputusan approver — `plan-approval`
 - Mengonsumsi saldo saat request/paket (kecuali menolak ubah pagu bila saldo beda)
 - Izin prinsip — `prakondisi`
 - Impor file E-RKAP — Fase 2

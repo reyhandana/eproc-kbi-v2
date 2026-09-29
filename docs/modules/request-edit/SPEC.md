@@ -15,7 +15,7 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 ## Flow
 
 1. Daftar `request` memanggil `openRequestCreate` / `openRequestEdit` (`useRequestEdit`).
-2. Wizard: Identitas & anggaran (pilih paket RUP `dikirim` untuk autofill field yang cocok) → Lingkup → Lampiran → Tinjau.
+2. Wizard: Identitas & anggaran (pilih paket RUP `disetujui` untuk autofill field yang cocok) → Lingkup → Lampiran → Tinjau.
 3. Langkah lampiran aktif setelah `request_id` ada.
 4. Simpan draf (`request_insert` / `request_update`); ajukan di langkah tinjau (`request_submit`).
 5. Setelah simpan, event window `fw:request-saved` agar daftar/profil memuat ulang.

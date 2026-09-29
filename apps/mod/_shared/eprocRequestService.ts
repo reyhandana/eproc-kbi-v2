@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import { PLAN_ITEM_STATUS_SIAP } from './eprocPlanApproval.js';
 import { startApproval } from './eprocApproval.js';
 import { writeAudit } from './eprocAudit.js';
 import { loadFlags } from './eprocFlags.js';
@@ -1493,7 +1494,7 @@ export async function requestVendorPicklist(knex: Knex, ctx: Ctx, params: Record
     return rows;
 }
 
-/** Picklist item plan berstatus dikirim untuk ikatan pagu. */
+/** Picklist item plan berstatus disetujui untuk ikatan pagu. */
 export async function requestPlanItemPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     if (!(await knex.schema.hasTable('plan_item'))) {
         return [];
@@ -1507,7 +1508,7 @@ export async function requestPlanItemPicklist(knex: Knex, ctx: Ctx, params: Reco
         .join('plan as r', 'r.plan_id', 'ri.plan_id')
         .where({ 'ri.tenant_id': tenantId });
     if (hasItemStatus) {
-        q = q.andWhere({ 'ri.plan_item_status': 'dikirim' });
+        q = q.andWhere({ 'ri.plan_item_status': PLAN_ITEM_STATUS_SIAP });
     } else {
         q = q.andWhere({ 'r.plan_status': 'aktif' });
     }

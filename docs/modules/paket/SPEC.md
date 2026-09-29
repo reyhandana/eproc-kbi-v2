@@ -16,7 +16,7 @@ Plug-and-play tahap = sub-handler di `apps/mod/paket/stages/` yang di-resolve le
 
 ### Pembentukan paket (`paket_insert`)
 
-1. Tim Pengadaan memilih **`request_ids[]`** (0..N, status `disetujui`) dan/atau **`plan_item_id`** (status `dikirim`). Wajib minimal satu sumber. Picklist: `paket_request_picklist`, `paket_plan_item_picklist`.
+1. Tim Pengadaan memilih **`request_ids[]`** (0..N, status `disetujui`) dan/atau **`plan_item_id`** (status `disetujui`). Wajib minimal satu sumber. Picklist: `paket_request_picklist`, `paket_plan_item_picklist`.
 2. Handler mengunci `metode_id`: payload Tim, else metode request pertama, else metode plan_item. Kosong → `422`. Insert `paket` (+ `plan_item_id` bila ada) dan baris **`paket_request`** per request; status awal `draft`.
 3. **Resolusi `evaluasi_metode_id`** (urutan wajib):
    1. `metode.evaluasi_metode_id` bila terisi;

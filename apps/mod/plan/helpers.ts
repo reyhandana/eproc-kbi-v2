@@ -20,7 +20,13 @@ export type PlanStatus =
     | 'arsip';
 
 /** Status satu paket RUP di plan_item. */
-export type PlanItemStatus = 'draft' | 'dikirim' | 'final';
+export type PlanItemStatus =
+    | 'draft'
+    | 'menunggu_approval'
+    | 'disetujui'
+    | 'ditolak'
+    | 'dikembalikan'
+    | 'final';
 
 /** Pesan validasi domain plan untuk pengguna. */
 export const PLAN_MSG = {
@@ -34,15 +40,17 @@ export const PLAN_MSG = {
     STATUS_ITEM: 'Item hanya dapat diubah saat plan masih draf.',
     STATUS_SUBMIT: 'Hanya plan berstatus draf yang dapat diajukan.',
     STATUS_FINAL: 'Paket plan final tidak dapat diubah.',
-    STATUS_KIRIM: 'Hanya paket berstatus draf yang dapat dikirim.',
-    STATUS_HAPUS: 'Hanya paket berstatus draf yang dapat dihapus.',
+    STATUS_KIRIM: 'Hanya paket berstatus draf atau dikembalikan yang dapat diajukan untuk persetujuan.',
+    STATUS_HAPUS: 'Paket yang sedang diproses atau sudah disetujui tidak dapat dihapus.',
+    STATUS_MENUNGGU: 'Paket sedang menunggu persetujuan dan tidak dapat diubah.',
+    STATUS_DITOLAK: 'Paket yang ditolak tidak dapat diubah. Buat paket baru bila masih diperlukan.',
     PAGU_LOCKED: 'Pagu tidak dapat diubah karena sudah terikat request.',
-    KIRIM_INCOMPLETE: 'Lengkapi unit pengusul, jenis pengadaan, dan metode sebelum mengirim.',
+    KIRIM_INCOMPLETE: 'Lengkapi unit pengusul, jenis pengadaan, metode, dan pagu sebelum mengajukan persetujuan.',
     ITEM_EMPTY: 'Tambahkan minimal satu item pagu sebelum mengajukan plan.',
     PAGU_INVALID: 'Nilai pagu harus angka lebih besar atau sama dengan nol.',
     TAHUN_INVALID: 'Tahun plan tidak valid.',
     IMPORT_STUB: 'Impor E-RKAP belum aktif (Fase 2).',
-    MATRIX_MISSING: 'Matrix approval plan belum dikonfigurasi. Hubungi administrator.',
+    MATRIX_MISSING: 'Alur persetujuan plan belum diatur di master alur sistem. Hubungi administrator.',
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
 } as const;
 
@@ -56,13 +64,26 @@ export const PLAN_TIPES = ['rup', 'rkat', 'rkap'] as const;
 export const PLAN_EDITABLE_STATUS: readonly PlanStatus[] = ['draft', 'ditolak'];
 
 /** Nilai status paket yang diizinkan. */
-export const PLAN_ITEM_STATUSES = ['draft', 'dikirim', 'final'] as const;
+export const PLAN_ITEM_STATUSES = [
+    'draft',
+    'menunggu_approval',
+    'disetujui',
+    'ditolak',
+    'dikembalikan',
+    'final',
+] as const;
 
-/** Status paket yang boleh diubah (bukan final). */
-export const PLAN_ITEM_EDITABLE: readonly PlanItemStatus[] = ['draft', 'dikirim'];
+/** Status paket yang boleh diubah (disetujui: field non-anggaran; pagu terkunci bila terikat request). */
+export const PLAN_ITEM_EDITABLE: readonly PlanItemStatus[] = ['draft', 'dikembalikan', 'disetujui'];
 
-/** Status paket yang muncul di picklist request. */
-export const REQUEST_PLAN_PICKLIST_STATUS: PlanItemStatus = 'dikirim';
+/** Status paket yang boleh diajukan (ulang) untuk persetujuan. */
+export const PLAN_ITEM_SUBMITTABLE: readonly PlanItemStatus[] = ['draft', 'dikembalikan'];
+
+/** Status paket yang boleh dihapus. */
+export const PLAN_ITEM_DELETABLE: readonly PlanItemStatus[] = ['draft', 'dikembalikan', 'ditolak'];
+
+/** Status paket yang muncul di picklist request/paket. */
+export const REQUEST_PLAN_PICKLIST_STATUS: PlanItemStatus = 'disetujui';
 
 /** Default plan_binding bila kunci absen. */
 export const DEFAULT_PLAN_BINDING: PlanBinding = 'loose';
@@ -197,21 +218,6 @@ export function parseOptionalKategori(value: unknown): 'capex' | 'opex' | null {
     throw errValidate(PLAN_MSG.CHECK_FAILED);
 }
 
-/** Map status instance approval → status plan. */
-export function mapInstanceStatusToPlan(instanceStatus: string): PlanStatus | null {
-    const s = String(instanceStatus ?? '').trim().toLowerCase();
-    if (s === 'disetujui') {
-        return 'aktif';
-    }
-    if (s === 'ditolak') {
-        return 'ditolak';
-    }
-    if (s === 'dikembalikan') {
-        return 'draft';
-    }
-    return null;
-}
-
 /** Unique / CHECK Postgres. */
 export function isPgCheckViolation(err: unknown): boolean {
     return (err as { code?: string })?.code === '23514';
@@ -226,23 +232,31 @@ export function parseItemStatus(value: unknown): PlanItemStatus {
     throw errValidate(PLAN_MSG.CHECK_FAILED);
 }
 
-/** Tolak mutasi pada paket final. */
+/** Tolak ubah bila status tidak boleh diedit (menunggu, ditolak, final). */
 export function assertItemEditable(status: unknown): void {
-    if (parseItemStatus(status) === 'final') {
-        throw errValidate(PLAN_MSG.STATUS_FINAL);
+    const s = parseItemStatus(status);
+    if ((PLAN_ITEM_EDITABLE as readonly string[]).includes(s)) {
+        return;
     }
+    if (s === 'menunggu_approval') {
+        throw errValidate(PLAN_MSG.STATUS_MENUNGGU);
+    }
+    if (s === 'ditolak') {
+        throw errValidate(PLAN_MSG.STATUS_DITOLAK);
+    }
+    throw errValidate(PLAN_MSG.STATUS_FINAL);
 }
 
-/** Kirim hanya dari draft. */
+/** Ajukan persetujuan hanya dari draft atau dikembalikan. */
 export function assertItemCanSubmit(status: unknown): void {
-    if (parseItemStatus(status) !== 'draft') {
+    if (!(PLAN_ITEM_SUBMITTABLE as readonly string[]).includes(parseItemStatus(status))) {
         throw errValidate(PLAN_MSG.STATUS_KIRIM);
     }
 }
 
-/** Hapus hanya draft. */
+/** Hapus hanya draft, dikembalikan, atau ditolak. */
 export function assertItemCanDelete(status: unknown): void {
-    if (parseItemStatus(status) !== 'draft') {
+    if (!(PLAN_ITEM_DELETABLE as readonly string[]).includes(parseItemStatus(status))) {
         throw errValidate(PLAN_MSG.STATUS_HAPUS);
     }
 }
@@ -254,15 +268,19 @@ export function assertPaguUnlocked(pagu: unknown, saldo: unknown): void {
     }
 }
 
-/** Syarat kirim: unit pengusul + jenis + metode. */
+/** Syarat ajukan persetujuan: unit pengusul + jenis + metode + pagu > 0. */
 export function assertKirimComplete(row: {
     plan_item_unit?: unknown;
     jenis_pengadaan_id?: unknown;
     metode_id?: unknown;
+    plan_item_pagu?: unknown;
 }): void {
     requireText(row.plan_item_unit, PLAN_MSG.KIRIM_INCOMPLETE);
     requireUuid(row.jenis_pengadaan_id, PLAN_MSG.KIRIM_INCOMPLETE);
     requireUuid(row.metode_id, PLAN_MSG.KIRIM_INCOMPLETE);
+    if (!(Number(row.plan_item_pagu) > 0)) {
+        throw errValidate(PLAN_MSG.KIRIM_INCOMPLETE);
+    }
 }
 
 /** Teks opsional; kosong → null. */

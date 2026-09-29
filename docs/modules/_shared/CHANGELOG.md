@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-29 — approval paket RUP
+
+### Added
+- `eprocPlanApproval.ts`: submit/sync/timeline approval paket RUP + `PLAN_ITEM_STATUS_SIAP`.
+
 ## 2026-09-29 — approval memakai alur master
 
 ### Added

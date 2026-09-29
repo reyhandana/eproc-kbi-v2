@@ -13,7 +13,6 @@ import {
     parseItemStatus,
     PLAN_MSG,
     mapApprovalMatrixError,
-    mapInstanceStatusToPlan,
     parsePlanBinding,
     requirePagu,
     requireTahun,
@@ -96,15 +95,6 @@ describe('mapApprovalMatrixError', () => {
     });
 });
 
-describe('mapInstanceStatusToPlan', () => {
-    it('memetakan status terminal', () => {
-        assert.equal(mapInstanceStatusToPlan('disetujui'), 'aktif');
-        assert.equal(mapInstanceStatusToPlan('ditolak'), 'ditolak');
-        assert.equal(mapInstanceStatusToPlan('dikembalikan'), 'draft');
-        assert.equal(mapInstanceStatusToPlan('menunggu'), null);
-    });
-});
-
 describe('requireTahun / requirePagu', () => {
     it('validasi tahun & pagu', () => {
         assert.equal(requireTahun(2026), 2026);
@@ -115,37 +105,54 @@ describe('requireTahun / requirePagu', () => {
 });
 
 describe('status paket RUP', () => {
-    it('parse draft|dikirim|final', () => {
-        assert.equal(parseItemStatus('draft'), 'draft');
-        assert.equal(parseItemStatus('Dikirim'), 'dikirim');
-        assert.equal(parseItemStatus('final'), 'final');
+    it('parse enam status; aktif/dikirim (lama) tidak dikenal', () => {
+        for (const st of ['draft', 'menunggu_approval', 'disetujui', 'ditolak', 'dikembalikan', 'final']) {
+            assert.equal(parseItemStatus(st), st);
+        }
+        assert.equal(parseItemStatus('Disetujui'), 'disetujui');
         assert.throws(() => parseItemStatus('aktif'));
+        assert.throws(() => parseItemStatus('dikirim'));
     });
 
-    it('final tidak dapat diubah', () => {
-        assert.doesNotThrow(() => assertItemEditable('draft'));
-        assert.doesNotThrow(() => assertItemEditable('dikirim'));
+    it('ubah: draft, dikembalikan, disetujui boleh; menunggu, ditolak, final tidak', () => {
+        for (const st of ['draft', 'dikembalikan', 'disetujui']) {
+            assert.doesNotThrow(() => assertItemEditable(st));
+        }
+        assert.throws(
+            () => assertItemEditable('menunggu_approval'),
+            (err: Error) => String(err.message).includes(PLAN_MSG.STATUS_MENUNGGU),
+        );
+        assert.throws(
+            () => assertItemEditable('ditolak'),
+            (err: Error) => String(err.message).includes(PLAN_MSG.STATUS_DITOLAK),
+        );
         assert.throws(
             () => assertItemEditable('final'),
             (err: Error) => String(err.message).includes(PLAN_MSG.STATUS_FINAL),
         );
     });
 
-    it('kirim hanya dari draft', () => {
+    it('ajukan hanya dari draft atau dikembalikan', () => {
         assert.doesNotThrow(() => assertItemCanSubmit('draft'));
-        assert.throws(
-            () => assertItemCanSubmit('dikirim'),
-            (err: Error) => String(err.message).includes(PLAN_MSG.STATUS_KIRIM),
-        );
-        assert.throws(() => assertItemCanSubmit('final'));
+        assert.doesNotThrow(() => assertItemCanSubmit('dikembalikan'));
+        for (const st of ['menunggu_approval', 'disetujui', 'ditolak', 'final']) {
+            assert.throws(
+                () => assertItemCanSubmit(st),
+                (err: Error) => String(err.message).includes(PLAN_MSG.STATUS_KIRIM),
+            );
+        }
     });
 
-    it('hapus hanya draft', () => {
-        assert.doesNotThrow(() => assertItemCanDelete('draft'));
-        assert.throws(
-            () => assertItemCanDelete('dikirim'),
-            (err: Error) => String(err.message).includes(PLAN_MSG.STATUS_HAPUS),
-        );
+    it('hapus: draft, dikembalikan, ditolak; sisanya tidak', () => {
+        for (const st of ['draft', 'dikembalikan', 'ditolak']) {
+            assert.doesNotThrow(() => assertItemCanDelete(st));
+        }
+        for (const st of ['menunggu_approval', 'disetujui', 'final']) {
+            assert.throws(
+                () => assertItemCanDelete(st),
+                (err: Error) => String(err.message).includes(PLAN_MSG.STATUS_HAPUS),
+            );
+        }
     });
 
     it('pagu terkunci bila saldo berbeda', () => {
@@ -156,21 +163,22 @@ describe('status paket RUP', () => {
         );
     });
 
-    it('kirim wajib unit, jenis, metode', () => {
+    it('ajukan wajib unit, jenis, metode, dan pagu > 0', () => {
+        const ok = {
+            plan_item_unit: 'Divisi TI',
+            jenis_pengadaan_id: '11111111-1111-4111-8111-111111111111',
+            metode_id: '22222222-2222-4222-8222-222222222222',
+            plan_item_pagu: 1000,
+        };
         assert.throws(
             () => assertKirimComplete({ plan_item_unit: '', jenis_pengadaan_id: null, metode_id: null }),
             (err: Error) => String(err.message).includes(PLAN_MSG.KIRIM_INCOMPLETE),
         );
-        assert.doesNotThrow(() =>
-            assertKirimComplete({
-                plan_item_unit: 'Divisi TI',
-                jenis_pengadaan_id: '11111111-1111-4111-8111-111111111111',
-                metode_id: '22222222-2222-4222-8222-222222222222',
-            }),
-        );
+        assert.throws(() => assertKirimComplete({ ...ok, plan_item_pagu: 0 }), /pagu/i);
+        assert.doesNotThrow(() => assertKirimComplete(ok));
     });
 
-    it('picklist request hanya dikirim', () => {
-        assert.equal(REQUEST_PLAN_PICKLIST_STATUS, 'dikirim');
+    it('picklist request/paket hanya disetujui', () => {
+        assert.equal(REQUEST_PLAN_PICKLIST_STATUS, 'disetujui');
     });
 });

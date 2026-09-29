@@ -3,6 +3,7 @@ import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
+import { PLAN_ITEM_STATUS_SIAP } from '../_shared/eprocPlanApproval.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
@@ -445,7 +446,7 @@ async function paketInsert(
         if (!planItem) {
             throw errValidate(PAKET_MSG.PLAN_ITEM_NOT_FOUND);
         }
-        if (String(planItem.plan_item_status ?? '') !== 'dikirim') {
+        if (String(planItem.plan_item_status ?? '') !== PLAN_ITEM_STATUS_SIAP) {
             throw errValidate(PAKET_MSG.PLAN_ITEM_STATUS);
         }
     }
@@ -719,7 +720,7 @@ async function paketRequestPicklist(
     return q;
 }
 
-/** Picklist plan_item berstatus dikirim (jalur plan-only). */
+/** Picklist plan_item berstatus disetujui (jalur plan-only). */
 async function paketPlanItemPicklist(
     knex: Knex,
     ctx: Ctx,
@@ -731,7 +732,7 @@ async function paketPlanItemPicklist(
         return [];
     }
     const q = knex('plan_item as pi')
-        .where({ 'pi.tenant_id': tenantId, 'pi.plan_item_status': 'dikirim' })
+        .where({ 'pi.tenant_id': tenantId, 'pi.plan_item_status': PLAN_ITEM_STATUS_SIAP })
         .select(
             'pi.plan_item_id',
             'pi.plan_item_nama',

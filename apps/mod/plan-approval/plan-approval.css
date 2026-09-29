@@ -1,0 +1,445 @@
+/* Token visual modul plan-approval — pola dev-ref-customer (salinan gaya modul plan) */
+
+.module-plan-approval {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--drc-primary) 12%, transparent));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --drc-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+  --drc-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--drc-font);
+  color: var(--drc-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  /* Rapat ke tepi .fw-content: batalkan padding horizontal container utama */
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-plan-approval .drc-list-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Shell header · body · footer ── */
+.module-plan-approval .drc-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+}
+
+.module-plan-approval .drc-shell-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--drc-border);
+  background: var(--drc-surface);
+}
+
+.module-plan-approval .drc-shell-header-text {
+  flex: 1 1 12rem;
+}
+
+.module-plan-approval .drc-shell-header-actions {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+.module-plan-approval .drc-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: var(--drc-page-bg);
+}
+
+.module-plan-approval .drc-shell-body--scroll {
+  overflow: auto;
+}
+
+.module-plan-approval .drc-shell-footer {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.75rem;
+  border-top: 1px solid var(--drc-border);
+  background: var(--drc-surface);
+}
+
+.module-plan-approval .drc-page-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.module-plan-approval .drc-page-title .pi,
+.module-plan-approval .drc-page-title .ti {
+  font-size: 1.15rem;
+  color: var(--drc-primary);
+}
+
+.module-plan-approval .drc-page-subtitle {
+  margin: 0.35rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.module-plan-approval .drc-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+}
+
+/* ── Chip status + toolbar ── */
+.module-plan-approval .pl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.module-plan-approval .pl-chip {
+  border: 1px solid var(--drc-border);
+  background: var(--drc-surface);
+  color: var(--drc-text);
+  border-radius: 999px;
+  padding: 0.25rem 0.8rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.module-plan-approval .pl-chip--on {
+  background: var(--drc-primary-soft);
+  border-color: var(--drc-primary);
+  color: var(--drc-primary);
+}
+
+.module-plan-approval .pl-table-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-plan-approval .pl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--drc-border);
+}
+
+.module-plan-approval .pl-toolbar-year {
+  width: 7rem;
+}
+
+.module-plan-approval .pl-toolbar-search {
+  flex: 1 1 14rem;
+}
+
+.module-plan-approval .pl-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-plan-approval .pl-empty,
+.module-plan-approval .ap-timeline-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}
+
+.module-plan-approval .pl-loading {
+  display: flex;
+  justify-content: center;
+  padding: 2rem;
+}
+
+/* ── Badge status ── */
+.module-plan-approval .drc-status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.module-plan-approval .drc-status-tag--active { background: var(--drc-success-soft); color: #15803d; }
+.module-plan-approval .drc-status-tag--warn { background: var(--drc-warn-soft); color: #b45309; }
+.module-plan-approval .drc-status-tag--danger { background: var(--drc-danger-soft); color: #b91c1c; }
+.module-plan-approval .drc-status-tag--info { background: var(--drc-info-soft); color: #1d4ed8; }
+.module-plan-approval .drc-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+
+html.p-dark .module-plan-approval .drc-status-tag--active,
+html[data-theme='dark'] .module-plan-approval .drc-status-tag--active { color: #4ade80; }
+html.p-dark .module-plan-approval .drc-status-tag--warn,
+html[data-theme='dark'] .module-plan-approval .drc-status-tag--warn { color: #fbbf24; }
+html.p-dark .module-plan-approval .drc-status-tag--danger,
+html[data-theme='dark'] .module-plan-approval .drc-status-tag--danger { color: #f87171; }
+html.p-dark .module-plan-approval .drc-status-tag--info,
+html[data-theme='dark'] .module-plan-approval .drc-status-tag--info { color: #93c5fd; }
+html.p-dark .module-plan-approval .drc-status-tag--inactive,
+html[data-theme='dark'] .module-plan-approval .drc-status-tag--inactive { color: #cbd5e1; }
+
+.module-plan-approval .drc-hl-match {
+  background: color-mix(in srgb, #fde047 55%, transparent);
+  border-radius: 0.15rem;
+  padding: 0 0.1rem;
+}
+
+html.p-dark .module-plan-approval .drc-hl-match,
+html[data-theme='dark'] .module-plan-approval .drc-hl-match {
+  background: color-mix(in srgb, #ca8a04 45%, transparent);
+}
+
+/* ── Detail ── */
+.module-plan-approval .pl-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.module-plan-approval .pl-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-plan-approval .pl-crumb-link {
+  border: 0;
+  background: transparent;
+  color: var(--drc-primary);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+
+.module-plan-approval .pl-crumb-current {
+  color: var(--drc-text);
+  font-weight: 600;
+}
+
+.module-plan-approval .pl-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.module-plan-approval .pl-hero-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.module-plan-approval .pl-hero-sub {
+  margin: 0.25rem 0 0.6rem;
+  color: var(--drc-text-muted);
+}
+
+.module-plan-approval .pl-hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.module-plan-approval .pl-stat-label {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-plan-approval .pl-stat-value {
+  font-size: 1.05rem;
+}
+
+.module-plan-approval .pl-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+@media (max-width: 1000px) {
+  .module-plan-approval .pl-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-plan-approval .pl-block {
+  padding: 0.9rem 1.1rem;
+}
+
+.module-plan-approval .pl-block-title {
+  margin: 0 0 0.6rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.module-plan-approval .pl-block-sub {
+  margin: 0.9rem 0 0.25rem;
+  font-size: 0.8rem;
+  color: var(--drc-text-muted);
+  font-weight: 600;
+}
+
+.module-plan-approval .pl-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.module-plan-approval .pl-dl {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+
+.module-plan-approval .pl-dl dt {
+  color: var(--drc-text-muted);
+}
+
+.module-plan-approval .pl-dl dd {
+  margin: 0;
+}
+
+/* ── Timeline persetujuan ── */
+.module-plan-approval .ap-timeline-alur {
+  margin: 0 0 0.6rem;
+  font-size: 0.8rem;
+  color: var(--drc-text-muted);
+}
+
+.module-plan-approval .ap-timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.module-plan-approval .ap-timeline-item {
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+}
+
+.module-plan-approval .ap-timeline-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 0.45rem;
+  top: 1rem;
+  bottom: 0;
+  width: 2px;
+  background: var(--drc-border);
+}
+
+.module-plan-approval .ap-dot {
+  flex: 0 0 auto;
+  width: 0.95rem;
+  height: 0.95rem;
+  margin-top: 0.15rem;
+  border-radius: 50%;
+  border: 2px solid var(--drc-border);
+  background: var(--drc-surface);
+}
+
+.module-plan-approval .ap-dot--active { background: var(--drc-success); border-color: var(--drc-success); }
+.module-plan-approval .ap-dot--warn { background: var(--drc-warn); border-color: var(--drc-warn); }
+.module-plan-approval .ap-dot--danger { background: var(--drc-danger); border-color: var(--drc-danger); }
+.module-plan-approval .ap-dot--info { background: var(--drc-info); border-color: var(--drc-info); }
+
+.module-plan-approval .ap-timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.module-plan-approval .ap-timeline-meta {
+  font-size: 0.8rem;
+  color: var(--drc-text-muted);
+  margin-top: 0.15rem;
+}
+
+.module-plan-approval .ap-timeline-note {
+  margin-top: 0.3rem;
+  font-style: italic;
+}
+
+/* ── Form dialog ── */
+.pl-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.pl-form-grid .pl-full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .pl-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pl-field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}

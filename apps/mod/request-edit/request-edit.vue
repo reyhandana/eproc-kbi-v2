@@ -876,7 +876,7 @@ onMounted(() => {
       <div class="ue-form-grid">
         <h4 class="ue-subhead">Plan Umum Pengadaan</h4>
         <div class="ue-field ue-span-2">
-          <label for="ue-plan">Paket plan (status dikirim)</label>
+          <label for="ue-plan">Paket RUP (sudah disetujui)</label>
           <Select
             id="ue-plan"
             v-model="form.plan_item_id"

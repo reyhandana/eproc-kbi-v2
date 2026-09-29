@@ -1,0 +1,72 @@
+import { errValidate } from '../_shared/fwUserFacingErrors.js';
+
+/** Keputusan approver yang diterima engine. */
+export const KEPUTUSAN = ['approve', 'reject', 'kembali'] as const;
+
+/** Keputusan approver. */
+export type Keputusan = (typeof KEPUTUSAN)[number];
+
+/** Filter daftar approval: menunggu keputusan saya / riwayat keputusan saya. */
+export type ApprovalFilter = 'menunggu' | 'selesai';
+
+/** Pesan pengguna modul approval plan. */
+export const PLAN_APPROVAL_MSG = {
+    TUGAS_REQUIRED: 'Tugas persetujuan belum dipilih.',
+    NOT_FOUND: 'Tugas persetujuan tidak ditemukan.',
+    NOT_OWNER: 'Tugas persetujuan ini bukan milik Anda.',
+    KEPUTUSAN_INVALID: 'Keputusan persetujuan tidak valid.',
+    CATATAN_WAJIB: 'Catatan wajib diisi (minimal 3 karakter) untuk menolak atau mengembalikan paket.',
+    SUDAH_DIPUTUSKAN: 'Tugas persetujuan ini sudah diputuskan.',
+    LEVEL_SEBELUMNYA: 'Persetujuan pada level sebelumnya belum selesai.',
+    BUKAN_PLAN: 'Tugas ini bukan persetujuan paket RUP.',
+    PAKET_HILANG: 'Paket RUP untuk tugas ini tidak ditemukan.',
+    NOT_AVAILABLE: 'Data approval belum tersedia. Hubungi administrator.',
+} as const;
+
+/** Keputusan valid atau 422. */
+export function parseKeputusan(raw: unknown): Keputusan {
+    const v = String(raw ?? '').trim().toLowerCase();
+    if ((KEPUTUSAN as readonly string[]).includes(v)) {
+        return v as Keputusan;
+    }
+    throw errValidate(PLAN_APPROVAL_MSG.KEPUTUSAN_INVALID);
+}
+
+/** Catatan: wajib (≥ 3 karakter) untuk tolak/kembalikan; opsional untuk setuju. */
+export function parseCatatan(keputusan: Keputusan, raw: unknown): string | null {
+    const text = String(raw ?? '').trim();
+    if (keputusan !== 'approve' && text.length < 3) {
+        throw errValidate(PLAN_APPROVAL_MSG.CATATAN_WAJIB);
+    }
+    return text === '' ? null : text.slice(0, 1000);
+}
+
+/** Filter daftar (default menunggu). */
+export function parseApprovalFilter(raw: unknown): ApprovalFilter {
+    return String(raw ?? '').trim().toLowerCase() === 'selesai' ? 'selesai' : 'menunggu';
+}
+
+/** Ubah pesan teknis engine approval menjadi pesan pengguna. */
+export function mapDecideError(err: unknown): never {
+    const msg = String((err as { message?: string })?.message ?? err ?? '');
+    if (msg.includes('bukan milik user')) {
+        throw errValidate(PLAN_APPROVAL_MSG.NOT_OWNER);
+    }
+    if (msg.includes('sudah diputuskan')) {
+        throw errValidate(PLAN_APPROVAL_MSG.SUDAH_DIPUTUSKAN);
+    }
+    if (msg.includes('level approval sebelumnya belum selesai')) {
+        throw errValidate(PLAN_APPROVAL_MSG.LEVEL_SEBELUMNYA);
+    }
+    if (msg.includes('tugas approval tidak ditemukan')) {
+        throw errValidate(PLAN_APPROVAL_MSG.NOT_FOUND);
+    }
+    throw err;
+}
+
+/** Pesan sukses menurut keputusan. */
+export function decisionMessage(keputusan: Keputusan): string {
+    if (keputusan === 'approve') return 'Paket RUP disetujui.';
+    if (keputusan === 'reject') return 'Paket RUP ditolak.';
+    return 'Paket RUP dikembalikan untuk revisi.';
+}

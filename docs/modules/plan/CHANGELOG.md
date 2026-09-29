@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-29 — approval berjenjang, detail, form ringkas
+
+### Added
+- Status `menunggu_approval`, `disetujui`, `ditolak`, `dikembalikan` (skrip `121`); `plan_submit` mengajukan ke approval (alur master, nilai = pagu).
+- Halaman **detail** paket (hero, info, timeline persetujuan); `plan_get` menyertakan `approval`; `plan_list` menerima filter `status` dan mengembalikan `summary.status_counts`.
+- Sinkron status dari instance approval (`_shared/eprocPlanApproval.ts`).
+
+### Changed
+- UI mengikuti pola `dev-ref-customer` (list ⇄ detail); form dipersempit menjadi 12 field (kolom DB lama tetap ada).
+- Picklist request/paket kini membaca `disetujui` (bukan `dikirim`); `dikirim` lama dimigrasi menjadi `disetujui`.
+- Hapus paket diizinkan untuk `draft`/`dikembalikan`/`ditolak`.
+
 ## 2026-09-10 — Rename rencana → plan
 
 ### Changed
