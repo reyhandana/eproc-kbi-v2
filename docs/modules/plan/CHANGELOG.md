@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-29 — desain daftar RUP
+
+### Added
+- Daftar paket mengikuti desain RUP: kartu ringkasan (total paket, total pagu, disetujui, draft & revisi), filter tahun/unit/jenis/status, Export CSV, kolom jadwal + durasi, pagu & saldo, badge status berikon, menu aksi (kebab), paginasi bernomor.
+- `plan_list`: filter `unit`, `jenis_pengadaan_id`; urut server-side (`sort_field`, `sort_order`, whitelist); `summary.total_pagu`, `summary.tahun_options`.
+- Skrip `129`: judul halaman "Rencana Umum Pengadaan (RUP)" dari `fw_modules`.
+
+### Changed
+- Label status: `menunggu_approval` → "Proses Persetujuan", `dikembalikan` → "Revisi".
+
 ## 2026-09-29 — unit pengusul dari master organisasi
 
 ### Added

@@ -205,13 +205,16 @@
 .module-plan-approval .drc-status-tag {
   display: inline-flex;
   align-items: center;
-  padding: 0.15rem 0.55rem;
+  gap: 0.4rem;
+  padding: 0.3rem 0.8rem 0.3rem 0.6rem;
   border-radius: 999px;
-  font-size: 0.6875rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
   white-space: nowrap;
+}
+
+.module-plan-approval .drc-status-tag .pi {
+  font-size: 0.95rem;
 }
 
 .module-plan-approval .drc-status-tag--active { background: var(--drc-success-soft); color: #15803d; }

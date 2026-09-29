@@ -11,7 +11,6 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
-import { iconSeverityToPrimeflexClass, parseIconField } from '@/utils/iconField';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import PlanDetailView from './components/PlanDetailView.vue';
 import PlanFormDialog from './components/PlanFormDialog.vue';
@@ -54,14 +53,16 @@ const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
 const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || MODULE_ID);
 /** Subjudul = description; kosong = disembunyikan. */
 const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
-/** Props AppMenuIcon dari string icon. */
-const moduleIconProps = computed(() => {
-  const { classNames, color, severity } = parseIconField(String(fwModule.value?.icon ?? ''));
-  return {
-    icon: classNames || 'pi pi-fw pi-folder',
-    iconStyle: color ? { color } : null,
-    iconColorClass: severity ? iconSeverityToPrimeflexClass(severity) : '',
-  };
+/** Grup menu untuk breadcrumb: segmen nama pada fw_modules.menu (mis. "011;Pre Procurement;ti ti-x/"). */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Breadcrumb terakhir: singkatan dalam kurung pada nama modul (mis. "RUP"), atau nama utuh. */
+const breadcrumbCurrent = computed(() => {
+  const m = moduleTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : moduleTitle.value;
 });
 
 // ============================================================
@@ -267,7 +268,10 @@ onMounted(loadPicklists);
       :module-id="MODULE_ID"
       :module-title="moduleTitle"
       :module-subtitle="moduleSubtitle"
-      :module-icon-props="moduleIconProps"
+      :breadcrumb-group="breadcrumbGroup"
+      :breadcrumb-current="breadcrumbCurrent"
+      :unit-options="unitOptions"
+      :jenis-options="jenisOptions"
       :plan-enabled="planEnabled"
       @add="openCreate"
       @view="goDetail"

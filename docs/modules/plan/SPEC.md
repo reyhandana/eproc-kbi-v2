@@ -22,7 +22,7 @@ Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handl
 
 ### CRUD paket
 
-1. Unit Pemohon membuka modul → daftar paket (`plan_list`) filter **tahun**, **status** (chip ringkasan) dan kata kunci; **Detail** dibuka dari baris (tampilan list ⇄ detail bergaya `dev-ref-customer`).
+1. Unit Pemohon membuka modul → halaman daftar bergaya desain RUP: breadcrumb, judul (dari `fw_modules.name`/`description`), 4 kartu ringkasan (total paket, total pagu, disetujui, draft & revisi), filter **tahun / unit / jenis / status** + pencarian + Export CSV, tabel (paket, unit, jenis & metode, jadwal, pagu & saldo, status, aksi; urut per kolom), paginasi (`plan_list`); **Detail** dibuka dari baris (tampilan list ⇄ detail bergaya `dev-ref-customer`).
 2. Tambah / Ubah membuka **dialog** (`AppModalDialog`). Insert: header tahun di-find-or-create (`plan_status=aktif`); item status `draft`. Wajib: tahun, nama paket, pagu ≥ 0. Unit pengusul dipilih dari daftar Direktorat / Kantor Cabang (disimpan sebagai nama unit). Field lama (lokasi, latar belakang, tujuan, ruang lingkup, volume, satuan, kode anggaran, jenis kontrak, jadwal pelaksanaan, unit kerja) tidak lagi tampil di UI tetapi tetap diterima API.
 3. Ubah (`plan_update`) hanya pada `draft` dan `dikembalikan`. Paket `disetujui` hanya dapat **dilihat** (detail); pagu tidak boleh diubah jika saldo sudah beda dari pagu (terikat request).
 4. **Kirim approval** (`plan_submit`): `draft` / `dikembalikan` → `menunggu_approval`; wajib unit pengusul, `jenis_pengadaan_id`, `metode_id`, pagu > 0. `startApproval(tipeDokumen:'plan', nilai: pagu)`; alur tidak ditemukan → pesan pengguna.
@@ -116,7 +116,7 @@ Tidak ada. Request baca `plan_item` dari handler sendiri.
 | action_id | option | action | Deskripsi | Group | log |
 |-----------|--------|--------|-----------|-------|-----|
 | `data_list` | `data` | `list` | Meta `plan_type` / `plan_binding` | `developer`, `unit-pemohon`, `approver` | 0 |
-| `plan_list` | `plan` | `list` | Daftar paket (filter tahun/status/kata kunci; `summary.status_counts`) | `developer`, `unit-pemohon`, `approver` | 0 |
+| `plan_list` | `plan` | `list` | Daftar paket (filter tahun/unit/jenis/status/kata kunci; urut `sort_field`+`sort_order`; `summary`: `status_counts`, `total_pagu`, `tahun_options`) | `developer`, `unit-pemohon`, `approver` | 0 |
 | `plan_get` | `plan` | `get` | Detail satu paket (`plan_item_id`) + timeline approval | `developer`, `unit-pemohon`, `approver` | 0 |
 | `plan_insert` | `plan` | `insert` | Buat paket draf | `developer`, `unit-pemohon` | 1 |
 | `plan_update` | `plan` | `update` | Ubah paket (bukan final) | `developer`, `unit-pemohon` | 1 |

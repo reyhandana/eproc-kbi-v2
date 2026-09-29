@@ -17,6 +17,7 @@ import {
     requirePagu,
     requireTahun,
     REQUEST_PLAN_PICKLIST_STATUS,
+    resolvePlanSort,
 } from './helpers.js';
 import type { EprocFlags } from '../_shared/eprocFlags.js';
 
@@ -184,5 +185,21 @@ describe('status paket RUP', () => {
 
     it('picklist request/paket hanya disetujui', () => {
         assert.equal(REQUEST_PLAN_PICKLIST_STATUS, 'disetujui');
+    });
+});
+
+describe('resolvePlanSort', () => {
+    it('kunci whitelist + arah', () => {
+        assert.deepEqual(resolvePlanSort('pagu', 'desc', true), { column: 'ri.plan_item_pagu', dir: 'desc' });
+        assert.deepEqual(resolvePlanSort('NAMA', 'x', true), { column: 'ri.plan_item_nama', dir: 'asc' });
+    });
+    it('kunci asing / injeksi → null (urutan default)', () => {
+        assert.equal(resolvePlanSort('ri.plan_item_nama; drop table plan', 'asc', true), null);
+        assert.equal(resolvePlanSort('', 'asc', true), null);
+        assert.equal(resolvePlanSort(undefined, undefined, true), null);
+    });
+    it('jenis tanpa join master → null', () => {
+        assert.equal(resolvePlanSort('jenis', 'asc', false), null);
+        assert.deepEqual(resolvePlanSort('jenis', 'asc', true), { column: 'jp.jenis_pengadaan_nama', dir: 'asc' });
     });
 });

@@ -27,6 +27,7 @@ import {
     mapApprovalMatrixError,
     PLAN_ITEM_STATUSES,
     PLAN_UNIT_LEVEL_SORT,
+    resolvePlanSort,
     parseOptionalDate,
     parseOptionalKategori,
     parseOptionalText,
@@ -303,7 +304,22 @@ async function planList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     if (flags.plan_type !== 'none') {
         q = q.andWhere({ 'r.plan_tipe': flags.plan_type });
     }
+    // Filter unit pengusul (nama) dan jenis pengadaan.
+    const unitFilter = String(params.unit ?? '').trim();
+    if (unitFilter !== '') {
+        q = q.andWhere({ 'ri.plan_item_unit': unitFilter });
+    }
+    const jenisFilter = String(params.jenis_pengadaan_id ?? '').trim();
+    if (jenisFilter !== '') {
+        q = q.andWhere({ 'ri.jenis_pengadaan_id': requireUuid(jenisFilter) });
+    }
     q = applyKeywordIlike(q, keyword, ['ri.plan_item_nama', 'ri.plan_item_unit']);
+
+    // Total pagu untuk kartu ringkasan (mengikuti filter, tanpa filter status).
+    const paguRow = (await q.clone().clearSelect().clearOrder().sum({ s: 'ri.plan_item_pagu' }).first()) as
+        | Record<string, unknown>
+        | undefined;
+    const totalPagu = Number(paguRow?.s ?? 0);
 
     // Hitungan per status untuk kartu ringkasan (tanpa filter status).
     const countsRaw = (await q
@@ -328,12 +344,23 @@ async function planList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
-    const fetched = (await q
-        .clone()
-        .orderBy('r.plan_tahun', 'desc')
-        .orderBy('ri.updated_at', 'desc')
-        .limit(limit)
-        .offset(offset)) as Record<string, unknown>[];
+    const sort = resolvePlanSort(params.sort_field, params.sort_order, join.hasJenis);
+    let ordered = q.clone();
+    if (sort) {
+        ordered = ordered.orderBy(sort.column, sort.dir).orderBy('ri.plan_item_id', 'asc');
+    } else {
+        ordered = ordered.orderBy('r.plan_tahun', 'desc').orderBy('ri.updated_at', 'desc');
+    }
+    const fetched = (await ordered.limit(limit).offset(offset)) as Record<string, unknown>[];
+
+    // Tahun yang tersedia untuk filter (header plan tenant + tipe aktif).
+    const tahunRows = (await knex('plan')
+        .where({ tenant_id: tenantId })
+        .modify((b) => {
+            if (flags.plan_type !== 'none') b.andWhere({ plan_tipe: flags.plan_type });
+        })
+        .distinct('plan_tahun')
+        .orderBy('plan_tahun', 'desc')) as Record<string, unknown>[];
 
     // Selaraskan paket yang masih menunggu dengan hasil approval terminal (mis. jalur tautan publik).
     const rows: Record<string, unknown>[] = [];
@@ -351,6 +378,8 @@ async function planList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
             plan_type: flags.plan_type,
             plan_binding: await loadPlanBinding(knex, tenantId),
             status_counts: statusCounts,
+            total_pagu: totalPagu,
+            tahun_options: tahunRows.map((r) => Number(r.plan_tahun)),
         },
     };
 }

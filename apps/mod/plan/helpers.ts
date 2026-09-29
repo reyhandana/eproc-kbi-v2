@@ -89,6 +89,33 @@ export const REQUEST_PLAN_PICKLIST_STATUS: PlanItemStatus = 'disetujui';
 /** level_sort unit pengusul RUP: Direktorat / Kantor Cabang (level 1 di pohon organisasi; Direksi = 0). */
 export const PLAN_UNIT_LEVEL_SORT = 1;
 
+/** Kolom urut daftar paket yang diizinkan (kunci dari UI → kolom SQL). */
+export const PLAN_SORT_COLUMNS = {
+    nama: 'ri.plan_item_nama',
+    unit: 'ri.plan_item_unit',
+    jenis: 'jp.jenis_pengadaan_nama',
+    jadwal: 'ri.plan_item_tgl_mulai_pengadaan',
+    pagu: 'ri.plan_item_pagu',
+    status: 'ri.plan_item_status',
+} as const;
+
+/** Urutan daftar paket: kunci whitelist + arah; tidak dikenal → null (pakai urutan default). */
+export function resolvePlanSort(
+    field: unknown,
+    order: unknown,
+    hasJenisJoin: boolean,
+): { column: string; dir: 'asc' | 'desc' } | null {
+    const key = String(field ?? '').trim().toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(PLAN_SORT_COLUMNS, key)) {
+        return null;
+    }
+    if (key === 'jenis' && !hasJenisJoin) {
+        return null;
+    }
+    const dir = String(order ?? '').trim().toLowerCase() === 'desc' ? 'desc' : 'asc';
+    return { column: PLAN_SORT_COLUMNS[key as keyof typeof PLAN_SORT_COLUMNS], dir };
+}
+
 /** Default plan_binding bila kunci absen. */
 export const DEFAULT_PLAN_BINDING: PlanBinding = 'loose';
 

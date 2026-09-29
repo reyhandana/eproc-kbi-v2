@@ -1,10 +1,10 @@
 /** Label status paket RUP untuk pengguna. */
 export const STATUS_LABEL = {
   draft: 'Draft',
-  menunggu_approval: 'Menunggu approval',
+  menunggu_approval: 'Proses Persetujuan',
   disetujui: 'Disetujui',
   ditolak: 'Ditolak',
-  dikembalikan: 'Dikembalikan',
+  dikembalikan: 'Revisi',
   final: 'Final',
 };
 
@@ -14,8 +14,18 @@ export const STATUS_TONE = {
   menunggu_approval: 'warn',
   disetujui: 'active',
   ditolak: 'danger',
-  dikembalikan: 'info',
+  dikembalikan: 'danger',
   final: 'active',
+};
+
+/** Ikon PrimeIcons di dalam badge status. */
+export const STATUS_ICON = {
+  draft: 'pi pi-file',
+  menunggu_approval: 'pi pi-clock',
+  disetujui: 'pi pi-check-circle',
+  ditolak: 'pi pi-times-circle',
+  dikembalikan: 'pi pi-exclamation-circle',
+  final: 'pi pi-lock',
 };
 
 /** Urutan status untuk chip ringkasan/filter. */
