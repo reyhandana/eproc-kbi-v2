@@ -114,10 +114,14 @@ describe('status paket RUP', () => {
         assert.throws(() => parseItemStatus('dikirim'));
     });
 
-    it('ubah: draft, dikembalikan, disetujui boleh; menunggu, ditolak, final tidak', () => {
-        for (const st of ['draft', 'dikembalikan', 'disetujui']) {
+    it('ubah: draft dan dikembalikan boleh; menunggu, ditolak, disetujui, final tidak', () => {
+        for (const st of ['draft', 'dikembalikan']) {
             assert.doesNotThrow(() => assertItemEditable(st));
         }
+        assert.throws(
+            () => assertItemEditable('disetujui'),
+            (err: Error) => String(err.message).includes(PLAN_MSG.STATUS_DISETUJUI),
+        );
         assert.throws(
             () => assertItemEditable('menunggu_approval'),
             (err: Error) => String(err.message).includes(PLAN_MSG.STATUS_MENUNGGU),

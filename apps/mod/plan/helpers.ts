@@ -44,6 +44,7 @@ export const PLAN_MSG = {
     STATUS_HAPUS: 'Paket yang sedang diproses atau sudah disetujui tidak dapat dihapus.',
     STATUS_MENUNGGU: 'Paket sedang menunggu persetujuan dan tidak dapat diubah.',
     STATUS_DITOLAK: 'Paket yang ditolak tidak dapat diubah. Buat paket baru bila masih diperlukan.',
+    STATUS_DISETUJUI: 'Paket yang sudah disetujui hanya dapat dilihat dan tidak dapat diubah.',
     PAGU_LOCKED: 'Pagu tidak dapat diubah karena sudah terikat request.',
     KIRIM_INCOMPLETE: 'Lengkapi unit pengusul, jenis pengadaan, metode, dan pagu sebelum mengajukan persetujuan.',
     ITEM_EMPTY: 'Tambahkan minimal satu item pagu sebelum mengajukan plan.',
@@ -73,8 +74,8 @@ export const PLAN_ITEM_STATUSES = [
     'final',
 ] as const;
 
-/** Status paket yang boleh diubah (disetujui: field non-anggaran; pagu terkunci bila terikat request). */
-export const PLAN_ITEM_EDITABLE: readonly PlanItemStatus[] = ['draft', 'dikembalikan', 'disetujui'];
+/** Status paket yang boleh diubah (disetujui hanya dilihat). */
+export const PLAN_ITEM_EDITABLE: readonly PlanItemStatus[] = ['draft', 'dikembalikan'];
 
 /** Status paket yang boleh diajukan (ulang) untuk persetujuan. */
 export const PLAN_ITEM_SUBMITTABLE: readonly PlanItemStatus[] = ['draft', 'dikembalikan'];
@@ -232,7 +233,7 @@ export function parseItemStatus(value: unknown): PlanItemStatus {
     throw errValidate(PLAN_MSG.CHECK_FAILED);
 }
 
-/** Tolak ubah bila status tidak boleh diedit (menunggu, ditolak, final). */
+/** Tolak ubah bila status tidak boleh diedit (menunggu, ditolak, disetujui, final). */
 export function assertItemEditable(status: unknown): void {
     const s = parseItemStatus(status);
     if ((PLAN_ITEM_EDITABLE as readonly string[]).includes(s)) {
@@ -243,6 +244,9 @@ export function assertItemEditable(status: unknown): void {
     }
     if (s === 'ditolak') {
         throw errValidate(PLAN_MSG.STATUS_DITOLAK);
+    }
+    if (s === 'disetujui') {
+        throw errValidate(PLAN_MSG.STATUS_DISETUJUI);
     }
     throw errValidate(PLAN_MSG.STATUS_FINAL);
 }

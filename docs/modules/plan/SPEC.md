@@ -24,14 +24,14 @@ Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handl
 
 1. Unit Pemohon membuka modul → daftar paket (`plan_list`) filter **tahun**, **status** (chip ringkasan) dan kata kunci; **Detail** dibuka dari baris (tampilan list ⇄ detail bergaya `dev-ref-customer`).
 2. Tambah / Ubah membuka **dialog** (`AppModalDialog`). Insert: header tahun di-find-or-create (`plan_status=aktif`); item status `draft`. Wajib: tahun, nama paket, pagu ≥ 0. Field lama (lokasi, latar belakang, tujuan, ruang lingkup, volume, satuan, kode anggaran, jenis kontrak, jadwal pelaksanaan, unit kerja) tidak lagi tampil di UI tetapi tetap diterima API.
-3. Ubah (`plan_update`) pada `draft`, `dikembalikan`, `disetujui`. Pagu tidak boleh diubah jika saldo sudah beda dari pagu (terikat request).
+3. Ubah (`plan_update`) hanya pada `draft` dan `dikembalikan`. Paket `disetujui` hanya dapat **dilihat** (detail); pagu tidak boleh diubah jika saldo sudah beda dari pagu (terikat request).
 4. **Kirim approval** (`plan_submit`): `draft` / `dikembalikan` → `menunggu_approval`; wajib unit pengusul, `jenis_pengadaan_id`, `metode_id`, pagu > 0. `startApproval(tipeDokumen:'plan', nilai: pagu)`; alur tidak ditemukan → pesan pengguna.
 5. Hapus (`plan_delete`) pada `draft`, `dikembalikan`, `ditolak`.
 6. Detail (`plan_get`) menyertakan timeline persetujuan (`approval`); paket `menunggu_approval` disinkronkan dengan instance approval terminal (lazy, `syncPlanItemApproval`).
 
 ### Status / state
 
-`draft` → `menunggu_approval` → `disetujui` \| `ditolak` \| `dikembalikan`; `final` (writer dari pengadaan belum ada). `dikembalikan` dapat diubah dan diajukan ulang; `ditolak` final (hanya hapus).
+`draft` → `menunggu_approval` → `disetujui` \| `ditolak` \| `dikembalikan`; `final` (writer dari pengadaan belum ada). `dikembalikan` dapat diubah dan diajukan ulang; `ditolak` final (hanya hapus); `disetujui` hanya dapat dilihat.
 
 | Status | Edit | Ajukan | Hapus | Request/paket picklist |
 |--------|------|--------|-------|------------------------|
@@ -39,7 +39,7 @@ Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handl
 | Menunggu approval | tidak | – | tidak | tidak |
 | Dikembalikan | ya | ya (ulang) | ya | tidak |
 | Ditolak | tidak | tidak | ya | tidak |
-| Disetujui | ya (pagu terkunci bila saldo berubah) | – | tidak | **ya** |
+| Disetujui | tidak (hanya lihat) | – | tidak | **ya** |
 | Final | tidak | – | tidak | tidak |
 
 ### Impor

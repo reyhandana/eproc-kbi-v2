@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-29 — paket disetujui hanya lihat
+
+### Changed
+- Paket berstatus `disetujui` tidak dapat diubah lagi (`plan_update` ditolak dengan pesan pengguna); UI hanya menampilkan Detail.
+
 ## 2026-09-29 — approval berjenjang, detail, form ringkas
 
 ### Added

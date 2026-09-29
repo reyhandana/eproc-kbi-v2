@@ -26,9 +26,9 @@ export function statusLabel(status) {
   return STATUS_LABEL[status] || status || '—';
 }
 
-/** Boleh diubah (disetujui: pagu terkunci bila sudah terikat request; dicek server). */
+/** Boleh diubah (disetujui hanya dilihat). */
 export function canEditStatus(status) {
-  return ['draft', 'dikembalikan', 'disetujui'].includes(status);
+  return ['draft', 'dikembalikan'].includes(status);
 }
 
 /** Boleh diajukan (ulang) untuk persetujuan. */
