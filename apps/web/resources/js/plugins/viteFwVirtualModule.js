@@ -50,6 +50,33 @@ export function viteFwVirtualModule(repoRoot, mode) {
             const all = listModuleIds(repoRoot);
             moduleIds = filterModuleIdsForProduction(all, mode === 'production');
         },
+        /** Dev: modul baru/dihapus di apps/mod terdeteksi tanpa restart Vite (daftar dihitung ulang + reload). */
+        configureServer(server) {
+            const modDir = path.join(repoRoot, 'apps', 'mod');
+            server.watcher.add(modDir);
+
+            /** True bila path = apps/mod/{id}/{id}.vue (file utama modul). */
+            const isModuleEntry = (file) => {
+                const rel = path.relative(modDir, file).split(path.sep);
+                return rel.length === 2 && !rel[0].startsWith('_') && rel[1] === `${rel[0]}.vue`;
+            };
+
+            /** Hitung ulang daftar modul, invalidasi registry, lalu muat ulang browser. */
+            const refreshIndex = (file) => {
+                if (!isModuleEntry(file)) {
+                    return;
+                }
+                moduleIds = filterModuleIdsForProduction(listModuleIds(repoRoot), false);
+                const mod = server.moduleGraph.getModuleById(RESOLVED_INDEX);
+                if (mod) {
+                    server.moduleGraph.invalidateModule(mod);
+                }
+                server.ws.send({ type: 'full-reload' });
+            };
+
+            server.watcher.on('add', refreshIndex);
+            server.watcher.on('unlink', refreshIndex);
+        },
         resolveId(id) {
             if (id === INDEX_ID) {
                 return RESOLVED_INDEX;
