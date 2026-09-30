@@ -56,6 +56,7 @@ BEGIN
         $sql$
         INSERT INTO %I.fw_actions (module_id, action_id, "option", action, description, log, created_at, updated_at)
         VALUES
+            ('request-approval', 'data_list', 'data', 'list', 'Bootstrap modul', 0, NOW(), NOW()),
             ('request-approval', 'approval_list', 'approval', 'list', 'Daftar approval Purchase Request', 0, NOW(), NOW()),
             ('request-approval', 'approval_get', 'approval', 'get', 'Detail approval Purchase Request', 0, NOW(), NOW()),
             ('request-approval', 'approval_decide', 'approval', 'decide', 'Setujui / tolak / kembalikan Purchase Request', 1, NOW(), NOW())

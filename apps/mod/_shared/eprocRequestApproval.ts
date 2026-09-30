@@ -169,3 +169,56 @@ export async function syncRequestApproval(
 export async function loadRequestApprovalTimeline(knex: Knex, tenantId: string, requestId: string) {
     return loadApprovalTimeline(knex, tenantId, REQUEST_TIPE_DOKUMEN, requestId);
 }
+
+/** Judul + ikon satu baris aktivitas Purchase Request. */
+type RequestAktivitasInfo = { judul: string; ikon: string; nada: 'info' | 'success' | 'danger' | 'warn' };
+
+/** Petakan aksi audit PR (dan `request_status` sesudahnya) menjadi judul tampilan. */
+function describeRequestApprovalAktivitas(aksi: unknown, sesudah: unknown): RequestAktivitasInfo {
+    const a = String(aksi ?? '').trim();
+    const status =
+        sesudah !== null && typeof sesudah === 'object'
+            ? String((sesudah as Record<string, unknown>).request_status ?? '')
+            : '';
+    if (a === 'insert') return { judul: 'Purchase Request dibuat', ikon: 'pi pi-plus', nada: 'info' };
+    if (a === 'update') return { judul: 'Data Purchase Request diperbarui', ikon: 'pi pi-pencil', nada: 'info' };
+    if (a === 'submit') return { judul: 'Diajukan untuk persetujuan', ikon: 'pi pi-send', nada: 'warn' };
+    if (a === 'approval_approve') {
+        return status === 'disetujui'
+            ? { judul: 'Status diubah menjadi Disetujui', ikon: 'pi pi-check-circle', nada: 'success' }
+            : { judul: 'Langkah persetujuan disetujui', ikon: 'pi pi-check', nada: 'success' };
+    }
+    if (a === 'approval_reject') {
+        return { judul: 'Status diubah menjadi Ditolak', ikon: 'pi pi-times-circle', nada: 'danger' };
+    }
+    if (a === 'approval_kembali') {
+        return { judul: 'Status diubah menjadi Revisi', ikon: 'pi pi-exclamation-circle', nada: 'danger' };
+    }
+    return { judul: 'Aktivitas Purchase Request', ikon: 'pi pi-circle', nada: 'info' };
+}
+
+/** Aktivitas terakhir PR (10 baris audit entitas `request` + nama pelaku). */
+export async function loadRequestAktivitas(knex: Knex, tenantId: string, requestId: string) {
+    if (!(await knex.schema.hasTable('audit_log'))) {
+        return [];
+    }
+    const rows = (await knex('audit_log as a')
+        .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
+        .where({
+            'a.tenant_id': tenantId,
+            'a.audit_log_tipe_entitas': 'request',
+            'a.audit_log_id_entitas': requestId,
+        })
+        .orderBy('a.audit_log_waktu', 'desc')
+        .limit(10)
+        .select('a.audit_log_aksi', 'a.audit_log_sesudah', 'a.audit_log_waktu', 'u.nama as aktor_nama')) as Record<
+        string,
+        unknown
+    >[];
+    return rows.map((r) => ({
+        ...describeRequestApprovalAktivitas(r.audit_log_aksi, r.audit_log_sesudah),
+        aksi: String(r.audit_log_aksi ?? ''),
+        aktor_nama: r.aktor_nama ? String(r.aktor_nama) : null,
+        waktu: r.audit_log_waktu,
+    }));
+}
