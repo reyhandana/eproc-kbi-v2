@@ -354,8 +354,8 @@ defineExpose({ reload: loadRows });
         <input
           v-model="keyword"
           type="text"
-          placeholder="Cari judul, nomor, atau unit..."
-          aria-label="Cari judul, nomor, atau unit"
+          placeholder="Cari judul atau nomor..."
+          aria-label="Cari judul atau nomor"
           @keydown="onSearchKeydown"
         />
         <button v-if="keyword" type="button" class="pl-search-clear" aria-label="Hapus kata kunci" @click="clearKeyword">

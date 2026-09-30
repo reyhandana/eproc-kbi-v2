@@ -245,7 +245,7 @@ html[data-theme='dark'] .module-request-approval .drc-hl-match {
   background: color-mix(in srgb, #ca8a04 45%, transparent);
 }
 
-/* ── Detail paket (desain RUP) ── */
+/* ── Detail Purchase Request ── */
 .module-request-approval .pl-crumb-link {
   border: 0;
   background: transparent;
