@@ -45,6 +45,7 @@
 | `plan` | [06](06-rencana.md) | 1 (on/off) | Pluggable |
 | `prakondisi` | [07](07-prakondisi.md) | 2 | Pluggable |
 | `request` | [08](08-usulan.md) | 1 | Inti |
+| `request-approval` | 08b approval PR | 1 | Inti |
 | `paket` | [09](09-paket.md) | 1 | Inti (jantung stage engine; N:M `paket_request` + plan-only) |
 | `tender` | [10](10-tender.md) | 1 | Inti |
 | `bidding` | [11](11-bidding.md) | 1 | Inti (lelang = Fase 3) |

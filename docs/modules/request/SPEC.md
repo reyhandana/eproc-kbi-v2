@@ -144,7 +144,8 @@ Tidak memotong saldo bila approval bisa ditolak tanpa pernah reserve (mis. loose
 | `paket` | dibaca | Plan 09: baca request `disetujui` |
 | `request-edit` | buka wizard | composable `useRequestEdit` (bukan `module('request-edit')` dari Vue daftar untuk data) |
 | `request-view` | buka profil | composable `useRequestView` |
-| Approval engine | mulai / putuskan | `_shared/eprocApproval` |
+| `request-approval` | keputusan approver (inbox) | Modul terpisah; Knex + `_shared/eprocRequestApproval.ts` (bukan `module('request-approval')`). `request_submit` membuat instance tipe `request` (`request_status` `pending`); approver memutuskan di inbox itu |
+| Approval engine | mulai | `_shared/eprocApproval` (`startApproval`); putusan UI di `request-approval` (`decideApproval`) |
 
 ## Method Luar yang Tersedia (Action Proxy)
 

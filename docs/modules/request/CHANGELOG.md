@@ -1,5 +1,11 @@
 # Changelog: request
 
+## 2026-09-30 — tautan inbox approval
+
+### Changed
+
+- Keputusan approver Purchase Request ada di modul `request-approval` (inbox tugas milik user), bukan di daftar `request`. `request_submit` tetap membuat `approval_instance` tipe `request` dan `request_status` `pending`; approver membuka inbox itu untuk setuju / tolak / kembalikan (sinkron status + saldo).
+
 ## 2026-09-30 — standar UI baru (rule 25)
 
 ### Added
