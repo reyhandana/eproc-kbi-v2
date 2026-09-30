@@ -42,6 +42,10 @@ Setiap keputusan verifikasi menulis `vendor_verifikasi` (`vendor_verifikasi_mode
 
 Untuk user ber-group `vendor`: resolve `vendor_id` dari `vendor_user` berdasarkan `ctx.currentUser.userId` (`resolveVendorId`). **Jangan** percaya `vendor_id` mentah dari client. `vendor_list` internal tidak untuk group `vendor`; vendor memakai `vendor_get` / update own-data.
 
+### Entry bertab & daftar/detail standar
+
+Tambah/ubah penyedia dibuka sebagai tab penuh modul `vendor-edit` (rule 26; konsep VendorEntry/PenyediaDataAdd eproc-pid). Entry admin membuat vendor `draft` tanpa akun (kode `VND-{urut}` otomatis); akun PIC ditambah di tab PIC. **Ajukan verifikasi** (`vendor_submit`) mengubah status ke `pending` + baris `vendor_verifikasi`; keputusan tetap lewat `vendor_verify`. Berkas berupa tautan/path teks.
+
 ### Update profil (`vendor_update`)
 
 Vendor (own-data) atau developer dapat mengubah profil/dokumen. **Kunci administrasi (FSD-9.1):** handler menolak update jika vendor terkait **paket berstatus berjalan**. Implementasi defensif Task 2:
@@ -114,6 +118,10 @@ Nilai CHECK: `draft` \| `pending` \| `active` \| `rejected` \| `blacklisted` \| 
 | `vendor_skor` | Skor kinerja (+ `paket_id` nullable tanpa FK) | `tenant_id` |
 | `vendor_tiket` | Tiket helpdesk | `tenant_id` |
 | `vendor_riwayat` | Riwayat kejadian (+ `paket_id` nullable tanpa FK) | `tenant_id` |
+| `vendor_alamat` | Alamat kantor/gudang (satu per tipe) | `tenant_id`; UNIQUE `(vendor_id, tipe)` |
+| `vendor_pengurus` | Manajerial: pengurus dan pemilik | `tenant_id` |
+| `vendor_bank` | Rekening pembayaran | `tenant_id` |
+| `vendor_pengalaman` | Pengalaman kerja | `tenant_id` |
 
 Kolom kunci: Tech Spec §6.1; audit `created_by` / `updated_by` / `approved_by` / `created_at` / `updated_at` → `fw_users.user_id` (kecuali `vendor_user` mengikuti §6.2.1 + audit minimal yang ada di DDL). Unique NPWP: `(tenant_id, vendor_npwp)` bila NPWP diisi (partial unique index).
 
@@ -156,6 +164,8 @@ Nama `action_id` mengikuti **plan Task 2** (bukan alias Tech Spec §7.1 seperti 
 | `vendor_get` | `vendor` | `get` | Detail vendor (own-data untuk group `vendor`) | `developer`, `admin-master-data`, `tim-pengadaan`, `vendor`, `executive` | 0 |
 | `vendor_insert` | `vendor` | `insert` | Registrasi (trx user+vendor+vendor_user) | `developer`, `vendor` | 1 |
 | `vendor_update` | `vendor` | `update` | Ubah profil/dokumen (kunci bila paket berjalan) | `developer`, `vendor` | 1 |
+| `vendor_submit` | `vendor` | `submit` | Ajukan verifikasi (draft/ditolak → pending) | `developer`, `admin-master-data`, `tim-pengadaan`, `vendor` | 1 |
+| `vendor_delete` | `vendor` | `delete` | Hapus vendor draft (ditolak bila sudah dipakai) | `developer`, `admin-master-data`, `tim-pengadaan` | 1 |
 | `vendor_verify` | `vendor` | `verify` | Keputusan verifikasi | `developer`, `admin-master-data`, `tim-pengadaan` | 1 |
 | `vendor_blacklist` | `vendor` | `blacklist` | Blacklist MVP direct | `developer`, `tim-pengadaan` | 1 |
 | `vendor_skor_submit` | `vendor_skor` | `submit` | Submit skor kinerja | `developer`, `tim-pengadaan` | 1 |
@@ -180,7 +190,7 @@ Task 2: notifikasi opsional lewat `eprocNotify` pada verifikasi, blacklist, dan 
 - `eprocFlags.ts` — `loadFlags` / `verification_model`
 - `eprocTenant.ts` — `resolveTenantId`
 - `fwUserFacingErrors.ts` — `errValidate` / pesan domain
-- (Task 2) helper lokal `resolveVendorId` di folder modul
+- `eprocVendorService.ts` / `eprocVendorHelpers.ts` — service dan helper vendor (dipakai `vendor` dan `vendor-edit`)
 
 ## Bukan Tanggung Jawab Modul Ini
 

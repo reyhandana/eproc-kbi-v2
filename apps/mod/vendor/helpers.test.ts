@@ -11,6 +11,17 @@ import {
     unwrapList,
     vendorHasPaketBerjalan,
 } from './helpers.js';
+import {
+    assertVendorDeletable,
+    assertVendorEditable,
+    assertVendorSubmittable,
+    formatVendorKode,
+    isValidNpwp,
+    missingForSubmit,
+    parseTextList,
+    requireDokumenKategori,
+    resolveVendorSort,
+} from './helpers.js';
 
 /** Mock query builder minimal untuk resolveVendorId / paket. */
 function mockKnex(opts: {
@@ -207,5 +218,52 @@ describe('averageSkorIndikator / unwrapList', () => {
         assert.deepEqual(unwrapList([{ x: 1 }]), [{ x: 1 }]);
         assert.deepEqual(unwrapList({ result: [{ x: 1 }] }), [{ x: 1 }]);
         assert.deepEqual(unwrapList(null), []);
+    });
+});
+
+describe('entry vendor: status, NPWP, kode, urutan', () => {
+    it('editable: draft/rejected semua; active hanya internal; pending terkunci', () => {
+        assert.doesNotThrow(() => assertVendorEditable('draft', false));
+        assert.doesNotThrow(() => assertVendorEditable('rejected', false));
+        assert.throws(() => assertVendorEditable('active', false));
+        assert.doesNotThrow(() => assertVendorEditable('active', true));
+        assert.throws(() => assertVendorEditable('pending', true));
+        assert.throws(() => assertVendorEditable('blacklisted', true));
+    });
+    it('submit hanya draft/rejected; hapus hanya draft', () => {
+        assert.doesNotThrow(() => assertVendorSubmittable('draft'));
+        assert.doesNotThrow(() => assertVendorSubmittable('rejected'));
+        assert.throws(() => assertVendorSubmittable('active'));
+        assert.doesNotThrow(() => assertVendorDeletable('draft'));
+        assert.throws(() => assertVendorDeletable('rejected'));
+    });
+    it('NPWP 15/16 digit; format titik/strip diterima; huruf ditolak', () => {
+        assert.equal(isValidNpwp(''), true);
+        assert.equal(isValidNpwp('1234567890123456'), true);
+        assert.equal(isValidNpwp('12.345.678.9-012.345'), true);
+        assert.equal(isValidNpwp('12345678901234'), false);
+        assert.equal(isValidNpwp('ABC123456789012'), false);
+    });
+    it('kode vendor', () => {
+        assert.equal(formatVendorKode(12), 'VND-0012');
+        assert.equal(formatVendorKode(12345), 'VND-12345');
+    });
+    it('sort whitelist', () => {
+        assert.deepEqual(resolveVendorSort('nama', 'desc'), { column: 'v.vendor_nama', dir: 'desc' });
+        assert.equal(resolveVendorSort('nama; drop table vendor', 'asc'), null);
+        assert.equal(resolveVendorSort('rating', 'xx')?.dir, 'asc');
+    });
+    it('parseTextList & kategori dokumen', () => {
+        assert.deepEqual(parseTextList('a, b ,'), ['a', 'b']);
+        assert.equal(parseTextList([]), null);
+        assert.equal(requireDokumenKategori('NIB'), 'nib');
+        assert.throws(() => requireDokumenKategori('lain'));
+    });
+    it('kelengkapan minimum ajuan', () => {
+        const ok = { nama: 'PT A', npwp: '1234567890123456', jumlahPic: 1, jumlahNib: 1, perorangan: false };
+        assert.deepEqual(missingForSubmit(ok), []);
+        assert.deepEqual(missingForSubmit({ ...ok, jumlahNib: 0 }), ['dokumen NIB']);
+        assert.deepEqual(missingForSubmit({ ...ok, jumlahNib: 0, perorangan: true }), []);
+        assert.deepEqual(missingForSubmit({ ...ok, npwp: '', jumlahPic: 0 }), ['NPWP yang valid', 'minimal satu PIC']);
     });
 });

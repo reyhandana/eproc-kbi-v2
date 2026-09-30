@@ -1,5 +1,20 @@
 # Changelog: vendor
 
+## 2026-09-30 — standar UI baru + entry bertab (konsep eproc-pid)
+
+### Added
+- Form entry penyedia bertab di modul baru `vendor-edit` (Identitas, PIC, Alamat, NIB & KBLI, Izin & Dokumen, Akta, Manajerial, Pembayaran, Pengalaman).
+- Aksi `vendor_submit` (ajukan verifikasi; cek kelengkapan: nama, NPWP valid, ≥1 PIC, dokumen NIB untuk badan usaha) dan `vendor_delete` (hapus draft).
+- `vendor_list`: filter status/kategori/kata kunci (nama, kode, NPWP, email), urutan server (`sort_field`/`sort_order`, whitelist), `summary` (`status_counts`, `kategori_options`), `pic_nama`. `vendor_get`: menambah `alamat`, `pengurus`, `bank`, `pengalaman`, `editable`, `is_own_data`.
+- Kode penyedia otomatis `VND-{urut}` per tenant; NPWP divalidasi 15/16 digit.
+- Skrip `136_alter_vendor_entry.sql` (kolom baru `vendor`/`vendor_dokumen`, tabel `vendor_alamat`, `vendor_pengurus`, `vendor_bank`, `vendor_pengalaman`) dan `137_insert_vendor-edit_module.sql`.
+
+### Changed
+- Daftar dan detail memakai tampilan standar (rule 25): breadcrumb, 4 kartu ringkasan, filter + cari + Export CSV, tabel urut server, pil status berikon, paginasi bernomor; detail hero + kartu angka + kartu per tab + riwayat verifikasi/kinerja/helpdesk.
+- Dialog verifikasi, blacklist, kinerja, tiket, dan pemberitahuan massal dipertahankan (AppModalDialog).
+- Service/helper dipindah ke `_shared/eprocVendorService.ts` + `eprocVendorHelpers.ts`; `vendor.ts` hanya dispatch.
+- Status yang boleh diubah: draft dan ditolak; aktif hanya role internal; menunggu verifikasi terkunci.
+
 ## 2026-09-08
 
 ### Added

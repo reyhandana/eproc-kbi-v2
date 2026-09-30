@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-30 — service vendor dipusatkan
+
+### Changed
+- `eprocVendorService.ts` + `eprocVendorHelpers.ts`: isi handler `vendor` dipindah ke `_shared` (dipakai `vendor` dan `vendor-edit`); helper baru: status dapat diubah/diajukan/dihapus, NPWP, kode `VND-`, urutan daftar, kelengkapan ajuan.
+
 ## 2026-09-30 — service RUP dipusatkan
 
 ### Changed

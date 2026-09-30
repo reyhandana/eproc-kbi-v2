@@ -1,0 +1,482 @@
+<script setup>
+// ============================================================
+// IMPORTS
+// ============================================================
+import { computed, onMounted, ref } from 'vue';
+import Button from 'primevue/button';
+import Column from 'primevue/column';
+import DataTable from 'primevue/datatable';
+import Menu from 'primevue/menu';
+import Select from 'primevue/select';
+import { useApi } from '@/composables/useApi';
+import { useFwTablePagination } from '@/composables/useFwTablePagination';
+import { useRbac } from '@/composables/useRbac';
+import { useToast } from '@/composables/useToast';
+import { useUtils } from '@/composables/useUtils';
+import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
+import RefHighlightText from './RefHighlightText.vue';
+import RefStatusTag from './RefStatusTag.vue';
+import { canDeleteStatus, canEditStatus, canSubmitStatus, STATUS_ORDER, statusLabel } from './vendorStatus.js';
+
+// ============================================================
+// PROPS & EMITS
+// ============================================================
+const props = defineProps({
+  /** ID modul = folder / RBAC / dispatcher. */
+  moduleId: { type: String, required: true },
+  /** Judul halaman dari metadata fw_modules (name). */
+  moduleTitle: { type: String, default: '' },
+  /** Subjudul halaman (description); kosong = disembunyikan. */
+  moduleSubtitle: { type: String, default: '' },
+  /** Grup menu untuk breadcrumb (dari fw_modules.menu). */
+  breadcrumbGroup: { type: String, default: '' },
+  /** Label breadcrumb terakhir. */
+  breadcrumbCurrent: { type: String, default: '' },
+});
+const emit = defineEmits(['add', 'view', 'edit', 'submit', 'delete', 'blast', 'error']);
+
+// ============================================================
+// COMPOSABLES
+// ============================================================
+// Dispatcher API + RBAC modul ini & form entry + toast + formatter
+const { module } = useApi();
+const { can } = useRbac(props.moduleId);
+const { can: canEntry } = useRbac('vendor-edit');
+const toast = useToast();
+const { formatUserFacingError } = useUtils();
+/** Paginasi server-side dengan default dari Konfigurasi Tampilan. */
+const { first, limit, rowsPerPageOptions } = useFwTablePagination();
+
+// ============================================================
+// STATE
+// ============================================================
+/** Baris vendor halaman ini. */
+const rows = ref([]);
+/** Total vendor sesuai filter. */
+const total = ref(0);
+/** Loading daftar. */
+const loading = ref(false);
+/** Input pencarian + keyword yang sudah diterapkan (highlight). */
+const keyword = ref('');
+const appliedKeyword = ref('');
+/** Filter status dan kategori ('' = semua). */
+const filterStatus = ref('');
+const filterKategori = ref('');
+/** Ringkasan server: jumlah per status dan opsi kategori. */
+const statusCounts = ref({});
+const kategoriList = ref([]);
+/** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
+const sortField = ref(null);
+const sortOrder = ref(null);
+/** Baris yang dicentang. */
+const selected = ref([]);
+/** Menu aksi lain (kebab) + baris aktifnya. */
+const rowMenuRef = ref(null);
+const menuRow = ref(null);
+/** Menu ekspor + status ekspor. */
+const exportMenuRef = ref(null);
+const exporting = ref(false);
+
+// ============================================================
+// COMPUTED
+// ============================================================
+/** Izin tombol. */
+const canInsert = computed(() => canEntry('vendor_insert'));
+const canUpdate = computed(() => canEntry('vendor_update'));
+const canSubmit = computed(() => can('vendor_submit'));
+const canDelete = computed(() => can('vendor_delete'));
+const canBlast = computed(() => can('vendor_blast_send'));
+
+/** Opsi Select status dan kategori dengan pilihan "Semua". */
+const statusSelect = computed(() => [
+  { label: 'Semua Status', value: '' },
+  ...STATUS_ORDER.map((s) => ({ label: statusLabel(s), value: s })),
+]);
+const kategoriSelect = computed(() => [
+  { label: 'Semua Kategori', value: '' },
+  ...kategoriList.value.map((k) => ({ label: k, value: k })),
+]);
+
+/** Kartu ringkasan. */
+const jumlahTotal = computed(() => Object.values(statusCounts.value).reduce((a, b) => a + Number(b), 0));
+const jumlahAktif = computed(() => Number(statusCounts.value.active ?? 0));
+const jumlahMenunggu = computed(() => Number(statusCounts.value.pending ?? 0));
+const jumlahDraftDitolak = computed(
+  () => Number(statusCounts.value.draft ?? 0) + Number(statusCounts.value.rejected ?? 0),
+);
+
+/** Halaman aktif, jumlah halaman, dan jendela nomor halaman (maks. 5). */
+const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / limit.value)));
+const pageNumbers = computed(() => {
+  const size = Math.min(5, pageCount.value);
+  let start = Math.max(1, currentPage.value - 2);
+  if (start + size - 1 > pageCount.value) start = pageCount.value - size + 1;
+  return Array.from({ length: size }, (_, i) => start + i);
+});
+/** Rentang baris yang tampil: "1–5". */
+const rangeText = computed(() => {
+  if (total.value === 0) return '0';
+  return `${first.value + 1}–${Math.min(first.value + limit.value, total.value)}`;
+});
+/** Opsi rows-per-page (angka). */
+const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+
+/** Item menu kebab untuk baris aktif. */
+const rowMenuItems = computed(() => {
+  const r = menuRow.value;
+  if (!r) return [];
+  const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
+  if (canSubmit.value && canSubmitStatus(r.vendor_status)) {
+    items.push({ label: 'Ajukan verifikasi', icon: 'pi pi-send', command: () => emit('submit', r) });
+  }
+  if (canDelete.value && canDeleteStatus(r.vendor_status)) {
+    items.push({ separator: true });
+    items.push({ label: 'Hapus', icon: 'pi pi-trash', class: 'pl-menu-danger', command: () => emit('delete', r) });
+  }
+  return items;
+});
+
+/** Item menu ekspor. */
+const exportItems = [{ label: 'Ekspor CSV', icon: 'pi pi-file', command: () => void exportCsv() }];
+
+// ============================================================
+// HELPERS
+// ============================================================
+/** Rating ringkas "4,5" atau strip. */
+function ratingText(v) {
+  return v == null || v === '' ? '—' : Number(v).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+}
+
+/** Kategori vendor sebagai teks. */
+function kategoriText(row) {
+  return Array.isArray(row.vendor_kategori) && row.vendor_kategori.length ? row.vendor_kategori.join(', ') : '—';
+}
+
+/** Parameter filter yang dikirim ke server. */
+function filterParams() {
+  return {
+    status: filterStatus.value || undefined,
+    kategori: filterKategori.value || undefined,
+    keyword: appliedKeyword.value || undefined,
+  };
+}
+
+// ============================================================
+// HANDLERS
+// ============================================================
+/** Muat daftar vendor sesuai filter, urutan, dan paginasi. */
+async function loadRows() {
+  appliedKeyword.value = keyword.value.trim();
+  loading.value = true;
+  try {
+    const res = await module(props.moduleId, 'vendor', 'list', {
+      page: currentPage.value,
+      limit: limit.value,
+      sort_field: sortField.value || undefined,
+      sort_order: sortOrder.value === -1 ? 'desc' : sortField.value ? 'asc' : undefined,
+      ...filterParams(),
+    });
+    rows.value = unwrapList(res.result);
+    total.value = Number(res.total ?? 0);
+    statusCounts.value = res.summary?.status_counts ?? {};
+    kategoriList.value = res.summary?.kategori_options ?? [];
+    selected.value = [];
+    emit('error', '');
+  } catch (e) {
+    emit('error', formatUserFacingError(e));
+  } finally {
+    loading.value = false;
+  }
+}
+
+/** Terapkan filter/pencarian dari halaman pertama. */
+function applyFilters() {
+  first.value = 0;
+  void loadRows();
+}
+
+/** Bersihkan kata kunci. */
+function clearKeyword() {
+  keyword.value = '';
+  applyFilters();
+}
+
+/** Enter di kolom cari = terapkan. */
+function onSearchKeydown(e) {
+  if (e.key === 'Enter') applyFilters();
+}
+
+/** Urut kolom (server-side); kolom `field` adalah kunci whitelist server. */
+function onSort(event) {
+  sortField.value = event.sortField || null;
+  sortOrder.value = event.sortOrder || null;
+  first.value = 0;
+  void loadRows();
+}
+
+/** Pindah halaman. */
+function goPage(p) {
+  const page = Math.min(Math.max(1, p), pageCount.value);
+  first.value = (page - 1) * limit.value;
+  void loadRows();
+}
+
+/** Ganti jumlah baris per halaman. */
+function onRowsChange() {
+  first.value = 0;
+  void loadRows();
+}
+
+/** Buka menu aksi lain untuk satu baris. */
+function openRowMenu(event, row) {
+  menuRow.value = row;
+  rowMenuRef.value?.toggle(event);
+}
+
+/** Buka menu ekspor. */
+function toggleExport(event) {
+  exportMenuRef.value?.toggle(event);
+}
+
+/** Ekspor CSV seluruh vendor sesuai filter aktif (maks. 1000 baris). */
+async function exportCsv() {
+  exporting.value = true;
+  try {
+    const res = await module(props.moduleId, 'vendor', 'list', { page: 1, limit: 1000, ...filterParams() });
+    const data = unwrapList(res.result);
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const head = ['Kode', 'Nama', 'NPWP', 'Kategori', 'Email', 'Telepon', 'PIC', 'Rating', 'Status'];
+    const lines = data.map((r) =>
+      [
+        r.vendor_kode,
+        r.vendor_nama,
+        r.vendor_npwp,
+        kategoriText(r),
+        r.vendor_email,
+        r.vendor_telp,
+        r.pic_nama,
+        r.vendor_rating_rata,
+        statusLabel(r.vendor_status),
+      ]
+        .map(esc)
+        .join(','),
+    );
+    const blob = new Blob([`﻿${[head.map(esc).join(','), ...lines].join('\r\n')}`], {
+      type: 'text/csv;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'penyedia.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`${data.length} penyedia diekspor.`);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    exporting.value = false;
+  }
+}
+
+// ============================================================
+// LIFECYCLE
+// ============================================================
+onMounted(loadRows);
+
+defineExpose({ reload: loadRows });
+</script>
+
+<template>
+  <div class="pl-page">
+    <!-- ── Breadcrumb ── -->
+    <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+      <i class="pi pi-home" aria-hidden="true"></i>
+      <template v-if="breadcrumbGroup">
+        <i class="pi pi-angle-right" aria-hidden="true"></i>
+        <span>{{ breadcrumbGroup }}</span>
+      </template>
+      <span class="pl-crumbs-sep">/</span>
+      <strong>{{ breadcrumbCurrent }}</strong>
+    </nav>
+
+    <!-- ── Judul + aksi utama ── -->
+    <header class="pl-head">
+      <div class="min-w-0">
+        <h1 class="pl-title">{{ moduleTitle }}</h1>
+        <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
+      </div>
+      <div class="pl-head-actions">
+        <Button v-if="canBlast" label="Pemberitahuan" icon="pi pi-megaphone" severity="secondary" outlined size="small" @click="emit('blast')" />
+        <Button v-if="canInsert" label="Tambah Penyedia" icon="pi pi-plus" size="small" class="pl-add" @click="emit('add')" />
+      </div>
+    </header>
+
+    <!-- ── Kartu ringkasan ── -->
+    <section class="pl-kpis" aria-label="Ringkasan">
+      <article class="pl-kpi">
+        <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-users" aria-hidden="true"></i></span>
+        <div>
+          <span class="pl-kpi-label">Total Penyedia</span>
+          <strong class="pl-kpi-value">{{ jumlahTotal }}</strong>
+        </div>
+      </article>
+      <article class="pl-kpi">
+        <span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-check-circle" aria-hidden="true"></i></span>
+        <div>
+          <span class="pl-kpi-label">Aktif</span>
+          <strong class="pl-kpi-value">{{ jumlahAktif }}</strong>
+        </div>
+      </article>
+      <article class="pl-kpi">
+        <span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-clock" aria-hidden="true"></i></span>
+        <div>
+          <span class="pl-kpi-label">Menunggu Verifikasi</span>
+          <strong class="pl-kpi-value">{{ jumlahMenunggu }}</strong>
+        </div>
+      </article>
+      <article class="pl-kpi">
+        <span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-file-edit" aria-hidden="true"></i></span>
+        <div>
+          <span class="pl-kpi-label">Draft &amp; Ditolak</span>
+          <strong class="pl-kpi-value">{{ jumlahDraftDitolak }}</strong>
+        </div>
+      </article>
+    </section>
+
+    <!-- ── Filter ── -->
+    <section class="pl-filters">
+      <div class="pl-filter">
+        <label for="pl-f-status">Status</label>
+        <Select id="pl-f-status" v-model="filterStatus" :options="statusSelect" option-label="label" option-value="value" size="small" placeholder="Semua Status" class="w-full" @change="applyFilters" />
+      </div>
+      <div class="pl-filter">
+        <label for="pl-f-kategori">Kategori</label>
+        <Select id="pl-f-kategori" v-model="filterKategori" :options="kategoriSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Kategori" class="w-full" @change="applyFilters" />
+      </div>
+      <div class="pl-search">
+        <i class="pi pi-search" aria-hidden="true"></i>
+        <input
+          v-model="keyword"
+          type="text"
+          placeholder="Cari nama, kode, NPWP, atau email..."
+          aria-label="Cari nama, kode, NPWP, atau email penyedia"
+          @keydown="onSearchKeydown"
+        />
+        <button v-if="keyword" type="button" class="pl-search-clear" aria-label="Hapus kata kunci" @click="clearKeyword">
+          <i class="pi pi-times" aria-hidden="true"></i>
+        </button>
+      </div>
+      <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" aria-haspopup="true" @click="toggleExport">
+        <template #default>
+          <i class="pi pi-download" aria-hidden="true"></i>
+          <span>Export</span>
+          <i class="pi pi-angle-down" aria-hidden="true"></i>
+        </template>
+      </Button>
+      <Menu ref="exportMenuRef" :model="exportItems" popup />
+      <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
+    </section>
+
+    <!-- ── Tabel ── -->
+    <section class="pl-table-card">
+      <div class="pl-table-scroll">
+        <DataTable
+          v-model:selection="selected"
+          :value="rows"
+          :loading="loading"
+          data-key="vendor_id"
+          lazy
+          removable-sort
+          :sort-field="sortField"
+          :sort-order="sortOrder"
+          class="pl-table"
+          @sort="onSort"
+        >
+          <template #empty>
+            <div class="pl-empty">Belum ada penyedia untuk filter ini.</div>
+          </template>
+          <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />
+          <Column field="nama" header="Penyedia" sortable style="min-width: 15rem">
+            <template #body="{ data }">
+              <button type="button" class="pl-link" @click="emit('view', data)">
+                <RefHighlightText :text="data.vendor_nama" :keyword="appliedKeyword" />
+              </button>
+              <span class="pl-sub">
+                <RefHighlightText :text="[data.vendor_kode, data.vendor_npwp].filter(Boolean).join(' • ') || '—'" :keyword="appliedKeyword" />
+              </span>
+            </template>
+          </Column>
+          <Column header="Kategori" style="min-width: 10rem">
+            <template #body="{ data }">
+              {{ kategoriText(data) }}
+              <span v-if="data.vendor_tipe === 'perorangan'" class="pl-sub">Perorangan</span>
+            </template>
+          </Column>
+          <Column header="Kontak" style="min-width: 12rem">
+            <template #body="{ data }">
+              {{ data.pic_nama || '—' }}
+              <span class="pl-sub">{{ data.vendor_email || data.vendor_telp || '' }}</span>
+            </template>
+          </Column>
+          <Column field="rating" header="Rating" sortable style="min-width: 6rem">
+            <template #body="{ data }"><strong>{{ ratingText(data.vendor_rating_rata) }}</strong></template>
+          </Column>
+          <Column field="status" header="Status" sortable style="min-width: 10.5rem">
+            <template #body="{ data }"><RefStatusTag :status="data.vendor_status" /></template>
+          </Column>
+          <Column header="Aksi" style="width: 9rem">
+            <template #body="{ data }">
+              <div class="pl-actions">
+                <button type="button" class="pl-icon-btn" aria-label="Lihat detail penyedia" @click="emit('view', data)">
+                  <i class="pi pi-eye" aria-hidden="true"></i>
+                </button>
+                <button
+                  v-if="canUpdate && canEditStatus(data.vendor_status, true)"
+                  type="button"
+                  class="pl-icon-btn"
+                  aria-label="Ubah penyedia"
+                  @click="emit('edit', data)"
+                >
+                  <i class="pi pi-pencil" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="pl-icon-btn" aria-label="Aksi lainnya" aria-haspopup="true" @click="openRowMenu($event, data)">
+                  <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+                </button>
+              </div>
+            </template>
+          </Column>
+        </DataTable>
+      </div>
+      <Menu ref="rowMenuRef" :model="rowMenuItems" popup />
+
+      <!-- ── Footer: baris per halaman + paginasi ── -->
+      <footer class="pl-pager">
+        <div class="pl-pager-left">
+          <span>Baris per halaman</span>
+          <Select v-model="limit" :options="rowsOptions" size="small" class="pl-pager-select" aria-label="Baris per halaman" @change="onRowsChange" />
+          <span>{{ rangeText }} dari <strong>{{ total }}</strong> penyedia</span>
+        </div>
+        <nav class="pl-pager-right" aria-label="Navigasi halaman">
+          <button type="button" class="pl-page-btn" :disabled="currentPage <= 1" aria-label="Halaman sebelumnya" @click="goPage(currentPage - 1)">
+            <i class="pi pi-angle-left" aria-hidden="true"></i>
+          </button>
+          <button
+            v-for="p in pageNumbers"
+            :key="p"
+            type="button"
+            class="pl-page-btn"
+            :class="{ 'pl-page-btn--on': p === currentPage }"
+            :aria-current="p === currentPage ? 'page' : undefined"
+            @click="goPage(p)"
+          >
+            {{ p }}
+          </button>
+          <button type="button" class="pl-page-btn" :disabled="currentPage >= pageCount" aria-label="Halaman berikutnya" @click="goPage(currentPage + 1)">
+            <i class="pi pi-angle-right" aria-hidden="true"></i>
+          </button>
+        </nav>
+      </footer>
+    </section>
+  </div>
+</template>
