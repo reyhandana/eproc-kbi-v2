@@ -4,6 +4,7 @@ import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import {
+    loadPlanAktivitas,
     loadPlanApprovalTimeline,
     PLAN_ITEM_STATUS_MENUNGGU,
     submitPlanItemForApproval,
@@ -28,7 +29,6 @@ import {
     PLAN_ITEM_STATUSES,
     PLAN_UNIT_LEVEL_SORT,
     resolvePlanSort,
-    describeAktivitas,
     formatPlanKode,
     parseOptionalDate,
     parseOptionalKategori,
@@ -300,32 +300,6 @@ async function hasKodeColumn(knex: Knex | Knex.Transaction): Promise<boolean> {
     return kodeColumnCache;
 }
 
-/** Aktivitas terakhir paket (10 baris audit terbaru + nama pelaku). */
-async function loadAktivitas(knex: Knex, tenantId: string, itemId: string) {
-    if (!(await knex.schema.hasTable('audit_log'))) {
-        return [];
-    }
-    const rows = (await knex('audit_log as a')
-        .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
-        .where({
-            'a.tenant_id': tenantId,
-            'a.audit_log_tipe_entitas': 'plan_item',
-            'a.audit_log_id_entitas': itemId,
-        })
-        .orderBy('a.audit_log_waktu', 'desc')
-        .limit(10)
-        .select('a.audit_log_aksi', 'a.audit_log_sesudah', 'a.audit_log_waktu', 'u.nama as aktor_nama')) as Record<
-        string,
-        unknown
-    >[];
-    return rows.map((r) => ({
-        ...describeAktivitas(r.audit_log_aksi, r.audit_log_sesudah),
-        aksi: String(r.audit_log_aksi ?? ''),
-        aktor_nama: r.aktor_nama ? String(r.aktor_nama) : null,
-        waktu: r.audit_log_waktu,
-    }));
-}
-
 /** Daftar paket paginasi (filter tahun). */
 async function planList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
@@ -440,7 +414,7 @@ async function planGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
         plan_type: flags.plan_type,
         plan_binding: await loadPlanBinding(knex, tenantId),
         approval: await loadPlanApprovalTimeline(knex, tenantId, itemId),
-        aktivitas: await loadAktivitas(knex, tenantId, itemId),
+        aktivitas: await loadPlanAktivitas(knex, tenantId, itemId),
     };
 }
 

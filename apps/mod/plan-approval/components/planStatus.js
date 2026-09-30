@@ -50,3 +50,22 @@ export function canSubmitStatus(status) {
 export function canDeleteStatus(status) {
   return ['draft', 'dikembalikan', 'ditolak'].includes(status);
 }
+
+/** Label status tugas approval untuk approver. */
+export const TUGAS_LABEL = {
+  menunggu: 'Menunggu Anda',
+  disetujui: 'Disetujui',
+  ditolak: 'Ditolak',
+  dikembalikan: 'Revisi',
+};
+
+/** Nada warna badge status tugas. */
+export const TUGAS_TONE = { menunggu: 'warn', disetujui: 'active', ditolak: 'danger', dikembalikan: 'danger' };
+
+/** Ikon badge status tugas. */
+export const TUGAS_ICON = {
+  menunggu: 'pi pi-clock',
+  disetujui: 'pi pi-check-circle',
+  ditolak: 'pi pi-times-circle',
+  dikembalikan: 'pi pi-exclamation-circle',
+};

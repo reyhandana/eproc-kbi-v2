@@ -3,7 +3,8 @@ import { describe, it } from 'node:test';
 import {
     decisionMessage,
     mapDecideError,
-    parseApprovalFilter,
+    parseApprovalStatus,
+    resolveApprovalSort,
     parseCatatan,
     parseKeputusan,
     PLAN_APPROVAL_MSG,
@@ -33,11 +34,28 @@ describe('parseCatatan', () => {
     });
 });
 
-describe('parseApprovalFilter', () => {
-    it('default menunggu; selesai dikenali', () => {
-        assert.equal(parseApprovalFilter(undefined), 'menunggu');
-        assert.equal(parseApprovalFilter('xyz'), 'menunggu');
-        assert.equal(parseApprovalFilter('Selesai'), 'selesai');
+describe('parseApprovalStatus', () => {
+    it('default menunggu; status valid dikenali', () => {
+        assert.equal(parseApprovalStatus(undefined), 'menunggu');
+        assert.equal(parseApprovalStatus('xyz'), 'menunggu');
+        assert.equal(parseApprovalStatus('Disetujui'), 'disetujui');
+        assert.equal(parseApprovalStatus('dikembalikan'), 'dikembalikan');
+        assert.equal(parseApprovalStatus('semua'), 'semua');
+        assert.equal(parseApprovalStatus('selesai'), 'selesai');
+    });
+});
+
+describe('resolveApprovalSort', () => {
+    it('kunci whitelist + arah', () => {
+        assert.deepEqual(resolveApprovalSort('pagu', 'desc', true), { column: 'p.plan_item_pagu', dir: 'desc' });
+        assert.deepEqual(resolveApprovalSort('DIAJUKAN', 'x', true), { column: 'i.created_at', dir: 'asc' });
+    });
+    it('kunci asing / injeksi → null', () => {
+        assert.equal(resolveApprovalSort('p.plan_item_nama; drop table x', 'asc', true), null);
+        assert.equal(resolveApprovalSort('', 'asc', true), null);
+    });
+    it('jenis tanpa join master → null', () => {
+        assert.equal(resolveApprovalSort('jenis', 'asc', false), null);
     });
 });
 

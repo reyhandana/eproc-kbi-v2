@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    describeAktivitas,
     isInstanceTerminal,
     mapInstanceStatusToPlanItem,
     PLAN_ITEM_STATUS_SIAP,
@@ -44,5 +45,28 @@ describe('konstanta & terminal', () => {
     it('isInstanceTerminal', () => {
         assert.equal(isInstanceTerminal('disetujui'), true);
         assert.equal(isInstanceTerminal('menunggu'), false);
+    });
+});
+
+describe('describeAktivitas', () => {
+    it('memetakan aksi paket', () => {
+        assert.equal(describeAktivitas('insert', null).judul, 'Paket RUP dibuat');
+        assert.equal(describeAktivitas('update', null).judul, 'Data RUP diperbarui');
+        assert.equal(describeAktivitas('submit', null).judul, 'Diajukan untuk persetujuan');
+    });
+    it('persetujuan: menjadi Disetujui hanya bila status sesudah disetujui', () => {
+        assert.equal(
+            describeAktivitas('approval_approve', { plan_item_status: 'disetujui' }).judul,
+            'Status diubah menjadi Disetujui',
+        );
+        assert.equal(
+            describeAktivitas('approval_approve', { plan_item_status: 'menunggu_approval' }).judul,
+            'Langkah persetujuan disetujui',
+        );
+        assert.equal(describeAktivitas('approval_reject', {}).nada, 'danger');
+        assert.equal(describeAktivitas('approval_kembali', {}).judul, 'Status diubah menjadi Revisi');
+    });
+    it('aksi tak dikenal → judul umum', () => {
+        assert.equal(describeAktivitas('xyz', undefined).judul, 'Aktivitas paket');
     });
 });

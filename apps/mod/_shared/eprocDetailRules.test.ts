@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { durationDays, initialsOf, relativeDays, utilisasiPersen } from './detail-rules.js';
+import { durationDays, initialsOf, relativeDays, utilisasiPersen } from './eprocDetailRules.js';
 
 /** Hari ini tetap untuk tes: 1 Okt 2026. */
 const TODAY = new Date(2026, 9, 1);

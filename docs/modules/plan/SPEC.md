@@ -142,7 +142,8 @@ Tidak ada. Request baca `plan_item` dari handler sendiri.
 - `eprocAudit.ts` — `writeAudit`
 - `fwUserFacingErrors.ts` — `errValidate`
 - `fwModuleHelpers.ts` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`
-- `eprocPlanApproval.ts` — `submitPlanItemForApproval`, `syncPlanItemApproval`, `loadPlanApprovalTimeline`, `PLAN_ITEM_STATUS_SIAP`
+- `eprocPlanApproval.ts` — `submitPlanItemForApproval`, `syncPlanItemApproval`, `loadPlanApprovalTimeline`, `loadPlanAktivitas`, `describeAktivitas`, `PLAN_ITEM_STATUS_SIAP`
+- `eprocDetailRules.ts` — `relativeDays`, `durationDays`, `utilisasiPersen`, `initialsOf`
 - UI: pola `dev-ref-customer` (`drc-shell`, `DataTable`), `AppModalDialog` (form paket)
 
 Helper lokal: `apps/mod/plan/helpers.ts` (status paket, gate pagu, kirim lengkap).

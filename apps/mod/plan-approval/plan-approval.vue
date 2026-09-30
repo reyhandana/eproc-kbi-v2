@@ -9,7 +9,6 @@ import { useApi } from '@/composables/useApi';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
-import { iconSeverityToPrimeflexClass, parseIconField } from '@/utils/iconField';
 import PlanApprovalDetailView from './components/PlanApprovalDetailView.vue';
 import PlanApprovalListView from './components/PlanApprovalListView.vue';
 import './plan-approval.css';
@@ -48,14 +47,16 @@ const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
 const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || MODULE_ID);
 /** Subjudul = description; kosong = disembunyikan. */
 const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
-/** Props AppMenuIcon dari string icon. */
-const moduleIconProps = computed(() => {
-  const { classNames, color, severity } = parseIconField(String(fwModule.value?.icon ?? ''));
-  return {
-    icon: classNames || 'pi pi-fw pi-folder',
-    iconStyle: color ? { color } : null,
-    iconColorClass: severity ? iconSeverityToPrimeflexClass(severity) : '',
-  };
+/** Grup menu untuk breadcrumb: segmen nama pada fw_modules.menu. */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Breadcrumb terakhir: singkatan dalam kurung pada nama modul, atau nama utuh. */
+const breadcrumbCurrent = computed(() => {
+  const m = moduleTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : moduleTitle.value;
 });
 
 // ============================================================
@@ -148,14 +149,16 @@ async function handleDecide({ keputusan, catatan }) {
       :module-id="MODULE_ID"
       :module-title="moduleTitle"
       :module-subtitle="moduleSubtitle"
-      :module-icon-props="moduleIconProps"
+      :breadcrumb-group="breadcrumbGroup"
+      :breadcrumb-current="breadcrumbCurrent"
       @view="goDetail"
       @error="(msg) => (pageError = msg)"
     />
     <PlanApprovalDetailView
       v-if="currentView === 'detail' && detail && !bootLoading"
       ref="detailRef"
-      :module-title="moduleTitle"
+      :breadcrumb-group="breadcrumbGroup"
+      :breadcrumb-current="breadcrumbCurrent"
       :data="detail"
       :busy="saving"
       :error="decideError"

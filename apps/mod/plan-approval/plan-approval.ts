@@ -3,6 +3,7 @@ import { decideApproval } from '../_shared/eprocApproval.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { MD_TABLE, requireUuid } from '../_shared/eprocMdHelpers.js';
 import {
+    loadPlanAktivitas,
     loadPlanApprovalTimeline,
     PLAN_TIPE_DOKUMEN,
     syncPlanItemApproval,
@@ -13,9 +14,10 @@ import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     decisionMessage,
     mapDecideError,
-    parseApprovalFilter,
+    parseApprovalStatus,
     parseCatatan,
     parseKeputusan,
+    resolveApprovalSort,
     PLAN_APPROVAL_MSG,
 } from './plan-approval-helpers.js';
 
@@ -128,54 +130,142 @@ async function loadPaket(
     return row;
 }
 
-/** Daftar tugas approval plan milik user (menunggu / riwayat keputusan saya). */
+/** Cache ada-tidaknya kolom plan_item_kode (skrip 130). */
+let kodeColumnCache: boolean | null = null;
+
+/** Apakah plan_item sudah punya kolom plan_item_kode. */
+async function hasKodeColumn(knex: Knex): Promise<boolean> {
+    if (kodeColumnCache === null) {
+        kodeColumnCache = await knex.schema.hasColumn('plan_item', 'plan_item_kode');
+    }
+    return kodeColumnCache;
+}
+
+/** Daftar tugas approval plan milik user: filter, urut, paginasi + ringkasan personal. */
 async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
     const tenantId = tenantOf(ctx);
     const { page, limit, offset } = parsePageLimit(params);
-    const filter = parseApprovalFilter(params.filter);
+    // `filter` = nama parameter lama; `status` = parameter baru.
+    const status = parseApprovalStatus(params.status ?? params.filter);
     const keyword = String(params.keyword ?? '').trim();
+    const hasJenis = await knex.schema.hasTable(MD_TABLE.jenisPengadaan);
+    const hasMetode = await knex.schema.hasTable(MD_TABLE.metode);
+    const hasKode = await hasKodeColumn(knex);
 
-    let q = knex('approval_tugas as t')
-        .join('approval_instance as i', 'i.approval_instance_id', 't.approval_instance_id')
-        .joinRaw('JOIN plan_item p ON p.plan_item_id::text = i.approval_instance_dokumen_id::text AND p.tenant_id = i.tenant_id')
-        .join('plan as r', 'r.plan_id', 'p.plan_id')
-        .leftJoin('fw_users as u', 'u.user_id', 'i.created_by')
-        .where({
-            't.tenant_id': tenantId,
-            't.approval_tugas_user_id': ctx.userId,
-            'i.approval_instance_tipe_dokumen': PLAN_TIPE_DOKUMEN,
-        });
-    if (filter === 'menunggu') {
-        q = q.andWhere('t.approval_tugas_status', 'menunggu');
-    } else {
-        q = q.whereIn('t.approval_tugas_status', ['disetujui', 'ditolak', 'dikembalikan']);
+    /** Query dasar: tugas milik user untuk instance tipe plan (dipakai daftar + ringkasan). */
+    const base = () => {
+        let q = knex('approval_tugas as t')
+            .join('approval_instance as i', 'i.approval_instance_id', 't.approval_instance_id')
+            .joinRaw(
+                'JOIN plan_item p ON p.plan_item_id::text = i.approval_instance_dokumen_id::text AND p.tenant_id = i.tenant_id',
+            )
+            .join('plan as r', 'r.plan_id', 'p.plan_id')
+            .leftJoin('fw_users as u', 'u.user_id', 'i.created_by')
+            .where({
+                't.tenant_id': tenantId,
+                't.approval_tugas_user_id': ctx.userId,
+                'i.approval_instance_tipe_dokumen': PLAN_TIPE_DOKUMEN,
+            });
+        if (hasJenis) {
+            q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as jp`, 'jp.jenis_pengadaan_id', 'p.jenis_pengadaan_id');
+        }
+        if (hasMetode) {
+            q = q.leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id');
+        }
+        return q;
+    };
+
+    // ── Ringkasan personal (tanpa filter): hitungan per status tugas, total pagu menunggu, opsi filter ──
+    const countRows = (await base()
+        .groupBy('t.approval_tugas_status')
+        .select('t.approval_tugas_status')
+        .count({ c: '*' })) as Record<string, unknown>[];
+    const statusCounts: Record<string, number> = {};
+    for (const r of countRows) {
+        statusCounts[String(r.approval_tugas_status)] = countNum(r);
     }
-    q = applyKeywordIlike(q, keyword, ['p.plan_item_nama', 'p.plan_item_unit']);
+    const paguRow = (await base()
+        .where('t.approval_tugas_status', 'menunggu')
+        .sum({ s: 'p.plan_item_pagu' })
+        .first()) as Record<string, unknown> | undefined;
+    const optRows = (await base().distinct(
+        'r.plan_tahun',
+        'p.plan_item_unit',
+        'p.jenis_pengadaan_id',
+        ...(hasJenis ? ['jp.jenis_pengadaan_nama'] : []),
+    )) as Record<string, unknown>[];
+    const tahunOptions = [...new Set(optRows.map((r) => Number(r.plan_tahun)))].sort((a, b) => b - a);
+    const unitOptions = [...new Set(optRows.map((r) => String(r.plan_item_unit ?? '').trim()).filter(Boolean))].sort();
+    const jenisMap = new Map<string, string>();
+    for (const r of optRows) {
+        if (r.jenis_pengadaan_id) {
+            jenisMap.set(String(r.jenis_pengadaan_id), String(r.jenis_pengadaan_nama ?? r.jenis_pengadaan_id));
+        }
+    }
+    const jenisOptions = [...jenisMap.entries()].map(([id, nama]) => ({ id, nama })).sort((a, b) => a.nama.localeCompare(b.nama));
+
+    // ── Daftar terfilter ──
+    let q = base();
+    if (status === 'selesai') {
+        q = q.whereIn('t.approval_tugas_status', ['disetujui', 'ditolak', 'dikembalikan']);
+    } else if (status !== 'semua') {
+        q = q.andWhere('t.approval_tugas_status', status);
+    }
+    const tahunRaw = String(params.plan_tahun ?? '').trim();
+    if (tahunRaw !== '') {
+        q = q.andWhere('r.plan_tahun', Number(tahunRaw));
+    }
+    const unitFilter = String(params.unit ?? '').trim();
+    if (unitFilter !== '') {
+        q = q.andWhere('p.plan_item_unit', unitFilter);
+    }
+    const jenisFilter = String(params.jenis_pengadaan_id ?? '').trim();
+    if (jenisFilter !== '') {
+        q = q.andWhere('p.jenis_pengadaan_id', requireUuid(jenisFilter, PLAN_APPROVAL_MSG.NOT_FOUND));
+    }
+    q = applyKeywordIlike(q, keyword, ['p.plan_item_nama', 'p.plan_item_unit', ...(hasKode ? ['p.plan_item_kode'] : [])]);
 
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
-    const rows = await q
-        .clone()
-        .select(
-            't.approval_tugas_id',
-            't.approval_tugas_urutan',
-            't.approval_tugas_status',
-            't.updated_at as diputuskan_pada',
-            'i.approval_instance_id',
-            'i.created_at as diajukan_pada',
-            'p.plan_item_id',
-            'p.plan_item_nama',
-            'p.plan_item_unit',
-            'p.plan_item_pagu',
-            'p.plan_item_status',
-            'r.plan_tahun',
-            'u.nama as pemohon_nama',
-        )
-        .orderBy('i.created_at', 'desc')
-        .limit(limit)
-        .offset(offset);
-    return listResponse(rows, total, page, limit);
+
+    const sort = resolveApprovalSort(params.sort_field, params.sort_order, hasJenis);
+    const selectCols = [
+        't.approval_tugas_id',
+        't.approval_tugas_urutan',
+        't.approval_tugas_status',
+        't.updated_at as diputuskan_pada',
+        'i.approval_instance_id',
+        'i.created_at as diajukan_pada',
+        'p.plan_item_id',
+        'p.plan_item_nama',
+        'p.plan_item_unit',
+        'p.plan_item_uraian',
+        'p.plan_item_pagu',
+        'p.plan_item_saldo',
+        'p.plan_item_status',
+        'r.plan_tahun',
+        'u.nama as pemohon_nama',
+    ];
+    if (hasKode) selectCols.push('p.plan_item_kode');
+    if (hasJenis) selectCols.push('jp.jenis_pengadaan_nama');
+    if (hasMetode) selectCols.push('m.metode_nama');
+    let ordered = q.clone().select(selectCols);
+    ordered = sort
+        ? ordered.orderBy(sort.column, sort.dir).orderBy('t.approval_tugas_id', 'asc')
+        : ordered.orderBy('i.created_at', 'desc');
+    const rows = await ordered.limit(limit).offset(offset);
+
+    return {
+        ...listResponse(rows, total, page, limit),
+        summary: {
+            status_counts: statusCounts,
+            pagu_menunggu: Number(paguRow?.s ?? 0),
+            tahun_options: tahunOptions,
+            unit_options: unitOptions,
+            jenis_options: jenisOptions,
+        },
+    };
 }
 
 /** Detail paket + timeline untuk satu tugas milik user. */
@@ -195,6 +285,7 @@ async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
         },
         paket,
         approval: await loadPlanApprovalTimeline(knex, tenantId, itemId),
+        aktivitas: await loadPlanAktivitas(knex, tenantId, itemId),
         boleh_memutuskan: String(tugas.approval_tugas_status) === 'menunggu',
     };
 }

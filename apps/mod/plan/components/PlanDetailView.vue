@@ -8,7 +8,7 @@ import Menu from 'primevue/menu';
 import Message from 'primevue/message';
 import { useRbac } from '@/composables/useRbac';
 import { useUtils } from '@/composables/useUtils';
-import { durationDays, relativeDays, utilisasiPersen } from '../detail-rules.ts';
+import { durationDays, relativeDays, utilisasiPersen } from '../../_shared/eprocDetailRules.ts';
 import ApprovalTimeline from './ApprovalTimeline.vue';
 import RefStatusTag from './RefStatusTag.vue';
 import UserAvatar from './UserAvatar.vue';

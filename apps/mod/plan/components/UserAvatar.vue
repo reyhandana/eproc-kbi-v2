@@ -3,7 +3,7 @@
  * Avatar lingkaran berisi inisial nama; warna tetap per nama.
  */
 import { computed } from 'vue';
-import { initialsOf } from '../detail-rules.ts';
+import { initialsOf } from '../../_shared/eprocDetailRules.ts';
 
 const props = defineProps({
   /** Nama lengkap pengguna. */

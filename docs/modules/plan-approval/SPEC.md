@@ -13,8 +13,8 @@ Approver melihat **paket RUP yang menunggu persetujuannya**, membuka **detail** 
 ## Flow
 
 1. Pemohon mengajukan paket di modul `plan` (`plan_submit`) → engine membuat `approval_instance` (tipe `plan`) + `approval_tugas` per langkah alur; paket `menunggu_approval`.
-2. Approver membuka modul → tab **Menunggu saya** (`approval_list`, tugas berstatus `menunggu` milik user login) atau **Riwayat keputusan** (tugas yang sudah diputuskan user).
-3. **Tinjau** → detail (`approval_get`): ringkasan paket, pagu/saldo, timeline langkah + catatan.
+2. Approver membuka modul → halaman daftar standar UI (rule 25): breadcrumb, judul, 4 kartu ringkasan personal (Menunggu Anda, Total Pagu Menunggu, Disetujui, Ditolak & Revisi), filter Tahun/Unit/Jenis/Status (default **Menunggu Anda**) + cari + Export CSV, tabel (paket + kode, unit, jenis & metode, diajukan oleh, pagu & saldo, status tugas, aksi Tinjau) dengan urut server-side dan paginasi bernomor (`approval_list`).
+3. **Tinjau** → detail (`approval_get`) bergaya detail RUP: hero (kode, unit • tahun, status paket, kartu Pagu/Terpakai/Saldo/Utilisasi), Informasi Paket, Jadwal Pengadaan, Dokumen Pendukung (kosong), Riwayat Persetujuan, Aktivitas Terakhir; tombol **Kembalikan / Tolak / Setujui** di hero (hanya bila tugas menunggu dan milik user).
 4. Keputusan (`approval_decide`) lewat dialog catatan:
    - **Setujui** — catatan opsional; langkah berikutnya aktif, atau paket `disetujui` bila langkah terakhir.
    - **Kembalikan** — catatan wajib (≥ 3 karakter); paket `dikembalikan` (pemohon dapat mengubah dan mengajukan ulang).
@@ -74,8 +74,8 @@ Tidak ada.
 
 | action_id | option | action | Deskripsi | Group | log |
 |-----------|--------|--------|-----------|-------|-----|
-| `approval_list` | `approval` | `list` | Daftar tugas (`filter`: `menunggu` \| `selesai`, kata kunci, paginasi) | `developer`, `approver`, `direksi`, `admin-sistem` | 0 |
-| `approval_get` | `approval` | `get` | Detail paket + timeline untuk satu tugas milik user | sama | 0 |
+| `approval_list` | `approval` | `list` | Daftar tugas: `status` (`menunggu` default, `disetujui`, `ditolak`, `dikembalikan`, `selesai`, `semua`), `plan_tahun`, `unit`, `jenis_pengadaan_id`, `keyword`, urut `sort_field`+`sort_order` (whitelist), paginasi; `summary`: hitungan per status, `pagu_menunggu`, opsi tahun/unit/jenis | `developer`, `approver`, `direksi`, `admin-sistem` | 0 |
+| `approval_get` | `approval` | `get` | Detail paket + timeline + `aktivitas` (audit) untuk satu tugas milik user | sama | 0 |
 | `approval_decide` | `approval` | `decide` | `keputusan` (`approve` \| `reject` \| `kembali`) + `catatan` | sama | 1 |
 
 ## Event / Notifikasi
@@ -84,7 +84,7 @@ Belum ada notifikasi otomatis ke approver berikutnya (tahap lanjut).
 
 ## Dependensi Helper `_shared`
 
-`eprocApproval` (`decideApproval`), `eprocPlanApproval` (`syncPlanItemApproval`, `loadPlanApprovalTimeline`), `eprocMdHelpers`, `eprocTenant`, `eprocAudit`, `fwModuleHelpers`, `fwUserFacingErrors`. Helper lokal: `plan-approval-helpers.ts`.
+`eprocApproval` (`decideApproval`), `eprocPlanApproval` (`syncPlanItemApproval`, `loadPlanApprovalTimeline`, `loadPlanAktivitas`), `eprocDetailRules` (hari relatif, durasi, utilisasi, inisial), `eprocMdHelpers`, `eprocTenant`, `eprocAudit`, `fwModuleHelpers`, `fwUserFacingErrors`. Helper lokal: `plan-approval-helpers.ts`.
 
 ## Bukan Tanggung Jawab Modul Ini
 

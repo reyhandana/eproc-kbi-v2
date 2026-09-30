@@ -6,8 +6,8 @@ export const KEPUTUSAN = ['approve', 'reject', 'kembali'] as const;
 /** Keputusan approver. */
 export type Keputusan = (typeof KEPUTUSAN)[number];
 
-/** Filter daftar approval: menunggu keputusan saya / riwayat keputusan saya. */
-export type ApprovalFilter = 'menunggu' | 'selesai';
+/** Filter status tugas pada daftar: satu status, semua, atau `selesai` (semua yang sudah diputuskan). */
+export type ApprovalStatusFilter = 'menunggu' | 'disetujui' | 'ditolak' | 'dikembalikan' | 'selesai' | 'semua';
 
 /** Pesan pengguna modul approval plan. */
 export const PLAN_APPROVAL_MSG = {
@@ -41,9 +41,47 @@ export function parseCatatan(keputusan: Keputusan, raw: unknown): string | null 
     return text === '' ? null : text.slice(0, 1000);
 }
 
-/** Filter daftar (default menunggu). */
-export function parseApprovalFilter(raw: unknown): ApprovalFilter {
-    return String(raw ?? '').trim().toLowerCase() === 'selesai' ? 'selesai' : 'menunggu';
+/** Filter status daftar; tidak dikenal / kosong → `menunggu` (default: yang perlu keputusan saya). */
+export function parseApprovalStatus(raw: unknown): ApprovalStatusFilter {
+    const v = String(raw ?? '').trim().toLowerCase();
+    if (
+        v === 'menunggu' ||
+        v === 'disetujui' ||
+        v === 'ditolak' ||
+        v === 'dikembalikan' ||
+        v === 'selesai' ||
+        v === 'semua'
+    ) {
+        return v;
+    }
+    return 'menunggu';
+}
+
+/** Kolom urut daftar yang diizinkan (kunci UI → kolom SQL). */
+export const APPROVAL_SORT_COLUMNS = {
+    nama: 'p.plan_item_nama',
+    unit: 'p.plan_item_unit',
+    jenis: 'jp.jenis_pengadaan_nama',
+    diajukan: 'i.created_at',
+    pagu: 'p.plan_item_pagu',
+    status: 't.approval_tugas_status',
+} as const;
+
+/** Urutan daftar: kunci whitelist + arah; tidak dikenal → null (urutan default). */
+export function resolveApprovalSort(
+    field: unknown,
+    order: unknown,
+    hasJenisJoin: boolean,
+): { column: string; dir: 'asc' | 'desc' } | null {
+    const key = String(field ?? '').trim().toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(APPROVAL_SORT_COLUMNS, key)) {
+        return null;
+    }
+    if (key === 'jenis' && !hasJenisJoin) {
+        return null;
+    }
+    const dir = String(order ?? '').trim().toLowerCase() === 'desc' ? 'desc' : 'asc';
+    return { column: APPROVAL_SORT_COLUMNS[key as keyof typeof APPROVAL_SORT_COLUMNS], dir };
 }
 
 /** Ubah pesan teknis engine approval menjadi pesan pengguna. */

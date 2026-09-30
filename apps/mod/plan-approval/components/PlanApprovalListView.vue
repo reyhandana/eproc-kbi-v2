@@ -2,19 +2,19 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
-import InputText from 'primevue/inputtext';
-import AppMenuIcon from '@/components/ui/AppMenuIcon.vue';
+import Menu from 'primevue/menu';
+import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
+import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 import RefHighlightText from './RefHighlightText.vue';
+import { TUGAS_ICON, TUGAS_LABEL, TUGAS_TONE } from './planStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -22,29 +22,30 @@ import RefHighlightText from './RefHighlightText.vue';
 const props = defineProps({
   /** ID modul = folder / RBAC / dispatcher. */
   moduleId: { type: String, required: true },
-  /** Judul header dari metadata fw_modules. */
+  /** Judul halaman dari metadata fw_modules (name). */
   moduleTitle: { type: String, default: '' },
-  /** Subjudul header (kosong = disembunyikan). */
+  /** Subjudul halaman (description); kosong = disembunyikan. */
   moduleSubtitle: { type: String, default: '' },
-  /** Props AppMenuIcon untuk ikon header. */
-  moduleIconProps: { type: Object, default: () => ({}) },
+  /** Grup menu untuk breadcrumb (dari fw_modules.menu). */
+  breadcrumbGroup: { type: String, default: '' },
+  /** Label breadcrumb terakhir. */
+  breadcrumbCurrent: { type: String, default: '' },
 });
 const emit = defineEmits(['view', 'error']);
 
 // ============================================================
 // COMPOSABLES
 // ============================================================
-// Dispatcher API + formatter
+// Dispatcher API + toast + formatter
 const { module } = useApi();
+const toast = useToast();
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 /** Paginasi server-side dengan default dari Konfigurasi Tampilan. */
-const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions } = useFwTablePagination();
 
 // ============================================================
 // STATE
 // ============================================================
-/** Tab aktif: menunggu (perlu keputusan saya) | selesai (riwayat keputusan saya). */
-const filter = ref('menunggu');
 /** Baris tugas approval halaman ini. */
 const rows = ref([]);
 /** Total tugas sesuai filter. */
@@ -54,28 +55,121 @@ const loading = ref(false);
 /** Input pencarian + keyword yang sudah diterapkan (highlight). */
 const keyword = ref('');
 const appliedKeyword = ref('');
+/** Filter: tahun, unit, jenis ('' = semua) dan status tugas (default menunggu). */
+const filterTahun = ref(null);
+const filterUnit = ref('');
+const filterJenis = ref('');
+const filterStatus = ref('menunggu');
+/** Ringkasan personal server: hitungan per status, total pagu menunggu, opsi filter. */
+const summary = ref({ status_counts: {}, pagu_menunggu: 0, tahun_options: [], unit_options: [], jenis_options: [] });
+/** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
+const sortField = ref(null);
+const sortOrder = ref(null);
+/** Baris yang dicentang. */
+const selected = ref([]);
+/** Menu ekspor. */
+const exportMenuRef = ref(null);
+/** Sedang mengekspor. */
+const exporting = ref(false);
 
-/** Label keputusan pada tab riwayat. */
-const KEPUTUSAN_LABEL = { disetujui: 'Disetujui', ditolak: 'Ditolak', dikembalikan: 'Dikembalikan' };
-/** Nada badge keputusan. */
-const KEPUTUSAN_TONE = { disetujui: 'active', ditolak: 'danger', dikembalikan: 'info' };
+// ============================================================
+// COMPUTED
+// ============================================================
+/** Kartu ringkasan personal. */
+const counts = computed(() => summary.value.status_counts ?? {});
+const jumlahMenunggu = computed(() => Number(counts.value.menunggu ?? 0));
+const jumlahDisetujui = computed(() => Number(counts.value.disetujui ?? 0));
+const jumlahDitolakRevisi = computed(() => Number(counts.value.ditolak ?? 0) + Number(counts.value.dikembalikan ?? 0));
+
+/** Opsi Select filter. */
+const tahunSelect = computed(() => [
+  { label: 'Semua Tahun', value: null },
+  ...(summary.value.tahun_options ?? []).map((t) => ({ label: String(t), value: t })),
+]);
+const unitSelect = computed(() => [
+  { label: 'Semua Unit', value: '' },
+  ...(summary.value.unit_options ?? []).map((u) => ({ label: u, value: u })),
+]);
+const jenisSelect = computed(() => [
+  { label: 'Semua Jenis', value: '' },
+  ...(summary.value.jenis_options ?? []).map((j) => ({ label: j.nama, value: j.id })),
+]);
+const statusSelect = [
+  { label: 'Menunggu Anda', value: 'menunggu' },
+  { label: 'Disetujui', value: 'disetujui' },
+  { label: 'Ditolak', value: 'ditolak' },
+  { label: 'Revisi', value: 'dikembalikan' },
+  { label: 'Semua Status', value: 'semua' },
+];
+
+/** Halaman aktif, jumlah halaman, dan jendela nomor halaman (maks. 5). */
+const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / limit.value)));
+const pageNumbers = computed(() => {
+  const size = Math.min(5, pageCount.value);
+  let start = Math.max(1, currentPage.value - 2);
+  if (start + size - 1 > pageCount.value) start = pageCount.value - size + 1;
+  return Array.from({ length: size }, (_, i) => start + i);
+});
+/** Rentang baris yang tampil: "1–5". */
+const rangeText = computed(() => {
+  if (total.value === 0) return '0';
+  return `${first.value + 1}–${Math.min(first.value + limit.value, total.value)}`;
+});
+/** Opsi rows-per-page (angka). */
+const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+
+/** Item menu ekspor. */
+const exportItems = [{ label: 'Ekspor CSV', icon: 'pi pi-file', command: () => void exportCsv() }];
+
+// ============================================================
+// HELPERS
+// ============================================================
+/** Rupiah lengkap atau strip. */
+function money(v) {
+  return v == null || v === '' ? '—' : formatRupiah(Number(v));
+}
+
+/** Rupiah ringkas untuk kartu: Rp18,75 M / Rp850 Jt. */
+function compactRupiah(v) {
+  const n = Number(v ?? 0);
+  const fmt = (x) => x.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+  if (n >= 1e12) return `Rp${fmt(n / 1e12)} T`;
+  if (n >= 1e9) return `Rp${fmt(n / 1e9)} M`;
+  if (n >= 1e6) return `Rp${fmt(n / 1e6)} Jt`;
+  return formatRupiah(n);
+}
+
+/** Parameter filter yang dikirim ke server. */
+function filterParams() {
+  return {
+    status: filterStatus.value,
+    plan_tahun: filterTahun.value || undefined,
+    unit: filterUnit.value || undefined,
+    jenis_pengadaan_id: filterJenis.value || undefined,
+    keyword: appliedKeyword.value || undefined,
+  };
+}
 
 // ============================================================
 // HANDLERS
 // ============================================================
-/** Muat daftar tugas approval milik saya. */
+/** Muat daftar tugas sesuai filter, urutan, dan paginasi. */
 async function loadRows() {
   appliedKeyword.value = keyword.value.trim();
   loading.value = true;
   try {
     const res = await module(props.moduleId, 'approval', 'list', {
-      page: Math.floor(first.value / limit.value) + 1,
+      page: currentPage.value,
       limit: limit.value,
-      filter: filter.value,
-      keyword: appliedKeyword.value || undefined,
+      sort_field: sortField.value || undefined,
+      sort_order: sortOrder.value === -1 ? 'desc' : sortField.value ? 'asc' : undefined,
+      ...filterParams(),
     });
     rows.value = unwrapList(res.result);
     total.value = Number(res.total ?? 0);
+    if (res.summary) summary.value = res.summary;
+    selected.value = [];
     emit('error', '');
   } catch (e) {
     emit('error', formatUserFacingError(e));
@@ -84,15 +178,8 @@ async function loadRows() {
   }
 }
 
-/** Ganti tab dari halaman pertama. */
-function pickFilter(value) {
-  filter.value = value;
-  first.value = 0;
-  void loadRows();
-}
-
-/** Terapkan pencarian dari halaman pertama. */
-function applySearch() {
+/** Terapkan filter/pencarian dari halaman pertama. */
+function applyFilters() {
   first.value = 0;
   void loadRows();
 }
@@ -100,18 +187,79 @@ function applySearch() {
 /** Bersihkan kata kunci. */
 function clearKeyword() {
   keyword.value = '';
-  applySearch();
+  applyFilters();
 }
 
 /** Enter di kolom cari = terapkan. */
 function onSearchKeydown(e) {
-  if (e.key === 'Enter') applySearch();
+  if (e.key === 'Enter') applyFilters();
 }
 
-/** Event paginator. */
-function onPage(event) {
-  onPaginatorPage(event);
+/** Urut kolom (server-side); `field` adalah kunci whitelist server. */
+function onSort(event) {
+  sortField.value = event.sortField || null;
+  sortOrder.value = event.sortOrder || null;
+  first.value = 0;
   void loadRows();
+}
+
+/** Pindah halaman. */
+function goPage(p) {
+  const page = Math.min(Math.max(1, p), pageCount.value);
+  first.value = (page - 1) * limit.value;
+  void loadRows();
+}
+
+/** Ganti jumlah baris per halaman. */
+function onRowsChange() {
+  first.value = 0;
+  void loadRows();
+}
+
+/** Buka menu ekspor. */
+function toggleExport(event) {
+  exportMenuRef.value?.toggle(event);
+}
+
+/** Ekspor CSV seluruh tugas sesuai filter aktif (maks. 1000 baris). */
+async function exportCsv() {
+  exporting.value = true;
+  try {
+    const res = await module(props.moduleId, 'approval', 'list', { page: 1, limit: 1000, ...filterParams() });
+    const data = unwrapList(res.result);
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const head = ['Kode', 'Paket', 'Unit', 'Jenis', 'Metode', 'Diajukan oleh', 'Diajukan', 'Pagu', 'Saldo', 'Status'];
+    const lines = data.map((r) =>
+      [
+        r.plan_item_kode,
+        r.plan_item_nama,
+        r.plan_item_unit,
+        r.jenis_pengadaan_nama,
+        r.metode_nama,
+        r.pemohon_nama,
+        r.diajukan_pada ? String(r.diajukan_pada).slice(0, 10) : '',
+        r.plan_item_pagu,
+        r.plan_item_saldo,
+        TUGAS_LABEL[r.approval_tugas_status] || r.approval_tugas_status,
+      ]
+        .map(esc)
+        .join(','),
+    );
+    const blob = new Blob([`﻿${[head.map(esc).join(','), ...lines].join('\r\n')}`], {
+      type: 'text/csv;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'approval-rup.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`${data.length} tugas diekspor.`);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    exporting.value = false;
+  }
 }
 
 // ============================================================
@@ -123,136 +271,208 @@ defineExpose({ reload: loadRows });
 </script>
 
 <template>
-  <div class="drc-list-root">
-    <div class="drc-shell">
-      <!-- ── Header modul (dari fw_modules) ── -->
-      <header class="drc-shell-header">
-        <div class="drc-shell-header-text min-w-0">
-          <h1 class="drc-page-title">
-            <AppMenuIcon v-bind="moduleIconProps" aria-hidden="true" />
-            <span>{{ moduleTitle }}</span>
-          </h1>
-          <p v-if="moduleSubtitle" class="drc-page-subtitle">{{ moduleSubtitle }}</p>
+  <div class="pl-page">
+    <!-- ── Breadcrumb ── -->
+    <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+      <i class="pi pi-home" aria-hidden="true"></i>
+      <template v-if="breadcrumbGroup">
+        <i class="pi pi-angle-right" aria-hidden="true"></i>
+        <span>{{ breadcrumbGroup }}</span>
+      </template>
+      <span class="pl-crumbs-sep">/</span>
+      <strong>{{ breadcrumbCurrent }}</strong>
+    </nav>
+
+    <!-- ── Judul ── -->
+    <header class="pl-head">
+      <div class="min-w-0">
+        <h1 class="pl-title">{{ moduleTitle }}</h1>
+        <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
+      </div>
+    </header>
+
+    <!-- ── Kartu ringkasan ── -->
+    <section class="pl-kpis" aria-label="Ringkasan">
+      <article class="pl-kpi">
+        <span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-clock" aria-hidden="true"></i></span>
+        <div>
+          <span class="pl-kpi-label">Menunggu Anda</span>
+          <strong class="pl-kpi-value">{{ jumlahMenunggu }}</strong>
         </div>
-      </header>
-
-      <!-- ── Body ── -->
-      <div class="drc-shell-body">
-        <div class="pl-chips" role="group" aria-label="Pilih daftar">
-          <button type="button" class="pl-chip" :class="{ 'pl-chip--on': filter === 'menunggu' }" @click="pickFilter('menunggu')">
-            Menunggu saya
-          </button>
-          <button type="button" class="pl-chip" :class="{ 'pl-chip--on': filter === 'selesai' }" @click="pickFilter('selesai')">
-            Riwayat keputusan
-          </button>
+      </article>
+      <article class="pl-kpi">
+        <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-wallet" aria-hidden="true"></i></span>
+        <div>
+          <span class="pl-kpi-label">Total Pagu Menunggu</span>
+          <strong class="pl-kpi-value">{{ compactRupiah(summary.pagu_menunggu) }}</strong>
         </div>
+      </article>
+      <article class="pl-kpi">
+        <span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-check-circle" aria-hidden="true"></i></span>
+        <div>
+          <span class="pl-kpi-label">Disetujui</span>
+          <strong class="pl-kpi-value">{{ jumlahDisetujui }}</strong>
+        </div>
+      </article>
+      <article class="pl-kpi">
+        <span class="pl-kpi-icon pl-kpi-icon--red"><i class="pi pi-replay" aria-hidden="true"></i></span>
+        <div>
+          <span class="pl-kpi-label">Ditolak &amp; Revisi</span>
+          <strong class="pl-kpi-value">{{ jumlahDitolakRevisi }}</strong>
+        </div>
+      </article>
+    </section>
 
-        <div class="drc-card pl-table-panel">
-          <div class="pl-toolbar">
-            <IconField class="pl-toolbar-search">
-              <InputIcon class="pi pi-search" />
-              <InputText
-                v-model="keyword"
-                class="w-full"
-                size="small"
-                placeholder="Cari nama paket atau unit…"
-                @keydown="onSearchKeydown"
-              />
-              <InputIcon
-                v-if="keyword"
-                class="pi pi-times"
-                role="button"
-                tabindex="0"
-                aria-label="Hapus kata kunci"
-                style="cursor: pointer"
-                @click="clearKeyword"
-                @keydown.enter.prevent="clearKeyword"
-              />
-            </IconField>
-            <Button
-              icon="pi pi-refresh"
-              severity="secondary"
-              outlined
-              rounded
-              size="small"
-              aria-label="Muat ulang daftar"
-              :loading="loading"
-              @click="loadRows"
-            />
-          </div>
+    <!-- ── Filter ── -->
+    <section class="pl-filters">
+      <div class="pl-filter">
+        <label for="pa-f-tahun">Tahun</label>
+        <Select id="pa-f-tahun" v-model="filterTahun" :options="tahunSelect" option-label="label" option-value="value" size="small" placeholder="Semua Tahun" class="w-full" @change="applyFilters" />
+      </div>
+      <div class="pl-filter">
+        <label for="pa-f-unit">Unit</label>
+        <Select id="pa-f-unit" v-model="filterUnit" :options="unitSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Unit" class="w-full" @change="applyFilters" />
+      </div>
+      <div class="pl-filter">
+        <label for="pa-f-jenis">Jenis</label>
+        <Select id="pa-f-jenis" v-model="filterJenis" :options="jenisSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Jenis" class="w-full" @change="applyFilters" />
+      </div>
+      <div class="pl-filter">
+        <label for="pa-f-status">Status</label>
+        <Select id="pa-f-status" v-model="filterStatus" :options="statusSelect" option-label="label" option-value="value" size="small" class="w-full" @change="applyFilters" />
+      </div>
+      <div class="pl-search">
+        <i class="pi pi-search" aria-hidden="true"></i>
+        <input
+          v-model="keyword"
+          type="text"
+          placeholder="Cari nama paket, unit, atau kode..."
+          aria-label="Cari nama paket, unit, atau kode"
+          @keydown="onSearchKeydown"
+        />
+        <button v-if="keyword" type="button" class="pl-search-clear" aria-label="Hapus kata kunci" @click="clearKeyword">
+          <i class="pi pi-times" aria-hidden="true"></i>
+        </button>
+      </div>
+      <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" aria-haspopup="true" @click="toggleExport">
+        <template #default>
+          <i class="pi pi-download" aria-hidden="true"></i>
+          <span>Export</span>
+          <i class="pi pi-angle-down" aria-hidden="true"></i>
+        </template>
+      </Button>
+      <Menu ref="exportMenuRef" :model="exportItems" popup />
+      <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
+    </section>
 
-          <DataTable
-            :value="rows"
-            :loading="loading"
-            data-key="approval_tugas_id"
-            lazy
-            scrollable
-            scroll-height="flex"
-            class="p-datatable-sm"
-            @row-dblclick="(e) => emit('view', e.data)"
-          >
-            <template #empty>
-              <div class="pl-empty">
-                {{ filter === 'menunggu' ? 'Tidak ada paket yang menunggu persetujuan Anda.' : 'Belum ada riwayat keputusan.' }}
-              </div>
+    <!-- ── Tabel ── -->
+    <section class="pl-table-card">
+      <div class="pl-table-scroll">
+        <DataTable
+          v-model:selection="selected"
+          :value="rows"
+          :loading="loading"
+          data-key="approval_tugas_id"
+          lazy
+          removable-sort
+          :sort-field="sortField"
+          :sort-order="sortOrder"
+          class="pl-table"
+          @sort="onSort"
+        >
+          <template #empty>
+            <div class="pl-empty">
+              {{ filterStatus === 'menunggu' ? 'Tidak ada paket yang menunggu persetujuan Anda.' : 'Tidak ada data untuk filter ini.' }}
+            </div>
+          </template>
+          <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />
+          <Column field="nama" header="Paket" sortable style="min-width: 14rem">
+            <template #body="{ data }">
+              <button type="button" class="pl-link" @click="emit('view', data)">
+                <RefHighlightText :text="data.plan_item_nama" :keyword="appliedKeyword" />
+              </button>
+              <span v-if="data.plan_item_kode" class="pl-sub">{{ data.plan_item_kode }}</span>
             </template>
-            <Column header="Paket">
-              <template #body="{ data }">
-                <strong><RefHighlightText :text="data.plan_item_nama" :keyword="appliedKeyword" /></strong>
-                <span class="pl-sub">
-                  <RefHighlightText :text="data.plan_item_unit || 'Unit belum diisi'" :keyword="appliedKeyword" />
-                  · {{ data.plan_tahun }}
-                </span>
-              </template>
-            </Column>
-            <Column header="Diajukan oleh" style="min-width: 9rem">
-              <template #body="{ data }">
-                {{ data.pemohon_nama || '—' }}
-                <span class="pl-sub">{{ formatDate(data.diajukan_pada, 'DMY') }}</span>
-              </template>
-            </Column>
-            <Column header="Pagu" style="width: 9rem" body-class="text-right" header-class="pl-right">
-              <template #body="{ data }">{{ data.plan_item_pagu == null ? '—' : formatRupiah(Number(data.plan_item_pagu)) }}</template>
-            </Column>
-            <Column header="Langkah" style="width: 9rem">
-              <template #body="{ data }">
-                <span
-                  v-if="filter === 'selesai'"
-                  class="drc-status-tag"
-                  :class="`drc-status-tag--${KEPUTUSAN_TONE[data.approval_tugas_status] || 'inactive'}`"
-                >
-                  {{ KEPUTUSAN_LABEL[data.approval_tugas_status] || data.approval_tugas_status }}
-                </span>
-                <span v-else class="drc-status-tag drc-status-tag--warn">Langkah {{ data.approval_tugas_urutan }}</span>
-              </template>
-            </Column>
-            <Column header="" style="width: 7rem">
-              <template #body="{ data }">
+          </Column>
+          <Column field="unit" header="Unit" sortable style="min-width: 10rem">
+            <template #body="{ data }">
+              <RefHighlightText :text="data.plan_item_unit || '—'" :keyword="appliedKeyword" />
+              <span class="pl-sub">Tahun {{ data.plan_tahun }}</span>
+            </template>
+          </Column>
+          <Column field="jenis" header="Jenis & Metode" sortable style="min-width: 11rem">
+            <template #body="{ data }">
+              {{ data.jenis_pengadaan_nama || '—' }}
+              <span class="pl-sub">{{ data.metode_nama || '—' }}</span>
+            </template>
+          </Column>
+          <Column field="diajukan" header="Diajukan" sortable style="min-width: 10rem">
+            <template #body="{ data }">
+              {{ formatDate(data.diajukan_pada, 'DM3Y') }}
+              <span class="pl-sub">Oleh {{ data.pemohon_nama || '—' }}</span>
+            </template>
+          </Column>
+          <Column field="pagu" header="Pagu & Saldo" sortable style="min-width: 11rem">
+            <template #body="{ data }">
+              <strong>{{ money(data.plan_item_pagu) }}</strong>
+              <span class="pl-sub">Saldo: {{ money(data.plan_item_saldo) }}</span>
+            </template>
+          </Column>
+          <Column field="status" header="Status" sortable style="min-width: 10rem">
+            <template #body="{ data }">
+              <span class="drc-status-tag" :class="`drc-status-tag--${TUGAS_TONE[data.approval_tugas_status] || 'inactive'}`">
+                <i :class="TUGAS_ICON[data.approval_tugas_status] || 'pi pi-circle'" aria-hidden="true"></i>
+                {{ TUGAS_LABEL[data.approval_tugas_status] || data.approval_tugas_status }}
+              </span>
+              <span class="pl-sub">Langkah {{ data.approval_tugas_urutan }}</span>
+            </template>
+          </Column>
+          <Column header="Aksi" style="width: 9.5rem">
+            <template #body="{ data }">
+              <div class="pl-actions">
+                <button type="button" class="pl-icon-btn" aria-label="Lihat detail" @click="emit('view', data)">
+                  <i class="pi pi-eye" aria-hidden="true"></i>
+                </button>
                 <Button
-                  :label="filter === 'menunggu' ? 'Tinjau' : 'Lihat'"
-                  :icon="filter === 'menunggu' ? 'pi pi-check-square' : 'pi pi-eye'"
+                  v-if="data.approval_tugas_status === 'menunggu'"
+                  label="Tinjau"
+                  icon="pi pi-check-square"
                   size="small"
-                  :severity="filter === 'menunggu' ? undefined : 'secondary'"
-                  :outlined="filter !== 'menunggu'"
                   @click="emit('view', data)"
                 />
-              </template>
-            </Column>
-          </DataTable>
-        </div>
+              </div>
+            </template>
+          </Column>
+        </DataTable>
       </div>
 
-      <!-- ── Footer: paginasi ── -->
-      <footer class="drc-shell-footer">
-        <AppPaginatorBar
-          :first="first"
-          :rows="limit"
-          :total-records="total"
-          :rows-per-page-options="rowsPerPageOptions"
-          record-label="tugas"
-          @page="onPage"
-        />
+      <!-- ── Footer: baris per halaman + paginasi ── -->
+      <footer class="pl-pager">
+        <div class="pl-pager-left">
+          <span>Baris per halaman</span>
+          <Select v-model="limit" :options="rowsOptions" size="small" class="pl-pager-select" aria-label="Baris per halaman" @change="onRowsChange" />
+          <span>{{ rangeText }} dari <strong>{{ total }}</strong> tugas</span>
+        </div>
+        <nav class="pl-pager-right" aria-label="Navigasi halaman">
+          <button type="button" class="pl-page-btn" :disabled="currentPage <= 1" aria-label="Halaman sebelumnya" @click="goPage(currentPage - 1)">
+            <i class="pi pi-angle-left" aria-hidden="true"></i>
+          </button>
+          <button
+            v-for="p in pageNumbers"
+            :key="p"
+            type="button"
+            class="pl-page-btn"
+            :class="{ 'pl-page-btn--on': p === currentPage }"
+            :aria-current="p === currentPage ? 'page' : undefined"
+            @click="goPage(p)"
+          >
+            {{ p }}
+          </button>
+          <button type="button" class="pl-page-btn" :disabled="currentPage >= pageCount" aria-label="Halaman berikutnya" @click="goPage(currentPage + 1)">
+            <i class="pi pi-angle-right" aria-hidden="true"></i>
+          </button>
+        </nav>
       </footer>
-    </div>
+    </section>
   </div>
 </template>
