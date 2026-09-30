@@ -23,7 +23,7 @@ Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handl
 ### CRUD paket
 
 1. Unit Pemohon membuka modul → halaman daftar bergaya desain RUP: breadcrumb, judul (dari `fw_modules.name`/`description`), 4 kartu ringkasan (total paket, total pagu, disetujui, draft & revisi), filter **tahun / unit / jenis / status** + pencarian + Export CSV, tabel (paket, unit, jenis & metode, jadwal, pagu & saldo, status, aksi; urut per kolom), paginasi (`plan_list`); **Detail** dibuka dari baris (tampilan list ⇄ detail bergaya `dev-ref-customer`).
-2. Tambah / Ubah membuka **dialog dua kolom** (`AppModalDialog`, gaya global `.pl-dialog`): **Simpan Draft** = simpan (wajib minimal tahun, nama, pagu ≥ 0) lalu kembali ke daftar; **Simpan & Lanjutkan** = semua 11 isian wajib, simpan lalu buka halaman detail (tempat Kirim approval). Aturan kelengkapan/validasi ada di `apps/mod/plan/form-rules.ts`. Insert: header tahun di-find-or-create (`plan_status=aktif`); item status `draft`. Wajib: tahun, nama paket, pagu ≥ 0. Unit pengusul dipilih dari daftar Direktorat / Kantor Cabang (disimpan sebagai nama unit). Field lama (lokasi, latar belakang, tujuan, ruang lingkup, volume, satuan, kode anggaran, jenis kontrak, jadwal pelaksanaan, unit kerja) tidak lagi tampil di UI tetapi tetap diterima API.
+2. Tambah / Ubah membuka **tab penuh modul `plan-edit`** (rule 26): **Simpan Draft** = simpan (wajib minimal tahun, nama, pagu ≥ 0) dan tetap di form; **Simpan & Lanjutkan** = semua 11 isian wajib, simpan, tutup tab, lalu daftar RUP membuka halaman detail (tempat Kirim approval) lewat event `fw:plan-saved`. Aturan kelengkapan/validasi ada di `apps/mod/plan-edit/form-rules.ts`. Insert: header tahun di-find-or-create (`plan_status=aktif`); item status `draft`. Wajib: tahun, nama paket, pagu ≥ 0. Unit pengusul dipilih dari daftar Direktorat / Kantor Cabang (disimpan sebagai nama unit). Field lama (lokasi, latar belakang, tujuan, ruang lingkup, volume, satuan, kode anggaran, jenis kontrak, jadwal pelaksanaan, unit kerja) tidak lagi tampil di UI tetapi tetap diterima API.
 3. Ubah (`plan_update`) hanya pada `draft` dan `dikembalikan`. Paket `disetujui` hanya dapat **dilihat** (detail); pagu tidak boleh diubah jika saldo sudah beda dari pagu (terikat request).
 4. **Kirim approval** (`plan_submit`): `draft` / `dikembalikan` → `menunggu_approval`; wajib unit pengusul, `jenis_pengadaan_id`, `metode_id`, pagu > 0. `startApproval(tipeDokumen:'plan', nilai: pagu)`; alur tidak ditemukan → pesan pengguna.
 5. Hapus (`plan_delete`) pada `draft`, `dikembalikan`, `ditolak`.
@@ -144,7 +144,7 @@ Tidak ada. Request baca `plan_item` dari handler sendiri.
 - `fwModuleHelpers.ts` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`
 - `eprocPlanApproval.ts` — `submitPlanItemForApproval`, `syncPlanItemApproval`, `loadPlanApprovalTimeline`, `loadPlanAktivitas`, `describeAktivitas`, `PLAN_ITEM_STATUS_SIAP`
 - `eprocDetailRules.ts` — `relativeDays`, `durationDays`, `utilisasiPersen`, `initialsOf`
-- UI: pola `dev-ref-customer` (`drc-shell`, `DataTable`), `AppModalDialog` (form paket)
+- UI: pola `dev-ref-customer` (`drc-shell`, `DataTable`), form paket di modul `plan-edit` (tab penuh)
 
 Helper lokal: `apps/mod/plan/helpers.ts` (status paket, gate pagu, kirim lengkap).
 

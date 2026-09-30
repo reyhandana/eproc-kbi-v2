@@ -2,19 +2,19 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
+import { usePlanEdit } from '@/composables/usePlanEdit';
 import { useRequestEdit } from '@/composables/useRequestEdit';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import PlanDetailView from './components/PlanDetailView.vue';
-import PlanFormDialog from './components/PlanFormDialog.vue';
 import PlanListView from './components/PlanListView.vue';
 import './plan.css';
 
@@ -33,6 +33,8 @@ const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 // Buka form Purchase Request (modul request-edit) dari detail RUP
 const { openRequestCreate } = useRequestEdit(MODULE_ID);
+// Buka form tambah/ubah paket RUP (modul plan-edit) sebagai tab baru
+const { openPlanCreate, openPlanEdit } = usePlanEdit(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -85,29 +87,21 @@ const listRef = ref(null);
 const listDirty = ref(false);
 /** Fitur plan aktif menurut konfigurasi organisasi. */
 const planEnabled = ref(true);
-/** Dialog form paket. */
-const formVisible = ref(false);
-/** Baris yang diubah (null = paket baru). */
-const formRow = ref(null);
-/** Galat server untuk dialog form. */
-const formError = ref('');
-/** Sedang menyimpan / menjalankan aksi. */
+/** Sedang menjalankan aksi (ajukan). */
 const saving = ref(false);
-/** Pilihan jenis pengadaan dan metode. */
+/** Pilihan jenis pengadaan. */
 const jenisOptions = ref([]);
-const metodeOptions = ref([]);
 /** Pilihan unit pengusul (Direktorat / Kantor Cabang). */
 const unitOptions = ref([]);
 
 // ============================================================
 // PICKLIST
 // ============================================================
-/** Muat pilihan jenis pengadaan, metode, dan unit pengusul (sesuai hak akses). */
+/** Muat pilihan jenis pengadaan dan unit pengusul (filter daftar) (sesuai hak akses). */
 async function loadPicklists() {
   try {
-    const [jenisRes, metodeRes, unitRes] = await Promise.all([
+    const [jenisRes, unitRes] = await Promise.all([
       can('plan_jenis_picklist') ? module(MODULE_ID, 'plan', 'jenis_picklist', {}) : Promise.resolve({ result: [] }),
-      can('plan_metode_picklist') ? module(MODULE_ID, 'plan', 'metode_picklist', {}) : Promise.resolve({ result: [] }),
       can('plan_unit_picklist') ? module(MODULE_ID, 'plan', 'unit_picklist', {}) : Promise.resolve({ result: [] }),
     ]);
     // Unit disimpan sebagai nama (kompatibel autofill request), jadi value = nama unit.
@@ -118,10 +112,6 @@ async function loadPicklists() {
     jenisOptions.value = unwrapList(jenisRes.result).map((r) => ({
       label: r.jenis_pengadaan_nama,
       value: r.jenis_pengadaan_id,
-    }));
-    metodeOptions.value = unwrapList(metodeRes.result).map((r) => ({
-      label: r.metode_nama || r.metode_kode,
-      value: r.metode_id,
     }));
   } catch (e) {
     toast.error(formatUserFacingError(e));
@@ -163,54 +153,20 @@ async function goDetail(row) {
 }
 
 // ============================================================
-// FORM (tambah / ubah)
+// FORM (tab modul plan-edit)
 // ============================================================
-/** Buka dialog paket baru. */
-async function openCreate() {
-  formRow.value = null;
-  formError.value = '';
-  if (!jenisOptions.value.length && !metodeOptions.value.length && !unitOptions.value.length) await loadPicklists();
-  formVisible.value = true;
-}
-
-/** Buka dialog ubah; ambil data lengkap dari server. */
-async function openEdit(row) {
-  formError.value = '';
-  try {
-    const res = await module(MODULE_ID, 'plan', 'get', { plan_item_id: row.plan_item_id });
-    formRow.value = res?.result ?? res;
-    if (!jenisOptions.value.length && !metodeOptions.value.length && !unitOptions.value.length) await loadPicklists();
-    formVisible.value = true;
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  }
-}
-
-/**
- * Simpan paket (tambah/ubah). mode `draft` → tutup & kembali ke daftar;
- * mode `lanjut` → tutup & buka halaman detail paket.
- */
-async function handleSave(payload, mode = 'draft') {
-  saving.value = true;
-  formError.value = '';
-  try {
-    const isEdit = Boolean(payload.plan_item_id);
-    const res = await module(MODULE_ID, 'plan', isEdit ? 'update' : 'insert', payload);
-    toast.success(res.message || 'Paket disimpan.');
-    formVisible.value = false;
-    listDirty.value = true;
-    const id = payload.plan_item_id || res?.result?.plan_item_id;
-    if (mode === 'lanjut' && id) {
-      await goDetail({ plan_item_id: id });
-    } else if (currentView.value === 'detail' && id) {
-      await loadDetail(id);
-    } else {
-      await goList({ refresh: true });
-    }
-  } catch (e) {
-    formError.value = formatUserFacingError(e);
-  } finally {
-    saving.value = false;
+/** Muat ulang daftar setelah form menyimpan; buka detail bila diminta ("Simpan & Lanjutkan"). */
+async function onPlanSaved(ev) {
+  listDirty.value = true;
+  const id = ev?.detail?.plan_item_id;
+  if (ev?.detail?.open_detail && id) {
+    await goDetail({ plan_item_id: id });
+    await listRef.value?.reload?.();
+    listDirty.value = false;
+  } else if (currentView.value === 'detail' && id) {
+    await loadDetail(id);
+  } else {
+    await goList({ refresh: true });
   }
 }
 
@@ -265,7 +221,12 @@ function onMeta(meta) {
 // ============================================================
 // LIFECYCLE
 // ============================================================
-onMounted(loadPicklists);
+onMounted(() => {
+  void loadPicklists();
+  window.addEventListener('fw:plan-saved', onPlanSaved);
+});
+
+onUnmounted(() => window.removeEventListener('fw:plan-saved', onPlanSaved));
 </script>
 
 <template>
@@ -284,9 +245,9 @@ onMounted(loadPicklists);
       :unit-options="unitOptions"
       :jenis-options="jenisOptions"
       :plan-enabled="planEnabled"
-      @add="openCreate"
+      @add="openPlanCreate()"
       @view="goDetail"
-      @edit="openEdit"
+      @edit="openPlanEdit"
       @submit="handleSubmit"
       @delete="handleDelete"
       @error="(msg) => (pageError = msg)"
@@ -300,21 +261,10 @@ onMounted(loadPicklists);
       :row="detail"
       :busy="saving"
       @back="goList()"
-      @edit="openEdit(detail)"
+      @edit="openPlanEdit(detail)"
       @submit="handleSubmit(detail)"
       @delete="handleDelete(detail)"
       @request="openPurchaseRequest(detail)"
-    />
-
-    <PlanFormDialog
-      v-model:visible="formVisible"
-      :row="formRow"
-      :jenis-options="jenisOptions"
-      :metode-options="metodeOptions"
-      :unit-options="unitOptions"
-      :saving="saving"
-      :error="formError"
-      @save="handleSave"
     />
   </div>
 </template>

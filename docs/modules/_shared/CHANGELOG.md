@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-30 — service RUP dipusatkan
+
+### Changed
+- `eprocPlanService.ts` + `eprocPlanHelpers.ts`: isi handler `plan` dipindah ke `_shared` agar dipakai `plan` dan `plan-edit`.
+
 ## 2026-09-30 — tampilan approval umum
 
 ### Added

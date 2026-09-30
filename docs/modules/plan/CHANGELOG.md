@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-30 — form tambah/ubah jadi tab penuh
+
+### Changed
+- Dialog tambah/ubah paket dihapus; daftar dan detail membuka modul `plan-edit` sebagai tab baru (`usePlanEdit`). Daftar memuat ulang lewat event `fw:plan-saved`.
+- Service/helper RUP dipindah ke `_shared/eprocPlanService.ts` + `eprocPlanHelpers.ts` (dipakai `plan` dan `plan-edit`); `plan.ts` kini hanya dispatch.
+
 ## 2026-09-30 — desain detail paket RUP
 
 ### Added

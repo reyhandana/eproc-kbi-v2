@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import DatePicker from 'primevue/datepicker';
 import InputGroup from 'primevue/inputgroup';
@@ -10,44 +10,43 @@ import InputGroupAddon from 'primevue/inputgroupaddon';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
+import ProgressSpinner from 'primevue/progressspinner';
 import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
+import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useApi } from '@/composables/useApi';
+import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import { evaluateForm, validateForSave } from '../form-rules.ts';
+import { useModulesStore } from '@/stores/modules';
+import { unwrapList } from '../_shared/eprocMdHelpers.ts';
+import RefStatusTag from './components/RefStatusTag.vue';
+import { evaluateForm, validateForSave } from './form-rules.ts';
+import './plan-edit.css';
 
 // ============================================================
-// PROPS & EMITS
+// PROPS
 // ============================================================
+/** Payload dari openModule (tambah tanpa plan_item_id, ubah dengan plan_item_id). */
 const props = defineProps({
-  /** Visibilitas dialog. */
-  visible: { type: Boolean, default: false },
-  /** Baris paket yang diubah; null = tambah baru. */
-  row: { type: Object, default: null },
-  /** Tahun awal untuk paket baru. */
-  defaultTahun: { type: Number, default: () => new Date().getFullYear() },
-  /** Pilihan jenis pengadaan [{ label, value }]. */
-  jenisOptions: { type: Array, default: () => [] },
-  /** Pilihan metode pengadaan [{ label, value }]. */
-  metodeOptions: { type: Array, default: () => [] },
-  /** Pilihan unit pengusul (Direktorat / Kantor Cabang) [{ label, value }]. */
-  unitOptions: { type: Array, default: () => [] },
-  /** Sedang menyimpan. */
-  saving: { type: Boolean, default: false },
-  /** Pesan galat dari server untuk ditampilkan di dialog. */
-  error: { type: String, default: '' },
+  payload: { type: Object, default: null },
 });
-const emit = defineEmits(['update:visible', 'save']);
 
 // ============================================================
 // COMPOSABLES
 // ============================================================
-// Formatter rupiah untuk panel ringkasan
-const { formatRupiah } = useUtils();
+/** ID modul = folder / RBAC / dispatcher. */
+const MODULE_ID = 'plan-edit';
+
+// Dispatcher API + toast + formatter + store tab
+const { module } = useApi();
+const toast = useToast();
+const { formatUserFacingError, formatRupiah } = useUtils();
+const modulesStore = useModulesStore();
 
 // ============================================================
-// LOCAL STATE
+// STATE
 // ============================================================
-/** Isian form paket RUP (11 field wajib pada desain). */
+/** Isian form paket RUP. */
 const form = reactive({
   plan_tahun: new Date().getFullYear(),
   plan_item_unit: '',
@@ -61,10 +60,22 @@ const form = reactive({
   plan_item_tgl_target_kontrak: null,
   plan_item_uraian: '',
 });
+/** Baris paket tersimpan (null = paket baru). */
+const row = ref(null);
 /** Saldo paket (hanya baca) — pembanding untuk kunci pagu. */
 const saldo = ref(null);
-/** Pesan validasi lokal. */
-const localError = ref('');
+/** Pilihan jenis, metode, dan unit pengusul. */
+const jenisOptions = ref([]);
+const metodeOptions = ref([]);
+const unitOptions = ref([]);
+/** Sedang memuat data awal. */
+const loading = ref(false);
+/** Sedang menyimpan. */
+const saving = ref(false);
+/** Error muat halaman (AppPageAlert). */
+const pageError = ref('');
+/** Galat validasi/simpan yang tampil di atas form. */
+const formError = ref('');
 /** Bagian kelengkapan yang dibuka (daftar field kosong). */
 const openSection = ref({});
 
@@ -80,12 +91,16 @@ const SECTION_ICON = {
 // ============================================================
 // COMPUTED
 // ============================================================
-/** Mode edit bila ada baris. */
-const isEdit = computed(() => Boolean(props.row?.plan_item_id));
-/** Judul dialog. */
-const dialogTitle = computed(() => (isEdit.value ? 'Ubah Paket RUP' : 'Tambah Paket RUP'));
+/** Mode ubah bila paket sudah tersimpan. */
+const isEdit = computed(() => Boolean(row.value?.plan_item_id));
+/** Judul form. */
+const formTitle = computed(() => (isEdit.value ? 'Ubah Paket RUP' : 'Tambah Paket RUP'));
+/** Status untuk badge header (draft bila baru). */
+const headerStatus = computed(() => row.value?.plan_item_status || 'draft');
+/** Hanya draft/revisi yang boleh diubah (selaras server). */
+const editable = computed(() => !isEdit.value || ['draft', 'dikembalikan'].includes(String(row.value?.plan_item_status)));
 
-/** Opsi tahun: tahun ini −1 … +2, ditambah tahun baris yang diubah. */
+/** Opsi tahun: tahun ini −1 … +2, ditambah tahun paket yang diubah. */
 const tahunOptions = computed(() => {
   const base = new Date().getFullYear();
   const set = new Set([base - 1, base, base + 1, base + 2]);
@@ -93,13 +108,13 @@ const tahunOptions = computed(() => {
   return [...set].sort((a, b) => b - a).map((t) => ({ label: String(t), value: t }));
 });
 
-/** Opsi unit; nilai lama di luar daftar (data terdahulu) tetap muncul agar tidak hilang. */
+/** Opsi unit; nilai lama di luar daftar tetap muncul agar tidak hilang. */
 const unitSelectOptions = computed(() => {
   const cur = String(form.plan_item_unit || '').trim();
-  if (cur && !props.unitOptions.some((o) => o.value === cur)) {
-    return [...props.unitOptions, { label: cur, value: cur }];
+  if (cur && !unitOptions.value.some((o) => o.value === cur)) {
+    return [...unitOptions.value, { label: cur, value: cur }];
   }
-  return props.unitOptions;
+  return unitOptions.value;
 });
 
 /** Pagu terkunci bila saldo sudah terpakai request. */
@@ -120,8 +135,8 @@ const summaryRows = computed(() => [
   { icon: 'pi pi-calendar', label: 'Tahun Anggaran', value: form.plan_tahun ? String(form.plan_tahun) : '' },
   { icon: 'pi pi-sitemap', label: 'Unit Pengusul', value: form.plan_item_unit },
   { icon: 'pi pi-file', label: 'Nama Paket', value: form.plan_item_nama },
-  { icon: 'pi pi-clone', label: 'Jenis Pengadaan', value: labelOf(props.jenisOptions, form.jenis_pengadaan_id) },
-  { icon: 'pi pi-cog', label: 'Metode Pengadaan', value: labelOf(props.metodeOptions, form.metode_id) },
+  { icon: 'pi pi-clone', label: 'Jenis Pengadaan', value: labelOf(jenisOptions.value, form.jenis_pengadaan_id) },
+  { icon: 'pi pi-cog', label: 'Metode Pengadaan', value: labelOf(metodeOptions.value, form.metode_id) },
   { icon: 'pi pi-credit-card', label: 'Sumber Anggaran', value: form.plan_item_sumber_anggaran },
   {
     icon: 'pi pi-money-bill',
@@ -153,15 +168,24 @@ function fromIsoDate(val) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Tutup tab form ini. */
+function closeForm() {
+  const tabId = modulesStore.activeTab;
+  if (tabId) modulesStore.closeTab(tabId);
+}
+
+/** Beritahu modul daftar RUP agar memuat ulang (dan membuka detail bila diminta). */
+function notifySaved(itemId, openDetail) {
+  window.dispatchEvent(new CustomEvent('fw:plan-saved', { detail: { plan_item_id: itemId, open_detail: openDetail } }));
+}
+
 // ============================================================
 // HANDLERS
 // ============================================================
-/** Isi form dari baris yang diubah, atau kosongkan untuk paket baru. */
-function resetForm() {
-  const r = props.row;
-  localError.value = '';
-  openSection.value = {};
-  form.plan_tahun = r?.plan_tahun ?? props.defaultTahun;
+/** Isi form dari paket tersimpan. */
+function applyRow(r) {
+  row.value = r;
+  form.plan_tahun = r?.plan_tahun ?? form.plan_tahun;
   form.plan_item_unit = r?.plan_item_unit ?? '';
   form.plan_item_nama = r?.plan_item_nama ?? '';
   form.plan_item_pic = r?.plan_item_pic ?? '';
@@ -175,23 +199,57 @@ function resetForm() {
   saldo.value = r?.plan_item_saldo != null ? Number(r.plan_item_saldo) : null;
 }
 
+/** Muat pilihan jenis, metode, dan unit pengusul. */
+async function loadPicklists() {
+  const [jenisRes, metodeRes, unitRes] = await Promise.all([
+    module(MODULE_ID, 'plan', 'jenis_picklist', {}),
+    module(MODULE_ID, 'plan', 'metode_picklist', {}),
+    module(MODULE_ID, 'plan', 'unit_picklist', {}),
+  ]);
+  // Unit disimpan sebagai nama (kompatibel autofill request), jadi value = nama unit.
+  unitOptions.value = unwrapList(unitRes.result).map((r) => ({ label: r.organisasi_nama, value: r.organisasi_nama }));
+  jenisOptions.value = unwrapList(jenisRes.result).map((r) => ({ label: r.jenis_pengadaan_nama, value: r.jenis_pengadaan_id }));
+  metodeOptions.value = unwrapList(metodeRes.result).map((r) => ({ label: r.metode_nama || r.metode_kode, value: r.metode_id }));
+}
+
+/** Boot: picklist + muat paket bila mode ubah. */
+async function boot() {
+  loading.value = true;
+  pageError.value = '';
+  try {
+    await loadPicklists();
+    const id = String(props.payload?.plan_item_id ?? '').trim();
+    if (id) {
+      const res = await module(MODULE_ID, 'plan', 'get', { plan_item_id: id });
+      applyRow(res?.result ?? res);
+    }
+  } catch (e) {
+    pageError.value = formatUserFacingError(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
 /** Buka/tutup daftar field kosong pada satu bagian kelengkapan. */
 function toggleSection(key) {
   openSection.value = { ...openSection.value, [key]: !openSection.value[key] };
 }
 
-/** Validasi sesuai mode lalu kirim payload ke induk; server tetap memvalidasi ulang. */
-function submit(mode) {
-  localError.value = '';
+/**
+ * Validasi sesuai mode lalu simpan. `draft` → tetap di form; `lanjut` → tutup form,
+ * kembali ke RUP dan buka detail paket.
+ */
+async function handleSave(mode) {
+  formError.value = '';
   const err = validateForSave({ ...form }, mode);
   if (err) {
-    localError.value = err;
+    formError.value = err;
     return;
   }
-  emit(
-    'save',
-    {
-      plan_item_id: props.row?.plan_item_id ?? null,
+  saving.value = true;
+  try {
+    const payload = {
+      plan_item_id: row.value?.plan_item_id ?? null,
       plan_tahun: form.plan_tahun,
       plan_item_unit: String(form.plan_item_unit ?? '').trim(),
       plan_item_nama: String(form.plan_item_nama ?? '').trim(),
@@ -203,47 +261,64 @@ function submit(mode) {
       plan_item_tgl_mulai_pengadaan: toIsoDate(form.plan_item_tgl_mulai_pengadaan),
       plan_item_tgl_target_kontrak: toIsoDate(form.plan_item_tgl_target_kontrak),
       plan_item_uraian: String(form.plan_item_uraian ?? '').trim(),
-    },
-    mode,
-  );
+    };
+    const res = await module(MODULE_ID, 'plan', isEdit.value ? 'update' : 'insert', payload);
+    toast.success(res.message || 'Paket disimpan.');
+    const id = payload.plan_item_id || res?.result?.plan_item_id;
+    if (mode === 'lanjut') {
+      closeForm();
+      notifySaved(id, true);
+      await modulesStore.openModule('plan');
+      return;
+    }
+    // Draft: tetap di form; muat ulang agar status/saldo/kode terbaru terbaca.
+    if (id) {
+      const fresh = await module(MODULE_ID, 'plan', 'get', { plan_item_id: id });
+      applyRow(fresh?.result ?? fresh);
+    }
+    notifySaved(id, false);
+  } catch (e) {
+    formError.value = formatUserFacingError(e);
+  } finally {
+    saving.value = false;
+  }
 }
 
 // ============================================================
-// WATCHERS
+// LIFECYCLE
 // ============================================================
-watch(
-  () => props.visible,
-  (v) => {
-    if (v) resetForm();
-  },
-);
+onMounted(boot);
 </script>
 
 <template>
-  <AppModalDialog
-    :key="String(row?.plan_item_id ?? 'baru')"
-    :visible="visible"
-    variant="primary"
-    icon="pi pi-clipboard"
-    :title="dialogTitle"
-    subtitle="Lengkapi informasi paket untuk rencana pengadaan tahun berjalan."
-    width="min(66rem, 96vw)"
-    dialog-class="pl-dialog"
-    @update:visible="(v) => emit('update:visible', v)"
-  >
-    <Message v-if="localError || error" severity="error" class="mb-3" :closable="false">
-      {{ localError || error }}
-    </Message>
+  <div class="module-plan-edit">
+    <!-- ── Header form ── -->
+    <header class="re-head">
+      <span class="re-head-icon"><i class="pi pi-clipboard" aria-hidden="true"></i></span>
+      <div class="min-w-0">
+        <h1 class="re-title">{{ formTitle }}</h1>
+        <p class="re-subtitle">Lengkapi informasi paket untuk rencana pengadaan tahun berjalan.</p>
+      </div>
+      <RefStatusTag :status="headerStatus" class="re-head-status" />
+    </header>
 
-    <div class="pld-grid">
+    <div class="re-body">
+      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+      <div v-if="loading" class="re-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
+      <Message v-if="formError" severity="error" :closable="false">{{ formError }}</Message>
+      <Message v-if="!editable" severity="info" :closable="false">
+        Paket sedang diproses atau sudah diputuskan sehingga tidak dapat diubah.
+      </Message>
+
+      <div v-if="!loading" class="pld-grid">
       <!-- ── Kolom kiri: bagian form ── -->
       <div class="pld-main">
         <section class="pld-card">
-          <h3 class="pld-card-title"><i :class="SECTION_ICON.informasi" aria-hidden="true"></i>Informasi Paket</h3>
+          <h2 class="pld-card-title"><i :class="SECTION_ICON.informasi" aria-hidden="true"></i>Informasi Paket</h2>
           <div class="pld-fields pld-fields--2">
             <div class="pld-field">
               <label for="pl-tahun">Tahun Anggaran <span class="pld-req">*</span></label>
-              <Select id="pl-tahun" v-model="form.plan_tahun" :options="tahunOptions" option-label="label" option-value="value" class="w-full" />
+              <Select id="pl-tahun" v-model="form.plan_tahun" :options="tahunOptions" option-label="label" option-value="value" size="small" class="w-full" />
             </div>
             <div class="pld-field">
               <label for="pl-unit">Unit Pengusul <span class="pld-req">*</span></label>
@@ -256,22 +331,22 @@ watch(
                 filter
                 show-clear
                 placeholder="Pilih unit pengusul"
-                class="w-full"
+                size="small" class="w-full"
               />
             </div>
             <div class="pld-field">
               <label for="pl-nama">Nama Paket <span class="pld-req">*</span></label>
-              <InputText id="pl-nama" v-model="form.plan_item_nama" maxlength="255" class="w-full" />
+              <InputText id="pl-nama" v-model="form.plan_item_nama" maxlength="255" size="small" class="w-full" />
             </div>
             <div class="pld-field">
               <label for="pl-pic">Penanggung Jawab <span class="pld-req">*</span></label>
-              <InputText id="pl-pic" v-model="form.plan_item_pic" maxlength="255" class="w-full" />
+              <InputText id="pl-pic" v-model="form.plan_item_pic" maxlength="255" size="small" class="w-full" />
             </div>
           </div>
         </section>
 
         <section class="pld-card">
-          <h3 class="pld-card-title"><i :class="SECTION_ICON.klasifikasi" aria-hidden="true"></i>Klasifikasi Pengadaan</h3>
+          <h2 class="pld-card-title"><i :class="SECTION_ICON.klasifikasi" aria-hidden="true"></i>Klasifikasi Pengadaan</h2>
           <div class="pld-fields pld-fields--3">
             <div class="pld-field">
               <label for="pl-jenis">Jenis Pengadaan <span class="pld-req">*</span></label>
@@ -284,7 +359,7 @@ watch(
                 filter
                 show-clear
                 placeholder="Pilih jenis"
-                class="w-full"
+                size="small" class="w-full"
               />
             </div>
             <div class="pld-field">
@@ -298,18 +373,18 @@ watch(
                 filter
                 show-clear
                 placeholder="Pilih metode"
-                class="w-full"
+                size="small" class="w-full"
               />
             </div>
             <div class="pld-field">
               <label for="pl-sumber">Sumber Anggaran <span class="pld-req">*</span></label>
-              <InputText id="pl-sumber" v-model="form.plan_item_sumber_anggaran" maxlength="255" placeholder="Mis. RKAP 2026" class="w-full" />
+              <InputText id="pl-sumber" v-model="form.plan_item_sumber_anggaran" maxlength="255" placeholder="Mis. RKAP 2026" size="small" class="w-full" />
             </div>
           </div>
         </section>
 
         <section class="pld-card">
-          <h3 class="pld-card-title"><i :class="SECTION_ICON.anggaran" aria-hidden="true"></i>Anggaran</h3>
+          <h2 class="pld-card-title"><i :class="SECTION_ICON.anggaran" aria-hidden="true"></i>Anggaran</h2>
           <div class="pld-field">
             <label for="pl-pagu">Pagu (Rp) <span class="pld-req">*</span></label>
             <InputGroup>
@@ -329,7 +404,7 @@ watch(
         </section>
 
         <section class="pld-card">
-          <h3 class="pld-card-title"><i :class="SECTION_ICON.jadwal" aria-hidden="true"></i>Jadwal Pengadaan</h3>
+          <h2 class="pld-card-title"><i :class="SECTION_ICON.jadwal" aria-hidden="true"></i>Jadwal Pengadaan</h2>
           <div class="pld-fields pld-fields--2">
             <div class="pld-field">
               <label for="pl-mulai">Target Mulai Pengadaan <span class="pld-req">*</span></label>
@@ -343,11 +418,11 @@ watch(
         </section>
 
         <section class="pld-card">
-          <h3 class="pld-card-title"><i :class="SECTION_ICON.uraian" aria-hidden="true"></i>Uraian Kebutuhan</h3>
+          <h2 class="pld-card-title"><i :class="SECTION_ICON.uraian" aria-hidden="true"></i>Uraian Kebutuhan</h2>
           <div class="pld-field">
             <label for="pl-uraian">Uraian Singkat <span class="pld-req">*</span></label>
             <div class="pld-textarea">
-              <Textarea id="pl-uraian" v-model="form.plan_item_uraian" rows="3" maxlength="1000" auto-resize class="w-full" />
+              <Textarea id="pl-uraian" v-model="form.plan_item_uraian" rows="3" maxlength="1000" auto-resize size="small" class="w-full" />
               <span class="pld-counter">{{ String(form.plan_item_uraian ?? '').length }}/1000</span>
             </div>
           </div>
@@ -405,12 +480,14 @@ watch(
           </div>
         </section>
       </aside>
+      </div>
     </div>
 
-    <template #footer>
-      <Button label="Batal" severity="secondary" outlined @click="emit('update:visible', false)" />
-      <Button label="Simpan Draft" icon="pi pi-file" outlined :loading="saving" @click="submit('draft')" />
-      <Button label="Simpan & Lanjutkan" icon="pi pi-arrow-right" :loading="saving" @click="submit('lanjut')" />
-    </template>
-  </AppModalDialog>
+    <!-- ── Footer aksi ── -->
+    <footer class="re-footer">
+      <Button label="Batal" severity="secondary" outlined size="small" @click="closeForm" />
+      <Button v-if="editable" label="Simpan Draft" icon="pi pi-file" outlined size="small" :loading="saving" :disabled="loading" @click="handleSave('draft')" />
+      <Button v-if="editable" label="Simpan & Lanjutkan" icon="pi pi-arrow-right" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
+    </footer>
+  </div>
 </template>
