@@ -50,6 +50,7 @@ describe('resolveApprovalSort', () => {
         assert.deepEqual(resolveApprovalSort('hps', 'desc', true), { column: 'r.request_hps', dir: 'desc' });
         assert.deepEqual(resolveApprovalSort('DIAJUKAN', 'x', true), { column: 'i.created_at', dir: 'asc' });
         assert.deepEqual(resolveApprovalSort('judul', 'asc', false), { column: 'r.request_judul', dir: 'asc' });
+        assert.deepEqual(resolveApprovalSort('unit', 'asc', false), { column: 'org.organisasi_nama', dir: 'asc' });
     });
     it('kunci asing → null', () => {
         assert.equal(resolveApprovalSort('r.request_judul; drop table x', 'asc', true), null);

@@ -9,6 +9,9 @@ export const REQUEST_TIPE_DOKUMEN = 'request';
 /** Status request yang masih menunggu keputusan approval. */
 export const REQUEST_STATUS_MENUNGGU = ['pending', 'dikirim'] as const;
 
+/** Status tugas yang sudah diputuskan approver. */
+const TUGAS_DIPUTUSKAN = ['disetujui', 'ditolak', 'dikembalikan'] as const;
+
 /** Status request hasil keputusan approval. */
 export type RequestDecisionStatus = 'disetujui' | 'ditolak' | 'dikembalikan';
 
@@ -94,10 +97,19 @@ export function requestSyncDecision(requestStatus: unknown, instanceStatus: unkn
     };
 }
 
+/** Jalankan callback dalam transaksi — pakai trx pemanggil bila sudah ada. */
+async function withTransaction<T>(knex: Knex, fn: (trx: Knex) => Promise<T>): Promise<T> {
+    if (knex.isTransaction) {
+        return fn(knex);
+    }
+    return knex.transaction((trx) => fn(trx));
+}
+
 /**
  * Selaraskan status request dengan instance approval terminal.
- * Pakai knex yang diberikan (bisa trx); jangan buka transaksi baru.
+ * Pemanggil tanpa transaksi: buka transaksi baru. Sudah di dalam trx (approvalDecide): pakai trx itu, tanpa nested.
  * Ditolak/dikembalikan melepas saldo; disetujui meng-commit flag reserved tanpa menambah saldo.
+ * approved_by dan updated_by = aktor keputusan (argumen, atau tugas terakhir yang sudah diputuskan).
  */
 export async function syncRequestApproval(
     knex: Knex,
@@ -106,63 +118,72 @@ export async function syncRequestApproval(
     row: Record<string, unknown>,
     actorUserId?: string | null,
 ): Promise<Record<string, unknown>> {
-    if (!(await knex.schema.hasTable('approval_instance'))) {
-        return row;
-    }
+    return withTransaction(knex, async (trx) => {
+        if (!(await trx.schema.hasTable('approval_instance'))) {
+            return row;
+        }
 
-    const instance = await knex('approval_instance')
-        .where({
-            tenant_id: tenantId,
-            approval_instance_tipe_dokumen: REQUEST_TIPE_DOKUMEN,
-            approval_instance_dokumen_id: String(row.request_id),
-        })
-        .orderBy('updated_at', 'desc')
-        .first();
-    if (!instance) {
-        return row;
-    }
+        const instance = (await trx('approval_instance')
+            .where({
+                tenant_id: tenantId,
+                approval_instance_tipe_dokumen: REQUEST_TIPE_DOKUMEN,
+                approval_instance_dokumen_id: String(row.request_id),
+            })
+            .orderBy('updated_at', 'desc')
+            .first()) as Record<string, unknown> | undefined;
+        if (!instance) {
+            return row;
+        }
 
-    const decision = requestSyncDecision(
-        row.request_status,
-        (instance as { approval_instance_status?: string }).approval_instance_status,
-    );
-    if (!decision) {
-        return row;
-    }
+        const decision = requestSyncDecision(row.request_status, instance.approval_instance_status);
+        if (!decision) {
+            return row;
+        }
 
-    const actor = actorUserId ?? ctx.userId;
-    const reservedCol = await hasSaldoReservedCol(knex);
-    const now = knex.fn.now();
+        // Aktor keputusan nyata; kosong (lazy list/detail) diisi dari tugas terakhir yang sudah diputuskan.
+        let approver = String(actorUserId ?? '').trim();
+        if (approver === '') {
+            const last = (await trx('approval_tugas')
+                .where({ tenant_id: tenantId, approval_instance_id: instance.approval_instance_id })
+                .whereIn('approval_tugas_status', [...TUGAS_DIPUTUSKAN])
+                .orderBy('updated_at', 'desc')
+                .first()) as Record<string, unknown> | undefined;
+            approver = String(last?.updated_by ?? last?.approval_tugas_user_id ?? ctx.userId);
+        }
 
-    if (decision.releaseSaldo) {
-        await releaseSaldoIfNeeded(knex, {
-            tenantId,
-            row,
-            userId: actor,
-            hasReservedCol: reservedCol,
-        });
-    }
+        const reservedCol = await hasSaldoReservedCol(trx);
+        const now = trx.fn.now();
 
-    const patch: Record<string, unknown> = {
-        request_status: decision.next,
-        updated_by: actor,
-        updated_at: now,
-    };
-    if (decision.setApprovedBy) {
-        patch.approved_by = actor;
-    }
-    if ((decision.commitReserved || decision.releaseSaldo) && reservedCol) {
-        patch.request_saldo_reserved = false;
-    }
-    await knex('request').where({ request_id: row.request_id }).update(patch);
+        if (decision.releaseSaldo) {
+            await releaseSaldoIfNeeded(trx, {
+                tenantId,
+                row,
+                userId: approver,
+                hasReservedCol: reservedCol,
+            });
+        }
 
-    return {
-        ...row,
-        request_status: decision.next,
-        request_saldo_reserved:
-            decision.commitReserved || decision.releaseSaldo ? false : row.request_saldo_reserved,
-        approved_by: decision.setApprovedBy ? actor : row.approved_by,
-    };
+        const patch: Record<string, unknown> = {
+            request_status: decision.next,
+            updated_by: approver,
+            updated_at: now,
+        };
+        if (decision.setApprovedBy) {
+            patch.approved_by = approver;
+        }
+        if ((decision.commitReserved || decision.releaseSaldo) && reservedCol) {
+            patch.request_saldo_reserved = false;
+        }
+        await trx('request').where({ request_id: row.request_id }).update(patch);
+
+        return {
+            ...row,
+            request_status: decision.next,
+            request_saldo_reserved:
+                decision.commitReserved || decision.releaseSaldo ? false : row.request_saldo_reserved,
+            approved_by: decision.setApprovedBy ? approver : row.approved_by,
+        };
+    });
 }
 
 /** Timeline approval request (instance terbaru + langkah). */
@@ -197,8 +218,8 @@ function describeRequestApprovalAktivitas(aksi: unknown, sesudah: unknown): Requ
     return { judul: 'Aktivitas Purchase Request', ikon: 'pi pi-circle', nada: 'info' };
 }
 
-/** Aktivitas terakhir PR (10 baris audit entitas `request` + nama pelaku). */
-export async function loadRequestAktivitas(knex: Knex, tenantId: string, requestId: string) {
+/** Aktivitas terakhir PR untuk inbox approval (10 baris audit entitas `request` + nama pelaku). */
+export async function loadRequestApprovalAktivitas(knex: Knex, tenantId: string, requestId: string) {
     if (!(await knex.schema.hasTable('audit_log'))) {
         return [];
     }

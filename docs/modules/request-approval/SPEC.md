@@ -21,7 +21,7 @@ Approver melihat **Purchase Request yang menunggu persetujuannya**, membuka **de
    - **Setujui** — catatan opsional; langkah berikutnya aktif, atau PR `disetujui` bila langkah terakhir (`approved_by` = approver langkah terakhir; flag reserved di-commit tanpa mengembalikan saldo).
    - **Kembalikan** — catatan wajib (≥ 3 karakter); PR `dikembalikan` (pemohon dapat mengubah dan mengajukan ulang); saldo yang tercadang dilepas.
    - **Tolak** — catatan wajib; PR `ditolak` (final); saldo yang tercadang dilepas.
-5. `decideApproval` dan `syncRequestApproval` berjalan dalam **satu transaksi** (status dokumen + lepas/commit saldo). Jejak audit entitas `request` ditulis setelah transaksi (`approval_approve` / `approval_reject` / `approval_kembali`).
+5. `decideApproval` dan `syncRequestApproval` berjalan dalam **satu transaksi** (status dokumen + lepas/commit saldo). `syncRequestApproval` memakai trx pemanggil bila sudah ada; pemanggil lazy (daftar/detail) membuka transaksi sendiri. Bila `actorUserId` kosong, `approved_by` / `updated_by` diambil dari tugas terakhir berstatus `disetujui` | `ditolak` | `dikembalikan`. Jejak audit entitas `request` ditulis setelah transaksi (`approval_approve` / `approval_reject` / `approval_kembali`).
 
 ### Status / state
 
@@ -101,7 +101,7 @@ Belum ada notifikasi otomatis ke approver berikutnya (tahap lanjut). Keputusan m
 
 ## Dependensi Helper `_shared`
 
-`eprocApproval` (`decideApproval`), `eprocRequestApproval` (`syncRequestApproval`, `loadRequestApprovalTimeline`, `loadRequestAktivitas`, `REQUEST_TIPE_DOKUMEN`), `eprocAudit`, `eprocMdHelpers`, `eprocStruktur`, `eprocTenant`, `fwModuleHelpers`, `fwUserFacingErrors`. Helper lokal: `request-approval-helpers.ts`.
+`eprocApproval` (`decideApproval`), `eprocRequestApproval` (`syncRequestApproval`, `loadRequestApprovalTimeline`, `loadRequestApprovalAktivitas`, `REQUEST_TIPE_DOKUMEN`), `eprocAudit`, `eprocMdHelpers`, `eprocStruktur`, `eprocTenant`, `fwModuleHelpers`, `fwUserFacingErrors`. Helper lokal: `request-approval-helpers.ts`. `loadRequestAktivitas` di `eprocApprovalView` tetap untuk detail pemohon (`request` / `request-view`).
 
 ## Bukan Tanggung Jawab Modul Ini
 

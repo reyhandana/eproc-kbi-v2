@@ -17,7 +17,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Fixed
 
-- (kosongkan bila tidak ada)
+- Glob tes API memuat `request-approval/*.test.ts`.
+- Aktivitas inbox memakai `loadRequestApprovalAktivitas` (terpisah dari `eprocApprovalView.loadRequestAktivitas`).
+- Sinkron lazy atomik: transaksi bila pemanggil belum dalam trx; `approved_by` / `updated_by` dari tugas terakhir yang sudah diputuskan bila aktor kosong.
 
 ### Removed
 

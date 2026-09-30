@@ -3,7 +3,7 @@ import { decideApproval } from '../_shared/eprocApproval.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { MD_TABLE, requireUuid } from '../_shared/eprocMdHelpers.js';
 import {
-    loadRequestAktivitas,
+    loadRequestApprovalAktivitas,
     loadRequestApprovalTimeline,
     REQUEST_TIPE_DOKUMEN,
     syncRequestApproval,
@@ -350,7 +350,7 @@ async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
         },
         request,
         approval: await loadRequestApprovalTimeline(knex, tenantId, requestId),
-        aktivitas: await loadRequestAktivitas(knex, tenantId, requestId),
+        aktivitas: await loadRequestApprovalAktivitas(knex, tenantId, requestId),
         boleh_memutuskan: String(tugas.approval_tugas_status) === 'menunggu',
     };
 }
