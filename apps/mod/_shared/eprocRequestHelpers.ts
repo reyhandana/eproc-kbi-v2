@@ -155,6 +155,42 @@ export function planAutofillPatch(
     return patch;
 }
 
+/** Label opsi Select paket RUP: nama (kode) · tahun · saldo. */
+export function formatPlanItemPicklistLabel(
+    row: Record<string, unknown>,
+    formatMoney: (n: number) => string,
+): string {
+    const nama = String(row.plan_item_nama ?? '').trim() || 'Paket RUP';
+    const kode = String(row.plan_item_kode ?? '').trim();
+    const tahunRaw = row.plan_tahun;
+    const tahun =
+        tahunRaw == null || String(tahunRaw).trim() === '' ? '' : String(tahunRaw);
+    const head = kode ? `${nama} (${kode})` : nama;
+    const tahunBit = tahun ? ` · ${tahun}` : '';
+    const saldo = Number(row.plan_item_saldo);
+    const saldoBit = Number.isFinite(saldo) ? ` · saldo ${formatMoney(saldo)}` : '';
+    return `${head}${tahunBit}${saldoBit}`;
+}
+
+/** Qty dan harga satuan rincian → number atau null (bukan string InputNumber). */
+export function normalizeLingkupItemNumbers(item: {
+    request_lingkup_item_qty?: unknown;
+    request_lingkup_item_harga_satuan?: unknown;
+}): { request_lingkup_item_qty: number | null; request_lingkup_item_harga_satuan: number | null } {
+    /** Kosong → null; selain itu Number bila hingga. */
+    function toNum(v: unknown): number | null {
+        if (v === null || v === undefined || String(v).trim() === '') {
+            return null;
+        }
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+    }
+    return {
+        request_lingkup_item_qty: toNum(item.request_lingkup_item_qty),
+        request_lingkup_item_harga_satuan: toNum(item.request_lingkup_item_harga_satuan),
+    };
+}
+
 /** Nilai plan_binding yang diizinkan. */
 export const PLAN_BINDINGS = ['strict', 'loose', 'multiple'] as const;
 

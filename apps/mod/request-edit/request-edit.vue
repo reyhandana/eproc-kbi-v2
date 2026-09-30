@@ -23,7 +23,7 @@ import { useUserInstansi } from '@/composables/useUserInstansi';
 import { useRequestView } from '@/composables/useRequestView';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
-import { planAutofillPatch } from '../_shared/eprocRequestHelpers.ts';
+import { formatPlanItemPicklistLabel, normalizeLingkupItemNumbers, planAutofillPatch } from '../_shared/eprocRequestHelpers.ts';
 import { evaluateForm, validateForSave } from './form-rules.ts';
 import RefStatusTag from './components/RefStatusTag.vue';
 import './request-edit.css';
@@ -63,8 +63,10 @@ const summary = ref(null);
 const detail = ref(null);
 /** Opsi metode. */
 const metodeOptions = ref([]);
-/** Opsi item plan. */
+/** Opsi item plan (hanya status disetujui). */
 const planItemOptions = ref([]);
+/** Galat muat picklist RUP (jangan ditelan diam-diam). */
+const planItemPicklistError = ref('');
 /** Opsi jenis pengadaan. */
 const jenisPengadaanOptions = ref([]);
 /** Opsi unit kerja (organisasi). */
@@ -417,6 +419,15 @@ function lingkupSubtotal(row) {
 /** Total HPS/OE dari semua rincian. */
 const totalHps = computed(() => lingkup.value.reduce((sum, row) => sum + lingkupSubtotal(row), 0));
 
+/** Revisi hitung subtotal dialog (InputNumber kadang tidak menyentuh nested ref). */
+const draftCalcRev = ref(0);
+
+/** Subtotal lingkup di dialog; ikut qty dan harga satuan. */
+const draftLingkupSubtotal = computed(() => {
+  void draftCalcRev.value;
+  return lingkupDraft.value ? lingkupSubtotal(lingkupDraft.value) : 0;
+});
+
 /** Judul dialog lingkup. */
 const lingkupDialogTitle = computed(() => {
   if (!editable.value) return 'Detail ruang lingkup';
@@ -430,14 +441,17 @@ function cloneLingkup(row) {
     request_lingkup_id: row.request_lingkup_id ?? null,
     request_lingkup_nama: row.request_lingkup_nama || '',
     request_lingkup_uraian: row.request_lingkup_uraian || '',
-    items: (row.items || []).map((it) => ({
-      _key: it._key || newRowKey(),
-      request_lingkup_item_id: it.request_lingkup_item_id ?? null,
-      request_lingkup_item_nama: it.request_lingkup_item_nama || '',
-      request_lingkup_item_qty: it.request_lingkup_item_qty,
-      request_lingkup_item_satuan: it.request_lingkup_item_satuan || '',
-      request_lingkup_item_harga_satuan: it.request_lingkup_item_harga_satuan,
-    })),
+    items: (row.items || []).map((it) => {
+      const nums = normalizeLingkupItemNumbers(it);
+      return {
+        _key: it._key || newRowKey(),
+        request_lingkup_item_id: it.request_lingkup_item_id ?? null,
+        request_lingkup_item_nama: it.request_lingkup_item_nama || '',
+        request_lingkup_item_qty: nums.request_lingkup_item_qty,
+        request_lingkup_item_satuan: it.request_lingkup_item_satuan || '',
+        request_lingkup_item_harga_satuan: nums.request_lingkup_item_harga_satuan,
+      };
+    }),
   };
 }
 
@@ -448,11 +462,32 @@ function uraianPreview(text) {
   return s.length > 80 ? `${s.slice(0, 80)}…` : s;
 }
 
+/** Subtotal satu baris draf dialog (reaktif via draftCalcRev). */
+function draftItemSubtotal(index) {
+  void draftCalcRev.value;
+  const it = lingkupDraft.value?.items?.[index];
+  return it ? itemSubtotal(it) : 0;
+}
+
+/** Tulis qty / harga satuan ke array sumber lalu hitung ulang subtotal. */
+function setDraftItemNumber(index, key, val) {
+  const row = lingkupDraft.value?.items?.[index];
+  if (!row) return;
+  if (val === null || val === undefined || val === '') {
+    row[key] = null;
+  } else {
+    const n = Number(val);
+    row[key] = Number.isFinite(n) ? n : null;
+  }
+  draftCalcRev.value += 1;
+}
+
 /** Buka dialog tambah ruang lingkup. */
 function openLingkupCreate() {
   if (isLumpsum.value) return;
   lingkupEditIndex.value = null;
   lingkupDraft.value = emptyLingkup();
+  draftCalcRev.value = 0;
   lingkupDialogKey.value += 1;
   showLingkupDialog.value = true;
 }
@@ -465,6 +500,7 @@ function openLingkupEdit(index) {
   const draft = cloneLingkup(row);
   if (!draft.items.length) draft.items = [emptyItem()];
   lingkupDraft.value = draft;
+  draftCalcRev.value = 0;
   lingkupDialogKey.value += 1;
   showLingkupDialog.value = true;
 }
@@ -482,6 +518,14 @@ function applyLingkupDialog() {
     return;
   }
   const snapshot = cloneLingkup(lingkupDraft.value);
+  /** Baris bernama tapi qty kosong/nol — draft boleh, submit nanti ditolak server. */
+  const invalidQty = (snapshot.items || []).some((it) => {
+    const q = Number(it.request_lingkup_item_qty);
+    return it.request_lingkup_item_nama && (!Number.isFinite(q) || q <= 0);
+  });
+  if (invalidQty) {
+    toast.warning('Ada rincian tanpa jumlah yang valid. Lengkapi jumlah sebelum mengajukan.');
+  }
   if (lingkupEditIndex.value === null) {
     lingkup.value.push(snapshot);
   } else {
@@ -501,12 +545,14 @@ async function removeLingkup(index) {
 function addDraftItem() {
   if (!lingkupDraft.value) return;
   lingkupDraft.value.items.push(emptyItem());
+  draftCalcRev.value += 1;
 }
 
 /** Hapus baris rincian di dialog. */
 function removeDraftItem(index) {
   if (!lingkupDraft.value) return;
   lingkupDraft.value.items.splice(index, 1);
+  draftCalcRev.value += 1;
 }
 
 /** Isi form dari bundel get. */
@@ -633,19 +679,17 @@ async function loadPicklists() {
   } catch {
     metodeOptions.value = [];
   }
+  planItemPicklistError.value = '';
   try {
     const res = await module(MODULE_ID, 'request', 'plan_item_picklist', {});
-    planItemOptions.value = unwrapList(res.result).map((m) => {
-      const tahun = m.plan_tahun ? ` · ${m.plan_tahun}` : '';
-      const saldo = money(m.plan_item_saldo);
-      return {
-        ...m,
-        label: `${m.plan_item_nama}${tahun} · saldo ${saldo}`,
-        value: m.plan_item_id,
-      };
-    });
-  } catch {
+    planItemOptions.value = unwrapList(res.result).map((m) => ({
+      ...m,
+      label: formatPlanItemPicklistLabel(m, money),
+      value: m.plan_item_id,
+    }));
+  } catch (e) {
     planItemOptions.value = [];
+    planItemPicklistError.value = formatUserFacingError(e);
   }
   try {
     const res = await module(MODULE_ID, 'request', 'jenis_pengadaan_picklist', {});
@@ -849,7 +893,9 @@ onMounted(() => {
               <div class="pld-field pld-span-2">
                 <label for="ue-plan">Paket RUP (sudah disetujui)</label>
                 <Select id="ue-plan" v-model="form.plan_item_id" :options="planItemOptions" option-label="label" option-value="value" placeholder="Pilih paket RUP" size="small" class="w-full" filter show-clear :disabled="!editable" @update:model-value="onPlanItemChange" />
-                <small class="pld-hint">Memilih paket RUP mengisi otomatis nama kegiatan, jenis, metode, anggaran, dan isian lain yang cocok.</small>
+                <Message v-if="planItemPicklistError" severity="error" size="small" :closable="false" class="mt-2">{{ planItemPicklistError }}</Message>
+                <small v-else-if="!planItemOptions.length" class="pld-hint">Belum ada paket RUP yang sudah disetujui.</small>
+                <small v-else class="pld-hint">Memilih paket RUP mengisi otomatis nama kegiatan, jenis, metode, anggaran, dan isian lain yang cocok.</small>
               </div>
               <div class="pld-field">
                 <label for="ue-nomor">Nomor Request</label>
@@ -1226,14 +1272,14 @@ onMounted(() => {
       subtitle="Nama, uraian, dan rincian kebutuhan"
       size="form"
       dialog-class="ue-dialog"
-      maximizable
     >
       <div v-if="lingkupDraft" class="ue-form-grid">
         <div class="ue-field ue-span-2">
-          <label for="ue-dlg-nama">Nama ruang lingkup</label>
+          <label for="ue-dlg-nama">Nama ruang lingkup <span class="pld-req">*</span></label>
           <InputText
             id="ue-dlg-nama"
             v-model="lingkupDraft.request_lingkup_nama"
+            size="small"
             class="w-full"
             :disabled="!editable"
           />
@@ -1244,6 +1290,7 @@ onMounted(() => {
             id="ue-dlg-uraian"
             v-model="lingkupDraft.request_lingkup_uraian"
             rows="3"
+            size="small"
             class="w-full"
             :disabled="!editable"
           />
@@ -1262,67 +1309,94 @@ onMounted(() => {
               @click="addDraftItem"
             />
           </div>
-          <DataTable :value="lingkupDraft.items" data-key="_key" size="small" class="ue-item-table">
-            <template #empty>
-              <div class="ue-empty">Belum ada rincian.</div>
-            </template>
-            <Column header="No" style="width: 3rem">
-              <template #body="{ index }">{{ index + 1 }}</template>
-            </Column>
-            <Column header="Barang/Jasa">
-              <template #body="{ data }">
-                <InputText v-model="data.request_lingkup_item_nama" class="w-full" :disabled="!editable" />
-              </template>
-            </Column>
-            <Column header="Qty" style="width: 7rem">
-              <template #body="{ data }">
-                <InputNumber
-                  v-model="data.request_lingkup_item_qty"
-                  :min="0"
-                  :min-fraction-digits="0"
-                  :max-fraction-digits="4"
-                  class="w-full"
-                  :disabled="!editable"
-                />
-              </template>
-            </Column>
-            <Column header="Satuan" style="width: 8rem">
-              <template #body="{ data }">
-                <InputText v-model="data.request_lingkup_item_satuan" class="w-full" :disabled="!editable" />
-              </template>
-            </Column>
-            <Column header="Estimasi harga satuan" style="width: 11rem">
-              <template #body="{ data }">
-                <InputNumber
-                  v-model="data.request_lingkup_item_harga_satuan"
-                  mode="currency"
-                  currency="IDR"
-                  locale="id-ID"
-                  class="w-full"
-                  :disabled="!editable"
-                />
-              </template>
-            </Column>
-            <Column header="Subtotal" style="width: 9rem">
-              <template #body="{ data }">
-                <span class="ue-money">{{ money(itemSubtotal(data)) }}</span>
-              </template>
-            </Column>
-            <Column v-if="editable" header="" style="width: 3.5rem">
-              <template #body="{ index }">
-                <Button
-                  icon="pi pi-times"
-                  severity="danger"
-                  text
-                  rounded
-                  aria-label="Hapus baris"
-                  @click="removeDraftItem(index)"
-                />
-              </template>
-            </Column>
-          </DataTable>
+          <p v-if="!(lingkupDraft.items || []).length" class="ue-empty">Belum ada rincian.</p>
+          <div v-else class="ue-table-scroll">
+            <table class="ue-edit-table">
+              <thead>
+                <tr>
+                  <th scope="col">No</th>
+                  <th scope="col">Barang/Jasa</th>
+                  <th scope="col">Jumlah</th>
+                  <th scope="col">Satuan</th>
+                  <th scope="col">Harga satuan</th>
+                  <th scope="col">Subtotal</th>
+                  <th v-if="editable" scope="col"><span class="sr-only">Aksi</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(item, index) in lingkupDraft.items" :key="item._key">
+                  <td class="ue-edit-no">{{ index + 1 }}</td>
+                  <td>
+                    <InputText
+                      :id="`ue-dlg-nama-${index}`"
+                      v-model="lingkupDraft.items[index].request_lingkup_item_nama"
+                      size="small"
+                      class="w-full"
+                      :disabled="!editable"
+                      :aria-label="`Barang atau jasa baris ${index + 1}`"
+                    />
+                  </td>
+                  <td>
+                    <InputNumber
+                      :id="`ue-dlg-qty-${index}`"
+                      :model-value="lingkupDraft.items[index].request_lingkup_item_qty"
+                      locale="id-ID"
+                      :min="0"
+                      :min-fraction-digits="0"
+                      :max-fraction-digits="4"
+                      size="small"
+                      class="w-full"
+                      :disabled="!editable"
+                      :aria-label="`Jumlah baris ${index + 1}`"
+                      @update:model-value="(v) => setDraftItemNumber(index, 'request_lingkup_item_qty', v)"
+                    />
+                  </td>
+                  <td>
+                    <InputText
+                      :id="`ue-dlg-satuan-${index}`"
+                      v-model="lingkupDraft.items[index].request_lingkup_item_satuan"
+                      size="small"
+                      class="w-full"
+                      :disabled="!editable"
+                      :aria-label="`Satuan baris ${index + 1}`"
+                    />
+                  </td>
+                  <td>
+                    <InputGroup>
+                      <InputGroupAddon>Rp</InputGroupAddon>
+                      <InputNumber
+                        :id="`ue-dlg-harga-${index}`"
+                        :model-value="lingkupDraft.items[index].request_lingkup_item_harga_satuan"
+                        locale="id-ID"
+                        :min="0"
+                        :min-fraction-digits="0"
+                        :max-fraction-digits="2"
+                        size="small"
+                        fluid
+                        :disabled="!editable"
+                        :aria-label="`Harga satuan baris ${index + 1}`"
+                        @update:model-value="(v) => setDraftItemNumber(index, 'request_lingkup_item_harga_satuan', v)"
+                      />
+                    </InputGroup>
+                  </td>
+                  <td class="ue-money ue-edit-sub">{{ money(draftItemSubtotal(index)) }}</td>
+                  <td v-if="editable" class="ue-edit-act">
+                    <Button
+                      icon="pi pi-times"
+                      severity="danger"
+                      text
+                      rounded
+                      size="small"
+                      aria-label="Hapus baris"
+                      @click="removeDraftItem(index)"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <p class="ue-total-hps">
-            <strong>Subtotal lingkup:</strong> {{ money(lingkupSubtotal(lingkupDraft)) }}
+            <strong>Subtotal lingkup:</strong> {{ money(draftLingkupSubtotal) }}
           </p>
         </div>
       </div>
@@ -1331,9 +1405,10 @@ onMounted(() => {
           :label="editable ? 'Batal' : 'Tutup'"
           severity="secondary"
           outlined
+          size="small"
           @click="closeLingkupDialog"
         />
-        <Button v-if="editable" label="Simpan" icon="pi pi-check" @click="applyLingkupDialog" />
+        <Button v-if="editable" label="Simpan" icon="pi pi-check" size="small" @click="applyLingkupDialog" />
       </template>
     </AppModalDialog>
   </div>

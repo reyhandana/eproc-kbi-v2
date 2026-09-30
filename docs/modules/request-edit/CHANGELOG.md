@@ -2,6 +2,20 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-30 — picklist RUP disetujui + modal lingkup
+
+### Fixed
+- Action picklist `request_plan_item_picklist` (skrip `133`): rename dari `request_rencana_item_picklist` / `usulan_rencana_item_picklist` agar Select RUP tidak 403/kosong.
+- Picklist menyelaraskan paket `menunggu_approval` dengan keputusan approval sebelum filter `disetujui`; label nama + kode + tahun + saldo.
+- Galat muat picklist tampil di form; daftar kosong memakai hint "Belum ada paket RUP yang sudah disetujui."
+- Modal tambah/ubah ruang lingkup: tabel rincian (bukan kartu per baris); qty dan harga satuan diikat ke `items[index]` + `draftCalcRev` supaya subtotal baris dan total lingkup ter-update saat angka berubah. `normalizeLingkupItemNumbers` saat clone.
+
+### Changed
+- Dialog lingkup: tabel rincian `size="form"` tanpa maximize; kontrol `size="small"`; harga satuan `InputGroup` Rp.
+
+### Notes
+- Form lumpsum inline masih memakai DataTable editor (qty rawan bug yang sama) — follow-up.
+
 ## 2026-09-30 — standar UI baru (rule 25)
 
 ### Changed

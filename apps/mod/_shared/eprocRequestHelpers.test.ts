@@ -10,10 +10,49 @@ import {
     computeItemSubtotal,
     isJenisKontrakLumpsum,
     parseOptionalDate,
+    formatPlanItemPicklistLabel,
+    normalizeLingkupItemNumbers,
     planAutofillPatch,
     requireHps,
     sumLingkupHps,
 } from './eprocRequestHelpers.js';
+
+describe('formatPlanItemPicklistLabel', () => {
+    it('menyusun nama, kode, tahun, dan saldo', () => {
+        assert.equal(
+            formatPlanItemPicklistLabel(
+                {
+                    plan_item_nama: 'Pengadaan laptop',
+                    plan_item_kode: 'RUP-2026-0001',
+                    plan_tahun: 2026,
+                    plan_item_saldo: 1500000,
+                },
+                (n) => `Rp${n}`,
+            ),
+            'Pengadaan laptop (RUP-2026-0001) · 2026 · saldo Rp1500000',
+        );
+    });
+
+    it('tanpa kode/tahun/saldo tetap memakai nama', () => {
+        assert.equal(formatPlanItemPicklistLabel({ plan_item_nama: 'Paket A' }, () => ''), 'Paket A');
+    });
+});
+
+describe('normalizeLingkupItemNumbers', () => {
+    it('mengubah string angka jadi number', () => {
+        assert.deepEqual(normalizeLingkupItemNumbers({ request_lingkup_item_qty: '10', request_lingkup_item_harga_satuan: '15000' }), {
+            request_lingkup_item_qty: 10,
+            request_lingkup_item_harga_satuan: 15000,
+        });
+    });
+
+    it('kosong jadi null', () => {
+        assert.deepEqual(normalizeLingkupItemNumbers({ request_lingkup_item_qty: '', request_lingkup_item_harga_satuan: null }), {
+            request_lingkup_item_qty: null,
+            request_lingkup_item_harga_satuan: null,
+        });
+    });
+});
 
 describe('computeItemSubtotal / sumLingkupHps', () => {
     it('menghitung subtotal qty × harga (2 desimal)', () => {

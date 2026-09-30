@@ -495,4 +495,39 @@ html[data-theme='dark'] .pld-doc-warn span {
 .ue-dialog .ue-subhead { font-weight: 700; font-size: 0.9rem; }
 .ue-dialog .ue-total-hps { margin: 0.5rem 0 0; text-align: right; }
 .ue-dialog .ue-money { font-variant-numeric: tabular-nums; }
-.ue-dialog .ue-item-table .p-inputnumber, .ue-dialog .ue-item-table .p-inputtext { width: 100%; }
+.ue-dialog .pld-req { color: var(--p-red-500, #ef4444); }
+.ue-dialog .ue-table-scroll { overflow-x: auto; margin-top: 0.5rem; }
+.ue-dialog .ue-edit-table {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.ue-dialog .ue-edit-table th,
+.ue-dialog .ue-edit-table td {
+  border-bottom: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  padding: 0.4rem 0.35rem;
+  vertical-align: middle;
+  text-align: left;
+}
+.ue-dialog .ue-edit-table th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--fw-text-muted, #64748b);
+  white-space: nowrap;
+}
+.ue-dialog .ue-edit-no { width: 2.5rem; color: var(--fw-text-muted, #64748b); }
+.ue-dialog .ue-edit-sub { white-space: nowrap; font-weight: 600; }
+.ue-dialog .ue-edit-act { width: 2.75rem; text-align: center; }
+.ue-dialog .ue-edit-table .p-inputnumber,
+.ue-dialog .ue-edit-table .p-inputtext { width: 100%; }
+.ue-dialog .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}

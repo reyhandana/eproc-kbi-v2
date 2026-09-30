@@ -15,11 +15,12 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 ## Flow
 
 1. Daftar `request` memanggil `openRequestCreate` / `openRequestEdit` (`useRequestEdit`). Detail RUP (`plan`) juga memanggil `openRequestCreate({ plan_item_id })`: form baru langsung memilih paket RUP itu dan mengisi otomatis field yang cocok (paket harus berstatus `disetujui` agar ada di picklist).
-2. Satu halaman berisi kartu bagian: Informasi Request (pilih paket RUP `disetujui` untuk autofill), Klasifikasi Pengadaan, Anggaran, Jadwal & Pelaksanaan, Justifikasi Penunjukan (hanya metode penunjukan), Lingkup & Rincian (dialog ruang lingkup), Lampiran. Panel kanan: Ringkasan Request + Kelengkapan Informasi (maks. 90%, aturan di `form-rules.ts`).
+2. Satu halaman berisi kartu bagian: Informasi Request (pilih paket RUP **disetujui** lewat `request_plan_item_picklist`; kosong = hint; gagal muat = pesan di bawah Select), Klasifikasi Pengadaan, Anggaran, Jadwal & Pelaksanaan, Justifikasi Penunjukan (hanya metode penunjukan), Lingkup & Rincian (daftar ringkas + dialog tabel rincian: qty/harga satuan menulis ke `items[index]`, subtotal baris + total lingkup dihitung ulang otomatis), Lampiran. Panel kanan: Ringkasan Request + Kelengkapan Informasi (maks. 90%, aturan di `form-rules.ts`).
 3. Lampiran aktif setelah `request_id` ada (draft tersimpan).
 4. Footer: **Simpan Draft** (`request_insert` / `request_update`, tetap di form) dan **Simpan & Lanjutkan** (validasi judul + lingkup lengkap + HPS > 0 [+ justifikasi penunjukan] → simpan → tutup tab → buka `request-view`). Pengajuan (`request_submit`) dilakukan dari detail lewat Proses Lanjutan.
    Nomor request boleh kosong → otomatis `PR-{tahun}-{urut}` di server.
 5. Setelah simpan, event window `fw:request-saved` agar daftar/profil memuat ulang.
+6. Picklist RUP menyelaraskan dulu paket `menunggu_approval` dengan instance approval terminal, lalu hanya menampilkan `disetujui`. Action RBAC: `request_plan_item_picklist` (skrip `133`; bukan `request_rencana_item_picklist`).
 
 ### Status / state
 
@@ -91,7 +92,7 @@ Tidak boleh: impor handler `request.ts`, `module('request', …)` dari Vue.
 | `request_dokumen_insert` | `request_dokumen` | `insert` | Tambah lampiran | `developer`, `unit-pemohon` | 1 |
 | `request_dokumen_delete` | `request_dokumen` | `delete` | Hapus lampiran | `developer`, `unit-pemohon` | 1 |
 | `request_metode_picklist` | `request` | `metode_picklist` | Picklist metode | semua | 0 |
-| `request_plan_item_picklist` | `request` | `plan_item_picklist` | Picklist RUP status Dikirim (+ field autofill) | semua | 0 |
+| `request_plan_item_picklist` | `request` | `plan_item_picklist` | Picklist paket RUP berstatus disetujui (+ field autofill) | semua | 0 |
 | `request_jenis_pengadaan_picklist` | `request` | `jenis_pengadaan_picklist` | Picklist jenis pengadaan | semua | 0 |
 | `request_organisasi_picklist` | `request` | `organisasi_picklist` | Picklist unit kerja (organisasi aktif) | semua | 0 |
 

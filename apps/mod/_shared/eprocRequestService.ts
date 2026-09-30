@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import { PLAN_ITEM_STATUS_SIAP } from './eprocPlanApproval.js';
+import {
+    PLAN_ITEM_STATUS_MENUNGGU,
+    PLAN_ITEM_STATUS_SIAP,
+    syncPlanItemApproval,
+} from './eprocPlanApproval.js';
 import { startApproval } from './eprocApproval.js';
 import { writeAudit } from './eprocAudit.js';
 import {
@@ -1688,6 +1692,19 @@ export async function requestPlanItemPicklist(knex: Knex, ctx: Ctx, params: Reco
     const flags = await loadFlags(knex, tenantId);
     const keyword = String(params.keyword ?? '').trim();
     const hasItemStatus = await knex.schema.hasColumn('plan_item', 'plan_item_status');
+    const hasKode = await knex.schema.hasColumn('plan_item', 'plan_item_kode');
+
+    // Paket yang sudah diputus di approval tapi belum dibuka di RUP tetap diselaraskan dulu.
+    if (hasItemStatus) {
+        const pending = (await knex('plan_item as ri')
+            .join('plan as r', 'r.plan_id', 'ri.plan_id')
+            .where({ 'ri.tenant_id': tenantId, 'ri.plan_item_status': PLAN_ITEM_STATUS_MENUNGGU })
+            .select('ri.plan_item_id', 'ri.plan_item_status')
+            .limit(200)) as Record<string, unknown>[];
+        for (const row of pending) {
+            await syncPlanItemApproval(knex, ctx as unknown as EprocCtx, tenantId, row);
+        }
+    }
 
     let q = knex('plan_item as ri')
         .join('plan as r', 'r.plan_id', 'ri.plan_id')
@@ -1710,6 +1727,9 @@ export async function requestPlanItemPicklist(knex: Knex, ctx: Ctx, params: Reco
         'r.unit_id',
         'r.plan_tipe',
     ];
+    if (hasKode) {
+        selectCols.push('ri.plan_item_kode');
+    }
     const rupCols = [
         'plan_item_unit',
         'jenis_pengadaan_id',
