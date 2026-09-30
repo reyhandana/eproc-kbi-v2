@@ -115,6 +115,7 @@ Tidak boleh: impor `{module_id}.ts` dari modul `eproc-*` lain ke helper `_shared
 | `eprocAudit.ts` | `writeAudit(knex, { entity, id, action, before, after, userId })` |
 | `eprocNotify.ts` | Wrapper notifikasi FW (insert/API sesuai pola existing) |
 | `eprocApproval.ts` | `startApproval`, `decideApproval`, `listPendingForUser`, `createPublicLink`, `verifyPublicOtpAndDecide`, `getPublicApprovalInfo` |
+| `eprocApprovalView.ts` | `loadApprovalTimeline(knex, tenantId, tipeDokumen, dokumenId)`, `loadRequestAktivitas`, `approvalStepsToAktivitas`, `mergeAktivitas` — tampilan riwayat persetujuan + aktivitas di detail (dipakai `plan`, `plan-approval`, `request-view`) |
 | `eprocFlags.ts` | `defaultFlags()` / `loadFlags(knex, tenantId)` — baca `tenant_config` setelah Plan 04 |
 | `eprocStruktur.ts` | `getStrukturUserContext`, `listStrukturJabatan`, `buildUserDomainContextForBoot`, `refreshUserInstansi`, `picklistInstansiForActor` — SSOT instansi/unit/jabatan (bukan `fw_users.meta`) |
 

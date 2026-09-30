@@ -3,23 +3,15 @@
 // IMPORTS
 // ============================================================
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import Button from 'primevue/button';
-import Column from 'primevue/column';
-import InputText from 'primevue/inputtext';
-import Message from 'primevue/message';
-import Select from 'primevue/select';
-import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppTable from '@/components/ui/AppTable.vue';
-import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
-import { useFwTablePagination } from '@/composables/useFwTablePagination';
-import { useRbac } from '@/composables/useRbac';
 import { useRequestEdit } from '@/composables/useRequestEdit';
 import { useRequestView } from '@/composables/useRequestView';
+import { useSwal } from '@/composables/useSwal';
+import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import emptyTableImg from '@/assets/fw-empty-table.png';
-import EprocDomainCard from '../_shared/EprocDomainCard.vue';
+import { useAuthStore } from '@/stores/auth';
+import RequestListView from './components/RequestListView.vue';
 import './request.css';
 
 // ============================================================
@@ -28,303 +20,128 @@ import './request.css';
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'request';
 
-// Dispatcher API + RBAC list + form/view anak + toast + formatter
+// Dispatcher API + toast + konfirmasi + formatter + pembuka tab form/detail
 const { module } = useApi();
-const { can } = useRbac(MODULE_ID);
-const { can: canEdit } = useRbac('request-edit');
-const { can: canView } = useRbac('request-view');
-const { formatUserFacingError, formatCurrency } = useUtils();
-const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const toast = useToast();
+const { confirm, confirmDelete } = useSwal();
+const { formatUserFacingError } = useUtils();
+const auth = useAuthStore();
 const { openRequestCreate, openRequestEdit } = useRequestEdit(MODULE_ID);
 const { openRequestView } = useRequestView(MODULE_ID);
 
 // ============================================================
+// HEADER MODUL (metadata fw_modules dari boot)
+// ============================================================
+/** Cari node modul di pohon boot berdasarkan module_id. */
+function findAuthModuleById(nodes, moduleId) {
+  const id = String(moduleId ?? '').trim();
+  if (!id || !Array.isArray(nodes)) return null;
+  for (const n of nodes) {
+    if (!n || typeof n !== 'object') continue;
+    if (String(n.module_id ?? '') === id) return n;
+    const found = findAuthModuleById(n.children, moduleId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Baris fw_modules untuk layar ini. */
+const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
+/** Judul header = name modul. */
+const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || MODULE_ID);
+/** Subjudul = description; kosong = disembunyikan. */
+const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
+/** Grup menu untuk breadcrumb: segmen nama pada fw_modules.menu. */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Breadcrumb terakhir: singkatan dalam kurung pada nama modul, atau nama utuh. */
+const breadcrumbCurrent = computed(() => {
+  const m = moduleTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : moduleTitle.value;
+});
+
+// ============================================================
 // LOCAL STATE
 // ============================================================
-/** Error muat halaman. */
+/** Error muat halaman (AppPageAlert). */
 const pageError = ref('');
-/** Sedang memuat list. */
-const loading = ref(false);
-/** Baris request halaman ini. */
-const rowsData = ref([]);
-/** Total record server. */
-const total = ref(0);
-/** Keyword pencarian. */
-const keyword = ref('');
-/** Filter status. */
-const filterStatus = ref(null);
-/** Filter unit. */
-const filterUnit = ref('');
-/** Ringkasan data_list. */
-const summary = ref(null);
+/** Ref list agar bisa reload tanpa remount. */
+const listRef = ref(null);
+/** Form mandiri aktif menurut konfigurasi organisasi. */
+const standaloneActive = ref(true);
 
-/** Opsi filter status. */
-const statusOptions = [
-  { label: 'Semua status', value: null },
-  { label: 'Draf', value: 'draft' },
-  { label: 'Dikirim', value: 'dikirim' },
-  { label: 'Pending', value: 'pending' },
-  { label: 'Disetujui', value: 'disetujui' },
-  { label: 'Ditolak', value: 'ditolak' },
-  { label: 'Dikembalikan', value: 'dikembalikan' },
-];
-
-/** Severity Tag per status. */
-const statusSeverity = {
-  draft: 'secondary',
-  dikirim: 'info',
-  pending: 'warn',
-  disetujui: 'success',
-  ditolak: 'danger',
-  dikembalikan: 'contrast',
-};
-
-/** Form mandiri aktif menurut flag. */
-const standaloneActive = computed(
-  () => summary.value?.standalone_active !== false && summary.value?.request_form !== 'embedded_in_letter',
-);
-/** Label plan type. */
-const planTypeLabel = computed(() => String(summary.value?.plan_type ?? 'none').toUpperCase());
-
-/** Payload list: array langsung atau legacy terbungkus. */
-function unwrapList(data) {
-  return Array.isArray(data) ? data : (data?.result ?? []);
+// ============================================================
+// HANDLERS
+// ============================================================
+/** Ringkasan list: tandai bila form mandiri nonaktif. */
+function onMeta(meta) {
+  if (meta) standaloneActive.value = meta.request_form !== 'embedded_in_letter';
 }
 
-/** Label status bahasa Indonesia. */
-function statusLabel(status) {
-  const map = {
-    draft: 'Draf',
-    dikirim: 'Dikirim',
-    pending: 'Menunggu approval',
-    disetujui: 'Disetujui',
-    ditolak: 'Ditolak',
-    dikembalikan: 'Dikembalikan',
-  };
-  return map[status] || status || '—';
-}
-
-/** Format uang tampilan. */
-function money(val) {
-  if (val === null || val === undefined || val === '') return '—';
+/** Ajukan request untuk persetujuan setelah konfirmasi. */
+async function handleSubmit(row) {
+  const ok = await confirm(
+    'Ajukan untuk persetujuan?',
+    `Request "${row.request_judul}" akan dikirim ke approver dan tidak dapat diubah sampai ada keputusan.`,
+    'Ya, ajukan',
+  );
+  if (!ok) return;
   try {
-    return formatCurrency(Number(val));
-  } catch {
-    return String(val);
-  }
-}
-
-/** Baris masih boleh diubah di wizard. */
-function rowEditable(row) {
-  const s = row?.request_status;
-  return s === 'draft' || s === 'dikembalikan';
-}
-
-/** Muat ringkasan + list. */
-async function boot() {
-  pageError.value = '';
-  loading.value = true;
-  try {
-    const meta = await module(MODULE_ID, 'data', 'list', {});
-    summary.value = meta?.result ?? meta;
-    await loadList();
+    const res = await module(MODULE_ID, 'request', 'submit', { request_id: row.request_id });
+    toast.success(res.message || 'Request diajukan.');
+    await listRef.value?.reload();
   } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    loading.value = false;
+    toast.error(formatUserFacingError(e));
   }
 }
 
-/** Muat daftar request. */
-async function loadList() {
-  if (!can('request_list') && !can('data_list')) {
-    rowsData.value = [];
-    total.value = 0;
-    return;
-  }
-  loading.value = true;
-  pageError.value = '';
+/** Hapus request setelah konfirmasi. */
+async function handleDelete(row) {
+  const ok = await confirmDelete('Hapus request?', `Request "${row.request_judul}" akan dihapus.`);
+  if (!ok) return;
   try {
-    const page = Math.floor(first.value / limit.value) + 1;
-    const res = await module(MODULE_ID, 'request', 'list', {
-      page,
-      limit: limit.value,
-      keyword: keyword.value || undefined,
-      unit_id: filterUnit.value || undefined,
-      request_status: filterStatus.value || undefined,
-    });
-    rowsData.value = unwrapList(res.result);
-    total.value = Number(res.total ?? res.result?.total ?? 0);
-    if (res.summary) {
-      summary.value = { ...(summary.value || {}), ...res.summary };
-    }
+    const res = await module(MODULE_ID, 'request', 'delete', { request_id: row.request_id });
+    toast.success(res.message || 'Request dihapus.');
+    await listRef.value?.reload();
   } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    loading.value = false;
+    toast.error(formatUserFacingError(e));
   }
 }
 
-/** Terapkan filter & reload dari halaman 1. */
-async function applyFilter() {
-  first.value = 0;
-  await loadList();
-}
-
-/** Ganti halaman paginator. */
-async function onPage(event) {
-  onPaginatorPage(event);
-  await loadList();
-}
-
-/** Refresh list setelah wizard menyimpan/mengajukan. */
+/** Muat ulang daftar setelah form/detail menyimpan atau mengajukan. */
 function onRequestSaved() {
-  loadList();
+  void listRef.value?.reload();
 }
 
-onMounted(() => {
-  boot();
-  window.addEventListener('fw:request-saved', onRequestSaved);
-});
-
-onUnmounted(() => {
-  window.removeEventListener('fw:request-saved', onRequestSaved);
-});
+// ============================================================
+// LIFECYCLE
+// ============================================================
+onMounted(() => window.addEventListener('fw:request-saved', onRequestSaved));
+onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved));
 </script>
 
 <template>
   <div class="module-request">
-    <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+    <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
 
-    <EprocDomainCard
-      title="Request Pengadaan"
-      description="Ajukan permintaan pengadaan dan lampirkan dokumen."
-      icon="ti ti-file-plus"
-    >
-      <template #actions>
-        <Tag
-          v-if="summary"
-          :value="`Plan: ${planTypeLabel} · ${summary.plan_binding || 'loose'}`"
-          severity="info"
-        />
-        <Button
-          v-if="canEdit('request_insert') && standaloneActive"
-          label="Buat request"
-          icon="pi pi-plus"
-          @click="openRequestCreate()"
-        />
-      </template>
-
-      <Message v-if="summary && !standaloneActive" severity="warn" :closable="false">
-        Bentuk surat tertanam belum aktif. Modul ini hanya mendukung form mandiri.
-      </Message>
-
-      <AppTable
-        :items="rowsData"
-        :loading="loading"
-        data-key="request_id"
-        :fill-viewport="false"
-        class="eu-table"
-      >
-        <template #toolbar>
-          <AppTableToolbar>
-            <AppTableSearchBar
-              :loading="loading"
-              :show-filter="false"
-              search-label="Terapkan"
-              @search="applyFilter"
-            >
-              <template #search>
-                <InputText
-                  v-model="keyword"
-                  placeholder="Cari judul…"
-                  aria-label="Cari request"
-                  @keydown.enter="applyFilter"
-                />
-                <InputText
-                  v-model="filterUnit"
-                  placeholder="Kode unit"
-                  aria-label="Filter unit"
-                  @keydown.enter="applyFilter"
-                />
-                <Select
-                  v-model="filterStatus"
-                  :options="statusOptions"
-                  option-label="label"
-                  option-value="value"
-                  placeholder="Status"
-                  class="w-12rem"
-                />
-              </template>
-              <template #actions>
-                <Button
-                  icon="pi pi-refresh"
-                  severity="secondary"
-                  text
-                  aria-label="Muat ulang"
-                  :loading="loading"
-                  @click="loadList"
-                />
-              </template>
-            </AppTableSearchBar>
-          </AppTableToolbar>
-        </template>
-        <template #empty>
-          <div class="eu-empty">
-            <img :src="emptyTableImg" alt="" />
-            <span>Belum ada request.</span>
-          </div>
-        </template>
-        <Column field="request_nomor" header="Nomor" style="width: 10rem">
-          <template #body="{ data }">{{ data.request_nomor || '—' }}</template>
-        </Column>
-        <Column field="request_judul" header="Nama kegiatan" />
-        <Column field="unit_id" header="Unit" style="width: 7rem">
-          <template #body="{ data }">{{ data.unit_id || '—' }}</template>
-        </Column>
-        <Column field="request_hps" header="HPS" style="width: 9rem">
-          <template #body="{ data }">
-            <div class="eu-money">{{ money(data.request_hps) }}</div>
-          </template>
-        </Column>
-        <Column field="request_status" header="Status" style="width: 10rem">
-          <template #body="{ data }">
-            <Tag
-              :value="statusLabel(data.request_status)"
-              :severity="statusSeverity[data.request_status] || 'secondary'"
-            />
-          </template>
-        </Column>
-        <Column header="" style="width: 10rem">
-          <template #body="{ data }">
-            <div class="eu-toolbar">
-              <Button
-                v-if="canView('request_get') || canView('data_list')"
-                label="Detail"
-                size="small"
-                text
-                @click="openRequestView(data)"
-              />
-              <Button
-                v-if="canEdit('request_update') && rowEditable(data) && standaloneActive"
-                label="Ubah"
-                size="small"
-                text
-                @click="openRequestEdit(data)"
-              />
-            </div>
-          </template>
-        </Column>
-        <template #footer>
-          <AppPaginatorBar
-            :first="first"
-            :rows="limit"
-            :total-records="total"
-            :rows-per-page-options="rowsPerPageOptions"
-            @page="onPage"
-          />
-        </template>
-      </AppTable>
-    </EprocDomainCard>
+    <RequestListView
+      ref="listRef"
+      :module-id="MODULE_ID"
+      :module-title="moduleTitle"
+      :module-subtitle="moduleSubtitle"
+      :breadcrumb-group="breadcrumbGroup"
+      :breadcrumb-current="breadcrumbCurrent"
+      :standalone-active="standaloneActive"
+      @add="openRequestCreate()"
+      @view="openRequestView"
+      @edit="openRequestEdit"
+      @submit="handleSubmit"
+      @delete="handleDelete"
+      @meta="onMeta"
+      @error="(m) => (pageError = m)"
+    />
   </div>
 </template>

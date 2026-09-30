@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-30 — standar UI baru (rule 25)
+
+### Changed
+- Form satu tab penuh bertampilan standar: kartu bagian (Informasi Request, Klasifikasi Pengadaan, Anggaran, Jadwal & Pelaksanaan, Justifikasi Penunjukan bila metode penunjukan, Lingkup & Rincian, Lampiran) + panel kanan Ringkasan dan Kelengkapan (maks. 90%).
+- Stepper wizard dihapus. Footer: Batal, Simpan Draft (tetap di form), Simpan & Lanjutkan (validasi, tutup form, buka detail). Ajukan dipindah ke detail (Proses Lanjutan).
+- Nomor request boleh dikosongkan (otomatis).
+
+### Added
+- `form-rules.ts` (`evaluateForm`, `validateForSave`) + tes.
+
 ## 2026-09-30 — prefill dari detail RUP
 
 ### Added

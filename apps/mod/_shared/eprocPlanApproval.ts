@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import { startApproval } from './eprocApproval.js';
+import { loadApprovalTimeline, type ApprovalStep, type ApprovalTimeline } from './eprocApprovalView.js';
 import type { EprocCtx } from './eprocTenant.js';
 
 /** Tipe dokumen approval untuk paket RUP (plan_item). */
@@ -48,24 +49,10 @@ export function planSyncDecision(
 }
 
 /** Satu baris timeline approval untuk detail paket. */
-export type PlanApprovalStep = {
-    approval_tugas_id: string;
-    urutan: number;
-    approver_user_id: string;
-    approver_nama: string | null;
-    status: string;
-    catatan: string | null;
-    langkah: string | null;
-    diputuskan_pada: string | Date | null;
-};
+export type PlanApprovalStep = ApprovalStep;
 
 /** Timeline approval paket: instance terbaru + langkah berurutan. */
-export type PlanApprovalTimeline = {
-    approval_instance_id: string | null;
-    status: string | null;
-    alur_nama: string | null;
-    steps: PlanApprovalStep[];
-};
+export type PlanApprovalTimeline = ApprovalTimeline;
 
 /** Ajukan paket ke approval: mulai instance (alur master / matrix) lalu kunci status menunggu. */
 export async function submitPlanItemForApproval(
@@ -164,61 +151,13 @@ export async function syncPlanItemApproval(
     return { ...row, plan_item_status: decision.next };
 }
 
-/** Timeline approval (langkah + approver + catatan) untuk halaman detail. */
+/** Timeline approval paket RUP untuk halaman detail (implementasi umum di eprocApprovalView). */
 export async function loadPlanApprovalTimeline(
     knex: Knex,
     tenantId: string,
     itemId: string,
 ): Promise<PlanApprovalTimeline> {
-    const empty: PlanApprovalTimeline = { approval_instance_id: null, status: null, alur_nama: null, steps: [] };
-    if (!(await knex.schema.hasTable('approval_instance'))) {
-        return empty;
-    }
-    const instance = await latestInstance(knex, tenantId, itemId);
-    if (!instance) {
-        return empty;
-    }
-    const snapshot = instance.approval_instance_snapshot as { _alur?: { alur_nama?: string } } | null;
-
-    const linkCol = await knex.schema.hasColumn('approval_tugas', 'approval_tugas_alur_level_id');
-    let q = knex('approval_tugas as t')
-        .leftJoin('fw_users as u', 'u.user_id', 't.approval_tugas_user_id')
-        .where({ 't.tenant_id': tenantId, 't.approval_instance_id': instance.approval_instance_id })
-        .orderBy('t.approval_tugas_urutan', 'asc');
-    const cols = [
-        't.approval_tugas_id',
-        't.approval_tugas_urutan',
-        't.approval_tugas_user_id',
-        't.approval_tugas_status',
-        't.approval_tugas_catatan',
-        't.updated_at',
-        'u.nama as approver_nama',
-    ];
-    if (linkCol && (await knex.schema.hasTable('md_alur_level'))) {
-        q = q.leftJoin('md_alur_level as l', 'l.alur_level_id', 't.approval_tugas_alur_level_id');
-        cols.push('l.alur_level_deskripsi');
-    }
-    const rows = (await q.select(cols)) as Record<string, unknown>[];
-    return {
-        approval_instance_id: String(instance.approval_instance_id),
-        status: String(instance.approval_instance_status ?? ''),
-        alur_nama: snapshot?._alur?.alur_nama ?? null,
-        steps: rows.map((r) => {
-            const status = String(r.approval_tugas_status ?? '');
-            return {
-                approval_tugas_id: String(r.approval_tugas_id),
-                urutan: Number(r.approval_tugas_urutan),
-                approver_user_id: String(r.approval_tugas_user_id),
-                approver_nama: r.approver_nama ? String(r.approver_nama) : null,
-                status,
-                catatan: r.approval_tugas_catatan ? String(r.approval_tugas_catatan) : null,
-                langkah: r.alur_level_deskripsi ? String(r.alur_level_deskripsi) : null,
-                diputuskan_pada: (TUGAS_DIPUTUSKAN as readonly string[]).includes(status)
-                    ? ((r.updated_at as string | Date | null) ?? null)
-                    : null,
-            };
-        }),
-    };
+    return loadApprovalTimeline(knex, tenantId, PLAN_TIPE_DOKUMEN, itemId);
 }
 
 /** Instance approval terminal? (untuk sinkron langsung setelah keputusan). */

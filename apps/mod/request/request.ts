@@ -10,6 +10,7 @@ import {
     requestList,
     requestMetodePicklist,
     requestPlanItemPicklist,
+    requestDelete,
     requestSubmit,
     requestTimSync,
     requestUpdate,
@@ -48,6 +49,8 @@ export async function handle(
             return requestInsert(knex, ctx, params);
         case 'request_update':
             return requestUpdate(knex, ctx, params);
+        case 'request_delete':
+            return requestDelete(knex, ctx, params);
         case 'request_submit':
             return requestSubmit(knex, ctx, params);
         case 'request_tim_sync':

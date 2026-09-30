@@ -70,6 +70,11 @@ Pilihan implementasi (Task 2):
 
 Tidak memotong saldo bila approval bisa ditolak tanpa pernah reserve (mis. loose + HPS > saldo). Kolom `request_saldo_reserved` menjaga idempotensi release.
 
+### Nomor & hapus
+
+- Nomor kosong saat insert → `PR-{tahun}-{urut 4 digit}` (tahun dari tanggal pengajuan; urut = angka akhir tertinggi + 1 per tenant+tahun, `pg_advisory_xact_lock`). Isi manual tetap diterima.
+- `request_delete`: hanya `draft`/`dikembalikan`/`ditolak`; saldo dilepas bila `request_saldo_reserved`; hapus anak lalu header dalam satu transaksi.
+
 ### Submit & approval
 
 1. `request_submit`: validasi field wajib + pagu + justifikasi; kunci edit; status `pending`; `startApproval(tipeDokumen: 'request', nilai: HPS)` — alur berjenjang dipilih dari master alur sistem (flag `request`, rentang nilai = HPS), fallback `approval_matrix`.
@@ -159,6 +164,7 @@ Picklist **internal** (bukan proxy antar-modul Vue): `request_metode_picklist`, 
 | `request_insert` | `request` | `insert` | Buat draft | `developer`, `unit-pemohon` | 1 |
 | `request_update` | `request` | `update` | Ubah draft / dikembalikan | `developer`, `unit-pemohon` | 1 |
 | `request_submit` | `request` | `submit` | Submit + reserve + approval | `developer`, `unit-pemohon` | 1 |
+| `request_delete` | `request` | `delete` | Hapus request draft / dikembalikan / ditolak (lepas saldo) | `developer`, `unit-pemohon` | 1 |
 | `request_tim_sync` | `request_tim` | `sync` | Kompatibilitas API — UI tidak memakai | `developer`, `unit-pemohon` | 1 |
 | `request_vendor_add` | `request_vendor` | `add` | Kompatibilitas API — UI tidak memakai | `developer`, `unit-pemohon` | 1 |
 | `request_vendor_remove` | `request_vendor` | `remove` | Kompatibilitas API — UI tidak memakai | `developer`, `unit-pemohon` | 1 |
@@ -187,6 +193,7 @@ Picklist **internal** (bukan proxy antar-modul Vue): `request_metode_picklist`, 
 - `eprocFlags.ts` — `loadFlags`, `extractExtensions`
 - `eprocTenant.ts` — `resolveTenantId`
 - `eprocApproval.ts` — `startApproval`
+- `eprocApprovalView.ts` — timeline persetujuan + aktivitas untuk detail
 - `eprocAudit.ts` — `writeAudit`
 - `fwUserFacingErrors.ts` — `errValidate`
 - `fwModuleHelpers.ts` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`

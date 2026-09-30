@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-30 — tampilan approval umum
+
+### Added
+- `eprocApprovalView.ts`: `loadApprovalTimeline` (per tipe dokumen), aktivitas request dari audit + keputusan approver, `mergeAktivitas`. `eprocPlanApproval.ts` mendelegasikan timeline paket ke sini (perilaku RUP tidak berubah).
+- `eprocRequestHelpers.ts`: `assertRequestDeletable`, `formatRequestKode`, `resolveRequestSort`.
+
 ## 2026-09-29 — approval paket RUP
 
 ### Added

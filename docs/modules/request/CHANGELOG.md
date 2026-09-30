@@ -1,5 +1,16 @@
 # Changelog: request
 
+## 2026-09-30 — standar UI baru (rule 25)
+
+### Added
+- Aksi `request_delete`: hapus request berstatus draft / dikembalikan / ditolak (saldo paket RUP dilepas bila sempat dicadangkan; lingkup, rincian, lampiran, tim, vendor ikut terhapus; audit `delete`).
+- Nomor request otomatis `PR-{tahun}-{urut 4 digit}` saat nomor dikosongkan (urutan per tenant + tahun, dikunci dalam transaksi). Skrip `131_request_delete_and_nomor.sql` mendaftarkan action dan mengisi nomor data lama.
+- `request_list`: filter `tahun`, `organisasi_id`/`unit_id`, `jenis_pengadaan_id`, `status`, kata kunci (termasuk nomor); urutan server `sort_field`/`sort_order` (whitelist: nomor, judul, unit, jenis, tanggal, hps, status); `summary` berisi `status_counts`, `total_hps`, `tahun_options`, `unit_options`, `jenis_options`; baris memuat `unit_nama`, `jenis_pengadaan_nama`, `metode_nama`.
+
+### Changed
+- Daftar request memakai tampilan standar: breadcrumb, 4 kartu ringkasan, filter + cari + Export CSV, tabel urut server, pil status berikon, aksi mata/pensil/menu (Lihat detail, Ajukan, Hapus), paginasi bernomor. Label status: Draft, Dikirim, Proses Persetujuan, Disetujui, Ditolak, Revisi.
+- `request_get`: menambah `unit_nama`, `approval` (timeline) dan `aktivitas`.
+
 ## 2026-09-29 — approval berjenjang dari alur master
 
 ### Changed

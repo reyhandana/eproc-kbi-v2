@@ -10,7 +10,7 @@
 
 Profil **baca** request pengadaan (hero + KPI + tab). Tidak tampil di menu (`onmenu=0`); dibuka sebagai tab multi-instance dari daftar `request` lewat `openRequestView` (`payload.request_id`). Tanpa id → pesan “tidak ditemukan”.
 
-Mutasi form tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`request_submit`) dan membuka wizard `request-edit` bila status masih dapat diubah.
+Mutasi form tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`request_submit`) **menghapus** request (draft / dikembalikan / ditolak), dan membuka form `request-edit` bila status masih dapat diubah. Tampilan mengikuti standar UI (rule 25): hero + kartu angka, Informasi Request, Lingkup & Rincian, Dokumen, Riwayat Persetujuan, Aktivitas Terakhir. Detail dan form tetap modul/tab terpisah (dibuka dari daftar dan detail RUP).
 
 ## Flow
 
@@ -76,6 +76,7 @@ Tidak boleh: impor handler modul lain, `module('request', …)` dari Vue.
 | `data_list` | `data` | `list` | Buka profil + meta flag | semua grup di atas | 0 |
 | `request_get` | `request` | `get` | Bundel detail | semua | 0 |
 | `request_submit` | `request` | `submit` | Ajukan dari profil | `developer`, `unit-pemohon` | 1 |
+| `request_delete` | `request` | `delete` | Hapus request (draft / dikembalikan / ditolak) dari profil | `developer`, `unit-pemohon` | 1 |
 | `request_dokumen_list` | `request_dokumen` | `list` | Daftar lampiran | semua | 0 |
 
 ## Event / Notifikasi

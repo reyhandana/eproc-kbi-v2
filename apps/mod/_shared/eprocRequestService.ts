@@ -3,6 +3,12 @@ import type { Knex } from 'knex';
 import { PLAN_ITEM_STATUS_SIAP } from './eprocPlanApproval.js';
 import { startApproval } from './eprocApproval.js';
 import { writeAudit } from './eprocAudit.js';
+import {
+    approvalStepsToAktivitas,
+    loadApprovalTimeline,
+    loadRequestAktivitas,
+    mergeAktivitas,
+} from './eprocApprovalView.js';
 import { loadFlags } from './eprocFlags.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import { getStrukturUserContext, listOrganisasiPicklist, STR_TABLE } from './eprocStruktur.js';
@@ -11,6 +17,9 @@ import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpe
 import { errValidate } from './fwUserFacingErrors.js';
 import {
     assertEditableStatus,
+    assertRequestDeletable,
+    formatRequestKode,
+    resolveRequestSort,
     assertJustifikasiIfPenunjukan,
     assertLingkupForSubmit,
     assertPrakondisiRefs,
@@ -684,41 +693,138 @@ export async function dataList(knex: Knex, ctx: Ctx) {
     };
 }
 
-/** Daftar request paginasi. */
+/** Tipe dokumen approval untuk request. */
+const REQUEST_TIPE_DOKUMEN = 'request';
+
+/** Ekspresi SQL tahun request: tanggal pengajuan, fallback tanggal dibuat. */
+const REQUEST_TAHUN_SQL = 'EXTRACT(YEAR FROM COALESCE(r.request_tanggal, r.created_at))::int';
+
+/** Daftar request paginasi (filter, urutan server, ringkasan untuk kartu). */
 export async function requestList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'request');
     const tenantId = tenantOf(ctx);
     const flags = await loadFlags(knex, tenantId);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
-    const unitId = String(params.unit_id ?? '').trim();
-    const status = String(params.request_status ?? params.status ?? '').trim();
+    const unitId = String(params.organisasi_id ?? params.unit_id ?? '').trim();
+    const jenisId = String(params.jenis_pengadaan_id ?? '').trim();
+    const tahunRaw = String(params.tahun ?? '').trim();
+    const statusRaw = String(params.request_status ?? params.status ?? '').trim().toLowerCase();
 
-    let q = knex('request').where({ tenant_id: tenantId });
+    const hasTanggal = await knex.schema.hasColumn('request', 'request_tanggal');
+    const hasNomor = await knex.schema.hasColumn('request', 'request_nomor');
+    const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
+    const hasOrgTable = hasOrgCol && (await knex.schema.hasTable(STR_TABLE.organisasi));
+    const hasJenisCol = await knex.schema.hasColumn('request', 'jenis_pengadaan_id');
+    const hasJenis = hasJenisCol && (await knex.schema.hasTable(MD_TABLE.jenisPengadaan));
+    const hasMetode = await knex.schema.hasTable(MD_TABLE.metode);
+
+    let q = knex('request as r').where('r.tenant_id', tenantId);
+    if (hasOrgTable) {
+        q = q.leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id');
+    }
+    if (hasJenis) {
+        q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as jp`, 'jp.jenis_pengadaan_id', 'r.jenis_pengadaan_id');
+    }
+    if (hasMetode) {
+        q = q.leftJoin(`${MD_TABLE.metode} as mt`, 'mt.metode_id', 'r.metode_id');
+    }
+    if (tahunRaw !== '') {
+        const tahun = Number(tahunRaw);
+        if (!Number.isInteger(tahun) || tahun < 1900 || tahun > 3000) {
+            throw errValidate(REQUEST_MSG.CHECK_FAILED);
+        }
+        q = q.whereRaw(
+            hasTanggal ? `${REQUEST_TAHUN_SQL} = ?` : 'EXTRACT(YEAR FROM r.created_at)::int = ?',
+            [tahun],
+        );
+    }
     if (unitId !== '') {
-        q = q.andWhere({ unit_id: unitId });
+        // organisasi_id (uuid) atau kode unit lama (teks).
+        if (hasOrgCol && /^[0-9a-f-]{36}$/i.test(unitId)) {
+            q = q.andWhere('r.organisasi_id', unitId);
+        } else {
+            q = q.andWhere('r.unit_id', unitId);
+        }
     }
-    if (status !== '') {
-        q = q.andWhere({ request_status: status });
+    if (jenisId !== '' && hasJenisCol) {
+        q = q.andWhere('r.jenis_pengadaan_id', requireUuid(jenisId));
     }
-    const kwCols = ['request_judul', 'request_deskripsi', 'unit_id'];
-    if (await knex.schema.hasColumn('request', 'request_nomor')) {
-        kwCols.push('request_nomor');
+    const kwCols = ['r.request_judul', 'r.request_deskripsi', 'r.unit_id'];
+    if (hasNomor) {
+        kwCols.push('r.request_nomor');
     }
     q = applyKeywordIlike(q, keyword, kwCols);
 
-    const countRow = await q.clone().clearOrder().count({ c: '*' }).first();
-    const total = countNum(countRow as Record<string, unknown> | undefined);
-    const rows = (await q
+    // Total HPS + hitungan per status untuk kartu ringkasan (tanpa filter status).
+    const hpsRow = (await q.clone().clearSelect().clearOrder().sum({ s: 'r.request_hps' }).first()) as
+        | Record<string, unknown>
+        | undefined;
+    const totalHps = Number(hpsRow?.s ?? 0);
+    const countsRaw = (await q
         .clone()
-        .orderBy('updated_at', 'desc')
-        .limit(limit)
-        .offset(offset)
-        .select('*')) as Record<string, unknown>[];
+        .clearSelect()
+        .clearOrder()
+        .groupBy('r.request_status')
+        .select('r.request_status')
+        .count({ c: '*' })) as Record<string, unknown>[];
+    const statusCounts: Record<string, number> = {};
+    for (const r of countsRaw) {
+        statusCounts[String(r.request_status)] = countNum(r);
+    }
+
+    if (statusRaw !== '') {
+        q = q.andWhere('r.request_status', statusRaw);
+    }
+    const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
+    const total = countNum(countRow as Record<string, unknown> | undefined);
+
+    const sort = resolveRequestSort(params.sort_field, params.sort_order, {
+        hasJenis,
+        hasUnit: hasOrgTable,
+    });
+    let ordered = q.clone();
+    if (sort && !(sort.column === 'r.request_nomor' && !hasNomor) && !(sort.column === 'r.request_tanggal' && !hasTanggal)) {
+        ordered = ordered.orderBy(sort.column, sort.dir).orderBy('r.request_id', 'asc');
+    } else {
+        ordered = ordered.orderBy('r.updated_at', 'desc');
+    }
+    const selectCols: (string | Knex.Raw)[] = ['r.*'];
+    if (hasOrgTable) selectCols.push('org.organisasi_nama as unit_nama');
+    if (hasJenis) selectCols.push('jp.jenis_pengadaan_nama');
+    if (hasMetode) selectCols.push('mt.metode_nama');
+    const rows = (await ordered.limit(limit).offset(offset).select(selectCols)) as Record<string, unknown>[];
 
     const synced = [];
     for (const row of rows) {
         synced.push(await syncApprovalStatus(knex, ctx, tenantId, row));
+    }
+
+    // Opsi filter: tahun, unit, dan jenis yang benar-benar dipakai request tenant.
+    const tahunRows = (await knex('request as r')
+        .where('r.tenant_id', tenantId)
+        .distinct(
+            knex.raw(
+                `${hasTanggal ? REQUEST_TAHUN_SQL : 'EXTRACT(YEAR FROM r.created_at)::int'} as tahun`,
+            ),
+        )
+        .orderBy('tahun', 'desc')) as Record<string, unknown>[];
+    const tahunOptions = tahunRows.map((r) => Number(r.tahun)).filter((n) => Number.isFinite(n));
+    let unitOptions: Record<string, unknown>[] = [];
+    if (hasOrgTable) {
+        unitOptions = (await knex('request as r')
+            .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id')
+            .where('r.tenant_id', tenantId)
+            .distinct('org.organisasi_id', 'org.organisasi_nama')
+            .orderBy('org.organisasi_nama', 'asc')) as Record<string, unknown>[];
+    }
+    let jenisOptions: Record<string, unknown>[] = [];
+    if (hasJenis) {
+        jenisOptions = (await knex('request as r')
+            .join(`${MD_TABLE.jenisPengadaan} as jp`, 'jp.jenis_pengadaan_id', 'r.jenis_pengadaan_id')
+            .where('r.tenant_id', tenantId)
+            .distinct('jp.jenis_pengadaan_id', 'jp.jenis_pengadaan_nama')
+            .orderBy('jp.jenis_pengadaan_nama', 'asc')) as Record<string, unknown>[];
     }
 
     return {
@@ -727,6 +833,11 @@ export async function requestList(knex: Knex, ctx: Ctx, params: Record<string, u
             plan_type: flags.plan_type,
             plan_binding: await loadPlanBinding(knex, tenantId),
             request_form: flags.request_form,
+            status_counts: statusCounts,
+            total_hps: totalHps,
+            tahun_options: tahunOptions,
+            unit_options: unitOptions,
+            jenis_options: jenisOptions,
         },
     };
 }
@@ -806,8 +917,27 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
 
     const flags = await loadFlags(knex, tenantId);
     const lingkup = await loadLingkupTree(knex, requestId);
+
+    // Nama unit pemohon untuk header detail.
+    let unitNama: string | null = null;
+    if (row.organisasi_id && (await knex.schema.hasTable(STR_TABLE.organisasi))) {
+        const org = await knex(STR_TABLE.organisasi)
+            .where({ organisasi_id: row.organisasi_id, tenant_id: tenantId })
+            .first('organisasi_nama');
+        unitNama = org?.organisasi_nama ? String(org.organisasi_nama) : null;
+    }
+
+    // Riwayat persetujuan + aktivitas (audit request digabung keputusan approver nyata).
+    const approval = await loadApprovalTimeline(knex, tenantId, REQUEST_TIPE_DOKUMEN, requestId);
+    const aktivitas = mergeAktivitas(
+        await loadRequestAktivitas(knex, tenantId, requestId),
+        approvalStepsToAktivitas(approval.steps),
+    );
     return {
         ...row,
+        unit_nama: unitNama,
+        approval,
+        aktivitas,
         detail: detail ?? null,
         lingkup,
         dokumen,
@@ -820,6 +950,21 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
         plan_binding: await loadPlanBinding(knex, tenantId),
         request_form: flags.request_form,
     };
+}
+
+/** Nomor request berikutnya PR-{tahun}-{urut}: angka akhir tertinggi tahun itu + 1 (dikunci per tenant+tahun). */
+async function nextRequestNomor(trx: Knex, tenantId: string, tanggal: unknown): Promise<string> {
+    const d = tanggal ? new Date(String(tanggal)) : new Date();
+    const tahun = Number.isFinite(d.getTime()) ? d.getFullYear() : new Date().getFullYear();
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`request_nomor:${tenantId}:${tahun}`]);
+    const prefix = `PR-${tahun}-`;
+    const res = (await trx.raw(
+        `SELECT COALESCE(MAX(CAST(substring(request_nomor FROM '[0-9]+$') AS integer)), 0) AS maks
+           FROM request
+          WHERE tenant_id = ? AND request_nomor LIKE ? AND request_nomor ~ '[0-9]+$'`,
+        [tenantId, `${prefix}%`],
+    )) as { rows: { maks: number | string }[] };
+    return formatRequestKode(tahun, Number(res.rows[0]?.maks ?? 0) + 1);
 }
 
 /** Buat request draft (+ detail opsional). */
@@ -874,6 +1019,10 @@ export async function requestInsert(knex: Knex, ctx: Ctx, params: Record<string,
 
     try {
         await knex.transaction(async (trx) => {
+            // Nomor otomatis bila kosong; dihitung di transaksi yang sama agar urutan tidak bentrok.
+            if (!row.request_nomor && (await trx.schema.hasColumn('request', 'request_nomor'))) {
+                row.request_nomor = await nextRequestNomor(trx, tenantId, row.request_tanggal);
+            }
             await trx('request').insert(row);
             const detailIn = (params.detail as Record<string, unknown> | undefined) ?? params;
             await upsertDetail(trx, {
@@ -918,6 +1067,42 @@ export async function requestInsert(knex: Knex, ctx: Ctx, params: Record<string,
         result: { ok: true, request_id: requestId },
         message: 'Request berhasil dibuat.',
     };
+}
+
+/** Hapus request (draft/dikembalikan/ditolak): lepas saldo, hapus anak lalu header, dalam satu transaksi. */
+export async function requestDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'request');
+    const tenantId = tenantOf(ctx);
+    const requestId = requireUuid(params.request_id);
+    const before = await fetchRequest(knex, tenantId, requestId);
+    assertRequestDeletable(before.request_status);
+
+    const hasReservedCol = await hasSaldoReservedCol(knex);
+    try {
+        await knex.transaction(async (trx) => {
+            await releaseSaldoIfNeeded(trx, { tenantId, row: before, userId: ctx.userId, hasReservedCol });
+            // Anak terdalam dahulu agar tidak melanggar relasi.
+            if (await trx.schema.hasTable('request_lingkup')) {
+                if (await trx.schema.hasTable('request_lingkup_item')) {
+                    await trx('request_lingkup_item')
+                        .whereIn('request_lingkup_id', trx('request_lingkup').where({ request_id: requestId }).select('request_lingkup_id'))
+                        .del();
+                }
+                await trx('request_lingkup').where({ request_id: requestId }).del();
+            }
+            for (const child of ['request_dokumen', 'request_tim', 'request_vendor', 'request_detail']) {
+                if (await trx.schema.hasTable(child)) {
+                    await trx(child).where({ request_id: requestId }).del();
+                }
+            }
+            await trx('request').where({ request_id: requestId, tenant_id: tenantId }).del();
+        });
+    } catch (err) {
+        reraiseDb(err);
+    }
+
+    await audit(knex, ctx, tenantId, 'request', requestId, 'delete', before, null);
+    return { result: { ok: true }, message: 'Request berhasil dihapus.' };
 }
 
 /** Ubah request draft/dikembalikan. */
@@ -1130,7 +1315,7 @@ export async function requestSubmit(knex: Knex, ctx: Ctx, params: Record<string,
             }
 
             await startApproval(trx, ctx as unknown as EprocCtx, {
-                tipeDokumen: 'request',
+                tipeDokumen: REQUEST_TIPE_DOKUMEN,
                 dokumenId: requestId,
                 // HPS menentukan alur berjenjang yang dipakai (rentang nilai di master alur sistem).
                 nilai: hps,

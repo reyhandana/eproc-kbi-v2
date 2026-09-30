@@ -37,6 +37,7 @@ export const REQUEST_MSG = {
     REQUIRED_FIELD: 'Lengkapi isian yang wajib.',
     EMBEDDED_INACTIVE: 'Bentuk surat tertanam belum aktif.',
     STATUS_EDIT: 'Request hanya dapat diubah saat berstatus draf atau dikembalikan.',
+    STATUS_HAPUS: 'Hanya request berstatus draf, dikembalikan, atau ditolak yang dapat dihapus.',
     STATUS_SUBMIT: 'Hanya request berstatus draf atau dikembalikan yang dapat diajukan.',
     STATUS_MUTATE_CHILD: 'Lampiran, tim, atau undangan vendor hanya dapat diubah saat request masih dapat diedit.',
     JUSTIFIKASI_REQUIRED: 'Justifikasi penunjukan wajib diisi untuk metode penunjukan langsung.',
@@ -678,4 +679,51 @@ export function isPgCheckViolation(err: unknown): boolean {
 /** Unique violation Postgres. */
 export function isPgUniqueViolation(err: unknown): boolean {
     return (err as { code?: string })?.code === '23505';
+}
+
+/** Status request yang boleh dihapus. */
+export const REQUEST_DELETABLE_STATUS: readonly RequestStatus[] = ['draft', 'dikembalikan', 'ditolak'];
+
+/** Pastikan status request boleh dihapus. */
+export function assertRequestDeletable(status: unknown): void {
+    const s = String(status ?? '');
+    if (!(REQUEST_DELETABLE_STATUS as readonly string[]).includes(s)) {
+        throw errValidate(REQUEST_MSG.STATUS_HAPUS);
+    }
+}
+
+/** Nomor request: PR-{tahun}-{urut 4 digit}, mis. PR-2026-0018. */
+export function formatRequestKode(tahun: number, urut: number): string {
+    return `PR-${tahun}-${String(urut).padStart(4, '0')}`;
+}
+
+/** Kolom urut daftar request yang diizinkan (kunci dari UI → kolom SQL). */
+export const REQUEST_SORT_COLUMNS = {
+    nomor: 'r.request_nomor',
+    judul: 'r.request_judul',
+    unit: 'org.organisasi_nama',
+    jenis: 'jp.jenis_pengadaan_nama',
+    tanggal: 'r.request_tanggal',
+    hps: 'r.request_hps',
+    status: 'r.request_status',
+} as const;
+
+/** Urutan daftar request: kunci whitelist + arah; tidak dikenal → null (pakai urutan default). */
+export function resolveRequestSort(
+    field: unknown,
+    order: unknown,
+    joins: { hasJenis: boolean; hasUnit: boolean },
+): { column: string; dir: 'asc' | 'desc' } | null {
+    const key = String(field ?? '').trim().toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(REQUEST_SORT_COLUMNS, key)) {
+        return null;
+    }
+    if (key === 'jenis' && !joins.hasJenis) {
+        return null;
+    }
+    if (key === 'unit' && !joins.hasUnit) {
+        return null;
+    }
+    const dir = String(order ?? '').trim().toLowerCase() === 'desc' ? 'desc' : 'asc';
+    return { column: REQUEST_SORT_COLUMNS[key as keyof typeof REQUEST_SORT_COLUMNS], dir };
 }

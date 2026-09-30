@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     REQUEST_MSG,
+    assertRequestDeletable,
+    formatRequestKode,
+    resolveRequestSort,
     assertLingkupForSubmit,
     clampLingkupListForJenisKontrak,
     computeItemSubtotal,
@@ -294,5 +297,24 @@ describe('planAutofillPatch', () => {
     it('mengembalikan objek kosong bila baris kosong', () => {
         assert.deepEqual(planAutofillPatch(null), {});
         assert.deepEqual(planAutofillPatch({}), {});
+    });
+});
+
+describe('resolveRequestSort / formatRequestKode / assertRequestDeletable', () => {
+    const j = { hasJenis: true, hasUnit: true };
+    it('sort whitelist', () => {
+        assert.deepEqual(resolveRequestSort('hps', 'desc', j), { column: 'r.request_hps', dir: 'desc' });
+        assert.equal(resolveRequestSort('hps; drop table x', 'asc', j), null);
+        assert.equal(resolveRequestSort('jenis', 'asc', { hasJenis: false, hasUnit: true }), null);
+        assert.equal(resolveRequestSort('unit', 'asc', { hasJenis: true, hasUnit: false }), null);
+        assert.equal(resolveRequestSort('judul', 'zzz', j)?.dir, 'asc');
+    });
+    it('format kode', () => {
+        assert.equal(formatRequestKode(2026, 18), 'PR-2026-0018');
+        assert.equal(formatRequestKode(2026, 12345), 'PR-2026-12345');
+    });
+    it('hapus hanya draft/dikembalikan/ditolak', () => {
+        for (const s of ['draft', 'dikembalikan', 'ditolak']) assert.doesNotThrow(() => assertRequestDeletable(s));
+        for (const s of ['pending', 'disetujui', 'dikirim', '']) assert.throws(() => assertRequestDeletable(s));
     });
 });

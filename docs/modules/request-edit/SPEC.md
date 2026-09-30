@@ -8,16 +8,17 @@
 
 ## Tujuan Modul
 
-Wizard buat dan ubah **request pengadaan**. Modul ini tidak tampil di menu (`onmenu=0`); dibuka sebagai **panel/tab** (`onview=panel`) dari `request` atau `request-view` lewat `openModule(..., asModal=false, payload, isMultiple=true)`.
+Form buat dan ubah **request pengadaan** (satu tab penuh, tampilan standar rule 25). Modul ini tidak tampil di menu (`onmenu=0`); dibuka sebagai **panel/tab** (`onview=panel`) dari `request` atau `request-view` lewat `openModule(..., asModal=false, payload, isMultiple=true)`.
 
 Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, submit + approval) sama dengan `request` — logika Knex ada di `_shared/eprocRequestService.ts`.
 
 ## Flow
 
 1. Daftar `request` memanggil `openRequestCreate` / `openRequestEdit` (`useRequestEdit`). Detail RUP (`plan`) juga memanggil `openRequestCreate({ plan_item_id })`: form baru langsung memilih paket RUP itu dan mengisi otomatis field yang cocok (paket harus berstatus `disetujui` agar ada di picklist).
-2. Wizard: Identitas & anggaran (pilih paket RUP `disetujui` untuk autofill field yang cocok) → Lingkup → Lampiran → Tinjau.
-3. Langkah lampiran aktif setelah `request_id` ada.
-4. Simpan draf (`request_insert` / `request_update`); ajukan di langkah tinjau (`request_submit`).
+2. Satu halaman berisi kartu bagian: Informasi Request (pilih paket RUP `disetujui` untuk autofill), Klasifikasi Pengadaan, Anggaran, Jadwal & Pelaksanaan, Justifikasi Penunjukan (hanya metode penunjukan), Lingkup & Rincian (dialog ruang lingkup), Lampiran. Panel kanan: Ringkasan Request + Kelengkapan Informasi (maks. 90%, aturan di `form-rules.ts`).
+3. Lampiran aktif setelah `request_id` ada (draft tersimpan).
+4. Footer: **Simpan Draft** (`request_insert` / `request_update`, tetap di form) dan **Simpan & Lanjutkan** (validasi judul + lingkup lengkap + HPS > 0 [+ justifikasi penunjukan] → simpan → tutup tab → buka `request-view`). Pengajuan (`request_submit`) dilakukan dari detail lewat Proses Lanjutan.
+   Nomor request boleh kosong → otomatis `PR-{tahun}-{urut}` di server.
 5. Setelah simpan, event window `fw:request-saved` agar daftar/profil memuat ulang.
 
 ### Status / state
@@ -81,7 +82,7 @@ Tidak boleh: impor handler `request.ts`, `module('request', …)` dari Vue.
 
 | action_id | option | action | Deskripsi | Group | log |
 |-----------|--------|--------|-----------|-------|-----|
-| `data_list` | `data` | `list` | Buka wizard + meta flag | semua grup di atas | 0 |
+| `data_list` | `data` | `list` | Buka form + meta flag | semua grup di atas | 0 |
 | `request_get` | `request` | `get` | Muat form | semua | 0 |
 | `request_insert` | `request` | `insert` | Buat draft | `developer`, `unit-pemohon` | 1 |
 | `request_update` | `request` | `update` | Ubah draft | `developer`, `unit-pemohon` | 1 |

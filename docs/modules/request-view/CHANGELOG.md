@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-30 — standar UI baru (rule 25)
+
+### Changed
+- Detail request: hero (nomor, unit, tahun, status) + 4 kartu angka (HPS, Pagu, Saldo/Selisih, Lampiran), Informasi Request, Lingkup & Rincian, Dokumen Pendukung, Riwayat Persetujuan, Aktivitas Terakhir. Tab lama dihapus.
+- Tombol Kembali / Ubah / Proses Lanjutan (Ajukan, Ajukan ulang, Hapus menurut status dan hak akses).
+
+### Added
+- Aksi `request_delete` di modul ini (tombol Hapus di detail).
+
 ## 2026-09-10 — Rename usulan-view → request-view
 
 ### Changed

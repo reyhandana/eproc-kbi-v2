@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { dataList, requestDokumenList, requestGet, requestSubmit } from '../_shared/eprocRequestService.js';
+import { dataList, requestDelete, requestDokumenList, requestGet, requestSubmit } from '../_shared/eprocRequestService.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
 type Ctx = {
@@ -25,6 +25,8 @@ export async function handle(
             return dataList(knex, ctx);
         case 'request_get':
             return requestGet(knex, ctx, params);
+        case 'request_delete':
+            return requestDelete(knex, ctx, params);
         case 'request_submit':
             return requestSubmit(knex, ctx, params);
         case 'request_dokumen_list':
