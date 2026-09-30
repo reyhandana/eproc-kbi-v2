@@ -9,10 +9,16 @@ import { startApproval } from './eprocApproval.js';
 import { writeAudit } from './eprocAudit.js';
 import {
     approvalStepsToAktivitas,
-    loadApprovalTimeline,
     loadRequestAktivitas,
     mergeAktivitas,
 } from './eprocApprovalView.js';
+import {
+    REQUEST_TIPE_DOKUMEN,
+    hasSaldoReservedCol,
+    loadRequestApprovalTimeline,
+    releaseSaldoIfNeeded,
+    syncRequestApproval,
+} from './eprocRequestApproval.js';
 import { loadFlags } from './eprocFlags.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import { getStrukturUserContext, listOrganisasiPicklist, STR_TABLE } from './eprocStruktur.js';
@@ -30,7 +36,6 @@ import {
     assertStandaloneRequestForm,
     clampLingkupListForJenisKontrak,
     computeItemSubtotal,
-    computeSaldoAfterRelease,
     computeSaldoAfterReserve,
     REQUEST_MSG,
     isPgCheckViolation,
@@ -38,7 +43,6 @@ import {
     loadPlanBinding,
     loadTimOtomatisAmbang,
     mapApprovalMatrixError,
-    mapInstanceStatusToRequest,
     parseOptionalDate,
     parseOptionalHps,
     parseOptionalUuid,
@@ -130,21 +134,6 @@ async function fetchRequest(
     return row as Record<string, unknown>;
 }
 
-/** True bila kolom request_saldo_reserved tersedia. */
-async function hasSaldoReservedCol(knex: Knex): Promise<boolean> {
-    try {
-        return await knex.schema.hasColumn('request', 'request_saldo_reserved');
-    } catch {
-        return false;
-    }
-}
-
-/** Baca flag reserved dari baris (fallback false). */
-function isSaldoReserved(row: Record<string, unknown>): boolean {
-    const v = row.request_saldo_reserved;
-    return v === true || v === 1 || v === 't' || v === 'true';
-}
-
 /** Reservasi pagu: kurangi saldo item + tandai request. */
 async function reserveSaldo(
     trx: Knex.Transaction,
@@ -182,127 +171,6 @@ async function reserveSaldo(
             updated_at: now,
         });
     }
-}
-
-/** Lepas reservasi pagu bila sebelumnya direserve. */
-async function releaseSaldoIfNeeded(
-    trx: Knex,
-    opts: {
-        tenantId: string;
-        row: Record<string, unknown>;
-        userId: string;
-        hasReservedCol: boolean;
-    },
-): Promise<void> {
-    // Tanpa kolom flag: jangan release spekulatif (hindari inflate saldo di mode loose).
-    if (!opts.hasReservedCol || !isSaldoReserved(opts.row)) {
-        return;
-    }
-    const itemId = String(opts.row.plan_item_id ?? '').trim();
-    const hps = Number(opts.row.request_hps);
-    if (itemId === '' || !Number.isFinite(hps) || hps < 0) {
-        return;
-    }
-    if (!(await trx.schema.hasTable('plan_item'))) {
-        return;
-    }
-    const item = await trx('plan_item')
-        .where({ plan_item_id: itemId, tenant_id: opts.tenantId })
-        .forUpdate()
-        .first();
-    if (!item) {
-        return;
-    }
-    const saldo = Number((item as { plan_item_saldo?: unknown }).plan_item_saldo);
-    const next = computeSaldoAfterRelease(saldo, hps);
-    const now = trx.fn.now();
-    await trx('plan_item').where({ plan_item_id: itemId }).update({
-        plan_item_saldo: next,
-        updated_by: opts.userId,
-        updated_at: now,
-    });
-    if (opts.hasReservedCol) {
-        await trx('request').where({ request_id: opts.row.request_id }).update({
-            request_saldo_reserved: false,
-            updated_by: opts.userId,
-            updated_at: now,
-        });
-    }
-}
-
-/**
- * Selaraskan status request dengan instance approval terminal (tipe dokumen request).
- * Saat ditolak/dikembalikan: release saldo bila pernah direserve.
- * Saat disetujui: commit (saldo tetap terpotong; clear flag reserved tanpa menambah saldo).
- */
-async function syncApprovalStatus(
-    knex: Knex,
-    ctx: Ctx,
-    tenantId: string,
-    row: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
-    const status = String(row.request_status ?? '');
-    if (status !== 'pending' && status !== 'dikirim') {
-        return row;
-    }
-    if (!(await knex.schema.hasTable('approval_instance'))) {
-        return row;
-    }
-
-    const instance = await knex('approval_instance')
-        .where({
-            tenant_id: tenantId,
-            approval_instance_tipe_dokumen: 'request',
-            approval_instance_dokumen_id: String(row.request_id),
-        })
-        .orderBy('updated_at', 'desc')
-        .first();
-
-    if (!instance) {
-        return row;
-    }
-
-    const mapped = mapInstanceStatusToRequest(
-        String((instance as { approval_instance_status?: string }).approval_instance_status ?? ''),
-    );
-    if (!mapped || mapped === row.request_status) {
-        return row;
-    }
-
-    const reservedCol = await hasSaldoReservedCol(knex);
-
-    await knex.transaction(async (trx) => {
-        const now = trx.fn.now();
-        if (mapped === 'ditolak' || mapped === 'dikembalikan') {
-            await releaseSaldoIfNeeded(trx, {
-                tenantId,
-                row,
-                userId: ctx.userId,
-                hasReservedCol: reservedCol,
-            });
-        } else if (mapped === 'disetujui' && reservedCol) {
-            // Commit reservasi: flag off tanpa menambah saldo kembali
-            await trx('request').where({ request_id: row.request_id }).update({
-                request_saldo_reserved: false,
-            });
-        }
-
-        await trx('request').where({ request_id: row.request_id }).update({
-            request_status: mapped,
-            updated_by: ctx.userId,
-            updated_at: now,
-            approved_by: mapped === 'disetujui' ? ctx.userId : row.approved_by,
-        });
-    });
-
-    return {
-        ...row,
-        request_status: mapped,
-        request_saldo_reserved: mapped === 'disetujui' || mapped === 'ditolak' || mapped === 'dikembalikan'
-            ? false
-            : row.request_saldo_reserved,
-        approved_by: mapped === 'disetujui' ? ctx.userId : row.approved_by,
-    };
 }
 
 /** Kolom teks identitas di header request (selain tanggal / FK / pagu). */
@@ -697,9 +565,6 @@ export async function dataList(knex: Knex, ctx: Ctx) {
     };
 }
 
-/** Tipe dokumen approval untuk request. */
-const REQUEST_TIPE_DOKUMEN = 'request';
-
 /** Ekspresi SQL tahun request: tanggal pengajuan, fallback tanggal dibuat. */
 const REQUEST_TAHUN_SQL = 'EXTRACT(YEAR FROM COALESCE(r.request_tanggal, r.created_at))::int';
 
@@ -801,7 +666,7 @@ export async function requestList(knex: Knex, ctx: Ctx, params: Record<string, u
 
     const synced = [];
     for (const row of rows) {
-        synced.push(await syncApprovalStatus(knex, ctx, tenantId, row));
+        synced.push(await syncRequestApproval(knex, ctx as unknown as EprocCtx, tenantId, row));
     }
 
     // Opsi filter: tahun, unit, dan jenis yang benar-benar dipakai request tenant.
@@ -852,7 +717,7 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
     const tenantId = tenantOf(ctx);
     const requestId = requireUuid(params.request_id);
     let row = await fetchRequest(knex, tenantId, requestId);
-    row = await syncApprovalStatus(knex, ctx, tenantId, row);
+    row = await syncRequestApproval(knex, ctx as unknown as EprocCtx, tenantId, row);
 
     const detail = (await knex.schema.hasTable('request_detail'))
         ? await knex('request_detail').where({ request_id: requestId }).first()
@@ -932,7 +797,7 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
     }
 
     // Riwayat persetujuan + aktivitas (audit request digabung keputusan approver nyata).
-    const approval = await loadApprovalTimeline(knex, tenantId, REQUEST_TIPE_DOKUMEN, requestId);
+    const approval = await loadRequestApprovalTimeline(knex, tenantId, requestId);
     const aktivitas = mergeAktivitas(
         await loadRequestAktivitas(knex, tenantId, requestId),
         approvalStepsToAktivitas(approval.steps),
