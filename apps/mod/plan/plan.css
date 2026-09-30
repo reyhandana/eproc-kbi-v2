@@ -584,8 +584,11 @@ html[data-theme='dark'] .module-plan .drc-hl-match {
 /* Avatar inisial */
 .module-plan .pl-avatar {
   flex: 0 0 auto;
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  text-align: center;
   border-radius: 50%;
   font-weight: 700;
 }
@@ -669,7 +672,7 @@ html[data-theme='dark'] .module-plan .drc-hl-match {
   font-size: 0.82rem;
 }
 
-.module-plan .ap-timeline-who span {
+.module-plan .ap-timeline-who > div > span {
   display: block;
 }
 

@@ -431,8 +431,11 @@ html[data-theme='dark'] .module-request-view .drc-hl-match {
 /* Avatar inisial */
 .module-request-view .pl-avatar {
   flex: 0 0 auto;
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  text-align: center;
   border-radius: 50%;
   font-weight: 700;
 }
@@ -516,7 +519,7 @@ html[data-theme='dark'] .module-request-view .drc-hl-match {
   font-size: 0.82rem;
 }
 
-.module-request-view .ap-timeline-who span {
+.module-request-view .ap-timeline-who > div > span {
   display: block;
 }
 
