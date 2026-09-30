@@ -359,3 +359,35 @@ export function parseOptionalVolume(value: unknown): number | null {
     }
     return n;
 }
+
+/** Kode paket RUP: RUP-{tahun}-{urut 4 digit}, mis. RUP-2026-0018. */
+export function formatPlanKode(tahun: number, urut: number): string {
+    return `RUP-${tahun}-${String(urut).padStart(4, '0')}`;
+}
+
+/** Deskripsi satu baris audit paket untuk daftar "Aktivitas Terakhir". */
+export type AktivitasInfo = { judul: string; ikon: string; nada: 'info' | 'success' | 'danger' | 'warn' };
+
+/** Petakan aksi audit (dan status sesudahnya) menjadi judul + ikon + nada tampilan. */
+export function describeAktivitas(aksi: unknown, sesudah: unknown): AktivitasInfo {
+    const a = String(aksi ?? '').trim();
+    const status =
+        sesudah !== null && typeof sesudah === 'object'
+            ? String((sesudah as Record<string, unknown>).plan_item_status ?? '')
+            : '';
+    if (a === 'insert') return { judul: 'Paket RUP dibuat', ikon: 'pi pi-plus', nada: 'info' };
+    if (a === 'update') return { judul: 'Data RUP diperbarui', ikon: 'pi pi-pencil', nada: 'info' };
+    if (a === 'submit') return { judul: 'Diajukan untuk persetujuan', ikon: 'pi pi-send', nada: 'warn' };
+    if (a === 'approval_approve') {
+        return status === 'disetujui'
+            ? { judul: 'Status diubah menjadi Disetujui', ikon: 'pi pi-check-circle', nada: 'success' }
+            : { judul: 'Langkah persetujuan disetujui', ikon: 'pi pi-check', nada: 'success' };
+    }
+    if (a === 'approval_reject') {
+        return { judul: 'Status diubah menjadi Ditolak', ikon: 'pi pi-times-circle', nada: 'danger' };
+    }
+    if (a === 'approval_kembali') {
+        return { judul: 'Status diubah menjadi Revisi', ikon: 'pi pi-exclamation-circle', nada: 'danger' };
+    }
+    return { judul: 'Aktivitas paket', ikon: 'pi pi-circle', nada: 'info' };
+}

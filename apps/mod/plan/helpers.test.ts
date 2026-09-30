@@ -18,6 +18,8 @@ import {
     requireTahun,
     REQUEST_PLAN_PICKLIST_STATUS,
     resolvePlanSort,
+    describeAktivitas,
+    formatPlanKode,
 } from './helpers.js';
 import type { EprocFlags } from '../_shared/eprocFlags.js';
 
@@ -201,5 +203,36 @@ describe('resolvePlanSort', () => {
     it('jenis tanpa join master → null', () => {
         assert.equal(resolvePlanSort('jenis', 'asc', false), null);
         assert.deepEqual(resolvePlanSort('jenis', 'asc', true), { column: 'jp.jenis_pengadaan_nama', dir: 'asc' });
+    });
+});
+
+describe('formatPlanKode', () => {
+    it('RUP-tahun-urut 4 digit', () => {
+        assert.equal(formatPlanKode(2026, 18), 'RUP-2026-0018');
+        assert.equal(formatPlanKode(2027, 1), 'RUP-2027-0001');
+        assert.equal(formatPlanKode(2026, 12345), 'RUP-2026-12345');
+    });
+});
+
+describe('describeAktivitas', () => {
+    it('memetakan aksi paket', () => {
+        assert.equal(describeAktivitas('insert', null).judul, 'Paket RUP dibuat');
+        assert.equal(describeAktivitas('update', null).judul, 'Data RUP diperbarui');
+        assert.equal(describeAktivitas('submit', null).judul, 'Diajukan untuk persetujuan');
+    });
+    it('persetujuan: menjadi Disetujui hanya bila status sesudah disetujui', () => {
+        assert.equal(
+            describeAktivitas('approval_approve', { plan_item_status: 'disetujui' }).judul,
+            'Status diubah menjadi Disetujui',
+        );
+        assert.equal(
+            describeAktivitas('approval_approve', { plan_item_status: 'menunggu_approval' }).judul,
+            'Langkah persetujuan disetujui',
+        );
+        assert.equal(describeAktivitas('approval_reject', {}).nada, 'danger');
+        assert.equal(describeAktivitas('approval_kembali', {}).judul, 'Status diubah menjadi Revisi');
+    });
+    it('aksi tak dikenal → judul umum', () => {
+        assert.equal(describeAktivitas('xyz', undefined).judul, 'Aktivitas paket');
     });
 });

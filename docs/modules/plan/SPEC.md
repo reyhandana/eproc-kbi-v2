@@ -27,7 +27,7 @@ Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handl
 3. Ubah (`plan_update`) hanya pada `draft` dan `dikembalikan`. Paket `disetujui` hanya dapat **dilihat** (detail); pagu tidak boleh diubah jika saldo sudah beda dari pagu (terikat request).
 4. **Kirim approval** (`plan_submit`): `draft` / `dikembalikan` → `menunggu_approval`; wajib unit pengusul, `jenis_pengadaan_id`, `metode_id`, pagu > 0. `startApproval(tipeDokumen:'plan', nilai: pagu)`; alur tidak ditemukan → pesan pengguna.
 5. Hapus (`plan_delete`) pada `draft`, `dikembalikan`, `ditolak`.
-6. Detail (`plan_get`) menyertakan timeline persetujuan (`approval`); paket `menunggu_approval` disinkronkan dengan instance approval terminal (lazy, `syncPlanItemApproval`).
+6. Detail (`plan_get`) tampil bergaya desain RUP: breadcrumb, hero (kode paket, unit • tahun, status, kartu Pagu/Terpakai/Saldo/Utilisasi), Informasi Paket, Jadwal Pengadaan (relatif hari + durasi), Dokumen Pendukung (keadaan kosong; fitur unggah menyusul), Riwayat Persetujuan dan Aktivitas Terakhir (`aktivitas` dari `audit_log`). Menu **Proses Lanjutan**: Kirim Approval/Ajukan ulang (draft/revisi), **Buat Purchase Request** (disetujui; membuka `request-edit` dengan paket RUP terpilih), Hapus. Detail juga menyertakan timeline persetujuan (`approval`); paket `menunggu_approval` disinkronkan dengan instance approval terminal (lazy, `syncPlanItemApproval`).
 
 ### Status / state
 
@@ -82,7 +82,7 @@ Kolom kunci:
 - `plan`: `plan_id`, `tenant_id`, `plan_tipe`, `plan_tahun`, `unit_id` nullable tanpa FK, `plan_status` (header selalu `aktif` pada insert baru), audit.
 - `plan_item`: `plan_item_nama`, `plan_item_pagu`, `plan_item_saldo`, `plan_item_status` (`draft`\|`menunggu_approval`\|`disetujui`\|`ditolak`\|`dikembalikan`\|`final`), `plan_item_unit`, `jenis_pengadaan_id`, `metode_id`, uraian/latar/tujuan/lingkup, volume/satuan, sumber/kode anggaran, jenis kontrak, empat tanggal, PIC/unit kerja/catatan, `plan_item_kategori` (tetap di DB, tidak di form).
 
-DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`; status approval: `121_alter_plan_item_status_approval.sql`.
+DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`; status approval: `121_alter_plan_item_status_approval.sql`; kode paket `plan_item_kode` (format `RUP-{tahun}-{urut 4 digit}`, per tenant+tahun, diisi otomatis saat insert dengan kunci advisory): `130_alter_plan_item_kode.sql`.
 
 ### Dibaca (milik modul lain / fw)
 
@@ -93,7 +93,7 @@ DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`; status approval:
 | `organisasi` | `master-organisasi` | Picklist unit pengusul (level 1) |
 | `approval_instance` / `approval_tugas` | `_shared` (engine) | Sinkron status + timeline |
 | `fw_users` | framework | FK audit + nama approver |
-| `audit_log` | `_shared` | Jejak mutasi |
+| `audit_log` | `_shared` | Jejak mutasi; dibaca untuk Aktivitas Terakhir |
 
 ## Hubungan dengan Modul Lain
 

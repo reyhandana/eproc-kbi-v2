@@ -14,7 +14,7 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 
 ## Flow
 
-1. Daftar `request` memanggil `openRequestCreate` / `openRequestEdit` (`useRequestEdit`).
+1. Daftar `request` memanggil `openRequestCreate` / `openRequestEdit` (`useRequestEdit`). Detail RUP (`plan`) juga memanggil `openRequestCreate({ plan_item_id })`: form baru langsung memilih paket RUP itu dan mengisi otomatis field yang cocok (paket harus berstatus `disetujui` agar ada di picklist).
 2. Wizard: Identitas & anggaran (pilih paket RUP `disetujui` untuk autofill field yang cocok) → Lingkup → Lampiran → Tinjau.
 3. Langkah lampiran aktif setelah `request_id` ada.
 4. Simpan draf (`request_insert` / `request_update`); ajukan di langkah tinjau (`request_submit`).

@@ -28,6 +28,8 @@ import {
     PLAN_ITEM_STATUSES,
     PLAN_UNIT_LEVEL_SORT,
     resolvePlanSort,
+    describeAktivitas,
+    formatPlanKode,
     parseOptionalDate,
     parseOptionalKategori,
     parseOptionalText,
@@ -287,6 +289,43 @@ async function dataList(knex: Knex, ctx: Ctx) {
     };
 }
 
+/** Cache ada-tidaknya kolom plan_item_kode (skrip 130). */
+let kodeColumnCache: boolean | null = null;
+
+/** Apakah plan_item sudah punya kolom plan_item_kode. */
+async function hasKodeColumn(knex: Knex | Knex.Transaction): Promise<boolean> {
+    if (kodeColumnCache === null) {
+        kodeColumnCache = await knex.schema.hasColumn('plan_item', 'plan_item_kode');
+    }
+    return kodeColumnCache;
+}
+
+/** Aktivitas terakhir paket (10 baris audit terbaru + nama pelaku). */
+async function loadAktivitas(knex: Knex, tenantId: string, itemId: string) {
+    if (!(await knex.schema.hasTable('audit_log'))) {
+        return [];
+    }
+    const rows = (await knex('audit_log as a')
+        .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
+        .where({
+            'a.tenant_id': tenantId,
+            'a.audit_log_tipe_entitas': 'plan_item',
+            'a.audit_log_id_entitas': itemId,
+        })
+        .orderBy('a.audit_log_waktu', 'desc')
+        .limit(10)
+        .select('a.audit_log_aksi', 'a.audit_log_sesudah', 'a.audit_log_waktu', 'u.nama as aktor_nama')) as Record<
+        string,
+        unknown
+    >[];
+    return rows.map((r) => ({
+        ...describeAktivitas(r.audit_log_aksi, r.audit_log_sesudah),
+        aksi: String(r.audit_log_aksi ?? ''),
+        aktor_nama: r.aktor_nama ? String(r.aktor_nama) : null,
+        waktu: r.audit_log_waktu,
+    }));
+}
+
 /** Daftar paket paginasi (filter tahun). */
 async function planList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
@@ -313,7 +352,11 @@ async function planList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     if (jenisFilter !== '') {
         q = q.andWhere({ 'ri.jenis_pengadaan_id': requireUuid(jenisFilter) });
     }
-    q = applyKeywordIlike(q, keyword, ['ri.plan_item_nama', 'ri.plan_item_unit']);
+    const keywordCols = ['ri.plan_item_nama', 'ri.plan_item_unit'];
+    if (await hasKodeColumn(knex)) {
+        keywordCols.push('ri.plan_item_kode');
+    }
+    q = applyKeywordIlike(q, keyword, keywordCols);
 
     // Total pagu untuk kartu ringkasan (mengikuti filter, tanpa filter status).
     const paguRow = (await q.clone().clearSelect().clearOrder().sum({ s: 'ri.plan_item_pagu' }).first()) as
@@ -397,6 +440,7 @@ async function planGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
         plan_type: flags.plan_type,
         plan_binding: await loadPlanBinding(knex, tenantId),
         approval: await loadPlanApprovalTimeline(knex, tenantId, itemId),
+        aktivitas: await loadAktivitas(knex, tenantId, itemId),
     };
 }
 
@@ -431,7 +475,20 @@ async function planInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     applyFormFields(row, params, FORM_OPTIONAL_KEYS);
 
     try {
-        await knex('plan_item').insert(row);
+        await knex.transaction(async (trx) => {
+            if (await hasKodeColumn(trx)) {
+                // Kunci per tenant + tahun agar dua simpan bersamaan tidak mendapat urutan kode yang sama.
+                await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`plan_kode:${tenantId}:${tahun}`]);
+                const last = await trx.raw(
+                    `SELECT COALESCE(MAX(NULLIF(substring(ri.plan_item_kode FROM '(\\d+)$'), '')::int), 0) AS m
+                     FROM plan_item ri JOIN plan r ON r.plan_id = ri.plan_id
+                     WHERE ri.tenant_id = ? AND r.plan_tahun = ?`,
+                    [tenantId, tahun],
+                );
+                row.plan_item_kode = formatPlanKode(tahun, Number(last.rows?.[0]?.m ?? 0) + 1);
+            }
+            await trx('plan_item').insert(row);
+        });
     } catch (err) {
         reraiseDb(err);
     }
@@ -439,7 +496,7 @@ async function planInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     await audit(knex, ctx, tenantId, 'plan_item', itemId, 'insert', null, row);
 
     return {
-        result: { ok: true, plan_item_id: itemId },
+        result: { ok: true, plan_item_id: itemId, plan_item_kode: row.plan_item_kode ?? null },
         message: 'Paket plan berhasil dibuat.',
     };
 }

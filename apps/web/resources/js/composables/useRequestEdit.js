@@ -6,7 +6,7 @@ import { useModulesStore } from '@/stores/modules';
  * @param {string} [fromModuleId] Modul sumber — dikirim di payload (konteks pemanggil).
  * @returns {{
  *   openRequestEdit: (row: { request_id?: unknown, request_judul?: unknown }) => void,
- *   openRequestCreate: (opts?: { title?: string }) => void,
+ *   openRequestCreate: (opts?: { title?: string, plan_item_id?: string }) => void,
  * }}
  */
 export function useRequestEdit(fromModuleId) {
@@ -40,11 +40,12 @@ export function useRequestEdit(fromModuleId) {
     }
 
     /**
-     * Buat request baru (tanpa request_id).
-     * @param {{ title?: string }} [opts]
+     * Buat request baru (tanpa request_id). `plan_item_id` (opsional) = paket RUP yang langsung dipilih.
+     * @param {{ title?: string, plan_item_id?: string }} [opts]
      */
     function openRequestCreate(opts = {}) {
         const title = String(opts.title ?? '').trim() || 'Buat request';
+        const planItemId = String(opts.plan_item_id ?? '').trim();
         modulesStore.openModule(
             {
                 module_id: 'request-edit',
@@ -55,6 +56,7 @@ export function useRequestEdit(fromModuleId) {
             {
                 mode: 'create',
                 title,
+                ...(planItemId ? { plan_item_id: planItemId } : {}),
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
             true,

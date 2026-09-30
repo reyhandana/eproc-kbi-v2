@@ -2,6 +2,17 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-30 — desain detail paket RUP
+
+### Added
+- Halaman detail sesuai desain: breadcrumb, hero dengan kode paket + kartu Pagu/Terpakai/Saldo/Utilisasi, Informasi Paket (avatar penanggung jawab), Jadwal Pengadaan (relatif hari, durasi), kartu Dokumen Pendukung (keadaan kosong), Riwayat Persetujuan bergaya timeline, Aktivitas Terakhir.
+- Menu **Proses Lanjutan** menurut status; **Buat Purchase Request** membuka `request-edit` dengan paket RUP terpilih.
+- Kolom `plan_item_kode` (`RUP-{tahun}-{urut}`) + generator saat insert; kode ikut pencarian daftar (skrip `130`).
+- `plan_get` mengembalikan `aktivitas` (10 aktivitas audit terakhir); `detail-rules.ts` (hari relatif, durasi, utilisasi, inisial) + tes.
+
+### Changed
+- Tombol Ubah tetap tidak tampil untuk paket Disetujui (hanya lihat).
+
 ## 2026-09-30 — desain dialog Tambah/Ubah Paket RUP
 
 ### Added

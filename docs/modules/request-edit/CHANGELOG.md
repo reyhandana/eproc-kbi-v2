@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-30 — prefill dari detail RUP
+
+### Added
+- Form baru menerima `payload.plan_item_id` (dari detail RUP): paket RUP langsung terpilih dan field yang cocok terisi otomatis.
+
 ## 2026-09-10 — Rename usulan-edit → request-edit
 
 ### Changed

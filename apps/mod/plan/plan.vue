@@ -9,6 +9,7 @@ import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
+import { useRequestEdit } from '@/composables/useRequestEdit';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
@@ -30,6 +31,8 @@ const toast = useToast();
 const { confirm, confirmDelete } = useSwal();
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
+// Buka form Purchase Request (modul request-edit) dari detail RUP
+const { openRequestCreate } = useRequestEdit(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -236,6 +239,11 @@ async function handleSubmit(row) {
   }
 }
 
+/** Buka form Purchase Request dengan paket RUP ini sudah terpilih. */
+function openPurchaseRequest(row) {
+  openRequestCreate({ title: 'Buat Purchase Request', plan_item_id: row.plan_item_id });
+}
+
 /** Hapus paket setelah konfirmasi. */
 async function handleDelete(row) {
   const ok = await confirmDelete('Hapus paket?', `Paket "${row.plan_item_nama}" akan dihapus.`);
@@ -287,13 +295,15 @@ onMounted(loadPicklists);
     <PlanDetailView
       v-if="currentView === 'detail' && detail && !bootLoading"
       :module-id="MODULE_ID"
-      :module-title="moduleTitle"
+      :breadcrumb-group="breadcrumbGroup"
+      :breadcrumb-current="breadcrumbCurrent"
       :row="detail"
       :busy="saving"
       @back="goList()"
       @edit="openEdit(detail)"
       @submit="handleSubmit(detail)"
       @delete="handleDelete(detail)"
+      @request="openPurchaseRequest(detail)"
     />
 
     <PlanFormDialog

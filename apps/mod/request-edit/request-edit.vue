@@ -809,6 +809,13 @@ async function boot() {
     const id = String(props.payload?.request_id ?? '').trim();
     if (id) {
       await loadDetail(id);
+    } else {
+      // Dibuka dari detail RUP: pilih paket RUP tersebut dan isi otomatis field yang cocok.
+      const planItemId = String(props.payload?.plan_item_id ?? '').trim();
+      if (planItemId && planItemOptions.value.some((o) => o.value === planItemId)) {
+        form.plan_item_id = planItemId;
+        onPlanItemChange(planItemId);
+      }
     }
   } catch (e) {
     pageError.value = formatUserFacingError(e);
