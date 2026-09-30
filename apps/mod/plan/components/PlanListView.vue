@@ -350,7 +350,7 @@ defineExpose({ reload: loadRows });
         <h1 class="pl-title">{{ moduleTitle }}</h1>
         <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
       </div>
-      <Button v-if="canInsert" label="Tambah Paket RUP" icon="pi pi-plus" class="pl-add" @click="emit('add')" />
+      <Button v-if="canInsert" label="Tambah Paket RUP" icon="pi pi-plus" size="small" class="pl-add" @click="emit('add')" />
     </header>
 
     <!-- ── Kartu ringkasan ── -->
@@ -389,19 +389,19 @@ defineExpose({ reload: loadRows });
     <section class="pl-filters">
       <div class="pl-filter">
         <label for="pl-f-tahun">Tahun</label>
-        <Select id="pl-f-tahun" v-model="filterTahun" :options="tahunOptions" option-label="label" option-value="value" class="w-full" @change="applyFilters" />
+        <Select id="pl-f-tahun" v-model="filterTahun" :options="tahunOptions" option-label="label" option-value="value" size="small" class="w-full" @change="applyFilters" />
       </div>
       <div class="pl-filter">
         <label for="pl-f-unit">Unit</label>
-        <Select id="pl-f-unit" v-model="filterUnit" :options="unitSelect" option-label="label" option-value="value" filter class="w-full" @change="applyFilters" />
+        <Select id="pl-f-unit" v-model="filterUnit" :options="unitSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Unit" class="w-full" @change="applyFilters" />
       </div>
       <div class="pl-filter">
         <label for="pl-f-jenis">Jenis</label>
-        <Select id="pl-f-jenis" v-model="filterJenis" :options="jenisSelect" option-label="label" option-value="value" filter class="w-full" @change="applyFilters" />
+        <Select id="pl-f-jenis" v-model="filterJenis" :options="jenisSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Jenis" class="w-full" @change="applyFilters" />
       </div>
       <div class="pl-filter">
         <label for="pl-f-status">Status</label>
-        <Select id="pl-f-status" v-model="filterStatus" :options="statusSelect" option-label="label" option-value="value" class="w-full" @change="applyFilters" />
+        <Select id="pl-f-status" v-model="filterStatus" :options="statusSelect" option-label="label" option-value="value" size="small" placeholder="Semua Status" class="w-full" @change="applyFilters" />
       </div>
       <div class="pl-search">
         <i class="pi pi-search" aria-hidden="true"></i>
@@ -416,7 +416,7 @@ defineExpose({ reload: loadRows });
           <i class="pi pi-times" aria-hidden="true"></i>
         </button>
       </div>
-      <Button label="Export" icon="pi pi-download" icon-pos="left" severity="secondary" outlined class="pl-export" :loading="exporting" aria-haspopup="true" @click="toggleExport">
+      <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" aria-haspopup="true" @click="toggleExport">
         <template #default>
           <i class="pi pi-download" aria-hidden="true"></i>
           <span>Export</span>
@@ -424,11 +424,12 @@ defineExpose({ reload: loadRows });
         </template>
       </Button>
       <Menu ref="exportMenuRef" :model="exportItems" popup />
-      <Button icon="pi pi-refresh" severity="secondary" outlined class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
+      <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
     </section>
 
     <!-- ── Tabel ── -->
     <section class="pl-table-card">
+      <div class="pl-table-scroll">
       <DataTable
         v-model:selection="selected"
         :value="rows"
@@ -445,7 +446,7 @@ defineExpose({ reload: loadRows });
           <div class="pl-empty">Belum ada paket RUP untuk filter ini.</div>
         </template>
         <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />
-        <Column field="nama" header="Paket" sortable style="min-width: 17rem">
+        <Column field="nama" header="Paket" sortable style="min-width: 14rem">
           <template #body="{ data }">
             <button type="button" class="pl-link" @click="emit('view', data)">
               <RefHighlightText :text="data.plan_item_nama" :keyword="appliedKeyword" />
@@ -453,7 +454,7 @@ defineExpose({ reload: loadRows });
             <span v-if="data.plan_item_uraian" class="pl-sub pl-clip">{{ data.plan_item_uraian }}</span>
           </template>
         </Column>
-        <Column field="unit" header="Unit" sortable style="min-width: 12rem">
+        <Column field="unit" header="Unit" sortable style="min-width: 10rem">
           <template #body="{ data }">
             <RefHighlightText :text="data.plan_item_unit || '—'" :keyword="appliedKeyword" />
             <span v-if="data.plan_item_pic" class="pl-sub">{{ data.plan_item_pic }}</span>
@@ -465,7 +466,7 @@ defineExpose({ reload: loadRows });
             <span class="pl-sub">{{ data.metode_nama || '—' }}</span>
           </template>
         </Column>
-        <Column field="jadwal" header="Jadwal" sortable style="min-width: 13rem">
+        <Column field="jadwal" header="Jadwal" sortable style="min-width: 11rem">
           <template #body="{ data }">
             {{ jadwalText(data) }}
             <span v-if="durasiText(data)" class="pl-sub">{{ durasiText(data) }}</span>
@@ -477,7 +478,7 @@ defineExpose({ reload: loadRows });
             <span class="pl-sub">Saldo: {{ money(data.plan_item_saldo) }}</span>
           </template>
         </Column>
-        <Column field="status" header="Status" sortable style="min-width: 11rem">
+        <Column field="status" header="Status" sortable style="min-width: 9.5rem">
           <template #body="{ data }"><RefStatusTag :status="data.plan_item_status" /></template>
         </Column>
         <Column header="Aksi" style="width: 9rem">
@@ -502,13 +503,14 @@ defineExpose({ reload: loadRows });
           </template>
         </Column>
       </DataTable>
+      </div>
       <Menu ref="rowMenuRef" :model="rowMenuItems" popup />
 
       <!-- ── Footer: baris per halaman + paginasi ── -->
       <footer class="pl-pager">
         <div class="pl-pager-left">
           <span>Baris per halaman</span>
-          <Select v-model="limit" :options="rowsOptions" class="pl-pager-select" aria-label="Baris per halaman" @change="onRowsChange" />
+          <Select v-model="limit" :options="rowsOptions" size="small" class="pl-pager-select" aria-label="Baris per halaman" @change="onRowsChange" />
           <span>{{ rangeText }} dari <strong>{{ total }}</strong> paket</span>
         </div>
         <nav class="pl-pager-right" aria-label="Navigasi halaman">
