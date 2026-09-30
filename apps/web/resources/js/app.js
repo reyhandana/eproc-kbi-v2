@@ -64,6 +64,7 @@ import router from './router';
 import App from './App.vue';
 import { useAuthStore } from './stores/auth';
 import { installVueFilters } from './plugins/vueFilters.js';
+import { NAMA_BULAN, NAMA_HARI } from './utils/formatters.js';
 import AppSelect from './components/ui/AppSelect.vue';
 import AppColorPicker from './components/ui/AppColorPicker.vue';
 import AppTable from './components/ui/AppTable.vue';
@@ -101,6 +102,26 @@ app.use(PrimeVue, {
         },
     },
 });
+
+// Locale Indonesia untuk komponen PrimeVue (DatePicker: "15 Oktober 2026", hari Senin–Minggu).
+// Digabung ke locale bawaan agar kunci lain (filter DataTable, aria) tetap ada.
+const primeConfig = app.config.globalProperties.$primevue?.config;
+if (primeConfig) {
+    primeConfig.locale = {
+        ...primeConfig.locale,
+        firstDayOfWeek: 1,
+        dayNames: NAMA_HARI,
+        dayNamesShort: NAMA_HARI.map((h) => h.slice(0, 3)),
+        dayNamesMin: NAMA_HARI.map((h) => h.slice(0, 2)),
+        monthNames: NAMA_BULAN,
+        monthNamesShort: NAMA_BULAN.map((b) => b.slice(0, 3)),
+        today: 'Hari ini',
+        clear: 'Bersihkan',
+        weekHeader: 'Mg',
+        dateFormat: 'dd/mm/yy',
+    };
+}
+
 app.use(ToastService);
 
 app.component('Button', Button);

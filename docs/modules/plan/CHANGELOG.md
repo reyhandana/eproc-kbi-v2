@@ -2,6 +2,17 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-09-30 — desain dialog Tambah/Ubah Paket RUP
+
+### Added
+- Dialog dua kolom sesuai desain: bagian Informasi Paket, Klasifikasi Pengadaan, Anggaran, Jadwal Pengadaan, Uraian Kebutuhan; panel Ringkasan Paket live + Kelengkapan Informasi (persen, checklist per bagian) + kartu informasi dokumen pendukung.
+- Tombol **Simpan Draft** (simpan & kembali ke daftar) dan **Simpan & Lanjutkan** (semua isian wajib, buka detail).
+- `form-rules.ts` (`evaluateForm`, `validateForSave`) + tes.
+- Locale Indonesia untuk PrimeVue (`app.js`): DatePicker menampilkan "15 Oktober 2026".
+
+### Changed
+- Field **Catatan** tidak lagi di form (nilai lama tetap tersimpan); Penanggung Jawab dan Sumber Anggaran kini wajib untuk Simpan & Lanjutkan; Tahun Anggaran berupa pilihan.
+
 ## 2026-09-29 — desain daftar RUP
 
 ### Added

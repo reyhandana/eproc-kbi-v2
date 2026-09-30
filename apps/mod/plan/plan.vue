@@ -183,8 +183,11 @@ async function openEdit(row) {
   }
 }
 
-/** Simpan paket (tambah/ubah); setelah tambah langsung buka detailnya. */
-async function handleSave(payload) {
+/**
+ * Simpan paket (tambah/ubah). mode `draft` → tutup & kembali ke daftar;
+ * mode `lanjut` → tutup & buka halaman detail paket.
+ */
+async function handleSave(payload, mode = 'draft') {
   saving.value = true;
   formError.value = '';
   try {
@@ -194,10 +197,10 @@ async function handleSave(payload) {
     formVisible.value = false;
     listDirty.value = true;
     const id = payload.plan_item_id || res?.result?.plan_item_id;
-    if (currentView.value === 'detail' && id) {
-      await loadDetail(id);
-    } else if (!isEdit && id) {
+    if (mode === 'lanjut' && id) {
       await goDetail({ plan_item_id: id });
+    } else if (currentView.value === 'detail' && id) {
+      await loadDetail(id);
     } else {
       await goList({ refresh: true });
     }
