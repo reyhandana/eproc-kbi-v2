@@ -8,12 +8,25 @@
 
 ## Tujuan Modul
 
-> **Catatan istilah (2026-10-01):** sejak modul `procurement-request`, *Procurement Request* adalah dokumen tersendiri yang dibentuk tim pengadaan dari RUP/PR (lihat `docs/modules/procurement-request/SPEC.md`). Pembentukan Paket dari ProcReq (`paket_proc_req`) belum diimplementasikan; paket saat ini masih dibentuk dari PR (`paket_request`) dan/atau paket RUP.
+> **Catatan istilah (2026-10-01):** sejak modul `procurement-request`, *Procurement Request* adalah dokumen tersendiri yang dibentuk tim pengadaan dari RUP/PR (lihat `docs/modules/procurement-request/SPEC.md`). Pembentukan Paket dari ProcReq disetujui (`paket_proc_req`) diimplementasikan 2026-10-01 — lihat bagian *Paket dari Procurement Request* di bawah. Jalur lama (PR `paket_request` / paket RUP) tetap dikenali oleh `paket_insert`.
 
 
 Modul ini adalah **jantung siklus pengadaan**: membentuk **paket** (Procurement Request) dari **satu/banyak `request`** disetujui dan/atau **`plan_item` saja** (plan-only), menyimpan dokumen paket (TOR/KAK, HPS rahasia, undangan, BA, hasil evaluasi, penetapan), dan **mengorkestrasi tahap** lewat Stage Registry internal di dalam boundary `module_id = paket` (bukan `fw_modules` terpisah per tahap).
 
 Plug-and-play tahap = sub-handler di `apps/mod/paket/stages/` yang di-resolve lewat dispatcher `option=stage` + otorisasi granular `stage_{tahap_kode}_{open|submit|close|summary}`. Modul tetangga (tender/bidding/evaluasi/kontrak) berinteraksi lewat **tabel domain bersama** (`paket_tahap` sebagai SSOT status), bukan panggilan handler antar-modul.
+
+## Paket dari Procurement Request (2026-10-01)
+
+- **Wadah**: satu paket memuat satu atau beberapa ProcReq berstatus `disetujui` yang **metodenya sama**; satu ProcReq hanya berada di satu paket aktif (`paket_proc_req`, unik parsial `aktif`).
+- **Bentuk Paket** (daftar → dialog pilih ProcReq → form tab `paket-edit`): `paket_insert` dengan `proc_req_ids[]` mengunci ProcReq (`FOR UPDATE`), menyalin header (judul, HPS = Σ, TKDN/KBLI, jenis, kategori, anggaran, lokasi), item (snapshot `paket_item`), tahap (`paket_tahap` + jadwal), persyaratan, tim, penyedia, dokumen; paket `draft`, ProcReq → `menjadi_paket` (+ riwayat), `paket_status_history`, audit.
+- **Status** tetap (`draft, published, berjalan, evaluasi, selesai, dibatalkan, tender_ulang`). Ubah hanya saat `draft`; **Umumkan** (`paket_publish`) dari `draft`.
+- **Batalkan** (`paket_cancel`, alasan wajib; dari draft/published/berjalan/evaluasi, tidak boleh bila sudah ada kontrak): paket `dibatalkan`, ProcReq dilepas kembali `disetujui`, penyedia diundang diberi tahu (gagal-diam).
+- **Tender ulang** (`paket_retender`): paket baru `draft` (`paket_parent_id`, `paket_tender_ke + 1`) berisi data yang sama; ProcReq dipindah; paket lama `tender_ulang`.
+- **Daftar** (`paket_list`): tab per metode + jumlah, 4 kartu (total, HPS, berjalan, draft), filter tahun/unit/status/pengumuman/kata kunci, urut server (whitelist), `summary` (status_counts, metode_counts, total_hps, opsi).
+- **Detail** (`paket_get`): hero + informasi + ProcReq sumber + item + jadwal + persyaratan + dokumen + riwayat status + tim/penyedia + riwayat tender (induk/turunan) + aktivitas; bagian **Proses Pengadaan** = ruang kerja tahap lama (`PaketWorkspace.vue`, Stage Engine tidak berubah).
+- **Penyedia diundang**: `tender_undangan` kini juga membaca `paket_vendor` selain `request_vendor`.
+- DDL: `docs/database/script/143_alter_paket_proc_req.sql`; registrasi/RBAC: `144_insert_paket_edit_module.sql` (juga memperbaiki RBAC `stage_masa_sanggah_*`).
+- Action baru: `paket_update`, `paket_cancel`, `paket_retender`, `paket_proc_req_picklist`. Event UI: `fw:paket-saved`.
 
 ## Flow
 

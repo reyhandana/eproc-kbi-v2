@@ -1,5 +1,20 @@
 # Changelog: paket
 
+## 2026-10-01 — Paket dari Procurement Request
+
+### Added
+- Pembentukan paket dari Procurement Request disetujui (1 paket ← banyak ProcReq, 1 ProcReq ↔ 1 paket aktif): tabel `paket_proc_req`, `paket_item`, `paket_persyaratan`, `paket_tim`, `paket_vendor`, `paket_status_history`; kolom baru di `paket` (`paket_kode` `PKT-{tahun}-{urut}`, unit, tahun, jenis, kategori, anggaran, `paket_parent_id`, `paket_tender_ke`, `paket_alasan_batal`), `paket_tahap` (jadwal), `paket_dokumen` (nomor/tanggal/publik/label, jenis `lainnya`).
+- Aksi `paket_update`, `paket_cancel`, `paket_retender`, `paket_proc_req_picklist`; `paket_list` baru (filter, sort server, ringkasan, tab metode); `paket_get` + data tambahan.
+- UI standar RUP: daftar (tab metode + kartu + filter), detail (hero, riwayat status, lineage tender), form tab `paket-edit`.
+
+### Changed
+- UI lama satu file dipecah: ruang kerja tahap dipindah ke `components/PaketWorkspace.vue` (perilaku tidak berubah).
+- `paket_publish` mencatat riwayat status.
+- `tender_undangan` membaca juga `paket_vendor`.
+
+### Fixed
+- RBAC `stage_masa_sanggah_*` didaftarkan (skrip 144).
+
 ## 2026-09-10 — N:M request + plan-only
 
 ### Added

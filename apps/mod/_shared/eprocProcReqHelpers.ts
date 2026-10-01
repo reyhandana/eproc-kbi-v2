@@ -63,7 +63,8 @@ const TRANSISI: Record<string, readonly string[]> = {
     pending: ['disetujui', 'ditolak', 'dikembalikan'],
     disetujui: ['menjadi_paket', 'dibatalkan'],
     ditolak: [],
-    menjadi_paket: [],
+    // Paket dibatalkan / ditender ulang melepas ProcReq kembali ke disetujui.
+    menjadi_paket: ['disetujui'],
     dibatalkan: [],
 };
 

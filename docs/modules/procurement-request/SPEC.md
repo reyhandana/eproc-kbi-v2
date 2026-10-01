@@ -66,3 +66,7 @@ Window event `fw:proc-req-saved` (dari form) memuat ulang daftar/detail.
 ## Bukan Tanggung Jawab Modul Ini
 
 Pembentukan Paket dari ProcReq (`paket_proc_req`), tahap 6–10 (proses, kontrak, pelaksanaan, penerimaan, pembayaran), unggah berkas nyata, notifikasi email.
+
+## Catatan: menjadi paket (2026-10-01)
+
+ProcReq `disetujui` dapat dibentuk menjadi paket lewat modul `paket` (`paket_insert` dengan `proc_req_ids`): status → `menjadi_paket`. Bila paket dibatalkan/ditender ulang, ProcReq dilepas kembali ke `disetujui` (transisi `menjadi_paket → disetujui`).

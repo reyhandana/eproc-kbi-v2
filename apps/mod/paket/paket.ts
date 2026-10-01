@@ -26,6 +26,15 @@ import {
     type StageLifecycleAction,
     type TahapWajibStatus,
 } from './helpers.js';
+import {
+    paketCancel,
+    paketExtras,
+    paketInsertFromProcReq,
+    paketListPage,
+    paketProcReqPicklist,
+    paketRetender,
+    paketUpdateDraft,
+} from '../_shared/eprocPaketService.js';
 import './stages/bootstrap.js';
 import { stageRegistry } from './stages/registry.js';
 import type { StageContext, TenantConfigSnapshot } from './stages/types.js';
@@ -264,48 +273,14 @@ async function dataList(knex: Knex, ctx: Ctx): Promise<Record<string, unknown>> 
     };
 }
 
-/** paket.list — daftar paginasi. */
+/** paket.list — daftar paginasi dengan filter, urutan server, dan ringkasan (service bersama). */
 async function paketList(
     knex: Knex,
     ctx: Ctx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
     await ctx.authorize(ctx.moduleId, 'paket_list');
-    const tenantId = tenantOf(ctx);
-    await assertTable(knex, 'paket');
-    const { page, limit, offset } = parsePageLimit(params);
-    const q = knex('paket as p')
-        .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
-        .where({ 'p.tenant_id': tenantId })
-        .select(
-            'p.paket_id',
-            'p.plan_item_id',
-            'p.metode_id',
-            'p.evaluasi_metode_id',
-            'p.paket_judul',
-            'p.paket_hps',
-            'p.paket_status',
-            'p.paket_pic_user_id',
-            'p.created_at',
-            'p.updated_at',
-            'm.metode_nama',
-            'm.metode_kode',
-        );
-
-    const status = String(params.status ?? params.paket_status ?? '').trim();
-    if (status !== '') {
-        q.andWhere('p.paket_status', status);
-    }
-    applyKeywordIlike(q, String(params.keyword ?? params.q ?? ''), [
-        'p.paket_judul',
-        'm.metode_nama',
-        'm.metode_kode',
-    ]);
-
-    const countQ = q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
-    const total = countNum((await countQ) as Record<string, unknown>);
-    const rows = await q.orderBy('p.updated_at', 'desc').offset(offset).limit(limit);
-    return listResponse(rows, total, page, limit);
+    return paketListPage(knex, ctx, params);
 }
 
 /** paket.get — detail + tahap + dokumen. */
@@ -387,6 +362,8 @@ async function paketGet(
         tahapan: tahapanEnriched,
         requests,
         dokumen,
+        // Data tambahan paket berbasis Procurement Request (kosong untuk paket lama).
+        ...(await paketExtras(knex, tenantId, paket)),
     };
 }
 
@@ -397,6 +374,10 @@ async function paketInsert(
     params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
     await ctx.authorize(ctx.moduleId, 'paket_insert');
+    // Jalur baru: bentuk paket dari Procurement Request disetujui.
+    if (Array.isArray(params.proc_req_ids) && params.proc_req_ids.length > 0) {
+        return paketInsertFromProcReq(knex, ctx, params);
+    }
     const tenantId = tenantOf(ctx);
     await assertTable(knex, 'paket');
     await assertTable(knex, MD_TABLE.metodeTahap);
@@ -628,6 +609,16 @@ async function paketPublish(
         });
     });
 
+    if (await knex.schema.hasTable('paket_status_history')) {
+        await knex('paket_status_history').insert({
+            tenant_id: tenantId,
+            paket_id: paketId,
+            status_dari: 'draft',
+            status_ke: 'published',
+            user_id: ctx.userId,
+            catatan: null,
+        });
+    }
     await audit(knex, ctx, tenantId, 'paket', paketId, 'publish', before, {
         paket_status: 'published',
     });
@@ -1105,6 +1096,18 @@ async function handle(
             return paketPublish(knex, ctx, params);
         case 'paket.ubah_evaluasi_metode':
             return paketUbahEvaluasiMetode(knex, ctx, params);
+        case 'paket.update':
+            await ctx.authorize(ctx.moduleId, 'paket_update');
+            return paketUpdateDraft(knex, ctx, params);
+        case 'paket.cancel':
+            await ctx.authorize(ctx.moduleId, 'paket_cancel');
+            return paketCancel(knex, ctx, params);
+        case 'paket.retender':
+            await ctx.authorize(ctx.moduleId, 'paket_retender');
+            return paketRetender(knex, ctx, params);
+        case 'paket.proc_req_picklist':
+            await ctx.authorize(ctx.moduleId, 'paket_proc_req_picklist');
+            return paketProcReqPicklist(knex, ctx, params);
         case 'paket.request_picklist':
             return paketRequestPicklist(knex, ctx, params);
         case 'paket.plan_item_picklist':

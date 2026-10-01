@@ -39,6 +39,7 @@ describe('status & transisi', () => {
         assert.equal(canTransition('draft', 'disetujui'), false);
         assert.equal(canTransition('ditolak', 'pending'), false);
         assert.equal(canTransition('menjadi_paket', 'dibatalkan'), false);
+        assert.equal(canTransition('menjadi_paket', 'disetujui'), true);
     });
 });
 

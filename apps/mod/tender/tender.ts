@@ -359,6 +359,17 @@ async function undanganKirim(knex: Knex, ctx: Ctx, params: Record<string, unknow
         }
     }
 
+    // Paket berbasis Procurement Request: kandidat undangan dari penyedia yang dipilih di paket.
+    if (await knex.schema.hasTable('paket_vendor')) {
+        const pvRows = await knex('paket_vendor').where({ paket_id: paketId, tenant_id: tenantId }).select('vendor_id');
+        for (const r of pvRows) {
+            const vid = String((r as { vendor_id?: unknown }).vendor_id ?? '').trim();
+            if (vid && !fromRequest.includes(vid)) {
+                fromRequest.push(vid);
+            }
+        }
+    }
+
     const payloadIds: string[] = [];
     const rawList = params.vendor_ids ?? params.vendor_id;
     if (Array.isArray(rawList)) {

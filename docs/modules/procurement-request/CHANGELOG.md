@@ -1,5 +1,10 @@
 # Changelog: procurement-request
 
+## 2026-10-01 — dipakai paket
+
+### Changed
+- Transisi `menjadi_paket → disetujui` diizinkan (pelepasan saat paket dibatalkan/tender ulang).
+
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ## 2026-10-01 — modul baru

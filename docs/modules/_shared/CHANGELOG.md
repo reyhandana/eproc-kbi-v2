@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-01 — service Paket Pengadaan
+
+### Added
+- `eprocPaketService.ts`, `eprocPaketHelpers.ts` (+ tes): bentuk paket dari ProcReq, ubah draft, batalkan, tender ulang, daftar/detail tambahan, picklist.
+
 ## 2026-10-01 — service Procurement Request
 
 ### Added
