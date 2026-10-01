@@ -46,7 +46,7 @@ export type Ctx = {
 };
 
 /** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+function tenantOf(ctx: Omit<Ctx, 'hashPassword'>): string {
     try {
         return resolveTenantId(ctx as unknown as EprocCtx);
     } catch {
@@ -1664,7 +1664,7 @@ export async function vendorPicDelete(knex: Knex, ctx: Ctx, params: Record<strin
 }
 
 /** Picklist KBLI dari master (kode + nama); cari kode/nama, maks. 50 baris. */
-export async function vendorKbliPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+export async function vendorKbliPicklist(knex: Knex, ctx: Omit<Ctx, 'hashPassword'>, params: Record<string, unknown>) {
     const tenantId = tenantOf(ctx);
     if (!(await knex.schema.hasTable('md_kbli'))) {
         return [];

@@ -41,10 +41,10 @@ BEGIN
         VALUES
             ('procurement-request', 'ProcurementRequest', 'Procurement Request',
              'Bentuk dan kelola permintaan pengadaan dari RUP atau Purchase Request yang disetujui.',
-             %L, 'ti ti-clipboard-list', 1, 1, 'tabpanel', 134, md5(random()::text || clock_timestamp()::text), NOW(), NOW()),
+             %L, 'ti ti-clipboard', 1, 1, 'tabpanel', 134, md5(random()::text || clock_timestamp()::text), NOW(), NOW()),
             ('procurement-request-approval', 'ProcurementRequestApproval', 'Persetujuan Procurement Request',
              'Tinjau dan putuskan Procurement Request yang menunggu persetujuan Anda.',
-             %L, 'ti ti-checklist', 1, 1, 'tabpanel', 135, md5(random()::text || clock_timestamp()::text), NOW(), NOW()),
+             %L, 'ti ti-file-check', 1, 1, 'tabpanel', 135, md5(random()::text || clock_timestamp()::text), NOW(), NOW()),
             ('procurement-request-edit', 'ProcurementRequestEdit', 'Tambah / Ubah Procurement Request',
              'Form Procurement Request bertab — dibuka sebagai tab dari daftar Procurement Request.',
              %L, 'ti ti-pencil', 1, 0, 'panel', 136, md5(random()::text || clock_timestamp()::text), NOW(), NOW())
