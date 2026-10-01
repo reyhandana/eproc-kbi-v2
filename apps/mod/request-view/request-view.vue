@@ -143,6 +143,11 @@ const tahun = computed(() => {
   const y = t ? new Date(t).getFullYear() : NaN;
   return Number.isFinite(y) ? y : '';
 });
+/** Label status turunan PR terhadap Procurement Request. */
+const alokasiLabel = computed(() => {
+  const m = { belum: 'Belum diproses menjadi Procurement Request.', sebagian: 'Diproses sebagian menjadi Procurement Request.', penuh: 'Seluruh jumlah sudah diproses menjadi Procurement Request.' };
+  return m[detail.value?.alokasi_status] || m.belum;
+});
 /** Aktivitas terakhir. */
 const aktivitas = computed(() => detail.value?.aktivitas ?? []);
 /** Ada peringatan revisi/penolakan + catatan approver terakhir. */
@@ -412,6 +417,20 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
                 <p class="pl-d-lingkup-total">Subtotal: <strong>{{ money(lingkupTotal(row)) }}</strong></p>
               </article>
               <p v-if="(detail.lingkup || []).length" class="pl-d-lingkup-total">Total HPS: <strong>{{ money(detail.request_hps) }}</strong></p>
+            </section>
+
+            <section v-if="(detail.proc_req || []).length" class="pl-d-card">
+              <h2 class="pl-d-card-title"><i class="pi pi-clipboard" aria-hidden="true"></i>Procurement Request</h2>
+              <p class="pl-sub">{{ alokasiLabel }}</p>
+              <ul class="pl-d-files">
+                <li v-for="p in detail.proc_req" :key="p.proc_req_id">
+                  <i class="pi pi-clipboard" aria-hidden="true"></i>
+                  <div class="min-w-0">
+                    <strong>{{ p.proc_req_nomor || 'Procurement Request' }}</strong>
+                    <span class="pl-sub">{{ p.proc_req_judul }} • {{ Number(p.qty) }} dialokasikan • {{ p.proc_req_status }}</span>
+                  </div>
+                </li>
+              </ul>
             </section>
 
             <section class="pl-d-card">

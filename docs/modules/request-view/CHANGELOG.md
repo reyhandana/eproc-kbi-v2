@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-01 — kartu Procurement Request
+
+### Added
+- Kartu Procurement Request pada detail PR: daftar ProcReq turunan dan status pemrosesan.
+
 ## 2026-09-30 — standar UI baru (rule 25)
 
 ### Changed

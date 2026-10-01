@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-01 — service Procurement Request
+
+### Added
+- `eprocProcReqService.ts`, `eprocProcReqHelpers.ts`, `eprocProcReqApproval.ts`: pembentukan ProcReq (3 pola, alokasi qty level item dengan kunci baris), transisi status + riwayat, approval tipe `procurement_request`, picklist.
+
 ## 2026-09-30 — service vendor dipusatkan
 
 ### Changed

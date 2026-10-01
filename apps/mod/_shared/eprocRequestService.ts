@@ -20,6 +20,7 @@ import {
     syncRequestApproval,
 } from './eprocRequestApproval.js';
 import { loadFlags } from './eprocFlags.js';
+import { alokasiStatus, PROC_REQ_STATUS_LEPAS_ALOKASI } from './eprocProcReqHelpers.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import { getStrukturUserContext, listOrganisasiPicklist, STR_TABLE } from './eprocStruktur.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
@@ -802,8 +803,33 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
         await loadRequestAktivitas(knex, tenantId, requestId),
         approvalStepsToAktivitas(approval.steps),
     );
+    // Keterkaitan dengan Procurement Request (alokasi qty di level item) + status turunan PR.
+    let procReq: Record<string, unknown>[] = [];
+    let alokasi = 'belum';
+    if (await knex.schema.hasTable('proc_req_item_source')) {
+        procReq = (await knex('proc_req_item_source as s')
+            .join('proc_req_item as i', 'i.proc_req_item_id', 's.proc_req_item_id')
+            .join('proc_req as p', 'p.proc_req_id', 'i.proc_req_id')
+            .join('request_lingkup_item as li', 'li.request_lingkup_item_id', 's.request_lingkup_item_id')
+            .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
+            .where({ 'l.request_id': requestId, 'p.tenant_id': tenantId })
+            .groupBy('p.proc_req_id', 'p.proc_req_nomor', 'p.proc_req_judul', 'p.proc_req_status')
+            .select('p.proc_req_id', 'p.proc_req_nomor', 'p.proc_req_judul', 'p.proc_req_status')
+            .sum({ qty: 's.qty_alokasi' })) as Record<string, unknown>[];
+        const aktif = procReq
+            .filter((r) => !PROC_REQ_STATUS_LEPAS_ALOKASI.includes(String(r.proc_req_status)))
+            .reduce((a, r) => a + Number(r.qty ?? 0), 0);
+        const totalRow = (await knex('request_lingkup_item as li')
+            .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
+            .where('l.request_id', requestId)
+            .sum({ t: 'li.request_lingkup_item_qty' })
+            .first()) as Record<string, unknown> | undefined;
+        alokasi = alokasiStatus(totalRow?.t, aktif);
+    }
     return {
         ...row,
+        proc_req: procReq,
+        alokasi_status: alokasi,
         unit_nama: unitNama,
         approval,
         aktivitas,

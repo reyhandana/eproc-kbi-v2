@@ -8,6 +8,9 @@
 
 ## Tujuan Modul
 
+> **Catatan istilah (2026-10-01):** sejak modul `procurement-request`, *Procurement Request* adalah dokumen tersendiri yang dibentuk tim pengadaan dari RUP/PR (lihat `docs/modules/procurement-request/SPEC.md`). Pembentukan Paket dari ProcReq (`paket_proc_req`) belum diimplementasikan; paket saat ini masih dibentuk dari PR (`paket_request`) dan/atau paket RUP.
+
+
 Modul ini adalah **jantung siklus pengadaan**: membentuk **paket** (Procurement Request) dari **satu/banyak `request`** disetujui dan/atau **`plan_item` saja** (plan-only), menyimpan dokumen paket (TOR/KAK, HPS rahasia, undangan, BA, hasil evaluasi, penetapan), dan **mengorkestrasi tahap** lewat Stage Registry internal di dalam boundary `module_id = paket` (bukan `fw_modules` terpisah per tahap).
 
 Plug-and-play tahap = sub-handler di `apps/mod/paket/stages/` yang di-resolve lewat dispatcher `option=stage` + otorisasi granular `stage_{tahap_kode}_{open|submit|close|summary}`. Modul tetangga (tender/bidding/evaluasi/kontrak) berinteraksi lewat **tabel domain bersama** (`paket_tahap` sebagai SSOT status), bukan panggilan handler antar-modul.

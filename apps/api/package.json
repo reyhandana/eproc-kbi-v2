@@ -8,7 +8,7 @@
         "build": "tsc && tsc -p ../mod/tsconfig.node.json",
         "start": "node ../../artifact/api/index.js",
         "build:modules": "tsc -p ../mod/tsconfig.node.json",
-        "test": "tsx --test 'src/**/*.test.ts' '../mod/_shared/*.test.ts' '../mod/master-alur-sistem/*.test.ts' '../mod/plan/*.test.ts' '../mod/plan-approval/*.test.ts' '../mod/plan-edit/*.test.ts' '../mod/vendor/*.test.ts' '../mod/vendor-edit/*.test.ts' '../mod/request/*.test.ts' '../mod/request-edit/*.test.ts' '../mod/request-approval/*.test.ts' ../mod/dev-db-explorer/devDbExplorerSensitiveMode.test.js",
+        "test": "tsx --test 'src/**/*.test.ts' '../mod/_shared/*.test.ts' '../mod/master-alur-sistem/*.test.ts' '../mod/plan/*.test.ts' '../mod/plan-approval/*.test.ts' '../mod/plan-edit/*.test.ts' '../mod/vendor/*.test.ts' '../mod/vendor-edit/*.test.ts' '../mod/procurement-request-edit/*.test.ts' '../mod/procurement-request-approval/*.test.ts' '../mod/request/*.test.ts' '../mod/request-edit/*.test.ts' '../mod/request-approval/*.test.ts' ../mod/dev-db-explorer/devDbExplorerSensitiveMode.test.js",
         "test:realtime-integration": "tsx --test src/routes/realtime.integration.spec.ts",
         "typecheck": "tsc --noEmit"
     },

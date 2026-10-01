@@ -1,5 +1,10 @@
 # Changelog: request
 
+## 2026-10-01 — keterkaitan Procurement Request
+
+### Added
+- `request_get` memuat `proc_req[]` (nomor, status, jumlah dialokasikan) dan `alokasi_status` (belum/sebagian/penuh, dihitung dari alokasi aktif). Detail PR menampilkan kartu "Procurement Request".
+
 ## 2026-09-30 — tautan inbox approval
 
 ### Changed
