@@ -1,4 +1,4 @@
-import { isValidNpwp } from '../_shared/eprocVendorHelpers.ts';
+import { isValidNpwp } from '../_shared/eprocVendorHelpers.js';
 
 /** Mode simpan form penyedia: draf (isian minimal) atau lanjutkan (siap diajukan di detail). */
 export type VendorSaveMode = 'draft' | 'lanjut';

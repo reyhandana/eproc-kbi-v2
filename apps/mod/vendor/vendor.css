@@ -959,3 +959,18 @@ html[data-theme='dark'] .module-vendor .drc-hl-match {
   font-size: 0.8rem;
   font-weight: 600;
 }
+
+/* Teks bantu kedua di bawah judul sel + keadaan kosong (dari plan.css) */
+.module-vendor .pl-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-vendor .pl-empty,
+.module-vendor .ap-timeline-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}

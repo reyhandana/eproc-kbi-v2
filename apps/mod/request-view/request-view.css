@@ -600,3 +600,18 @@ html[data-theme='dark'] .module-request-view .drc-hl-match {
 .module-request-view .pl-d-files li > div {
   flex: 1;
 }
+
+/* Teks bantu kedua di bawah judul sel + keadaan kosong (dari plan.css) */
+.module-request-view .pl-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .pl-empty,
+.module-request-view .ap-timeline-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}
