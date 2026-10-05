@@ -62,3 +62,11 @@ Semua untuk `developer`, `admin-master-data`, `tim-pengadaan`, `vendor` (skrip `
 ## Bukan Tanggung Jawab Modul Ini
 
 Daftar, detail, verifikasi, blacklist, kinerja, helpdesk, pemberitahuan massal — modul `vendor`. Unggah berkas nyata, master wilayah/bank/bidang usaha, tab Tenaga Ahli/Peralatan/Pajak/Keuangan/Sertifikat — belum ada.
+
+## Unggah berkas (2026-10-05)
+
+Isian berkas (NIB, izin, akta, lampiran pengurus, logo, KOP surat) kini punya tombol **Unggah** di samping kolom tautan (tautan manual tetap bisa). Aksi `vendor_file_upload` (multipart via `moduleWithFiles`): hanya untuk penyedia yang boleh diubah dan sudah tersimpan sebagai draft; PDF/gambar/Word/Excel maks. 10 MB, isi berkas dicek terhadap ekstensi, logo/KOP wajib gambar. Berkas disimpan di disk publik `vendor/{vendor_id}/{tujuan}_{waktu}_{acak}.{ext}` dan URL `/storage/…` diisi ke form. Catatan: `/storage` disajikan publik — nama acak mencegah tebakan, tetapi bukan kontrol akses. Skrip RBAC: `149_insert_vendor_file_upload_action.sql`.
+
+## Dialog input standar (2026-10-05)
+
+Dialog baris (NIB, izin, akta, pengurus, rekening, pengalaman, PIC) memakai komponen global `AppFormDialog` (header putih + badge Data Baru/Ubah Data, kartu Informasi, kartu Dokumen Pendukung dengan `AppFileDropzone`, panel Ringkasan Data: kelengkapan, ringkasan isian, status validasi, info) — standar semua modal input, lihat skill `fw-form-dialog-standard` dan rule `27_addon_dialog-input-standar`. Galat tampil di dalam dialog. Isian NIB: petunjuk 13 digit (non-blokir).

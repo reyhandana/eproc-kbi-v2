@@ -8,6 +8,7 @@ import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
+import InputGroup from 'primevue/inputgroup';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
@@ -44,7 +45,7 @@ const props = defineProps({
 const MODULE_ID = 'vendor-edit';
 
 // Dispatcher API + RBAC + toast + konfirmasi + formatter + store tab
-const { module } = useApi();
+const { module, moduleWithFiles } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirmDelete } = useSwal();
@@ -116,7 +117,7 @@ const alamat = reactive({
 const kbliList = ref([]);
 
 /** Dialog baris generik: tab aktif, mode, isian, dan baris yang diubah. */
-const rowDialog = reactive({ visible: false, tab: null, editing: null, values: {} });
+const rowDialog = reactive({ visible: false, tab: null, editing: null, values: {}, error: '', fileSize: {} });
 
 /** Opsi Select kecil. */
 const TIPE_OPTIONS = [
@@ -197,6 +198,54 @@ const dialogFields = computed(() => {
   return def.fields.filter((f) => (rowDialog.editing ? !f.createOnly : !f.editOnly));
 });
 
+/** Isian biasa (kartu Informasi) dan isian berkas (kartu Dokumen Pendukung) pada dialog. */
+const infoFields = computed(() => dialogFields.value.filter((f) => f.type !== 'file'));
+const fileFields = computed(() => dialogFields.value.filter((f) => f.type === 'file'));
+
+/** Isian terisi? (teks tidak kosong, angka/bool/tanggal ada). */
+function filled(v) {
+  return v !== null && v !== undefined && v !== false && String(v).trim() !== '';
+}
+
+/** Isian wajib + kelengkapan dialog (persen dari isian wajib; tanpa wajib → dari semua isian). */
+const rowPercent = computed(() => {
+  const req = dialogFields.value.filter((f) => f.req);
+  const basis = req.length ? req : dialogFields.value;
+  if (!basis.length) return 0;
+  return Math.round((basis.filter((f) => filled(rowDialog.values[f.key])).length / basis.length) * 100);
+});
+/** Semua isian wajib terisi. */
+const rowValid = computed(() => dialogFields.value.filter((f) => f.req).every((f) => filled(rowDialog.values[f.key])));
+
+/** Nilai isian untuk ringkasan: tanggal diformat, pilihan diberi label. */
+function summaryValue(f) {
+  const v = rowDialog.values[f.key];
+  if (!filled(v)) return '';
+  if (f.type === 'date') return formatDate(v, 'DMY');
+  if (f.type === 'select' && Array.isArray(f.options) && typeof f.options[0] === 'object') return f.options.find((o) => o.value === v)?.label ?? String(v);
+  return String(v);
+}
+
+/** Baris ringkasan kanan: maksimal 4 isian utama + jumlah berkas. */
+const rowSummary = computed(() => {
+  const rows = infoFields.value
+    .filter((f) => f.type !== 'textarea' && f.type !== 'bool')
+    .slice(0, 4)
+    .map((f) => ({ icon: ICON_BY_TYPE[f.type] ?? 'pi pi-file', label: f.label, value: summaryValue(f) }));
+  if (fileFields.value.length) {
+    rows.push({ icon: 'pi pi-paperclip', label: 'Dokumen', value: `${fileFields.value.filter((f) => filled(rowDialog.values[f.key])).length} berkas` });
+  }
+  return rows;
+});
+
+/** Ikon ringkasan per jenis isian. */
+const ICON_BY_TYPE = { date: 'pi pi-calendar', number: 'pi pi-hashtag', select: 'pi pi-tag', password: 'pi pi-lock' };
+
+/** Petunjuk isian bertanda digit: hijau bila tepat N digit angka, jingga bila belum. */
+function digitsOk(f) {
+  return f.digits ? new RegExp(`^\\d{${f.digits}}$`).test(String(rowDialog.values[f.key] ?? '').trim()) : null;
+}
+
 // ============================================================
 // HELPERS
 // ============================================================
@@ -259,7 +308,63 @@ function stepTab(dir) {
 }
 
 // ============================================================
-// MUAT DATA
+// UNGGAH BERKAS
+// ============================================================
+/** Kunci isian yang sedang mengunggah (spinner tombol). */
+const uploadingKey = ref('');
+
+/** Ekstensi yang diterima pemilih berkas per tujuan. */
+const ACCEPT = {
+  logo: '.png,.jpg,.jpeg,.webp',
+  kop: '.png,.jpg,.jpeg,.webp',
+  dokumen: '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx',
+  lampiran: '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx',
+};
+
+/** Unggah satu berkas ke server lalu teruskan URL hasil ke `onDone`. */
+async function uploadFile(key, purpose, file, onDone) {
+  if (!vendorId.value) {
+    toast.info('Simpan draft penyedia terlebih dahulu sebelum mengunggah berkas.');
+    return;
+  }
+  uploadingKey.value = key;
+  try {
+    const res = await moduleWithFiles(MODULE_ID, 'vendor', 'file_upload', { vendor_id: vendorId.value, purpose }, { file });
+    const out = res?.result?.result ?? res?.result ?? res;
+    onDone(String(out?.url ?? ''), file);
+    toast.success(res?.message || 'Berkas diunggah.');
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    uploadingKey.value = '';
+  }
+}
+
+/** Buka pemilih berkas (field di luar dialog: logo, KOP) lalu unggah. */
+function pickAndUpload(key, purpose, onDone) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = ACCEPT[purpose] ?? ACCEPT.dokumen;
+  input.onchange = () => {
+    const file = input.files?.[0];
+    if (file) void uploadFile(key, purpose, file, onDone);
+  };
+  input.click();
+}
+
+/** Nilai URL berkas pada baris tab (isian bertipe file), '' bila tab tidak punya berkas. */
+function rowFile(def, row) {
+  const f = def?.fields?.find((x) => x.type === 'file');
+  return f ? row?.[f.key] : '';
+}
+
+/** Tautan berkas dapat dibuka bila berupa path storage atau URL. */
+function fileHref(v) {
+  const t = String(v ?? '').trim();
+  return t !== '' ? t : null;
+}
+
+/** Tutup tab form ini. */
 // ============================================================
 /** Isi form Identitas + Alamat dari bundel vendor_get. */
 function applyBundle(b) {
@@ -392,6 +497,8 @@ function openRowDialog(tabId, row = null) {
   rowDialog.tab = tabId;
   rowDialog.editing = row;
   rowDialog.values = buildDialogValues(def, row);
+  rowDialog.error = '';
+  rowDialog.fileSize = {};
   rowDialog.visible = true;
 }
 
@@ -402,7 +509,7 @@ async function saveRow() {
   for (const f of dialogFields.value) {
     const v = rowDialog.values[f.key];
     if (f.req && (v == null || String(v).trim() === '')) {
-      toast.error(`${f.label} wajib diisi.`);
+      rowDialog.error = `${f.label} wajib diisi.`;
       return;
     }
   }
@@ -415,6 +522,7 @@ async function saveRow() {
   }
   if (def.kategori) payload.vendor_dokumen_kategori = def.kategori;
   if (rowDialog.editing) payload[def.pk] = rowDialog.editing[def.pk];
+  rowDialog.error = '';
   saving.value = true;
   try {
     const res = await module(MODULE_ID, def.entity, rowDialog.editing ? 'update' : 'insert', payload);
@@ -423,7 +531,7 @@ async function saveRow() {
     await reload();
     notifySaved(false);
   } catch (e) {
-    toast.error(formatUserFacingError(e));
+    rowDialog.error = formatUserFacingError(e);
   } finally {
     saving.value = false;
   }
@@ -630,8 +738,25 @@ onMounted(boot);
             <section class="pld-card">
               <h2 class="pld-card-title"><i class="pi pi-image" aria-hidden="true"></i>Logo &amp; KOP</h2>
               <div class="pld-fields pld-fields--2">
-                <div class="pld-field"><label for="ve-logo">Tautan / path logo</label><InputText id="ve-logo" v-model="form.vendor_logo_url" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="ve-kop">Tautan / path KOP surat</label><InputText id="ve-kop" v-model="form.vendor_kop_url" size="small" class="w-full" :disabled="!editable" /></div>
+                <div class="pld-field">
+                  <label for="ve-logo">Logo</label>
+                  <InputGroup>
+                    <InputText id="ve-logo" v-model="form.vendor_logo_url" placeholder="Unggah logo atau isi tautan" size="small" class="w-full" :disabled="!editable" />
+                    <Button icon="pi pi-upload" label="Unggah" severity="secondary" size="small" :disabled="!editable" :loading="uploadingKey === 'logo'" aria-label="Unggah logo" @click="pickAndUpload('logo', 'logo', (url) => (form.vendor_logo_url = url))" />
+                  </InputGroup>
+                  <img v-if="fileHref(form.vendor_logo_url)" :src="fileHref(form.vendor_logo_url)" alt="Pratinjau logo" class="ve-preview" />
+                  <a v-if="fileHref(form.vendor_logo_url)" :href="fileHref(form.vendor_logo_url)" target="_blank" rel="noopener noreferrer" class="ve-view-link"><i class="pi pi-eye" aria-hidden="true"></i> Lihat berkas</a>
+                  <small v-if="!hasId" class="pld-hint">Simpan draft terlebih dahulu untuk mengunggah berkas.</small>
+                </div>
+                <div class="pld-field">
+                  <label for="ve-kop">KOP surat</label>
+                  <InputGroup>
+                    <InputText id="ve-kop" v-model="form.vendor_kop_url" placeholder="Unggah KOP surat atau isi tautan" size="small" class="w-full" :disabled="!editable" />
+                    <Button icon="pi pi-upload" label="Unggah" severity="secondary" size="small" :disabled="!editable" :loading="uploadingKey === 'kop'" aria-label="Unggah KOP surat" @click="pickAndUpload('kop', 'kop', (url) => (form.vendor_kop_url = url))" />
+                  </InputGroup>
+                  <img v-if="fileHref(form.vendor_kop_url)" :src="fileHref(form.vendor_kop_url)" alt="Pratinjau KOP surat" class="ve-preview" />
+                  <a v-if="fileHref(form.vendor_kop_url)" :href="fileHref(form.vendor_kop_url)" target="_blank" rel="noopener noreferrer" class="ve-view-link"><i class="pi pi-eye" aria-hidden="true"></i> Lihat berkas</a>
+                </div>
               </div>
             </section>
           </template>
@@ -677,9 +802,10 @@ onMounted(boot);
                   <Column v-for="col in activeRowTab.columns" :key="col.label" :header="col.label">
                     <template #body="{ data }">{{ cell(data, col) }}</template>
                   </Column>
-                  <Column header="Aksi" style="width: 6rem">
+                  <Column header="Aksi" style="width: 8rem">
                     <template #body="{ data }">
                       <div class="ve-actions">
+                        <a v-if="fileHref(rowFile(activeRowTab, data))" :href="fileHref(rowFile(activeRowTab, data))" target="_blank" rel="noopener noreferrer" class="p-button p-component p-button-icon-only p-button-text p-button-rounded p-button-sm" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
                         <Button v-if="canMutate(activeRowTab, 'update')" icon="pi pi-pencil" text rounded size="small" aria-label="Ubah data" @click="openRowDialog(activeTab, data)" />
                         <Button v-if="canMutate(activeRowTab, 'delete')" icon="pi pi-trash" severity="danger" text rounded size="small" aria-label="Hapus data" @click="removeRow(activeTab, data)" />
                       </div>
@@ -769,33 +895,68 @@ onMounted(boot);
       <Button v-if="editable" label="Simpan & Lanjutkan" icon="pi pi-arrow-right" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
     </footer>
 
-    <!-- ── Dialog baris (tambah / ubah) ── -->
-    <AppModalDialog
+    <!-- ── Dialog baris (tambah / ubah) — standar AppFormDialog ── -->
+    <AppFormDialog
       v-model:visible="rowDialog.visible"
-      variant="primary"
       :icon="activeRowTab?.icon || 'pi pi-pencil'"
       :title="dialogTitle"
-      subtitle="Lengkapi isian lalu simpan"
-      size="form"
-      dialog-class="ve-dialog"
-      maximizable
+      :badge="rowDialog.editing ? 'Ubah Data' : 'Data Baru'"
+      :subtitle="activeRowTab?.dialogSubtitle || 'Lengkapi isian lalu simpan.'"
+      :save-label="rowDialog.editing ? 'Simpan Perubahan' : activeRowTab?.saveLabel || 'Simpan'"
+      :saving="saving"
+      :error="rowDialog.error"
+      :percent="rowPercent"
+      :valid="rowValid"
+      :summary-rows="rowSummary"
+      :info="activeRowTab?.info || 'Pastikan data sesuai dengan dokumen resmi.'"
+      @save="saveRow"
     >
-      <div class="ve-form-grid">
-        <div v-for="f in dialogFields" :key="f.key + (f.editOnly ? '-e' : '')" class="ve-field" :class="{ 've-span-2': f.type === 'textarea' }">
-          <label>{{ f.label }} <span v-if="f.req" class="pld-req">*</span></label>
-          <DatePicker v-if="f.type === 'date'" v-model="rowDialog.values[f.key]" date-format="dd MM yy" show-icon size="small" class="w-full" />
-          <InputNumber v-else-if="f.type === 'number'" v-model="rowDialog.values[f.key]" :min="0" :max-fraction-digits="2" size="small" class="w-full" />
-          <Textarea v-else-if="f.type === 'textarea'" v-model="rowDialog.values[f.key]" rows="3" size="small" class="w-full" />
-          <Select v-else-if="f.type === 'select'" v-model="rowDialog.values[f.key]" :options="f.options" :option-label="typeof f.options[0] === 'object' ? 'label' : undefined" :option-value="typeof f.options[0] === 'object' ? 'value' : undefined" show-clear size="small" class="w-full" />
-          <div v-else-if="f.type === 'bool'" class="ve-check"><Checkbox v-model="rowDialog.values[f.key]" binary :input-id="`ve-f-${f.key}`" /><label :for="`ve-f-${f.key}`">Ya</label></div>
-          <InputText v-else v-model="rowDialog.values[f.key]" :type="f.type === 'password' ? 'password' : 'text'" :autocomplete="f.type === 'password' ? 'new-password' : undefined" size="small" class="w-full" />
+      <section class="afd-section">
+        <div class="afd-section-head">
+          <span class="afd__tile afd__tile--sm" aria-hidden="true"><i :class="activeRowTab?.icon || 'pi pi-file'"></i></span>
+          <div>
+            <h3 class="afd-section-title">{{ activeRowTab?.sectionTitle || `Informasi ${activeRowTab?.title ?? ''}` }}</h3>
+            <p class="afd-section-hint">{{ activeRowTab?.sectionHint || 'Lengkapi isian di bawah ini.' }}</p>
+          </div>
         </div>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="rowDialog.visible = false" />
-        <Button label="Simpan" icon="pi pi-check" :loading="saving" @click="saveRow" />
-      </template>
-    </AppModalDialog>
+        <div class="afd-grid">
+          <div v-for="f in infoFields" :key="f.key + (f.editOnly ? '-e' : '')" class="afd-field" :class="{ 'afd-span-2': f.type === 'textarea' }">
+            <label :for="`ve-f-${f.key}`">{{ f.label }} <span v-if="f.req" class="afd-req">*</span></label>
+            <DatePicker v-if="f.type === 'date'" v-model="rowDialog.values[f.key]" :input-id="`ve-f-${f.key}`" date-format="dd MM yy" show-icon size="small" class="w-full" />
+            <InputNumber v-else-if="f.type === 'number'" v-model="rowDialog.values[f.key]" :input-id="`ve-f-${f.key}`" :min="0" :max-fraction-digits="2" size="small" class="w-full" />
+            <Textarea v-else-if="f.type === 'textarea'" :id="`ve-f-${f.key}`" v-model="rowDialog.values[f.key]" rows="3" size="small" class="w-full" />
+            <Select v-else-if="f.type === 'select'" v-model="rowDialog.values[f.key]" :input-id="`ve-f-${f.key}`" :options="f.options" :option-label="typeof f.options[0] === 'object' ? 'label' : undefined" :option-value="typeof f.options[0] === 'object' ? 'value' : undefined" show-clear size="small" class="w-full" />
+            <div v-else-if="f.type === 'bool'" class="afd-check"><Checkbox v-model="rowDialog.values[f.key]" binary :input-id="`ve-f-${f.key}`" /><label :for="`ve-f-${f.key}`">Ya</label></div>
+            <InputText v-else :id="`ve-f-${f.key}`" v-model="rowDialog.values[f.key]" :type="f.type === 'password' ? 'password' : 'text'" :autocomplete="f.type === 'password' ? 'new-password' : undefined" size="small" class="w-full" />
+            <small v-if="f.hint" class="afd-hint" :class="digitsOk(f) === true ? 'afd-hint--ok' : digitsOk(f) === false && filled(rowDialog.values[f.key]) ? 'afd-hint--warn' : ''">
+              <i v-if="digitsOk(f) === true" class="pi pi-check-circle" aria-hidden="true"></i>{{ f.hint }}
+            </small>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="fileFields.length" class="afd-section">
+        <div class="afd-section-head">
+          <span class="afd__tile afd__tile--sm" aria-hidden="true"><i class="pi pi-cloud-upload"></i></span>
+          <div>
+            <h3 class="afd-section-title">Dokumen Pendukung</h3>
+            <p class="afd-section-hint">Unggah salinan dokumen pendukung (opsional namun disarankan).</p>
+          </div>
+        </div>
+        <div v-for="f in fileFields" :key="f.key" class="afd-field">
+          <AppFileDropzone
+            :url="String(rowDialog.values[f.key] ?? '')"
+            :size="rowDialog.fileSize[f.key] ?? 0"
+            :uploading="uploadingKey === f.key"
+            :accept="ACCEPT[f.purpose] ?? ACCEPT.dokumen"
+            hint="PDF, JPG, PNG, Word, atau Excel · Maks. 10 MB"
+            @select="(file) => uploadFile(f.key, f.purpose, file, (url, fl) => { rowDialog.values[f.key] = url; rowDialog.fileSize[f.key] = fl.size; })"
+            @clear="rowDialog.values[f.key] = ''"
+            @invalid="(msg) => (rowDialog.error = msg)"
+          />
+        </div>
+      </section>
+    </AppFormDialog>
 
     <!-- ── Dialog tambah KBLI ── -->
     <AppModalDialog v-model:visible="showKbli" variant="primary" icon="pi pi-list" title="Tambah KBLI" subtitle="Cari berdasarkan kode atau nama" size="md">

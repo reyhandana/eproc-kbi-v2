@@ -10,6 +10,7 @@
 @import './fw-appearance-theme.css';
 @import './fw-app-table.css';
 @import './fw-modal-dialog.css';
+@import './fw-form-dialog.css';
 
 @source '../**/*.js';
 @source '../**/*.vue';

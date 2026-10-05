@@ -450,3 +450,27 @@ html[data-theme='dark'] .pld-doc-warn span {
 .ve-dialog .ve-check { display: flex; align-items: center; gap: 0.5rem; }
 .ve-dialog .pld-req { color: #ef4444; }
 @media (max-width: 640px) { .ve-dialog .ve-form-grid { grid-template-columns: minmax(0, 1fr); } .ve-dialog .ve-span-2 { grid-column: auto; } }
+
+/* Pratinjau gambar logo / KOP hasil unggah */
+.module-vendor-edit .ve-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 6rem;
+  margin-top: 0.5rem;
+  border: 1px solid var(--drc-border, var(--fw-border, #e2e8f0));
+  border-radius: 0.4rem;
+  object-fit: contain;
+  background: var(--drc-surface, #fff);
+}
+
+/* Tautan "Lihat berkas" di bawah pratinjau logo / KOP */
+.module-vendor-edit .ve-view-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--drc-primary, var(--fw-accent, #2563eb));
+  text-decoration: none;
+}

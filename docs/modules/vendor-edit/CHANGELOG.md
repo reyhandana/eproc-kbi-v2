@@ -1,5 +1,13 @@
 # Changelog: vendor-edit
 
+## 2026-10-05 — unggah berkas
+
+### Changed
+- Dialog baris dipindah ke `AppFormDialog` (standar baru) dengan zona unggah `AppFileDropzone`; galat tampil di dialog.
+
+### Added
+- Tombol Unggah pada dialog dokumen (NIB, izin, akta), lampiran pengurus, serta logo dan KOP surat (pratinjau gambar); aksi `vendor_file_upload`.
+
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ## 2026-09-30 — modul baru

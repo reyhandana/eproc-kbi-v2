@@ -8,6 +8,7 @@ import {
     vendorDokumenDelete,
     vendorDokumenInsert,
     vendorDokumenUpdate,
+    vendorFileUpload,
     vendorGet,
     vendorInsert,
     vendorKbliPicklist,
@@ -76,6 +77,8 @@ export async function handle(
             return vendorPengalamanUpdate(knex, ctx, params);
         case 'vendor_pengalaman_delete':
             return vendorPengalamanDelete(knex, ctx, params);
+        case 'vendor_file_upload':
+            return vendorFileUpload(knex, ctx, params);
         case 'vendor_kbli_picklist':
             return vendorKbliPicklist(knex, ctx, params);
         default:

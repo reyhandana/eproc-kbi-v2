@@ -10,7 +10,7 @@ export const KEWARGANEGARAAN_OPTIONS = [
 
 /**
  * Definisi tab berbaris: entitas API, PK, daftar (`listKey` pada bundel), kolom tabel, dan isian dialog.
- * type isian: text | textarea | date | number | select | bool | password.
+ * type isian: text | textarea | date | number | select | bool | password | file (unggah berkas atau isi tautan).
  */
 export const ROW_TABS = {
   pic: {
@@ -59,7 +59,7 @@ export const ROW_TABS = {
       { key: 'vendor_dokumen_tgl_dibuat', label: 'Dibuat', type: 'date' },
       { key: 'vendor_dokumen_tgl_terbit', label: 'Terbit', type: 'date' },
       { key: 'vendor_dokumen_berlaku_sampai', label: 'Berlaku Sampai', type: 'date' },
-      { key: 'vendor_dokumen_url', label: 'Tautan / path berkas' },
+      { key: 'vendor_dokumen_url', label: 'Berkas', type: 'file', purpose: 'dokumen' },
       { key: 'vendor_dokumen_keterangan', label: 'Keterangan', type: 'textarea' },
     ],
   },
@@ -71,6 +71,11 @@ export const ROW_TABS = {
     title: 'Nomor Induk Berusaha (NIB)',
     icon: 'pi pi-file',
     addLabel: 'Tambah NIB',
+    saveLabel: 'Simpan NIB',
+    dialogSubtitle: 'Lengkapi data legalitas dan unggah dokumen pendukung.',
+    sectionTitle: 'Informasi NIB',
+    sectionHint: 'Masukkan detail NIB sesuai dokumen yang diterbitkan melalui OSS.',
+    info: 'Pastikan data sesuai dengan dokumen resmi yang diterbitkan melalui OSS.',
     empty: 'Belum ada NIB.',
     columns: [
       { label: 'Nomor NIB', field: 'vendor_dokumen_nomor' },
@@ -78,11 +83,11 @@ export const ROW_TABS = {
       { label: 'Terbit', field: 'vendor_dokumen_tgl_terbit', type: 'date' },
     ],
     fields: [
-      { key: 'vendor_dokumen_nomor', label: 'Nomor NIB', req: true },
+      { key: 'vendor_dokumen_nomor', label: 'Nomor NIB', req: true, digits: 13, hint: 'NIB terdiri dari 13 digit angka.' },
       { key: 'vendor_dokumen_pemberi', label: 'Pemberi Izin' },
-      { key: 'vendor_dokumen_tgl_dibuat', label: 'Dibuat', type: 'date' },
-      { key: 'vendor_dokumen_tgl_terbit', label: 'Terbit', type: 'date' },
-      { key: 'vendor_dokumen_url', label: 'Tautan / path berkas' },
+      { key: 'vendor_dokumen_tgl_dibuat', label: 'Tanggal Dibuat', type: 'date' },
+      { key: 'vendor_dokumen_tgl_terbit', label: 'Tanggal Terbit', type: 'date' },
+      { key: 'vendor_dokumen_url', label: 'Berkas', type: 'file', purpose: 'dokumen' },
       { key: 'vendor_dokumen_keterangan', label: 'Keterangan', type: 'textarea' },
     ],
   },
@@ -108,7 +113,7 @@ export const ROW_TABS = {
       { key: 'vendor_dokumen_tgl_dibuat', label: 'Dibuat', type: 'date' },
       { key: 'vendor_dokumen_tgl_terbit', label: 'Terbit', type: 'date' },
       { key: 'vendor_dokumen_tempat', label: 'Tempat' },
-      { key: 'vendor_dokumen_url', label: 'Tautan / path berkas' },
+      { key: 'vendor_dokumen_url', label: 'Berkas', type: 'file', purpose: 'dokumen' },
     ],
   },
   manajerial: {
@@ -135,7 +140,7 @@ export const ROW_TABS = {
       { key: 'saham', label: 'Saham (%)', type: 'number' },
       { key: 'is_owner', label: 'Pemilik perusahaan', type: 'bool' },
       { key: 'alamat', label: 'Alamat', type: 'textarea' },
-      { key: 'lampiran_url', label: 'Tautan / path berkas' },
+      { key: 'lampiran_url', label: 'Berkas', type: 'file', purpose: 'lampiran' },
     ],
   },
   pembayaran: {
@@ -189,7 +194,7 @@ export const ROW_TABS = {
       { key: 'alamat', label: 'Alamat', type: 'textarea' },
       { key: 'ruang_lingkup', label: 'Ruang Lingkup', type: 'textarea' },
       { key: 'uraian', label: 'Uraian', type: 'textarea' },
-      { key: 'lampiran_url', label: 'Tautan / path berkas' },
+      { key: 'lampiran_url', label: 'Berkas', type: 'file', purpose: 'lampiran' },
     ],
   },
 };

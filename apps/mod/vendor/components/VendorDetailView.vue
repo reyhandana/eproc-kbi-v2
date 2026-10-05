@@ -153,6 +153,12 @@ function alamatText(a) {
   return [a.jalan, a.blok, a.kota, a.kabupaten, a.provinsi, a.kode_pos].filter(Boolean).join(', ') || '—';
 }
 
+/** URL berkas bila ada (path storage atau tautan); kosong → tombol lihat disembunyikan. */
+function fileHref(v) {
+  const t = String(v ?? '').trim();
+  return t !== '' ? t : null;
+}
+
 /** Buka menu Proses Lanjutan. */
 function toggleMenu(event) {
   menuRef.value?.toggle(event);
@@ -284,6 +290,12 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
               <Column field="vendor_dokumen_nomor" header="Nomor NIB" />
               <Column field="vendor_dokumen_pemberi" header="Pemberi Izin" />
               <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
+            <Column header="Aksi" style="width: 5rem">
+                <template #body="{ data }">
+                  <a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
+                  <span v-else class="pl-sub">—</span>
+                </template>
+              </Column>
             </DataTable>
           </div>
           <p class="pl-sub">KBLI: {{ kbli.length ? kbli.join(', ') : '—' }}</p>
@@ -294,6 +306,12 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
               <Column field="vendor_dokumen_jenis" header="Jenis" />
               <Column field="vendor_dokumen_nomor" header="Nomor" />
               <Column header="Berlaku s.d."><template #body="{ data }">{{ tgl(data.vendor_dokumen_berlaku_sampai) }}</template></Column>
+            <Column header="Aksi" style="width: 5rem">
+                <template #body="{ data }">
+                  <a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
+                  <span v-else class="pl-sub">—</span>
+                </template>
+              </Column>
             </DataTable>
           </div>
           <template v-if="!perorangan">
@@ -305,7 +323,13 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
                 <Column field="vendor_dokumen_nomor" header="Nomor" />
                 <Column field="vendor_dokumen_pemberi" header="Notaris" />
                 <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-              </DataTable>
+              <Column header="Aksi" style="width: 5rem">
+                <template #body="{ data }">
+                  <a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
+                  <span v-else class="pl-sub">—</span>
+                </template>
+              </Column>
+            </DataTable>
             </div>
           </template>
         </section>
@@ -319,6 +343,12 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
               <Column field="jabatan" header="Jabatan" />
               <Column field="jenis_kepemilikan" header="Kepemilikan" />
               <Column header="Saham"><template #body="{ data }">{{ data.saham == null ? '—' : `${data.saham}%` }}</template></Column>
+            <Column header="Aksi" style="width: 5rem">
+                <template #body="{ data }">
+                  <a v-if="fileHref(data.lampiran_url)" :href="fileHref(data.lampiran_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
+                  <span v-else class="pl-sub">—</span>
+                </template>
+              </Column>
             </DataTable>
           </div>
         </section>
@@ -345,6 +375,12 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
               <Column field="instansi" header="Instansi" />
               <Column field="tahun_selesai" header="Tahun" />
               <Column header="Nilai"><template #body="{ data }">{{ money(data.nilai) }}</template></Column>
+            <Column header="Aksi" style="width: 5rem">
+                <template #body="{ data }">
+                  <a v-if="fileHref(data.lampiran_url)" :href="fileHref(data.lampiran_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
+                  <span v-else class="pl-sub">—</span>
+                </template>
+              </Column>
             </DataTable>
           </div>
         </section>

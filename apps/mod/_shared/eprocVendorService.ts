@@ -7,6 +7,7 @@ import { eprocNotify } from './eprocNotify.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { generateUniqueFwUserId } from './fwUserId.js';
+import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import {
     assertVerificationModelIs,
@@ -499,6 +500,17 @@ export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unk
         tiket,
         riwayat,
         users,
+    };
+}
+
+/** Unggah berkas penyedia (logo, KOP, dokumen legalitas, lampiran) → URL `/storage/vendor/…` untuk diisi ke form. */
+export async function vendorFileUpload(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const { vendorId } = await loadEditableVendor(knex, ctx, params);
+    const info = validateVendorUpload(params.purpose, params.file_name, params.file);
+    const url = await saveVendorFile(vendorId, info.purpose, info.ext, params.file as Buffer);
+    return {
+        result: { ok: true, url, nama: String(params.file_name ?? ''), ukuran: (params.file as Buffer).length },
+        message: 'Berkas diunggah.',
     };
 }
 

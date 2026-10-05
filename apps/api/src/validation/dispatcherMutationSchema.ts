@@ -110,6 +110,11 @@ function sanitizeValue(value: unknown, depth: number, key?: string): unknown {
         return value;
     }
 
+    // Berkas biner dari multipart (Buffer): jangan ditelusuri sebagai objek (kunci = tiap byte); ukuran dibatasi plugin multipart.
+    if (Buffer.isBuffer(value)) {
+        return value;
+    }
+
     if (Array.isArray(value)) {
         if (value.length > maxArrayLenForKey(key)) {
             throw new DispatcherParamsValidationError('Daftar parameter terlalu panjang.');

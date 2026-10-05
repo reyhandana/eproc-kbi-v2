@@ -1,0 +1,189 @@
+/**
+ * Dialog input standar (AppFormDialog + AppFileDropzone) — token Konfigurasi Tampilan (--fw-*) dengan fallback --p-*.
+ * Dialog di-teleport keluar root modul, jadi gaya global. Kelas isi form yang boleh dipakai modul:
+ * .afd-section (kartu) · .afd-section-head/.afd-section-title/.afd-section-hint · .afd-grid (+ .afd-span-2) ·
+ * .afd-field (label + kontrol + .afd-hint) · .afd-req.
+ */
+
+.p-dialog.afd {
+  --afd-accent: var(--fw-accent, var(--p-primary-color, #2563eb));
+  --afd-soft: color-mix(in srgb, var(--afd-accent) 10%, transparent);
+  --afd-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --afd-surface: var(--fw-bg2, var(--p-content-background, #fff));
+  --afd-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --afd-ok: var(--p-green-600, #16a34a);
+  font-family: var(--fw-font, inherit);
+  font-size: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+  color: var(--fw-text, var(--p-text-color, #0f172a));
+  background: var(--afd-surface);
+  border: 1px solid var(--afd-border);
+  border-radius: 0.9rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: min(92vh, 56rem);
+  box-shadow: 0 24px 48px color-mix(in srgb, var(--fw-text, #0f172a) 18%, transparent);
+}
+
+.p-dialog.afd .afd__header {
+  background: var(--afd-surface);
+  border-bottom: 1px solid var(--afd-border);
+  padding: 1rem 1.25rem;
+}
+.p-dialog.afd .afd__content {
+  padding: 1rem 1.25rem;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--afd-surface) 94%, var(--afd-accent) 6%);
+}
+.p-dialog.afd .afd__footer {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.85rem 1.25rem;
+  border-top: 1px solid var(--afd-border);
+  background: var(--afd-surface);
+}
+.afd__spacer { flex: 1; }
+
+/* Header */
+.afd__heading { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
+.afd__tile {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 0.75rem;
+  background: var(--afd-soft);
+  color: var(--afd-accent);
+  font-size: 1.25rem;
+}
+.afd__tile--sm { width: 2.4rem; height: 2.4rem; font-size: 1.05rem; border-radius: 0.65rem; }
+.afd__title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem; }
+.afd__title { font-size: 1.2rem; font-weight: 700; }
+.afd__badge {
+  padding: 0.15rem 0.7rem;
+  border-radius: 999px;
+  background: var(--afd-soft);
+  color: var(--afd-accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.afd__subtitle { margin-top: 0.15rem; color: var(--afd-muted); font-size: 0.85rem; }
+
+/* Badan dua kolom */
+.afd__body { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1rem; align-items: start; }
+.afd__main { display: flex; flex-direction: column; gap: 0.85rem; min-width: 0; }
+.afd__side { position: sticky; top: 0; }
+@media (max-width: 900px) {
+  .afd__body { grid-template-columns: minmax(0, 1fr); }
+  .afd__side { position: static; }
+}
+
+/* Kartu bagian */
+.afd-section, .afd-summary {
+  background: var(--afd-surface);
+  border: 1px solid var(--afd-border);
+  border-radius: 0.8rem;
+  padding: 1rem;
+}
+.afd-section-head { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.85rem; }
+.afd-section-title { margin: 0; font-size: 1rem; font-weight: 700; }
+.afd-section-hint { margin: 0.1rem 0 0; color: var(--afd-muted); font-size: 0.8rem; }
+
+/* Grid + field */
+.afd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem 1rem; }
+.afd-span-2 { grid-column: span 2; }
+@media (max-width: 640px) { .afd-grid { grid-template-columns: minmax(0, 1fr); } .afd-span-2 { grid-column: auto; } }
+.afd-field label { display: block; margin-bottom: 0.3rem; font-size: 0.82rem; font-weight: 600; }
+.afd-req { color: #ef4444; }
+.afd-hint { display: flex; align-items: center; gap: 0.35rem; margin-top: 0.3rem; font-size: 0.75rem; color: var(--afd-muted); }
+.afd-hint--ok { color: var(--afd-ok); }
+.afd-hint--warn { color: var(--p-orange-600, #d97706); }
+.afd-check { display: flex; align-items: center; gap: 0.5rem; }
+.afd-check label { margin: 0; font-weight: 400; }
+
+/* Panel ringkasan */
+.afd-progress { margin-bottom: 0.85rem; }
+.afd-progress__head { display: flex; justify-content: space-between; margin-bottom: 0.35rem; font-size: 0.85rem; font-weight: 600; }
+.afd-progress__head strong { color: var(--afd-ok); }
+.afd-bar { height: 0.45rem; border-radius: 999px; background: var(--afd-border); overflow: hidden; }
+.afd-bar span { display: block; height: 100%; background: var(--afd-ok); transition: width 0.25s; }
+.afd-rows { margin: 0; display: flex; flex-direction: column; }
+.afd-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0; border-top: 1px solid var(--afd-border); }
+.afd-row:first-child { border-top: 0; }
+.afd-row dt { display: flex; align-items: center; gap: 0.5rem; color: var(--afd-muted); font-size: 0.82rem; }
+.afd-row dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.afd-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.afd-chip--ok { background: color-mix(in srgb, var(--afd-ok) 14%, transparent); color: var(--afd-ok); }
+.afd-chip--warn { background: color-mix(in srgb, var(--p-orange-500, #f59e0b) 16%, transparent); color: var(--p-orange-600, #d97706); }
+.afd-info {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.85rem 0 0;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--p-blue-500, #3b82f6) 10%, transparent);
+  color: var(--p-blue-700, #1d4ed8);
+  font-size: 0.82rem;
+}
+
+/* Zona unggah + baris berkas */
+.afd-drop-wrap { width: 100%; }
+.afd-drop__input { display: none; }
+.afd-drop {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.9rem 1rem;
+  border: 1.5px dashed color-mix(in srgb, var(--afd-accent) 40%, var(--afd-border));
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--afd-accent) 4%, transparent);
+}
+.afd-drop--on { background: var(--afd-soft); border-color: var(--afd-accent); }
+.afd-drop--off { opacity: 0.6; }
+.afd-drop__icon { font-size: 2.2rem; color: var(--afd-accent); }
+.afd-drop__text { flex: 1; display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.afd-drop__text span { color: var(--afd-muted); font-size: 0.78rem; }
+.afd-link { border: 0; background: none; padding: 0; color: var(--afd-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.afd-file {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--afd-border);
+  border-radius: 0.7rem;
+  background: var(--afd-surface);
+}
+.afd-file__type {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.6rem;
+  height: 2.6rem;
+  padding: 0 0.3rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--p-red-500, #ef4444) 14%, transparent);
+  color: var(--p-red-600, #dc2626);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.afd-file__main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.afd-file__main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.afd-file__main span { color: var(--afd-muted); font-size: 0.78rem; }
+.afd-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 1px solid var(--afd-border);
+  border-radius: 0.5rem;
+  background: var(--afd-surface);
+  color: var(--fw-text, inherit);
+  cursor: pointer;
+}
+.afd-icon-btn:hover { background: var(--afd-soft); }
+.afd-icon-btn--danger { color: var(--p-red-600, #dc2626); }

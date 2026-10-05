@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,6 +33,12 @@ export function getRepoRootFromHere(): string {
     const idx = norm.indexOf(MOD_DIST_MARKER);
     if (idx >= 0) {
         return resolve(norm.slice(0, idx));
+    }
+
+    // Bundel deploy: handler modul di `dist/mod/_shared` → akar = `dist/` (ada `server/index.js`), sama dengan akar yang dipakai API.
+    const bundleRoot = resolve(here, '..', '..');
+    if (existsSync(join(bundleRoot, 'server', 'index.js'))) {
+        return bundleRoot;
     }
 
     return join(here, '..', '..', '..');

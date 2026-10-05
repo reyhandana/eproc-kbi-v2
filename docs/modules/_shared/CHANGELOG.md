@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-05 — unggah berkas penyedia
+
+### Added
+- `vendorFileStorage.ts` (+ tes): validasi unggahan (ukuran, ekstensi, magic bytes, tujuan) dan penyimpanan ke disk publik `vendor/{id}/`.
+
 ## 2026-10-05 — onboarding penyedia bertahap
 
 ### Added
