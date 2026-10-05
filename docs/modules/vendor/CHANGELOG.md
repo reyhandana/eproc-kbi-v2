@@ -1,5 +1,11 @@
 # Changelog: vendor
 
+## 2026-10-05 — registrasi vendor mandiri
+
+### Added
+- Email sama: ditolak (cek username + kolom email); akun mandiri yang belum pernah masuk & Draft → kirim ulang kredensial (jeda 10 menit, hanya via email).
+- Tombol + dialog Registrasi Vendor di halaman login (Badan Usaha / Perorangan); rute publik `vendor-register-config` dan `register-vendor`; `vendorSelfRegister`; email kredensial (nodemailer); `generateVendorPassword`, `validateSelfRegistration`.
+
 ## 2026-10-05 — verifikasi per model
 
 ### Added

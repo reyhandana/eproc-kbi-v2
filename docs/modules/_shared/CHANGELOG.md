@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-05 — registrasi vendor mandiri
+
+### Added
+- `eprocVendorHelpers.ts`: validasi registrasi mandiri per tipe; `vendorPassword.ts`: generator password; `eprocVendorService.ts`: `vendorSelfRegister`.
+
 ## 2026-10-05 — unggah berkas penyedia
 
 ### Added

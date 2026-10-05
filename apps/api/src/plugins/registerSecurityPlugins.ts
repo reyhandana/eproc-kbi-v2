@@ -101,6 +101,24 @@ export function captchaRouteRateLimitConfig(
     };
 }
 
+/** Opsi rate limit registrasi vendor mandiri — ketat (default 5 permintaan per jam per IP) agar tidak jadi jalur spam akun/email. */
+export function vendorRegisterRouteRateLimitConfig(
+    env: AppEnv,
+): { config: { rateLimit: { max: number; timeWindow: number } } } | Record<string, never> {
+    if (!env.rateLimit.enabled) {
+        return {};
+    }
+    const max = Number.parseInt(process.env.FW_VENDOR_REGISTER_RATE_MAX ?? '5', 10);
+    return {
+        config: {
+            rateLimit: {
+                max: Number.isFinite(max) && max > 0 ? max : 5,
+                timeWindow: 60 * 60 * 1000,
+            },
+        },
+    };
+}
+
 /** Opsi rate limit route approval publik + OTP — cegah brute-force token/OTP. */
 export function publicApprovalRouteRateLimitConfig(
     env: AppEnv,

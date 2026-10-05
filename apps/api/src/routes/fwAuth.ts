@@ -68,7 +68,7 @@ function newSessionId(): string {
     return randomUUID().replace(/-/g, '');
 }
 
-async function parseLoginPayload(req: FastifyRequest, env: AppEnv): Promise<Record<string, unknown>> {
+export async function parseLoginPayload(req: FastifyRequest, env: AppEnv): Promise<Record<string, unknown>> {
     const body = req.body;
     if (body === null || body === undefined) {
         return {};

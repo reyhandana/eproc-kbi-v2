@@ -8,6 +8,7 @@ import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { generateUniqueFwUserId } from './fwUserId.js';
 import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
+import { generateVendorPassword } from './vendorPassword.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import {
     assertVerificationModelIs,
@@ -30,6 +31,9 @@ import {
     isPgCheckViolation,
     isPgUniqueViolation,
     isVendorOwnDataActor,
+    validateSelfRegistration,
+    resendEligibility,
+    VENDOR_REGISTER_MSG,
     mapDrtSimpleDecision,
     parseOptionalUuid,
     requireText,
@@ -649,6 +653,142 @@ export async function vendorInsert(knex: Knex, ctx: Ctx, params: Record<string, 
         result: { ok: true, vendor_id: vendorId, user_id: newUserId },
         message: 'Registrasi penyedia berhasil.',
     };
+}
+
+/**
+ * Registrasi mandiri dari halaman login (tanpa sesi): akun login (username = email, password acak) hanya di grup
+ * `vendor` + penyedia berstatus Draft + PIC utama + riwayat. Password asli hanya dikembalikan sekali ke pemanggil.
+ */
+export async function vendorSelfRegister(
+    knex: Knex,
+    params: {
+        tenantId: string;
+        hashPassword: (plain: string) => Promise<string>;
+        payload: Record<string, unknown>;
+        /** Kirim-ulang kredensial hanya boleh bila email dapat dikirim (password baru tidak pernah ditampilkan di layar). */
+        allowResend?: boolean;
+    },
+): Promise<{ email: string; password: string; vendor_id: string; vendor_nama: string; resent: boolean }> {
+    await assertTable(knex, 'vendor');
+    await assertTable(knex, 'vendor_user');
+    const input = validateSelfRegistration(params.payload);
+    const tenantId = params.tenantId;
+
+    const groupExists = await knex('fw_groups').where({ group_id: 'vendor' }).first();
+    if (!groupExists) {
+        throw errValidate(VENDOR_REGISTER_MSG.DISABLED);
+    }
+    // Email dianggap terpakai bila cocok dengan username ATAU kolom email akun mana pun (tanpa membedakan huruf).
+    const taken = (await knex('fw_users')
+        .whereRaw('lower(username) = ? OR lower(email) = ?', [input.email, input.email])
+        .first('user_id', 'username', 'last_login', 'updated_at')) as
+        | { user_id: string; username: string; last_login: unknown; updated_at: Date | string | null }
+        | undefined;
+    if (taken !== undefined) {
+        // Akun hasil registrasi mandiri yang belum pernah masuk dan masih Draft → kirim ulang kredensial (akun/penyedia lama dipakai).
+        const link = (await knex('vendor_user as vu')
+            .join('vendor as v', 'v.vendor_id', 'vu.vendor_id')
+            .where({ 'vu.user_id': taken.user_id, 'v.tenant_id': tenantId })
+            .first('v.vendor_id', 'v.vendor_nama', 'v.vendor_status')) as
+            | { vendor_id: string; vendor_nama: string; vendor_status: string }
+            | undefined;
+        const eligibility =
+            link === undefined || params.allowResend !== true
+                ? 'tolak'
+                : resendEligibility({
+                      usernameIsEmail: String(taken.username).toLowerCase() === input.email,
+                      lastLogin: taken.last_login,
+                      vendorStatus: link.vendor_status,
+                      updatedAt: taken.updated_at,
+                  });
+        if (eligibility === 'cooldown') {
+            throw errValidate(VENDOR_REGISTER_MSG.RESEND_COOLDOWN);
+        }
+        if (eligibility === 'tolak' || link === undefined) {
+            throw errValidate(VENDOR_REGISTER_MSG.EMAIL_TAKEN);
+        }
+        const newPassword = generateVendorPassword();
+        await knex('fw_users').where({ user_id: taken.user_id }).update({
+            password: await params.hashPassword(newPassword),
+            updated_at: knex.fn.now(),
+        });
+        await writeRiwayat(knex, {
+            tenantId,
+            vendorId: link.vendor_id,
+            kejadian: 'registrasi',
+            catatan: 'Kredensial dikirim ulang (registrasi ulang dengan email yang sama)',
+            userId: taken.user_id,
+        });
+        return { email: input.email, password: newPassword, vendor_id: link.vendor_id, vendor_nama: link.vendor_nama, resent: true };
+    }
+
+    const password = generateVendorPassword();
+    const hashed = await params.hashPassword(password);
+    const userId = await generateUniqueFwUserId(knex, { length: 40 });
+    const vendorId = randomUUID();
+    const vendorNama = input.tipe === 'badan' ? (input.perusahaanNama as string) : input.pjNama;
+    const now = knex.fn.now();
+
+    try {
+        await knex.transaction(async (trx) => {
+            await trx('fw_users').insert({
+                user_id: userId,
+                username: input.email,
+                password: hashed,
+                nama: input.pjNama,
+                email: input.email,
+                no_hp: input.pjTelp,
+                meta: metaJsonForNewUser(tenantId),
+                active: 1,
+                isadmin: 0,
+                created_at: now,
+                updated_at: now,
+            });
+            await trx('fw_group_has_users').insert({ group_id: 'vendor', user_id: userId, created_at: now, updated_at: now });
+            await trx('vendor').insert({
+                vendor_id: vendorId,
+                tenant_id: tenantId,
+                vendor_kode: await nextVendorKode(trx, tenantId),
+                vendor_nama: vendorNama,
+                vendor_tipe: input.tipe,
+                vendor_alamat: input.perusahaanAlamat,
+                vendor_telp: input.tipe === 'badan' ? input.perusahaanTelp : input.pjTelp,
+                vendor_email: input.email,
+                vendor_status: 'draft',
+                created_by: userId,
+                updated_by: userId,
+                created_at: now,
+                updated_at: now,
+            });
+            await trx('vendor_user').insert({
+                vendor_user_id: randomUUID(),
+                tenant_id: tenantId,
+                vendor_id: vendorId,
+                user_id: userId,
+                vendor_user_peran: 'pic',
+                vendor_user_utama: true,
+                created_by: userId,
+                updated_by: userId,
+                created_at: now,
+                updated_at: now,
+            });
+            await writeRiwayat(trx, {
+                tenantId,
+                vendorId,
+                kejadian: 'registrasi',
+                catatan: 'Registrasi mandiri dari halaman login',
+                userId,
+            });
+        });
+    } catch (err) {
+        reraiseDb(err);
+    }
+
+    // Jejak audit tanpa password.
+    if (await knex.schema.hasTable('audit_log')) {
+        await writeAudit(knex, { tenantId, entity: 'vendor', id: vendorId, action: 'self_register', before: null, after: { vendor_id: vendorId, user_id: userId, tipe: input.tipe }, userId });
+    }
+    return { email: input.email, password, vendor_id: vendorId, vendor_nama: vendorNama, resent: false };
 }
 
 /** Ubah profil/dokumen — kunci bila paket berjalan. */

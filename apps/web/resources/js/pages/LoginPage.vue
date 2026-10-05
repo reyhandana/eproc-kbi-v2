@@ -6,6 +6,7 @@ import { AUTH_PERSIST_MODE_KEY, useAuthStore } from '@/stores/auth';
 import { unwrapApiBody } from '@/utils/crypto';
 import { useToast } from '@/composables/useToast';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
+import VendorRegisterDialog from '@/components/auth/VendorRegisterDialog.vue';
 import {
     applyDocumentBranding,
     brandLoginBgSrc,
@@ -72,6 +73,10 @@ const activeBgIndex = ref(0);
 
 /** Timer rotasi background login. */
 let loginBgRotateTimer = null;
+
+/** Registrasi vendor mandiri: tersedia + dialog terbuka. */
+const vendorRegisterEnabled = ref(false);
+const showVendorRegister = ref(false);
 
 const captchaEnabled = ref(false);
 const captchaQuestion = ref('');
@@ -153,6 +158,23 @@ const loadCaptcha = async () => {
     }
 };
 
+/** Muat konfigurasi registrasi vendor (tombol hanya tampil bila aktif). */
+const loadVendorRegisterConfig = async () => {
+    try {
+        const res = await axios.get('/api/auth/vendor-register-config');
+        const body = await unwrapApiBody(res.data);
+        vendorRegisterEnabled.value = Boolean(body?.enabled);
+    } catch {
+        vendorRegisterEnabled.value = false;
+    }
+};
+
+/** Setelah registrasi: isi kolom username dengan email baru. */
+const onVendorRegistered = (email) => {
+    username.value = email;
+    password.value = '';
+};
+
 /** Hentikan timer rotasi latar login. */
 const stopLoginBackgroundRotation = () => {
     if (loginBgRotateTimer != null) {
@@ -177,6 +199,7 @@ onMounted(() => {
         mounted.value = true;
     });
     loadCaptcha();
+    void loadVendorRegisterConfig();
     void loadBranding();
 });
 
@@ -437,10 +460,24 @@ const toggleRemember = () => {
 
                     <p class="login-brand__signup mt-4 text-center text-[13px] leading-relaxed text-[#64748b]">
                         Belum punya akun?
-                        <button type="button" class="login-brand__link font-semibold" @click="showLoginHelp">
+                        <button
+                            v-if="vendorRegisterEnabled"
+                            type="button"
+                            class="login-brand__link font-semibold"
+                            @click="showVendorRegister = true"
+                        >
+                            Registrasi Vendor
+                        </button>
+                        <button v-else type="button" class="login-brand__link font-semibold" @click="showLoginHelp">
                             Hubungi administrator
                         </button>
                     </p>
+                    <VendorRegisterDialog
+                        v-if="vendorRegisterEnabled"
+                        v-model:visible="showVendorRegister"
+                        :captcha="captchaEnabled"
+                        @registered="onVendorRegistered"
+                    />
                 </section>
             </main>
 

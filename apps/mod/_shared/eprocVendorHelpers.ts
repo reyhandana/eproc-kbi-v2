@@ -470,3 +470,118 @@ export function mapOnboardingDecision(instanceStatus: unknown): {
     if (s === 'dikembalikan') return { vendorStatus: 'draft', verifikasiStatus: 'correction' };
     return null;
 }
+
+
+/** Tipe vendor pada registrasi mandiri. */
+export type VendorRegisterTipe = 'badan' | 'perorangan';
+
+/** Isian registrasi mandiri per tipe (kunci payload) — Badan Usaha memuat data perusahaan, Perorangan tidak. */
+export const VENDOR_REGISTER_FIELDS: Record<VendorRegisterTipe, readonly { key: string; label: string }[]> = {
+    badan: [
+        { key: 'pj_nama', label: 'Nama penanggung jawab' },
+        { key: 'pj_telp', label: 'No. telepon penanggung jawab' },
+        { key: 'perusahaan_nama', label: 'Nama perusahaan' },
+        { key: 'perusahaan_alamat', label: 'Alamat perusahaan' },
+        { key: 'perusahaan_telp', label: 'No. telepon perusahaan' },
+        { key: 'email', label: 'Alamat email' },
+    ],
+    perorangan: [
+        { key: 'pj_nama', label: 'Nama penanggung jawab' },
+        { key: 'pj_telp', label: 'No. telepon penanggung jawab' },
+        { key: 'email', label: 'Alamat email' },
+    ],
+};
+
+/** Pesan registrasi mandiri untuk pengguna. */
+export const VENDOR_REGISTER_MSG = {
+    TIPE: 'Pilih tipe vendor (Badan Usaha atau Perorangan).',
+    EMAIL: 'Alamat email tidak valid.',
+    TELP: 'No. telepon harus 8–16 digit angka (boleh diawali +).',
+    CONSENT: 'Anda harus menyetujui vendor policy dan terms & conditions.',
+    EMAIL_TAKEN: 'Email ini sudah terdaftar. Silakan masuk dengan akun yang ada atau gunakan email lain.',
+    RESEND_COOLDOWN: 'Kredensial baru saja dikirim ke email ini. Tunggu beberapa menit sebelum meminta kirim ulang.',
+    RESEND_MAIL_FAILED: 'Email ini sudah pernah mendaftar tetapi kredensial belum dapat dikirim ulang. Coba lagi nanti atau hubungi administrator.',
+    DISABLED: 'Registrasi vendor sedang tidak tersedia.',
+    BOT: 'Permintaan tidak dapat diproses.',
+} as const;
+
+/** Data registrasi mandiri yang sudah dibersihkan. */
+export type VendorRegisterInput = {
+    tipe: VendorRegisterTipe;
+    pjNama: string;
+    pjTelp: string;
+    email: string;
+    perusahaanNama: string | null;
+    perusahaanAlamat: string | null;
+    perusahaanTelp: string | null;
+};
+
+/** Email sederhana: satu @, domain bertitik, tanpa spasi. */
+export function isValidEmail(value: string): boolean {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) && value.length <= 128;
+}
+
+/** Telepon 8–16 digit (boleh diawali +, spasi/tanda hubung diabaikan). */
+export function isValidPhone(value: string): boolean {
+    return /^\+?\d{8,16}$/.test(value.replace(/[\s-]/g, ''));
+}
+
+/** Validasi + normalisasi registrasi mandiri; pesan ramah pengguna bila tidak valid. */
+export function validateSelfRegistration(payload: Record<string, unknown>): VendorRegisterInput {
+    const tipeRaw = String(payload.tipe ?? '').trim().toLowerCase();
+    if (tipeRaw !== 'badan' && tipeRaw !== 'perorangan') {
+        throw errValidate(VENDOR_REGISTER_MSG.TIPE);
+    }
+    const tipe = tipeRaw as VendorRegisterTipe;
+    const val = (k: string): string => String(payload[k] ?? '').trim();
+    for (const f of VENDOR_REGISTER_FIELDS[tipe]) {
+        if (val(f.key) === '') {
+            throw errValidate(`${f.label} wajib diisi.`);
+        }
+    }
+    const email = val('email').toLowerCase();
+    if (!isValidEmail(email)) {
+        throw errValidate(VENDOR_REGISTER_MSG.EMAIL);
+    }
+    if (!isValidPhone(val('pj_telp')) || (tipe === 'badan' && !isValidPhone(val('perusahaan_telp')))) {
+        throw errValidate(VENDOR_REGISTER_MSG.TELP);
+    }
+    if (payload.setuju_policy !== true || payload.setuju_terms !== true) {
+        throw errValidate(VENDOR_REGISTER_MSG.CONSENT);
+    }
+    return {
+        tipe,
+        pjNama: val('pj_nama').slice(0, 255),
+        pjTelp: val('pj_telp').replace(/[\s-]/g, ''),
+        email,
+        perusahaanNama: tipe === 'badan' ? val('perusahaan_nama').slice(0, 255) : null,
+        perusahaanAlamat: tipe === 'badan' ? val('perusahaan_alamat') : null,
+        perusahaanTelp: tipe === 'badan' ? val('perusahaan_telp').replace(/[\s-]/g, '') : null,
+    };
+}
+
+/** Jeda minimum antar kirim-ulang kredensial untuk satu akun (menit). */
+export const RESEND_COOLDOWN_MINUTES = 10;
+
+/**
+ * Registrasi ulang dengan email yang sama boleh berupa "kirim ulang kredensial" hanya bila akunnya hasil registrasi
+ * mandiri (username = email), belum pernah dipakai masuk, penyedianya masih Draft, dan sudah lewat jeda.
+ * Mengembalikan 'ok' | 'cooldown' | 'tolak' (tidak memenuhi syarat → email dianggap sudah terpakai).
+ */
+export function resendEligibility(input: {
+    usernameIsEmail: boolean;
+    lastLogin: unknown;
+    vendorStatus: string | null;
+    updatedAt: Date | string | null;
+    now?: Date;
+}): 'ok' | 'cooldown' | 'tolak' {
+    if (!input.usernameIsEmail || input.lastLogin !== null && input.lastLogin !== undefined || input.vendorStatus !== 'draft') {
+        return 'tolak';
+    }
+    const now = input.now ?? new Date();
+    const updated = input.updatedAt ? new Date(input.updatedAt) : null;
+    if (updated !== null && now.getTime() - updated.getTime() < RESEND_COOLDOWN_MINUTES * 60 * 1000) {
+        return 'cooldown';
+    }
+    return 'ok';
+}
