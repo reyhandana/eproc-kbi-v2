@@ -52,7 +52,11 @@ const activeTab = ref('skor');
 /** Opsi paket picklist. */
 const paketOptions = ref([]);
 /** Paket terpilih. */
-const selectedPaketId = ref(null);
+/** Payload dari pembuka (mis. Detail Paket): paket yang langsung dipilih. */
+const props = defineProps({
+  payload: { type: Object, default: null },
+});
+const selectedPaketId = ref(props.payload?.paket_id ?? null);
 /** Meta skor (komponen, formula, vendors). */
 const skorMeta = ref(null);
 /** Baris skor. */
@@ -353,6 +357,8 @@ async function boot() {
   } finally {
     loading.value = false;
   }
+  // Paket sudah dipilih dari pembuka (Detail Paket): watcher tidak terpicu, muat langsung.
+  if (selectedPaketId.value) await loadPaketData();
 }
 
 /** Buka form skor. */

@@ -12,7 +12,7 @@ Modul ini adalah **mesin ronde e-Bidding dinamis**: Tim Pengadaan mengonfigurasi
 
 **Reverse Auction / lelang** (FSD-5.7) masuk kepemilikan modul yang sama (domain harga kompetitif). **Fase 3 implemented**: English Reverse Auction, validasi penurunan, anti-sniping, leaderboard visibilitas, Stage `reverse_auction`.
 
-Status tahap paket tetap SSOT di `paket_tahap` (`paket`). Handler bidding **boleh** baca/tulis tabel domain via Knex; **jangan** memanggil handler `paket` / `module('paket', …)`. Hook Stage (`onOpen` / `validateCanClose` / `getSummary`) di `paket/stages/bidding/` (Task 2).
+Status tahap paket tetap SSOT di `paket_tahap` (`paket`). Handler bidding **boleh** baca/tulis tabel domain via Knex; **jangan** memanggil handler `paket` / `module('paket', …)`. Hook Stage (`onOpen` / `validateCanClose` / `getSummary`) di `_shared/paketStages/bidding/` (Task 2).
 
 ## Flow
 

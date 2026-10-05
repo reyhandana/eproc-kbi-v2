@@ -39,7 +39,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 - Handler `apps/mod/kontrak/kontrak.ts` — pola B end-to-end: `kontrak_insert` (gate penetapan `ditetapkan`, salin vendor + nilai, pola dari `contract_closure_pattern`), list/get + filter jatuh tempo, `kontrak_versi_add`, `po_spk_upsert` (ToP JSONB + gate grup), `agreement_upsert`, `bast_submit` (+ optional `startApproval`), `bast_approve` / `bast_reject` (`eprocNotify`), picklist paket siap kontrak; stub Fase 2 handoff/return/kick_off.
 - UI `kontrak.vue` + `kontrak.css` — list, buat kontrak, detail tab versi/PO/Agreement/BAST; hanya `module('kontrak')`.
 - `helpers.ts` + `helpers.test.ts` — pesan domain, gate BAST/ToP, `isJatuhTempo`, severity UI.
-- Stage hooks di `paket/stages/` — `po_spk`, `agreement`, `bast` (validateCanClose cek baris terkait) + bootstrap.
+- Stage hooks di `_shared/paketStages/` — `po_spk`, `agreement`, `bast` (validateCanClose cek baris terkait) + bootstrap.
 
 ### Changed
 

@@ -20,7 +20,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 - Handler `apps/mod/penetapan/penetapan.ts` — semua action 052; `penetapan_rekomendasi` / `penetapan_tetapkan` wajib `evaluasi_hasil`; salin `penetapan_dasar_ranking` JSONB; `pic_assign` satu aktif per paket; stub `penetapan_approve` / `penetapan_reject` Fase 2; notifikasi via `eprocNotify`.
 - Helpers + tes: `helpers.ts` / `helpers.test.ts` (`buildDasarRanking`, gate status, fase2 stub).
 - UI `penetapan.vue` + CSS — banding ranking, rekomendasi, tetapkan, assign PIC; hanya `module('penetapan')`.
-- Stage `paket/stages/penetapan` — `penetapan_pemenang` hard-close bila status `ditetapkan`.
+- Stage `_shared/paketStages/penetapan` — `penetapan_pemenang` hard-close bila status `ditetapkan`.
 
 ### Changed
 

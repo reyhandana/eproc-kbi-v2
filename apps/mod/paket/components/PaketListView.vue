@@ -33,7 +33,7 @@ const props = defineProps({
   /** Label breadcrumb terakhir. */
   breadcrumbCurrent: { type: String, default: '' },
 });
-const emit = defineEmits(['add', 'view', 'edit', 'publish', 'cancel', 'retender', 'error']);
+const emit = defineEmits(['add', 'view', 'proses', 'edit', 'publish', 'cancel', 'retender', 'error']);
 
 // ============================================================
 // COMPOSABLES
@@ -145,6 +145,7 @@ const rowMenuItems = computed(() => {
   const r = menuRow.value;
   if (!r) return [];
   const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
+  if (r.paket_status !== 'draft') items.push({ label: 'Detail proses', icon: 'pi pi-sitemap', command: () => emit('proses', r) });
   if (canPublish.value && canPublishStatus(r.paket_status)) {
     items.push({ label: 'Umumkan paket', icon: 'pi pi-megaphone', command: () => emit('publish', r) });
   }

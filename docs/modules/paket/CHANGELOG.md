@@ -8,6 +8,7 @@
 - UI standar RUP: daftar (tab metode + kartu + filter), detail (hero, riwayat status, lineage tender), form tab `paket-edit`.
 
 ### Changed
+- 2026-10-05: stage engine dan helper tahap dipindah ke `apps/mod/_shared/paketStages/` + `eprocPaketStageService.ts`; ruang kerja tahap di detail diganti kartu ringkas + tombol "Detail Proses" (modul `paket-detail`); dialog Profil Evaluasi & Dokumen dipertahankan.
 - UI lama satu file dipecah: ruang kerja tahap dipindah ke `components/PaketWorkspace.vue` (perilaku tidak berubah).
 - `paket_publish` mencatat riwayat status.
 - `tender_undangan` membaca juga `paket_vendor`.

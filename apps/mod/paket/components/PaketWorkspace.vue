@@ -8,16 +8,13 @@ import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import InputText from 'primevue/inputtext';
-import Message from 'primevue/message';
 import Select from 'primevue/select';
-import Tag from 'primevue/tag';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
-import StageStubPanel from './stages/StageStubPanel.vue';
 
 // ============================================================
 // PROPS & EMITS
@@ -28,7 +25,7 @@ const props = defineProps({
   /** Hasil paket_get (header, tahapan, dokumen, …). */
   detail: { type: Object, required: true },
 });
-const emit = defineEmits(['refresh']);
+const emit = defineEmits(['refresh', 'open-proses']);
 
 // ============================================================
 // COMPOSABLES
@@ -43,10 +40,6 @@ const { formatUserFacingError } = useUtils();
 // ============================================================
 // STATE
 // ============================================================
-/** Tahap terpilih di timeline. */
-const selectedTahapId = ref(null);
-/** Ringkasan stage.summary tahap terpilih. */
-const stageSummary = ref(null);
 /** Dialog dokumen + ubah evaluasi. */
 const showDokumenForm = ref(false);
 const showEvalForm = ref(false);
@@ -69,40 +62,26 @@ const dokumenJenisOptions = [
   { label: 'Dokumen penetapan', value: 'dokumen_penetapan' },
 ];
 
-/** Severity Tag per status tahap. */
-const tahapSeverity = { pending: 'secondary', ongoing: 'warn', closed: 'success', skipped: 'contrast' };
 
 // ============================================================
 // COMPUTED
 // ============================================================
 /** Daftar tahap paket. */
 const tahapan = computed(() => props.detail?.tahapan ?? []);
-/** Tahap terpilih (default: yang berjalan, atau pertama). */
-const selectedTahap = computed(() => {
-  const list = tahapan.value;
-  return (
-    list.find((t) => t.paket_tahap_id === selectedTahapId.value) ??
-    list.find((t) => t.paket_tahap_status === 'ongoing') ??
-    list[0] ??
-    null
-  );
+/** Ringkasan progres: tahap selesai/dilewati dari total. */
+const progres = computed(() => {
+  const total = tahapan.value.length;
+  const selesai = tahapan.value.filter((t) => t.paket_tahap_status === 'closed' || t.paket_tahap_status === 'skipped').length;
+  return { total, selesai, persen: total ? Math.round((selesai / total) * 100) : 0 };
 });
+/** Nama tahap yang sedang berjalan. */
+const tahapAktif = computed(() => tahapan.value.find((t) => t.paket_tahap_status === 'ongoing')?.tahap_nama ?? null);
 /** Dokumen resmi paket (jenis baku). */
 const dokumen = computed(() => (props.detail?.dokumen ?? []).filter((d) => d.paket_dokumen_jenis !== 'lainnya'));
 
 // ============================================================
 // HELPERS
 // ============================================================
-/** Label status tahap. */
-function tahapLabel(status) {
-  return { pending: 'Menunggu', ongoing: 'Berjalan', closed: 'Ditutup', skipped: 'Dilewati' }[status] || status || '—';
-}
-
-/** Action_id granular stage untuk RBAC tombol. */
-function stageCan(kode, action) {
-  return kode ? can(`stage_${kode}_${action}`) : false;
-}
-
 /** Muat picklist profil evaluasi. */
 async function loadEvaluasi() {
   try {
@@ -142,60 +121,6 @@ async function saveEval() {
     toast.error(formatUserFacingError(e));
   } finally {
     saving.value = false;
-  }
-}
-
-/** Buka tahap. */
-async function openStage(tahap) {
-  try {
-    const res = await module(props.moduleId, 'stage', 'open', { paket_tahap_id: tahap.paket_tahap_id });
-    toast.success(res.result?.message || res.message || 'Tahap dibuka');
-    selectedTahapId.value = tahap.paket_tahap_id;
-    emit('refresh');
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  }
-}
-
-/** Tutup tahap (tahap berikutnya dibuka manual). */
-async function closeStage(tahap) {
-  const ok = await confirm('Tutup tahap?', `Menutup "${tahap.stage_name || tahap.tahap_nama}". Tahap berikutnya tidak dibuka otomatis.`);
-  if (!ok) return;
-  try {
-    const res = await module(props.moduleId, 'stage', 'close', { paket_tahap_id: tahap.paket_tahap_id });
-    const next = res.result?.next_stage;
-    toast.success(next ? `Tahap ditutup. Berikutnya: ${next.tahap_kode || '—'} (masih menunggu — buka manual).` : res.result?.message || res.message || 'Tahap ditutup');
-    emit('refresh');
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  }
-}
-
-/** Lewati tahap opsional. */
-async function skipStage(tahap) {
-  if (tahap.metode_tahap_wajib !== false) {
-    toast.warning('Hanya tahap opsional yang dapat dilewati.');
-    return;
-  }
-  const ok = await confirm('Lewati tahap opsional?', `"${tahap.stage_name || tahap.tahap_nama}" akan berstatus dilewati.`);
-  if (!ok) return;
-  try {
-    const res = await module(props.moduleId, 'stage', 'close', { paket_tahap_id: tahap.paket_tahap_id, skip: true });
-    toast.success(res.result?.message || res.message || 'Tahap dilewati');
-    emit('refresh');
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  }
-}
-
-/** Muat ringkasan tahap. */
-async function loadSummary(tahap) {
-  try {
-    const res = await module(props.moduleId, 'stage', 'summary', { paket_tahap_id: tahap.paket_tahap_id });
-    stageSummary.value = res.result?.result ?? res.result;
-    selectedTahapId.value = tahap.paket_tahap_id;
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
   }
 }
 
@@ -255,59 +180,24 @@ async function deleteDokumen(doc) {
       </div>
     </div>
 
-    <div class="ep-workspace">
-      <div class="ep-timeline">
-        <Message severity="info" :closable="false" class="mb-2">
-          Menutup tahap tidak membuka tahap berikutnya otomatis — gunakan tombol Buka.
-        </Message>
-        <p v-if="!tahapan.length" class="ap-timeline-empty">Belum ada tahapan.</p>
-        <div
-          v-for="t in tahapan"
-          :key="t.paket_tahap_id"
-          class="ep-timeline-item"
-          :class="{ 'is-active': selectedTahap?.paket_tahap_id === t.paket_tahap_id }"
-          @click="selectedTahapId = t.paket_tahap_id"
-        >
-          <div class="ep-timeline-head">
-            <span class="ep-timeline-name">{{ t.paket_tahap_urutan }}. {{ t.stage_name || t.tahap_nama }}</span>
-            <Tag :value="tahapLabel(t.paket_tahap_status)" :severity="tahapSeverity[t.paket_tahap_status] || 'secondary'" />
-          </div>
-          <small class="ep-subtitle">
-            {{ t.tahap_kode }}<template v-if="t.metode_tahap_wajib === false"> · opsional</template>
-          </small>
-          <div class="ep-timeline-actions" @click.stop>
-            <Button v-if="stageCan(t.tahap_kode, 'open') && t.paket_tahap_status === 'pending'" label="Buka" size="small" @click="openStage(t)" />
-            <Button v-if="stageCan(t.tahap_kode, 'close') && t.paket_tahap_status === 'ongoing'" label="Tutup" size="small" severity="secondary" @click="closeStage(t)" />
-            <Button
-              v-if="stageCan(t.tahap_kode, 'close') && t.paket_tahap_status === 'pending' && t.metode_tahap_wajib === false"
-              label="Lewati"
-              size="small"
-              severity="secondary"
-              outlined
-              @click="skipStage(t)"
-            />
-            <Button v-if="stageCan(t.tahap_kode, 'summary')" label="Ringkas" size="small" text @click="loadSummary(t)" />
-          </div>
-        </div>
-      </div>
-
-      <div class="ep-panel">
-        <StageStubPanel :tahap="selectedTahap" :summary="stageSummary" />
-        <div v-if="dokumen.length" class="mt-3">
-          <p class="pk-sub">Dokumen Proses</p>
-          <DataTable :value="dokumen" size="small" data-key="paket_dokumen_id">
-            <Column header="Jenis" field="paket_dokumen_jenis" />
-            <Column header="Nama" field="paket_dokumen_nama" />
-            <Column header="Versi" field="paket_dokumen_versi" style="width: 4rem" />
-            <Column header="Rahasia" style="width: 5rem"><template #body="{ data }">{{ data.paket_dokumen_rahasia ? 'Ya' : 'Tidak' }}</template></Column>
-            <Column header="" style="width: 4rem">
-              <template #body="{ data }">
-                <Button v-if="can('paket_dokumen_delete')" icon="pi pi-trash" text rounded severity="danger" aria-label="Hapus dokumen" @click="deleteDokumen(data)" />
-              </template>
-            </Column>
-          </DataTable>
-        </div>
-      </div>
+    <div class="pk-ws-summary">
+      <p class="pk-sub">Progres tahapan: {{ progres.selesai }} dari {{ progres.total }} tahap ({{ progres.persen }}%)</p>
+      <p class="ap-timeline-empty">{{ tahapAktif ? `Tahap berjalan: ${tahapAktif}` : 'Belum ada tahap yang berjalan.' }}</p>
+      <Button v-if="tahapan.length" label="Detail Proses" icon="pi pi-sitemap" size="small" @click="emit('open-proses')" />
+    </div>
+    <div v-if="dokumen.length" class="mt-3">
+      <p class="pk-sub">Dokumen Proses</p>
+      <DataTable :value="dokumen" size="small" data-key="paket_dokumen_id">
+        <Column header="Jenis" field="paket_dokumen_jenis" />
+        <Column header="Nama" field="paket_dokumen_nama" />
+        <Column header="Versi" field="paket_dokumen_versi" style="width: 4rem" />
+        <Column header="Rahasia" style="width: 5rem"><template #body="{ data }">{{ data.paket_dokumen_rahasia ? 'Ya' : 'Tidak' }}</template></Column>
+        <Column header="" style="width: 4rem">
+          <template #body="{ data }">
+            <Button v-if="can('paket_dokumen_delete')" icon="pi pi-trash" text rounded severity="danger" aria-label="Hapus dokumen" @click="deleteDokumen(data)" />
+          </template>
+        </Column>
+      </DataTable>
     </div>
 
     <!-- ── Dialog ubah profil evaluasi ── -->

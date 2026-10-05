@@ -8,7 +8,7 @@
 ## 2026-09-07
 
 ### Added
-- Reverse Auction (Fase 3): handler `lelang_*` (konfigurasi, buka/tutup, bid + anti-sniping, leaderboard), UI tab Lelang, Stage `paket/stages/lelang`, formula `reverse_auction_lowest`.
+- Reverse Auction (Fase 3): handler `lelang_*` (konfigurasi, buka/tutup, bid + anti-sniping, leaderboard), UI tab Lelang, Stage `_shared/paketStages/lelang`, formula `reverse_auction_lowest`.
 
 ### Changed
 - module_id diganti: hapus prefiks `eproc-` (folder, handler, Vue, registrasi RBAC, SPEC). Migrasi live: `docs/database/script/055_rename_module_id_drop_eproc_prefix.sql`.
@@ -22,7 +22,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 - Handler `apps/mod/bidding/bidding.ts` — `data_list`, `bidding_ronde_*`, `bidding_submission_*`, picklist; validasi submit (peserta included, jendela waktu, ceiling, perbaikan harga, wajib dokumen/harga, sealed); stub `lelang_*` → "Lelang belum aktif (Fase 3)".
 - UI `bidding.vue` + CSS — panitia (konfigurasi/buka/tutup/filter peserta/unseal) + vendor (submit sealed).
 - Helpers + tes: `helpers.ts` / `helpers.test.ts` (`resolveVendorId` lokal, ceiling/perbaikan, jendela waktu).
-- Stage hook di `paket/stages/bidding/` — `validateCanClose` semua ronde `closed` (query Knex, tanpa impor handler bidding).
+- Stage hook di `_shared/paketStages/bidding/` — `validateCanClose` semua ronde `closed` (query Knex, tanpa impor handler bidding).
 
 ### Changed
 

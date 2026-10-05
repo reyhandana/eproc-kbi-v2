@@ -100,4 +100,4 @@ Tidak ada.
 
 - Unggah berkas paket/vendor, `md_dokumen_metode` (dokumen per metode pengadaan)
 - FK/pemetaan resmi ke `md_tahap` atau `fw_modules` (flag string dulu; sambungan menyusul)
-- Mesin tahap di `paket/stages/`
+- Mesin tahap di `_shared/paketStages/`

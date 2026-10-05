@@ -9,6 +9,7 @@ import ProgressSpinner from 'primevue/progressspinner';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
+import { usePaketDetail } from '@/composables/usePaketDetail';
 import { usePaketEdit } from '@/composables/usePaketEdit';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
@@ -33,6 +34,7 @@ const { confirm } = useSwal();
 const { formatUserFacingError, formatRupiah } = useUtils();
 const auth = useAuthStore();
 const { openPaketCreate, openPaketEdit } = usePaketEdit(MODULE_ID);
+const { openPaketDetail } = usePaketDetail(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -279,6 +281,7 @@ onUnmounted(() => window.removeEventListener('fw:paket-saved', onPaketSaved));
       @add="openPick"
       @view="goDetail"
       @edit="openPaketEdit"
+      @proses="openPaketDetail"
       @publish="handlePublish"
       @cancel="openCancel"
       @retender="openRetender"
@@ -299,7 +302,7 @@ onUnmounted(() => window.removeEventListener('fw:paket-saved', onPaketSaved));
       @open-paket="goDetail"
     >
       <template #workspace>
-        <PaketWorkspace :module-id="MODULE_ID" :detail="detail" @refresh="loadDetail(detail.paket_id)" />
+        <PaketWorkspace :module-id="MODULE_ID" :detail="detail" @refresh="loadDetail(detail.paket_id)" @open-proses="openPaketDetail(detail)" />
       </template>
     </PaketDetailView>
 

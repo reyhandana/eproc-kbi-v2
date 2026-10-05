@@ -21,7 +21,7 @@ Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repositor
 5. `agreement_upsert` — lampirkan Agreement + tanggal tanda tangan.
 6. `bast_submit` — ajukan BAST (`bast_status` → `submitted`); dokumen URL + pemeriksa.
 7. `bast_approve` / `bast_reject` — grup `pemeriksa-bast`; `approved` \| `rejected`; `log=1`. Setelah **approved**, kinerja vendor (plan 05) menjadi next/batas — bukan tanggung jawab modul ini menulis skor.
-8. Stage hooks `po_spk` / `agreement` / `bast` di `paket/stages/` (Task 2): orkestrasi tahap paket menulis ke tabel domain yang sama lewat Knex (dualitas kepemilikan — lihat Hubungan).
+8. Stage hooks `po_spk` / `agreement` / `bast` di `_shared/paketStages/` (Task 2): orkestrasi tahap paket menulis ke tabel domain yang sama lewat Knex (dualitas kepemilikan — lihat Hubungan).
 
 ### Pola A — Fase 2 (`legal_handoff`)
 
@@ -106,7 +106,7 @@ Modul ini menyediakan **objek kontrak tunggal** per paket yang menang: repositor
 
 Tidak boleh: impor `{module_id}.ts` lain, `module('modul-lain', …)` dari Vue.
 
-**Dualitas tabel closure:** tabel `po_spk` / `agreement` / `bast` / `kick_off` dimiliki domain `kontrak`, tetapi alur tahap di `paket/stages/` boleh menulis ke tabel yang sama via Knex. Jangan asumsikan hanya modul ini yang menulis.
+**Dualitas tabel closure:** tabel `po_spk` / `agreement` / `bast` / `kick_off` dimiliki domain `kontrak`, tetapi alur tahap di `_shared/paketStages/` boleh menulis ke tabel yang sama via Knex. Jangan asumsikan hanya modul ini yang menulis.
 
 ## Method Luar yang Tersedia (Action Proxy)
 

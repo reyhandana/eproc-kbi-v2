@@ -13,7 +13,7 @@
 
 Modul ini adalah **jantung siklus pengadaan**: membentuk **paket** (Procurement Request) dari **satu/banyak `request`** disetujui dan/atau **`plan_item` saja** (plan-only), menyimpan dokumen paket (TOR/KAK, HPS rahasia, undangan, BA, hasil evaluasi, penetapan), dan **mengorkestrasi tahap** lewat Stage Registry internal di dalam boundary `module_id = paket` (bukan `fw_modules` terpisah per tahap).
 
-Plug-and-play tahap = sub-handler di `apps/mod/paket/stages/` yang di-resolve lewat dispatcher `option=stage` + otorisasi granular `stage_{tahap_kode}_{open|submit|close|summary}`. Modul tetangga (tender/bidding/evaluasi/kontrak) berinteraksi lewat **tabel domain bersama** (`paket_tahap` sebagai SSOT status), bukan panggilan handler antar-modul.
+Plug-and-play tahap = sub-handler di `apps/mod/_shared/paketStages/` yang di-resolve lewat dispatcher `option=stage` + otorisasi granular `stage_{tahap_kode}_{open|submit|close|summary}`. Modul tetangga (tender/bidding/evaluasi/kontrak) berinteraksi lewat **tabel domain bersama** (`paket_tahap` sebagai SSOT status), bukan panggilan handler antar-modul.
 
 ## Paket dari Procurement Request (2026-10-01)
 
@@ -194,7 +194,7 @@ Routing HTTP: `POST /api/m/paket/stage/{open\|submit\|close\|summary}` dengan `p
 - `fwModuleHelpers` (`listResponse`, `applyKeywordIlike`, `parsePageLimit`)
 - `fwUserFacingErrors` / `errValidate`
 - `eprocNotify`, `eprocAudit`, `eprocTenant`
-- **Bukan** Stage Registry di `_shared` — registry hidup di `apps/mod/paket/stages/`
+- **Bukan** Stage Registry di `_shared` — registry hidup di `apps/mod/_shared/paketStages/`
 
 ## Bukan Tanggung Jawab Modul Ini
 

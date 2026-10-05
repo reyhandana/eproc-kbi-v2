@@ -15,7 +15,7 @@ Profil metode (`evaluasi_metode` + komponen + katalog `evaluasi_formula`) sudah 
 ## Flow
 
 1. Paket punya `paket.evaluasi_metode_id` (resolusi/override di `paket`; **`paket_ubah_evaluasi_metode` milik paket** — hanya boleh sebelum tahap evaluasi berjalan).
-2. Tahap evaluasi dibuka Stage Engine (`evaluasi_teknis` / terkait — hook Stage di `paket/stages/evaluasi`: **soft close** — `validateCanClose` selalu `ok: true`; alasan informatif jika skor/hasil belum ada, tidak memblokir tutup tahap).
+2. Tahap evaluasi dibuka Stage Engine (`evaluasi_teknis` / terkait — hook Stage di `_shared/paketStages/evaluasi`: **soft close** — `validateCanClose` selalu `ok: true`; alasan informatif jika skor/hasil belum ada, tidak memblokir tutup tahap).
 3. Panitia `evaluasi_skor_submit` — skor manual per `(paket, vendor, evaluasi_metode_komponen_id)`; **tolak** jika komponen `sumber = harga_otomatis`.
 4. Panitia `evaluasi_hasil_hitung` → `computeAndSnapshotResults` (Task 2):
    - Baca harga unsealed dari `bidding_submission` (ronde harga terakhir).

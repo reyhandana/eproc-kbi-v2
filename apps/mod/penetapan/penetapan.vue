@@ -52,7 +52,11 @@ const activeTab = ref('ranking');
 /** Opsi paket picklist. */
 const paketOptions = ref([]);
 /** Paket terpilih. */
-const selectedPaketId = ref(null);
+/** Payload dari pembuka (mis. Detail Paket): paket yang langsung dipilih. */
+const props = defineProps({
+  payload: { type: Object, default: null },
+});
+const selectedPaketId = ref(props.payload?.paket_id ?? null);
 /** Baris ranking evaluasi_hasil. */
 const hasilRows = ref([]);
 /** Detail penetapan paket. */
@@ -222,6 +226,8 @@ async function boot() {
   } finally {
     loading.value = false;
   }
+  // Paket sudah dipilih dari pembuka (Detail Paket): watcher tidak terpicu, muat langsung.
+  if (selectedPaketId.value) await loadPaketData();
 }
 
 /** Simpan rekomendasi pemenang. */

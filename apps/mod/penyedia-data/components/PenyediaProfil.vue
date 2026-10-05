@@ -88,6 +88,9 @@ function sectionOf(s) {
 /** Langkah aktif (objek). */
 const current = computed(() => visibleSteps.value.find((s) => s.id === step.value) ?? visibleSteps.value[0]);
 
+/** Langkah pertama yang belum lengkap (tujuan tombol Ubah Data dari Ringkasan Profil). */
+const firstIncomplete = computed(() => visibleSteps.value.find((s) => s.section && sectionOf(s) && !sectionOf(s).complete)?.section ?? null);
+
 /** Aksi menu tambahan. */
 const menuItems = computed(() => (can('penyedia_tiket_create') ? [{ label: 'Buat tiket helpdesk', icon: 'pi pi-ticket', command: () => emit('tiket') }] : []));
 /** Tombol ajukan: Draft/Ditolak; label "Ajukan Kembali" bila perlu verifikasi ulang / ditolak. */
@@ -145,7 +148,7 @@ function edit(section) {
       </div>
       <div class="pl-d-hero-side">
         <div class="pl-d-actions">
-          <Button v-if="canEdit" label="Ubah Data" icon="pi pi-pencil" outlined size="small" @click="edit(current.section || 'identitas')" />
+          <Button v-if="canEdit" label="Ubah Data" icon="pi pi-pencil" outlined size="small" @click="edit(current.section || firstIncomplete || 'identitas')" />
           <Button v-if="showSubmit" :label="submitLabel" icon="pi pi-send" size="small" :loading="busy" @click="emit('submit')" />
           <Button v-if="menuItems.length" icon="pi pi-ellipsis-v" severity="secondary" outlined size="small" aria-label="Aksi lainnya" aria-haspopup="true" @click="(e) => menuRef?.toggle(e)" />
           <Menu ref="menuRef" :model="menuItems" popup />

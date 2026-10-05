@@ -35,7 +35,7 @@
 - Handler `sanggah_list` / `sanggah_upsert` di `evaluasi.ts` — filter tenant + paket; own-data vendor; audit log.
 - Helper validasi sanggah + own-data vendor di `helpers.ts` (`requireSanggahStatus`, `resolveSanggahVendorScope`, dll.).
 - Tab **Sanggah** di `evaluasi.vue` — DataTable + `AppModalDialog` form (alasan, status, tindak lanjut).
-- Stage `paket/stages/sanggah` — tahap `masa_sanggah` soft-close (catatan sanggah aktif).
+- Stage `_shared/paketStages/sanggah` — tahap `masa_sanggah` soft-close (catatan sanggah aktif).
 
 ### Changed
 
@@ -55,7 +55,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 - Handler `apps/mod/evaluasi/evaluasi.ts` — semua action 050; `computeAndSnapshotResults` overwrite `evaluasi_hasil`; tolak skor manual `harga_otomatis`; stub Fase 2 `mpv_*` / `fppmkl_*` / `sanggah_*`; negosiasi + BA (`startApproval` bila `require_ba_approval`).
 - Formula plugins: `formulas/hargaOtomatis.ts`, `lowestPrice.ts`, `weightedScoring.ts`, `registry.ts` + unit test di `helpers.test.ts`.
 - UI `evaluasi.vue` + CSS — matriks skor, hitung hasil, ranking, negosiasi/BA; hanya `module('evaluasi')`.
-- Stage `paket/stages/evaluasi` — `evaluasi_teknis` soft-close (tidak blokir keras tanpa hasil).
+- Stage `_shared/paketStages/evaluasi` — `evaluasi_teknis` soft-close (tidak blokir keras tanpa hasil).
 
 ### Changed
 

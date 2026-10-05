@@ -17,7 +17,7 @@ Modul ini menangani **rekomendasi & penetapan pemenang** berdasarkan snapshot ra
 3. **Approval opsional** (flag tenant / Fase 2): status `pending_approval` → `penetapan_approve` / `penetapan_reject` (action terdaftar; runtime **stub** `FASE2_STUB` sampai diimplementasi). MVP tanpa flag: panitia boleh langsung ke langkah 4.
 4. `penetapan_tetapkan` — **wajib** ada minimal satu `evaluasi_hasil` untuk paket; status → `ditetapkan`; refresh `penetapan_dasar_ranking`; `log=1`; notifikasi internal (`eprocNotify`). Tidak boleh otomatis dari harga lelang/bidding saja.
 5. `pic_assign` — setelah atau bersamaan dengan penetapan: tugaskan `user_id` sebagai PIC paket (`pic_status=aktif`); nonaktifkan PIC aktif sebelumnya bila diganti.
-6. Stage hook `penetapan_pemenang` di `paket/stages/penetapan/` — `validateCanClose` **hard**: wajib `penetapan_status = ditetapkan`.
+6. Stage hook `penetapan_pemenang` di `_shared/paketStages/penetapan/` — `validateCanClose` **hard**: wajib `penetapan_status = ditetapkan`.
 
 ### Status / state
 

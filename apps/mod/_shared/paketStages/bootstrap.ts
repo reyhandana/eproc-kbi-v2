@@ -74,6 +74,12 @@ export function bootstrapStages(): void {
             name: 'Klarifikasi & Negosiasi',
             category: 'meeting',
         }),
+        // Tahap hasil seed 145 (pemetaan eproc-pid): belum punya mesin sendiri, memakai stub agar bisa dibuka/ditutup.
+        createStubStage({ code: 'pengumuman', name: 'Pengumuman', category: 'meeting' }),
+        createStubStage({ code: 'undangan', name: 'Undangan', category: 'meeting' }),
+        createStubStage({ code: 'penawaran_harga', name: 'Pemasukan Surat Penawaran Harga (SPH)', category: 'submission' }),
+        createStubStage({ code: 'beauty_contest', name: 'Beauty Contest', category: 'meeting' }),
+        createStubStage({ code: 'kontrak', name: 'Kontrak', category: 'closure' }),
     ];
 
     for (const stub of stubs) {
