@@ -8,6 +8,7 @@ import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
 import { useRbac } from '@/composables/useRbac';
 import { useUtils } from '@/composables/useUtils';
+import AanwijzingPanel from './aanwijzing/AanwijzingPanel.vue';
 import TahapRingkasan from './TahapRingkasan.vue';
 import { TAHAP_DESC, tahapIcon, tahapStatusLabel } from './prosesStatus.js';
 
@@ -25,7 +26,7 @@ const props = defineProps({
   /** Status paket (tahap hanya bisa dikelola saat paket berjalan). */
   paketStatus: { type: String, default: '' },
 });
-const emit = defineEmits(['open', 'close', 'skip', 'open-module']);
+const emit = defineEmits(['open', 'close', 'skip', 'open-module', 'changed']);
 
 // RBAC modul ini + formatter tampilan
 const { can } = useRbac(props.moduleId);
@@ -76,7 +77,9 @@ function tgl(v) {
       Tahap dapat dibuka setelah paket diumumkan.
     </Message>
 
-    <div v-if="loading" class="pl-loading"><ProgressSpinner style="width: 1.75rem; height: 1.75rem" /></div>
+    <!-- Aanwijzing: panel interaktif sendiri (jadwal, hadir, forum, finalisasi, berkas) -->
+    <AanwijzingPanel v-if="kode === 'aanwijzing'" :module-id="moduleId" :tahap="tahap" :paket-aktif="paketAktif" @changed="emit('changed')" />
+    <div v-else-if="loading" class="pl-loading"><ProgressSpinner style="width: 1.75rem; height: 1.75rem" /></div>
     <TahapRingkasan v-else-if="data" :data="data" />
   </section>
 </template>

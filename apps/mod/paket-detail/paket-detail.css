@@ -1261,3 +1261,26 @@ html[data-theme='dark'] .module-paket-detail .drc-hl-match {
 .module-paket-detail .pd-empty { margin: 0; color: var(--drc-muted, var(--p-text-muted-color, #64748b)); font-size: 0.85rem; }
 .module-paket-detail .pd-sub { margin: 0.75rem 0 0.35rem; font-size: 0.85rem; font-weight: 700; }
 .module-paket-detail .pd-list { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; }
+
+/* ── Aanwijzing ── */
+.module-paket-detail .aw-empty { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 1.5rem 1rem; text-align: center; }
+.module-paket-detail .aw-empty > i { font-size: 1.75rem; color: var(--p-primary-color, #2563eb); }
+.module-paket-detail .aw-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+.module-paket-detail .aw-tab {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.8rem; border: 1px solid var(--drc-border, var(--fw-border, #e2e8f0));
+  border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.module-paket-detail .aw-tab--active { background: var(--p-primary-color, #2563eb); border-color: var(--p-primary-color, #2563eb); color: #fff; }
+.module-paket-detail .aw-row-actions { white-space: nowrap; text-align: right; }
+.module-paket-detail .aw-thread { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.9rem; }
+.module-paket-detail .aw-bubble { max-width: 85%; padding: 0.55rem 0.75rem; border-radius: 0.7rem; font-size: 0.85rem; }
+.module-paket-detail .aw-bubble p { margin: 0.2rem 0 0; white-space: pre-wrap; }
+.module-paket-detail .aw-bubble--q { align-self: flex-start; background: var(--p-surface-100, #f1f5f9); }
+.module-paket-detail .aw-bubble--a { align-self: flex-end; background: #dbeafe; color: #1e3a8a; }
+.module-paket-detail .aw-meta { display: flex; gap: 0.6rem; font-size: 0.72rem; opacity: 0.8; }
+.module-paket-detail .aw-reply { display: flex; gap: 0.5rem; align-items: flex-end; }
+.module-paket-detail .aw-compose { margin-top: 0.5rem; }
+.module-paket-detail .aw-pick { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.75rem; }
+@media (prefers-color-scheme: dark) {
+  .module-paket-detail .aw-bubble--a { background: #1e3a8a; color: #dbeafe; }
+}

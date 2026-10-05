@@ -13,8 +13,12 @@ Tim pengadaan (kelola tahap), executive & pemeriksa BAST (baca), developer.
 4. "Buka modul proses" membuka `tender` / `bidding` / `evaluasi` / `penetapan` / `kontrak` dengan payload `paket_id` (evaluasi & penetapan langsung memilih paket).
 5. Umumkan paket (`paket.publish`) memakai `eprocPaketProsesService.publishPaket`.
 
+## Tahap Aanwijzing (interaktif)
+Panel `components/aanwijzing/AanwijzingPanel.vue` menggantikan ringkasan baca-saja. Tab: **Detail** (BA: nomor AANW-{tahun}-{urut}, waktu, metode, tempat, PIC, catatan, status), **Daftar Hadir** (penyedia diundang ∪ kandidat ∪ presensi; kirim kehadiran + bukti oleh penyedia, verifikasi hadir/tidak hadir/ditolak + alasan oleh panitia), **Forum** (tanya penyedia, jawab panitia, cari, ekspor CSV), **Finalisasi** (butir tanya-jawab final), **Berkas** (berita acara/materi/notulen). Dialog memakai `AppFormDialog` + `AppFileDropzone`. Logika di `_shared/eprocAanwijzingService.ts` + `eprocAanwijzingHelpers.ts` (tes murni). Aanwijzing berstatus `selesai` tidak menerima presensi/pertanyaan baru. Aktor penyedia (grup `vendor` tanpa grup internal) hanya mengelola data penyedianya sendiri; hak modul ini belum diberikan ke penyedia karena `tahap_get` memuat data penyedia lain.
+Tabel ditulis: `aanwijzing`, `aanwijzing_presensi`, `aanwijzing_tanya_jawab`, `aanwijzing_berkas` (skrip `154_alter_aanwijzing_lengkap.sql`). Modul `tender` tetap memakai aksi lamanya (kolom lama tetap sinkron: `aanwijzing_jadwal` = waktu mulai).
+
 ## Option / action
-`data.list`, `proses.get`, `tahap.get`, `paket.publish`, `stage.open|close|submit|summary` (RBAC granular `stage_{kode}_{aksi}`).
+`aanwijzing.get|upsert|presensi_set|presensi_verifikasi|tanya_insert|jawab|finalisasi_set|berkas_upload|berkas_delete` (RBAC `aanwijzing_*`), `data.list`, `proses.get`, `tahap.get`, `paket.publish`, `stage.open|close|submit|summary` (RBAC granular `stage_{kode}_{aksi}`).
 
 ## Tabel
 Dibaca: `paket`, `paket_detail`, `paket_tahap`, `md_tahap`, `md_metode_tahap`, `paket_persyaratan`, `paket_dokumen`, `paket_vendor`, `tender_undangan`, `aanwijzing*`, `bidding_ronde`, `bidding_submission` (harga hanya bila tidak disegel), `evaluasi_skor`, `evaluasi_hasil`, `negosiasi`, `penetapan`, `sanggah`, `kontrak`, `po_spk`. Ditulis: `paket`, `paket_detail`, `paket_status_history`, `paket_tahap` (lewat stage engine), `audit_log`.

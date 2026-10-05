@@ -1,4 +1,15 @@
 import type { Knex } from 'knex';
+import {
+    aanwijzingGet,
+    aanwijzingUpsert,
+    berkasDelete,
+    berkasUpload,
+    finalisasiSet,
+    jawab,
+    presensiSet,
+    presensiVerifikasi,
+    tanyaInsert,
+} from '../_shared/eprocAanwijzingService.js';
 import { prosesGet, publishPaket, tahapGet } from '../_shared/eprocPaketProsesService.js';
 import { handleStage } from '../_shared/eprocPaketStageService.js';
 
@@ -32,6 +43,34 @@ export async function handle(
         case 'paket.publish':
             await ctx.authorize(ctx.moduleId, 'paket_publish');
             return publishPaket(knex, ctx, params);
+        case 'aanwijzing.get':
+            await ctx.authorize(ctx.moduleId, 'aanwijzing_get');
+            return aanwijzingGet(knex, ctx, params);
+        case 'aanwijzing.upsert':
+            await ctx.authorize(ctx.moduleId, 'aanwijzing_upsert');
+            return aanwijzingUpsert(knex, ctx, params);
+        case 'aanwijzing.presensi_set':
+            await ctx.authorize(ctx.moduleId, 'aanwijzing_presensi_set');
+            return presensiSet(knex, ctx, params);
+        case 'aanwijzing.presensi_verifikasi':
+            await ctx.authorize(ctx.moduleId, 'aanwijzing_presensi_verifikasi');
+            return presensiVerifikasi(knex, ctx, params);
+        case 'aanwijzing.tanya_insert':
+            await ctx.authorize(ctx.moduleId, 'aanwijzing_tanya_insert');
+            return tanyaInsert(knex, ctx, params);
+        case 'aanwijzing.jawab':
+            await ctx.authorize(ctx.moduleId, 'aanwijzing_jawab');
+            return jawab(knex, ctx, params);
+        case 'aanwijzing.finalisasi_set':
+            await ctx.authorize(ctx.moduleId, 'aanwijzing_finalisasi_set');
+            return finalisasiSet(knex, ctx, params);
+        // Bukti presensi diunggah penyedia (hak presensi); berkas aanwijzing oleh panitia.
+        case 'aanwijzing.berkas_upload':
+            await ctx.authorize(ctx.moduleId, String(params.untuk ?? '') === 'bukti' ? 'aanwijzing_presensi_set' : 'aanwijzing_berkas_upload');
+            return berkasUpload(knex, ctx, params);
+        case 'aanwijzing.berkas_delete':
+            await ctx.authorize(ctx.moduleId, 'aanwijzing_berkas_delete');
+            return berkasDelete(knex, ctx, params);
         // Aksi tahap: otorisasi granular stage_{kode}_{aksi} dilakukan di handleStage.
         case 'stage.open':
             return handleStage(knex, ctx, 'open', params);

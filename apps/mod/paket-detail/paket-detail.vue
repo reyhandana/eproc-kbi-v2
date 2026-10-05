@@ -318,6 +318,7 @@ onUnmounted(() => window.removeEventListener('fw:paket-saved', onPaketSaved));
           @close="handleCloseStage"
           @skip="handleSkipStage"
           @open-module="handleOpenModule"
+          @changed="load(true)"
         />
       </template>
     </div>
