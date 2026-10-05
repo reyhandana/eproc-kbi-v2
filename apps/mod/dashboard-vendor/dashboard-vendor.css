@@ -1,0 +1,516 @@
+/* Token visual modul dashboard-vendor — pola sama dengan dev-ref-dashboard-customer (ddc-*), tanpa shell. */
+
+.module-dashboard-vendor {
+    --dv-primary: #2563eb;
+    --dv-primary-soft: color-mix(in srgb, var(--dv-primary) 12%, transparent);
+    --dv-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+    --dv-page-bg: var(--fw-bg, var(--p-surface-ground, #f4f7fb));
+    --dv-text: var(--fw-text, var(--p-text-color, #0f172a));
+    --dv-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+    --dv-border: var(--fw-border, var(--p-content-border-color, #e8eef5));
+    --dv-radius: 0.6rem;
+    --dv-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --dv-success: #16a34a;
+    --dv-success-soft: rgba(22, 163, 74, 0.12);
+    --dv-warn: #d97706;
+    --dv-warn-soft: rgba(217, 119, 6, 0.12);
+    --dv-danger: #dc2626;
+    --dv-danger-soft: rgba(220, 38, 38, 0.12);
+    --dv-info: #2563eb;
+    --dv-info-soft: rgba(37, 99, 235, 0.12);
+    --dv-gap: 0.85rem;
+    --dv-font: var(--fw-font-size-md, 0.875rem);
+
+    font-family: var(--fw-font, inherit);
+    font-size: var(--dv-font);
+    color: var(--dv-text);
+    background: transparent;
+    min-width: 0;
+    min-height: 0;
+    width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+    margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+    height: 100%;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex: 1 1 auto;
+}
+
+.module-dashboard-vendor .dv-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 0.9rem 1rem 1.25rem;
+    background: var(--dv-page-bg);
+}
+
+/* ── Header ── */
+.module-dashboard-vendor .dv-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1rem;
+}
+
+.module-dashboard-vendor .dv-header-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.module-dashboard-vendor .dv-page-title {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--dv-text);
+    line-height: 1.25;
+}
+
+.module-dashboard-vendor .dv-page-subtitle {
+    margin: 0.2rem 0 0;
+    font-size: 0.82rem;
+    color: var(--dv-text-muted);
+    line-height: 1.4;
+}
+
+.module-dashboard-vendor .dv-header-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+    font-size: 0.78rem;
+    color: var(--dv-text-muted);
+    flex-wrap: wrap;
+}
+
+.module-dashboard-vendor .dv-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+/* ── KPI ── */
+.module-dashboard-vendor .dv-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--dv-gap);
+    margin-bottom: var(--dv-gap);
+}
+
+.module-dashboard-vendor .dv-kpi-card {
+    background: var(--dv-surface);
+    border: 1px solid var(--dv-border);
+    border-radius: var(--dv-radius);
+    box-shadow: var(--dv-shadow);
+    padding: 0.85rem 1rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    min-width: 0;
+}
+
+.module-dashboard-vendor .dv-kpi-icon {
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 1.05rem;
+}
+
+.module-dashboard-vendor .dv-kpi-icon--blue { background: var(--dv-info-soft); color: var(--dv-info); }
+.module-dashboard-vendor .dv-kpi-icon--orange { background: var(--dv-warn-soft); color: var(--dv-warn); }
+.module-dashboard-vendor .dv-kpi-icon--red { background: var(--dv-danger-soft); color: var(--dv-danger); }
+.module-dashboard-vendor .dv-kpi-icon--green { background: var(--dv-success-soft); color: var(--dv-success); }
+
+.module-dashboard-vendor .dv-kpi-text { min-width: 0; }
+
+.module-dashboard-vendor .dv-kpi-label {
+    margin: 0;
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: var(--dv-text-muted);
+    line-height: 1.2;
+}
+
+.module-dashboard-vendor .dv-kpi-value {
+    margin: 0.15rem 0 0;
+    font-size: 1.45rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    color: var(--dv-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.module-dashboard-vendor .dv-kpi-caption {
+    margin: 0.15rem 0 0;
+    font-size: 0.72rem;
+    color: var(--dv-text-muted);
+}
+
+.module-dashboard-vendor .dv-kpi-caption--warn { color: var(--dv-warn); font-weight: 600; }
+
+/* ── Card umum ── */
+.module-dashboard-vendor .dv-card {
+    background: var(--dv-surface);
+    border: 1px solid var(--dv-border);
+    border-radius: var(--dv-radius);
+    box-shadow: var(--dv-shadow);
+    padding: 0.9rem 1rem;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.module-dashboard-vendor .dv-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.7rem;
+    flex-shrink: 0;
+}
+
+.module-dashboard-vendor .dv-card-title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--dv-text);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.module-dashboard-vendor .dv-card-link {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--dv-primary);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0;
+}
+
+.module-dashboard-vendor .dv-card-link:hover { text-decoration: underline; }
+
+/* ── Grid baris ── */
+.module-dashboard-vendor .dv-row-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: var(--dv-gap);
+    margin-bottom: var(--dv-gap);
+    align-items: stretch;
+}
+
+.module-dashboard-vendor .dv-row-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: var(--dv-gap);
+    margin-bottom: var(--dv-gap);
+    align-items: stretch;
+}
+
+.module-dashboard-vendor .dv-row-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: var(--dv-gap);
+}
+
+/* ── Kelengkapan profil ── */
+.module-dashboard-vendor .dv-completion-percent {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--dv-primary);
+}
+
+.module-dashboard-vendor .dv-completion-bar {
+    margin: 0.5rem 0 0.85rem;
+}
+
+.module-dashboard-vendor .dv-completion-bar .p-progressbar {
+    height: 0.6rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--dv-primary) 10%, var(--dv-border));
+}
+
+.module-dashboard-vendor .dv-completion-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.module-dashboard-vendor .dv-completion-tile {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.55rem;
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--dv-page-bg) 70%, var(--dv-surface));
+    border: 1px solid color-mix(in srgb, var(--dv-border) 80%, transparent);
+    min-width: 0;
+}
+
+.module-dashboard-vendor .dv-completion-icon {
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.78rem;
+    color: #fff;
+    background: var(--dv-primary);
+}
+
+.module-dashboard-vendor .dv-completion-icon--complete { background: var(--dv-success); }
+.module-dashboard-vendor .dv-completion-icon--partial { background: var(--dv-warn); }
+
+.module-dashboard-vendor .dv-completion-meta { min-width: 0; }
+
+.module-dashboard-vendor .dv-completion-title {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--dv-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.module-dashboard-vendor .dv-completion-value {
+    margin: 0.05rem 0 0;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--dv-text-muted);
+}
+
+/* ── Perlu Tindakan ── */
+.module-dashboard-vendor .dv-action-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    flex: 1 1 auto;
+}
+
+.module-dashboard-vendor .dv-action-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.5rem 0.55rem;
+    border-radius: 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--dv-border) 80%, transparent);
+    background: color-mix(in srgb, var(--dv-page-bg) 55%, transparent);
+}
+
+.module-dashboard-vendor .dv-action-icon {
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.75rem;
+}
+
+.module-dashboard-vendor .dv-action-icon--danger { background: var(--dv-danger-soft); color: var(--dv-danger); }
+.module-dashboard-vendor .dv-action-icon--warn { background: var(--dv-warn-soft); color: var(--dv-warn); }
+.module-dashboard-vendor .dv-action-icon--info { background: var(--dv-info-soft); color: var(--dv-info); }
+
+.module-dashboard-vendor .dv-action-body { min-width: 0; flex: 1 1 auto; }
+
+.module-dashboard-vendor .dv-action-title {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 650;
+    color: var(--dv-text);
+}
+
+.module-dashboard-vendor .dv-action-desc {
+    margin: 0.1rem 0 0;
+    font-size: 0.68rem;
+    color: var(--dv-text-muted);
+    line-height: 1.3;
+}
+
+.module-dashboard-vendor .dv-action-badge {
+    flex-shrink: 0;
+    font-size: 0.6rem;
+}
+
+/* ── Tabel ── */
+.module-dashboard-vendor .dv-table-wrap {
+    overflow-x: auto;
+    margin: 0 -0.1rem;
+}
+
+.module-dashboard-vendor .dv-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.76rem;
+}
+
+.module-dashboard-vendor .dv-table th {
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.62rem;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--dv-text-muted);
+    padding: 0.4rem 0.45rem;
+    border-bottom: 1px solid var(--dv-border);
+    white-space: nowrap;
+}
+
+.module-dashboard-vendor .dv-table td {
+    padding: 0.5rem 0.45rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--dv-border) 65%, transparent);
+    color: var(--dv-text);
+    vertical-align: middle;
+}
+
+.module-dashboard-vendor .dv-table tr:last-child td { border-bottom: none; }
+
+.module-dashboard-vendor .dv-table-primary {
+    font-weight: 650;
+    color: var(--dv-text);
+}
+
+.module-dashboard-vendor .dv-table-sub {
+    display: block;
+    font-size: 0.65rem;
+    color: var(--dv-text-muted);
+    font-weight: 500;
+    margin-top: 0.1rem;
+}
+
+/* ── Akses cepat ── */
+.module-dashboard-vendor .dv-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.module-dashboard-vendor .dv-quick-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.85rem 0.5rem;
+    border-radius: 0.6rem;
+    border: 1px solid var(--dv-border);
+    cursor: pointer;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--dv-text);
+    text-align: center;
+    transition: border-color 0.15s ease, transform 0.1s ease;
+}
+
+.module-dashboard-vendor .dv-quick-btn:hover {
+    border-color: color-mix(in srgb, var(--dv-primary) 40%, var(--dv-border));
+}
+
+.module-dashboard-vendor .dv-quick-btn .pi,
+.module-dashboard-vendor .dv-quick-btn .ti {
+    font-size: 1.15rem;
+}
+
+.module-dashboard-vendor .dv-quick-btn--blue { background: var(--dv-info-soft); color: var(--dv-info); }
+.module-dashboard-vendor .dv-quick-btn--green { background: var(--dv-success-soft); color: var(--dv-success); }
+.module-dashboard-vendor .dv-quick-btn--orange { background: var(--dv-warn-soft); color: var(--dv-warn); }
+
+/* ── Aktivitas terakhir ── */
+.module-dashboard-vendor .dv-activity-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.module-dashboard-vendor .dv-activity-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--dv-border) 70%, transparent);
+}
+
+.module-dashboard-vendor .dv-activity-item:last-child { border-bottom: none; padding-bottom: 0; }
+.module-dashboard-vendor .dv-activity-item:first-child { padding-top: 0; }
+
+.module-dashboard-vendor .dv-activity-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 999px;
+    margin-top: 0.3rem;
+    flex-shrink: 0;
+    background: var(--dv-info);
+}
+
+.module-dashboard-vendor .dv-activity-dot--success { background: var(--dv-success); }
+.module-dashboard-vendor .dv-activity-dot--warn { background: var(--dv-warn); }
+
+.module-dashboard-vendor .dv-activity-body { min-width: 0; flex: 1 1 auto; }
+
+.module-dashboard-vendor .dv-activity-title {
+    margin: 0;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--dv-text);
+}
+
+.module-dashboard-vendor .dv-activity-desc {
+    margin: 0.1rem 0 0;
+    font-size: 0.68rem;
+    color: var(--dv-text-muted);
+}
+
+.module-dashboard-vendor .dv-activity-time {
+    margin: 0.15rem 0 0;
+    font-size: 0.64rem;
+    color: var(--dv-text-muted);
+}
+
+.module-dashboard-vendor .dv-empty {
+    padding: 1rem 0.5rem;
+    text-align: center;
+    color: var(--dv-text-muted);
+    font-size: 0.76rem;
+}
+
+.module-dashboard-vendor .dv-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3rem 1rem;
+    flex: 1 1 auto;
+}
+
+/* ── Responsif ── */
+@media (max-width: 1280px) {
+    .module-dashboard-vendor .dv-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .module-dashboard-vendor .dv-row-main,
+    .module-dashboard-vendor .dv-row-bottom,
+    .module-dashboard-vendor .dv-row-footer { grid-template-columns: 1fr; }
+    .module-dashboard-vendor .dv-completion-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .module-dashboard-vendor .dv-quick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+    .module-dashboard-vendor .dv-kpi-grid { grid-template-columns: 1fr; }
+    .module-dashboard-vendor .dv-completion-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .module-dashboard-vendor .dv-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .module-dashboard-vendor .dv-scroll { padding: 0.6rem 0.6rem 0.9rem; }
+}
