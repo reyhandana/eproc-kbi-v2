@@ -10,6 +10,7 @@ import { useRbac } from '@/composables/useRbac';
 import { useUtils } from '@/composables/useUtils';
 import AanwijzingPanel from './aanwijzing/AanwijzingPanel.vue';
 import BcSesiBody from './beautycontest/BcSesiBody.vue';
+import SphBody from './penawaran/SphBody.vue';
 import TahapRingkasan from './TahapRingkasan.vue';
 import { TAHAP_DESC, tahapIcon, tahapStatusLabel } from './prosesStatus.js';
 
@@ -82,6 +83,8 @@ function tgl(v) {
     <AanwijzingPanel v-if="kode === 'aanwijzing'" :module-id="moduleId" :tahap="tahap" :paket-aktif="paketAktif" @changed="emit('changed')" />
     <!-- Beauty contest: sesi, daftar hadir, berita acara -->
     <BcSesiBody v-else-if="kode === 'beauty_contest'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" :paket-aktif="paketAktif" @changed="emit('changed')" />
+    <!-- Pemasukan SPH: peserta, pemeriksaan, ronde -->
+    <SphBody v-else-if="kode === 'penawaran_harga'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" @changed="emit('changed')" />
     <div v-else-if="loading" class="pl-loading"><ProgressSpinner style="width: 1.75rem; height: 1.75rem" /></div>
     <TahapRingkasan v-else-if="data" :data="data" />
   </section>

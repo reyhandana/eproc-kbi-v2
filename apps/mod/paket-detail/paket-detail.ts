@@ -19,6 +19,15 @@ import {
     sesiUpsert as bcSesiUpsert,
     skorSet as bcSkorSet,
 } from '../_shared/eprocBeautyContestService.js';
+import {
+    dokumenVerifikasi as pnwDokumenVerifikasi,
+    hargaKoreksi as pnwHargaKoreksi,
+    periksaGet as pnwPeriksaGet,
+    periksaSet as pnwPeriksaSet,
+    rincianSet as pnwRincianSet,
+    submissionBuka as pnwSubmissionBuka,
+    tahapGet as pnwTahapGet,
+} from '../_shared/eprocPenawaranService.js';
 import { prosesGet, publishPaket, tahapGet } from '../_shared/eprocPaketProsesService.js';
 import { handleStage } from '../_shared/eprocPaketStageService.js';
 
@@ -101,6 +110,27 @@ export async function handle(
         case 'beauty_contest.berkas_delete':
             await ctx.authorize(ctx.moduleId, 'beauty_contest_berkas_delete');
             return bcBerkasDelete(knex, ctx, params);
+        case 'penawaran.get':
+            await ctx.authorize(ctx.moduleId, 'penawaran_get');
+            return pnwTahapGet(knex, ctx, params);
+        case 'penawaran.submission_buka':
+            await ctx.authorize(ctx.moduleId, 'penawaran_submission_buka');
+            return pnwSubmissionBuka(knex, ctx, params);
+        case 'penawaran.periksa_get':
+            await ctx.authorize(ctx.moduleId, 'penawaran_periksa_get');
+            return pnwPeriksaGet(knex, ctx, params);
+        case 'penawaran.dokumen_verifikasi':
+            await ctx.authorize(ctx.moduleId, 'penawaran_dokumen_verifikasi');
+            return pnwDokumenVerifikasi(knex, ctx, params);
+        case 'penawaran.rincian_set':
+            await ctx.authorize(ctx.moduleId, 'penawaran_rincian_set');
+            return pnwRincianSet(knex, ctx, params);
+        case 'penawaran.harga_koreksi':
+            await ctx.authorize(ctx.moduleId, 'penawaran_harga_koreksi');
+            return pnwHargaKoreksi(knex, ctx, params);
+        case 'penawaran.periksa_set':
+            await ctx.authorize(ctx.moduleId, 'penawaran_periksa_set');
+            return pnwPeriksaSet(knex, ctx, params);
         // Aksi tahap: otorisasi granular stage_{kode}_{aksi} dilakukan di handleStage.
         case 'stage.open':
             return handleStage(knex, ctx, 'open', params);

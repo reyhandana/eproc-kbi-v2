@@ -1,5 +1,11 @@
 # Changelog: bidding
 
+## 2026-10-05
+
+### Changed
+- Pemeriksaan kelengkapan penawaran (verifikasi dokumen, rincian harga, keputusan) dikelola modul `penawaran-harga`; `bidding` tetap pemilik ronde dan pengiriman penawaran tersegel.
+
+
 ## 2026-09-08
 
 ### Changed

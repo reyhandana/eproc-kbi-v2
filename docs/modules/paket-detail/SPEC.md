@@ -20,6 +20,9 @@ Tabel ditulis: `aanwijzing`, `aanwijzing_presensi`, `aanwijzing_tanya_jawab`, `a
 ## Tahap Beauty Contest (interaktif)
 Panel `components/beautycontest/BcSesiBody.vue` (tab Detail, Daftar Hadir, Berita Acara) memakai layanan `_shared/eprocBeautyContestService.ts`; spesifikasi lengkap di `docs/modules/beauty-contest/SPEC.md`. Komponen tab/dialog disalin dari modul `beauty-contest` (isolasi modul).
 
+## Tahap Pemasukan SPH (interaktif)
+Panel `components/penawaran/SphBody.vue` + wizard pemeriksaan memakai `_shared/eprocPenawaranService.ts`; spesifikasi lengkap di `docs/modules/penawaran-harga/SPEC.md` (penawaran tetap tersegel sampai dibuka).
+
 ## Option / action
 `aanwijzing.get|upsert|presensi_set|presensi_verifikasi|tanya_insert|jawab|finalisasi_set|berkas_upload|berkas_delete` (RBAC `aanwijzing_*`), `data.list`, `proses.get`, `tahap.get`, `paket.publish`, `stage.open|close|submit|summary` (RBAC granular `stage_{kode}_{aksi}`).
 

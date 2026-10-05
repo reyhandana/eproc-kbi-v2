@@ -1,5 +1,10 @@
 # CHANGELOG — paket-detail
 
+## 2026-10-05 (4)
+
+### Added
+- Tahap Pemasukan SPH interaktif (peserta, buka penawaran, wizard pemeriksaan, keputusan) dan aksi `penawaran_*`; tautan tahap diarahkan ke modul `penawaran-harga`.
+
 ## 2026-10-05 (3)
 
 ### Added

@@ -23,7 +23,7 @@ const MODULE_LINKS: Record<string, ModuleLink> = {
     undangan: { module_id: 'tender', label: 'Tender & Aanwijzing' },
     aanwijzing: { module_id: 'tender', label: 'Tender & Aanwijzing' },
     beauty_contest: { module_id: 'beauty-contest', label: 'Beauty Contest' },
-    penawaran_harga: { module_id: 'bidding', label: 'e-Bidding & Lelang' },
+    penawaran_harga: { module_id: 'penawaran-harga', label: 'Pemasukan SPH' },
     e_bidding: { module_id: 'bidding', label: 'e-Bidding & Lelang' },
     reverse_auction: { module_id: 'bidding', label: 'e-Bidding & Lelang' },
     evaluasi_teknis: { module_id: 'evaluasi', label: 'Evaluasi' },

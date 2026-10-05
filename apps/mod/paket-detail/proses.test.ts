@@ -6,7 +6,7 @@ describe('moduleLinkFor', () => {
     it('memetakan kode tahap ke modul proses', () => {
         assert.equal(moduleLinkFor('aanwijzing')?.module_id, 'tender');
         assert.equal(moduleLinkFor('undangan')?.module_id, 'tender');
-        assert.equal(moduleLinkFor('penawaran_harga')?.module_id, 'bidding');
+        assert.equal(moduleLinkFor('penawaran_harga')?.module_id, 'penawaran-harga');
         assert.equal(moduleLinkFor('beauty_contest')?.module_id, 'beauty-contest');
         assert.equal(moduleLinkFor('e_bidding')?.module_id, 'bidding');
         for (const k of ['evaluasi_teknis', 'klarifikasi_negosiasi', 'masa_sanggah']) assert.equal(moduleLinkFor(k)?.module_id, 'evaluasi');
