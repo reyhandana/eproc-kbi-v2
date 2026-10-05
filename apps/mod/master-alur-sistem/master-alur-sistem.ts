@@ -39,7 +39,7 @@ type Ctx = {
 type Params = Record<string, unknown>;
 
 /** Tipe dokumen approval yang dikenal engine (saran flag alur). */
-const APPROVAL_TIPE_DOKUMEN = ['request', 'procurement_request', 'prinsip', 'anggaran', 'bast', 'negosiasi_ba'] as const;
+const APPROVAL_TIPE_DOKUMEN = ['request', 'procurement_request', 'vendor_onboarding', 'prinsip', 'anggaran', 'bast', 'negosiasi_ba'] as const;
 
 /** UUID nol: pengganti instansi NULL ("semua instansi") saat membandingkan alur bawaan. */
 const ZERO_UUID = '00000000-0000-0000-0000-000000000000';

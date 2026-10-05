@@ -10,6 +10,7 @@ import Menu from 'primevue/menu';
 import Message from 'primevue/message';
 import { useRbac } from '@/composables/useRbac';
 import { useUtils } from '@/composables/useUtils';
+import ApprovalTimeline from './ApprovalTimeline.vue';
 import RefStatusTag from './RefStatusTag.vue';
 import UserAvatar from './UserAvatar.vue';
 import { canDeleteStatus, canEditStatus, canSubmitStatus } from './vendorStatus.js';
@@ -31,7 +32,7 @@ const props = defineProps({
   /** Tombol Kembali tampil (akun internal dengan daftar). */
   canBack: { type: Boolean, default: true },
 });
-const emit = defineEmits(['back', 'edit', 'submit', 'delete', 'verify', 'blacklist', 'skor', 'tiket', 'resolve-tiket']);
+const emit = defineEmits(['back', 'edit', 'submit', 'delete', 'verify-approve', 'verify-reject', 'compliance', 'blacklist', 'skor', 'tiket', 'resolve-tiket']);
 
 // ============================================================
 // COMPOSABLES
@@ -70,9 +71,6 @@ const menuItems = computed(() => {
       command: () => emit('submit'),
     });
   }
-  if (can('vendor_verify') && status.value === 'pending') {
-    items.push({ label: 'Verifikasi', icon: 'pi pi-verified', command: () => emit('verify') });
-  }
   if (can('vendor_skor_submit') && status.value === 'active') {
     items.push({ label: 'Nilai kinerja', icon: 'pi pi-star', command: () => emit('skor') });
   }
@@ -89,6 +87,13 @@ const menuItems = computed(() => {
   }
   return items;
 });
+
+/** Model verifikasi aktif tenant + tombol verifikasi langsung di hero (hanya penyedia menunggu verifikasi). */
+const model = computed(() => String(props.row.verification_model ?? 'drt_simple'));
+const showSimpleVerify = computed(() => status.value === 'pending' && model.value === 'drt_simple' && can('vendor_verify'));
+const showComplianceVerify = computed(() => status.value === 'pending' && model.value === 'compliance_review' && can('vendor_compliance_verify'));
+/** Timeline approval tampil untuk onboarding bertahap atau bila instance pernah ada. */
+const showApproval = computed(() => model.value === 'staged_onboarding' || (props.row.approval?.steps ?? []).length > 0);
 
 /** Daftar anak per tab (kosong bila tidak ada). */
 const users = computed(() => props.row.users ?? []);
@@ -110,11 +115,12 @@ const tiket = computed(() => props.row.tiket ?? []);
 const blacklist = computed(() => props.row.blacklist ?? []);
 const riwayat = computed(() => props.row.riwayat ?? []);
 
-/** Alasan penolakan verifikasi terakhir bila status Ditolak. */
+/** Alasan penolakan/pengembalian verifikasi terakhir (status Ditolak atau Draft hasil revisi). */
 const alasanTolak = computed(() => {
-  if (status.value !== 'rejected') return '';
-  const last = verifikasi.value.find((x) => x.vendor_verifikasi_status === 'rejected' && x.vendor_verifikasi_alasan);
-  return last ? String(last.vendor_verifikasi_alasan) : '';
+  if (status.value !== 'rejected' && status.value !== 'draft') return '';
+  const want = status.value === 'rejected' ? 'rejected' : 'correction';
+  const last = verifikasi.value[0];
+  return last && last.vendor_verifikasi_status === want && last.vendor_verifikasi_alasan ? String(last.vendor_verifikasi_alasan) : '';
 });
 
 // ============================================================
@@ -189,6 +195,11 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
         <div class="pl-d-actions">
           <Button v-if="canBack" label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="emit('back')" />
           <Button v-if="showEdit" label="Ubah" icon="pi pi-pencil" outlined size="small" @click="emit('edit')" />
+          <template v-if="showSimpleVerify">
+            <Button label="Tolak" icon="pi pi-times" severity="danger" outlined size="small" :disabled="busy" @click="emit('verify-reject')" />
+            <Button label="Verifikasi" icon="pi pi-check" severity="success" size="small" :loading="busy" @click="emit('verify-approve')" />
+          </template>
+          <Button v-if="showComplianceVerify" label="Verifikasi Kepatuhan" icon="pi pi-shield" severity="success" size="small" :loading="busy" @click="emit('compliance')" />
           <Button
             v-if="menuItems.length"
             label="Proses Lanjutan"
@@ -223,10 +234,12 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
     </section>
 
     <Message v-if="alasanTolak" severity="warn" :closable="false">
-      Verifikasi ditolak. Alasan: {{ alasanTolak }}. Perbaiki data lalu ajukan ulang.
+      {{ status === 'rejected' ? 'Verifikasi ditolak.' : 'Dikembalikan untuk diperbaiki.' }} Alasan: {{ alasanTolak }}. Perbaiki data lalu ajukan ulang.
     </Message>
     <Message v-else-if="status === 'pending'" severity="info" :closable="false">
-      Data penyedia sedang diverifikasi dan tidak dapat diubah sampai ada keputusan.
+      <template v-if="model === 'staged_onboarding'">Penyedia sedang menjalani persetujuan bertahap. Keputusan diambil oleh approver di menu Approval Vendor.</template>
+      <template v-else-if="model === 'compliance_review'">Penyedia menunggu review kepatuhan. Data tidak dapat diubah sampai ada keputusan.</template>
+      <template v-else>Data penyedia sedang diverifikasi dan tidak dapat diubah sampai ada keputusan.</template>
     </Message>
     <Message v-else-if="status === 'draft'" severity="info" :closable="false">
       Penyedia masih draft. Lengkapi data, lalu pilih Proses Lanjutan → Ajukan verifikasi.
@@ -351,6 +364,11 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
               </div>
             </li>
           </ul>
+        </section>
+
+        <section v-if="showApproval" class="pl-d-card">
+          <h2 class="pl-d-card-title"><i class="pi pi-history" aria-hidden="true"></i>Persetujuan Onboarding</h2>
+          <ApprovalTimeline :approval="row.approval" />
         </section>
 
         <section class="pl-d-card">

@@ -224,6 +224,17 @@ describe('resolveAlurForApproval', () => {
         assert.deepEqual(r?.tugas.map((t) => [t.urutan, t.userId]), [[1, 'u-2']]);
     });
 
+    it('pemohon tanpa penempatan boleh memakai alur berlangkah Jabatan', async () => {
+        const store = fakeStore({
+            candidates: [alur('x')],
+            assignment: null,
+            levels: [level(1, { jabatan_id: 'j1' })],
+            holders: { j1: 'u-1' },
+        });
+        const r = await resolveAlurForApproval(store, 'pic-vendor', { tipeDokumen: 'vendor_onboarding' });
+        assert.deepEqual(r?.tugas.map((t) => t.userId), ['u-1']);
+    });
+
     it('semua langkah jatuh ke pemohon → ditolak', async () => {
         const store = fakeStore({
             candidates: [alur('x')],
@@ -236,9 +247,11 @@ describe('resolveAlurForApproval', () => {
     it('pesan pengguna: pemohon tanpa jabatan, unit tanpa kepala, level tidak tercapai, pilihan', async () => {
         const base = { candidates: [alur('x')], orgs: ORGS };
         await assert.rejects(
-            resolveAlurForApproval(fakeStore({ ...base, assignment: null, levels: [level(1)] }), 'p', {
-                tipeDokumen: 'request',
-            }),
+            resolveAlurForApproval(
+                fakeStore({ ...base, assignment: null, levels: [level(1, { alur_step: 'Level', organisasi_level_id: 'ol-1', jabatan_id: null })] }),
+                'p',
+                { tipeDokumen: 'request' },
+            ),
             /belum terhubung ke jabatan/,
         );
         await assert.rejects(

@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-05 — onboarding penyedia bertahap
+
+### Added
+- `eprocVendorApproval.ts`: mulai/sinkron approval `vendor_onboarding`, timeline.
+- `eprocVendorHelpers.ts`: `assertVerificationModelIs`, `COMPLIANCE_CHECKS`, `evaluateComplianceDecision`, `mapOnboardingDecision` (+ tes).
+
+### Changed
+- `eprocAlurResolver.ts`: pemohon tanpa penempatan jabatan hanya ditolak bila alur memuat langkah Level/All Level; langkah Jabatan/Organisasi tidak memerlukannya.
+
 ## 2026-10-01 — service Paket Pengadaan
 
 ### Added

@@ -33,7 +33,7 @@ const props = defineProps({
   /** Label breadcrumb terakhir. */
   breadcrumbCurrent: { type: String, default: '' },
 });
-const emit = defineEmits(['add', 'view', 'edit', 'submit', 'delete', 'blast', 'error']);
+const emit = defineEmits(['add', 'view', 'edit', 'submit', 'delete', 'blast', 'verify-approve', 'verify-reject', 'compliance', 'error']);
 
 // ============================================================
 // COMPOSABLES
@@ -65,6 +65,8 @@ const filterKategori = ref('');
 /** Ringkasan server: jumlah per status dan opsi kategori. */
 const statusCounts = ref({});
 const kategoriList = ref([]);
+/** Model verifikasi aktif tenant (drt_simple | compliance_review | staged_onboarding). */
+const verificationModel = ref('drt_simple');
 /** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
 const sortField = ref(null);
 const sortOrder = ref(null);
@@ -86,6 +88,8 @@ const canUpdate = computed(() => canEntry('vendor_update'));
 const canSubmit = computed(() => can('vendor_submit'));
 const canDelete = computed(() => can('vendor_delete'));
 const canBlast = computed(() => can('vendor_blast_send'));
+const canVerify = computed(() => can('vendor_verify'));
+const canCompliance = computed(() => can('vendor_compliance_verify'));
 
 /** Opsi Select status dan kategori dengan pilihan "Semua". */
 const statusSelect = computed(() => [
@@ -129,6 +133,15 @@ const rowMenuItems = computed(() => {
   const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
   if (canSubmit.value && canSubmitStatus(r.vendor_status)) {
     items.push({ label: 'Ajukan verifikasi', icon: 'pi pi-send', command: () => emit('submit', r) });
+  }
+  // Verifikasi langsung hanya untuk penyedia menunggu; bentuknya mengikuti model verifikasi tenant.
+  if (r.vendor_status === 'pending') {
+    if (verificationModel.value === 'drt_simple' && canVerify.value) {
+      items.push({ label: 'Verifikasi', icon: 'pi pi-check', command: () => emit('verify-approve', r) });
+      items.push({ label: 'Tolak', icon: 'pi pi-times', command: () => emit('verify-reject', r) });
+    } else if (verificationModel.value === 'compliance_review' && canCompliance.value) {
+      items.push({ label: 'Verifikasi Kepatuhan', icon: 'pi pi-shield', command: () => emit('compliance', r) });
+    }
   }
   if (canDelete.value && canDeleteStatus(r.vendor_status)) {
     items.push({ separator: true });
@@ -181,6 +194,7 @@ async function loadRows() {
     total.value = Number(res.total ?? 0);
     statusCounts.value = res.summary?.status_counts ?? {};
     kategoriList.value = res.summary?.kategori_options ?? [];
+    verificationModel.value = res.summary?.verification_model ?? 'drt_simple';
     selected.value = [];
     emit('error', '');
   } catch (e) {

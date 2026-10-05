@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { loadFlags } from './eprocFlags.js';
+import { loadVendorApprovalTimeline, startVendorOnboarding, syncVendorOnboarding } from './eprocVendorApproval.js';
 import { eprocNotify } from './eprocNotify.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { generateUniqueFwUserId } from './fwUserId.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import {
-    assertVerificationModelActive,
+    assertVerificationModelIs,
+    evaluateComplianceDecision,
     assertVendorDeletable,
     assertVendorEditable,
     assertVendorSubmittable,
@@ -381,11 +383,15 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
         .select(knex.raw('DISTINCT unnest(vendor_kategori) AS kategori'))
         .orderBy('kategori', 'asc')) as Record<string, unknown>[];
 
+    const flags = await loadFlags(knex, tenantId);
+
     return {
         ...listResponse(rows, total, page, limit),
         summary: {
             status_counts: statusCounts,
             kategori_options: katRows.map((r) => String(r.kategori)),
+            // Model verifikasi aktif tenant: menentukan tombol verifikasi di daftar/detail.
+            verification_model: flags.verification_model,
         },
     };
 }
@@ -404,10 +410,18 @@ export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unk
         required: true,
     });
 
-    const vendor = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    let vendor = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
     if (!vendor) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
+    // Onboarding bertahap: keputusan approval lewat jalur lain (tautan publik/delegasi) disinkronkan saat dibuka.
+    if (String((vendor as { vendor_status?: unknown }).vendor_status) === 'pending' && (await knex.schema.hasTable('approval_instance'))) {
+        vendor = (await syncVendorOnboarding(knex, ctx as unknown as EprocCtx, tenantId, vendor as Record<string, unknown>)) as typeof vendor;
+    }
+    const flagsNow = await loadFlags(knex, tenantId);
+    const approval = (await knex.schema.hasTable('approval_instance'))
+        ? await loadVendorApprovalTimeline(knex, tenantId, vendorId)
+        : null;
 
     const detail = (await knex.schema.hasTable('vendor_detail'))
         ? await knex('vendor_detail').where({ vendor_id: vendorId }).first()
@@ -471,6 +485,8 @@ export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unk
         vendor,
         editable,
         is_own_data: ownData,
+        verification_model: flagsNow.verification_model,
+        approval,
         alamat,
         pengurus,
         bank,
@@ -747,7 +763,7 @@ export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, 
     const alasan = String(params.vendor_verifikasi_alasan ?? params.alasan ?? '').trim();
 
     const flags = await loadFlags(knex, tenantId);
-    assertVerificationModelActive(flags.verification_model);
+    assertVerificationModelIs(flags.verification_model, 'drt_simple');
 
     const mapped = mapDrtSimpleDecision(decision);
     if (mapped.verifikasiStatus === 'rejected' && alasan === '') {
@@ -816,6 +832,76 @@ export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, 
             mapped.vendorStatus === 'active'
                 ? 'Penyedia berhasil diverifikasi.'
                 : 'Verifikasi ditolak.',
+    };
+}
+
+/** Review kepatuhan: checklist + keputusan; setuju → penyedia terverifikasi (aktif), tolak wajib alasan. */
+export async function vendorComplianceVerify(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'vendor');
+    await assertTable(knex, 'vendor_verifikasi');
+    const tenantId = tenantOf(ctx);
+    const vendorId = requireUuid(params.vendor_id);
+    const flags = await loadFlags(knex, tenantId);
+    assertVerificationModelIs(flags.verification_model, 'compliance_review');
+    const result = evaluateComplianceDecision(
+        requireText(params.decision, VENDOR_MSG.VERIFY_DECISION),
+        params.checklist,
+        params.alasan ?? params.catatan,
+    );
+
+    const existing = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    if (!existing) {
+        throw errValidate(VENDOR_MSG.NOT_FOUND);
+    }
+    if (String((existing as { vendor_status?: unknown }).vendor_status) !== 'pending') {
+        throw errValidate('Hanya penyedia berstatus Menunggu Verifikasi yang dapat direview.');
+    }
+    try {
+        await knex.transaction(async (trx) => {
+            await trx('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update({
+                vendor_status: result.vendorStatus,
+                approved_by: result.vendorStatus === 'active' ? ctx.userId : null,
+                updated_by: ctx.userId,
+                updated_at: knex.fn.now(),
+            });
+            await trx('vendor_verifikasi').insert({
+                vendor_verifikasi_id: randomUUID(),
+                tenant_id: tenantId,
+                vendor_id: vendorId,
+                vendor_verifikasi_model: 'compliance_review',
+                vendor_verifikasi_status: result.verifikasiStatus,
+                vendor_verifikasi_alasan: result.catatan,
+                created_by: ctx.userId,
+                updated_by: ctx.userId,
+                approved_by: result.verifikasiStatus === 'approved' ? ctx.userId : null,
+                created_at: knex.fn.now(),
+                updated_at: knex.fn.now(),
+            });
+            await writeRiwayat(trx, {
+                tenantId,
+                vendorId,
+                kejadian: 'verifikasi',
+                catatan: `Review kepatuhan ${result.verifikasiStatus}: ${result.catatan}`,
+                userId: ctx.userId,
+            });
+        });
+    } catch (err) {
+        reraiseDb(err);
+    }
+    await audit(knex, ctx, tenantId, 'vendor', vendorId, 'verify', existing, { status: result.vendorStatus, model: 'compliance_review' });
+
+    const pic = await primaryVendorUserId(knex, vendorId);
+    if (pic) {
+        await notifySafe(knex, {
+            user_id: pic,
+            judul: result.vendorStatus === 'active' ? 'Verifikasi kepatuhan disetujui' : 'Verifikasi kepatuhan ditolak',
+            pesan: result.verifikasiStatus === 'rejected' ? result.catatan : undefined,
+            entity_id: vendorId,
+        });
+    }
+    return {
+        result: { ok: true, vendor_id: vendorId, vendor_status: result.vendorStatus },
+        message: result.vendorStatus === 'active' ? 'Penyedia terverifikasi.' : 'Verifikasi kepatuhan ditolak.',
     };
 }
 
@@ -1697,6 +1783,7 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
     if (missing.length > 0) {
         throw errValidate(`${VENDOR_MSG.SUBMIT_INCOMPLETE}: ${missing.join(', ')}.`);
     }
+    const model = (await loadFlags(knex, tenantId)).verification_model;
     await knex.transaction(async (trx) => {
         await trx('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update({
             vendor_status: 'pending',
@@ -1708,19 +1795,23 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
                 vendor_verifikasi_id: randomUUID(),
                 tenant_id: tenantId,
                 vendor_id: vendorId,
-                vendor_verifikasi_model: 'drt_simple',
-                vendor_verifikasi_status: 'pending',
+                vendor_verifikasi_model: model,
+                vendor_verifikasi_status: model === 'staged_onboarding' ? 'in_review' : 'pending',
                 created_by: ctx.userId,
                 updated_by: ctx.userId,
                 created_at: trx.fn.now(),
                 updated_at: trx.fn.now(),
             });
         }
+        // Onboarding bertahap: bentuk tugas approval dari alur master (flag vendor_onboarding).
+        if (model === 'staged_onboarding') {
+            await startVendorOnboarding(trx, ctx as unknown as EprocCtx, vendor as Record<string, unknown>);
+        }
         await writeRiwayat(trx, {
             tenantId,
             vendorId,
             kejadian: 'ajukan_verifikasi',
-            catatan: 'Diajukan untuk verifikasi',
+            catatan: model === 'staged_onboarding' ? 'Diajukan untuk persetujuan bertahap' : 'Diajukan untuk verifikasi',
             userId: ctx.userId,
         });
     });

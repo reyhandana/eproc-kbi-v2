@@ -3,6 +3,7 @@ import {
     dataList,
     vendorBlacklist,
     vendorBlastSend,
+    vendorComplianceVerify,
     vendorDelete,
     vendorGet,
     vendorInsert,
@@ -44,6 +45,8 @@ export async function handle(
             return vendorDelete(knex, ctx, params);
         case 'vendor_verify':
             return vendorVerify(knex, ctx, params);
+        case 'vendor_compliance_verify':
+            return vendorComplianceVerify(knex, ctx, params);
         case 'vendor_blacklist':
             return vendorBlacklist(knex, ctx, params);
         case 'vendor_skor_submit':

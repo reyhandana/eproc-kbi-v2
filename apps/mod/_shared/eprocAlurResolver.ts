@@ -167,7 +167,7 @@ const MAX_ORG_DEPTH = 32;
 /** Cari user approver untuk satu langkah alur. */
 export async function resolveAlurLevelUser(
     store: AlurStore,
-    assignment: RequesterAssignment,
+    assignment: RequesterAssignment | null,
     level: AlurLevelRow,
 ): Promise<string> {
     if (level.alur_step === 'Jabatan') {
@@ -181,6 +181,8 @@ export async function resolveAlurLevelUser(
         return id;
     }
     if (level.alur_step === 'Level' || level.alur_step === 'All Level') {
+        // Langkah Level menelusuri atasan dari unit pemohon, jadi butuh penempatan pemohon.
+        if (!assignment) throw errValidate(ALUR_APPROVAL_MSG.PEMOHON_TANPA_JABATAN);
         const sort = level.organisasi_level_id ? await store.levelSort(level.organisasi_level_id) : null;
         if (sort === null) throw errValidate(ALUR_APPROVAL_MSG.LEVEL_TIDAK_DITEMUKAN);
         // Telusuri dari unit pemohon ke atas sampai unit yang level_sort-nya sama dengan level langkah.
@@ -226,9 +228,7 @@ export async function resolveAlurForApproval(
         return null;
     }
 
-    if (!assignment) {
-        throw errValidate(ALUR_APPROVAL_MSG.PEMOHON_TANPA_JABATAN);
-    }
+    // Pemohon tanpa penempatan (mis. PIC penyedia) hanya boleh memakai langkah Jabatan/Organisasi.
     const steps = planTugasFromLevels(await store.loadLevels(alur.alur_id));
 
     const tugas: AlurTugasPlan[] = [];

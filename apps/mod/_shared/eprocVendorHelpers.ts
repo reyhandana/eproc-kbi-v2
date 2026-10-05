@@ -13,6 +13,10 @@ export const VENDOR_MSG = {
     OWN_DATA_DENIED: 'Anda hanya dapat mengakses data penyedia milik sendiri.',
     VERIFY_MODEL_INACTIVE:
         'Model verifikasi belum aktif untuk organisasi ini. Hubungi administrator.',
+    VERIFY_MODEL_OTHER:
+        'Aksi ini tidak tersedia untuk model verifikasi penyedia yang aktif. Gunakan menu sesuai konfigurasi mesin pengadaan.',
+    COMPLIANCE_INCOMPLETE: 'Semua butir pemeriksaan kepatuhan harus dicentang sebelum penyedia diverifikasi.',
+    STAGED_NEED_APPROVAL: 'Penyedia ini diproses lewat persetujuan bertahap. Keputusan diambil di menu Approval Vendor.',
     VERIFY_DECISION: 'Pilih keputusan verifikasi yang valid (disetujui atau ditolak).',
     VERIFY_REJECT_REASON: 'Alasan penolakan wajib diisi.',
     UPDATE_LOCKED_PAKET:
@@ -407,4 +411,62 @@ export function missingForSubmit(input: {
     if (input.jumlahPic < 1) missing.push('minimal satu PIC');
     if (!input.perorangan && input.jumlahNib < 1) missing.push('dokumen NIB');
     return missing;
+}
+
+
+/** Pastikan model verifikasi aktif tenant sama dengan model yang dibutuhkan aksi ini. */
+export function assertVerificationModelIs(model: string, expected: 'drt_simple' | 'compliance_review' | 'staged_onboarding'): void {
+    const m = String(model ?? '').trim();
+    if (m === expected) {
+        return;
+    }
+    throw errValidate(m === 'staged_onboarding' ? VENDOR_MSG.STAGED_NEED_APPROVAL : VENDOR_MSG.VERIFY_MODEL_OTHER);
+}
+
+/** Butir pemeriksaan kepatuhan (model review kepatuhan): kunci + label tampilan. */
+export const COMPLIANCE_CHECKS = [
+    { key: 'dokumen_lengkap', label: 'Dokumen legalitas lengkap dan masih berlaku' },
+    { key: 'npwp_nib_sesuai', label: 'NPWP dan NIB sesuai dengan data penyedia' },
+    { key: 'bebas_blacklist', label: 'Tidak terdaftar dalam daftar hitam' },
+    { key: 'pengurus_valid', label: 'Data pengurus dan alamat dapat dipertanggungjawabkan' },
+] as const;
+
+/**
+ * Keputusan review kepatuhan: setuju wajib semua butir dicentang; tolak wajib alasan.
+ * Mengembalikan status vendor/verifikasi + catatan yang disimpan di riwayat.
+ */
+export function evaluateComplianceDecision(
+    decision: unknown,
+    checklist: unknown,
+    alasan: unknown,
+): {
+    vendorStatus: 'active' | 'rejected';
+    verifikasiStatus: 'approved' | 'rejected';
+    catatan: string;
+} {
+    const mapped = mapDrtSimpleDecision(String(decision ?? ''));
+    const text = String(alasan ?? '').trim();
+    const checks = checklist && typeof checklist === 'object' ? (checklist as Record<string, unknown>) : {};
+    if (mapped.verifikasiStatus === 'approved') {
+        if (!COMPLIANCE_CHECKS.every((c) => checks[c.key] === true)) {
+            throw errValidate(VENDOR_MSG.COMPLIANCE_INCOMPLETE);
+        }
+        return { ...mapped, catatan: text === '' ? 'Pemeriksaan kepatuhan lengkap.' : `Pemeriksaan kepatuhan lengkap. ${text}` };
+    }
+    if (text === '') {
+        throw errValidate(VENDOR_MSG.VERIFY_REJECT_REASON);
+    }
+    return { ...mapped, catatan: text };
+}
+
+/** Petakan hasil approval bertahap ke status vendor + status baris verifikasi (null bila belum terminal). */
+export function mapOnboardingDecision(instanceStatus: unknown): {
+    vendorStatus: 'active' | 'rejected' | 'draft';
+    verifikasiStatus: 'approved' | 'rejected' | 'correction';
+} | null {
+    const s = String(instanceStatus ?? '').trim().toLowerCase();
+    if (s === 'disetujui') return { vendorStatus: 'active', verifikasiStatus: 'approved' };
+    if (s === 'ditolak') return { vendorStatus: 'rejected', verifikasiStatus: 'rejected' };
+    if (s === 'dikembalikan') return { vendorStatus: 'draft', verifikasiStatus: 'correction' };
+    return null;
 }

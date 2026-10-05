@@ -12,6 +12,18 @@ Modul ini mengelola **siklus hidup penyedia** (vendor): registrasi mandiri, prof
 
 Modul ini adalah SSOT data vendor yang dibaca modul undangan/paket/kontrak lewat tabel domain — **bukan** lewat pemanggilan handler antar-modul.
 
+## Model verifikasi (2026-10-05)
+
+Tombol dan alur verifikasi di Manajemen Vendor mengikuti `verification_model` pada Konfigurasi Mesin Pengadaan (`vendor_list` mengirim `summary.verification_model`, `vendor_get` mengirim `verification_model` + timeline `approval`):
+
+| Model | Perilaku |
+|-------|----------|
+| `drt_simple` | Penyedia Menunggu Verifikasi punya tombol **Verifikasi** (konfirmasi → Aktif) dan **Tolak** (alasan wajib → Ditolak) di detail dan menu daftar. Aksi `vendor_verify`. |
+| `compliance_review` | Tombol **Verifikasi Kepatuhan**: checklist 4 butir (dokumen, NPWP/NIB, bebas blacklist, pengurus/alamat); setuju wajib semua butir → Aktif (terverifikasi), tolak wajib alasan. Aksi `vendor_compliance_verify` (grup `kepatuhan`, `tim-pengadaan`, `admin-master-data`, `developer`). |
+| `staged_onboarding` | `vendor_submit` memulai approval (tipe dokumen `vendor_onboarding`, alur master berflag `vendor_onboarding`); keputusan di modul `vendor-approval` (menu Approval Vendor). Setuju → Aktif, tolak → Ditolak, kembalikan → Draft (verifikasi `correction`). Alur dummy "Onboarding Penyedia" memakai langkah **Jabatan** agar PIC penyedia tanpa jabatan tetap dapat mengajukan. |
+
+Aksi lintas model ditolak server dengan pesan ramah (`assertVerificationModelIs`). Skrip: `148_insert_vendor_approval_module_dan_alur.sql`.
+
 ## Flow
 
 ### Registrasi mandiri (`vendor_insert`)

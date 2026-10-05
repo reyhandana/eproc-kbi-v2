@@ -1,5 +1,17 @@
 # Changelog: vendor
 
+## 2026-10-05 — verifikasi per model
+
+### Added
+- Verifikasi sederhana: tombol Verifikasi / Tolak (alasan) di detail dan daftar.
+- Review kepatuhan: aksi `vendor_compliance_verify` + dialog checklist; setuju → penyedia terverifikasi.
+- Onboarding bertahap: `vendor_submit` memulai approval `vendor_onboarding`; timeline persetujuan di detail; modul `vendor-approval`.
+- `vendor_list` → `summary.verification_model`; `vendor_get` → `verification_model`, `approval`.
+
+### Changed
+- `vendor_verify` kini hanya untuk model `drt_simple`; model lain mendapat pesan arahan.
+- Verifikasi bertipe `correction` (dikembalikan) mengembalikan penyedia ke Draft dengan alasan tampil di detail.
+
 ## 2026-09-30 — standar UI baru + entry bertab (konsep eproc-pid)
 
 ### Added

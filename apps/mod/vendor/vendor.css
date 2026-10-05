@@ -974,3 +974,20 @@ html[data-theme='dark'] .module-vendor .drc-hl-match {
   text-align: center;
   color: var(--drc-text-muted);
 }
+
+/* Dialog verifikasi: butir kepatuhan, petunjuk, dan tanda wajib (di-teleport keluar root modul) */
+.vd-form .vd-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.vd-form .vd-check label {
+  margin-top: 0;
+  font-weight: 400;
+}
+.vd-form .vd-hint {
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+}
+.vd-form .pld-req {
+  color: #ef4444;
+}
