@@ -10,6 +10,15 @@ import {
     presensiVerifikasi,
     tanyaInsert,
 } from '../_shared/eprocAanwijzingService.js';
+import {
+    berkasDelete as bcBerkasDelete,
+    berkasUpload as bcBerkasUpload,
+    presensiSet as bcPresensiSet,
+    presensiVerifikasi as bcPresensiVerifikasi,
+    sesiGet as bcSesiGet,
+    sesiUpsert as bcSesiUpsert,
+    skorSet as bcSkorSet,
+} from '../_shared/eprocBeautyContestService.js';
 import { prosesGet, publishPaket, tahapGet } from '../_shared/eprocPaketProsesService.js';
 import { handleStage } from '../_shared/eprocPaketStageService.js';
 
@@ -71,6 +80,27 @@ export async function handle(
         case 'aanwijzing.berkas_delete':
             await ctx.authorize(ctx.moduleId, 'aanwijzing_berkas_delete');
             return berkasDelete(knex, ctx, params);
+        case 'beauty_contest.get':
+            await ctx.authorize(ctx.moduleId, 'beauty_contest_get');
+            return bcSesiGet(knex, ctx, params);
+        case 'beauty_contest.upsert':
+            await ctx.authorize(ctx.moduleId, 'beauty_contest_upsert');
+            return bcSesiUpsert(knex, ctx, params);
+        case 'beauty_contest.presensi_set':
+            await ctx.authorize(ctx.moduleId, 'beauty_contest_presensi_set');
+            return bcPresensiSet(knex, ctx, params);
+        case 'beauty_contest.presensi_verifikasi':
+            await ctx.authorize(ctx.moduleId, 'beauty_contest_presensi_verifikasi');
+            return bcPresensiVerifikasi(knex, ctx, params);
+        case 'beauty_contest.skor_set':
+            await ctx.authorize(ctx.moduleId, 'beauty_contest_skor_set');
+            return bcSkorSet(knex, ctx, params);
+        case 'beauty_contest.berkas_upload':
+            await ctx.authorize(ctx.moduleId, String(params.untuk ?? '') === 'bukti' ? 'beauty_contest_presensi_set' : 'beauty_contest_berkas_upload');
+            return bcBerkasUpload(knex, ctx, params);
+        case 'beauty_contest.berkas_delete':
+            await ctx.authorize(ctx.moduleId, 'beauty_contest_berkas_delete');
+            return bcBerkasDelete(knex, ctx, params);
         // Aksi tahap: otorisasi granular stage_{kode}_{aksi} dilakukan di handleStage.
         case 'stage.open':
             return handleStage(knex, ctx, 'open', params);

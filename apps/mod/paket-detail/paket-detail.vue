@@ -225,7 +225,7 @@ function handleOpenModule(link) {
   modulesStore.openModule(
     { module_id: link.module_id, name: link.label, icon: 'pi pi-external-link' },
     false,
-    { paket_id: paketId.value, from_module_id: MODULE_ID },
+    { paket_id: paketId.value, paket_tahap_id: activeTahap.value?.paket_tahap_id, title: paket.value.paket_judul, from_module_id: MODULE_ID },
     true,
   );
 }

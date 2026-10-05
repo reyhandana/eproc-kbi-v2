@@ -1,5 +1,11 @@
 # Changelog: tender
 
+## 2026-10-05
+
+### Changed
+- Beauty contest kini dikelola lewat modul `beauty-contest` (sesi, kehadiran terverifikasi, berita acara); aksi `beauty_contest_*` di modul ini tetap berlaku untuk data per penyedia.
+
+
 ## 2026-09-08
 
 ### Changed

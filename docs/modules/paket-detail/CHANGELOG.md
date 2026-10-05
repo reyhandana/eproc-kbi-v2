@@ -1,5 +1,10 @@
 # CHANGELOG — paket-detail
 
+## 2026-10-05 (3)
+
+### Added
+- Tahap Beauty Contest interaktif (sesi, daftar hadir + verifikasi + skor, berita acara) dan aksi `beauty_contest_*`; tautan tahap diarahkan ke modul `beauty-contest`.
+
 ## 2026-10-05 (2)
 
 ### Added

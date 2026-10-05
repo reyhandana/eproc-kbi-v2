@@ -22,7 +22,7 @@ export type ModuleLink = { module_id: string; label: string };
 const MODULE_LINKS: Record<string, ModuleLink> = {
     undangan: { module_id: 'tender', label: 'Tender & Aanwijzing' },
     aanwijzing: { module_id: 'tender', label: 'Tender & Aanwijzing' },
-    beauty_contest: { module_id: 'tender', label: 'Tender & Aanwijzing' },
+    beauty_contest: { module_id: 'beauty-contest', label: 'Beauty Contest' },
     penawaran_harga: { module_id: 'bidding', label: 'e-Bidding & Lelang' },
     e_bidding: { module_id: 'bidding', label: 'e-Bidding & Lelang' },
     reverse_auction: { module_id: 'bidding', label: 'e-Bidding & Lelang' },
