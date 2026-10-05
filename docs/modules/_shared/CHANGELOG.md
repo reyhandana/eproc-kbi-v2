@@ -1,5 +1,10 @@
 # Changelog: _shared
 
+## 2026-10-05 — Data Penyedia
+
+### Added
+- `eprocVendorFormRules.ts` (kelengkapan penyedia, dipindah dari `vendor-edit/form-rules.ts`), `penyediaProfil`, `withVendorEditPolicy`, `classifyActiveEdit`, `hasCriticalIdentitasChange`.
+
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ## 2026-10-05 — registrasi vendor mandiri

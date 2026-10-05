@@ -1,5 +1,10 @@
 # Changelog: vendor-edit
 
+## 2026-10-05 — dibuka dari Data Penyedia
+
+### Added
+- Payload `initial_tab` (tab awal), peringatan + konfirmasi untuk penyedia Aktif yang mengubah data legalitas.
+
 ## 2026-10-05 — unggah berkas
 
 ### Changed

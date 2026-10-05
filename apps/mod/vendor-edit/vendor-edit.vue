@@ -405,6 +405,9 @@ async function boot() {
     if (id) {
       vendorId.value = id;
       await reload();
+      // Tab awal dari pemanggil (mis. tombol Ubah per langkah di Data Penyedia).
+      const initial = String(props.payload?.initial_tab ?? '');
+      if (TAB_ORDER.some((t) => t.id === initial)) activeTab.value = initial;
     }
   } catch (e) {
     pageError.value = formatUserFacingError(e);
@@ -491,8 +494,26 @@ function buildDialogValues(def, row) {
   return values;
 }
 
+/** Penyedia Aktif yang mengubah datanya sendiri (kebijakan: data kritis → verifikasi ulang). */
+const activeOwnVendor = computed(() => Boolean(bundle.value?.is_own_data) && bundle.value?.vendor?.vendor_status === 'active');
+/** Tab data kritis (legalitas) — mengubahnya mengembalikan status ke Draft. */
+const CRITICAL_TABS = ['nib', 'izin', 'akta', 'manajerial'];
+
+/** Buka dialog tambah/ubah baris; penyedia Aktif diminta konfirmasi dulu untuk tab data kritis. */
+async function openRowDialog(tabId, row = null) {
+  if (activeOwnVendor.value && CRITICAL_TABS.includes(tabId)) {
+    const ok = await confirm(
+      'Ubah data legalitas?',
+      'Mengubah data ini mengembalikan status penyedia ke Draft dan perlu diverifikasi ulang sebelum dapat mengikuti pengadaan.',
+      'Ya, lanjutkan',
+    );
+    if (!ok) return;
+  }
+  openRowDialogNow(tabId, row);
+}
+
 /** Buka dialog tambah/ubah baris pada tab. */
-function openRowDialog(tabId, row = null) {
+function openRowDialogNow(tabId, row = null) {
   const def = ROW_TABS[tabId];
   rowDialog.tab = tabId;
   rowDialog.editing = row;
@@ -632,6 +653,9 @@ onMounted(boot);
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
       <div v-if="loading" class="re-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
       <Message v-if="formError" severity="error" :closable="false">{{ formError }}</Message>
+      <Message v-if="activeOwnVendor" severity="warn" :closable="false">
+        Penyedia Anda berstatus Aktif. Mengubah data legalitas (nama, NPWP, NIB/KBLI, izin, akta, manajerial, dan berkas dokumen) mengembalikan status ke Draft dan perlu diverifikasi ulang. Perubahan kontak, alamat, rekening, PIC, pengalaman, serta logo/KOP langsung tersimpan.
+      </Message>
       <Message v-if="!editable" severity="info" :closable="false">
         Data penyedia sedang diverifikasi atau tidak dapat diubah pada status ini.
       </Message>

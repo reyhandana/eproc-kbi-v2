@@ -5,7 +5,7 @@ import { useModulesStore } from '@/stores/modules';
  *
  * @param {string} [fromModuleId] Modul sumber — dikirim di payload (konteks pemanggil).
  * @returns {{
- *   openVendorEdit: (row: { vendor_id?: unknown, vendor_nama?: unknown }) => void,
+ *   openVendorEdit: (row: { vendor_id?: unknown, vendor_nama?: unknown }, opts?: { tab?: string }) => void,
  *   openVendorCreate: (opts?: { title?: string }) => void,
  * }}
  */
@@ -15,7 +15,7 @@ export function useVendorEdit(fromModuleId) {
     const sourceModuleId = String(fromModuleId ?? '').trim();
 
     /** Ubah penyedia yang sudah ada (tab baru per penyedia). */
-    function openVendorEdit(row) {
+    function openVendorEdit(row, opts = {}) {
         const vendorId = String(row?.vendor_id ?? '').trim();
         if (!vendorId) return;
         const nama = String(row?.vendor_nama ?? '').trim() || 'Ubah penyedia';
@@ -26,6 +26,7 @@ export function useVendorEdit(fromModuleId) {
                 mode: 'edit',
                 vendor_id: vendorId,
                 title: 'Ubah Penyedia',
+                ...(opts.tab ? { initial_tab: String(opts.tab) } : {}),
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
             true,

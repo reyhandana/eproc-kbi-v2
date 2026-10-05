@@ -278,9 +278,10 @@ export const VENDOR_EDITABLE_STATUS: readonly string[] = ['draft', 'rejected', '
 export const VENDOR_SUBMITTABLE_STATUS: readonly string[] = ['draft', 'rejected'];
 
 /** Pastikan status boleh diubah; `internal` = role internal (boleh ubah vendor aktif). */
-export function assertVendorEditable(status: unknown, internal: boolean): void {
+export function assertVendorEditable(status: unknown, internal: boolean, allowActiveOwn = false): void {
     const s = String(status ?? '');
-    const ok = s === 'draft' || s === 'rejected' || (s === 'active' && internal);
+    // Penyedia Aktif boleh mengubah datanya sendiri (kebijakan hibrid: kritis → verifikasi ulang, lihat classifyActiveEdit).
+    const ok = s === 'draft' || s === 'rejected' || (s === 'active' && (internal || allowActiveOwn));
     if (!ok) {
         throw errValidate(VENDOR_MSG.STATUS_EDIT);
     }
@@ -584,4 +585,52 @@ export function resendEligibility(input: {
         return 'cooldown';
     }
     return 'ok';
+}
+
+
+/** Area data penyedia yang dapat diubah (dasar kebijakan edit penyedia Aktif). */
+export type VendorEditArea = 'identitas' | 'alamat' | 'pic' | 'dokumen' | 'pengurus' | 'bank' | 'pengalaman' | 'file';
+
+/** Kunci identitas kritis: perubahan NILAI-nya memicu verifikasi ulang. */
+export const VENDOR_CRITICAL_IDENTITAS_KEYS = [
+    'vendor_nama',
+    'vendor_npwp',
+    'vendor_tipe',
+    'vendor_npwp_nama',
+    'vendor_npwp_alamat',
+    'vendor_pkp',
+    'vendor_nib',
+    'vendor_akta_url',
+] as const;
+
+/**
+ * Kebijakan hibrid edit penyedia Aktif: `langsung` (tetap Aktif) atau `verifikasi_ulang` (status kembali Draft).
+ * Kritis: dokumen legalitas (NIB/izin/akta), KBLI, pengurus, berkas dokumen/lampiran, dan identitas kritis yang berubah.
+ */
+export function classifyActiveEdit(
+    area: VendorEditArea,
+    detail: { changedCritical?: boolean; purpose?: string } = {},
+): 'langsung' | 'verifikasi_ulang' {
+    if (area === 'dokumen' || area === 'pengurus') return 'verifikasi_ulang';
+    if (area === 'identitas') return detail.changedCritical ? 'verifikasi_ulang' : 'langsung';
+    if (area === 'file') {
+        const p = String(detail.purpose ?? 'dokumen').trim().toLowerCase();
+        return p === 'logo' || p === 'kop' ? 'langsung' : 'verifikasi_ulang';
+    }
+    return 'langsung';
+}
+
+/** Normalisasi nilai untuk membandingkan identitas (null/kosong sama; NPWP hanya digit; boolean/angka jadi teks). */
+function normIdentitas(key: string, v: unknown): string {
+    if (v === null || v === undefined) return '';
+    if (key === 'vendor_npwp') return String(v).replace(/\D/g, '');
+    if (typeof v === 'boolean') return v ? '1' : '0';
+    return typeof v === 'object' ? JSON.stringify(v) : String(v).trim();
+}
+
+/** Apakah ada kunci identitas kritis yang DIKIRIM dan nilainya berbeda dari data tersimpan. */
+export function hasCriticalIdentitasChange(existing: Record<string, unknown>, incoming: Record<string, unknown>): boolean {
+    return VENDOR_CRITICAL_IDENTITAS_KEYS.some(
+        (k) => incoming[k] !== undefined && normIdentitas(k, incoming[k]) !== normIdentitas(k, existing[k]),
+    );
 }

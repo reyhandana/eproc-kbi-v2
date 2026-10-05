@@ -1,5 +1,11 @@
 # Changelog: vendor
 
+## 2026-10-05 — penyedia Aktif memperbarui data
+
+### Changed
+- Penyedia Aktif kini boleh mengubah datanya sendiri (kebijakan hibrid): data non-kritis langsung, data kritis → Draft + verifikasi ulang (`classifyActiveEdit`, `withVendorEditPolicy`); `assertVendorEditable(..., allowActiveOwn)`.
+- Grup vendor memakai modul `penyedia-data`; `vendor` dicabut dari grup vendor (skrip 150).
+
 ## 2026-10-05 — registrasi vendor mandiri
 
 ### Added

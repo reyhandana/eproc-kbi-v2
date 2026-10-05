@@ -22,6 +22,7 @@ import {
     vendorPicInsert,
     vendorPicUpdate,
     vendorUpdate,
+    withVendorEditPolicy,
     type Ctx,
 } from '../_shared/eprocVendorService.js';
 
@@ -46,39 +47,39 @@ export async function handle(
         case 'vendor_update':
             return vendorUpdate(knex, ctx, params);
         case 'vendor_alamat_save':
-            return vendorAlamatSave(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'alamat', params, () => vendorAlamatSave(knex, ctx, params));
         case 'vendor_pic_insert':
-            return vendorPicInsert(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'pic', params, () => vendorPicInsert(knex, ctx, params));
         case 'vendor_pic_update':
-            return vendorPicUpdate(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'pic', params, () => vendorPicUpdate(knex, ctx, params));
         case 'vendor_pic_delete':
-            return vendorPicDelete(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'pic', params, () => vendorPicDelete(knex, ctx, params));
         case 'vendor_dokumen_insert':
-            return vendorDokumenInsert(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'dokumen', params, () => vendorDokumenInsert(knex, ctx, params));
         case 'vendor_dokumen_update':
-            return vendorDokumenUpdate(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'dokumen', params, () => vendorDokumenUpdate(knex, ctx, params));
         case 'vendor_dokumen_delete':
-            return vendorDokumenDelete(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'dokumen', params, () => vendorDokumenDelete(knex, ctx, params));
         case 'vendor_pengurus_insert':
-            return vendorPengurusInsert(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'pengurus', params, () => vendorPengurusInsert(knex, ctx, params));
         case 'vendor_pengurus_update':
-            return vendorPengurusUpdate(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'pengurus', params, () => vendorPengurusUpdate(knex, ctx, params));
         case 'vendor_pengurus_delete':
-            return vendorPengurusDelete(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'pengurus', params, () => vendorPengurusDelete(knex, ctx, params));
         case 'vendor_bank_insert':
-            return vendorBankInsert(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'bank', params, () => vendorBankInsert(knex, ctx, params));
         case 'vendor_bank_update':
-            return vendorBankUpdate(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'bank', params, () => vendorBankUpdate(knex, ctx, params));
         case 'vendor_bank_delete':
-            return vendorBankDelete(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'bank', params, () => vendorBankDelete(knex, ctx, params));
         case 'vendor_pengalaman_insert':
-            return vendorPengalamanInsert(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'pengalaman', params, () => vendorPengalamanInsert(knex, ctx, params));
         case 'vendor_pengalaman_update':
-            return vendorPengalamanUpdate(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'pengalaman', params, () => vendorPengalamanUpdate(knex, ctx, params));
         case 'vendor_pengalaman_delete':
-            return vendorPengalamanDelete(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'pengalaman', params, () => vendorPengalamanDelete(knex, ctx, params));
         case 'vendor_file_upload':
-            return vendorFileUpload(knex, ctx, params);
+            return withVendorEditPolicy(knex, ctx, 'file', params, () => vendorFileUpload(knex, ctx, params));
         case 'vendor_kbli_picklist':
             return vendorKbliPicklist(knex, ctx, params);
         default:

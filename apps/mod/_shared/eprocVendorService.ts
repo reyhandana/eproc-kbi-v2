@@ -8,6 +8,7 @@ import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { generateUniqueFwUserId } from './fwUserId.js';
 import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
+import { evaluateForm } from './eprocVendorFormRules.js';
 import { generateVendorPassword } from './vendorPassword.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import {
@@ -33,6 +34,9 @@ import {
     isVendorOwnDataActor,
     validateSelfRegistration,
     resendEligibility,
+    classifyActiveEdit,
+    hasCriticalIdentitasChange,
+    type VendorEditArea,
     VENDOR_REGISTER_MSG,
     mapDrtSimpleDecision,
     parseOptionalUuid,
@@ -480,7 +484,7 @@ export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unk
     const statusNow = String((vendor as { vendor_status?: unknown }).vendor_status ?? '');
     let editable = false;
     try {
-        assertVendorEditable(statusNow, !ownData);
+        assertVendorEditable(statusNow, !ownData, ownData);
         editable = true;
     } catch {
         editable = false;
@@ -505,6 +509,131 @@ export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unk
         riwayat,
         users,
     };
+}
+
+/**
+ * Profil milik penyedia login untuk modul Data Penyedia: bundel `vendorGet` (data sendiri) + kelengkapan per langkah
+ * (aturan bersama), verifikasi terakhir, alasan koreksi, dan penanda perlu verifikasi ulang.
+ */
+export async function penyediaProfil(knex: Knex, ctx: Ctx) {
+    const bundle = (await vendorGet(knex, ctx, {})) as Record<string, any>;
+    const v = (bundle.vendor ?? {}) as Record<string, any>;
+    const d = (bundle.detail ?? {}) as Record<string, any>;
+    const dokumen = (bundle.dokumen ?? []) as Record<string, any>[];
+    const countKat = (kat: string): number => dokumen.filter((x) => (x.vendor_dokumen_kategori ?? 'izin') === kat).length;
+    const kantor = ((bundle.alamat ?? []) as Record<string, any>[]).find((a) => a.vendor_alamat_tipe === 'kantor');
+    const kelengkapan = evaluateForm({
+        vendor_nama: v.vendor_nama,
+        vendor_npwp: v.vendor_npwp,
+        vendor_kategori: v.vendor_kategori,
+        vendor_email: v.vendor_email,
+        vendor_telp: v.vendor_telp,
+        vendor_bidang_usaha: d.vendor_bidang_usaha,
+        perorangan: String(v.vendor_tipe ?? 'badan') === 'perorangan',
+        alamat_kantor: kantor?.jalan ?? null,
+        pic_count: (bundle.users ?? []).length,
+        nib_count: countKat('nib'),
+        kbli_count: Array.isArray(d.vendor_kbli) ? d.vendor_kbli.length : 0,
+        izin_count: countKat('izin'),
+        akta_count: countKat('akta'),
+        pengurus_count: (bundle.pengurus ?? []).length,
+        bank_count: (bundle.bank ?? []).length,
+        pengalaman_count: (bundle.pengalaman ?? []).length,
+    });
+    const verifikasi = (bundle.verifikasi ?? []) as Record<string, any>[];
+    const terakhir = verifikasi[0] ?? null;
+    const status = String(v.vendor_status ?? '');
+    const alasanKoreksi =
+        terakhir && ((status === 'rejected' && terakhir.vendor_verifikasi_status === 'rejected') || (status === 'draft' && terakhir.vendor_verifikasi_status === 'correction'))
+            ? String(terakhir.vendor_verifikasi_alasan ?? '')
+            : '';
+    return {
+        ...bundle,
+        kelengkapan,
+        verifikasi_terakhir: terakhir,
+        alasan_koreksi: alasanKoreksi,
+        // Pernah terverifikasi lalu kembali Draft karena data kritis berubah.
+        perlu_verifikasi_ulang: status === 'draft' && verifikasi.some((x) => x.vendor_verifikasi_status === 'approved'),
+        boleh_ubah: Boolean(bundle.editable),
+        boleh_ajukan: status === 'draft' || status === 'rejected',
+    };
+}
+
+/** Kembalikan penyedia Aktif ke Draft karena data kritis berubah: riwayat + audit + notifikasi tim pengadaan (gagal-diam). */
+async function demoteForReverification(
+    knex: Knex,
+    ctx: Ctx,
+    tenantId: string,
+    vendorId: string,
+    alasan: string,
+): Promise<void> {
+    await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update({
+        vendor_status: 'draft',
+        approved_by: null,
+        updated_by: ctx.userId,
+        updated_at: knex.fn.now(),
+    });
+    await writeRiwayat(knex, {
+        tenantId,
+        vendorId,
+        kejadian: 'verifikasi_ulang',
+        catatan: `Perubahan data kritis (${alasan}) — status kembali ke Draft, perlu diverifikasi ulang`,
+        userId: ctx.userId,
+    });
+    await audit(knex, ctx, tenantId, 'vendor', vendorId, 'reverify', { vendor_status: 'active' }, { vendor_status: 'draft', alasan });
+    await notifyTimPengadaan(knex, vendorId, alasan);
+}
+
+/** Beri tahu anggota grup tim-pengadaan bahwa penyedia memperbarui data kritis (gagal-diam). */
+async function notifyTimPengadaan(knex: Knex, vendorId: string, alasan: string): Promise<void> {
+    try {
+        const vendor = (await knex('vendor').where({ vendor_id: vendorId }).first('vendor_nama')) as { vendor_nama?: string } | undefined;
+        const users = (await knex('fw_group_has_users').where({ group_id: 'tim-pengadaan' }).limit(20).select('user_id')) as { user_id: string }[];
+        for (const u of users) {
+            await notifySafe(knex, {
+                user_id: u.user_id,
+                judul: 'Penyedia memperbarui data kritis',
+                pesan: `${vendor?.vendor_nama ?? 'Penyedia'} mengubah ${alasan} dan perlu diverifikasi ulang.`,
+                entity_id: vendorId,
+            });
+        }
+    } catch {
+        /* notifikasi bukan jalur kritis */
+    }
+}
+
+/**
+ * Jalankan mutasi data penyedia dengan kebijakan hibrid: bila yang mengubah adalah penyedia sendiri yang Aktif dan
+ * area/berkas termasuk kritis, status kembali ke Draft SETELAH mutasi sukses. Pesan hasil ditambah penjelasan.
+ */
+export async function withVendorEditPolicy<T>(
+    knex: Knex,
+    ctx: Ctx,
+    area: VendorEditArea,
+    params: Record<string, unknown>,
+    fn: () => Promise<T>,
+): Promise<T> {
+    const ownData = await isVendorOwnDataActor(knex, ctx.userId);
+    if (!ownData) {
+        return fn();
+    }
+    const tenantId = tenantOf(ctx);
+    const vendorId = await resolveVendorId(knex, ctx.userId);
+    const before = vendorId
+        ? ((await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first('vendor_status')) as { vendor_status?: string } | undefined)
+        : undefined;
+    const result = await fn();
+    if (vendorId && before?.vendor_status === 'active' && classifyActiveEdit(area, { purpose: String(params.purpose ?? '') }) === 'verifikasi_ulang') {
+        await demoteForReverification(knex, ctx, tenantId, vendorId, area);
+        if (result !== null && typeof result === 'object') {
+            const out = result as Record<string, unknown>;
+            out.message = `${String(out.message ?? 'Tersimpan.')} Karena data kritis berubah, status penyedia kembali ke Draft dan perlu diverifikasi ulang.`;
+            if (out.result !== null && typeof out.result === 'object') {
+                (out.result as Record<string, unknown>).vendor_status = 'draft';
+            }
+        }
+    }
+    return result;
 }
 
 /** Unggah berkas penyedia (logo, KOP, dokumen legalitas, lampiran) → URL `/storage/vendor/…` untuk diisi ke form. */
@@ -811,13 +940,28 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
     }
 
     await assertVendorUpdateAllowed(knex, vendorId);
-    assertVendorEditable(existing.vendor_status, !ownData);
+    assertVendorEditable(existing.vendor_status, !ownData, ownData);
 
     const patch: Record<string, unknown> = {
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
         ...identitasPatch(params),
     };
+    // Kebijakan hibrid: penyedia Aktif mengubah identitas kritis / KBLI / pengurus → kembali ke Draft (atomik dengan simpan).
+    let demoteAlasan: string | null = null;
+    if (ownData && String(existing.vendor_status) === 'active') {
+        const det = (await knex.schema.hasTable('vendor_detail'))
+            ? ((await knex('vendor_detail').where({ vendor_id: vendorId }).first()) as Record<string, unknown> | undefined)
+            : undefined;
+        const sorted = (v: unknown): string => JSON.stringify((Array.isArray(v) ? v.map((x) => String(x).trim()) : []).sort());
+        const kbliChanged = params.vendor_kbli !== undefined && sorted(params.vendor_kbli) !== sorted(det?.vendor_kbli);
+        const identitasChanged = hasCriticalIdentitasChange({ ...(det ?? {}), ...(existing as Record<string, unknown>) }, params);
+        if (classifyActiveEdit('identitas', { changedCritical: identitasChanged || kbliChanged || params.vendor_pengurus !== undefined }) === 'verifikasi_ulang') {
+            demoteAlasan = kbliChanged ? 'KBLI' : 'identitas/legalitas';
+            patch.vendor_status = 'draft';
+            patch.approved_by = null;
+        }
+    }
     try {
         await knex.transaction(async (trx) => {
             await trx('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update(patch);
@@ -901,6 +1045,21 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
     }
 
     await audit(knex, ctx, tenantId, 'vendor', vendorId, 'update', existing, patch);
+
+    if (demoteAlasan !== null) {
+        await writeRiwayat(knex, {
+            tenantId,
+            vendorId,
+            kejadian: 'verifikasi_ulang',
+            catatan: `Perubahan data kritis (${demoteAlasan}) — status kembali ke Draft, perlu diverifikasi ulang`,
+            userId: ctx.userId,
+        });
+        await notifyTimPengadaan(knex, vendorId, demoteAlasan);
+        return {
+            result: { ok: true, vendor_id: vendorId, vendor_status: 'draft' },
+            message: 'Profil diperbarui. Karena data kritis berubah, status penyedia kembali ke Draft dan perlu diverifikasi ulang.',
+        };
+    }
 
     return { result: { ok: true, vendor_id: vendorId }, message: 'Profil penyedia diperbarui.' };
 }
@@ -1396,7 +1555,8 @@ async function loadEditableVendor(
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
     await assertVendorUpdateAllowed(knex, vendorId);
-    assertVendorEditable(vendor.vendor_status, !ownData);
+    // Penyedia Aktif boleh mengubah datanya sendiri; kebijakan hibrid diterapkan oleh withVendorEditPolicy.
+    assertVendorEditable(vendor.vendor_status, !ownData, ownData);
     return { tenantId, vendorId, vendor, ownData };
 }
 
