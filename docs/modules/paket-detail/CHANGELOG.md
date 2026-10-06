@@ -1,5 +1,11 @@
 # CHANGELOG — paket-detail
 
+## 2026-10-06 (4)
+
+### Added
+- Tahap Masa Sanggah: daftar sanggah, catat sanggah atas nama penyedia, dokumen sanggah, tinjau + keputusan (diproses/diterima/ditolak) dengan opsi batalkan penetapan; aksi `sanggah_*`.
+- Layanan `_shared/eprocSanggahService.ts` + `eprocSanggahHelpers.ts` (+ tes); skrip `160_alter_sanggah_dokumen.sql`.
+
 ## 2026-10-06 (3)
 
 ### Added

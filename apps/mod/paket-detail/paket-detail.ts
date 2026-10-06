@@ -31,6 +31,7 @@ import {
 import { penilaianBuka, penilaianFinal, penilaianGet, penilaianSimpan } from '../_shared/eprocPenilaianTeknisService.js';
 import { negoBaAjukan, negoBaUpload, negoDetail, negoGet, negoSimpan } from '../_shared/eprocNegosiasiService.js';
 import { penetapanBatal, penetapanGet, penetapanRekomendasi, penetapanSppUpload, penetapanTetapkan } from '../_shared/eprocPenetapanService.js';
+import { sanggahCatat, sanggahDetail, sanggahDokumenDelete, sanggahDokumenUpload, sanggahGet, sanggahPutuskan } from '../_shared/eprocSanggahService.js';
 import { prosesGet, publishPaket, tahapGet } from '../_shared/eprocPaketProsesService.js';
 import { handleStage } from '../_shared/eprocPaketStageService.js';
 
@@ -176,6 +177,24 @@ export async function handle(
         case 'penetapan.batal':
             await ctx.authorize(ctx.moduleId, 'penetapan_batal');
             return penetapanBatal(knex, ctx, params);
+        case 'sanggah.get':
+            await ctx.authorize(ctx.moduleId, 'sanggah_get');
+            return sanggahGet(knex, ctx, params);
+        case 'sanggah.detail':
+            await ctx.authorize(ctx.moduleId, 'sanggah_detail');
+            return sanggahDetail(knex, ctx, params);
+        case 'sanggah.catat':
+            await ctx.authorize(ctx.moduleId, 'sanggah_catat');
+            return sanggahCatat(knex, ctx, params);
+        case 'sanggah.dokumen_upload':
+            await ctx.authorize(ctx.moduleId, 'sanggah_dokumen_upload');
+            return sanggahDokumenUpload(knex, ctx, params);
+        case 'sanggah.dokumen_delete':
+            await ctx.authorize(ctx.moduleId, 'sanggah_dokumen_delete');
+            return sanggahDokumenDelete(knex, ctx, params);
+        case 'sanggah.putuskan':
+            await ctx.authorize(ctx.moduleId, 'sanggah_putuskan');
+            return sanggahPutuskan(knex, ctx, params);
         // Aksi tahap: otorisasi granular stage_{kode}_{aksi} dilakukan di handleStage.
         case 'stage.open':
             return handleStage(knex, ctx, 'open', params);

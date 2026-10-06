@@ -12,6 +12,7 @@ import AanwijzingPanel from './aanwijzing/AanwijzingPanel.vue';
 import NegoBody from './nego/NegoBody.vue';
 import PenetapanBody from './penetapan/PenetapanBody.vue';
 import PenilaianBody from './penilaian/PenilaianBody.vue';
+import SanggahBody from './sanggah/SanggahBody.vue';
 import BcSesiBody from './beautycontest/BcSesiBody.vue';
 import SphBody from './penawaran/SphBody.vue';
 import TahapRingkasan from './TahapRingkasan.vue';
@@ -94,6 +95,8 @@ function tgl(v) {
     <NegoBody v-else-if="kode === 'klarifikasi_negosiasi'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" :paket-aktif="paketAktif" @changed="emit('changed')" />
     <!-- Penetapan pemenang: ranking, rekomendasi, penetapan, detail pemenang -->
     <PenetapanBody v-else-if="kode === 'penetapan_pemenang'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" :paket-aktif="paketAktif" @changed="emit('changed')" />
+    <!-- Masa sanggah: daftar sanggah, dokumen, keputusan -->
+    <SanggahBody v-else-if="kode === 'masa_sanggah'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" :paket-aktif="paketAktif" @changed="emit('changed')" />
     <div v-else-if="loading" class="pl-loading"><ProgressSpinner style="width: 1.75rem; height: 1.75rem" /></div>
     <TahapRingkasan v-else-if="data" :data="data" />
   </section>

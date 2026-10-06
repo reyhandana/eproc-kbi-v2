@@ -1,5 +1,10 @@
 # Changelog: evaluasi
 
+## 2026-10-06 (3)
+
+### Changed
+- Tabel `sanggah` kini punya data keputusan (`sanggah_diputuskan_oleh/pada`) dan tabel `sanggah_dokumen`, diisi dari `paket-detail`; aksi `sanggah_*` di modul ini tetap berlaku.
+
 ## 2026-10-06 (2)
 
 ### Changed
