@@ -1,5 +1,11 @@
 # CHANGELOG — paket-detail
 
+## 2026-10-06 (5)
+
+### Added
+- Tahap PO/SPK: kartu ringkas, buat/ubah kontrak, PO/SPK dengan termin pembayaran, dan dokumen SPK (versi kontrak); aksi `spk_*` termasuk grup `legal`.
+- Layanan `_shared/eprocSpkService.ts` + `eprocSpkHelpers.ts` (+ tes); skrip `161_alter_kontrak_spk_detail.sql`.
+
 ## 2026-10-06 (4)
 
 ### Added

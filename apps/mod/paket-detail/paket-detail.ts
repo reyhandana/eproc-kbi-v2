@@ -32,6 +32,7 @@ import { penilaianBuka, penilaianFinal, penilaianGet, penilaianSimpan } from '..
 import { negoBaAjukan, negoBaUpload, negoDetail, negoGet, negoSimpan } from '../_shared/eprocNegosiasiService.js';
 import { penetapanBatal, penetapanGet, penetapanRekomendasi, penetapanSppUpload, penetapanTetapkan } from '../_shared/eprocPenetapanService.js';
 import { sanggahCatat, sanggahDetail, sanggahDokumenDelete, sanggahDokumenUpload, sanggahGet, sanggahPutuskan } from '../_shared/eprocSanggahService.js';
+import { spkDokumenDelete, spkDokumenUpload, spkGet, spkKontrakBuat, spkKontrakUbah, spkSimpan } from '../_shared/eprocSpkService.js';
 import { prosesGet, publishPaket, tahapGet } from '../_shared/eprocPaketProsesService.js';
 import { handleStage } from '../_shared/eprocPaketStageService.js';
 
@@ -195,6 +196,24 @@ export async function handle(
         case 'sanggah.putuskan':
             await ctx.authorize(ctx.moduleId, 'sanggah_putuskan');
             return sanggahPutuskan(knex, ctx, params);
+        case 'spk.get':
+            await ctx.authorize(ctx.moduleId, 'spk_get');
+            return spkGet(knex, ctx, params);
+        case 'spk.kontrak_buat':
+            await ctx.authorize(ctx.moduleId, 'spk_kontrak_buat');
+            return spkKontrakBuat(knex, ctx, params);
+        case 'spk.kontrak_ubah':
+            await ctx.authorize(ctx.moduleId, 'spk_kontrak_ubah');
+            return spkKontrakUbah(knex, ctx, params);
+        case 'spk.simpan':
+            await ctx.authorize(ctx.moduleId, 'spk_simpan');
+            return spkSimpan(knex, ctx, params);
+        case 'spk.dokumen_upload':
+            await ctx.authorize(ctx.moduleId, 'spk_dokumen_upload');
+            return spkDokumenUpload(knex, ctx, params);
+        case 'spk.dokumen_delete':
+            await ctx.authorize(ctx.moduleId, 'spk_dokumen_delete');
+            return spkDokumenDelete(knex, ctx, params);
         // Aksi tahap: otorisasi granular stage_{kode}_{aksi} dilakukan di handleStage.
         case 'stage.open':
             return handleStage(knex, ctx, 'open', params);

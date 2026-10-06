@@ -1,5 +1,11 @@
 # Changelog: kontrak
 
+## 2026-10-06
+
+### Changed
+- `kontrak_versi` kini punya kolom nama dan keterangan dokumen; kontrak, PO/SPK, termin, dan dokumen SPK juga dapat dikelola dari panel tahap PO/SPK di `paket-detail` (aksi `kontrak_*`/`po_spk_*` di modul ini tetap berlaku).
+
+
 ## 2026-09-08
 
 ### Changed
