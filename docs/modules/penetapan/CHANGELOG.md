@@ -1,5 +1,11 @@
 # Changelog: penetapan
 
+## 2026-10-06
+
+### Changed
+- Tabel `penetapan` kini punya kolom surat penetapan (nomor, tanggal, berkas), penetap, tanggal penetapan, catatan, dan data pembatalan, diisi dari `paket-detail`; status `dibatalkan` dapat dipilih ulang lewat panel Detail Paket.
+
+
 ## 2026-09-08
 
 ### Changed

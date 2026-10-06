@@ -37,6 +37,12 @@ Panel `components/nego/NegoBody.vue` menampilkan peserta negosiasi (peringkat, r
 - **Berita acara**: unggah → tersimpan di `negosiasi_ba_url` saat Simpan; **Ajukan BA** memakai logika `negosiasi_submit_ba` modul `evaluasi` (status `pending_ba`/`approved` menurut flag `require_ba_approval` + `startApproval`); setelah itu data terkunci.
 - Status penyedia hanya penanda (tidak membuat tahap/penetapan otomatis). Tabel: kolom detail pada `negosiasi` + `negosiasi_rincian` (skrip `158_alter_negosiasi_detail.sql`); aksi `nego.get|detail|simpan|ba_upload|ba_ajukan` (RBAC `nego_*`). Impor Excel rincian, modul approval/rekap, dan cetak BA di luar cakupan.
 
+## Tahap Penetapan Pemenang — ranking, penetapan, detail pemenang (acuan eproc-pid `final-evaluation`)
+Panel `components/penetapan/PenetapanBody.vue` menampilkan **ranking hasil evaluasi** (`evaluasi_hasil`; harga tidak dibaca/ditampilkan, mengikuti acuan) dengan tombol **Rekomendasikan**; bila sudah direkomendasikan muncul kartu calon pemenang + **Tetapkan Pemenang**; bila `ditetapkan` tampil **kartu pemenang** (piala, lencana Pemenang Terpilih) dengan rincian pekerjaan, lingkup, penyedia, alamat, NPWP, PIC, email, telepon, **Unduh SPP** (+ nomor/tanggal surat), tanggal penetapan, dan penetap (nama + jabatan).
+- Dialog `PenetapanDialog.vue` (`AppFormDialog` + `AppFileDropzone`): nomor surat, tanggal surat, **berkas SPP (wajib)**, nama + jabatan penetap, catatan; tanggal penetapan dicatat otomatis.
+- Aturan: rekomendasi hanya untuk penyedia yang ada di hasil evaluasi (boleh dari draft/direkomendasikan/pending_approval/dibatalkan); penetapan wajib setelah rekomendasi dan hasil evaluasi ada; **Batalkan Penetapan** (alasan wajib; ditolak bila paket sudah punya kontrak) mengubah status ke `dibatalkan` sehingga pemenang dapat dipilih ulang dan penilaian teknis dapat dibuka kembali.
+- Logika: `_shared/eprocPenetapanService.ts` + `eprocPenetapanHelpers.ts` (tes murni). Tabel: kolom surat/penetap/pembatalan pada `penetapan` (skrip `159_alter_penetapan_detail.sql`); aksi `penetapan.get|rekomendasi|tetapkan|spp_upload|batal` (RBAC `penetapan_*`). Assign PIC dan stub approval tetap di modul `penetapan`; Nota Dinas/Laporan Penetapan di luar cakupan.
+
 ## Option / action
 `aanwijzing.get|upsert|presensi_set|presensi_verifikasi|tanya_insert|jawab|finalisasi_set|berkas_upload|berkas_delete` (RBAC `aanwijzing_*`), `data.list`, `proses.get`, `tahap.get`, `paket.publish`, `stage.open|close|submit|summary` (RBAC granular `stage_{kode}_{aksi}`).
 

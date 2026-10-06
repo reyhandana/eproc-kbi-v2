@@ -1302,3 +1302,16 @@ html[data-theme='dark'] .module-paket-detail .drc-hl-match {
 .module-paket-detail .pnl-rank-row td { font-weight: 700; background: var(--p-surface-50, #f8fafc); }
 .module-paket-detail .pnl-vendor-sum { text-align: center; font-size: 1rem; }
 .module-paket-detail .pnl-empty { text-align: center; padding: 1.25rem; }
+
+/* ── Penetapan pemenang ── */
+.module-paket-detail .pnt-winner { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.module-paket-detail .pnt-hero { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 1.25rem 1rem; text-align: center; border-radius: 0.8rem; background: color-mix(in srgb, #f59e0b 12%, transparent); border: 1px solid color-mix(in srgb, #f59e0b 35%, transparent); }
+.module-paket-detail .pnt-hero-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.75; }
+.module-paket-detail .pnt-trophy { display: inline-flex; align-items: center; justify-content: center; width: 4rem; height: 4rem; border-radius: 50%; background: #f59e0b; color: #fff; font-size: 1.8rem; }
+.module-paket-detail .pnt-name { font-size: 1.05rem; }
+.module-paket-detail .pnt-badge { padding: 0.2rem 0.7rem; border-radius: 999px; background: #16a34a; color: #fff; font-size: 0.75rem; font-weight: 700; }
+.module-paket-detail .pnt-actions { grid-column: 1 / -1; padding-top: 0.75rem; border-top: 1px solid var(--drc-border, var(--fw-border, #e2e8f0)); }
+.module-paket-detail .pnt-candidate { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; margin-bottom: 0.5rem; border-radius: 0.7rem; background: color-mix(in srgb, #2563eb 8%, transparent); }
+.module-paket-detail .pnt-candidate > div { display: flex; flex-direction: column; }
+.module-paket-detail .pnt-foot { margin-top: 0.75rem; }
+@media (max-width: 720px) { .module-paket-detail .pnt-winner { grid-template-columns: 1fr; } }

@@ -30,6 +30,7 @@ import {
 } from '../_shared/eprocPenawaranService.js';
 import { penilaianBuka, penilaianFinal, penilaianGet, penilaianSimpan } from '../_shared/eprocPenilaianTeknisService.js';
 import { negoBaAjukan, negoBaUpload, negoDetail, negoGet, negoSimpan } from '../_shared/eprocNegosiasiService.js';
+import { penetapanBatal, penetapanGet, penetapanRekomendasi, penetapanSppUpload, penetapanTetapkan } from '../_shared/eprocPenetapanService.js';
 import { prosesGet, publishPaket, tahapGet } from '../_shared/eprocPaketProsesService.js';
 import { handleStage } from '../_shared/eprocPaketStageService.js';
 
@@ -160,6 +161,21 @@ export async function handle(
         case 'nego.ba_ajukan':
             await ctx.authorize(ctx.moduleId, 'nego_ba_ajukan');
             return negoBaAjukan(knex, ctx, params);
+        case 'penetapan.get':
+            await ctx.authorize(ctx.moduleId, 'penetapan_get');
+            return penetapanGet(knex, ctx, params);
+        case 'penetapan.rekomendasi':
+            await ctx.authorize(ctx.moduleId, 'penetapan_rekomendasi');
+            return penetapanRekomendasi(knex, ctx, params);
+        case 'penetapan.tetapkan':
+            await ctx.authorize(ctx.moduleId, 'penetapan_tetapkan');
+            return penetapanTetapkan(knex, ctx, params);
+        case 'penetapan.spp_upload':
+            await ctx.authorize(ctx.moduleId, 'penetapan_spp_upload');
+            return penetapanSppUpload(knex, ctx, params);
+        case 'penetapan.batal':
+            await ctx.authorize(ctx.moduleId, 'penetapan_batal');
+            return penetapanBatal(knex, ctx, params);
         // Aksi tahap: otorisasi granular stage_{kode}_{aksi} dilakukan di handleStage.
         case 'stage.open':
             return handleStage(knex, ctx, 'open', params);

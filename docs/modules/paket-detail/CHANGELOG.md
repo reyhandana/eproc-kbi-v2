@@ -1,5 +1,11 @@
 # CHANGELOG — paket-detail
 
+## 2026-10-06 (3)
+
+### Added
+- Tahap Penetapan Pemenang: ranking evaluasi, rekomendasi, dialog Tetapkan Pemenang (surat penetapan, penetap), kartu pemenang, dan pembatalan penetapan; aksi `penetapan_*`.
+- Layanan `_shared/eprocPenetapanService.ts` + `eprocPenetapanHelpers.ts` (+ tes); skrip `159_alter_penetapan_detail.sql`.
+
 ## 2026-10-06 (2)
 
 ### Added
