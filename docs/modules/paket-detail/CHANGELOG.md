@@ -1,5 +1,11 @@
 # CHANGELOG — paket-detail
 
+## 2026-10-06 (2)
+
+### Added
+- Tahap Klarifikasi/Negosiasi: daftar peserta + dialog detail negosiasi (harga, pajak, jangka waktu, garansi, lingkup, rincian before/after, berita acara), ronde, dan pengajuan BA; aksi `nego_*`.
+- Layanan `_shared/eprocNegosiasiService.ts` + `eprocNegosiasiHelpers.ts` (+ tes); skrip `158_alter_negosiasi_detail.sql`.
+
 ## 2026-10-06
 
 ### Added

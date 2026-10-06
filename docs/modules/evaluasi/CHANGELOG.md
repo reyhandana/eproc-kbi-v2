@@ -1,5 +1,10 @@
 # Changelog: evaluasi
 
+## 2026-10-06 (2)
+
+### Changed
+- Tabel `negosiasi` kini punya kolom detail (pajak, jangka waktu, garansi, lingkup, korespondensi, status penyedia) dan tabel `negosiasi_rincian`, diisi dari `paket-detail`; aksi `negosiasi_*` di modul ini tetap berlaku.
+
 ## 2026-10-06
 
 ### Changed
