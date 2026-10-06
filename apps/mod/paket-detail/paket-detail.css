@@ -1284,3 +1284,21 @@ html[data-theme='dark'] .module-paket-detail .drc-hl-match {
 @media (prefers-color-scheme: dark) {
   .module-paket-detail .aw-bubble--a { background: #1e3a8a; color: #dbeafe; }
 }
+
+/* ── Penilaian teknis (matriks dinamis) ── */
+.module-paket-detail .pnl-wrap { overflow-x: auto; border: 1px solid var(--drc-border, var(--fw-border, #e2e8f0)); border-radius: 0.6rem; }
+.module-paket-detail .pnl-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 40rem; }
+.module-paket-detail .pnl-table th,
+.module-paket-detail .pnl-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--drc-border, var(--fw-border, #e2e8f0)); border-right: 1px solid var(--drc-border, var(--fw-border, #e2e8f0)); vertical-align: middle; }
+.module-paket-detail .pnl-table thead th { background: var(--p-surface-100, #f1f5f9); font-size: 0.75rem; font-weight: 700; text-align: center; }
+.module-paket-detail .pnl-col-text { min-width: 16rem; text-align: left; }
+.module-paket-detail .pnl-col-num { width: 6.5rem; text-align: center; }
+.module-paket-detail .pnl-vendor { min-width: 10rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: color-mix(in srgb, var(--p-primary-color, #2563eb) 10%, transparent) !important; }
+.module-paket-detail .pnl-cell { display: flex; align-items: center; gap: 0.25rem; }
+.module-paket-detail .pnl-head-row td { background: var(--p-surface-50, #f8fafc); font-weight: 600; }
+.module-paket-detail .pnl-indent { padding-left: 1.5rem; }
+.module-paket-detail .pnl-muted { color: var(--drc-muted, var(--p-text-muted-color, #64748b)); text-align: center; }
+.module-paket-detail .pnl-total-row td,
+.module-paket-detail .pnl-rank-row td { font-weight: 700; background: var(--p-surface-50, #f8fafc); }
+.module-paket-detail .pnl-vendor-sum { text-align: center; font-size: 1rem; }
+.module-paket-detail .pnl-empty { text-align: center; padding: 1.25rem; }

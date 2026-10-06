@@ -1,5 +1,11 @@
 # Changelog: evaluasi
 
+## 2026-10-06
+
+### Changed
+- Penilaian teknis dinamis di `paket-detail` menulis peringkat final ke `evaluasi_hasil` (detail `sumber = penilaian_teknis`); aksi Hitung di modul ini menimpa snapshot tersebut.
+
+
 ## 2026-09-08
 
 ### Changed

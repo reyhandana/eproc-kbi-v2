@@ -1,5 +1,11 @@
 # CHANGELOG — paket-detail
 
+## 2026-10-06
+
+### Added
+- Tahap Evaluasi Teknis: matriks penilaian teknis dinamis (parameter, sub, nilai per penyedia, hasil akhir, rekomendasi), simpan draf, finalisasi + buka kembali, ekspor CSV; aksi `penilaian_*`.
+- Layanan `_shared/eprocPenilaianTeknisService.ts` + `eprocPenilaianMath.ts` (+ tes); skrip `157_create_evaluasi_penilaian_teknis.sql`.
+
 ## 2026-10-05 (4)
 
 ### Added

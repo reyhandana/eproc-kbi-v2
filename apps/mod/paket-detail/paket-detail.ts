@@ -28,6 +28,7 @@ import {
     submissionBuka as pnwSubmissionBuka,
     tahapGet as pnwTahapGet,
 } from '../_shared/eprocPenawaranService.js';
+import { penilaianBuka, penilaianFinal, penilaianGet, penilaianSimpan } from '../_shared/eprocPenilaianTeknisService.js';
 import { prosesGet, publishPaket, tahapGet } from '../_shared/eprocPaketProsesService.js';
 import { handleStage } from '../_shared/eprocPaketStageService.js';
 
@@ -131,6 +132,18 @@ export async function handle(
         case 'penawaran.periksa_set':
             await ctx.authorize(ctx.moduleId, 'penawaran_periksa_set');
             return pnwPeriksaSet(knex, ctx, params);
+        case 'penilaian.get':
+            await ctx.authorize(ctx.moduleId, 'penilaian_get');
+            return penilaianGet(knex, ctx, params);
+        case 'penilaian.simpan':
+            await ctx.authorize(ctx.moduleId, 'penilaian_simpan');
+            return penilaianSimpan(knex, ctx, params);
+        case 'penilaian.final':
+            await ctx.authorize(ctx.moduleId, 'penilaian_final');
+            return penilaianFinal(knex, ctx, params);
+        case 'penilaian.buka':
+            await ctx.authorize(ctx.moduleId, 'penilaian_buka');
+            return penilaianBuka(knex, ctx, params);
         // Aksi tahap: otorisasi granular stage_{kode}_{aksi} dilakukan di handleStage.
         case 'stage.open':
             return handleStage(knex, ctx, 'open', params);
