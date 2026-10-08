@@ -1,0 +1,1317 @@
+/* Token visual modul procurement-request — pola dev-ref-customer; dark via fallback --fw-* / --p-* */
+
+.module-paket-proses {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--drc-primary) 12%, transparent));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --drc-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+  --drc-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--drc-font);
+  color: var(--drc-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  /* Rapat ke tepi .fw-content: batalkan padding horizontal container utama */
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-paket-proses .drc-list-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+
+/* ── Badge status ── */
+.module-paket-proses .drc-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem 0.22rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.module-paket-proses .drc-status-tag .pi {
+  font-size: 0.95rem;
+}
+
+.module-paket-proses .drc-status-tag--active { background: var(--drc-success-soft); color: #15803d; }
+.module-paket-proses .drc-status-tag--warn { background: var(--drc-warn-soft); color: #b45309; }
+.module-paket-proses .drc-status-tag--danger { background: var(--drc-danger-soft); color: #b91c1c; }
+.module-paket-proses .drc-status-tag--info { background: var(--drc-info-soft); color: #1d4ed8; }
+.module-paket-proses .drc-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+
+html.p-dark .module-paket-proses .drc-status-tag--active,
+html[data-theme='dark'] .module-paket-proses .drc-status-tag--active { color: #4ade80; }
+html.p-dark .module-paket-proses .drc-status-tag--warn,
+html[data-theme='dark'] .module-paket-proses .drc-status-tag--warn { color: #fbbf24; }
+html.p-dark .module-paket-proses .drc-status-tag--danger,
+html[data-theme='dark'] .module-paket-proses .drc-status-tag--danger { color: #f87171; }
+html.p-dark .module-paket-proses .drc-status-tag--info,
+html[data-theme='dark'] .module-paket-proses .drc-status-tag--info { color: #93c5fd; }
+html.p-dark .module-paket-proses .drc-status-tag--inactive,
+html[data-theme='dark'] .module-paket-proses .drc-status-tag--inactive { color: #cbd5e1; }
+
+.module-paket-proses .drc-hl-match {
+  background: color-mix(in srgb, #fde047 55%, transparent);
+  border-radius: 0.15rem;
+  padding: 0 0.1rem;
+}
+
+html.p-dark .module-paket-proses .drc-hl-match,
+html[data-theme='dark'] .module-paket-proses .drc-hl-match {
+  background: color-mix(in srgb, #ca8a04 45%, transparent);
+}
+
+
+/* ── Detail paket (desain RUP) ── */
+.module-paket-proses .pl-crumb-link {
+  border: 0;
+  background: transparent;
+  color: var(--drc-text-muted);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+
+.module-paket-proses .pl-crumb-link:hover {
+  color: var(--drc-primary);
+}
+
+.module-paket-proses .pl-d-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+  padding: 0.9rem 1.1rem;
+}
+
+.module-paket-proses .pl-d-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  padding: 1rem 1.25rem;
+}
+
+.module-paket-proses .pl-d-hero-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.module-paket-proses .pl-d-hero-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--drc-info-soft);
+  color: #2563eb;
+  font-size: 1.4rem;
+}
+
+.module-paket-proses .pl-d-title {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.module-paket-proses .pl-d-kode {
+  margin: 0.15rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .pl-d-sub {
+  margin: 0.2rem 0 0.5rem;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .pl-d-hero-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex: 1 1 26rem;
+  min-width: 0;
+}
+
+.module-paket-proses .pl-d-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.module-paket-proses .pl-d-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .module-paket-proses .pl-d-hero-side {
+    align-items: stretch;
+  }
+
+  .module-paket-proses .pl-d-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.module-paket-proses .pl-d-stat {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.6rem;
+  background: var(--drc-surface);
+}
+
+.module-paket-proses .pl-d-stat-icon,
+.module-paket-proses .pl-d-tile-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.6rem;
+  font-size: 1rem;
+}
+
+.module-paket-proses .pl-d-stat-label {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.72rem;
+}
+
+.module-paket-proses .pl-d-stat strong {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.module-paket-proses .pl-d-tone--blue { background: var(--drc-info-soft); color: #2563eb; }
+.module-paket-proses .pl-d-tone--red { background: var(--drc-danger-soft); color: #dc2626; }
+.module-paket-proses .pl-d-tone--green { background: var(--drc-success-soft); color: #16a34a; }
+.module-paket-proses .pl-d-tone--purple { background: color-mix(in srgb, #8b5cf6 14%, transparent); color: #7c3aed; }
+
+.module-paket-proses .pl-d-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .module-paket-proses .pl-d-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-paket-proses .pl-d-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.module-paket-proses .pl-d-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.module-paket-proses .pl-d-card-title .pi {
+  color: var(--drc-primary);
+}
+
+.module-paket-proses .pl-d-dl {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0.55rem 1rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .pl-d-dl dt {
+  color: var(--drc-text-muted);
+}
+
+.module-paket-proses .pl-d-dl dd {
+  margin: 0;
+}
+
+.module-paket-proses .pl-d-person,
+.module-paket-proses .pl-d-date {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.module-paket-proses .pl-d-date .pi {
+  color: var(--drc-text-muted);
+}
+
+.module-paket-proses .pl-d-uraian {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--drc-border);
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .pl-d-uraian-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-proses .pl-d-uraian p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.module-paket-proses .pl-d-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--drc-border);
+  border-radius: 0.6rem;
+  overflow: hidden;
+}
+
+@media (max-width: 720px) {
+  .module-paket-proses .pl-d-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-paket-proses .pl-d-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.7rem 0.9rem;
+}
+
+.module-paket-proses .pl-d-tile + .pl-d-tile {
+  border-left: 1px solid var(--drc-border);
+}
+
+.module-paket-proses .pl-d-tile-label {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.72rem;
+}
+
+.module-paket-proses .pl-d-tile strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.module-paket-proses .pl-d-tile-sub {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.72rem;
+}
+
+.module-paket-proses .pl-d-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 1rem;
+  color: var(--drc-text-muted);
+  text-align: center;
+  font-size: 0.8rem;
+}
+
+.module-paket-proses .pl-d-empty .pi {
+  font-size: 1.6rem;
+  opacity: 0.6;
+}
+
+.module-paket-proses .pl-d-empty p {
+  margin: 0;
+  color: var(--drc-text);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .pl-d-activity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.module-paket-proses .pl-d-activity li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.module-paket-proses .pl-d-act-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  font-size: 0.9rem;
+}
+
+.module-paket-proses .pl-d-act--info { background: color-mix(in srgb, #8b5cf6 14%, transparent); color: #7c3aed; }
+.module-paket-proses .pl-d-act--success { background: var(--drc-success-soft); color: #16a34a; }
+.module-paket-proses .pl-d-act--danger { background: var(--drc-danger-soft); color: #dc2626; }
+.module-paket-proses .pl-d-act--warn { background: var(--drc-warn-soft); color: #d97706; }
+
+.module-paket-proses .pl-d-act-main {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .pl-d-act-main strong,
+.module-paket-proses .pl-d-act-main span {
+  display: block;
+}
+
+.module-paket-proses .pl-d-act-main span {
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+}
+
+.module-paket-proses .pl-d-act-time {
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* Avatar inisial */
+.module-paket-proses .pl-avatar {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  text-align: center;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.module-paket-proses .pl-avatar--sm {
+  width: 1.6rem;
+  height: 1.6rem;
+  font-size: 0.65rem;
+}
+
+.module-paket-proses .pl-avatar--md {
+  width: 2.3rem;
+  height: 2.3rem;
+  font-size: 0.75rem;
+}
+
+/* ── Timeline persetujuan ── */
+.module-paket-proses .ap-timeline-alur {
+  margin: 0 0 0.6rem;
+  font-size: 0.78rem;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-proses .ap-timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.module-paket-proses .ap-timeline-item {
+  position: relative;
+  display: flex;
+  gap: 0.8rem;
+  padding-bottom: 1rem;
+}
+
+.module-paket-proses .ap-timeline-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 0.8rem;
+  top: 1.7rem;
+  bottom: 0;
+  width: 2px;
+  background: var(--drc-border);
+}
+
+.module-paket-proses .ap-dot {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, #64748b 22%, transparent);
+  color: #64748b;
+  font-size: 0.7rem;
+}
+
+.module-paket-proses .ap-dot--active { background: #16a34a; color: #fff; }
+.module-paket-proses .ap-dot--warn { background: #f59e0b; color: #fff; }
+.module-paket-proses .ap-dot--danger { background: #ef4444; color: #fff; }
+
+.module-paket-proses .ap-timeline-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.module-paket-proses .ap-timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .ap-timeline-who {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.module-paket-proses .ap-timeline-who > div > span {
+  display: block;
+}
+
+.module-paket-proses .ap-timeline-meta {
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+  margin-top: 0.1rem;
+}
+
+.module-paket-proses .ap-timeline-note {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, #64748b 10%, transparent);
+  font-size: 0.8rem;
+}
+
+
+/* ── Tambahan khas detail request ── */
+.module-paket-proses .pl-loading {
+  display: flex;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.module-paket-proses .pl-sub {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.78rem;
+}
+
+.module-paket-proses .pl-table-scroll {
+  overflow-x: auto;
+}
+
+.module-paket-proses .pl-empty {
+  padding: 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-proses .pl-d-lingkup {
+  border: 1px solid var(--drc-border);
+  border-radius: 0.6rem;
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-paket-proses .pl-d-lingkup h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+.module-paket-proses .pl-d-lingkup-total {
+  margin: 0.5rem 0 0;
+  text-align: right;
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .pl-d-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.module-paket-proses .pl-d-files li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.55rem;
+}
+
+.module-paket-proses .pl-d-files li > div {
+  flex: 1;
+}
+
+/* ── Halaman daftar (desain RUP) ── */
+.module-paket-proses .pl-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1.25rem;
+  background: var(--drc-page-bg);
+}
+
+/* Anak jangan menyusut: halaman yang lebih tinggi dari layar harus bisa di-scroll. */
+.module-paket-proses .pl-page > * {
+  flex: 0 0 auto;
+}
+
+.module-paket-proses .pl-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-paket-proses .pl-crumbs strong {
+  color: var(--drc-text);
+}
+
+.module-paket-proses .pl-crumbs-sep {
+  opacity: 0.6;
+}
+
+.module-paket-proses .pl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.module-paket-proses .pl-title {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.module-paket-proses .pl-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .pl-add {
+  font-weight: 600;
+}
+
+.module-paket-proses .pl-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 1100px) {
+  .module-paket-proses .pl-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .module-paket-proses .pl-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-paket-proses .pl-kpi {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.75rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+}
+
+.module-paket-proses .pl-kpi-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.7rem;
+  font-size: 1.1rem;
+}
+
+.module-paket-proses .pl-kpi-icon--blue { background: var(--drc-info-soft); color: #2563eb; }
+.module-paket-proses .pl-kpi-icon--green { background: var(--drc-success-soft); color: #16a34a; }
+.module-paket-proses .pl-kpi-icon--orange { background: var(--drc-warn-soft); color: #d97706; }
+
+.module-paket-proses .pl-kpi-label {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-paket-proses .pl-kpi-value {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 1.3rem;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+.module-paket-proses .pl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+}
+
+.module-paket-proses .pl-filter {
+  flex: 0 1 9.5rem;
+  min-width: 7.5rem;
+}
+
+.module-paket-proses .pl-filter label {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+}
+
+.module-paket-proses .pl-search {
+  position: relative;
+  flex: 1 1 12rem;
+  min-width: 10rem;
+}
+
+.module-paket-proses .pl-search .pi-search {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-paket-proses .pl-search input {
+  width: 100%;
+  height: 2.1rem;
+  padding: 0 2rem 0 2rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.5rem;
+  background: var(--drc-surface);
+  color: var(--drc-text);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .pl-search input:focus {
+  outline: 2px solid var(--drc-primary-soft);
+  border-color: var(--drc-primary);
+}
+
+.module-paket-proses .pl-search-clear {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--drc-text-muted);
+  cursor: pointer;
+}
+
+.module-paket-proses .pl-export {
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.module-paket-proses .pl-table-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+  overflow: hidden;
+}
+
+/* Tabel lebih lebar dari kartu → scroll horizontal di dalam kartu. */
+.module-paket-proses .pl-table-scroll {
+  overflow-x: auto;
+}
+
+.module-paket-proses .pl-table {
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .pl-table .p-datatable-column-header-content {
+  font-weight: 700;
+}
+
+.module-paket-proses .pl-table .p-datatable-thead > tr > th {
+  padding: 0.6rem 0.7rem;
+}
+
+.module-paket-proses .pl-table .p-datatable-tbody > tr > td {
+  padding: 0.6rem 0.7rem;
+  vertical-align: middle;
+}
+
+.module-paket-proses .pl-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--drc-primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.module-paket-proses .pl-link:hover {
+  text-decoration: underline;
+}
+
+.module-paket-proses .pl-clip {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.module-paket-proses .pl-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.module-paket-proses .pl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--drc-text-muted);
+  cursor: pointer;
+}
+
+.module-paket-proses .pl-icon-btn:hover {
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+}
+
+.module-paket-proses .pl-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--drc-border);
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-paket-proses .pl-pager-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.module-paket-proses .pl-pager-left strong {
+  color: var(--drc-text);
+}
+
+.module-paket-proses .pl-pager-select {
+  min-width: 4.5rem;
+}
+
+.module-paket-proses .pl-pager-right {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.module-paket-proses .pl-page-btn {
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--drc-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.module-paket-proses .pl-page-btn:first-child,
+.module-paket-proses .pl-page-btn:last-child {
+  border-color: var(--drc-border);
+}
+
+.module-paket-proses .pl-page-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.module-paket-proses .pl-page-btn--on {
+  background: var(--drc-primary);
+  border-color: var(--drc-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.p-menu .pl-menu-danger .p-menu-item-label,
+.p-menu .pl-menu-danger .p-menu-item-icon {
+  color: var(--p-red-500, #ef4444);
+}
+
+
+/* ── Tambahan khas detail/daftar penyedia ── */
+.module-paket-proses .pk-sub {
+  margin: 0.75rem 0 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.module-paket-proses .pl-head-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Isi dialog aksi (di-teleport keluar root modul → gaya global .pk-form) */
+.pk-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.pk-form label {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* Teks bantu kedua di bawah judul sel + keadaan kosong (dari plan.css) */
+.module-paket-proses .pl-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-proses .pl-empty,
+.module-paket-proses .ap-timeline-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}
+
+/* ── Ruang kerja tahap (workspace lama) ── */
+/* Token visual modul paket — chrome Card + AppTable */
+
+.module-paket-proses {
+  --ep-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --ep-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --ep-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --ep-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --ep-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --ep-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --ep-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --ep-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --ep-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--ep-font);
+  color: var(--ep-text);
+  background: transparent;
+  min-width: 0;
+}
+
+.module-paket-proses .ep-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.module-paket-proses .ep-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--ep-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-paket-proses .ep-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--ep-text-muted);
+}
+
+.module-paket-proses .ep-empty img {
+  width: 8rem;
+  opacity: 0.85;
+}
+
+.module-paket-proses .ep-workspace {
+  display: grid;
+  grid-template-columns: minmax(14rem, 22rem) 1fr;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  .module-paket-proses .ep-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.module-paket-proses .ep-timeline,
+.module-paket-proses .ep-panel {
+  background: var(--ep-surface);
+  border: 1px solid var(--ep-border);
+  border-radius: var(--ep-radius);
+  padding: 0.75rem;
+}
+
+.module-paket-proses .ep-timeline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 0.4rem;
+  border-bottom: 1px solid var(--ep-border);
+  cursor: pointer;
+}
+
+.module-paket-proses .ep-timeline-item:last-child {
+  border-bottom: none;
+}
+
+.module-paket-proses .ep-timeline-item.is-active {
+  background: color-mix(in srgb, var(--ep-primary) 8%, transparent);
+  border-radius: 0.35rem;
+}
+
+.module-paket-proses .ep-timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.module-paket-proses .ep-timeline-name {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.module-paket-proses .ep-timeline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.module-paket-proses .ep-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-paket-proses .ep-meta-label {
+  display: block;
+  color: var(--ep-text-muted);
+  font-size: 0.75rem;
+}
+
+.module-paket-proses .ep-meta-value {
+  font-weight: 550;
+}
+
+.module-paket-proses .ep-form-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.module-paket-proses .ep-form-field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.module-paket-proses .ep-stage-stub-title {
+  margin: 0;
+  font-weight: 650;
+}
+
+.module-paket-proses .ep-stage-stub-meta {
+  margin: 0.35rem 0;
+  color: var(--ep-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-paket-proses .ep-stage-stub-note {
+  margin: 0.5rem 0 0;
+  color: var(--ep-text-muted);
+}
+
+.module-paket-proses .ep-stage-stub-summary {
+  margin-top: 0.75rem;
+  padding: 0.5rem;
+  background: var(--ep-page-bg);
+  border-radius: 0.35rem;
+  font-size: 0.75rem;
+  overflow: auto;
+}
+
+/* ── Strip tab per metode (gaya KegiatanEntry) ── */
+.module-paket-proses .pk-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--drc-border);
+  padding-bottom: 0;
+}
+.module-paket-proses .pk-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.85rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--drc-text-muted);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.module-paket-proses .pk-tab:hover { color: var(--drc-text); }
+.module-paket-proses .pk-tab--on {
+  color: var(--drc-primary);
+  border-bottom-color: var(--drc-primary);
+}
+.module-paket-proses .pk-tab-count {
+  min-width: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+/* ── Isi dialog aksi (di-teleport keluar root modul → gaya global) ── */
+.pk-pick-list { display: flex; flex-direction: column; gap: 0.4rem; max-height: 22rem; overflow-y: auto; }
+.pk-pick-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+.pk-pick-item--off { opacity: 0.5; cursor: not-allowed; }
+.pk-pick-item strong { display: block; }
+.pk-pick-item small { color: var(--fw-text-muted, var(--p-text-muted-color, #64748b)); }
+
+.module-paket-proses .pk-ws-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.module-paket-proses .pk-ws-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+/* Tanda wajib di dialog aksi (di-teleport keluar root modul) */
+.pk-form .pld-req { color: #ef4444; }
+
+/* ── Detail Paket: stepper tahap & panel ringkasan ── */
+.module-paket-proses .pd-stepper {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding: 0.25rem 0.1rem 0.5rem;
+}
+.module-paket-proses .pd-step {
+  flex: 1 0 8.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--drc-text, var(--fw-text, inherit));
+  cursor: pointer;
+  text-align: center;
+  font: inherit;
+}
+.module-paket-proses .pd-step:hover { background: var(--drc-hover, var(--p-surface-100, #f1f5f9)); }
+.module-paket-proses .pd-step--active {
+  border-color: var(--p-primary-color, #2563eb);
+  background: var(--drc-hover, var(--p-surface-50, #f8fafc));
+}
+.module-paket-proses .pd-step-dot {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: var(--p-surface-200, #e2e8f0);
+  color: var(--p-surface-600, #475569);
+}
+.module-paket-proses .pd-step--ongoing .pd-step-dot { background: #fef3c7; color: #b45309; }
+.module-paket-proses .pd-step--closed .pd-step-dot { background: #dcfce7; color: #15803d; }
+.module-paket-proses .pd-step--skipped .pd-step-dot { background: #e0f2fe; color: #0369a1; }
+.module-paket-proses .pd-step-name { font-size: 0.8rem; font-weight: 600; line-height: 1.2; }
+.module-paket-proses .pd-step-state { font-size: 0.72rem; color: var(--drc-muted, var(--p-text-muted-color, #64748b)); }
+.module-paket-proses .pd-kpi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}
+.module-paket-proses .pd-progress {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--p-surface-200, #e2e8f0);
+  overflow: hidden;
+}
+.module-paket-proses .pd-progress > span { display: block; height: 100%; background: #16a34a; }
+.module-paket-proses .pd-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.module-paket-proses .pd-panel-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.module-paket-proses .pd-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.module-paket-proses .pd-table th,
+.module-paket-proses .pd-table td { padding: 0.45rem 0.5rem; text-align: left; border-bottom: 1px solid var(--drc-border, var(--fw-border, #e2e8f0)); }
+.module-paket-proses .pd-table th { font-size: 0.75rem; color: var(--drc-muted, var(--p-text-muted-color, #64748b)); font-weight: 600; }
+.module-paket-proses .pd-empty { margin: 0; color: var(--drc-muted, var(--p-text-muted-color, #64748b)); font-size: 0.85rem; }
+.module-paket-proses .pd-sub { margin: 0.75rem 0 0.35rem; font-size: 0.85rem; font-weight: 700; }
+.module-paket-proses .pd-list { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; }
+
+/* ── Aanwijzing ── */
+.module-paket-proses .aw-empty { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 1.5rem 1rem; text-align: center; }
+.module-paket-proses .aw-empty > i { font-size: 1.75rem; color: var(--p-primary-color, #2563eb); }
+.module-paket-proses .aw-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+.module-paket-proses .aw-tab {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.8rem; border: 1px solid var(--drc-border, var(--fw-border, #e2e8f0));
+  border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.module-paket-proses .aw-tab--active { background: var(--p-primary-color, #2563eb); border-color: var(--p-primary-color, #2563eb); color: #fff; }
+.module-paket-proses .aw-row-actions { white-space: nowrap; text-align: right; }
+.module-paket-proses .aw-thread { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.9rem; }
+.module-paket-proses .aw-bubble { max-width: 85%; padding: 0.55rem 0.75rem; border-radius: 0.7rem; font-size: 0.85rem; }
+.module-paket-proses .aw-bubble p { margin: 0.2rem 0 0; white-space: pre-wrap; }
+.module-paket-proses .aw-bubble--q { align-self: flex-start; background: var(--p-surface-100, #f1f5f9); }
+.module-paket-proses .aw-bubble--a { align-self: flex-end; background: #dbeafe; color: #1e3a8a; }
+.module-paket-proses .aw-meta { display: flex; gap: 0.6rem; font-size: 0.72rem; opacity: 0.8; }
+.module-paket-proses .aw-reply { display: flex; gap: 0.5rem; align-items: flex-end; }
+.module-paket-proses .aw-compose { margin-top: 0.5rem; }
+.module-paket-proses .aw-pick { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.75rem; }
+@media (prefers-color-scheme: dark) {
+  .module-paket-proses .aw-bubble--a { background: #1e3a8a; color: #dbeafe; }
+}
+
+/* ── Penilaian teknis (matriks dinamis) ── */
+.module-paket-proses .pnl-wrap { overflow-x: auto; border: 1px solid var(--drc-border, var(--fw-border, #e2e8f0)); border-radius: 0.6rem; }
+.module-paket-proses .pnl-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 40rem; }
+.module-paket-proses .pnl-table th,
+.module-paket-proses .pnl-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--drc-border, var(--fw-border, #e2e8f0)); border-right: 1px solid var(--drc-border, var(--fw-border, #e2e8f0)); vertical-align: middle; }
+.module-paket-proses .pnl-table thead th { background: var(--p-surface-100, #f1f5f9); font-size: 0.75rem; font-weight: 700; text-align: center; }
+.module-paket-proses .pnl-col-text { min-width: 16rem; text-align: left; }
+.module-paket-proses .pnl-col-num { width: 6.5rem; text-align: center; }
+.module-paket-proses .pnl-vendor { min-width: 10rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: color-mix(in srgb, var(--p-primary-color, #2563eb) 10%, transparent) !important; }
+.module-paket-proses .pnl-cell { display: flex; align-items: center; gap: 0.25rem; }
+.module-paket-proses .pnl-head-row td { background: var(--p-surface-50, #f8fafc); font-weight: 600; }
+.module-paket-proses .pnl-indent { padding-left: 1.5rem; }
+.module-paket-proses .pnl-muted { color: var(--drc-muted, var(--p-text-muted-color, #64748b)); text-align: center; }
+.module-paket-proses .pnl-total-row td,
+.module-paket-proses .pnl-rank-row td { font-weight: 700; background: var(--p-surface-50, #f8fafc); }
+.module-paket-proses .pnl-vendor-sum { text-align: center; font-size: 1rem; }
+.module-paket-proses .pnl-empty { text-align: center; padding: 1.25rem; }
+
+/* ── Penetapan pemenang ── */
+.module-paket-proses .pnt-winner { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.module-paket-proses .pnt-hero { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 1.25rem 1rem; text-align: center; border-radius: 0.8rem; background: color-mix(in srgb, #f59e0b 12%, transparent); border: 1px solid color-mix(in srgb, #f59e0b 35%, transparent); }
+.module-paket-proses .pnt-hero-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.75; }
+.module-paket-proses .pnt-trophy { display: inline-flex; align-items: center; justify-content: center; width: 4rem; height: 4rem; border-radius: 50%; background: #f59e0b; color: #fff; font-size: 1.8rem; }
+.module-paket-proses .pnt-name { font-size: 1.05rem; }
+.module-paket-proses .pnt-badge { padding: 0.2rem 0.7rem; border-radius: 999px; background: #16a34a; color: #fff; font-size: 0.75rem; font-weight: 700; }
+.module-paket-proses .pnt-actions { grid-column: 1 / -1; padding-top: 0.75rem; border-top: 1px solid var(--drc-border, var(--fw-border, #e2e8f0)); }
+.module-paket-proses .pnt-candidate { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; margin-bottom: 0.5rem; border-radius: 0.7rem; background: color-mix(in srgb, #2563eb 8%, transparent); }
+.module-paket-proses .pnt-candidate > div { display: flex; flex-direction: column; }
+.module-paket-proses .pnt-foot { margin-top: 0.75rem; }
+@media (max-width: 720px) { .module-paket-proses .pnt-winner { grid-template-columns: 1fr; } }

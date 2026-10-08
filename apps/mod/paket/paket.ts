@@ -35,9 +35,9 @@ import {
     paketRetender,
     paketUpdateDraft,
 } from '../_shared/eprocPaketService.js';
-import { publishPaket } from '../_shared/eprocPaketProsesService.js';
-import { handleStage } from '../_shared/eprocPaketStageService.js';
-import { stageRegistry } from '../_shared/paketStages/registry.js';
+import { prosesGet, publishPaket, tahapGet } from './proses-service.js';
+import { handleStage } from './stage-service.js';
+import { stageRegistry } from './stages/registry.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
 type Ctx = {
@@ -731,6 +731,12 @@ async function handle(
             return paketInsert(knex, ctx, params);
         case 'paket.publish':
             return paketPublish(knex, ctx, params);
+        case 'paket.proses_get':
+            await ctx.authorize(ctx.moduleId, 'paket_proses_get');
+            return prosesGet(knex, ctx, params);
+        case 'paket.tahap_get':
+            await ctx.authorize(ctx.moduleId, 'paket_tahap_get');
+            return tahapGet(knex, ctx, params);
         case 'paket.ubah_evaluasi_metode':
             return paketUbahEvaluasiMetode(knex, ctx, params);
         case 'paket.update':

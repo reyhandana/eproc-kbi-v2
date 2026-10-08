@@ -9,7 +9,6 @@ import ProgressSpinner from 'primevue/progressspinner';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
-import { usePaketDetail } from '@/composables/usePaketDetail';
 import { usePaketEdit } from '@/composables/usePaketEdit';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
@@ -19,6 +18,7 @@ import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import PaketDetailView from './components/PaketDetailView.vue';
 import PaketListView from './components/PaketListView.vue';
 import PaketWorkspace from './components/PaketWorkspace.vue';
+import ProsesView from './components/ProsesView.vue';
 import './paket.css';
 
 // ============================================================
@@ -34,7 +34,6 @@ const { confirm } = useSwal();
 const { formatUserFacingError, formatRupiah } = useUtils();
 const auth = useAuthStore();
 const { openPaketCreate, openPaketEdit } = usePaketEdit(MODULE_ID);
-const { openPaketDetail } = usePaketDetail(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -73,10 +72,13 @@ const breadcrumbCurrent = computed(() => {
 // ============================================================
 // STATE
 // ============================================================
-/** Layar aktif: list | detail. */
+/** Layar aktif: list | detail | proses. */
 const currentView = ref('list');
 /** Hasil paket_get aktif. */
 const detail = ref(null);
+/** Paket + tahap awal untuk layar proses. */
+const prosesPaketId = ref('');
+const prosesTahap = ref('');
 /** Error muat halaman (AppPageAlert). */
 const pageError = ref('');
 /** Spinner muat detail. */
@@ -120,6 +122,21 @@ async function goList(opts = {}) {
   detail.value = null;
   pageError.value = '';
   if (opts.refresh) await listRef.value?.reload?.();
+}
+
+/** Buka layar proses (tahapan pengadaan) satu paket; `opts.tahap` = kode tahap awal. */
+function goProses(row, opts = {}) {
+  const id = String(row?.paket_id ?? '').trim();
+  if (!id) return;
+  pageError.value = '';
+  prosesPaketId.value = id;
+  prosesTahap.value = String(opts.tahap ?? '');
+  currentView.value = 'proses';
+}
+
+/** Kembali dari layar proses ke daftar dan muat ulang. */
+async function backFromProses() {
+  await goList({ refresh: true });
 }
 
 /** Buka detail satu paket. */
@@ -281,11 +298,21 @@ onUnmounted(() => window.removeEventListener('fw:paket-saved', onPaketSaved));
       @add="openPick"
       @view="goDetail"
       @edit="openPaketEdit"
-      @proses="openPaketDetail"
+      @proses="goProses"
       @publish="handlePublish"
       @cancel="openCancel"
       @retender="openRetender"
       @error="(msg) => (pageError = msg)"
+    />
+    <ProsesView
+      v-if="currentView === 'proses'"
+      :key="prosesPaketId"
+      :module-id="MODULE_ID"
+      :paket-id="prosesPaketId"
+      :initial-tahap="prosesTahap"
+      :breadcrumb-group="breadcrumbGroup"
+      :breadcrumb-current="breadcrumbCurrent"
+      @back="backFromProses"
     />
     <PaketDetailView
       v-if="currentView === 'detail' && detail && !bootLoading"
@@ -302,7 +329,7 @@ onUnmounted(() => window.removeEventListener('fw:paket-saved', onPaketSaved));
       @open-paket="goDetail"
     >
       <template #workspace>
-        <PaketWorkspace :module-id="MODULE_ID" :detail="detail" @refresh="loadDetail(detail.paket_id)" @open-proses="openPaketDetail(detail)" />
+        <PaketWorkspace :module-id="MODULE_ID" :detail="detail" @refresh="loadDetail(detail.paket_id)" @open-proses="goProses(detail)" />
       </template>
     </PaketDetailView>
 

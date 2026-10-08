@@ -1,5 +1,19 @@
 # Changelog: paket
 
+## 2026-10-08
+
+### Changed
+- Arsitektur tahap diselaraskan dengan dok. 05: mesin tahap (`types/registry/bootstrap`), layanan, helper, dan tes tiap tahap dipindah dari `_shared` ke `apps/mod/paket/stages/<kode>/`; `_shared` kembali hanya berisi fungsi reusable.
+- Semua tahap interaktif (aanwijzing, beauty_contest, penawaran_harga, evaluasi_teknis, klarifikasi_negosiasi, penetapan_pemenang, masa_sanggah, po_spk) memakai `StageModule` penuh dengan `ops`/`views`; tulis lewat `stage/submit` (`op`), baca lewat `stage/summary` (`view`).
+- RBAC pola dokumen: `stage_{kode}_{open|submit|close|summary}` untuk semua `md_tahap` (skrip `162_register_paket_stage_actions_all.sql`); operasi dalam `submit` dibatasi per grup di kode tahap.
+- Layar Detail Proses menjadi tampilan ketiga di `paket.vue` (Paket › Detail › Proses) — `ProsesView.vue`, komponen tahap di `components/stages/<kode>/`, satu stylesheet dialog `stage-dialog.css`.
+
+### Added
+- Aksi `paket.proses_get` dan `paket.tahap_get`; tes `proses.test.ts`.
+
+### Removed
+- Modul `paket-detail`, `beauty-contest`, `penawaran-harga` (kode, dokumen, dan registrasi; skrip `163_drop_modules_paket_detail_beauty_penawaran.sql`, dijalankan dengan konfirmasi terpisah). Daftar lintas paket Beauty Contest / SPH hilang; dapat dibuat kembali sebagai filter tahap di daftar Paket.
+
 ## 2026-10-01 — Paket dari Procurement Request
 
 ### Added
