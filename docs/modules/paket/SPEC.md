@@ -348,3 +348,13 @@ Baru: `penawaran_pemeriksaan` (unik per tahap × penyedia), `penawaran_rincian` 
 ### Batas tanggung jawab
 Tidak mencakup antarmuka penyedia, ekspor Excel rincian, SPH II/negosiasi (modul evaluasi), atau pembatasan penutupan tahap menurut kelengkapan.
 
+## Tahap Pengumuman (interaktif)
+Panel `components/stages/pengumuman/PengumumanBody.vue` (+ `PengumumanFormDialog`, `LampiranDialog`, `TarikDialog`); backend `stages/pengumuman/{index,schema,service,helpers}.ts` (+ tes). Satu pengumuman resmi per tahap (`paket_pengumuman`): nomor otomatis `PENG-{tahun}-{urut}`, judul, uraian, periode (mulai–batas akhir), kontak, status `draf → diterbitkan ⇄ ditarik`, `revisi` naik bila diterbitkan ulang setelah ditarik.
+- **Isian awal** dari paket: judul ← judul paket, uraian ← deskripsi, mulai ← tanggal mulai paket, batas akhir ← akhir jadwal tahap.
+- **Ubah / lampiran** hanya saat draf atau ditarik dan tahap berjalan; diterbitkan harus ditarik dulu (alasan wajib). **Terbitkan** wajib judul, uraian, periode lengkap (batas akhir ≥ mulai); persyaratan/dokumen kosong hanya peringatan; notifikasi non-kritis ke PIC paket.
+- **Lampiran** disimpan di `paket_dokumen` (jenis `lainnya`, publik) dengan `paket_pengumuman_id`; hanya lampiran milik pengumuman yang bisa dihapus dari tahap ini. Dokumen dari form paket tampil read-only (tabel `paket_dokumen` ditulis dua jalur: form paket dan tahap ini; `tender` hanya membaca).
+- **Syarat tutup tahap (keras)**: pengumuman ada, berstatus diterbitkan, periode terisi.
+- **Tampilan untuk penyedia**: pratinjau tanpa HPS dan dokumen rahasia. Portal `tender` tidak berubah (tetap menyaring dari status paket).
+- Op `stage/submit`: `simpan`, `terbitkan`, `tarik`, `lampiran_upload`, `lampiran_delete`; view `stage/summary`: `get`. RBAC `stage_pengumuman_*` (skrip 162); DDL skrip `164_create_paket_pengumuman.sql`.
+- Di luar cakupan: notifikasi ke penyedia, addendum/riwayat revisi rinci, template dokumen otomatis.
+

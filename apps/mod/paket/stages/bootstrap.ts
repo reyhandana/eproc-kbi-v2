@@ -10,6 +10,7 @@ import { createStubStage } from './createStub.js';
 import { createAanwijzingStage } from './aanwijzing/index.js';
 import { createBeautyContestStage } from './beauty_contest/index.js';
 import { createKlarifikasiNegosiasiStage } from './klarifikasi_negosiasi/index.js';
+import { createPengumumanStage } from './pengumuman/index.js';
 import { createPenawaranHargaStage } from './penawaran_harga/index.js';
 import { stageRegistry } from './registry.js';
 
@@ -71,7 +72,7 @@ export function bootstrapStages(): void {
         createAanwijzingStage(),
         createKlarifikasiNegosiasiStage(),
         // Tahap hasil seed 145 (pemetaan eproc-pid): belum punya mesin sendiri, memakai stub agar bisa dibuka/ditutup.
-        createStubStage({ code: 'pengumuman', name: 'Pengumuman', category: 'meeting' }),
+        createPengumumanStage(),
         createStubStage({ code: 'undangan', name: 'Undangan', category: 'meeting' }),
         createPenawaranHargaStage(),
         createBeautyContestStage(),

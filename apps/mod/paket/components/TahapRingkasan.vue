@@ -32,28 +32,8 @@ function dash(v) {
 </script>
 
 <template>
-  <!-- ── Pengumuman ── -->
-  <div v-if="data.tahap_kode === 'pengumuman'">
-    <dl class="pl-d-dl">
-      <dt>Tanggal diumumkan</dt><dd>{{ tgl(data.detail?.paket_tanggal_publish) }}</dd>
-      <dt>Mulai</dt><dd>{{ tgl(data.detail?.paket_tanggal_mulai) }}</dd>
-      <dt>Selesai</dt><dd>{{ tgl(data.detail?.paket_tanggal_selesai) }}</dd>
-      <dt>Deskripsi</dt><dd>{{ dash(data.deskripsi) }}</dd>
-    </dl>
-    <h3 class="pd-sub">Persyaratan</h3>
-    <p v-if="!data.persyaratan?.length" class="pd-empty">Belum ada persyaratan.</p>
-    <ul v-else class="pd-list">
-      <li v-for="(p, i) in data.persyaratan" :key="i">{{ p.nama }}<small v-if="p.wajib"> (wajib)</small></li>
-    </ul>
-    <h3 class="pd-sub">Dokumen pengadaan</h3>
-    <p v-if="!data.dokumen?.length" class="pd-empty">Belum ada dokumen yang dipublikasikan.</p>
-    <ul v-else class="pd-list">
-      <li v-for="d in data.dokumen" :key="d.paket_dokumen_id">{{ d.paket_dokumen_label || d.paket_dokumen_nama || d.paket_dokumen_jenis }}</li>
-    </ul>
-  </div>
-
   <!-- ── Undangan ── -->
-  <div v-else-if="data.tahap_kode === 'undangan'">
+  <div v-if="data.tahap_kode === 'undangan'">
     <h3 class="pd-sub">Penyedia diundang ({{ data.diundang?.length ?? 0 }})</h3>
     <p v-if="!data.diundang?.length" class="pd-empty">Belum ada penyedia yang diundang.</p>
     <table v-else class="pd-table">

@@ -6,6 +6,7 @@ const MODULE_ID = 'paket';
 
 /** Kunci layar → kode tahap + peta aksi baca (action lama → nama view di `stage/summary`). */
 const STAGES = {
+  pengumuman: { kode: 'pengumuman', views: { get: 'get' } },
   aanwijzing: { kode: 'aanwijzing', views: { get: 'get' } },
   beauty_contest: { kode: 'beauty_contest', views: { get: 'get' } },
   penawaran: { kode: 'penawaran_harga', views: { get: 'get', periksa_get: 'periksa' } },

@@ -1,5 +1,14 @@
 # Changelog: paket
 
+## 2026-10-08 (2)
+
+### Added
+- Tahap Pengumuman interaktif: pengumuman resmi (nomor otomatis, uraian, periode, kontak), lampiran, terbit/tarik/terbit ulang (revisi), pratinjau tampilan penyedia; syarat tutup tahap keras (harus diterbitkan).
+- Stage `pengumuman` (`stages/pengumuman/`), tabel `paket_pengumuman` dan kolom `paket_dokumen.paket_pengumuman_id` (skrip `164_create_paket_pengumuman.sql`).
+
+### Changed
+- Stub `pengumuman` di bootstrap diganti stage penuh; ringkasan baca-saja pengumuman di `TahapRingkasan.vue` dihapus.
+
 ## 2026-10-08
 
 ### Changed

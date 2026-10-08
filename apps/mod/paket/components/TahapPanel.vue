@@ -8,6 +8,7 @@ import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
 import { useRbac } from '@/composables/useRbac';
 import { useUtils } from '@/composables/useUtils';
+import PengumumanBody from './stages/pengumuman/PengumumanBody.vue';
 import AanwijzingPanel from './stages/aanwijzing/AanwijzingPanel.vue';
 import NegoBody from './stages/klarifikasi_negosiasi/NegoBody.vue';
 import PenetapanBody from './stages/penetapan_pemenang/PenetapanBody.vue';
@@ -84,8 +85,10 @@ function tgl(v) {
       Tahap dapat dibuka setelah paket diumumkan.
     </Message>
 
+    <!-- Pengumuman: pengumuman resmi, lampiran, terbit/tarik -->
+    <PengumumanBody v-if="kode === 'pengumuman'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" :paket-aktif="paketAktif" @changed="emit('changed')" />
     <!-- Aanwijzing: panel interaktif sendiri (jadwal, hadir, forum, finalisasi, berkas) -->
-    <AanwijzingPanel v-if="kode === 'aanwijzing'" :module-id="moduleId" :tahap="tahap" :paket-aktif="paketAktif" @changed="emit('changed')" />
+    <AanwijzingPanel v-else-if="kode === 'aanwijzing'" :module-id="moduleId" :tahap="tahap" :paket-aktif="paketAktif" @changed="emit('changed')" />
     <!-- Beauty contest: sesi, daftar hadir, berita acara -->
     <BcSesiBody v-else-if="kode === 'beauty_contest'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" :paket-aktif="paketAktif" @changed="emit('changed')" />
     <!-- Pemasukan SPH: peserta, pemeriksaan, ronde -->

@@ -215,7 +215,10 @@ export async function tahapGet(knex: Knex, ctx: ProsesCtx, params: Record<string
                       .orderBy('created_at', 'asc')
                       .select('paket_dokumen_id', 'paket_dokumen_jenis', 'paket_dokumen_label', 'paket_dokumen_nama', 'paket_dokumen_url', 'paket_dokumen_publik')
                 : [];
-            return { ...base, paket_status: paket.paket_status, deskripsi: paket.paket_deskripsi, detail: detail ?? null, persyaratan, dokumen };
+            const peng = (await has(knex, 'paket_pengumuman'))
+                ? ((await knex('paket_pengumuman').where({ paket_tahap_id: paketTahapId, tenant_id: tenantId }).first('pengumuman_nomor', 'pengumuman_status')) as Record<string, unknown> | undefined)
+                : undefined;
+            return { ...base, paket_status: paket.paket_status, deskripsi: paket.paket_deskripsi, detail: detail ?? null, persyaratan, dokumen, status_pengumuman: peng?.pengumuman_status ?? null, nomor_pengumuman: peng?.pengumuman_nomor ?? null };
         }
         case 'undangan': {
             const diundang = (await has(knex, 'tender_undangan'))
