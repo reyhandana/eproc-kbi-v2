@@ -1,5 +1,10 @@
 # Changelog: tender
 
+## 2026-10-09
+
+### Changed
+- Fungsi kelayakan apply dipindah ke `_shared/eprocTenderEligibility.ts` (dipakai bersama `paket-pekerjaan`); `isMetodeTerbuka` mengenali metode baku "Tender" sebagai terbuka.
+
 ## 2026-10-05
 
 ### Changed

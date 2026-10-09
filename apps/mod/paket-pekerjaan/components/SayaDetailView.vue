@@ -1,0 +1,145 @@
+<script setup>
+// ============================================================
+// IMPORTS
+// ============================================================
+import { onMounted, ref } from 'vue';
+import Button from 'primevue/button';
+import Message from 'primevue/message';
+import ProgressSpinner from 'primevue/progressspinner';
+import { useApi } from '@/composables/useApi';
+import { useUtils } from '@/composables/useUtils';
+import RefStatusTag from './RefStatusTag.vue';
+import { JENIS_LABEL, SAYA_STATUS, SUMBER_LABEL, TAHAP_STATUS_LABEL } from './pekerjaanStatus.js';
+
+// ============================================================
+// PROPS & EMITS
+// ============================================================
+const props = defineProps({
+  /** ID modul = folder / RBAC / dispatcher. */
+  moduleId: { type: String, required: true },
+  /** paket_id yang ditampilkan. */
+  paketId: { type: String, required: true },
+  /** Grup menu + nama modul untuk breadcrumb. */
+  breadcrumbGroup: { type: String, default: '' },
+  breadcrumbCurrent: { type: String, default: '' },
+});
+const emit = defineEmits(['back']);
+
+// ============================================================
+// COMPOSABLES
+// ============================================================
+// Dispatcher API + formatter
+const { module } = useApi();
+const { formatUserFacingError, formatDate } = useUtils();
+
+// ============================================================
+// STATE
+// ============================================================
+/** Detail keikutsertaan dari server. */
+const data = ref(null);
+/** Spinner muat + galat muat. */
+const loading = ref(true);
+const loadError = ref('');
+
+// ============================================================
+// HELPERS
+// ============================================================
+/** Payload result dari respons dispatcher. */
+function unwrap(res) {
+  return res?.result?.result ?? res?.result;
+}
+
+/** Tanggal + jam atau strip. */
+function tglJam(v) {
+  return v ? formatDate(v, 'HARI_DMY_JAM') : '—';
+}
+
+// ============================================================
+// HANDLERS
+// ============================================================
+/** Muat detail keikutsertaan. */
+async function load() {
+  loadError.value = '';
+  try {
+    data.value = unwrap(await module(props.moduleId, 'saya', 'get', { paket_id: props.paketId }));
+  } catch (e) {
+    loadError.value = formatUserFacingError(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+// ============================================================
+// LIFECYCLE
+// ============================================================
+onMounted(load);
+</script>
+
+<template>
+  <div class="pl-page">
+    <nav class="pl-crumbs" aria-label="Breadcrumb">
+      <i class="pi pi-home" aria-hidden="true"></i>
+      <template v-if="breadcrumbGroup"><i class="pi pi-angle-right" aria-hidden="true"></i><span>{{ breadcrumbGroup }}</span></template>
+      <span class="pl-crumbs-sep">/</span>
+      <a href="#" @click.prevent="emit('back')">{{ breadcrumbCurrent || 'Paket Pekerjaan' }}</a>
+      <i class="pi pi-angle-right" aria-hidden="true"></i>
+      <strong>Paket Saya</strong>
+    </nav>
+
+    <div v-if="loading" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
+    <Message v-else-if="loadError" severity="error" :closable="false">{{ loadError }}</Message>
+
+    <template v-else-if="data">
+      <!-- ── Hero ── -->
+      <section class="pl-d-card pl-d-hero">
+        <div class="pl-d-hero-main">
+          <span class="pl-d-hero-icon"><i class="pi pi-briefcase" aria-hidden="true"></i></span>
+          <div class="min-w-0">
+            <h1 class="pl-d-title">{{ data.paket_judul }}</h1>
+            <p class="pl-d-sub">{{ data.metode_nama || 'Tender' }} • {{ SUMBER_LABEL[data.sumber] || data.sumber }}<template v-if="data.apply_pada"> pada {{ formatDate(data.apply_pada, 'DM3Y') }}</template></p>
+            <RefStatusTag v-bind="SAYA_STATUS[data.status] || {}" />
+          </div>
+        </div>
+        <div class="pl-d-hero-side">
+          <div class="pl-d-actions"><Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="emit('back')" /></div>
+        </div>
+      </section>
+
+      <div class="pl-d-grid">
+        <div class="pl-d-col">
+          <!-- ── Persyaratan terkirim ── -->
+          <section class="pl-d-card">
+            <h2 class="pl-d-card-title"><i class="pi pi-list-check" aria-hidden="true"></i>Persyaratan yang Anda kirim ({{ data.dokumen.length }})</h2>
+            <p v-if="!data.dokumen.length" class="pp-muted">{{ data.sumber === 'undangan' ? 'Anda diundang langsung oleh panitia, tanpa pengiriman persyaratan.' : 'Tidak ada persyaratan yang dikirim.' }}</p>
+            <div v-else class="pl-table-scroll">
+              <table class="pd-table">
+                <thead><tr><th>Persyaratan</th><th>Pemenuhan</th><th>Berkas</th></tr></thead>
+                <tbody>
+                  <tr v-for="(d, i) in data.dokumen" :key="i">
+                    <td>{{ d.persyaratan_nama }}</td>
+                    <td>{{ JENIS_LABEL[d.dokumen_jenis] || d.dokumen_jenis }}<span v-if="d.dokumen_nomor" class="pl-sub">No. {{ d.dokumen_nomor }}</span></td>
+                    <td><a v-if="d.dokumen_url" :href="d.dokumen_url" target="_blank" rel="noopener">{{ d.dokumen_nama || 'Lihat berkas' }}</a><template v-else>{{ d.dokumen_nama || '—' }}</template></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section v-if="data.apply" class="pl-d-card">
+            <h2 class="pl-d-card-title"><i class="pi pi-shield" aria-hidden="true"></i>Pakta Integritas</h2>
+            <p class="pp-muted">Disetujui pada {{ tglJam(data.apply.paket_apply_pakta_pada) }} (versi {{ data.apply.paket_apply_pakta_versi }}).</p>
+          </section>
+        </div>
+        <div class="pl-d-col">
+          <!-- ── Progres tahap ── -->
+          <section class="pl-d-card">
+            <h2 class="pl-d-card-title"><i class="pi pi-sitemap" aria-hidden="true"></i>Progres tahapan</h2>
+            <p v-if="!data.tahapan.length" class="pp-muted">Tahapan belum tersedia.</p>
+            <ol v-else class="pp-list">
+              <li v-for="(t, i) in data.tahapan" :key="i">{{ t.tahap_nama }} — <strong>{{ TAHAP_STATUS_LABEL[t.paket_tahap_status] || t.paket_tahap_status }}</strong></li>
+            </ol>
+          </section>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>

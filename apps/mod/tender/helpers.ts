@@ -1,6 +1,9 @@
 import type { Knex } from 'knex';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
+// Kelayakan apply dipakai bersama modul paket-pekerjaan — tinggal di _shared.
+export { PAKET_STATUS_PUBLIK, isMetodeTerbuka, isPaketStatusPublik, kbliIntersects, normalizeKbliList } from '../_shared/eprocTenderEligibility.js';
+
 /** Pesan validasi domain tender untuk pengguna. */
 export const TENDER_MSG = {
     NOT_FOUND: 'Data tender tidak ditemukan.',
@@ -25,9 +28,6 @@ export const TENDER_MSG = {
     SKOR_INVALID: 'Skor harus angka lebih besar atau sama dengan nol.',
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
 } as const;
-
-/** Status paket yang tampil di portal publik. */
-export const PAKET_STATUS_PUBLIK = ['published', 'berjalan'] as const;
 
 /** Sumber baris tender_undangan. */
 export const TENDER_UNDANGAN_SUMBER = ['undangan', 'apply'] as const;
@@ -78,78 +78,6 @@ export function isPgUniqueViolation(err: unknown): boolean {
 /** CHECK constraint violation Postgres. */
 export function isPgCheckViolation(err: unknown): boolean {
     return (err as { code?: string })?.code === '23514';
-}
-
-/** Normalisasi array KBLI dari PG/JS/string. */
-export function normalizeKbliList(raw: unknown): string[] {
-    if (raw === null || raw === undefined) {
-        return [];
-    }
-    if (Array.isArray(raw)) {
-        return raw.map((x) => String(x ?? '').trim()).filter((x) => x !== '');
-    }
-    if (typeof raw === 'string') {
-        const text = raw.trim();
-        if (text === '' || text === '{}' || text === '[]') {
-            return [];
-        }
-        if (text.startsWith('{') && text.endsWith('}')) {
-            return text
-                .slice(1, -1)
-                .split(',')
-                .map((s) => s.trim().replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1'))
-                .filter((s) => s !== '');
-        }
-        return text
-            .split(/[,;\s]+/)
-            .map((s) => s.trim())
-            .filter((s) => s !== '');
-    }
-    return [];
-}
-
-/**
- * Filter KBLI apply terbuka:
- * - paket_kbli null/empty → izinkan semua
- * - terisi → irisan non-kosong dengan vendor_kbli
- */
-export function kbliIntersects(paketKbli: unknown, vendorKbli: unknown): boolean {
-    const paket = normalizeKbliList(paketKbli);
-    if (paket.length === 0) {
-        return true;
-    }
-    const vendor = normalizeKbliList(vendorKbli);
-    if (vendor.length === 0) {
-        return false;
-    }
-    const set = new Set(vendor.map((x) => x.toLowerCase()));
-    return paket.some((x) => set.has(x.toLowerCase()));
-}
-
-/**
- * Heuristik metode terbuka vs terbatas dari kode/nama.
- * terbatas / penunjukan → bukan terbuka.
- * terbuka / umum / lelang → terbuka.
- * Default: bukan terbuka (apply ditolak; undangan panitia tetap boleh).
- */
-export function isMetodeTerbuka(metodeKode: unknown, metodeNama?: unknown): boolean {
-    const text = `${String(metodeKode ?? '')} ${String(metodeNama ?? '')}`.trim().toLowerCase();
-    if (text === '') {
-        return false;
-    }
-    if (text.includes('terbatas') || text.includes('penunjukan')) {
-        return false;
-    }
-    if (text.includes('terbuka') || text.includes('umum') || text.includes('lelang')) {
-        return true;
-    }
-    return false;
-}
-
-/** True bila status paket boleh tampil di portal. */
-export function isPaketStatusPublik(status: unknown): boolean {
-    const s = String(status ?? '').trim().toLowerCase();
-    return (PAKET_STATUS_PUBLIK as readonly string[]).includes(s);
 }
 
 /**

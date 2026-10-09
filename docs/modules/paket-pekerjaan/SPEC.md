@@ -1,0 +1,57 @@
+# SPEC: paket-pekerjaan
+
+| Field | Nilai |
+|-------|-------|
+| Status | Implemented |
+| Requirement | FSD-5.1 (halaman vendor, apply terbuka filter KBLI); acuan eproc-pid `PenyediaPaket` + `BiddingAdd` |
+
+## Tujuan Modul
+Antarmuka **penyedia** untuk (1) melihat paket **tender terbuka yang sedang diumumkan**, (2) **Apply** lewat wizard (persyaratan, pakta integritas), dan (3) memantau paket yang diikuti/diundang (**Paket Saya**). Modul ini tidak dipakai panitia.
+
+## Flow
+### Tab Pengumuman
+1. Daftar paket: metode terbuka (`isMetodeTerbuka`, `_shared/eprocTenderEligibility.ts`), status paket `published|berjalan`, pengumuman tahap Pengumuman **diterbitkan** (atau paket tanpa tahap Pengumuman), KBLI cocok (`kbliIntersects` vs `vendor_detail.vendor_kbli`; `paket_detail.paket_kbli`). HPS dan dokumen rahasia tidak pernah dikirim.
+2. Filter status (sedang dibuka / berakhir / semua), pencarian (highlight), urut batas akhir/mulai/judul (whitelist), paginasi server.
+3. Detail pengumuman: judul, nomor, uraian, periode + sisa waktu, kontak, persyaratan terpilih, dokumen publik + lampiran.
+
+### Apply (wizard)
+Aturan boleh-apply (`resolveApplyState`, dites): belum terdaftar, paket diumumkan, metode terbuka, KBLI cocok, vendor `active`, tidak ada `vendor_blacklist` aktif, dan — bila paket punya tahap Pengumuman — pengumuman `diterbitkan` dan `mulai ≤ sekarang ≤ batas akhir`.
+Langkah: Pengumuman → Persyaratan (tiap persyaratan terpilih: unggah berkas / pilih dokumen profil `vendor_dokumen` / pernyataan; yang wajib harus terpenuhi) → Pakta Integritas (teks berversi `PAKTA_VERSI`) → Konfirmasi.
+`apply.dokumen_upload` menyimpan berkas ke `vendor/{vendor_id}/` (`vendorFileStorage`). `apply.submit` memvalidasi ulang semuanya di server (berkas harus milik folder penyedia sendiri) lalu, dalam satu transaksi, menulis `tender_undangan` (sumber `apply`), `paket_apply`, `paket_apply_dokumen`, dan audit; notifikasi non-kritis ke PIC paket. Apply ganda ditolak (UNIQUE `(paket_id, vendor_id)`).
+
+### Tab Paket Saya
+Paket dari `tender_undangan` milik penyedia (undangan atau apply): sumber, tahap berjalan, status (`mengikuti|menang|tidak_lolos|selesai|dibatalkan` dari status paket + `penetapan`), ringkasan; detail: persyaratan terkirim, persetujuan pakta, progres tahapan. Tanpa HPS.
+
+## Aktor
+| `group_id` | Peran |
+|------------|-------|
+| `vendor` | Own-data: `vendor_id` selalu dari `vendor_user`, `vendor_id` klien diabaikan |
+| `developer` | Uji: boleh memberi `vendor_id` |
+| `tim-pengadaan`, `executive` | Tidak diberi akses (melihat Apply lewat modul tender/paket) |
+
+## Tabel DB
+### Ditulis (milik modul ini)
+| Tabel | Fungsi |
+|-------|--------|
+| `paket_apply` | Satu apply per `(paket_id, vendor_id)`: versi + waktu persetujuan pakta, status |
+| `paket_apply_dokumen` | Jejak pemenuhan tiap persyaratan (jenis upload/profil/pernyataan, nama, url, nomor) |
+
+### Ditulis (milik modul lain — dualitas)
+| Tabel | Catatan |
+|-------|---------|
+| `tender_undangan` | Dimiliki `tender`; modul ini menambah baris `sumber='apply'` agar tahap Aanwijzing/Bidding mengenali peserta. `tender` juga menulisnya lewat `apply_paket` lama — jangan asumsikan hanya satu penulis. |
+
+### Dibaca
+`paket`, `paket_detail` (+`paket_kbli`), `paket_tahap`, `paket_pengumuman` (ditulis tahap Pengumuman `paket`), `paket_persyaratan`, `paket_dokumen`, `penetapan`, `md_metode`, `md_tahap`, `vendor`, `vendor_detail`, `vendor_dokumen`, `vendor_blacklist`, `vendor_user`.
+
+## Daftar option/action
+`data_list`, `pengumuman_list`, `pengumuman_get`, `apply_get`, `apply_dokumen_upload`, `apply_submit` (log), `saya_list`, `saya_get`. Registrasi + RBAC (developer, vendor): skrip `165_create_paket_pekerjaan.sql`.
+
+## Event / Notifikasi
+Apply baru → `eprocNotify` ke PIC paket (non-kritis). Audit `paket_apply` (`apply`).
+
+## Dependensi Helper `_shared`
+`eprocTenderEligibility` (dipakai juga `tender`), `eprocVendorHelpers`, `fwModuleHelpers`, `eprocAudit`, `eprocNotify`, `eprocTenant`, `fwUserFacingErrors`, `vendorFileStorage`.
+
+## Bukan Tanggung Jawab Modul Ini
+Penawaran harga/ronde (modul `bidding`), undangan terbatas (modul `tender`), pengelolaan pengumuman (tahap Pengumuman di `paket`), verifikasi persyaratan oleh panitia, pembatalan apply, email.

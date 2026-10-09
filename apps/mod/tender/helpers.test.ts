@@ -72,6 +72,9 @@ describe('isMetodeTerbuka / isPaketStatusPublik', () => {
         assert.equal(isMetodeTerbuka('tender-terbatas'), false);
         assert.equal(isMetodeTerbuka('penunjukan-langsung'), false);
         assert.equal(isMetodeTerbuka('lainnya'), false);
+        assert.equal(isMetodeTerbuka('tender', 'Tender'), true);
+        assert.equal(isMetodeTerbuka('pengadaan-langsung', 'Pengadaan Langsung'), false);
+        assert.equal(isMetodeTerbuka('tender-terbatas', 'Tender Terbatas'), false);
     });
 
     it('status portal', () => {

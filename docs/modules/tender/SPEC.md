@@ -155,3 +155,5 @@ Tidak boleh: impor `{module_id}.ts` lain, `module('modul-lain', …)` dari Vue.
 - Profil vendor / onboarding (`vendor`)
 - CMS portal publik wajib lewat `fw-berita` (MVP: list di modul ini)
 
+## Catatan: modul paket-pekerjaan (2026-10-09)
+Antarmuka penyedia untuk melihat pengumuman dan Apply (wizard persyaratan + pakta integritas) kini ada di modul `paket-pekerjaan`. Modul itu juga menulis `tender_undangan` (`sumber='apply'`) — tabel ini ditulis dua modul. Fungsi kelayakan (`isMetodeTerbuka`, `kbliIntersects`, `isPaketStatusPublik`) dipindah ke `_shared/eprocTenderEligibility.ts`; `isMetodeTerbuka` kini mengenali metode baku "Tender" sebagai terbuka.
