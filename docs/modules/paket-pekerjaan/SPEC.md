@@ -24,7 +24,7 @@ Paket dari `tender_undangan` milik penyedia (undangan atau apply): sumber, tahap
 
 ### Ikuti Tahapan (Paket Saya › detail)
 Detail Paket Saya menampilkan **stepper tahapan** dan panel tahap terpilih. Backend memakai **Vendor Stage Registry** (struktur dok 05): `stages/{types,registry,bootstrap}.ts` + `stages/<kode>/{index,schema,service,helpers}.ts`; UI `components/stages/` (`TahapVendorPanel` memilih komponen menurut `ui_component`).
-- Aksi: `tahap.list` `{paket_id}`, `tahap.get` `{paket_tahap_id}`, `tahap.act` `{paket_tahap_id, op, …}` (multipart didukung). RBAC granular `tahap_{kode}_get` / `tahap_{kode}_act` (+ `tahap_list`), dicek di `tahap-service.ts`; op di luar `ops` ditolak.
+- Aksi: `tahap.list` `{paket_id}`, `tahap.get` `{paket_tahap_id}`, `tahap.act` `{paket_tahap_id, op, …}` (multipart didukung). RBAC dua lapis: gerbang dispatcher `tahap_get` / `tahap_act` (dicek sebelum handler, skrip 169) lalu granular `tahap_{kode}_get` / `tahap_{kode}_act` (+ `tahap_list`) di `tahap-service.ts`; op di luar `ops` ditolak.
 - Own-data: penyedia harus ada di `tender_undangan` paket; tahap tampil bila `md_metode_tahap.metode_tahap_tampil_vendor` bukan false atau tahap interaktif. Tanpa HPS, tanpa data/pertanyaan/harga penyedia lain; berkas yang dikirim wajib berada di folder penyedia sendiri (`/storage/vendor/{vendor_id}/`).
 - Tulis hanya saat tahap `ongoing`.
 

@@ -1,5 +1,10 @@
 # Changelog: paket
 
+## 2026-10-12 (3)
+
+### Fixed
+- Dispatcher memeriksa RBAC `{option}_{action}` sebelum handler, sehingga `stage/{open|submit|close|summary}` memerlukan aksi gerbang `stage_open|submit|close|summary` (skrip `169_register_aksi_gerbang_stage_tahap.sql`); sebelumnya semua panel tahap menampilkan "Akses ditolak". Hak per tahap (`stage_{kode}_*`) tetap dicek di handler.
+
 ## 2026-10-12 (2)
 
 ### Added

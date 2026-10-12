@@ -1,5 +1,10 @@
 # Changelog: paket-pekerjaan
 
+## 2026-10-12 (2)
+
+### Fixed
+- Aksi gerbang `tahap_get` dan `tahap_act` didaftarkan (skrip `169_register_aksi_gerbang_stage_tahap.sql`); dispatcher memeriksa `{option}_{action}` sebelum handler, sehingga panel tahap penyedia ditolak. Hak per tahap (`tahap_{kode}_*`) tetap dicek di handler.
+
 ## 2026-10-12
 
 ### Added

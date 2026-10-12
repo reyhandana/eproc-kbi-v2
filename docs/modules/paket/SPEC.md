@@ -361,3 +361,6 @@ Panel `components/stages/pengumuman/PengumumanBody.vue` (+ `PengumumanFormDialog
 ### Pemasukan SPH: ronde standar otomatis (2026-10-12)
 Saat tahap `penawaran_harga` dibuka (`stage/open`), bila belum ada ronde dibuat satu `bidding_ronde` standar (tipe `harga`, wajib harga + dokumen, jadwal dari `paket_tahap_mulai/selesai`, status `ongoing`) beserta `bidding_ronde_peserta` `included` untuk penyedia di `tender_undangan` ∪ `paket_vendor`; saat tahap ditutup ronde `ongoing` ikut ditutup. Penyedia mengirim penawaran lewat modul `paket-pekerjaan` (`bidding_submission`, tersegel); layar pemeriksaan SPH panitia membaca data yang sama.
 
+### RBAC dua lapis untuk `stage/*` (2026-10-12)
+Dispatcher memeriksa `{option}_{action}` sebelum handler, jadi `stage/{open|submit|close|summary}` butuh aksi gerbang `stage_open|submit|close|summary` (skrip 169) selain hak granular per tahap `stage_{kode}_*` yang dicek di `handleStage`. Menambah tahap baru: aksi granular (162) sudah cukup bila gerbang sudah diberikan ke grupnya.
+
