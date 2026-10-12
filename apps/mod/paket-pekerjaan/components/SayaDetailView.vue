@@ -2,14 +2,16 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import Button from 'primevue/button';
 import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
 import { useApi } from '@/composables/useApi';
 import { useUtils } from '@/composables/useUtils';
 import RefStatusTag from './RefStatusTag.vue';
-import { JENIS_LABEL, SAYA_STATUS, SUMBER_LABEL, TAHAP_STATUS_LABEL } from './pekerjaanStatus.js';
+import TahapVendorPanel from './TahapVendorPanel.vue';
+import { JENIS_LABEL, SAYA_STATUS, SUMBER_LABEL } from './pekerjaanStatus.js';
+import { TAHAP_STATUS } from './stages/statusTone.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -37,9 +39,20 @@ const { formatUserFacingError, formatDate } = useUtils();
 // ============================================================
 /** Detail keikutsertaan dari server. */
 const data = ref(null);
+/** Tahapan yang tampil untuk penyedia + tahap terpilih. */
+const tahapan = ref([]);
+const activeId = ref('');
+/** Galat memuat tahapan (tidak menggagalkan halaman). */
+const tahapError = ref('');
 /** Spinner muat + galat muat. */
 const loading = ref(true);
 const loadError = ref('');
+
+// ============================================================
+// COMPUTED
+// ============================================================
+/** Tahap terpilih. */
+const activeTahap = computed(() => tahapan.value.find((t) => t.paket_tahap_id === activeId.value) ?? null);
 
 // ============================================================
 // HELPERS
@@ -57,11 +70,30 @@ function tglJam(v) {
 // ============================================================
 // HANDLERS
 // ============================================================
-/** Muat detail keikutsertaan. */
+/** Tahap awal: tahap interaktif yang berjalan, lalu tahap berjalan, lalu yang pertama. */
+function pickInitial(list) {
+  return (list.find((t) => t.status === 'ongoing' && t.interaktif) ?? list.find((t) => t.status === 'ongoing') ?? list[0])?.paket_tahap_id ?? '';
+}
+
+/** Muat tahapan paket (tanpa mengganti tahap terpilih bila masih ada). */
+async function loadTahapan() {
+  tahapError.value = '';
+  try {
+    tahapan.value = unwrap(await module(props.moduleId, 'tahap', 'list', { paket_id: props.paketId })) ?? [];
+    if (!tahapan.value.some((t) => t.paket_tahap_id === activeId.value)) activeId.value = pickInitial(tahapan.value);
+  } catch (e) {
+    // Galat tahapan tidak menggagalkan halaman detail.
+    tahapan.value = [];
+    tahapError.value = formatUserFacingError(e);
+  }
+}
+
+/** Muat detail keikutsertaan + tahapan. */
 async function load() {
   loadError.value = '';
   try {
     data.value = unwrap(await module(props.moduleId, 'saya', 'get', { paket_id: props.paketId }));
+    await loadTahapan();
   } catch (e) {
     loadError.value = formatUserFacingError(e);
   } finally {
@@ -105,6 +137,21 @@ onMounted(load);
         </div>
       </section>
 
+      <!-- ── Ikuti tahapan: stepper + panel tahap ── -->
+      <section class="pl-d-card" aria-label="Tahapan pengadaan">
+        <h2 class="pl-d-card-title"><i class="pi pi-sitemap" aria-hidden="true"></i>Tahapan Pengadaan</h2>
+        <Message v-if="tahapError" severity="error" :closable="false">{{ tahapError }}</Message>
+        <p v-else-if="!tahapan.length" class="pp-muted">Tahapan belum tersedia untuk Anda.</p>
+        <ol v-else class="pp-steps">
+          <li v-for="t in tahapan" :key="t.paket_tahap_id">
+            <button type="button" class="pp-step" :class="{ 'pp-step--on': t.paket_tahap_id === activeId, 'pp-step--done': t.status === 'closed' }" :aria-current="t.paket_tahap_id === activeId ? 'step' : undefined" @click="activeId = t.paket_tahap_id">
+              <i :class="(TAHAP_STATUS[t.status] || {}).icon || 'pi pi-circle'" aria-hidden="true"></i>{{ t.nama }}<small v-if="t.interaktif"> · aksi</small>
+            </button>
+          </li>
+        </ol>
+      </section>
+      <TahapVendorPanel v-if="activeTahap" :module-id="moduleId" :tahap="activeTahap" @changed="loadTahapan" />
+
       <div class="pl-d-grid">
         <div class="pl-d-col">
           <!-- ── Persyaratan terkirim ── -->
@@ -130,14 +177,6 @@ onMounted(load);
           </section>
         </div>
         <div class="pl-d-col">
-          <!-- ── Progres tahap ── -->
-          <section class="pl-d-card">
-            <h2 class="pl-d-card-title"><i class="pi pi-sitemap" aria-hidden="true"></i>Progres tahapan</h2>
-            <p v-if="!data.tahapan.length" class="pp-muted">Tahapan belum tersedia.</p>
-            <ol v-else class="pp-list">
-              <li v-for="(t, i) in data.tahapan" :key="i">{{ t.tahap_nama }} — <strong>{{ TAHAP_STATUS_LABEL[t.paket_tahap_status] || t.paket_tahap_status }}</strong></li>
-            </ol>
-          </section>
         </div>
       </div>
     </template>

@@ -1,11 +1,28 @@
 import { createStubStage } from '../createStub.js';
 import { withOps } from '../opStage.js';
-import type { StageModule } from '../types.js';
+import type { StageContext, StageModule } from '../types.js';
+import { ensureRondeStandar, tutupRonde } from './ronde.js';
 import { dokumenVerifikasi, hargaKoreksi, periksaGet, periksaSet, rincianSet, submissionBuka, tahapGet } from './service.js';
 
-/** StageModule penawaran_harga — lifecycle ringan (tanpa syarat tutup) + op tulis/view baca di layanan tahap. */
+/** Dasar SPH: stub lifecycle + ronde standar otomatis saat dibuka dan ditutup bersama tahap. */
+function createPenawaranHargaBase(): StageModule {
+    const base = createStubStage({ code: 'penawaran_harga', name: 'Pemasukan Surat Penawaran Harga (SPH)', category: 'submission' });
+    return {
+        ...base,
+        /** Buka tahap: siapkan ronde standar agar penyedia dapat mengirim penawaran. */
+        async onOpen(ctx: StageContext): Promise<void> {
+            await ensureRondeStandar(ctx);
+        },
+        /** Tutup tahap: tutup ronde yang masih berjalan. */
+        async onClose(ctx: StageContext): Promise<void> {
+            await tutupRonde(ctx);
+        },
+    };
+}
+
+/** StageModule penawaran_harga + op tulis/view baca di layanan tahap. */
 export function createPenawaranHargaStage(): StageModule {
-    return withOps(createStubStage({ code: 'penawaran_harga', name: 'Pemasukan Surat Penawaran Harga (SPH)', category: 'submission' }), {
+    return withOps(createPenawaranHargaBase(), {
     ops: {
         submission_buka: { run: submissionBuka },
         dokumen_verifikasi: { run: dokumenVerifikasi },

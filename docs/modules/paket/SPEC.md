@@ -358,3 +358,6 @@ Panel `components/stages/pengumuman/PengumumanBody.vue` (+ `PengumumanFormDialog
 - Op `stage/submit`: `simpan`, `terbitkan`, `tarik`, `lampiran_upload`, `lampiran_delete`; view `stage/summary`: `get`. RBAC `stage_pengumuman_*` (skrip 162); DDL skrip `164_create_paket_pengumuman.sql`.
 - Di luar cakupan: notifikasi ke penyedia, addendum/riwayat revisi rinci, template dokumen otomatis.
 
+### Pemasukan SPH: ronde standar otomatis (2026-10-12)
+Saat tahap `penawaran_harga` dibuka (`stage/open`), bila belum ada ronde dibuat satu `bidding_ronde` standar (tipe `harga`, wajib harga + dokumen, jadwal dari `paket_tahap_mulai/selesai`, status `ongoing`) beserta `bidding_ronde_peserta` `included` untuk penyedia di `tender_undangan` ∪ `paket_vendor`; saat tahap ditutup ronde `ongoing` ikut ditutup. Penyedia mengirim penawaran lewat modul `paket-pekerjaan` (`bidding_submission`, tersegel); layar pemeriksaan SPH panitia membaca data yang sama.
+

@@ -1,5 +1,13 @@
 # Changelog: paket-pekerjaan
 
+## 2026-10-12
+
+### Added
+- Ikuti Tahapan: detail Paket Saya memuat stepper tahapan + panel per tahap. Vendor Stage Registry (`stages/`), aksi `tahap.list|get|act` dengan RBAC `tahap_{kode}_get|act`.
+- Tahap interaktif untuk penyedia: Aanwijzing (kehadiran + bukti, tanya jawab), Beauty Contest (kehadiran + bukti), Pemasukan SPH (harga tersegel + dokumen, status pemeriksaan), Masa Sanggah (ajukan + dokumen). Tahap lain lihat-saja (hasil penetapan tanpa nilai, kontrak milik pemenang).
+- `_shared/eprocBiddingRules.ts` (aturan harga/jendela ronde, dipakai bersama `bidding`).
+- Skrip `166_register_paket_pekerjaan_tahap.sql` (aksi tahap untuk developer + vendor).
+
 ## 2026-10-09
 
 ### Added

@@ -1,5 +1,10 @@
 # Changelog: bidding
 
+## 2026-10-12
+
+### Changed
+- Aturan murni harga/jendela ronde dipindah ke `_shared/eprocBiddingRules.ts` (dipakai bersama `paket-pekerjaan`); `bidding/helpers.ts` meneruskan ekspor.
+
 ## 2026-10-05
 
 ### Changed

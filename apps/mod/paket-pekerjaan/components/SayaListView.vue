@@ -179,10 +179,10 @@ defineExpose({ reload: loadRows });
           <Column header="Status" style="min-width: 10rem">
             <template #body="{ data }"><RefStatusTag v-bind="SAYA_STATUS[data.status] || {}" /></template>
           </Column>
-          <Column header="Aksi" style="width: 6rem">
+          <Column header="Aksi" style="width: 11rem">
             <template #body="{ data }">
               <div class="pl-actions">
-                <button type="button" class="pl-icon-btn" aria-label="Lihat detail keikutsertaan" @click="emit('view', data)"><i class="pi pi-eye" aria-hidden="true"></i></button>
+                <Button label="Ikuti Tahapan" icon="pi pi-sitemap" size="small" outlined @click="emit('view', data)" />
               </div>
             </template>
           </Column>

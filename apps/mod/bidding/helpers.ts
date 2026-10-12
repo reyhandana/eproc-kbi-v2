@@ -1,8 +1,13 @@
 import type { Knex } from 'knex';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
+import { BIDDING_RULE_MSG, parseBool } from '../_shared/eprocBiddingRules.js';
+
+// Aturan murni harga/jendela ronde dipakai bersama modul paket-pekerjaan — tinggal di _shared.
+export { isWithinRoundWindow, parseBool, parseOptionalHarga, parseOptionalTkdn, validateCeilingHarga, validatePerbaikanHarga } from '../_shared/eprocBiddingRules.js';
 
 /** Pesan validasi domain bidding untuk pengguna. */
 export const BIDDING_MSG = {
+    ...BIDDING_RULE_MSG,
     NOT_FOUND: 'Data bidding tidak ditemukan.',
     NOT_AVAILABLE: 'Data bidding belum tersedia. Hubungi administrator.',
     TENANT: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
@@ -18,10 +23,6 @@ export const BIDDING_MSG = {
     WINDOW_CLOSED: 'Di luar jendela waktu pengiriman ronde.',
     WAJIB_DOKUMEN: 'Ronde ini wajib melampirkan dokumen.',
     WAJIB_HARGA: 'Ronde ini wajib mengisi harga.',
-    CEILING_EXCEEDED: 'Harga melebihi batas ceiling ronde sebelumnya.',
-    PERBAIKAN_HARGA: 'Harga harus lebih rendah dari penawaran Anda sebelumnya.',
-    HARGA_INVALID: 'Harga tidak valid.',
-    TKDN_INVALID: 'Nilai TKDN harus antara 0 dan 100.',
     OWN_VENDOR_MISSING: 'Akun Anda belum terhubung ke data penyedia.',
     OWN_DATA_DENIED: 'Anda hanya dapat mengakses data penyedia milik sendiri.',
     TAHAP_NOT_FOUND: 'Tahap paket tidak ditemukan.',
@@ -97,44 +98,6 @@ export function parseOptionalUuid(value: unknown): string | null {
     return requireUuid(text);
 }
 
-/** Parse boolean (default false). */
-export function parseBool(value: unknown, defaultValue = false): boolean {
-    if (value === true || value === 1 || value === '1' || value === 'true' || value === 't') {
-        return true;
-    }
-    if (value === false || value === 0 || value === '0' || value === 'false' || value === 'f') {
-        return false;
-    }
-    if (value === null || value === undefined || String(value).trim() === '') {
-        return defaultValue;
-    }
-    return Boolean(value);
-}
-
-/** Angka harga ≥ 0; null bila kosong dan tidak wajib. */
-export function parseOptionalHarga(value: unknown): number | null {
-    if (value === null || value === undefined || String(value).trim() === '') {
-        return null;
-    }
-    const n = Number(value);
-    if (!Number.isFinite(n) || n < 0) {
-        throw errValidate(BIDDING_MSG.HARGA_INVALID);
-    }
-    return n;
-}
-
-/** TKDN 0–100 atau null. */
-export function parseOptionalTkdn(value: unknown): number | null {
-    if (value === null || value === undefined || String(value).trim() === '') {
-        return null;
-    }
-    const n = Number(value);
-    if (!Number.isFinite(n) || n < 0 || n > 100) {
-        throw errValidate(BIDDING_MSG.TKDN_INVALID);
-    }
-    return n;
-}
-
 /** Unique violation Postgres. */
 export function isPgUniqueViolation(err: unknown): boolean {
     return (err as { code?: string })?.code === '23505';
@@ -143,64 +106,6 @@ export function isPgUniqueViolation(err: unknown): boolean {
 /** CHECK constraint violation Postgres. */
 export function isPgCheckViolation(err: unknown): boolean {
     return (err as { code?: string })?.code === '23514';
-}
-
-/**
- * True bila now ada di dalam jendela mulai–selesai.
- * Null mulai/selesai = tidak membatasi sisi tersebut.
- */
-export function isWithinRoundWindow(
-    mulai: unknown,
-    selesai: unknown,
-    now: Date = new Date(),
-): boolean {
-    const t = now.getTime();
-    if (mulai != null && String(mulai).trim() !== '') {
-        const start = new Date(String(mulai)).getTime();
-        if (Number.isFinite(start) && t < start) {
-            return false;
-        }
-    }
-    if (selesai != null && String(selesai).trim() !== '') {
-        const end = new Date(String(selesai)).getTime();
-        if (Number.isFinite(end) && t > end) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
- * Validasi ceiling: harga ≤ min harga ronde sebelumnya.
- * Mengembalikan pesan error atau null jika lolos.
- */
-export function validateCeilingHarga(
-    harga: number,
-    minHargaSebelumnya: number | null,
-): string | null {
-    if (minHargaSebelumnya == null) {
-        return null;
-    }
-    if (harga > minHargaSebelumnya) {
-        return `${BIDDING_MSG.CEILING_EXCEEDED} (maks. ${minHargaSebelumnya}).`;
-    }
-    return null;
-}
-
-/**
- * Validasi wajib perbaikan harga: harga < harga sendiri ronde sebelumnya.
- */
-export function validatePerbaikanHarga(
-    harga: number,
-    hargaSayaSebelumnya: number | null,
-): string | null {
-    if (hargaSayaSebelumnya == null) {
-        return null;
-    }
-    if (harga >= hargaSayaSebelumnya) {
-        return `${BIDDING_MSG.PERBAIKAN_HARGA} (${hargaSayaSebelumnya}).`;
-    }
-    return null;
 }
 
 /** Mask harga bila masih disegel (untuk panitia/executive). */

@@ -1,5 +1,10 @@
 # Changelog: paket
 
+## 2026-10-12 (2)
+
+### Added
+- Tahap SPH membuat ronde standar otomatis saat dibuka dan menutupnya saat tahap ditutup (`stages/penawaran_harga/ronde.ts`).
+
 ## 2026-10-08 (2)
 
 ### Added

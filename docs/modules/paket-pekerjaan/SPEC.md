@@ -22,6 +22,22 @@ Langkah: Pengumuman → Persyaratan (tiap persyaratan terpilih: unggah berkas / 
 ### Tab Paket Saya
 Paket dari `tender_undangan` milik penyedia (undangan atau apply): sumber, tahap berjalan, status (`mengikuti|menang|tidak_lolos|selesai|dibatalkan` dari status paket + `penetapan`), ringkasan; detail: persyaratan terkirim, persetujuan pakta, progres tahapan. Tanpa HPS.
 
+### Ikuti Tahapan (Paket Saya › detail)
+Detail Paket Saya menampilkan **stepper tahapan** dan panel tahap terpilih. Backend memakai **Vendor Stage Registry** (struktur dok 05): `stages/{types,registry,bootstrap}.ts` + `stages/<kode>/{index,schema,service,helpers}.ts`; UI `components/stages/` (`TahapVendorPanel` memilih komponen menurut `ui_component`).
+- Aksi: `tahap.list` `{paket_id}`, `tahap.get` `{paket_tahap_id}`, `tahap.act` `{paket_tahap_id, op, …}` (multipart didukung). RBAC granular `tahap_{kode}_get` / `tahap_{kode}_act` (+ `tahap_list`), dicek di `tahap-service.ts`; op di luar `ops` ditolak.
+- Own-data: penyedia harus ada di `tender_undangan` paket; tahap tampil bila `md_metode_tahap.metode_tahap_tampil_vendor` bukan false atau tahap interaktif. Tanpa HPS, tanpa data/pertanyaan/harga penyedia lain; berkas yang dikirim wajib berada di folder penyedia sendiri (`/storage/vendor/{vendor_id}/`).
+- Tulis hanya saat tahap `ongoing`.
+
+| Tahap | `get` | `ops` |
+|---|---|---|
+| `aanwijzing` | jadwal, BA/lampiran, kehadiran saya, forum (pertanyaan saya + butir final) | `presensi`, `bukti_upload`, `tanya` (terkunci saat aanwijzing `selesai`) |
+| `beauty_contest` | sesi, jadwal & kehadiran saya, berkas (tanpa skor) | `presensi`, `bukti_upload` |
+| `penawaran_harga` | ronde, penawaran saya (tersegel), status pemeriksaan + verifikasi dokumen | `dokumen_upload`, `submit` (kirim ulang selama jendela buka; validasi peserta/jendela/wajib/ceiling/perbaikan) |
+| `masa_sanggah` | status masa, sanggah saya + dokumen + keputusan | `ajukan` (peserta, satu aktif), `dokumen_upload`, `dokumen_hapus` |
+| lihat-saja | status + keterangan; penetapan: hasil (tanpa nilai); po_spk/kontrak/agreement/bast: kontrak milik pemenang | — |
+
+Tabel ditulis modul ini (selain `paket_apply*`): `aanwijzing_presensi`, `aanwijzing_tanya_jawab`, `beauty_contest`, `bidding_submission(+_dokumen)`, `sanggah(+_dokumen)`, `penawaran_pemeriksaan` (reset ke menunggu saat kirim ulang) — tabel ini juga ditulis tahap terkait di modul `paket`/`bidding`. Aturan harga/jendela ronde memakai `_shared/eprocBiddingRules.ts` (dipakai juga `bidding`). RBAC: skrip `166_register_paket_pekerjaan_tahap.sql`.
+
 ## Aktor
 | `group_id` | Peran |
 |------------|-------|
@@ -54,4 +70,4 @@ Apply baru → `eprocNotify` ke PIC paket (non-kritis). Audit `paket_apply` (`ap
 `eprocTenderEligibility` (dipakai juga `tender`), `eprocVendorHelpers`, `fwModuleHelpers`, `eprocAudit`, `eprocNotify`, `eprocTenant`, `fwUserFacingErrors`, `vendorFileStorage`.
 
 ## Bukan Tanggung Jawab Modul Ini
-Penawaran harga/ronde (modul `bidding`), undangan terbatas (modul `tender`), pengelolaan pengumuman (tahap Pengumuman di `paket`), verifikasi persyaratan oleh panitia, pembatalan apply, email.
+Ronde e-Bidding/Lelang (modul `bidding`), balasan negosiasi, penerimaan penetapan/SPK, undangan terbatas (modul `tender`), pengelolaan pengumuman (tahap Pengumuman di `paket`), verifikasi persyaratan oleh panitia, pembatalan apply, email.

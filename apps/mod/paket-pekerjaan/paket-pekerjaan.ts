@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { tahapAct, tahapGet, tahapList } from './tahap-service.js';
 import { applyDokumenUpload, applyGet, applySubmit, dataList, pengumumanGet, pengumumanList, sayaGet, sayaList, type Ctx } from './service.js';
 
 /** Handler modul Paket Pekerjaan (penyedia): pengumuman tender, Apply, dan Paket Saya. */
@@ -10,8 +11,10 @@ export async function handle(
     params: Record<string, unknown> = {},
 ): Promise<unknown> {
     const key = `${option}.${action}`;
-    // RBAC wajib di setiap action (action_id = option_action).
-    await ctx.authorize(ctx.moduleId, `${option}_${action}`);
+    // RBAC wajib di setiap action (action_id = option_action); tahap.get/act dicek granular per kode tahap di dalam tahap-service.
+    if (!(option === 'tahap' && (action === 'get' || action === 'act'))) {
+        await ctx.authorize(ctx.moduleId, `${option}_${action}`);
+    }
     switch (key) {
         case 'data.list':
             return dataList(knex, ctx, params);
@@ -29,6 +32,12 @@ export async function handle(
             return sayaList(knex, ctx, params);
         case 'saya.get':
             return sayaGet(knex, ctx, params);
+        case 'tahap.list':
+            return tahapList(knex, ctx, params);
+        case 'tahap.get':
+            return tahapGet(knex, ctx, params);
+        case 'tahap.act':
+            return tahapAct(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${option}_${action}`);
     }

@@ -161,3 +161,7 @@ Tidak boleh: impor `{module_id}.ts` lain, `module('modul-lain', …)` dari Vue.
 - Master tipe ronde CRUD admin (`master-data` — tabel `bidding_tipe_ronde` sudah di 030)
 - Membuat ulang tabel `bidding_tipe_ronde`
 - Penetapan pemenang otomatis dari harga lelang (tetap lewat `penetapan`)
+
+## Catatan (2026-10-12)
+Aturan murni harga/jendela ronde (`isWithinRoundWindow`, `validateCeilingHarga`, `validatePerbaikanHarga`, parse harga/TKDN) dipindah ke `_shared/eprocBiddingRules.ts` karena dipakai juga modul `paket-pekerjaan` (penyedia mengirim penawaran SPH ke `bidding_submission`). Tabel `bidding_submission` ditulis dua modul; ronde pada tahap `penawaran_harga` dibuat otomatis oleh tahap SPH di `paket`.
+

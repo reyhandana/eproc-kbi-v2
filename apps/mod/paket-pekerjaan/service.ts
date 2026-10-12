@@ -4,8 +4,6 @@ import { writeAudit } from '../_shared/eprocAudit.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
 import { isMetodeTerbuka, kbliIntersects } from '../_shared/eprocTenderEligibility.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
-import { isVendorOwnDataActor, resolveVendorId } from '../_shared/eprocVendorHelpers.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { saveVendorFile, validateVendorUpload } from '../_shared/vendorFileStorage.js';
@@ -27,35 +25,8 @@ import {
     type ApplyState,
     type Persyaratan,
 } from './helpers.js';
-
-/** Context dispatcher modul (subset yang dipakai). */
-export type Ctx = {
-    moduleId: string;
-    userId: string;
-    user: Record<string, unknown>;
-    authorize: (moduleId: string, actionId: string) => Promise<void>;
-};
-
-/** Pembuktian UUID sederhana. */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate(PP_MSG.TENANT);
-    }
-}
-
-/** UUID wajib. */
-function needUuid(v: unknown, message: string = PP_MSG.REQUIRED): string {
-    const s = String(v ?? '').trim();
-    if (!UUID_RE.test(s)) {
-        throw errValidate(message);
-    }
-    return s;
-}
+import { needUuid, resolveActor, tenantOf, toDate, type Ctx } from './common.js';
+export type { Ctx } from './common.js';
 
 /** Pastikan tabel domain ada. */
 async function assertTables(knex: Knex): Promise<void> {
@@ -64,26 +35,6 @@ async function assertTables(knex: Knex): Promise<void> {
             throw errValidate(PP_MSG.NOT_AVAILABLE);
         }
     }
-}
-
-/** Aktor: penyedia murni (vendor_id dari akun) atau developer (boleh memilih vendor_id untuk uji). */
-async function resolveActor(knex: Knex, ctx: Ctx, params: Record<string, unknown>, wajibVendor: boolean): Promise<{ vendorId: string | null; own: boolean }> {
-    if (await isVendorOwnDataActor(knex, ctx.userId)) {
-        const own = await resolveVendorId(knex, ctx.userId);
-        if (!own) {
-            throw errValidate(PP_MSG.VENDOR_MISSING);
-        }
-        // vendor_id dari klien sengaja diabaikan.
-        return { vendorId: own, own: true };
-    }
-    const asked = String(params.vendor_id ?? '').trim();
-    if (asked !== '') {
-        return { vendorId: needUuid(asked, PP_MSG.VENDOR_REQUIRED), own: false };
-    }
-    if (wajibVendor) {
-        throw errValidate(PP_MSG.VENDOR_REQUIRED);
-    }
-    return { vendorId: null, own: false };
 }
 
 /** Keadaan penyedia yang memengaruhi Apply. */
@@ -108,13 +59,6 @@ async function loadVendorState(knex: Knex, tenantId: string, vendorId: string | 
         : undefined;
     const detail = (await knex.schema.hasTable('vendor_detail')) ? ((await knex('vendor_detail').where({ vendor_id: vendorId }).first('vendor_kbli')) as { vendor_kbli?: unknown } | undefined) : undefined;
     return { nama: v.vendor_nama ?? null, aktif: String(v.vendor_status ?? '') === 'active', diblacklist: Boolean(bl), kbli: detail?.vendor_kbli ?? null };
-}
-
-/** Tanggal dari kolom DB → Date atau null. */
-function toDate(v: unknown): Date | null {
-    if (!v) return null;
-    const d = new Date(v as string | number | Date);
-    return Number.isNaN(d.getTime()) ? null : d;
 }
 
 /** Query dasar paket + pengumuman milik tenant (tanpa HPS). */
