@@ -4,6 +4,8 @@ import {
     dokumenVerifikasi,
     hargaKoreksi,
     penawaranDokumenUpload,
+    penawaranRincianImport,
+    penawaranRincianTemplate,
     penawaranSubmit,
     periksaGet,
     periksaSet,
@@ -49,6 +51,10 @@ export async function handle(
             return penawaranSubmit(knex, ctx, params);
         case 'penawaran_dokumen_upload':
             return penawaranDokumenUpload(knex, ctx, params);
+        case 'penawaran_rincian_import':
+            return penawaranRincianImport(knex, ctx, params);
+        case 'penawaran_rincian_template':
+            return penawaranRincianTemplate(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

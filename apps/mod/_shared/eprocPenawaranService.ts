@@ -27,8 +27,10 @@ import {
     evaluasiPengiriman,
     maskTersegel,
     parseHarga,
+    parseCsvRincian,
     parseRincian,
     parseSphStatus,
+    parseTabelRincian,
     parseTkdn,
     persenDariHps,
     requireAlasanDokumen,
@@ -269,17 +271,29 @@ async function tahapGetPenyedia(knex: Knex, ctx: PnwCtx, tenantId: string, tahap
                   .orderBy('created_at', 'asc')
                   .select('bidding_submission_dokumen_jenis as jenis', 'bidding_submission_dokumen_url as url', 'verifikasi_status', 'verifikasi_alasan')
             : [];
+        // Rincian harga milik penyedia sendiri (bukan data pesaing, bukan HPS).
+        const rincian = sub
+            ? await knex('penawaran_rincian')
+                  .where({ bidding_submission_id: sub.bidding_submission_id })
+                  .orderBy('rincian_urutan', 'asc')
+                  .select('paket_item_id', 'rincian_nama as nama', 'rincian_spesifikasi as spesifikasi', 'rincian_wilayah as wilayah', 'rincian_qty as qty', 'rincian_satuan as satuan', 'rincian_harga_satuan as harga_satuan', 'rincian_subtotal as subtotal')
+            : [];
         hasil.push({
             ...r,
-            penawaran: sub ? { harga: sub.harga, tkdn: sub.tkdn, dikirim_pada: sub.dikirim_pada, dokumen } : null,
+            penawaran: sub ? { harga: sub.harga, tkdn: sub.tkdn, dikirim_pada: sub.dikirim_pada, dokumen, rincian } : null,
             bisa_kirim: tahap.paket_tahap_status === 'ongoing' && r.peserta_status === 'included' && r.status === 'ongoing' && isWithinRoundWindow(r.mulai, r.selesai, new Date()),
         });
     }
     const periksa = ((await knex('penawaran_pemeriksaan')
         .where({ paket_tahap_id: tahap.paket_tahap_id, vendor_id: own })
         .first('pemeriksaan_status as status', 'pemeriksaan_alasan as alasan', 'diperiksa_pada')) as Record<string, unknown> | undefined) ?? null;
+    // Daftar item paket sebagai kerangka rincian: hanya nama, spesifikasi, jumlah, satuan (harga satuan = HPS, rahasia).
+    const itemPaket = (await knex.schema.hasTable('paket_item'))
+        ? await knex('paket_item').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).orderBy('urutan', 'asc').select('paket_item_id', 'nama', 'spesifikasi', 'qty', 'satuan')
+        : [];
     return {
         peran: 'penyedia',
+        item_paket: itemPaket,
         tahap: { paket_tahap_id: tahap.paket_tahap_id, paket_id: tahap.paket_id },
         paket: { paket_kode: tahap.paket_kode, paket_judul: tahap.paket_judul, paket_status: tahap.paket_status },
         tahap_status: tahap.paket_tahap_status,
@@ -325,8 +339,23 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
     await assertIkut(knex, tenantId, tahap.paket_id, own);
     assertTahapBerjalan(tahap.paket_tahap_status);
     const rondeId = requireUuid(params.bidding_ronde_id, SPH_MSG.RONDE_NOT_FOUND);
-    const harga = parseOptionalHarga(params.harga);
     const tkdn = parseOptionalTkdn(params.tkdn);
+    // Rincian harga: bila dikirim, total rincian menjadi harga penawaran (klien tidak menentukan harga sendiri); kunci tidak dikirim → rincian lama dipertahankan.
+    const kirimRincian = Object.prototype.hasOwnProperty.call(params, 'rincian');
+    const rincian = kirimRincian ? parseRincian(params.rincian) : [];
+    let harga = parseOptionalHarga(params.harga);
+    if (kirimRincian && rincian.length > 0) {
+        harga = totalRincian(rincian);
+        if (harga <= 0) {
+            throw errValidate(SPH_MSG.RINCIAN_NOL);
+        }
+        const idItem = new Set(((await knex('paket_item').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).pluck('paket_item_id')) as string[]).map(String));
+        for (const r of rincian) {
+            if (r.paket_item_id !== null && !idItem.has(r.paket_item_id)) {
+                r.paket_item_id = null;
+            }
+        }
+    }
     const dokRaw = Array.isArray(params.dokumen) ? (params.dokumen as Record<string, unknown>[]) : [];
     const dokumen = dokRaw
         .map((d) => {
@@ -398,14 +427,127 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
                 dokumen.map((d) => ({ bidding_submission_dokumen_id: randomUUID(), tenant_id: tenantId, bidding_submission_id: submissionId, bidding_submission_dokumen_jenis: d.jenis, bidding_submission_dokumen_url: d.url, created_by: ctx.userId, updated_by: ctx.userId })),
             );
         }
+        // Rincian dikirim → ganti seluruh rincian lama dalam transaksi yang sama (harga sudah dihitung dari total rincian).
+        if (kirimRincian) {
+            await trx('penawaran_rincian').where({ bidding_submission_id: submissionId }).del();
+            if (rincian.length > 0) {
+                await trx('penawaran_rincian').insert(
+                    rincian.map((r) => ({
+                        penawaran_rincian_id: randomUUID(),
+                        tenant_id: tenantId,
+                        bidding_submission_id: submissionId,
+                        paket_item_id: r.paket_item_id,
+                        rincian_nama: r.nama,
+                        rincian_spesifikasi: r.spesifikasi,
+                        rincian_wilayah: r.wilayah,
+                        rincian_qty: r.qty,
+                        rincian_satuan: r.satuan,
+                        rincian_harga_satuan: r.harga_satuan,
+                        rincian_subtotal: r.subtotal,
+                        rincian_urutan: r.urutan,
+                        created_by: ctx.userId,
+                    })),
+                );
+            }
+        }
         // Kirim ulang membuka kembali pemeriksaan panitia.
         if (await trx.schema.hasTable('penawaran_pemeriksaan')) {
             await trx('penawaran_pemeriksaan').where({ paket_tahap_id: tahap.paket_tahap_id, vendor_id: own }).update({ pemeriksaan_status: 'menunggu', updated_by: ctx.userId, updated_at: now });
         }
-        await audit(trx, ctx, tenantId, 'bidding_submission', submissionId, 'submit_vendor', null, { bidding_ronde_id: rondeId, vendor_id: own, jumlah_dokumen: dokumen.length });
+        await audit(trx, ctx, tenantId, 'bidding_submission', submissionId, 'submit_vendor', null, { bidding_ronde_id: rondeId, vendor_id: own, jumlah_dokumen: dokumen.length, jumlah_rincian: rincian.length });
     });
     await notifyPaketPic(knex, { paketId: tahap.paket_id, fallbackUserId: ctx.userId, moduleId: 'pemasukan-penawaran', entityType: 'penawaran', entityId: submissionId, judul: 'Penawaran SPH masuk', pesan: 'Ada penyedia yang mengirim atau memperbarui penawaran SPH.' });
     return { result: { ok: true, bidding_submission_id: submissionId }, message: 'Penawaran terkirim.' };
+}
+
+/** Nilai sel Excel → primitif (hasil rumus, teks tautan, rich text); sel error dikosongkan. */
+function nilaiSel(v: unknown): unknown {
+    if (v === null || typeof v !== 'object' || v instanceof Date) {
+        return v;
+    }
+    const o = v as Record<string, unknown>;
+    if ('result' in o) {
+        return nilaiSel(o.result);
+    }
+    if (Array.isArray(o.richText)) {
+        return (o.richText as { text?: string }[]).map((t) => t.text ?? '').join('');
+    }
+    if ('text' in o) {
+        return nilaiSel(o.text);
+    }
+    return null;
+}
+
+/** Penyedia mengimpor rincian dari berkas Excel/CSV; hanya mem-parse dan mengembalikan baris (belum disimpan, baru tersimpan saat penawaran dikirim). */
+export async function penawaranRincianImport(knex: Knex, ctx: PnwCtx, params: Record<string, unknown>) {
+    await assertTables(knex);
+    if (!(await isVendorActor(knex, ctx.userId))) {
+        throw errValidate(SPH_MSG.VENDOR_ONLY);
+    }
+    const tenantId = tenantOf(ctx);
+    const own = await requireOwnVendor(knex, ctx);
+    const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
+    await assertIkut(knex, tenantId, tahap.paket_id, own);
+    assertTahapBerjalan(tahap.paket_tahap_status);
+    const nama = String(params.file_name ?? '').toLowerCase();
+    const buf = params.file;
+    if (!Buffer.isBuffer(buf) || buf.length === 0 || buf.length > 5 * 1024 * 1024 || !/\.(xlsx|csv)$/.test(nama)) {
+        throw errValidate(SPH_MSG.RINCIAN_FILE);
+    }
+    let tabel: unknown[][];
+    try {
+        if (nama.endsWith('.csv')) {
+            tabel = parseCsvRincian(buf.toString('utf8'));
+        } else {
+            const ExcelJS = (await import('exceljs')).default;
+            const wb = new ExcelJS.Workbook();
+            await wb.xlsx.load(buf as unknown as ArrayBuffer);
+            const ws = wb.worksheets[0];
+            tabel = [];
+            ws?.eachRow({ includeEmpty: false }, (row, no) => {
+                // Batas baris baca agar berkas besar tidak menghabiskan memori.
+                if (no > 600) {
+                    return;
+                }
+                const sel: unknown[] = [];
+                row.eachCell({ includeEmpty: true }, (c, idx) => {
+                    sel[idx - 1] = nilaiSel(c.value);
+                });
+                tabel.push(sel);
+            });
+        }
+    } catch (e) {
+        if ((e as { code?: string })?.code === 'ERR_VALIDATE_422' || (e as { message?: string })?.message?.startsWith('ERR_VALIDATE')) {
+            throw e;
+        }
+        throw errValidate(SPH_MSG.RINCIAN_BACA);
+    }
+    const baris = parseTabelRincian(tabel);
+    return { result: { baris }, message: `${baris.length} baris rincian terbaca.` };
+}
+
+/** Template Excel rincian harga berisi item paket (tanpa harga satuan HPS), dikembalikan base64. */
+export async function penawaranRincianTemplate(knex: Knex, ctx: PnwCtx, params: Record<string, unknown>) {
+    await assertTables(knex);
+    if (!(await isVendorActor(knex, ctx.userId))) {
+        throw errValidate(SPH_MSG.VENDOR_ONLY);
+    }
+    const tenantId = tenantOf(ctx);
+    const own = await requireOwnVendor(knex, ctx);
+    const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
+    await assertIkut(knex, tenantId, tahap.paket_id, own);
+    const item = (await knex('paket_item').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).orderBy('urutan', 'asc').select('nama', 'spesifikasi', 'qty', 'satuan')) as Record<string, unknown>[];
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Rincian Harga');
+    ws.addRow(['Nama', 'Spesifikasi', 'Wilayah', 'Qty', 'Satuan', 'Harga Satuan']);
+    ws.getRow(1).font = { bold: true };
+    ws.columns = [{ width: 40 }, { width: 40 }, { width: 18 }, { width: 10 }, { width: 12 }, { width: 18 }];
+    for (const it of item) {
+        ws.addRow([it.nama, it.spesifikasi ?? '', '', Number(it.qty ?? 0), it.satuan ?? '', null]);
+    }
+    const out = Buffer.from(await wb.xlsx.writeBuffer());
+    return { result: { file_name: 'template-rincian-harga.xlsx', base64: out.toString('base64') } };
 }
 
 /** Pintu masuk modul: tidak ada data selain izin akses. */

@@ -203,6 +203,10 @@ export const SPH_MSG = {
     VENDOR_ONLY: 'Fitur ini hanya untuk penyedia.',
     OWN_ONLY: 'Anda hanya dapat mengelola data penyedia Anda sendiri.',
     STATUS_FILTER: 'Status tidak dikenal.',
+    RINCIAN_FILE: 'Berkas rincian harus berformat Excel (.xlsx) atau CSV.',
+    RINCIAN_KOSONG: 'Tidak ada baris rincian yang terbaca pada berkas. Pastikan ada kolom "Nama" dan minimal satu baris data.',
+    RINCIAN_NOL: 'Isi harga satuan pada rincian sehingga total penawaran lebih dari nol.',
+    RINCIAN_BACA: 'Berkas rincian tidak dapat dibaca. Unduh template lalu isi ulang.',
 } as const;
 
 /** Jenis dokumen penawaran yang dapat dipilih penyedia. */
@@ -255,4 +259,135 @@ export function parseSphStatus(value: unknown): (typeof TAHAP_SPH_STATUS)[number
         throw errValidate(SPH_MSG.STATUS_FILTER);
     }
     return v as (typeof TAHAP_SPH_STATUS)[number];
+}
+
+/** Angka dari sel Excel/CSV: angka murni, atau teks format Indonesia ("1.250.000,50") / internasional ("1,250,000.50"); tidak terbaca → null. */
+export function angkaIndo(value: unknown): number | null {
+    if (value === null || value === undefined) {
+        return null;
+    }
+    if (typeof value === 'number') {
+        return Number.isFinite(value) ? value : null;
+    }
+    let t = String(value).trim().replace(/^rp\.?\s*/i, '').replace(/\s/g, '');
+    if (t === '') {
+        return null;
+    }
+    const koma = t.lastIndexOf(',');
+    const titik = t.lastIndexOf('.');
+    if (koma >= 0 && titik >= 0) {
+        // Pemisah desimal = yang muncul paling akhir; yang lain adalah pemisah ribuan.
+        t = koma > titik ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+    } else if (koma >= 0) {
+        t = /^\d{1,3}(,\d{3})+$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.');
+    } else if (titik >= 0 && /^\d{1,3}(\.\d{3})+$/.test(t)) {
+        t = t.replace(/\./g, '');
+    }
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
+}
+
+/** Nama kolom template/impor → kunci rincian (huruf kecil, tanpa tanda baca). */
+const KOLOM_RINCIAN: Record<string, string> = {
+    nama: 'nama', 'nama item': 'nama', item: 'nama', uraian: 'nama', 'nama barang': 'nama', 'nama pekerjaan': 'nama',
+    spesifikasi: 'spesifikasi', keterangan: 'spesifikasi',
+    wilayah: 'wilayah', lokasi: 'wilayah',
+    qty: 'qty', volume: 'qty', kuantitas: 'qty',
+    satuan: 'satuan', unit: 'satuan',
+    'harga satuan': 'harga_satuan', 'harga satuan rp': 'harga_satuan',
+};
+
+/** Sel → teks rapi huruf kecil untuk pencocokan judul kolom. */
+function normalJudul(v: unknown): string {
+    return String(v ?? '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Baca tabel (baris-baris sel dari Excel/CSV) menjadi baris rincian mentah. Baris judul dicari
+ * (30 baris pertama) lewat kolom "Nama"; baris kosong dilewati; batas 500 baris (selaras `parseRincian`).
+ */
+export function parseTabelRincian(rows: unknown[][]): Record<string, unknown>[] {
+    let headerIdx = -1;
+    let map: Record<number, string> = {};
+    for (let i = 0; i < Math.min(rows.length, 30); i++) {
+        const cand: Record<number, string> = {};
+        (rows[i] ?? []).forEach((cell, c) => {
+            const key = KOLOM_RINCIAN[normalJudul(cell)];
+            if (key && !Object.values(cand).includes(key)) {
+                cand[c] = key;
+            }
+        });
+        if (Object.values(cand).includes('nama')) {
+            headerIdx = i;
+            map = cand;
+            break;
+        }
+    }
+    if (headerIdx < 0) {
+        throw errValidate(SPH_MSG.RINCIAN_KOSONG);
+    }
+    const out: Record<string, unknown>[] = [];
+    for (const row of rows.slice(headerIdx + 1)) {
+        const o: Record<string, unknown> = {};
+        for (const [c, key] of Object.entries(map)) {
+            const raw = (row ?? [])[Number(c)];
+            o[key] = key === 'qty' || key === 'harga_satuan' ? (angkaIndo(raw) ?? 0) : String(raw ?? '').trim();
+        }
+        if (String(o.nama ?? '').trim() === '') {
+            continue;
+        }
+        out.push(o);
+        if (out.length > 500) {
+            throw errValidate(PNW_MSG.RINCIAN_BANYAK);
+        }
+    }
+    if (out.length === 0) {
+        throw errValidate(SPH_MSG.RINCIAN_KOSONG);
+    }
+    return out;
+}
+
+/** Baris CSV sederhana (pemisah koma atau titik koma, tanda kutip ganda) → sel-sel. */
+export function parseCsvRincian(text: string): string[][] {
+    const bersih = text.replace(/^\uFEFF/, '');
+    // Pemisah dipilih dari 30 baris pertama (baris judul bisa tanpa pemisah).
+    const contoh = bersih.split('\n').slice(0, 30).join('\n');
+    const pemisah = contoh.split(';').length > contoh.split(',').length ? ';' : ',';
+    const rows: string[][] = [];
+    let cur: string[] = [];
+    let cell = '';
+    let kutip = false;
+    for (let i = 0; i < bersih.length; i++) {
+        const ch = bersih[i]!;
+        if (kutip) {
+            if (ch === '"' && bersih[i + 1] === '"') {
+                cell += '"';
+                i++;
+            } else if (ch === '"') {
+                kutip = false;
+            } else {
+                cell += ch;
+            }
+        } else if (ch === '"') {
+            kutip = true;
+        } else if (ch === pemisah) {
+            cur.push(cell);
+            cell = '';
+        } else if (ch === '\n' || ch === '\r') {
+            if (ch === '\r' && bersih[i + 1] === '\n') {
+                i++;
+            }
+            cur.push(cell);
+            cell = '';
+            rows.push(cur);
+            cur = [];
+        } else {
+            cell += ch;
+        }
+    }
+    if (cell !== '' || cur.length > 0) {
+        cur.push(cell);
+        rows.push(cur);
+    }
+    return rows;
 }

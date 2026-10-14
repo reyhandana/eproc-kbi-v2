@@ -165,6 +165,30 @@ async function uploadDokumen(file) {
   return { url: String(res?.url ?? ''), nama: res?.nama };
 }
 
+/** Penyedia: impor rincian dari berkas Excel/CSV (hanya dibaca server; tersimpan saat penawaran dikirim). */
+async function importRincian(file) {
+  const res = unwrap(await moduleWithFiles(props.moduleId, 'penawaran', 'rincian_import', { paket_tahap_id: props.paketTahapId }, { file }));
+  return Array.isArray(res?.baris) ? res.baris : [];
+}
+
+/** Penyedia: unduh template Excel rincian harga (item paket tanpa harga). */
+async function unduhTemplate() {
+  try {
+    const res = unwrap(await call('rincian_template'));
+    const bin = atob(String(res?.base64 ?? ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = res?.file_name || 'template-rincian-harga.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  }
+}
+
 /** Penyedia: buka dialog kirim penawaran untuk satu ronde. */
 function buka(r) {
   dlgError.value = '';
@@ -260,6 +284,20 @@ watch(() => props.paketTahapId, () => {
                 <dt>Harga</dt><dd><strong>{{ rp(r.penawaran.harga) }}</strong></dd>
                 <dt>TKDN</dt><dd>{{ r.penawaran.tkdn != null ? `${r.penawaran.tkdn}%` : '—' }}</dd>
               </dl>
+              <div v-if="r.penawaran.rincian?.length" class="pl-table-scroll">
+                <table class="pd-table">
+                  <thead><tr><th>Rincian</th><th>Qty</th><th>Satuan</th><th>Harga satuan</th><th>Subtotal</th></tr></thead>
+                  <tbody>
+                    <tr v-for="(it, i) in r.penawaran.rincian" :key="i">
+                      <td>{{ it.nama }}<div v-if="it.spesifikasi" class="pd-empty">{{ it.spesifikasi }}</div></td>
+                      <td>{{ it.qty }}</td>
+                      <td>{{ it.satuan || '—' }}</td>
+                      <td>{{ rp(it.harga_satuan) }}</td>
+                      <td>{{ rp(it.subtotal) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
               <div class="pl-table-scroll">
                 <table class="pd-table">
                   <thead><tr><th>Dokumen</th><th>Berkas</th><th>Verifikasi</th></tr></thead>
@@ -333,7 +371,7 @@ watch(() => props.paketTahapId, () => {
 
         <!-- ── Dialog ── -->
         <SphWizard v-model:visible="wizard.visible" :module-id="moduleId" :paket-tahap-id="paketTahapId" :vendor-id="wizard.vendorId" @changed="onChanged" />
-        <SphFormDialog v-model:visible="dlg.visible" :ronde="dlg.ronde" :saving="saving" :error="dlgError" :upload="uploadDokumen" @save="kirim" />
+        <SphFormDialog v-model:visible="dlg.visible" :ronde="dlg.ronde" :saving="saving" :error="dlgError" :upload="uploadDokumen" :item-paket="data?.item_paket ?? []" :import-rincian="importRincian" :unduh-template="unduhTemplate" @save="kirim" />
       </div>
     </section>
   </div>

@@ -48,6 +48,8 @@ Menu sendiri untuk tahap **Pemasukan Surat Penawaran Harga (SPH)** (`tahap_kode 
 | `penawaran_periksa_set` (log) | Keputusan pemeriksaan | developer, tim-pengadaan |
 | `penawaran_submit` (log) | Kirim penawaran | vendor |
 | `penawaran_dokumen_upload` (log) | Unggah dokumen penawaran | vendor |
+| `penawaran_rincian_import` | Baca rincian dari berkas xlsx/csv (tidak menyimpan) | vendor |
+| `penawaran_rincian_template` | Template Excel rincian berisi item paket tanpa harga | vendor |
 
 Registrasi + RBAC + tautan `md_tahap_module`: `docs/database/script/173_register_pemasukan_penawaran_module.sql`.
 
@@ -59,3 +61,6 @@ Penawaran masuk/diperbarui → notifikasi ke PIC paket; keputusan pemeriksaan �
 
 ## Bukan Tanggung Jawab Modul Ini
 Konfigurasi ronde e-Bidding dan filter peserta (`bidding`), buka/tutup tahap dan pembuatan ronde standar (`paket`), evaluasi dan penetapan pemenang.
+
+## Rincian harga penyedia
+`penawaran_submit` menerima `rincian[]`; bila ada, server menimpa seluruh `penawaran_rincian` penawaran itu dan menetapkan harga = total subtotal (klien tidak menentukan harga). Kunci `rincian` tidak dikirim → rincian lama dipertahankan. `paket_item_id` yang bukan milik paket diabaikan. Penyedia hanya menerima kerangka item paket tanpa HPS.

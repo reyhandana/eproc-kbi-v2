@@ -1,5 +1,11 @@
 # Changelog: pemasukan-penawaran
 
+## 2026-10-14 (rincian harga penyedia)
+
+### Added
+- Penyedia dapat mengisi rincian harga (nama, spesifikasi, wilayah, qty, satuan, harga satuan) saat kirim penawaran: isi dari item paket (tanpa HPS), tambah baris, impor Excel/CSV, unduh template. Bila rincian diisi, harga penawaran = total rincian dihitung server; tanpa rincian, harga manual seperti sebelumnya. Rincian sendiri tampil di detail penawaran penyedia.
+- Aksi `penawaran_rincian_import` dan `penawaran_rincian_template` (khusus vendor) + skrip `179_pemasukan_penawaran_rincian_penyedia.sql`.
+
 ## 2026-10-14
 
 ### Added

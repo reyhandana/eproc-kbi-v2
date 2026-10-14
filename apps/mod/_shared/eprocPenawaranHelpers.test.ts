@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SPH_MSG, evaluasiPengiriman, parseSphStatus, resolveSphSort, statusTahapSph } from './eprocPenawaranHelpers.js';
+import { SPH_MSG, angkaIndo, evaluasiPengiriman, parseCsvRincian, parseSphStatus, parseTabelRincian, resolveSphSort, statusTahapSph } from './eprocPenawaranHelpers.js';
 
 /** Bahan pengiriman yang lolos semua aturan (diubah per kasus). */
 const OK = {
@@ -53,5 +53,54 @@ describe('parseSphStatus / resolveSphSort / statusTahapSph', () => {
         assert.equal(statusTahapSph(0, 0), 'belum');
         assert.equal(statusTahapSph(3, 1), 'diperiksa');
         assert.equal(statusTahapSph(3, 3), 'selesai');
+    });
+});
+
+describe('angkaIndo', () => {
+    it('angka murni dan teks format Indonesia/internasional', () => {
+        assert.equal(angkaIndo(12.5), 12.5);
+        assert.equal(angkaIndo('1.250.000,50'), 1250000.5);
+        assert.equal(angkaIndo('1,250,000.50'), 1250000.5);
+        assert.equal(angkaIndo('Rp 1.000'), 1000);
+        assert.equal(angkaIndo('2,5'), 2.5);
+        assert.equal(angkaIndo('1,000'), 1000);
+        assert.equal(angkaIndo(''), null);
+        assert.equal(angkaIndo('abc'), null);
+        assert.equal(angkaIndo(null), null);
+    });
+});
+
+describe('parseTabelRincian', () => {
+    it('mencari baris judul, memetakan kolom, melewati baris kosong', () => {
+        const rows = [
+            ['Template rincian harga'],
+            ['No', 'Nama Item', 'Spesifikasi', 'Qty', 'Satuan', 'Harga Satuan'],
+            [1, 'Kursi', 'Kayu jati', 10, 'unit', '1.500.000'],
+            ['', '', '', '', '', ''],
+            [2, 'Meja', '', '5', 'unit', 2000000],
+        ];
+        const out = parseTabelRincian(rows);
+        assert.equal(out.length, 2);
+        assert.deepEqual(out[0], { nama: 'Kursi', spesifikasi: 'Kayu jati', qty: 10, satuan: 'unit', harga_satuan: 1500000 });
+        assert.equal(out[1]!.qty, 5);
+        assert.equal(out[1]!.harga_satuan, 2000000);
+    });
+    it('tanpa kolom Nama atau tanpa data ditolak', () => {
+        assert.throws(() => parseTabelRincian([['A', 'B'], [1, 2]]));
+        assert.throws(() => parseTabelRincian([['Nama', 'Qty']]));
+    });
+    it('lebih dari 500 baris ditolak', () => {
+        const rows: unknown[][] = [['Nama', 'Qty']];
+        for (let i = 0; i < 501; i++) rows.push([`item ${i}`, 1]);
+        assert.throws(() => parseTabelRincian(rows));
+    });
+});
+
+describe('parseCsvRincian', () => {
+    it('koma/titik koma, kutip ganda, BOM', () => {
+        const a = parseCsvRincian('\uFEFFNama,Qty,Satuan\n"Kursi, jati",10,unit\n');
+        assert.deepEqual(a[1], ['Kursi, jati', '10', 'unit']);
+        const b = parseCsvRincian('Nama;Qty\r\nMeja;5');
+        assert.deepEqual(b[1], ['Meja', '5']);
     });
 });
