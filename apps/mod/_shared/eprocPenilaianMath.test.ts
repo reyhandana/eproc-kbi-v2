@@ -13,7 +13,7 @@ import {
     totalBobot,
     totalSkor,
     type PnlHead,
-} from './math.js';
+} from './eprocPenilaianMath.js';
 
 /** Dua parameter: A (60%, dua sub) dan B (40%, satu sub). */
 const heads: PnlHead[] = [

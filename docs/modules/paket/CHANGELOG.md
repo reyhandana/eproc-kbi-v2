@@ -3,6 +3,7 @@
 ## 2026-10-14
 
 ### Added
+- Tahap Evaluasi Teknis, Klarifikasi/Negosiasi, dan Reverse Auction punya modul sendiri (`evaluasi-teknis`, `negosiasi`, `reverse-auction`); logika penilaian/negosiasi dipindah ke `_shared` (`stages/evaluasi_teknis`, `stages/klarifikasi_negosiasi` kini re-export) dan tautan panel tahap diarahkan ke modul baru. Buka/tutup tahap tetap di modul ini.
 - StageModule `prakualifikasi` dan `pascakualifikasi` (`stages/kualifikasi`): lifecycle ringan; tutup tahap mensyaratkan semua penyedia dinilai sudah diputuskan (`cekBisaTutup` dari `_shared/eprocKualifikasiService.ts`). Modul sendiri `prakualifikasi` dan `pascakualifikasi`; tautan di panel tahap.
 
 ### Changed
