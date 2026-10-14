@@ -9,6 +9,7 @@ import { createSanggahStage } from './masa_sanggah/index.js';
 import { createStubStage } from './createStub.js';
 import { createAanwijzingStage } from './aanwijzing/index.js';
 import { createBeautyContestStage } from './beauty_contest/index.js';
+import { createKualifikasiStage } from './kualifikasi/index.js';
 import { createKlarifikasiNegosiasiStage } from './klarifikasi_negosiasi/index.js';
 import { createPengumumanStage } from './pengumuman/index.js';
 import { createPenawaranHargaStage } from './penawaran_harga/index.js';
@@ -76,6 +77,8 @@ export function bootstrapStages(): void {
         createStubStage({ code: 'undangan', name: 'Undangan', category: 'meeting' }),
         createPenawaranHargaStage(),
         createBeautyContestStage(),
+        createKualifikasiStage('prakualifikasi', 'Prakualifikasi'),
+        createKualifikasiStage('pascakualifikasi', 'Pascakualifikasi'),
         createStubStage({ code: 'kontrak', name: 'Kontrak', category: 'closure' }),
     ];
 

@@ -1,0 +1,41 @@
+/* Gaya konten dialog (ter-teleport di luar root modul) — dipakai wizard SPH, dialog aanwijzing & beauty contest. */
+.sph-dlg,
+.afd__main {
+  --sd-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --sd-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+}
+.sph-dlg .sph-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; }
+.sph-dlg .sph-head > div { display: flex; flex-direction: column; gap: 0.15rem; }
+.sph-dlg .pl-d-stat-label { font-size: 0.75rem; color: var(--sd-muted); }
+.sph-dlg .aw-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.75rem 0; }
+.sph-dlg .aw-tab {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.8rem; border: 1px solid var(--sd-border);
+  border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.sph-dlg .aw-tab--active { background: var(--p-primary-color, #2563eb); border-color: var(--p-primary-color, #2563eb); color: #fff; }
+.sph-dlg .aw-row-actions { white-space: nowrap; text-align: right; }
+.sph-dlg .pd-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.sph-dlg .pd-panel-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.sph-dlg .pd-sub { margin: 0.75rem 0 0.35rem; font-size: 0.85rem; font-weight: 700; }
+.sph-dlg .pd-empty { margin: 0; color: var(--sd-muted); font-size: 0.85rem; }
+.sph-dlg .pd-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.sph-dlg .pd-table th, .sph-dlg .pd-table td { padding: 0.45rem 0.5rem; text-align: left; border-bottom: 1px solid var(--sd-border); vertical-align: middle; }
+.sph-dlg .pd-table th { font-size: 0.75rem; color: var(--sd-muted); font-weight: 600; }
+.sph-dlg .pl-table-scroll { overflow-x: auto; }
+.sph-dlg .pl-loading { display: flex; justify-content: center; padding: 1.5rem; }
+.sph-dlg .drc-status-tag, .afd__main .drc-status-tag {
+  display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.22rem 0.65rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap;
+}
+.sph-dlg .drc-status-tag--active { background: color-mix(in srgb, #16a34a 14%, transparent); color: #15803d; }
+.sph-dlg .drc-status-tag--warn { background: color-mix(in srgb, #f59e0b 16%, transparent); color: #b45309; }
+.sph-dlg .drc-status-tag--danger { background: color-mix(in srgb, #dc2626 14%, transparent); color: #b91c1c; }
+.sph-dlg .drc-status-tag--info { background: color-mix(in srgb, #2563eb 14%, transparent); color: #1d4ed8; }
+.sph-dlg .drc-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+.sph-dlg .pl-d-dl, .afd__main .pl-d-dl { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 0.55rem 1rem; margin: 0; font-size: 0.85rem; }
+.sph-dlg .pl-d-dl dt, .afd__main .pl-d-dl dt { color: var(--sd-muted); }
+.sph-dlg .pl-d-dl dd, .afd__main .pl-d-dl dd { margin: 0; }
+html.p-dark .sph-dlg .drc-status-tag--active, html[data-theme='dark'] .sph-dlg .drc-status-tag--active { color: #4ade80; }
+html.p-dark .sph-dlg .drc-status-tag--warn, html[data-theme='dark'] .sph-dlg .drc-status-tag--warn { color: #fbbf24; }
+html.p-dark .sph-dlg .drc-status-tag--danger, html[data-theme='dark'] .sph-dlg .drc-status-tag--danger { color: #f87171; }
+html.p-dark .sph-dlg .drc-status-tag--info, html[data-theme='dark'] .sph-dlg .drc-status-tag--info { color: #93c5fd; }
+html.p-dark .sph-dlg .drc-status-tag--inactive, html[data-theme='dark'] .sph-dlg .drc-status-tag--inactive { color: #cbd5e1; }

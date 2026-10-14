@@ -11,6 +11,8 @@ describe('moduleLinkFor', () => {
         assert.equal(moduleLinkFor('e_bidding')?.module_id, 'bidding');
         for (const k of ['evaluasi_teknis', 'klarifikasi_negosiasi']) assert.equal(moduleLinkFor(k)?.module_id, 'evaluasi');
         assert.equal(moduleLinkFor('masa_sanggah')?.module_id, 'masa-sanggah');
+        assert.equal(moduleLinkFor('prakualifikasi')?.module_id, 'prakualifikasi');
+        assert.equal(moduleLinkFor('pascakualifikasi')?.module_id, 'pascakualifikasi');
         assert.equal(moduleLinkFor('penetapan_pemenang')?.module_id, 'penetapan');
         assert.equal(moduleLinkFor('po_spk')?.module_id, 'kontrak');
         assert.equal(moduleLinkFor('kontrak')?.module_id, 'kontrak');

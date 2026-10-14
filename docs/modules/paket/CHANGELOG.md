@@ -2,6 +2,9 @@
 
 ## 2026-10-14
 
+### Added
+- StageModule `prakualifikasi` dan `pascakualifikasi` (`stages/kualifikasi`): lifecycle ringan; tutup tahap mensyaratkan semua penyedia dinilai sudah diputuskan (`cekBisaTutup` dari `_shared/eprocKualifikasiService.ts`). Modul sendiri `prakualifikasi` dan `pascakualifikasi`; tautan di panel tahap.
+
 ### Changed
 - Logika tahap Pemasukan SPH (panitia) dipindah ke `_shared/eprocPenawaranService.ts` + `eprocPenawaranHelpers.ts` (`stages/penawaran_harga/{service,helpers}.ts` kini re-export); modul sendiri `pemasukan-penawaran`, tautan panel tahap kini ke modul itu (sebelumnya `bidding`). Ronde standar (`ronde.ts`) tetap di modul ini.
 - Logika tahap Masa Sanggah dipindah ke `_shared/eprocSanggahService.ts` + `eprocSanggahHelpers.ts` (`stages/masa_sanggah/{service,helpers}.ts` kini re-export); modul sendiri `masa-sanggah`, tautan panel tahap kini ke modul itu (sebelumnya `evaluasi`).
