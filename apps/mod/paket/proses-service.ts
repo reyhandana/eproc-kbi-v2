@@ -36,11 +36,41 @@ const MODULE_LINKS: Record<string, ModuleLink> = {
     kontrak: { module_id: 'kontrak', label: 'Kontrak' },
     agreement: { module_id: 'kontrak', label: 'Kontrak' },
     bast: { module_id: 'kontrak', label: 'Kontrak' },
+    kick_off: { module_id: 'kontrak', label: 'Kontrak' },
 };
 
-/** Modul proses untuk satu kode tahap (null bila tahap hanya ditangani di halaman ini). */
-export function moduleLinkFor(kode: string): ModuleLink | null {
-    return MODULE_LINKS[String(kode ?? '').trim()] ?? null;
+/** Baris tautan tahap ↔ modul dari `md_tahap_module` (+ nama modul aktif dari `fw_modules`). */
+export type TahapModuleRow = { tahap_kode: string; module_id: string; name: string | null; sort_order: number | string | null };
+
+/** Peta kode tahap → modul dari baris DB: modul pertama menurut urutan menu lalu `module_id`; label = nama modul. */
+export function buildModuleLinks(rows: TahapModuleRow[]): Record<string, ModuleLink> {
+    const sorted = [...rows].sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || String(a.module_id).localeCompare(String(b.module_id)));
+    const out: Record<string, ModuleLink> = {};
+    for (const r of sorted) {
+        const kode = String(r.tahap_kode ?? '').trim();
+        if (kode !== '' && !(kode in out)) {
+            out[kode] = { module_id: String(r.module_id), label: String(r.name ?? '').trim() || String(r.module_id) };
+        }
+    }
+    return out;
+}
+
+/** Tautan tahap → modul: DB (`md_tahap_module`) menimpa peta bawaan; tabel kosong/tidak ada → peta bawaan. */
+export async function loadModuleLinks(knex: Knex): Promise<Record<string, ModuleLink>> {
+    if (!(await knex.schema.hasTable(MD_TABLE.tahapModule)) || !(await knex.schema.hasTable('fw_modules'))) {
+        return { ...MODULE_LINKS };
+    }
+    const rows = (await knex(`${MD_TABLE.tahapModule} as tm`)
+        .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'tm.tahap_id')
+        .join('fw_modules as m', 'm.module_id', 'tm.module_id')
+        .where('m.active', 1)
+        .select('t.tahap_kode', 'tm.module_id', 'm.name', 'm.sort_order')) as TahapModuleRow[];
+    return { ...MODULE_LINKS, ...buildModuleLinks(rows) };
+}
+
+/** Modul proses untuk satu kode tahap (null bila tahap hanya ditangani di halaman ini); `links` = hasil `loadModuleLinks`. */
+export function moduleLinkFor(kode: string, links: Record<string, ModuleLink> = MODULE_LINKS): ModuleLink | null {
+    return links[String(kode ?? '').trim()] ?? null;
 }
 
 /** Penawaran tersegel: harga/TKDN disembunyikan sampai dibuka (jumlah tetap tampil). */
@@ -133,10 +163,11 @@ export async function prosesGet(knex: Knex, ctx: ProsesCtx, params: Record<strin
             't.tahap_nama',
             'mt.metode_tahap_wajib',
         )) as Record<string, unknown>[];
+    const links = await loadModuleLinks(knex);
     const tahapan = rows.map((r) => ({
         ...r,
         metode_tahap_wajib: toBool(r.metode_tahap_wajib, true),
-        module_link: moduleLinkFor(String(r.tahap_kode ?? '')),
+        module_link: moduleLinkFor(String(r.tahap_kode ?? ''), links),
     }));
 
     const countOf = async (q: Promise<Record<string, unknown> | undefined>): Promise<number> => Number((await q)?.c ?? 0);
@@ -199,7 +230,7 @@ export async function tahapGet(knex: Knex, ctx: ProsesCtx, params: Record<string
         tahap_kode: kode,
         tahap_nama: tahap.tahap_nama,
         paket_tahap_id: paketTahapId,
-        module_link: moduleLinkFor(kode),
+        module_link: moduleLinkFor(kode, await loadModuleLinks(knex)),
     };
     const vendorName = (alias: string) => `${alias}.vendor_nama`;
 

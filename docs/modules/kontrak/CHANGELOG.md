@@ -1,5 +1,10 @@
 # Changelog: kontrak
 
+## 2026-10-14
+
+### Changed
+- Tahap `po_spk`, `kontrak`, `agreement`, `bast`, dan `kick_off` ditautkan ke modul ini lewat `md_tahap_module` (skrip `178_link_tahap_penetapan_kontrak.sql`); tombol "Buka" di panel tahap detail paket kini bersumber dari data master. Tidak ada perubahan kode modul, aksi, atau hak.
+
 ## 2026-10-06
 
 ### Changed

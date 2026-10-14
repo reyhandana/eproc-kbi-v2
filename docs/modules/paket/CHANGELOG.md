@@ -1,5 +1,10 @@
 # Changelog: paket
 
+## 2026-10-14 (2)
+
+### Changed
+- Tautan tombol "Buka modul" di panel tahap kini dibaca dari `md_tahap_module` (+ nama modul aktif dari `fw_modules`), dengan peta bawaan di kode sebagai cadangan; `kick_off` ditambahkan ke peta bawaan (`proses-service.ts`: `loadModuleLinks`, `buildModuleLinks`, dengan tes). Admin dapat mengganti modul tujuan tahap dari Master Tahap tanpa mengubah kode.
+
 ## 2026-10-14
 
 ### Added

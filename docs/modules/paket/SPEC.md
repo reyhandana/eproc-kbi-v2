@@ -233,7 +233,7 @@ Tim pengadaan (kelola tahap), executive & pemeriksa BAST (baca), developer.
 1. Dibuka dari modul `paket` (aksi "Detail Proses") lewat `usePaketDetail().openPaketDetail(row)` — tab per paket, payload `paket_id`, opsional `initial_tahap`.
 2. `proses.get` memuat header, tahapan, dan KPI; `tahap.get` memuat ringkasan tahap terpilih.
 3. Aksi tahap dilayani stage engine bersama (`_shared/paketStages`, `eprocPaketStageService.handleStage`); tahap berikutnya tidak dibuka otomatis.
-4. "Buka modul proses" membuka `tender` / `bidding` / `evaluasi` / `penetapan` / `kontrak` dengan payload `paket_id` (evaluasi & penetapan langsung memilih paket).
+4. "Buka {modul}" membuka modul tahap yang ditautkan di `md_tahap_module` (Master Tahap; nama dari `fw_modules`), dengan payload `paket_id` dan `paket_tahap_id`; bila tahap belum punya tautan di DB dipakai peta bawaan di `proses-service.ts` (mis. `tender`, `bidding`, `penetapan`, `kontrak`). Modul tahap terpisah: `aanwijzing`, `beauty-contest`, `masa-sanggah`, `pemasukan-penawaran`, `prakualifikasi`, `pascakualifikasi`, `evaluasi-teknis`, `negosiasi`, `reverse-auction`.
 5. Umumkan paket (`paket.publish`) memakai `eprocPaketProsesService.publishPaket`.
 
 ### Tahap Aanwijzing (interaktif)
