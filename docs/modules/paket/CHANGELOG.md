@@ -1,5 +1,12 @@
 # Changelog: paket
 
+## 2026-10-14
+
+### Changed
+- Logika tahap Masa Sanggah dipindah ke `_shared/eprocSanggahService.ts` + `eprocSanggahHelpers.ts` (`stages/masa_sanggah/{service,helpers}.ts` kini re-export); modul sendiri `masa-sanggah`, tautan panel tahap kini ke modul itu (sebelumnya `evaluasi`).
+- Logika tahap Beauty Contest dipindah ke `_shared/eprocBeautyContestService.ts` + `eprocBeautyContestHelpers.ts` (`stages/beauty_contest/{service,helpers}.ts` kini re-export); modul sendiri `beauty-contest`, tautan "Buka Beauty Contest" di panel tahap.
+- Logika tahap Aanwijzing dipindah ke `_shared/eprocAanwijzingService.ts` + `eprocAanwijzingHelpers.ts` (`stages/aanwijzing/{service,helpers}.ts` kini re-export; perilaku tidak berubah). Tahap Aanwijzing punya modul sendiri `aanwijzing`; panel tahap menampilkan tautan "Buka Aanwijzing" (`proses-service.ts` `moduleLinkFor`). Buka/tutup tahap tetap di modul ini. Lihat `docs/plans/20-modul-tahap-terpisah.md`.
+
 ## 2026-10-12 (3)
 
 ### Fixed

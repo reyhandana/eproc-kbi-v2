@@ -21,12 +21,14 @@ export type ModuleLink = { module_id: string; label: string };
 /** Peta kode tahap → modul proses yang sudah ada. */
 const MODULE_LINKS: Record<string, ModuleLink> = {
     undangan: { module_id: 'tender', label: 'Tender & Aanwijzing' },
+    aanwijzing: { module_id: 'aanwijzing', label: 'Aanwijzing' },
+    beauty_contest: { module_id: 'beauty-contest', label: 'Beauty Contest' },
     penawaran_harga: { module_id: 'bidding', label: 'e-Bidding & Lelang' },
     e_bidding: { module_id: 'bidding', label: 'e-Bidding & Lelang' },
     reverse_auction: { module_id: 'bidding', label: 'e-Bidding & Lelang' },
     evaluasi_teknis: { module_id: 'evaluasi', label: 'Evaluasi' },
     klarifikasi_negosiasi: { module_id: 'evaluasi', label: 'Evaluasi' },
-    masa_sanggah: { module_id: 'evaluasi', label: 'Evaluasi' },
+    masa_sanggah: { module_id: 'masa-sanggah', label: 'Masa Sanggah' },
     penetapan_pemenang: { module_id: 'penetapan', label: 'Penetapan Pemenang' },
     po_spk: { module_id: 'kontrak', label: 'Kontrak' },
     kontrak: { module_id: 'kontrak', label: 'Kontrak' },

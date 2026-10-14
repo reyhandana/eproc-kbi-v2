@@ -1,0 +1,19 @@
+# Changelog: aanwijzing
+
+## 2026-10-14
+
+### Added
+- Modul baru `aanwijzing` (menu sendiri): daftar aanwijzing per paket (kartu ringkasan, filter tahun/status/cari, urut server, paginasi, export CSV, kolom aksi) + detail (jadwal, daftar hadir, forum, finalisasi, berkas) untuk panitia dan penyedia.
+- `_shared/eprocTahapContext.ts` (+tes): util bersama modul tahap (tenant, aktor penyedia & own-data, audit, notifikasi, muat `paket_tahap`).
+- Skrip `170_register_aanwijzing_module.sql`: registrasi modul, aksi, hak (developer, tim-pengadaan, vendor), tautan `md_tahap_module`.
+
+### Changed
+- Logika aanwijzing dipindah dari `paket/stages/aanwijzing/{service,helpers}.ts` ke `_shared/eprocAanwijzingService.ts` / `eprocAanwijzingHelpers.ts` (file lama kini re-export). Perilaku tahap di `paket` tidak berubah.
+- Penyedia kini wajib terdaftar pada paket (undangan/apply) untuk membuka detail; unggah berkas penyedia dibatasi ke bukti kehadiran di folder sendiri; `bukti_url` penyedia divalidasi.
+- Tautan "Buka Aanwijzing" di panel tahap detail paket (`paket/proses-service.ts`).
+
+### Fixed
+- (kosong)
+
+### Removed
+- (kosong)
