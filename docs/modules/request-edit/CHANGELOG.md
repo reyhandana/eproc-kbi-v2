@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-15 — tambah master item dari form
+
+### Added
+- Action `data_item_insert`: dialog "Tambah item baru" (AppFormDialog) dari pilihan Barang/Jasa menyimpan item ke master item lalu langsung memilihnya pada baris. Kode terisi otomatis dari nama, harus unik per tenant. Hak diberikan ke grup yang sudah punya `data_item_picklist` (skrip `183_item_insert_dari_form_transaksi.sql`). Logika: `_shared/eprocMdItemService.ts` (`insertMdItem`).
+
 ## 2026-10-15 — master item + spesifikasi rincian
 
 ### Added

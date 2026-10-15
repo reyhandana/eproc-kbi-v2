@@ -459,3 +459,6 @@ html[data-theme='dark'] .pld-doc-warn span {
 .pe-dialog .pe-dlg-body { display: flex; flex-direction: column; gap: 0.4rem; }
 .pe-dialog .pe-dlg-body label { font-size: 0.8rem; font-weight: 600; }
 .pe-dialog .pe-empty { padding: 1rem; text-align: center; color: var(--fw-text-muted, #64748b); }
+
+/* Footer panel pilihan master item (di-teleport keluar root modul, jadi tanpa prefiks modul). */
+.pe-select-footer { padding: 0.25rem 0.5rem; border-top: 1px solid var(--p-content-border-color, #e2e8f0); }

@@ -17,11 +17,13 @@ import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
+import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
+import ItemBaruDialog from './components/ItemBaruDialog.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
 import { POLA_DESC, POLA_LABEL } from './components/procReqStatus.js';
 import { evaluateForm, validateForSave } from './form-rules.ts';
@@ -43,6 +45,7 @@ const MODULE_ID = 'procurement-request-edit';
 
 // Dispatcher API + toast + konfirmasi + formatter + store tab
 const { module } = useApi();
+const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatRupiah } = useUtils();
@@ -131,6 +134,10 @@ const rupOptions = ref([]);
 const prOptions = ref([]);
 /** Opsi master item (picklist modul ini). */
 const mdItemOptions = ref([]);
+/** Dialog "Tambah item baru" ke master item: terbuka, baris item tujuan, nama awal, simpan, galat. */
+const itemBaru = reactive({ visible: false, row: null, namaAwal: '', saving: false, error: '' });
+/** Kata kunci terakhir di pencarian master item (jadi nama awal item baru). */
+const lastItemKeyword = ref('');
 
 /** Dialog "Tambah dari PR": PR terpilih, item PR + alokasi yang dicentang. */
 const prDialog = reactive({ visible: false, requestId: null, rows: [], loading: false });
@@ -284,6 +291,7 @@ async function loadPicklists() {
 async function searchMdItem(keyword) {
   try {
     const kw = String(keyword ?? '').trim();
+    lastItemKeyword.value = kw;
     const res = await module(MODULE_ID, 'data', 'item_picklist', { keyword: kw || undefined });
     const found = unwrapList(res.result);
     const selectedIds = new Set(
@@ -304,6 +312,33 @@ async function searchMdItem(keyword) {
     if (!mdItemOptions.value.length) {
       mdItemOptions.value = [];
     }
+  }
+}
+
+/** Buka dialog tambah item baru untuk satu baris item. */
+function bukaItemBaru(row) {
+  itemBaru.row = row;
+  itemBaru.namaAwal = lastItemKeyword.value;
+  itemBaru.error = '';
+  itemBaru.visible = true;
+}
+
+/** Simpan item baru ke master item lalu langsung pilih pada baris item tujuan. */
+async function simpanItemBaru(payload) {
+  if (!can('data_item_insert')) return;
+  itemBaru.saving = true;
+  itemBaru.error = '';
+  try {
+    const res = await module(MODULE_ID, 'data', 'item_insert', payload);
+    const dibuat = res.result?.result ?? res.result;
+    mdItemOptions.value = [dibuat, ...mdItemOptions.value.filter((o) => String(o.item_id) !== String(dibuat.item_id))];
+    onPickMdItem(itemBaru.row, dibuat.item_id);
+    itemBaru.visible = false;
+    toast.success('Item ditambahkan ke master item.');
+  } catch (e) {
+    itemBaru.error = formatUserFacingError(e);
+  } finally {
+    itemBaru.saving = false;
   }
 }
 
@@ -766,7 +801,13 @@ onMounted(boot);
                         @show="() => searchMdItem('')"
                         @filter="(e) => searchMdItem(e.value)"
                         @update:model-value="(v) => onPickMdItem(data, v)"
-                      />
+                      >
+                        <template v-if="can('data_item_insert')" #footer>
+                          <div class="pe-select-footer">
+                            <Button label="Tambah item baru" icon="pi pi-plus" text size="small" class="w-full" @click="bukaItemBaru(data)" />
+                          </div>
+                        </template>
+                      </Select>
                       <InputText v-model="data.nama" size="small" class="w-full" :disabled="!editable" />
                       <InputText v-model="data.spesifikasi" size="small" class="w-full mt-1" placeholder="Spesifikasi" :disabled="!editable" />
                     </template>
@@ -1046,5 +1087,14 @@ onMounted(boot);
         <Button label="Tambahkan" icon="pi pi-check" :disabled="!prDialog.rows.some((r) => r.pilih)" @click="addPrItems" />
       </template>
     </AppModalDialog>
+
+    <!-- ── Dialog tambah item baru ke master item ── -->
+    <ItemBaruDialog
+      v-model:visible="itemBaru.visible"
+      :nama-awal="itemBaru.namaAwal"
+      :saving="itemBaru.saving"
+      :error="itemBaru.error"
+      @save="simpanItemBaru"
+    />
   </div>
 </template>

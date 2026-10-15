@@ -168,3 +168,6 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 - Integrasi TTE penyedia PKI eksternal (Fase 3 hanya pencatatan internal `tte_dokumen`)
 - Penilaian kinerja vendor setelah BAST approved (plan 05 / modul kinerja)
 - History multi-kontrak per paket (MVP: UNIQUE `paket_id`)
+
+## Akses penyedia (hanya baca)
+`kontrak_saya_list` dan `kontrak_saya_get` hanya untuk aktor penyedia (`vendor` tanpa grup staf) dengan `vendor_id` dari `vendor_user`; filter `kontrak.vendor_id` ditegakkan di handler (`saya.ts`). Detail tidak memuat `paket_hps`, `kontrak_legal`, kolom `created_by/updated_by/approved_by`, maupun pemeriksa BAST.

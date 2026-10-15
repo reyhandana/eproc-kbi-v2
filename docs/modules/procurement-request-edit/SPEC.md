@@ -32,3 +32,6 @@ Form tambah/ubah Procurement Request sebagai **tab penuh** (rule 26), dibuka dar
 ## Bukan Tanggung Jawab Modul Ini
 
 Daftar, detail, pengajuan, hapus, pembatalan — modul `procurement-request`. Unggah berkas nyata (dokumen berupa tautan/path).
+
+## Tambah master item dari form
+Action `data_item_insert` (log=1) menambah baris `md_item` tenant sesi dan mengembalikan baris dalam bentuk picklist. Validasi: kode/nama/satuan wajib, harga ≥ 0; kode bentrok → pesan ramah. Modul lain tidak dipanggil (isolasi modul).

@@ -532,3 +532,6 @@ html[data-theme='dark'] .pld-doc-warn span {
   clip: rect(0, 0, 0, 0);
   border: 0;
 }
+
+/* Footer panel pilihan master item (di-teleport keluar root modul, jadi tanpa prefiks modul). */
+.ue-select-footer { padding: 0.25rem 0.5rem; border-top: 1px solid var(--p-content-border-color, #e2e8f0); }

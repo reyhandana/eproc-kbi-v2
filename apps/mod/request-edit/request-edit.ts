@@ -19,6 +19,7 @@ import {
     requestVendorPicklist,
     requestVendorRemove,
 } from '../_shared/eprocRequestService.js';
+import { insertMdItem } from '../_shared/eprocMdItemService.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
 type Ctx = {
@@ -74,6 +75,8 @@ export async function handle(
             return requestJenisKontrakPicklist(knex, ctx, params);
         case 'request_organisasi_picklist':
             return requestOrganisasiPicklist(knex, ctx);
+        case 'data_item_insert':
+            return insertMdItem(knex, ctx, params);
         case 'data_item_picklist':
             return requestItemPicklist(knex, ctx, params);
         default:

@@ -1,6 +1,66 @@
 import type { Knex } from 'knex';
-import { domainTableExists, MD_TABLE, mdKnexTable } from './eprocMdHelpers.js';
+import { writeAudit } from './eprocAudit.js';
+import { domainTableExists, isPgUniqueViolation, MD_TABLE, mdKnexTable } from './eprocMdHelpers.js';
+import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, parsePageLimit } from './fwModuleHelpers.js';
+import { errValidate } from './fwUserFacingErrors.js';
+
+/** Pesan pengguna untuk tambah master item dari form transaksi. */
+export const MD_ITEM_MSG = {
+    KODE: 'Kode item wajib diisi.',
+    NAMA: 'Nama item wajib diisi.',
+    SATUAN: 'Satuan wajib diisi.',
+    HARGA: 'Harga satuan tidak valid.',
+    DUPLICATE: 'Kode item sudah dipakai. Gunakan kode lain.',
+    NOT_AVAILABLE: 'Data master item belum tersedia. Hubungi administrator.',
+    TENANT: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
+} as const;
+
+/** Input tambah master item yang sudah dinormalisasi. */
+export type MdItemInput = {
+    item_kode: string;
+    item_nama: string;
+    item_spesifikasi: string | null;
+    item_satuan: string;
+    item_harga_satuan: number;
+};
+
+/** Kode item: huruf kecil, spasi dan tanda hubung menjadi garis bawah (selaras modul master-item). */
+export function normalizeKodeItem(raw: unknown): string {
+    return String(raw ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, '_')
+        .replace(/-+/g, '_');
+}
+
+/** Validasi + normalisasi isian tambah master item (murni, dites). */
+export function parseMdItemInput(params: Record<string, unknown>): MdItemInput {
+    const kode = normalizeKodeItem(params.item_kode);
+    if (kode === '') {
+        throw errValidate(MD_ITEM_MSG.KODE);
+    }
+    const nama = String(params.item_nama ?? '').trim();
+    if (nama === '') {
+        throw errValidate(MD_ITEM_MSG.NAMA);
+    }
+    const satuan = String(params.item_satuan ?? '').trim();
+    if (satuan === '') {
+        throw errValidate(MD_ITEM_MSG.SATUAN);
+    }
+    const harga = Number(params.item_harga_satuan ?? 0);
+    if (!Number.isFinite(harga) || harga < 0) {
+        throw errValidate(MD_ITEM_MSG.HARGA);
+    }
+    const spesifikasi = String(params.item_spesifikasi ?? '').trim();
+    return {
+        item_kode: kode.slice(0, 64),
+        item_nama: nama.slice(0, 255),
+        item_spesifikasi: spesifikasi === '' ? null : spesifikasi,
+        item_satuan: satuan.slice(0, 64),
+        item_harga_satuan: Math.round(harga * 100) / 100,
+    };
+}
 
 /** Opsi daftar / picklist master item. */
 export type ListMdItemsOpts = {
@@ -100,4 +160,39 @@ export async function getMdItemById(
     }
     const row = await mdKnexTable(knex, table).where({ item_id: itemId, tenant_id: tenantId }).first();
     return row ? (row as Record<string, unknown>) : null;
+}
+
+/**
+ * Tambah master item dari form transaksi (modul pemanggil mengatur RBAC-nya sendiri).
+ * Mengembalikan baris dalam bentuk picklist agar langsung bisa dipilih di Select.
+ */
+export async function insertMdItem(
+    knex: Knex,
+    ctx: { userId: string; user: Record<string, unknown> },
+    params: Record<string, unknown>,
+): Promise<{ result: ReturnType<typeof mapMdItemPicklistRow>; message: string }> {
+    if (!(await domainTableExists(knex, MD_TABLE.item))) {
+        throw errValidate(MD_ITEM_MSG.NOT_AVAILABLE);
+    }
+    let tenantId: string;
+    try {
+        tenantId = resolveTenantId(ctx as unknown as EprocCtx);
+    } catch {
+        throw errValidate(MD_ITEM_MSG.TENANT);
+    }
+    const input = parseMdItemInput(params);
+    try {
+        const [inserted] = (await mdKnexTable(knex, MD_TABLE.item)
+            .insert({ tenant_id: tenantId, ...input, item_aktif: 1, created_by: ctx.userId, updated_by: ctx.userId })
+            .returning('*')) as Record<string, unknown>[];
+        if (await knex.schema.hasTable('audit_log')) {
+            await writeAudit(knex, { tenantId, entity: 'md_item', id: String(inserted!.item_id), action: 'insert', before: null, after: inserted, userId: ctx.userId });
+        }
+        return { result: mapMdItemPicklistRow(inserted!), message: 'Item ditambahkan ke master item.' };
+    } catch (e) {
+        if (isPgUniqueViolation(e)) {
+            throw errValidate(MD_ITEM_MSG.DUPLICATE);
+        }
+        throw e;
+    }
 }

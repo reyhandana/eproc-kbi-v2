@@ -117,3 +117,6 @@ Tidak boleh: impor handler `request.ts`, `module('request', …)` dari Vue.
 - Profil baca — `request-view`
 - Membentuk paket — `paket`
 - Menyusun tim pengadaan / undang penyedia
+
+## Tambah master item dari form
+Action `data_item_insert` (log=1) menambah baris `md_item` tenant sesi dan mengembalikan baris dalam bentuk picklist. Validasi: kode/nama/satuan wajib, harga ≥ 0; kode bentrok → pesan ramah. Modul lain tidak dipanggil (isolasi modul).

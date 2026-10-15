@@ -19,6 +19,7 @@ import {
     procReqVendorPicklist,
     type Ctx,
 } from '../_shared/eprocProcReqService.js';
+import { insertMdItem } from '../_shared/eprocMdItemService.js';
 
 /** Handler form buat/ubah Procurement Request (tab penuh). */
 export async function handle(
@@ -64,6 +65,8 @@ export async function handle(
             return procReqTahapDefault(knex, ctx, params);
         case 'proc_req_persyaratan_default':
             return procReqPersyaratanDefault(knex, ctx, params);
+        case 'data_item_insert':
+            return insertMdItem(knex, ctx, params);
         case 'data_item_picklist':
             return procReqItemPicklist(knex, ctx, params);
         default:

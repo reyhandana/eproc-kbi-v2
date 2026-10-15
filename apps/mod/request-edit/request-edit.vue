@@ -25,6 +25,7 @@ import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
 import { formatPlanItemPicklistLabel, normalizeLingkupItemNumbers, planAutofillPatch } from '../_shared/eprocRequestHelpers.ts';
 import { evaluateForm, validateForSave } from './form-rules.ts';
+import ItemBaruDialog from './components/ItemBaruDialog.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
 import './request-edit.css';
 
@@ -73,6 +74,10 @@ const jenisPengadaanOptions = ref([]);
 const organisasiOptions = ref([]);
 /** Opsi master item (picklist modul ini). */
 const mdItemOptions = ref([]);
+/** Dialog "Tambah item baru" ke master item: terbuka, indeks baris rincian tujuan, nama awal, simpan, galat. */
+const itemBaru = reactive({ visible: false, index: null, namaAwal: '', saving: false, error: '' });
+/** Kata kunci terakhir di pencarian master item (jadi nama awal item baru). */
+const lastItemKeyword = ref('');
 /** Dialog tambah lampiran. */
 const showDokumenForm = ref(false);
 
@@ -465,6 +470,7 @@ function cloneLingkup(row) {
 async function searchMdItem(keyword) {
   try {
     const kw = String(keyword ?? '').trim();
+    lastItemKeyword.value = kw;
     const res = await module(MODULE_ID, 'data', 'item_picklist', { keyword: kw || undefined });
     const found = unwrapList(res.result);
     const selectedIds = new Set(
@@ -486,6 +492,33 @@ async function searchMdItem(keyword) {
     if (!mdItemOptions.value.length) {
       mdItemOptions.value = [];
     }
+  }
+}
+
+/** Buka dialog tambah item baru untuk baris rincian ke-`index`. */
+function bukaItemBaru(index) {
+  itemBaru.index = index;
+  itemBaru.namaAwal = lastItemKeyword.value;
+  itemBaru.error = '';
+  itemBaru.visible = true;
+}
+
+/** Simpan item baru ke master item lalu langsung pilih pada baris rincian tujuan. */
+async function simpanItemBaru(payload) {
+  if (!can('data_item_insert')) return;
+  itemBaru.saving = true;
+  itemBaru.error = '';
+  try {
+    const res = await module(MODULE_ID, 'data', 'item_insert', payload);
+    const dibuat = res.result?.result ?? res.result;
+    mdItemOptions.value = [dibuat, ...mdItemOptions.value.filter((o) => String(o.item_id) !== String(dibuat.item_id))];
+    onPickMdItem(itemBaru.index, dibuat.item_id);
+    itemBaru.visible = false;
+    toast.success('Item ditambahkan ke master item.');
+  } catch (e) {
+    itemBaru.error = formatUserFacingError(e);
+  } finally {
+    itemBaru.saving = false;
   }
 }
 
@@ -1408,7 +1441,13 @@ onMounted(() => {
                       @show="() => searchMdItem('')"
                       @filter="(e) => searchMdItem(e.value)"
                       @update:model-value="(v) => onPickMdItem(index, v)"
-                    />
+                    >
+                      <template v-if="can('data_item_insert')" #footer>
+                        <div class="ue-select-footer">
+                          <Button label="Tambah item baru" icon="pi pi-plus" text size="small" class="w-full" @click="bukaItemBaru(index)" />
+                        </div>
+                      </template>
+                    </Select>
                     <InputText
                       :id="`ue-dlg-nama-${index}`"
                       v-model="lingkupDraft.items[index].request_lingkup_item_nama"
@@ -1504,5 +1543,14 @@ onMounted(() => {
         <Button v-if="editable" label="Simpan" icon="pi pi-check" size="small" @click="applyLingkupDialog" />
       </template>
     </AppModalDialog>
+
+    <!-- ── Dialog tambah item baru ke master item ── -->
+    <ItemBaruDialog
+      v-model:visible="itemBaru.visible"
+      :nama-awal="itemBaru.namaAwal"
+      :saving="itemBaru.saving"
+      :error="itemBaru.error"
+      @save="simpanItemBaru"
+    />
   </div>
 </template>

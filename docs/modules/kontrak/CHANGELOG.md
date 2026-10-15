@@ -1,5 +1,10 @@
 # Changelog: kontrak
 
+## 2026-10-15 — akses penyedia (hanya baca)
+
+### Added
+- Action `kontrak_saya_list` / `kontrak_saya_get` (grup `vendor`): penyedia melihat kontrak/SPK miliknya — dokumen versi, PO/SPK + termin, agreement, kick off, BAST — tanpa HPS, data Legal, dan identitas internal. Kontrak penyedia lain dijawab "tidak ditemukan". Tampilan `components/KontrakSayaView.vue` dipakai otomatis bila akun hanya punya aksi `kontrak_saya_*`. Skrip `182_kontrak_akses_penyedia.sql` (vendor tidak diberi `data_list`/`kontrak_list`/`kontrak_get` karena jalur staf membaca semua kontrak).
+
 ## 2026-10-14
 
 ### Changed
