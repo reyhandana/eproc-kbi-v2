@@ -512,6 +512,28 @@ watch(menuSections, () => {
     nextTick(() => setupSectionStickyObservers());
 });
 
+/** Flag: expandedKeys awal sudah diisi dari pohon menu boot. */
+const didInitMenuExpandedKeys = ref(false);
+watch(
+    menuSections,
+    (sections) => {
+        if (didInitMenuExpandedKeys.value || !Array.isArray(sections) || sections.length === 0) {
+            return;
+        }
+        const keys = allExpandableKeysFromSections(sections);
+        if (Object.keys(keys).length > 0) {
+            expandedKeys.value = { ...keys };
+        }
+        const secOpen = { ...sectionExpandedState.value };
+        sections.forEach((sec, idx) => {
+            secOpen[getSectionKey(sec, idx)] = true;
+        });
+        sectionExpandedState.value = secOpen;
+        didInitMenuExpandedKeys.value = true;
+    },
+    { immediate: true },
+);
+
 onMounted(() => {
     nextTick(() => setupSectionStickyObservers());
 });

@@ -1,11 +1,12 @@
 -- DB_PG_SCHEMA=eproc (sesuaikan apps/api/.env)
--- Kelompokkan modul tahap pengadaan di sidebar bawah folder "Procurement Stage"
--- (di dalam grup E-Procurement). Modul pra/paket/tender/penutupan tetap satu level.
+-- Section sidebar sendiri "Procurement Stage" (brand sejajar E-Procurement / Pre Procurement).
+-- Bukan subfolder di dalam E-Procurement — pola menu: satu segmen root + name modul.
+-- Modul pra/paket/tender/penutupan tetap di 010;E-Procurement;…
 
 DO $$
 DECLARE
     v_schema text := COALESCE(NULLIF(trim(current_setting('app.schema', true)), ''), 'eproc');
-    v_menu text := '010;E-Procurement;ti ti-building/050;Procurement Stage;ti ti-route/';
+    v_menu text := '010;Procurement Stage;ti ti-route/';
 BEGIN
     EXECUTE format(
         $sql$

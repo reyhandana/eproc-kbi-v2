@@ -613,7 +613,9 @@ function treeToPanelMenu(nodes, openModuleFn, activeModuleId, path = '', options
                 }
                 const singleChild = items[0];
                 const isLeaf = singleChild.module_id && singleChild.module_id !== '';
-                if (items.length === 1 && isLeaf) {
+                // Jangan hoist leaf tunggal bila folder sudah eksplisit di path menu (di bawah brand section).
+                // Tanpa ini, "Procurement Stage" hilang bila user hanya punya akses ke satu modul tahap.
+                if (items.length === 1 && isLeaf && parentPathSegments.length === 0) {
                     if (!singleChild.menuTreeKind) {
                         singleChild.menuTreeKind = 'leaf';
                     }
