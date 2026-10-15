@@ -7,6 +7,8 @@ import {
     isPgUniqueViolation,
     MASTER_DATA_MSG,
     MD_TABLE,
+    mdKnexTable,
+    mdPgTableExists,
     requireText,
     requireUuid,
 } from '../_shared/eprocMdHelpers.js';
@@ -38,8 +40,7 @@ function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
 
 /** Pastikan tabel domain ada. */
 async function assertTable(knex: Knex, table: string): Promise<void> {
-    const has = await knex.schema.hasTable(table);
-    if (!has) {
+    if (!(await mdPgTableExists(knex, table))) {
         throw errValidate(MASTER_DATA_MSG.NOT_AVAILABLE);
     }
 }
@@ -125,7 +126,7 @@ function parseHarga(raw: unknown): number {
 /** Ambil satu baris tenant-scoped. */
 async function getTenantRow(knex: Knex, id: string, tenantId: string): Promise<Record<string, unknown>> {
     await assertTable(knex, MD_TABLE.item);
-    const row = await knex(MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).first();
+    const row = await mdKnexTable(knex, MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).first();
     if (!row) {
         throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
     }
@@ -182,7 +183,7 @@ async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
         updated_by: ctx.userId,
     };
     try {
-        const inserted = firstReturning(await knex(MD_TABLE.item).insert(row).returning('*'));
+        const inserted = firstReturning(await mdKnexTable(knex, MD_TABLE.item).insert(row).returning('*'));
         await audit(knex, ctx, tenantId, 'md_item', String(inserted.item_id), 'insert', null, inserted);
         return { result: { ok: true, item_id: inserted.item_id }, message: 'Item disimpan.' };
     } catch (e) {
@@ -203,7 +204,7 @@ async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     };
     try {
         const after = firstReturning(
-            await knex(MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).update(patch).returning('*'),
+            await mdKnexTable(knex, MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).update(patch).returning('*'),
         );
         await audit(knex, ctx, tenantId, 'md_item', id, 'update', before, after);
         return { result: { ok: true, item_id: id }, message: 'Item diperbarui.' };
@@ -237,7 +238,7 @@ async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
         }
     }
 
-    await knex(MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).delete();
+    await mdKnexTable(knex, MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).delete();
     await audit(knex, ctx, tenantId, 'md_item', id, 'delete', before, null);
     return { result: { ok: true }, message: 'Item dihapus.' };
 }

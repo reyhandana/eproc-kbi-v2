@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-15 — perbaikan list kosong (schema)
+
+### Fixed
+- Cek tabel & query `md_item` memakai `DB_PG_SCHEMA` (`mdPgTableExists`, `mdKnexTable`) — tidak lagi gagal saat `search_path` / `.env` API tidak termuat (`npm run dev:all` dari root).
+- Bootstrap API: muat `apps/api/.env` dari path tetap (`apps/api/src/index.ts`).
+
 ## 2026-10-15 — seed 20 item contoh
 
 ### Added

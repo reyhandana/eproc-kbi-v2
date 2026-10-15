@@ -1,3 +1,4 @@
+import type { Knex } from 'knex';
 import { errValidate } from './fwUserFacingErrors.js';
 
 /** Pesan validasi master data untuk pengguna. */
@@ -66,6 +67,44 @@ export const KOMPONEN_TIPE = ['pass_fail', 'skor'] as const;
 
 /** Sumber nilai komponen profil. */
 export const KOMPONEN_SUMBER = ['manual', 'harga_otomatis'] as const;
+
+/** Schema PostgreSQL aplikasi dari env API (`DB_PG_SCHEMA`). */
+export function resolvePgSchemaName(): string {
+    return (process.env.DB_PG_SCHEMA ?? '').trim();
+}
+
+/** Query builder tabel domain dengan schema terkualifikasi bila env tersedia. */
+export function mdKnexTable(knex: Knex, table: string): Knex.QueryBuilder {
+    const schema = resolvePgSchemaName();
+    if (schema !== '') {
+        return knex(table).withSchema(schema);
+    }
+    return knex(table);
+}
+
+/** Cek tabel ada di schema aplikasi (tidak bergantung search_path Knex). */
+export async function mdPgTableExists(knex: Knex, table: string): Promise<boolean> {
+    const schema = resolvePgSchemaName();
+    if (schema === '') {
+        return knex.schema.hasTable(table);
+    }
+    const row = await knex('information_schema.tables')
+        .where({ table_schema: schema, table_name: table })
+        .first('table_name');
+    return row !== undefined;
+}
+
+/** Cek kolom ada di tabel schema aplikasi. */
+export async function mdPgTableHasColumn(knex: Knex, table: string, column: string): Promise<boolean> {
+    const schema = resolvePgSchemaName();
+    if (schema === '') {
+        return knex.schema.hasColumn(table, column);
+    }
+    const row = await knex('information_schema.columns')
+        .where({ table_schema: schema, table_name: table, column_name: column })
+        .first('column_name');
+    return row !== undefined;
+}
 
 /** Payload list: array langsung atau legacy terbungkus. */
 export function unwrapList(data: unknown): unknown[] {
