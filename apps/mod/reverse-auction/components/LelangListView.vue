@@ -120,7 +120,7 @@ const rowMenuItems = computed(() => {
   if (!r) return [];
   const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
   if (aksiTersedia(r)) {
-    items.push({ label: aksiLabel.value, icon: isPenyedia.value ? 'pi pi-gavel' : 'pi pi-cog', command: () => emit('edit', r) });
+    items.push({ label: aksiLabel.value, icon: isPenyedia.value ? 'pi pi-hammer' : 'pi pi-cog', command: () => emit('edit', r) });
   }
   return items;
 });
@@ -384,7 +384,7 @@ defineExpose({ reload: loadRows });
                   <i class="pi pi-eye" aria-hidden="true"></i>
                 </button>
                 <button v-if="aksiTersedia(data)" type="button" class="pl-icon-btn" :aria-label="aksiLabel" @click="emit('edit', data)">
-                  <i :class="isPenyedia ? 'pi pi-gavel' : 'pi pi-cog'" aria-hidden="true"></i>
+                  <i :class="isPenyedia ? 'pi pi-hammer' : 'pi pi-cog'" aria-hidden="true"></i>
                 </button>
                 <button type="button" class="pl-icon-btn" aria-label="Aksi lainnya" aria-haspopup="true" @click="openRowMenu($event, data)">
                   <i class="pi pi-ellipsis-v" aria-hidden="true"></i>

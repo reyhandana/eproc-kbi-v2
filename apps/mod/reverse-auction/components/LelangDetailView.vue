@@ -240,7 +240,7 @@ watch(() => props.paketTahapId, () => {
     <!-- ── Hero ── -->
     <section v-if="paket" class="pl-d-card pl-d-hero">
       <div class="pl-d-hero-main">
-        <span class="pl-d-hero-icon"><i class="pi pi-gavel" aria-hidden="true"></i></span>
+        <span class="pl-d-hero-icon"><i class="pi pi-hammer" aria-hidden="true"></i></span>
         <div class="min-w-0">
           <h1 class="pl-d-title">{{ paket.paket_judul }}</h1>
           <p v-if="paket.paket_kode" class="pl-d-kode">{{ paket.paket_kode }}</p>
@@ -282,7 +282,7 @@ watch(() => props.paketTahapId, () => {
 
             <!-- ── Penyedia: kirim bid ── -->
             <section v-if="isPenyedia" class="pl-d-card">
-              <h2 class="pl-d-card-title"><i class="pi pi-gavel" aria-hidden="true"></i>Bid Saya</h2>
+              <h2 class="pl-d-card-title"><i class="pi pi-hammer" aria-hidden="true"></i>Bid Saya</h2>
               <p v-if="view?.bid_saya != null" class="pd-empty">Bid terendah Anda: <strong>{{ rp(view.bid_saya) }}</strong> • Peringkat {{ view.rank_saya ?? '—' }}</p>
               <Message v-if="data.eligible === false" severity="warn" :closable="false">Hanya penyedia yang lolos evaluasi yang dapat mengikuti lelang ini.</Message>
               <Message v-else-if="!berjalan" severity="info" :closable="false">{{ lelang.lelang_status === 'closed' ? 'Lelang sudah selesai.' : 'Lelang belum dibuka.' }}</Message>

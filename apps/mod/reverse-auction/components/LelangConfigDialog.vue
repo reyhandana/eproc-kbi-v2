@@ -53,7 +53,7 @@ const valid = computed(() => form.pembuka != null && form.minimal != null && for
 const percent = computed(() => Math.round(([form.pembuka != null, form.minimal != null, !!form.mulai, !!form.selesai].filter(Boolean).length / 4) * 100));
 /** Baris ringkasan kanan. */
 const summary = computed(() => [
-  { icon: 'pi pi-gavel', label: 'Format', value: FORMAT_LABEL[form.format] },
+  { icon: 'pi pi-hammer', label: 'Format', value: FORMAT_LABEL[form.format] },
   { icon: 'pi pi-wallet', label: 'Harga pembuka', value: form.pembuka != null ? formatRupiah(form.pembuka) : '' },
   { icon: 'pi pi-arrow-down', label: 'Penurunan minimal', value: form.minimal != null ? (form.tipe === 'persentase' ? `${form.minimal}%` : formatRupiah(form.minimal)) : '' },
   { icon: 'pi pi-calendar', label: 'Mulai', value: form.mulai ? formatDate(form.mulai, 'HARI_DMY_JAM') : '' },
@@ -80,7 +80,7 @@ function onSave() {
 <template>
   <AppFormDialog
     :visible="visible"
-    icon="pi pi-gavel"
+    icon="pi pi-hammer"
     :title="value ? 'Ubah Konfigurasi Lelang' : 'Atur Lelang'"
     :badge="value ? 'Ubah Data' : 'Data Baru'"
     subtitle="Harga pembuka, penurunan minimal, jadwal, dan visibilitas"

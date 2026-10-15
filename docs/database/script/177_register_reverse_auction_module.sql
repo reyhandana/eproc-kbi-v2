@@ -52,7 +52,7 @@ BEGIN
             (module_id, module, name, description, menu, icon, active, onmenu, onview, sort_order, slug, created_at, updated_at)
         SELECT 'reverse-auction', 'ReverseAuction', 'Reverse Auction',
                'Atur dan jalankan lelang harga turun, pantau leaderboard, atau kirim bid Anda.',
-               m.menu, 'pi pi-gavel', 1, 1, COALESCE(m.onview, 'tabpanel'), COALESCE(m.sort_order, 14) + 1,
+               m.menu, 'ti ti-hammer', 1, 1, COALESCE(m.onview, 'tabpanel'), COALESCE(m.sort_order, 14) + 1,
                md5(random()::text || clock_timestamp()::text), NOW(), NOW()
         FROM %I.fw_modules m WHERE m.module_id = 'tender'
         ON CONFLICT (module_id) DO NOTHING
