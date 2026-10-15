@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-15
+
+### Changed
+- Label **Saran Metode Pengadaan** (ganti "Metode Pengadaan"); jadwal: **Target Selesai Pengadaan** (`plan_item_tgl_selesai_pengadaan`) — skrip `183_alter_plan_item_tgl_selesai_pengadaan.sql`.
+
 ## 2026-09-30 — modul baru
 
 ### Added

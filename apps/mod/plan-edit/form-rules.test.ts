@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { evaluateForm, validateForSave, type PlanFormValues } from './form-rules.js';
 
-/** Semua 11 isian lengkap. */
+/** Semua 12 isian lengkap. */
 const FULL: PlanFormValues = {
     plan_tahun: 2026,
     plan_item_unit: 'Direktorat Pengadaan',
@@ -13,6 +13,7 @@ const FULL: PlanFormValues = {
     plan_item_sumber_anggaran: 'RKAP 2026',
     plan_item_pagu: 850000000,
     plan_item_tgl_mulai_pengadaan: '2026-10-15',
+    plan_item_tgl_selesai_pengadaan: '2026-11-10',
     plan_item_tgl_target_kontrak: '2026-11-20',
     plan_item_uraian: 'Pengadaan 50 unit laptop',
 };
@@ -22,7 +23,7 @@ describe('evaluateForm', () => {
         const r = evaluateForm({});
         assert.equal(r.percent, 0);
         assert.equal(r.filled, 0);
-        assert.equal(r.total, 11);
+        assert.equal(r.total, 12);
         assert.ok(r.sections.every((s) => !s.complete));
     });
 
@@ -31,7 +32,7 @@ describe('evaluateForm', () => {
         assert.equal(r.percent, 90);
         assert.deepEqual(
             r.sections.map((s) => `${s.filled}/${s.total}`),
-            ['4/4', '3/3', '1/1', '2/2', '1/1'],
+            ['4/4', '3/3', '1/1', '3/3', '1/1'],
         );
         assert.ok(r.sections.every((s) => s.complete && s.missing.length === 0));
     });
@@ -40,8 +41,8 @@ describe('evaluateForm', () => {
         const r = evaluateForm({ ...FULL, plan_item_pic: '   ', plan_item_pagu: 0 });
         assert.deepEqual(r.sections[0].missing, ['Penanggung Jawab']);
         assert.deepEqual(r.sections[2].missing, ['Pagu']);
-        assert.equal(r.filled, 9);
-        assert.equal(r.percent, Math.round((9 / 11) * 90));
+        assert.equal(r.filled, 10);
+        assert.equal(r.percent, Math.round((10 / 12) * 90));
     });
 });
 
@@ -54,10 +55,10 @@ describe('validateForSave', () => {
         assert.match(validateForSave({ plan_tahun: 2026, plan_item_nama: 'X', plan_item_pagu: -5 }, 'draft') ?? '', /Pagu/);
     });
 
-    it('lanjut: semua 11 isian wajib dan pesan menyebut yang kurang', () => {
+    it('lanjut: semua 12 isian wajib dan pesan menyebut yang kurang', () => {
         assert.equal(validateForSave(FULL, 'lanjut'), null);
         const msg = validateForSave({ ...FULL, plan_item_uraian: '', metode_id: null }, 'lanjut') ?? '';
-        assert.match(msg, /Metode Pengadaan/);
+        assert.match(msg, /Saran Metode Pengadaan/);
         assert.match(msg, /Uraian Singkat/);
         assert.doesNotMatch(msg, /Nama Paket/);
     });

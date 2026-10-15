@@ -173,7 +173,7 @@ function compactRupiah(v) {
 /** Rentang jadwal "15 Okt 2026 – 20 Nov 2026". */
 function jadwalText(row) {
   const a = row.plan_item_tgl_mulai_pengadaan;
-  const b = row.plan_item_tgl_target_kontrak;
+  const b = row.plan_item_tgl_selesai_pengadaan || row.plan_item_tgl_target_kontrak;
   if (!a && !b) return '—';
   if (a && b) return `${formatDate(a, 'DM3Y')} – ${formatDate(b, 'DM3Y')}`;
   return formatDate(a || b, 'DM3Y');
@@ -182,7 +182,7 @@ function jadwalText(row) {
 /** Lama jadwal dalam hari ("36 hari"); kosong bila salah satu tanggal tidak ada. */
 function durasiText(row) {
   const a = row.plan_item_tgl_mulai_pengadaan;
-  const b = row.plan_item_tgl_target_kontrak;
+  const b = row.plan_item_tgl_selesai_pengadaan || row.plan_item_tgl_target_kontrak;
   if (!a || !b) return '';
   const days = Math.round((new Date(String(b).slice(0, 10)) - new Date(String(a).slice(0, 10))) / 86400000);
   return Number.isFinite(days) && days >= 0 ? `${days} hari` : '';

@@ -12,6 +12,7 @@ export type PlanFormValues = {
     plan_item_sumber_anggaran?: unknown;
     plan_item_pagu?: unknown;
     plan_item_tgl_mulai_pengadaan?: unknown;
+    plan_item_tgl_selesai_pengadaan?: unknown;
     plan_item_tgl_target_kontrak?: unknown;
     plan_item_uraian?: unknown;
 };
@@ -23,7 +24,7 @@ export type PlanFormSection = {
     fields: { key: keyof PlanFormValues; label: string }[];
 };
 
-/** Bagian form sesuai desain (jumlah field wajib total = 11). */
+/** Bagian form sesuai desain (jumlah field wajib total = 12). */
 export const PLAN_FORM_SECTIONS: readonly PlanFormSection[] = [
     {
         key: 'informasi',
@@ -40,7 +41,7 @@ export const PLAN_FORM_SECTIONS: readonly PlanFormSection[] = [
         title: 'Klasifikasi pengadaan',
         fields: [
             { key: 'jenis_pengadaan_id', label: 'Jenis Pengadaan' },
-            { key: 'metode_id', label: 'Metode Pengadaan' },
+            { key: 'metode_id', label: 'Saran Metode Pengadaan' },
             { key: 'plan_item_sumber_anggaran', label: 'Sumber Anggaran' },
         ],
     },
@@ -50,6 +51,7 @@ export const PLAN_FORM_SECTIONS: readonly PlanFormSection[] = [
         title: 'Jadwal pengadaan',
         fields: [
             { key: 'plan_item_tgl_mulai_pengadaan', label: 'Target Mulai Pengadaan' },
+            { key: 'plan_item_tgl_selesai_pengadaan', label: 'Target Selesai Pengadaan' },
             { key: 'plan_item_tgl_target_kontrak', label: 'Target Kontrak' },
         ],
     },

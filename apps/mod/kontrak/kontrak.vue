@@ -30,6 +30,7 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
 import EprocDomainCard from '../_shared/EprocDomainCard.vue';
+import KontrakSayaView from './components/KontrakSayaView.vue';
 import './kontrak.css';
 
 // ============================================================
@@ -44,6 +45,8 @@ const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatDate, formatCurrency } = useUtils();
+/** Akun penyedia: hanya melihat kontrak miliknya (aksi kontrak_saya_*), bukan layar kelola panitia. */
+const isPenyedia = computed(() => can('kontrak_saya_list') && !can('kontrak_list'));
 
 // ============================================================
 // LOCAL STATE
@@ -688,7 +691,9 @@ onMounted(boot);
 
 <template>
   <div class="module-kontrak">
+    <KontrakSayaView v-if="isPenyedia" :module-id="MODULE_ID" />
     <EprocDomainCard
+      v-else
       title="Kontrak & Penutupan"
       description="Pola penutupan dari flag tenant: A (Legal), B (PO/Agreement/BAST), C (SPK sederhana). Kick Off untuk semua pola."
       icon="ti ti-file-text"

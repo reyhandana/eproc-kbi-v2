@@ -77,10 +77,12 @@ const terpakai = computed(() => Number(props.row.plan_item_pagu ?? 0) - Number(p
 const utilisasi = computed(() => utilisasiPersen(props.row.plan_item_pagu, props.row.plan_item_saldo));
 
 /** Durasi jadwal (hari) dan teks relatif tiap target. */
-const durasi = computed(() =>
-  durationDays(props.row.plan_item_tgl_mulai_pengadaan, props.row.plan_item_tgl_target_kontrak),
+const tglSelesaiPengadaan = computed(
+  () => props.row.plan_item_tgl_selesai_pengadaan || props.row.plan_item_tgl_target_kontrak,
 );
+const durasi = computed(() => durationDays(props.row.plan_item_tgl_mulai_pengadaan, tglSelesaiPengadaan.value));
 const mulaiRelatif = computed(() => relativeDays(props.row.plan_item_tgl_mulai_pengadaan));
+const selesaiRelatif = computed(() => relativeDays(tglSelesaiPengadaan.value));
 const kontrakRelatif = computed(() => relativeDays(props.row.plan_item_tgl_target_kontrak));
 
 /** Aktivitas terakhir dari audit. */
@@ -187,7 +189,7 @@ function toggleMenu(event) {
           <h2 class="pl-d-card-title"><i class="pi pi-file" aria-hidden="true"></i>Informasi Paket</h2>
           <dl class="pl-d-dl">
             <dt>Jenis Pengadaan</dt><dd>{{ row.jenis_pengadaan_nama || '—' }}</dd>
-            <dt>Metode</dt><dd>{{ row.metode_nama || '—' }}</dd>
+            <dt>Saran Metode Pengadaan</dt><dd>{{ row.metode_nama || '—' }}</dd>
             <dt>Sumber Anggaran</dt><dd>{{ row.plan_item_sumber_anggaran || '—' }}</dd>
             <dt>Penanggung Jawab</dt>
             <dd class="pl-d-person">
@@ -195,6 +197,7 @@ function toggleMenu(event) {
               <template v-else>—</template>
             </dd>
             <dt>Target Mulai Pengadaan</dt><dd class="pl-d-date"><i class="pi pi-calendar" aria-hidden="true"></i>{{ tgl(row.plan_item_tgl_mulai_pengadaan) }}</dd>
+            <dt>Target Selesai Pengadaan</dt><dd class="pl-d-date"><i class="pi pi-calendar" aria-hidden="true"></i>{{ tgl(row.plan_item_tgl_selesai_pengadaan) }}</dd>
             <dt>Target Kontrak</dt><dd class="pl-d-date"><i class="pi pi-calendar" aria-hidden="true"></i>{{ tgl(row.plan_item_tgl_target_kontrak) }}</dd>
           </dl>
           <div class="pl-d-uraian">
@@ -217,6 +220,14 @@ function toggleMenu(event) {
             <div class="pl-d-tile">
               <span class="pl-d-tile-icon pl-d-tone--blue"><i class="pi pi-calendar" aria-hidden="true"></i></span>
               <div>
+                <span class="pl-d-tile-label">Target Selesai Pengadaan</span>
+                <strong>{{ tgl(row.plan_item_tgl_selesai_pengadaan) }}</strong>
+                <span class="pl-d-tile-sub">{{ selesaiRelatif }}</span>
+              </div>
+            </div>
+            <div class="pl-d-tile">
+              <span class="pl-d-tile-icon pl-d-tone--blue"><i class="pi pi-calendar" aria-hidden="true"></i></span>
+              <div>
                 <span class="pl-d-tile-label">Target Kontrak</span>
                 <strong>{{ tgl(row.plan_item_tgl_target_kontrak) }}</strong>
                 <span class="pl-d-tile-sub">{{ kontrakRelatif }}</span>
@@ -225,7 +236,7 @@ function toggleMenu(event) {
             <div class="pl-d-tile">
               <span class="pl-d-tile-icon pl-d-tone--blue"><i class="pi pi-clock" aria-hidden="true"></i></span>
               <div>
-                <span class="pl-d-tile-label">Durasi</span>
+                <span class="pl-d-tile-label">Durasi pengadaan</span>
                 <strong>{{ durasi == null ? '—' : `${durasi} hari` }}</strong>
                 <span class="pl-d-tile-sub">Dari mulai hingga kontrak</span>
               </div>

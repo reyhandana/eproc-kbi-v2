@@ -57,6 +57,7 @@ const form = reactive({
   plan_item_sumber_anggaran: '',
   plan_item_pagu: null,
   plan_item_tgl_mulai_pengadaan: null,
+  plan_item_tgl_selesai_pengadaan: null,
   plan_item_tgl_target_kontrak: null,
   plan_item_uraian: '',
 });
@@ -136,7 +137,7 @@ const summaryRows = computed(() => [
   { icon: 'pi pi-sitemap', label: 'Unit Pengusul', value: form.plan_item_unit },
   { icon: 'pi pi-file', label: 'Nama Paket', value: form.plan_item_nama },
   { icon: 'pi pi-clone', label: 'Jenis Pengadaan', value: labelOf(jenisOptions.value, form.jenis_pengadaan_id) },
-  { icon: 'pi pi-cog', label: 'Metode Pengadaan', value: labelOf(metodeOptions.value, form.metode_id) },
+  { icon: 'pi pi-cog', label: 'Saran Metode Pengadaan', value: labelOf(metodeOptions.value, form.metode_id) },
   { icon: 'pi pi-credit-card', label: 'Sumber Anggaran', value: form.plan_item_sumber_anggaran },
   {
     icon: 'pi pi-money-bill',
@@ -194,6 +195,7 @@ function applyRow(r) {
   form.plan_item_sumber_anggaran = r?.plan_item_sumber_anggaran ?? '';
   form.plan_item_pagu = r?.plan_item_pagu != null ? Number(r.plan_item_pagu) : null;
   form.plan_item_tgl_mulai_pengadaan = fromIsoDate(r?.plan_item_tgl_mulai_pengadaan);
+  form.plan_item_tgl_selesai_pengadaan = fromIsoDate(r?.plan_item_tgl_selesai_pengadaan);
   form.plan_item_tgl_target_kontrak = fromIsoDate(r?.plan_item_tgl_target_kontrak);
   form.plan_item_uraian = r?.plan_item_uraian ?? '';
   saldo.value = r?.plan_item_saldo != null ? Number(r.plan_item_saldo) : null;
@@ -259,6 +261,7 @@ async function handleSave(mode) {
       plan_item_sumber_anggaran: String(form.plan_item_sumber_anggaran ?? '').trim(),
       plan_item_pagu: form.plan_item_pagu,
       plan_item_tgl_mulai_pengadaan: toIsoDate(form.plan_item_tgl_mulai_pengadaan),
+      plan_item_tgl_selesai_pengadaan: toIsoDate(form.plan_item_tgl_selesai_pengadaan),
       plan_item_tgl_target_kontrak: toIsoDate(form.plan_item_tgl_target_kontrak),
       plan_item_uraian: String(form.plan_item_uraian ?? '').trim(),
     };
@@ -363,7 +366,7 @@ onMounted(boot);
               />
             </div>
             <div class="pld-field">
-              <label for="pl-metode">Metode Pengadaan <span class="pld-req">*</span></label>
+              <label for="pl-metode">Saran Metode Pengadaan <span class="pld-req">*</span></label>
               <Select
                 id="pl-metode"
                 v-model="form.metode_id"
@@ -405,10 +408,14 @@ onMounted(boot);
 
         <section class="pld-card">
           <h2 class="pld-card-title"><i :class="SECTION_ICON.jadwal" aria-hidden="true"></i>Jadwal Pengadaan</h2>
-          <div class="pld-fields pld-fields--2">
+          <div class="pld-fields pld-fields--3">
             <div class="pld-field">
               <label for="pl-mulai">Target Mulai Pengadaan <span class="pld-req">*</span></label>
               <DatePicker id="pl-mulai" v-model="form.plan_item_tgl_mulai_pengadaan" date-format="dd MM yy" show-icon icon-display="input" fluid />
+            </div>
+            <div class="pld-field">
+              <label for="pl-selesai">Target Selesai Pengadaan <span class="pld-req">*</span></label>
+              <DatePicker id="pl-selesai" v-model="form.plan_item_tgl_selesai_pengadaan" date-format="dd MM yy" show-icon icon-display="input" fluid />
             </div>
             <div class="pld-field">
               <label for="pl-kontrak">Target Kontrak <span class="pld-req">*</span></label>

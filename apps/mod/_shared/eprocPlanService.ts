@@ -261,6 +261,7 @@ const FORM_OPTIONAL_KEYS = [
     'metode_id',
     'plan_item_jenis_kontrak',
     'plan_item_tgl_mulai_pengadaan',
+    'plan_item_tgl_selesai_pengadaan',
     'plan_item_tgl_target_kontrak',
     'plan_item_tgl_mulai_pelaksanaan',
     'plan_item_tgl_selesai',

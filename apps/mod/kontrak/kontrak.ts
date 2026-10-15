@@ -28,6 +28,7 @@ import {
     resolveKontrakPola,
     TOP_EDIT_GROUPS,
 } from './helpers.js';
+import { kontrakSayaGet, kontrakSayaList } from './saya.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
 type Ctx = {
@@ -1475,6 +1476,10 @@ export async function handle(
             return kontrakTutupSimple(knex, ctx, params);
         case 'kontrak_tte_sign':
             return kontrakTteSign(knex, ctx, params);
+        case 'kontrak_saya_list':
+            return kontrakSayaList(knex, ctx, params);
+        case 'kontrak_saya_get':
+            return kontrakSayaGet(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }
