@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-15 — selaraskan pola master-jenis-kontrak
+
+### Fixed
+- `data.list` pakai `knex.schema.hasTable` + `knex(md_item)` seperti modul master lain (bukan `mdPgTableExists` yang bisa false walau tabel ada).
+- List kosong tanpa alert merah bila DDL belum dijalankan; mutasi tetap `assertTable`.
+
 ## 2026-10-15 — perbaikan list kosong (schema)
 
 ### Fixed

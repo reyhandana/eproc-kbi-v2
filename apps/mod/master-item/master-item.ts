@@ -1,17 +1,16 @@
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
-import { listMdItemPicklist, listMdItems } from '../_shared/eprocMdItemService.js';
+import { listMdItemPicklist } from '../_shared/eprocMdItemService.js';
 import {
     isPgCheckViolation,
     isPgForeignKeyViolation,
     isPgUniqueViolation,
     MASTER_DATA_MSG,
     MD_TABLE,
-    mdKnexTable,
-    mdPgTableExists,
     requireText,
     requireUuid,
 } from '../_shared/eprocMdHelpers.js';
+import { applyKeywordIlike, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { listResponse } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
@@ -38,9 +37,10 @@ function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
     return Number(row?.[key] ?? 0);
 }
 
-/** Pastikan tabel domain ada. */
+/** Pastikan tabel domain ada (selaras modul master-* lain, pakai search_path Knex). */
 async function assertTable(knex: Knex, table: string): Promise<void> {
-    if (!(await mdPgTableExists(knex, table))) {
+    const has = await knex.schema.hasTable(table);
+    if (!has) {
         throw errValidate(MASTER_DATA_MSG.NOT_AVAILABLE);
     }
 }
@@ -126,7 +126,7 @@ function parseHarga(raw: unknown): number {
 /** Ambil satu baris tenant-scoped. */
 async function getTenantRow(knex: Knex, id: string, tenantId: string): Promise<Record<string, unknown>> {
     await assertTable(knex, MD_TABLE.item);
-    const row = await mdKnexTable(knex, MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).first();
+    const row = await knex(MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).first();
     if (!row) {
         throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
     }
@@ -152,16 +152,38 @@ function parsePayload(params: Record<string, unknown>) {
     };
 }
 
-/** Daftar master item (paginasi). */
+/** Daftar master item (paginasi) — pola master-jenis-kontrak: list kosong bila tabel belum ada. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, MD_TABLE.item);
     const tenantId = tenantOf(ctx);
-    const { rows, total, page, limit } = await listMdItems(knex, tenantId, {
-        keyword: keywordOf(params),
-        page: Number(params.page ?? 1),
-        limit: Number(params.limit ?? 25),
-        aktifOnly: false,
-    });
+    const table = MD_TABLE.item;
+    if (!(await knex.schema.hasTable(table))) {
+        const { page, limit } = parsePageLimit(params);
+        return listResponse([], 0, page, limit);
+    }
+    const { page, limit, offset } = parsePageLimit(params);
+    const q = knex(table).where({ tenant_id: tenantId });
+    const kw = keywordOf(params);
+    if (kw !== '') {
+        applyKeywordIlike(q, kw, ['item_kode', 'item_nama', 'item_satuan']);
+    }
+    const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
+    const total = countNum(countRow as Record<string, unknown> | undefined);
+    const rows = await q
+        .clone()
+        .select(
+            'item_id',
+            'item_kode',
+            'item_nama',
+            'item_spesifikasi',
+            'item_satuan',
+            'item_harga_satuan',
+            'item_aktif',
+            'created_at',
+            'updated_at',
+        )
+        .orderBy('item_nama', 'asc')
+        .offset(offset)
+        .limit(limit);
     return listResponse(rows, total, page, limit);
 }
 
@@ -183,7 +205,7 @@ async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
         updated_by: ctx.userId,
     };
     try {
-        const inserted = firstReturning(await mdKnexTable(knex, MD_TABLE.item).insert(row).returning('*'));
+        const inserted = firstReturning(await knex(MD_TABLE.item).insert(row).returning('*'));
         await audit(knex, ctx, tenantId, 'md_item', String(inserted.item_id), 'insert', null, inserted);
         return { result: { ok: true, item_id: inserted.item_id }, message: 'Item disimpan.' };
     } catch (e) {
@@ -204,7 +226,7 @@ async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     };
     try {
         const after = firstReturning(
-            await mdKnexTable(knex, MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).update(patch).returning('*'),
+            await knex(MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).update(patch).returning('*'),
         );
         await audit(knex, ctx, tenantId, 'md_item', id, 'update', before, after);
         return { result: { ok: true, item_id: id }, message: 'Item diperbarui.' };
@@ -238,7 +260,7 @@ async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
         }
     }
 
-    await mdKnexTable(knex, MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).delete();
+    await knex(MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).delete();
     await audit(knex, ctx, tenantId, 'md_item', id, 'delete', before, null);
     return { result: { ok: true }, message: 'Item dihapus.' };
 }

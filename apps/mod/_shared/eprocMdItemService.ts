@@ -1,13 +1,6 @@
 import type { Knex } from 'knex';
-import {
-    MASTER_DATA_MSG,
-    MD_TABLE,
-    mdKnexTable,
-    mdPgTableExists,
-    mdPgTableHasColumn,
-} from './eprocMdHelpers.js';
+import { MD_TABLE } from './eprocMdHelpers.js';
 import { applyKeywordIlike, parsePageLimit } from './fwModuleHelpers.js';
-import { errValidate } from './fwUserFacingErrors.js';
 
 /** Opsi daftar / picklist master item. */
 export type ListMdItemsOpts = {
@@ -41,16 +34,17 @@ export async function listMdItems(
     opts: ListMdItemsOpts = {},
 ): Promise<{ rows: Record<string, unknown>[]; total: number; page: number; limit: number }> {
     const table = MD_TABLE.item;
-    if (!(await mdPgTableExists(knex, table))) {
-        throw errValidate(MASTER_DATA_MSG.NOT_AVAILABLE);
-    }
     const pickLimit = opts.picklistLimit;
     const { page, limit, offset } = parsePageLimit(opts);
     const effectiveLimit = pickLimit != null && pickLimit > 0 ? Math.min(pickLimit, 200) : limit;
     const effectiveOffset = pickLimit != null ? 0 : offset;
 
-    let q = mdKnexTable(knex, table).where({ tenant_id: tenantId });
-    if (opts.aktifOnly && (await mdPgTableHasColumn(knex, table, 'item_aktif'))) {
+    if (!(await knex.schema.hasTable(table))) {
+        return { rows: [], total: 0, page, limit: effectiveLimit };
+    }
+
+    let q = knex(table).where({ tenant_id: tenantId });
+    if (opts.aktifOnly) {
         q = q.andWhere({ item_aktif: 1 });
     }
     const kw = String(opts.keyword ?? '').trim();
@@ -101,9 +95,9 @@ export async function getMdItemById(
     itemId: string,
 ): Promise<Record<string, unknown> | null> {
     const table = MD_TABLE.item;
-    if (!(await mdPgTableExists(knex, table))) {
+    if (!(await knex.schema.hasTable(table))) {
         return null;
     }
-    const row = await mdKnexTable(knex, table).where({ item_id: itemId, tenant_id: tenantId }).first();
+    const row = await knex(table).where({ item_id: itemId, tenant_id: tenantId }).first();
     return row ? (row as Record<string, unknown>) : null;
 }
