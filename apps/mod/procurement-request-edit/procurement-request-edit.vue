@@ -24,6 +24,7 @@ import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import ItemBaruDialog from './components/ItemBaruDialog.vue';
+import ItemPrDialog from './components/ItemPrDialog.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
 import { POLA_DESC, POLA_LABEL } from './components/procReqStatus.js';
 import { evaluateForm, validateForSave } from './form-rules.ts';
@@ -135,7 +136,11 @@ const prOptions = ref([]);
 /** Opsi master item (picklist modul ini). */
 const mdItemOptions = ref([]);
 /** Dialog "Tambah item baru" ke master item: terbuka, baris item tujuan, nama awal, simpan, galat. */
-const itemBaru = reactive({ visible: false, row: null, namaAwal: '', saving: false, error: '' });
+const itemBaru = reactive({ visible: false, namaAwal: '', saving: false, error: '' });
+/** Dialog ubah item: terbuka, indeks baris, baris awal. */
+const itemDlg = reactive({ visible: false, index: null, item: null });
+/** Ref dialog ubah item (untuk memilihkan master item yang baru dibuat). */
+const itemDialogRef = ref(null);
 /** Kata kunci terakhir di pencarian master item (jadi nama awal item baru). */
 const lastItemKeyword = ref('');
 
@@ -315,15 +320,14 @@ async function searchMdItem(keyword) {
   }
 }
 
-/** Buka dialog tambah item baru untuk satu baris item. */
-function bukaItemBaru(row) {
-  itemBaru.row = row;
-  itemBaru.namaAwal = lastItemKeyword.value;
+/** Buka dialog tambah master item baru (dari pilihan master di dialog ubah item). */
+function bukaItemBaru(keyword) {
+  itemBaru.namaAwal = String(keyword || lastItemKeyword.value || '');
   itemBaru.error = '';
   itemBaru.visible = true;
 }
 
-/** Simpan item baru ke master item lalu langsung pilih pada baris item tujuan. */
+/** Simpan master item baru lalu langsung dipilihkan pada dialog ubah item. */
 async function simpanItemBaru(payload) {
   if (!can('data_item_insert')) return;
   itemBaru.saving = true;
@@ -332,7 +336,7 @@ async function simpanItemBaru(payload) {
     const res = await module(MODULE_ID, 'data', 'item_insert', payload);
     const dibuat = res.result?.result ?? res.result;
     mdItemOptions.value = [dibuat, ...mdItemOptions.value.filter((o) => String(o.item_id) !== String(dibuat.item_id))];
-    onPickMdItem(itemBaru.row, dibuat.item_id);
+    itemDialogRef.value?.pilihMaster(dibuat);
     itemBaru.visible = false;
     toast.success('Item ditambahkan ke master item.');
   } catch (e) {
@@ -342,21 +346,20 @@ async function simpanItemBaru(payload) {
   }
 }
 
-/** Isi baris item dari master (field transaksi tetap bisa diedit). */
-function onPickMdItem(row, itemId) {
+/** Buka dialog ubah item untuk satu baris tabel. */
+function bukaItemDialog(index) {
+  const row = items.value[index];
   if (!row) return;
-  if (!itemId) {
-    row.item_id = null;
-    return;
-  }
-  const master = mdItemOptions.value.find((o) => String(o.item_id) === String(itemId));
-  if (!master) return;
-  row.item_id = master.item_id;
-  row.nama = master.item_nama || '';
-  row.spesifikasi = master.item_spesifikasi || '';
-  row.satuan = master.item_satuan || '';
-  row.harga_satuan =
-    master.item_harga_satuan != null && master.item_harga_satuan !== '' ? Number(master.item_harga_satuan) : 0;
+  itemDlg.index = index;
+  itemDlg.item = { ...row, sources: (row.sources ?? []).map((src) => ({ ...src })) };
+  itemDlg.visible = true;
+}
+
+/** Ganti baris tabel dengan hasil dialog ubah item. */
+function simpanItemPr(baris) {
+  if (itemDlg.index === null) return;
+  items.value.splice(itemDlg.index, 1, baris);
+  itemDlg.visible = false;
 }
 
 /** Cari ulang KBLI di server menurut kata kunci filter. */
@@ -786,47 +789,26 @@ onMounted(boot);
                   <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
                   <Column header="Item" style="min-width: 14rem">
                     <template #body="{ data }">
-                      <Select
-                        :model-value="data.item_id"
-                        :options="mdItemOptions"
-                        option-label="label"
-                        option-value="item_id"
-                        filter
-                        show-clear
-                        placeholder="Pilih master (opsional)"
-                        size="small"
-                        class="w-full mb-1"
-                        :disabled="!editable"
-                        aria-label="Master item"
-                        @show="() => searchMdItem('')"
-                        @filter="(e) => searchMdItem(e.value)"
-                        @update:model-value="(v) => onPickMdItem(data, v)"
-                      >
-                        <template v-if="can('data_item_insert')" #footer>
-                          <div class="pe-select-footer">
-                            <Button label="Tambah item baru" icon="pi pi-plus" text size="small" class="w-full" @click="bukaItemBaru(data)" />
-                          </div>
-                        </template>
-                      </Select>
-                      <InputText v-model="data.nama" size="small" class="w-full" :disabled="!editable" />
-                      <InputText v-model="data.spesifikasi" size="small" class="w-full mt-1" placeholder="Spesifikasi" :disabled="!editable" />
+                      <strong>{{ data.nama || '—' }}</strong>
+                      <span v-if="data.spesifikasi" class="pl-sub">{{ data.spesifikasi }}</span>
                     </template>
                   </Column>
                   <Column header="Sumber & Jumlah" style="min-width: 13rem">
                     <template #body="{ data }">
                       <div v-for="(s, si) in data.sources" :key="si" class="pe-source">
                         <span class="pl-sub">{{ s.label }} • sisa {{ s.sisa_qty }}</span>
-                        <InputNumber v-model="s.qty_alokasi" :min="0" :max-fraction-digits="4" size="small" class="w-full" :invalid="Number(s.qty_alokasi) > Number(s.sisa_qty) + 1e-9" :disabled="!editable" />
+                        <span :class="{ 'pe-invalid': Number(s.qty_alokasi) > Number(s.sisa_qty) + 1e-9 }">{{ s.qty_alokasi }}</span>
                       </div>
                     </template>
                   </Column>
-                  <Column header="Satuan" style="width: 7rem"><template #body="{ data }"><InputText v-model="data.satuan" size="small" class="w-full" :disabled="!editable" /></template></Column>
-                  <Column header="Harga Satuan" style="width: 11rem">
-                    <template #body="{ data }"><InputNumber v-model="data.harga_satuan" :min="0" mode="currency" currency="IDR" locale="id-ID" size="small" class="w-full" :disabled="!editable" /></template>
-                  </Column>
+                  <Column header="Satuan" style="width: 7rem"><template #body="{ data }">{{ data.satuan || '—' }}</template></Column>
+                  <Column header="Harga Satuan" style="width: 11rem"><template #body="{ data }">{{ formatRupiah(Number(data.harga_satuan || 0)) }}</template></Column>
                   <Column header="Subtotal" style="width: 9rem"><template #body="{ data }"><strong>{{ formatRupiah(itemSubtotal(data)) }}</strong></template></Column>
-                  <Column v-if="editable" header="" style="width: 3.5rem">
-                    <template #body="{ index }"><Button icon="pi pi-times" severity="danger" text rounded size="small" aria-label="Hapus item" @click="removeItem(index)" /></template>
+                  <Column v-if="editable" header="" style="width: 6.5rem">
+                    <template #body="{ index }">
+                      <Button icon="pi pi-pencil" text rounded size="small" aria-label="Ubah item" @click="bukaItemDialog(index)" />
+                      <Button icon="pi pi-times" severity="danger" text rounded size="small" aria-label="Hapus item" @click="removeItem(index)" />
+                    </template>
                   </Column>
                 </DataTable>
               </div>
@@ -1087,6 +1069,18 @@ onMounted(boot);
         <Button label="Tambahkan" icon="pi pi-check" :disabled="!prDialog.rows.some((r) => r.pilih)" @click="addPrItems" />
       </template>
     </AppModalDialog>
+
+    <!-- ── Dialog ubah item ── -->
+    <ItemPrDialog
+      ref="itemDialogRef"
+      v-model:visible="itemDlg.visible"
+      :item="itemDlg.item"
+      :md-item-options="mdItemOptions"
+      :can-tambah-master="can('data_item_insert')"
+      @cari-master="searchMdItem"
+      @master-baru="bukaItemBaru"
+      @save="simpanItemPr"
+    />
 
     <!-- ── Dialog tambah item baru ke master item ── -->
     <ItemBaruDialog

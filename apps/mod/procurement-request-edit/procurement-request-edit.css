@@ -462,3 +462,6 @@ html[data-theme='dark'] .pld-doc-warn span {
 
 /* Footer panel pilihan master item (di-teleport keluar root modul, jadi tanpa prefiks modul). */
 .pe-select-footer { padding: 0.25rem 0.5rem; border-top: 1px solid var(--p-content-border-color, #e2e8f0); }
+
+/* Jumlah alokasi melebihi sisa pada tabel item (hanya tampilan). */
+.module-procurement-request-edit .pe-invalid { color: var(--p-red-600, #dc2626); font-weight: 600; }

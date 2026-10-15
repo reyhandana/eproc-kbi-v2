@@ -120,3 +120,6 @@ Tidak boleh: impor handler `request.ts`, `module('request', …)` dari Vue.
 
 ## Tambah master item dari form
 Action `data_item_insert` (log=1) menambah baris `md_item` tenant sesi dan mengembalikan baris dalam bentuk picklist. Validasi: kode/nama/satuan wajib, harga ≥ 0; kode bentrok → pesan ramah. Modul lain tidak dipanggil (isolasi modul).
+
+## Input item lewat dialog
+Tabel rincian kebutuhan di dialog ruang lingkup hanya tampilan: "Tambah baris" dan ikon Ubah membuka dialog rincian (`ItemRincianDialog`, AppFormDialog); baris masuk ke tabel setelah Simpan. Validasi `validateItemRincian` (nama wajib; jumlah dan harga angka ≥ 0 bila diisi, jumlah kosong boleh pada draf). Ruang lingkup baru tidak lagi diawali satu baris kosong. Mode Lumpsum tidak berubah. Hanya UI; payload simpan tidak berubah.

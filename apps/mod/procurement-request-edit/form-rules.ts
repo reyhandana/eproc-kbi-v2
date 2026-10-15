@@ -152,3 +152,37 @@ export function validateForSave(values: ProcReqFormValues, mode: ProcReqSaveMode
     }
     return null;
 }
+
+/** Satu sumber alokasi item (PR/RUP) dengan jumlah dialokasikan dan sisa yang boleh diambil. */
+export type ItemPrSumber = { qty_alokasi?: unknown; sisa_qty?: unknown };
+
+/** Isian satu item ProcReq yang divalidasi di dialog ubah item. */
+export type ItemPrValues = { nama?: unknown; harga_satuan?: unknown; sources?: ItemPrSumber[] };
+
+/** Validasi item ProcReq sebelum kembali ke tabel: pesan galat untuk pengguna, atau null bila valid. */
+export function validateItemPr(item: ItemPrValues): string | null {
+    if (String(item.nama ?? '').trim() === '') {
+        return 'Nama item wajib diisi.';
+    }
+    const harga = item.harga_satuan;
+    if (harga !== null && harga !== undefined && harga !== '' && (!Number.isFinite(Number(harga)) || Number(harga) < 0)) {
+        return 'Harga satuan tidak boleh negatif.';
+    }
+    const sumber = item.sources ?? [];
+    let total = 0;
+    for (const s of sumber) {
+        const q = Number(s.qty_alokasi ?? 0);
+        if (!Number.isFinite(q) || q < 0) {
+            return 'Jumlah tidak valid.';
+        }
+        const sisa = Number(s.sisa_qty);
+        if (Number.isFinite(sisa) && q > sisa + 1e-9) {
+            return `Jumlah melebihi sisa yang tersedia (${sisa}).`;
+        }
+        total += q;
+    }
+    if (sumber.length > 0 && total <= 0) {
+        return 'Jumlah harus lebih dari nol.';
+    }
+    return null;
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { evaluateForm, validateForSave } from './form-rules.js';
+import { evaluateForm, validateForSave, validateItemRincian } from './form-rules.js';
 
 /** Isian lengkap untuk uji. */
 const FULL = {
@@ -55,5 +55,22 @@ describe('validateForSave', () => {
             /Justifikasi/,
         );
         assert.equal(validateForSave({ ...FULL, justifikasi_wajib: true, request_justifikasi: 'x' }, 'lanjut'), null);
+    });
+});
+
+describe('validateItemRincian', () => {
+    const ok = { request_lingkup_item_nama: 'Laptop', request_lingkup_item_qty: 2, request_lingkup_item_harga_satuan: 15000000 };
+    it('baris lengkap valid; harga boleh kosong', () => {
+        assert.equal(validateItemRincian(ok), null);
+        assert.equal(validateItemRincian({ ...ok, request_lingkup_item_harga_satuan: null }), null);
+        // Draf: jumlah boleh kosong/nol.
+        assert.equal(validateItemRincian({ ...ok, request_lingkup_item_qty: null }), null);
+        assert.equal(validateItemRincian({ ...ok, request_lingkup_item_qty: 0 }), null);
+    });
+    it('menolak nama kosong, jumlah negatif/bukan angka, dan harga negatif', () => {
+        assert.match(validateItemRincian({ ...ok, request_lingkup_item_nama: '  ' }) ?? '', /Nama/);
+        assert.match(validateItemRincian({ ...ok, request_lingkup_item_qty: -1 }) ?? '', /Jumlah/);
+        assert.match(validateItemRincian({ ...ok, request_lingkup_item_qty: 'abc' }) ?? '', /Jumlah/);
+        assert.match(validateItemRincian({ ...ok, request_lingkup_item_harga_satuan: -5 }) ?? '', /Harga/);
     });
 });

@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-15 — input item lewat dialog
+
+### Changed
+- Tabel item hanya tampilan: ikon Ubah membuka dialog item (`ItemPrDialog`, AppFormDialog) untuk nama, spesifikasi, satuan, harga, dan jumlah per sumber (maks. sisa). Validasi `validateItemPr`. Item tetap berasal dari PR/RUP (tidak ditambah manual).
+
 ## 2026-10-15 — tambah master item dari form
 
 ### Added

@@ -26,6 +26,7 @@ import { useModulesStore } from '@/stores/modules';
 import { formatPlanItemPicklistLabel, normalizeLingkupItemNumbers, planAutofillPatch } from '../_shared/eprocRequestHelpers.ts';
 import { evaluateForm, validateForSave } from './form-rules.ts';
 import ItemBaruDialog from './components/ItemBaruDialog.vue';
+import ItemRincianDialog from './components/ItemRincianDialog.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
 import './request-edit.css';
 
@@ -75,7 +76,11 @@ const organisasiOptions = ref([]);
 /** Opsi master item (picklist modul ini). */
 const mdItemOptions = ref([]);
 /** Dialog "Tambah item baru" ke master item: terbuka, indeks baris rincian tujuan, nama awal, simpan, galat. */
-const itemBaru = reactive({ visible: false, index: null, namaAwal: '', saving: false, error: '' });
+const itemBaru = reactive({ visible: false, namaAwal: '', saving: false, error: '' });
+/** Dialog isi rincian (tambah / ubah): terbuka, mode, indeks baris yang diubah (null = baru), baris awal. */
+const itemDlg = reactive({ visible: false, mode: 'tambah', index: null, item: null });
+/** Ref dialog rincian (untuk memilihkan master item yang baru dibuat). */
+const itemDialogRef = ref(null);
 /** Kata kunci terakhir di pencarian master item (jadi nama awal item baru). */
 const lastItemKeyword = ref('');
 /** Dialog tambah lampiran. */
@@ -495,15 +500,14 @@ async function searchMdItem(keyword) {
   }
 }
 
-/** Buka dialog tambah item baru untuk baris rincian ke-`index`. */
-function bukaItemBaru(index) {
-  itemBaru.index = index;
-  itemBaru.namaAwal = lastItemKeyword.value;
+/** Buka dialog tambah master item baru (dari pilihan master di dialog rincian). */
+function bukaItemBaru(keyword) {
+  itemBaru.namaAwal = String(keyword || lastItemKeyword.value || '');
   itemBaru.error = '';
   itemBaru.visible = true;
 }
 
-/** Simpan item baru ke master item lalu langsung pilih pada baris rincian tujuan. */
+/** Simpan master item baru lalu langsung dipilihkan pada dialog rincian. */
 async function simpanItemBaru(payload) {
   if (!can('data_item_insert')) return;
   itemBaru.saving = true;
@@ -512,7 +516,7 @@ async function simpanItemBaru(payload) {
     const res = await module(MODULE_ID, 'data', 'item_insert', payload);
     const dibuat = res.result?.result ?? res.result;
     mdItemOptions.value = [dibuat, ...mdItemOptions.value.filter((o) => String(o.item_id) !== String(dibuat.item_id))];
-    onPickMdItem(itemBaru.index, dibuat.item_id);
+    itemDialogRef.value?.pilihMaster(dibuat);
     itemBaru.visible = false;
     toast.success('Item ditambahkan ke master item.');
   } catch (e) {
@@ -522,29 +526,25 @@ async function simpanItemBaru(payload) {
   }
 }
 
-/** Isi baris rincian dari master item (harga/nama tetap bisa diubah setelahnya). */
-function onPickMdItem(index, itemId) {
-  const row = lingkupDraft.value?.items?.[index];
-  if (!row) return;
-  if (!itemId) {
-    row.item_id = null;
-    draftCalcRev.value += 1;
-    return;
+/** Buka dialog rincian: `index` null = baris baru, angka = ubah baris tabel. */
+function bukaItemDialog(index = null) {
+  if (!lingkupDraft.value) return;
+  itemDlg.index = index;
+  itemDlg.mode = index === null ? 'tambah' : 'ubah';
+  itemDlg.item = index === null ? emptyItem() : { ...lingkupDraft.value.items[index] };
+  itemDlg.visible = true;
+}
+
+/** Masukkan baris dari dialog ke tabel rincian (tambah di akhir / ganti baris yang diubah). */
+function simpanItemRincian(baris) {
+  if (!lingkupDraft.value) return;
+  if (itemDlg.index === null) {
+    lingkupDraft.value.items.push(baris);
+  } else {
+    lingkupDraft.value.items.splice(itemDlg.index, 1, baris);
   }
-  const master = mdItemOptions.value.find((o) => String(o.item_id) === String(itemId));
-  if (!master) return;
-  row.item_id = master.item_id;
-  row.request_lingkup_item_nama = master.item_nama || '';
-  row.request_lingkup_item_spesifikasi = master.item_spesifikasi || '';
-  row.request_lingkup_item_satuan = master.item_satuan || '';
-  row.request_lingkup_item_harga_satuan =
-    master.item_harga_satuan != null && master.item_harga_satuan !== ''
-      ? Number(master.item_harga_satuan)
-      : null;
-  const nums = normalizeLingkupItemNumbers(row);
-  row.request_lingkup_item_qty = nums.request_lingkup_item_qty;
-  row.request_lingkup_item_harga_satuan = nums.request_lingkup_item_harga_satuan;
   draftCalcRev.value += 1;
+  itemDlg.visible = false;
 }
 
 /** Cuplikan uraian untuk kolom daftar. */
@@ -561,24 +561,11 @@ function draftItemSubtotal(index) {
   return it ? itemSubtotal(it) : 0;
 }
 
-/** Tulis qty / harga satuan ke array sumber lalu hitung ulang subtotal. */
-function setDraftItemNumber(index, key, val) {
-  const row = lingkupDraft.value?.items?.[index];
-  if (!row) return;
-  if (val === null || val === undefined || val === '') {
-    row[key] = null;
-  } else {
-    const n = Number(val);
-    row[key] = Number.isFinite(n) ? n : null;
-  }
-  draftCalcRev.value += 1;
-}
-
 /** Buka dialog tambah ruang lingkup. */
 function openLingkupCreate() {
   if (isLumpsum.value) return;
   lingkupEditIndex.value = null;
-  lingkupDraft.value = emptyLingkup();
+  lingkupDraft.value = { ...emptyLingkup(), items: [] };
   draftCalcRev.value = 0;
   lingkupDialogKey.value += 1;
   showLingkupDialog.value = true;
@@ -590,7 +577,6 @@ function openLingkupEdit(index) {
   if (!row) return;
   lingkupEditIndex.value = index;
   const draft = cloneLingkup(row);
-  if (!draft.items.length) draft.items = [emptyItem()];
   lingkupDraft.value = draft;
   draftCalcRev.value = 0;
   lingkupDialogKey.value += 1;
@@ -631,13 +617,6 @@ async function removeLingkup(index) {
   const ok = await confirm('Hapus ruang lingkup?', 'Rincian di dalamnya ikut terhapus.');
   if (!ok) return;
   lingkup.value.splice(index, 1);
-}
-
-/** Tambah baris rincian di dialog. */
-function addDraftItem() {
-  if (!lingkupDraft.value) return;
-  lingkupDraft.value.items.push(emptyItem());
-  draftCalcRev.value += 1;
 }
 
 /** Hapus baris rincian di dialog. */
@@ -1403,7 +1382,7 @@ onMounted(() => {
               size="small"
               severity="secondary"
               outlined
-              @click="addDraftItem"
+              @click="bukaItemDialog(null)"
             />
           </div>
           <p v-if="!(lingkupDraft.items || []).length" class="ue-empty">Belum ada rincian.</p>
@@ -1424,102 +1403,28 @@ onMounted(() => {
               <tbody>
                 <tr v-for="(item, index) in lingkupDraft.items" :key="item._key">
                   <td class="ue-edit-no">{{ index + 1 }}</td>
-                  <td>
-                    <Select
-                      :id="`ue-dlg-master-${index}`"
-                      :model-value="lingkupDraft.items[index].item_id"
-                      :options="mdItemOptions"
-                      option-label="label"
-                      option-value="item_id"
-                      filter
-                      show-clear
-                      placeholder="Pilih master (opsional)"
-                      size="small"
-                      class="w-full mb-1"
-                      :disabled="!editable"
-                      :aria-label="`Master item baris ${index + 1}`"
-                      @show="() => searchMdItem('')"
-                      @filter="(e) => searchMdItem(e.value)"
-                      @update:model-value="(v) => onPickMdItem(index, v)"
-                    >
-                      <template v-if="can('data_item_insert')" #footer>
-                        <div class="ue-select-footer">
-                          <Button label="Tambah item baru" icon="pi pi-plus" text size="small" class="w-full" @click="bukaItemBaru(index)" />
-                        </div>
-                      </template>
-                    </Select>
-                    <InputText
-                      :id="`ue-dlg-nama-${index}`"
-                      v-model="lingkupDraft.items[index].request_lingkup_item_nama"
-                      size="small"
-                      class="w-full"
-                      placeholder="Nama barang/jasa"
-                      :disabled="!editable"
-                      :aria-label="`Barang atau jasa baris ${index + 1}`"
-                    />
-                  </td>
-                  <td>
-                    <InputText
-                      :id="`ue-dlg-spes-${index}`"
-                      v-model="lingkupDraft.items[index].request_lingkup_item_spesifikasi"
-                      size="small"
-                      class="w-full"
-                      :disabled="!editable"
-                      :aria-label="`Spesifikasi baris ${index + 1}`"
-                    />
-                  </td>
-                  <td>
-                    <InputNumber
-                      :id="`ue-dlg-qty-${index}`"
-                      :model-value="lingkupDraft.items[index].request_lingkup_item_qty"
-                      locale="id-ID"
-                      :min="0"
-                      :min-fraction-digits="0"
-                      :max-fraction-digits="4"
-                      size="small"
-                      class="w-full"
-                      :disabled="!editable"
-                      :aria-label="`Jumlah baris ${index + 1}`"
-                      @update:model-value="(v) => setDraftItemNumber(index, 'request_lingkup_item_qty', v)"
-                    />
-                  </td>
-                  <td>
-                    <InputText
-                      :id="`ue-dlg-satuan-${index}`"
-                      v-model="lingkupDraft.items[index].request_lingkup_item_satuan"
-                      size="small"
-                      class="w-full"
-                      :disabled="!editable"
-                      :aria-label="`Satuan baris ${index + 1}`"
-                    />
-                  </td>
-                  <td>
-                    <InputGroup>
-                      <InputGroupAddon>Rp</InputGroupAddon>
-                      <InputNumber
-                        :id="`ue-dlg-harga-${index}`"
-                        :model-value="lingkupDraft.items[index].request_lingkup_item_harga_satuan"
-                        locale="id-ID"
-                        :min="0"
-                        :min-fraction-digits="0"
-                        :max-fraction-digits="2"
-                        size="small"
-                        fluid
-                        :disabled="!editable"
-                        :aria-label="`Harga satuan baris ${index + 1}`"
-                        @update:model-value="(v) => setDraftItemNumber(index, 'request_lingkup_item_harga_satuan', v)"
-                      />
-                    </InputGroup>
-                  </td>
+                  <td>{{ item.request_lingkup_item_nama || '—' }}</td>
+                  <td>{{ item.request_lingkup_item_spesifikasi || '—' }}</td>
+                  <td>{{ item.request_lingkup_item_qty ?? '—' }}</td>
+                  <td>{{ item.request_lingkup_item_satuan || '—' }}</td>
+                  <td class="ue-money">{{ item.request_lingkup_item_harga_satuan != null ? money(item.request_lingkup_item_harga_satuan) : '—' }}</td>
                   <td class="ue-money ue-edit-sub">{{ money(draftItemSubtotal(index)) }}</td>
                   <td v-if="editable" class="ue-edit-act">
+                    <Button
+                      icon="pi pi-pencil"
+                      text
+                      rounded
+                      size="small"
+                      :aria-label="`Ubah rincian ${index + 1}`"
+                      @click="bukaItemDialog(index)"
+                    />
                     <Button
                       icon="pi pi-times"
                       severity="danger"
                       text
                       rounded
                       size="small"
-                      aria-label="Hapus baris"
+                      :aria-label="`Hapus rincian ${index + 1}`"
                       @click="removeDraftItem(index)"
                     />
                   </td>
@@ -1543,6 +1448,19 @@ onMounted(() => {
         <Button v-if="editable" label="Simpan" icon="pi pi-check" size="small" @click="applyLingkupDialog" />
       </template>
     </AppModalDialog>
+
+    <!-- ── Dialog isi rincian (tambah / ubah) ── -->
+    <ItemRincianDialog
+      ref="itemDialogRef"
+      v-model:visible="itemDlg.visible"
+      :mode="itemDlg.mode"
+      :item="itemDlg.item"
+      :md-item-options="mdItemOptions"
+      :can-tambah-master="can('data_item_insert')"
+      @cari-master="searchMdItem"
+      @master-baru="bukaItemBaru"
+      @save="simpanItemRincian"
+    />
 
     <!-- ── Dialog tambah item baru ke master item ── -->
     <ItemBaruDialog

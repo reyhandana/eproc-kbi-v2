@@ -35,3 +35,6 @@ Daftar, detail, pengajuan, hapus, pembatalan — modul `procurement-request`. Un
 
 ## Tambah master item dari form
 Action `data_item_insert` (log=1) menambah baris `md_item` tenant sesi dan mengembalikan baris dalam bentuk picklist. Validasi: kode/nama/satuan wajib, harga ≥ 0; kode bentrok → pesan ramah. Modul lain tidak dipanggil (isolasi modul).
+
+## Input item lewat dialog
+Tabel item hanya tampilan: ikon Ubah membuka dialog item (`ItemPrDialog`, AppFormDialog) untuk nama, spesifikasi, satuan, harga, dan jumlah per sumber (maks. sisa). Validasi `validateItemPr`. Item tetap berasal dari PR/RUP (tidak ditambah manual). Hanya UI; payload simpan tidak berubah.

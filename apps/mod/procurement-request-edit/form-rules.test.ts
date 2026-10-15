@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { evaluateForm, validateForSave } from './form-rules.js';
+import { evaluateForm, validateForSave, validateItemPr } from './form-rules.js';
 
 /** Isian lengkap untuk uji. */
 const FULL = {
@@ -50,5 +50,21 @@ describe('validateForSave', () => {
         assert.equal(validateForSave(FULL, 'lanjut'), null);
         assert.match(String(validateForSave({ ...FULL, metode_id: '' }, 'lanjut')), /Metode/);
         assert.match(String(validateForSave({ ...FULL, hps: 0 }, 'lanjut')), /HPS/);
+    });
+});
+
+describe('validateItemPr', () => {
+    const ok = { nama: 'Laptop', harga_satuan: 100, sources: [{ qty_alokasi: 2, sisa_qty: 5 }] };
+    it('item lengkap valid; sisa tak diketahui tidak membatasi', () => {
+        assert.equal(validateItemPr(ok), null);
+        assert.equal(validateItemPr({ ...ok, sources: [{ qty_alokasi: 9 }] }), null);
+        // Tanpa sumber: hanya nama/harga yang divalidasi.
+        assert.equal(validateItemPr({ ...ok, sources: [] }), null);
+    });
+    it('menolak nama kosong, jumlah melebihi sisa, total nol, dan harga negatif', () => {
+        assert.match(validateItemPr({ ...ok, nama: ' ' }) ?? '', /Nama/);
+        assert.match(validateItemPr({ ...ok, sources: [{ qty_alokasi: 6, sisa_qty: 5 }] }) ?? '', /melebihi sisa/);
+        assert.match(validateItemPr({ ...ok, sources: [{ qty_alokasi: 0, sisa_qty: 5 }] }) ?? '', /lebih dari nol/);
+        assert.match(validateItemPr({ ...ok, harga_satuan: -1 }) ?? '', /Harga/);
     });
 });

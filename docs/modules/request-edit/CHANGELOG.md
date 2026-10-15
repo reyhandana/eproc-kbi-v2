@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-15 — input item lewat dialog
+
+### Changed
+- Tabel rincian kebutuhan di dialog ruang lingkup hanya tampilan: "Tambah baris" dan ikon Ubah membuka dialog rincian (`ItemRincianDialog`, AppFormDialog); baris masuk ke tabel setelah Simpan. Validasi `validateItemRincian` (nama wajib; jumlah dan harga angka ≥ 0 bila diisi — jumlah kosong boleh pada draf). Ruang lingkup baru tidak lagi diawali satu baris kosong. Mode Lumpsum tidak berubah.
+
 ## 2026-10-15 — tambah master item dari form
 
 ### Added
