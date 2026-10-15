@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 ### Added
 - Action `data_item_picklist`; Select master di kolom Item (nilai awal nama/spesifikasi/satuan/harga; field tetap editable).
 - Payload simpan `item_id` pada `proc_req_item` (skrip `187`).
+- Select master: `@show` / `@filter` memanggil `item_picklist` di server (bukan hanya filter client-side).
 
 ## 2026-10-01 — modul baru
 

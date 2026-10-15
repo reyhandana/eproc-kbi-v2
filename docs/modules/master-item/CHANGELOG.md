@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-15 — domainTableExists + query ber-schema
+
+### Fixed
+- `domainTableExists` (hasTable + information_schema + `to_regclass`) dan `mdKnexTable` di list/CRUD — hindari `total: 0` bila `md_item` ada di schema `eproc` tapi `hasTable` false.
+
 ## 2026-10-15 — selaraskan pola master-jenis-kontrak
 
 ### Fixed

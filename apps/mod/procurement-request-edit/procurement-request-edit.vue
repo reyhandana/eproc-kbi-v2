@@ -277,11 +277,33 @@ async function loadPicklists() {
   userOptions.value = usr.map((u) => ({ label: u.nama || u.username, value: u.user_id }));
   vendorOptions.value = ven.map((v) => ({ label: `${v.vendor_nama}${v.vendor_npwp ? ` — ${v.vendor_npwp}` : ''}`, value: v.vendor_id }));
   kbliOptions.value = kbl.map((k) => ({ label: `${k.kbli_kode} — ${k.kbli_nama}`, value: k.kbli_kode }));
+  await searchMdItem('');
+}
+
+/** Muat / cari master item di server (filter Select). */
+async function searchMdItem(keyword) {
   try {
-    const res = await module(MODULE_ID, 'data', 'item_picklist', {});
-    mdItemOptions.value = unwrapList(res.result);
+    const kw = String(keyword ?? '').trim();
+    const res = await module(MODULE_ID, 'data', 'item_picklist', { keyword: kw || undefined });
+    const found = unwrapList(res.result);
+    const selectedIds = new Set(
+      (items.value ?? [])
+        .map((it) => it?.item_id)
+        .filter(Boolean)
+        .map(String),
+    );
+    const keep = mdItemOptions.value.filter((o) => selectedIds.has(String(o.item_id)));
+    const merged = [...keep];
+    for (const row of found) {
+      if (!merged.some((m) => String(m.item_id) === String(row.item_id))) {
+        merged.push(row);
+      }
+    }
+    mdItemOptions.value = merged;
   } catch {
-    mdItemOptions.value = [];
+    if (!mdItemOptions.value.length) {
+      mdItemOptions.value = [];
+    }
   }
 }
 
@@ -741,6 +763,8 @@ onMounted(boot);
                         class="w-full mb-1"
                         :disabled="!editable"
                         aria-label="Master item"
+                        @show="() => searchMdItem('')"
+                        @filter="(e) => searchMdItem(e.value)"
                         @update:model-value="(v) => onPickMdItem(data, v)"
                       />
                       <InputText v-model="data.nama" size="small" class="w-full" :disabled="!editable" />

@@ -461,6 +461,34 @@ function cloneLingkup(row) {
   };
 }
 
+/** Muat / cari master item di server (filter Select). */
+async function searchMdItem(keyword) {
+  try {
+    const kw = String(keyword ?? '').trim();
+    const res = await module(MODULE_ID, 'data', 'item_picklist', { keyword: kw || undefined });
+    const found = unwrapList(res.result);
+    const selectedIds = new Set(
+      (lingkupDraft.value?.items ?? [])
+        .concat((lingkup.value ?? []).flatMap((l) => l?.items ?? []))
+        .map((it) => it?.item_id)
+        .filter(Boolean)
+        .map(String),
+    );
+    const keep = mdItemOptions.value.filter((o) => selectedIds.has(String(o.item_id)));
+    const merged = [...keep];
+    for (const row of found) {
+      if (!merged.some((m) => String(m.item_id) === String(row.item_id))) {
+        merged.push(row);
+      }
+    }
+    mdItemOptions.value = merged;
+  } catch {
+    if (!mdItemOptions.value.length) {
+      mdItemOptions.value = [];
+    }
+  }
+}
+
 /** Isi baris rincian dari master item (harga/nama tetap bisa diubah setelahnya). */
 function onPickMdItem(index, itemId) {
   const row = lingkupDraft.value?.items?.[index];
@@ -748,12 +776,7 @@ async function loadPicklists() {
   } catch {
     jenisKontrakOptions.value = [];
   }
-  try {
-    const res = await module(MODULE_ID, 'data', 'item_picklist', {});
-    mdItemOptions.value = unwrapList(res.result);
-  } catch {
-    mdItemOptions.value = [];
-  }
+  await searchMdItem('');
   try {
     const res = await module(MODULE_ID, 'request', 'organisasi_picklist', {});
     organisasiOptions.value = unwrapList(res.result).map((m) => ({
@@ -1382,6 +1405,8 @@ onMounted(() => {
                       class="w-full mb-1"
                       :disabled="!editable"
                       :aria-label="`Master item baris ${index + 1}`"
+                      @show="() => searchMdItem('')"
+                      @filter="(e) => searchMdItem(e.value)"
                       @update:model-value="(v) => onPickMdItem(index, v)"
                     />
                     <InputText

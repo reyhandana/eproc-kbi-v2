@@ -117,6 +117,23 @@ export async function mdPgTableExists(knex: Knex, table: string): Promise<boolea
     return row !== undefined;
 }
 
+/** Cek tabel domain ada (search_path, information_schema, atau to_regclass). */
+export async function domainTableExists(knex: Knex, table: string): Promise<boolean> {
+    if (await knex.schema.hasTable(table)) {
+        return true;
+    }
+    if (await mdPgTableExists(knex, table)) {
+        return true;
+    }
+    const schema = resolvePgSchemaName(knex);
+    if (schema === '') {
+        return false;
+    }
+    const res = await knex.raw('SELECT to_regclass(?::text) IS NOT NULL AS ok', [`${schema}.${table}`]);
+    const row = res.rows?.[0] as { ok?: boolean } | undefined;
+    return Boolean(row?.ok);
+}
+
 /** Cek kolom ada di tabel schema aplikasi. */
 export async function mdPgTableHasColumn(knex: Knex, table: string, column: string): Promise<boolean> {
     const schema = resolvePgSchemaName(knex);

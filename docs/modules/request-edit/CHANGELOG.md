@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Changed
 - Harga satuan rincian tetap dapat diedit setelah pilih master.
+- Select master item: muat ulang picklist saat dropdown dibuka + cari lewat API (`@filter` → `item_picklist` + keyword).
 
 ## 2026-09-30 — picklist RUP disetujui + modal lingkup
 

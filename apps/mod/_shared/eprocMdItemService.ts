@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { MD_TABLE } from './eprocMdHelpers.js';
+import { domainTableExists, MD_TABLE, mdKnexTable } from './eprocMdHelpers.js';
 import { applyKeywordIlike, parsePageLimit } from './fwModuleHelpers.js';
 
 /** Opsi daftar / picklist master item. */
@@ -39,11 +39,11 @@ export async function listMdItems(
     const effectiveLimit = pickLimit != null && pickLimit > 0 ? Math.min(pickLimit, 200) : limit;
     const effectiveOffset = pickLimit != null ? 0 : offset;
 
-    if (!(await knex.schema.hasTable(table))) {
+    if (!(await domainTableExists(knex, table))) {
         return { rows: [], total: 0, page, limit: effectiveLimit };
     }
 
-    let q = knex(table).where({ tenant_id: tenantId });
+    let q = mdKnexTable(knex, table).where({ tenant_id: tenantId });
     if (opts.aktifOnly) {
         q = q.andWhere({ item_aktif: 1 });
     }
@@ -95,9 +95,9 @@ export async function getMdItemById(
     itemId: string,
 ): Promise<Record<string, unknown> | null> {
     const table = MD_TABLE.item;
-    if (!(await knex.schema.hasTable(table))) {
+    if (!(await domainTableExists(knex, table))) {
         return null;
     }
-    const row = await knex(table).where({ item_id: itemId, tenant_id: tenantId }).first();
+    const row = await mdKnexTable(knex, table).where({ item_id: itemId, tenant_id: tenantId }).first();
     return row ? (row as Record<string, unknown>) : null;
 }
