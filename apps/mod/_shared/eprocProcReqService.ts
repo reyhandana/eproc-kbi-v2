@@ -852,9 +852,10 @@ export async function procReqSubmit(knex: Knex, ctx: Ctx, params: Params) {
             const itemRows = (await trx('proc_req_item').where({ proc_req_id: id }).orderBy('urutan', 'asc')) as Record<string, unknown>[];
             const srcRows = (await trx('proc_req_item_source').whereIn('proc_req_item_id', itemRows.map((i) => String(i.proc_req_item_id)))) as Record<string, unknown>[];
             const items: ItemInput[] = itemRows.map((i) => ({
+                item_id: parseOptionalUuid(i.item_id),
                 nama: String(i.nama),
-                spesifikasi: null,
-                satuan: null,
+                spesifikasi: i.spesifikasi != null ? String(i.spesifikasi) : null,
+                satuan: i.satuan != null ? String(i.satuan) : null,
                 harga_satuan: Number(i.harga_satuan),
                 sources: srcRows
                     .filter((s) => String(s.proc_req_item_id) === String(i.proc_req_item_id))

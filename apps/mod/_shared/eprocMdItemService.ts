@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
-import { MD_TABLE } from './eprocMdHelpers.js';
+import { MASTER_DATA_MSG, MD_TABLE } from './eprocMdHelpers.js';
 import { applyKeywordIlike, parsePageLimit } from './fwModuleHelpers.js';
+import { errValidate } from './fwUserFacingErrors.js';
 
 /** Opsi daftar / picklist master item. */
 export type ListMdItemsOpts = {
@@ -35,8 +36,7 @@ export async function listMdItems(
 ): Promise<{ rows: Record<string, unknown>[]; total: number; page: number; limit: number }> {
     const table = MD_TABLE.item;
     if (!(await knex.schema.hasTable(table))) {
-        const { page, limit } = parsePageLimit(opts);
-        return { rows: [], total: 0, page, limit };
+        throw errValidate(MASTER_DATA_MSG.NOT_AVAILABLE);
     }
     const pickLimit = opts.picklistLimit;
     const { page, limit, offset } = parsePageLimit(opts);

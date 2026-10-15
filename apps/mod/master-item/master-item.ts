@@ -153,6 +153,7 @@ function parsePayload(params: Record<string, unknown>) {
 
 /** Daftar master item (paginasi). */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, MD_TABLE.item);
     const tenantId = tenantOf(ctx);
     const { rows, total, page, limit } = await listMdItems(knex, tenantId, {
         keyword: keywordOf(params),
