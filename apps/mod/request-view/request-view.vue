@@ -408,6 +408,7 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
                     <template #empty><div class="pl-empty">Belum ada rincian.</div></template>
                     <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
                     <Column field="request_lingkup_item_nama" header="Barang/Jasa" />
+                    <Column field="request_lingkup_item_spesifikasi" header="Spesifikasi" />
                     <Column field="request_lingkup_item_qty" header="Qty" />
                     <Column field="request_lingkup_item_satuan" header="Satuan" />
                     <Column header="Harga Satuan"><template #body="{ data }">{{ money(data.request_lingkup_item_harga_satuan) }}</template></Column>

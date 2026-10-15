@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-15 — master item + spesifikasi rincian
+
+### Added
+- Action `data_item_picklist` (picklist `md_item` aktif).
+- Dialog ruang lingkup: Select master item + kolom spesifikasi; payload `item_id` dan `request_lingkup_item_spesifikasi` (skrip `187`).
+
+### Changed
+- Harga satuan rincian tetap dapat diedit setelah pilih master.
+
 ## 2026-09-30 — picklist RUP disetujui + modal lingkup
 
 ### Fixed

@@ -71,6 +71,8 @@ const planItemPicklistError = ref('');
 const jenisPengadaanOptions = ref([]);
 /** Opsi unit kerja (organisasi). */
 const organisasiOptions = ref([]);
+/** Opsi master item (picklist modul ini). */
+const mdItemOptions = ref([]);
 /** Dialog tambah lampiran. */
 const showDokumenForm = ref(false);
 
@@ -327,7 +329,9 @@ function emptyItem() {
   return {
     _key: newRowKey(),
     request_lingkup_item_id: null,
+    item_id: null,
     request_lingkup_item_nama: '',
+    request_lingkup_item_spesifikasi: '',
     request_lingkup_item_qty: null,
     request_lingkup_item_satuan: '',
     request_lingkup_item_harga_satuan: null,
@@ -446,13 +450,40 @@ function cloneLingkup(row) {
       return {
         _key: it._key || newRowKey(),
         request_lingkup_item_id: it.request_lingkup_item_id ?? null,
+        item_id: it.item_id ?? null,
         request_lingkup_item_nama: it.request_lingkup_item_nama || '',
+        request_lingkup_item_spesifikasi: it.request_lingkup_item_spesifikasi || '',
         request_lingkup_item_qty: nums.request_lingkup_item_qty,
         request_lingkup_item_satuan: it.request_lingkup_item_satuan || '',
         request_lingkup_item_harga_satuan: nums.request_lingkup_item_harga_satuan,
       };
     }),
   };
+}
+
+/** Isi baris rincian dari master item (harga/nama tetap bisa diubah setelahnya). */
+function onPickMdItem(index, itemId) {
+  const row = lingkupDraft.value?.items?.[index];
+  if (!row) return;
+  if (!itemId) {
+    row.item_id = null;
+    draftCalcRev.value += 1;
+    return;
+  }
+  const master = mdItemOptions.value.find((o) => String(o.item_id) === String(itemId));
+  if (!master) return;
+  row.item_id = master.item_id;
+  row.request_lingkup_item_nama = master.item_nama || '';
+  row.request_lingkup_item_spesifikasi = master.item_spesifikasi || '';
+  row.request_lingkup_item_satuan = master.item_satuan || '';
+  row.request_lingkup_item_harga_satuan =
+    master.item_harga_satuan != null && master.item_harga_satuan !== ''
+      ? Number(master.item_harga_satuan)
+      : null;
+  const nums = normalizeLingkupItemNumbers(row);
+  row.request_lingkup_item_qty = nums.request_lingkup_item_qty;
+  row.request_lingkup_item_harga_satuan = nums.request_lingkup_item_harga_satuan;
+  draftCalcRev.value += 1;
 }
 
 /** Cuplikan uraian untuk kolom daftar. */
@@ -594,7 +625,9 @@ function applyDetail(row) {
     items: (Array.isArray(L.items) ? L.items : []).map((it) => ({
       _key: it.request_lingkup_item_id || newRowKey(),
       request_lingkup_item_id: it.request_lingkup_item_id || null,
+      item_id: it.item_id || null,
       request_lingkup_item_nama: it.request_lingkup_item_nama || '',
+      request_lingkup_item_spesifikasi: it.request_lingkup_item_spesifikasi || '',
       request_lingkup_item_qty: it.request_lingkup_item_qty != null ? Number(it.request_lingkup_item_qty) : null,
       request_lingkup_item_satuan: it.request_lingkup_item_satuan || '',
       request_lingkup_item_harga_satuan:
@@ -644,7 +677,9 @@ function headerPayload() {
       request_lingkup_uraian: L.request_lingkup_uraian,
       items: (isLumpsum.value ? (L.items || []).slice(0, 1) : L.items || []).map((it) => ({
         request_lingkup_item_id: it.request_lingkup_item_id,
+        item_id: it.item_id || null,
         request_lingkup_item_nama: it.request_lingkup_item_nama,
+        request_lingkup_item_spesifikasi: it.request_lingkup_item_spesifikasi || null,
         request_lingkup_item_qty: it.request_lingkup_item_qty,
         request_lingkup_item_satuan: it.request_lingkup_item_satuan,
         request_lingkup_item_harga_satuan: it.request_lingkup_item_harga_satuan,
@@ -712,6 +747,12 @@ async function loadPicklists() {
     }));
   } catch {
     jenisKontrakOptions.value = [];
+  }
+  try {
+    const res = await module(MODULE_ID, 'data', 'item_picklist', {});
+    mdItemOptions.value = unwrapList(res.result);
+  } catch {
+    mdItemOptions.value = [];
   }
   try {
     const res = await module(MODULE_ID, 'request', 'organisasi_picklist', {});
@@ -1316,6 +1357,7 @@ onMounted(() => {
                 <tr>
                   <th scope="col">No</th>
                   <th scope="col">Barang/Jasa</th>
+                  <th scope="col">Spesifikasi</th>
                   <th scope="col">Jumlah</th>
                   <th scope="col">Satuan</th>
                   <th scope="col">Harga satuan</th>
@@ -1327,13 +1369,39 @@ onMounted(() => {
                 <tr v-for="(item, index) in lingkupDraft.items" :key="item._key">
                   <td class="ue-edit-no">{{ index + 1 }}</td>
                   <td>
+                    <Select
+                      :id="`ue-dlg-master-${index}`"
+                      :model-value="lingkupDraft.items[index].item_id"
+                      :options="mdItemOptions"
+                      option-label="label"
+                      option-value="item_id"
+                      filter
+                      show-clear
+                      placeholder="Pilih master (opsional)"
+                      size="small"
+                      class="w-full mb-1"
+                      :disabled="!editable"
+                      :aria-label="`Master item baris ${index + 1}`"
+                      @update:model-value="(v) => onPickMdItem(index, v)"
+                    />
                     <InputText
                       :id="`ue-dlg-nama-${index}`"
                       v-model="lingkupDraft.items[index].request_lingkup_item_nama"
                       size="small"
                       class="w-full"
+                      placeholder="Nama barang/jasa"
                       :disabled="!editable"
                       :aria-label="`Barang atau jasa baris ${index + 1}`"
+                    />
+                  </td>
+                  <td>
+                    <InputText
+                      :id="`ue-dlg-spes-${index}`"
+                      v-model="lingkupDraft.items[index].request_lingkup_item_spesifikasi"
+                      size="small"
+                      class="w-full"
+                      :disabled="!editable"
+                      :aria-label="`Spesifikasi baris ${index + 1}`"
                     />
                   </td>
                   <td>

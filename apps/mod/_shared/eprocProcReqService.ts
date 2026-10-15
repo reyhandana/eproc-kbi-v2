@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { startApproval } from './eprocApproval.js';
 import { writeAudit } from './eprocAudit.js';
+import { listMdItemPicklist } from './eprocMdItemService.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import { PLAN_ITEM_STATUS_SIAP } from './eprocPlanApproval.js';
 import {
@@ -236,6 +237,7 @@ async function alokasiAktif(
 
 /** Bentuk item masukan form: sumber alokasi + data item. */
 type ItemInput = {
+    item_id: string | null;
     nama: string;
     spesifikasi: string | null;
     satuan: string | null;
@@ -264,7 +266,14 @@ function parseItems(raw: unknown): ItemInput[] {
                 qty_alokasi: Number(x.qty_alokasi),
             };
         });
-        return { nama, spesifikasi: optText(r.spesifikasi), satuan: optText(r.satuan), harga_satuan: harga, sources };
+        return {
+            item_id: parseOptionalUuid(r.item_id),
+            nama,
+            spesifikasi: optText(r.spesifikasi),
+            satuan: optText(r.satuan),
+            harga_satuan: harga,
+            sources,
+        };
     });
 }
 
@@ -700,9 +709,10 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
                 await writeHistory(trx, tenantId, procReqId, null, 'draft', ctx.userId);
             }
 
+            const hasProcMdItemCol = await trx.schema.hasColumn('proc_req_item', 'item_id');
             for (const r of itemRows) {
                 const itemId = randomUUID();
-                await trx('proc_req_item').insert({
+                const procItemRow: Record<string, unknown> = {
                     proc_req_item_id: itemId,
                     tenant_id: tenantId,
                     proc_req_id: procReqId,
@@ -715,7 +725,11 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
                     urutan: r.idx + 1,
                     created_by: ctx.userId,
                     updated_by: ctx.userId,
-                });
+                };
+                if (hasProcMdItemCol) {
+                    procItemRow.item_id = r.it.item_id;
+                }
+                await trx('proc_req_item').insert(procItemRow);
                 for (const s of r.it.sources) {
                     await trx('proc_req_item_source').insert({
                         tenant_id: tenantId,
@@ -967,19 +981,24 @@ export async function procReqRequestItems(knex: Knex, ctx: Ctx, params: Params) 
     if (!req || String((req as { request_status?: unknown }).request_status) !== 'disetujui') {
         throw errValidate(PROC_REQ_MSG.PR_BELUM_SETUJU);
     }
+    const hasMdItemCol = await knex.schema.hasColumn('request_lingkup_item', 'item_id');
+    const hasSpesCol = await knex.schema.hasColumn('request_lingkup_item', 'request_lingkup_item_spesifikasi');
+    const itemSelect: string[] = [
+        'li.request_lingkup_item_id',
+        'li.request_lingkup_item_nama as nama',
+        'li.request_lingkup_item_qty as qty',
+        'li.request_lingkup_item_satuan as satuan',
+        'li.request_lingkup_item_harga_satuan as harga_satuan',
+        'l.request_lingkup_nama',
+    ];
+    if (hasMdItemCol) itemSelect.push('li.item_id');
+    if (hasSpesCol) itemSelect.push('li.request_lingkup_item_spesifikasi as spesifikasi');
     const items = (await knex('request_lingkup_item as li')
         .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
         .where('l.request_id', requestId)
         .orderBy('l.request_lingkup_urutan', 'asc')
         .orderBy('li.request_lingkup_item_urutan', 'asc')
-        .select(
-            'li.request_lingkup_item_id',
-            'li.request_lingkup_item_nama as nama',
-            'li.request_lingkup_item_qty as qty',
-            'li.request_lingkup_item_satuan as satuan',
-            'li.request_lingkup_item_harga_satuan as harga_satuan',
-            'l.request_lingkup_nama',
-        )) as Record<string, unknown>[];
+        .select(itemSelect)) as Record<string, unknown>[];
     const alok = await alokasiAktif(knex, tenantId, 'pr', items.map((i) => String(i.request_lingkup_item_id)), excludeId);
     return items.map((i) => {
         const dipakai = alok.get(String(i.request_lingkup_item_id)) ?? 0;
@@ -1068,3 +1087,9 @@ export const procReqJenisKontrakPicklist = requestJenisKontrakPicklist;
 export const procReqVendorPicklist = requestVendorPicklist;
 export const procReqOrganisasiPicklist = requestOrganisasiPicklist;
 export const procReqKbliPicklist = vendorKbliPicklist;
+
+/** Picklist master item aktif untuk baris item ProcReq. */
+export async function procReqItemPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const tenantId = tenantOf(ctx);
+    return listMdItemPicklist(knex, tenantId, params);
+}

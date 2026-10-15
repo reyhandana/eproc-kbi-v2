@@ -9,6 +9,7 @@ import {
     requestJenisKontrakPicklist,
     requestJenisPengadaanPicklist,
     requestMetodePicklist,
+    requestItemPicklist,
     requestOrganisasiPicklist,
     requestPlanItemPicklist,
     requestSubmit,
@@ -73,6 +74,8 @@ export async function handle(
             return requestJenisKontrakPicklist(knex, ctx, params);
         case 'request_organisasi_picklist':
             return requestOrganisasiPicklist(knex, ctx);
+        case 'data_item_picklist':
+            return requestItemPicklist(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

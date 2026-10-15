@@ -21,6 +21,7 @@ import {
 } from './eprocRequestApproval.js';
 import { loadFlags } from './eprocFlags.js';
 import { alokasiStatus, PROC_REQ_STATUS_LEPAS_ALOKASI } from './eprocProcReqHelpers.js';
+import { listMdItemPicklist } from './eprocMdItemService.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import { getStrukturUserContext, listOrganisasiPicklist, STR_TABLE } from './eprocStruktur.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
@@ -374,6 +375,8 @@ async function replaceSetLingkup(
 ): Promise<void> {
     const now = trx.fn.now();
     const keptLingkupIds: string[] = [];
+    const hasMdItemCol = await trx.schema.hasColumn('request_lingkup_item', 'item_id');
+    const hasSpesCol = await trx.schema.hasColumn('request_lingkup_item', 'request_lingkup_item_spesifikasi');
 
     for (let i = 0; i < opts.lingkup.length; i += 1) {
         const raw = opts.lingkup[i];
@@ -454,7 +457,7 @@ async function replaceSetLingkup(
                 throw errValidate(REQUEST_MSG.LINGKUP_HARGA_INVALID);
             }
             const subtotal = computeItemSubtotal(qty, harga);
-            const itemPatch = {
+            const itemPatch: Record<string, unknown> = {
                 request_lingkup_item_nama: parseOptionalText(it.request_lingkup_item_nama),
                 request_lingkup_item_qty: qty,
                 request_lingkup_item_satuan: parseOptionalText(it.request_lingkup_item_satuan),
@@ -464,6 +467,12 @@ async function replaceSetLingkup(
                 updated_by: opts.userId,
                 updated_at: now,
             };
+            if (hasMdItemCol) {
+                itemPatch.item_id = parseOptionalUuid(it.item_id);
+            }
+            if (hasSpesCol) {
+                itemPatch.request_lingkup_item_spesifikasi = parseOptionalText(it.request_lingkup_item_spesifikasi);
+            }
             const existingItem = await trx('request_lingkup_item').where({ request_lingkup_item_id: itemId }).first();
             if (existingItem) {
                 await trx('request_lingkup_item').where({ request_lingkup_item_id: itemId }).update(itemPatch);
@@ -1641,4 +1650,10 @@ export async function requestPlanItemPicklist(knex: Knex, ctx: Ctx, params: Reco
     }
     const rows = await q.clone().orderBy('ri.plan_item_nama', 'asc').limit(100).select(selectCols);
     return rows;
+}
+
+/** Picklist master item aktif untuk rincian PR. */
+export async function requestItemPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const tenantId = tenantOf(ctx);
+    return listMdItemPicklist(knex, tenantId, params);
 }

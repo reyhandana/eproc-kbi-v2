@@ -41,6 +41,7 @@ export const MD_TABLE = {
     jenisDokumen: 'md_jenis_dokumen',
     jenisDokumenFlag: 'md_jenis_dokumen_flag',
     jenisKontrak: 'md_jenis_kontrak',
+    item: 'md_item',
     alur: 'md_alur',
     alurLevel: 'md_alur_level',
     alurJenisDokumen: 'md_alur_jenis_dokumen',

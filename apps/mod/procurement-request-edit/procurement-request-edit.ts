@@ -2,6 +2,7 @@ import type { Knex } from 'knex';
 import {
     dataList,
     procReqGet,
+    procReqItemPicklist,
     procReqInsert,
     procReqJenisKontrakPicklist,
     procReqJenisPengadaanPicklist,
@@ -63,6 +64,8 @@ export async function handle(
             return procReqTahapDefault(knex, ctx, params);
         case 'proc_req_persyaratan_default':
             return procReqPersyaratanDefault(knex, ctx, params);
+        case 'data_item_picklist':
+            return procReqItemPicklist(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

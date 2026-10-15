@@ -129,6 +129,8 @@ const vendorOptions = ref([]);
 const kbliOptions = ref([]);
 const rupOptions = ref([]);
 const prOptions = ref([]);
+/** Opsi master item (picklist modul ini). */
+const mdItemOptions = ref([]);
 
 /** Dialog "Tambah dari PR": PR terpilih, item PR + alokasi yang dicentang. */
 const prDialog = reactive({ visible: false, requestId: null, rows: [], loading: false });
@@ -275,6 +277,29 @@ async function loadPicklists() {
   userOptions.value = usr.map((u) => ({ label: u.nama || u.username, value: u.user_id }));
   vendorOptions.value = ven.map((v) => ({ label: `${v.vendor_nama}${v.vendor_npwp ? ` — ${v.vendor_npwp}` : ''}`, value: v.vendor_id }));
   kbliOptions.value = kbl.map((k) => ({ label: `${k.kbli_kode} — ${k.kbli_nama}`, value: k.kbli_kode }));
+  try {
+    const res = await module(MODULE_ID, 'data', 'item_picklist', {});
+    mdItemOptions.value = unwrapList(res.result);
+  } catch {
+    mdItemOptions.value = [];
+  }
+}
+
+/** Isi baris item dari master (field transaksi tetap bisa diedit). */
+function onPickMdItem(row, itemId) {
+  if (!row) return;
+  if (!itemId) {
+    row.item_id = null;
+    return;
+  }
+  const master = mdItemOptions.value.find((o) => String(o.item_id) === String(itemId));
+  if (!master) return;
+  row.item_id = master.item_id;
+  row.nama = master.item_nama || '';
+  row.spesifikasi = master.item_spesifikasi || '';
+  row.satuan = master.item_satuan || '';
+  row.harga_satuan =
+    master.item_harga_satuan != null && master.item_harga_satuan !== '' ? Number(master.item_harga_satuan) : 0;
 }
 
 /** Cari ulang KBLI di server menurut kata kunci filter. */
@@ -318,6 +343,7 @@ async function applyBundle(b) {
     : [];
   items.value = (b.items ?? []).map((it) => ({
     _key: it.proc_req_item_id,
+    item_id: it.item_id || null,
     nama: it.nama,
     spesifikasi: it.spesifikasi || '',
     satuan: it.satuan || '',
@@ -399,6 +425,7 @@ function pickRup(planItemId) {
   items.value = [
     {
       _key: newKey(),
+      item_id: null,
       nama: r.plan_item_nama,
       spesifikasi: '',
       satuan: r.plan_item_satuan || '',
@@ -453,8 +480,9 @@ function addPrItems() {
   for (const r of chosen) {
     items.value.push({
       _key: newKey(),
+      item_id: r.item_id || null,
       nama: r.nama || 'Item',
-      spesifikasi: '',
+      spesifikasi: r.spesifikasi || '',
       satuan: r.satuan || '',
       harga_satuan: Number(r.harga_satuan || 0),
       sources: [
@@ -545,6 +573,7 @@ function buildPayload() {
     tgl_publish: toIso(form.tgl_publish)?.slice(0, 10) ?? null,
     aanwijzing_batas: toIso(form.aanwijzing_batas),
     items: items.value.map((it) => ({
+      item_id: it.item_id || null,
       nama: it.nama,
       spesifikasi: it.spesifikasi,
       satuan: it.satuan,
@@ -700,6 +729,20 @@ onMounted(boot);
                   <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
                   <Column header="Item" style="min-width: 14rem">
                     <template #body="{ data }">
+                      <Select
+                        :model-value="data.item_id"
+                        :options="mdItemOptions"
+                        option-label="label"
+                        option-value="item_id"
+                        filter
+                        show-clear
+                        placeholder="Pilih master (opsional)"
+                        size="small"
+                        class="w-full mb-1"
+                        :disabled="!editable"
+                        aria-label="Master item"
+                        @update:model-value="(v) => onPickMdItem(data, v)"
+                      />
                       <InputText v-model="data.nama" size="small" class="w-full" :disabled="!editable" />
                       <InputText v-model="data.spesifikasi" size="small" class="w-full mt-1" placeholder="Spesifikasi" :disabled="!editable" />
                     </template>
