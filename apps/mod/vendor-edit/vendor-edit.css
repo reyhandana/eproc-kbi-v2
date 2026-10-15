@@ -1,5 +1,7 @@
 /* Form penyedia (satu tab penuh) — standar UI rule 25, acuan modul plan */
 
+@import '../_shared/eprocTransactionEditShell.css';
+
 .module-vendor-edit {
   --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
   --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
@@ -39,7 +41,6 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.75rem 1rem;
   background: var(--drc-surface);
   border-bottom: 1px solid var(--drc-border);
 }
@@ -69,7 +70,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0.75rem 1rem 1.25rem;
+  padding-block: 0.75rem 1.25rem;
   background: var(--drc-page-bg);
 }
 
@@ -81,7 +82,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
-  padding: 0.6rem 1rem;
+  padding-block: 0.6rem;
   background: var(--drc-surface);
   border-top: 1px solid var(--drc-border);
 }
