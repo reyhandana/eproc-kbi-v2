@@ -68,14 +68,37 @@ export const KOMPONEN_TIPE = ['pass_fail', 'skor'] as const;
 /** Sumber nilai komponen profil. */
 export const KOMPONEN_SUMBER = ['manual', 'harga_otomatis'] as const;
 
-/** Schema PostgreSQL aplikasi dari env API (`DB_PG_SCHEMA`). */
-export function resolvePgSchemaName(): string {
-    return (process.env.DB_PG_SCHEMA ?? '').trim();
+/** Ambil schema dari opsi koneksi pg (`-c search_path=…`) bila env kosong. */
+function pgSchemaFromKnexConnection(knex: Knex): string {
+    try {
+        const conn = knex.client.config.connection as Record<string, unknown> | string | undefined;
+        if (conn === null || conn === undefined) {
+            return '';
+        }
+        const opts =
+            typeof conn === 'object' ? String(conn.options ?? '') : typeof conn === 'string' ? conn : '';
+        const m = /search_path=([^,\s]+)/i.exec(opts);
+        return m?.[1]?.trim() ?? '';
+    } catch {
+        return '';
+    }
+}
+
+/** Schema PostgreSQL aplikasi (`DB_PG_SCHEMA` atau search_path koneksi Knex). */
+export function resolvePgSchemaName(knex?: Knex): string {
+    const fromEnv = (process.env.DB_PG_SCHEMA ?? '').trim();
+    if (fromEnv !== '') {
+        return fromEnv;
+    }
+    if (knex !== undefined) {
+        return pgSchemaFromKnexConnection(knex);
+    }
+    return '';
 }
 
 /** Query builder tabel domain dengan schema terkualifikasi bila env tersedia. */
 export function mdKnexTable(knex: Knex, table: string): Knex.QueryBuilder {
-    const schema = resolvePgSchemaName();
+    const schema = resolvePgSchemaName(knex);
     if (schema !== '') {
         return knex(table).withSchema(schema);
     }
@@ -84,7 +107,7 @@ export function mdKnexTable(knex: Knex, table: string): Knex.QueryBuilder {
 
 /** Cek tabel ada di schema aplikasi (tidak bergantung search_path Knex). */
 export async function mdPgTableExists(knex: Knex, table: string): Promise<boolean> {
-    const schema = resolvePgSchemaName();
+    const schema = resolvePgSchemaName(knex);
     if (schema === '') {
         return knex.schema.hasTable(table);
     }
@@ -96,7 +119,7 @@ export async function mdPgTableExists(knex: Knex, table: string): Promise<boolea
 
 /** Cek kolom ada di tabel schema aplikasi. */
 export async function mdPgTableHasColumn(knex: Knex, table: string, column: string): Promise<boolean> {
-    const schema = resolvePgSchemaName();
+    const schema = resolvePgSchemaName(knex);
     if (schema === '') {
         return knex.schema.hasColumn(table, column);
     }

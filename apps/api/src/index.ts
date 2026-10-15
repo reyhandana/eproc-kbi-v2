@@ -5,7 +5,7 @@ import process from 'node:process';
 
 /** Muat `apps/api/.env` terlepas dari cwd (`npm run dev:all` dari root). */
 const apiEnvDir = path.dirname(fileURLToPath(import.meta.url));
-loadDotenv({ path: path.resolve(apiEnvDir, '../.env') });
+loadDotenv({ path: path.resolve(apiEnvDir, '../.env'), override: true });
 import { loadEnv } from './config/env.js';
 import { buildApp } from './app.js';
 import { verifyModuleDistAtStartup } from './services/verifyModuleDist.js';

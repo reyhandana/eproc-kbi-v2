@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 ### Fixed
 - Cek tabel & query `md_item` memakai `DB_PG_SCHEMA` (`mdPgTableExists`, `mdKnexTable`) — tidak lagi gagal saat `search_path` / `.env` API tidak termuat (`npm run dev:all` dari root).
 - Bootstrap API: muat `apps/api/.env` dari path tetap (`apps/api/src/index.ts`).
+- Fallback schema dari `search_path` koneksi Knex bila `process.env.DB_PG_SCHEMA` kosong; dotenv API `override: true`.
 
 ## 2026-10-15 — seed 20 item contoh
 
