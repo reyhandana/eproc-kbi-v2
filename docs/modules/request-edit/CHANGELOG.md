@@ -2,6 +2,30 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-19 — jadwal pengadaan & dokumen upload
+
+### Added
+- Tanggal target mulai/selesai pengadaan (`request_detail`; skrip `191`).
+- Dokumen pendukung: metadata nomor/tanggal/publik + unggah berkas (`request_file_upload`, skrip `192`–`193`); dialog `RequestDokumenDialog`.
+
+### Changed
+- Klasifikasi pengadaan disembunyikan (`jenis`/`metode` null di PR).
+- Kartu Lampiran → Dokumen Pendukung (tabel + `AppFormDialog`/`AppFileDropzone`).
+
+## 2026-10-19 — penyederhanaan form PR
+
+### Removed
+- Select paket RUP disetujui: PR mandiri menuju alur procurement request (tanpa `plan_item_id` di form).
+
+### Added
+- Action `request_nomor_preview`: preview nomor PR read-only di form create (skrip `190_request_nomor_preview_action.sql`).
+
+### Changed
+- Nomor request selalu read-only; create memakai preview API, insert tetap generate server (`nextRequestNomor`).
+- Field dihapus dari UI: Pemohon/PIC, Kategori, Kode Anggaran, Jenis Kontrak, PIC Teknis, TKDN, Cara Pembayaran.
+- Sumber Anggaran: Select CAPEX/OPEX; autofill RUP dari `plan_item_kategori` capex/opex.
+- Kelengkapan form (`form-rules`): 11 field (bukan 14).
+
 ## 2026-10-15 — input item lewat dialog
 
 ### Changed

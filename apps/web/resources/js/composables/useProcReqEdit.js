@@ -32,7 +32,7 @@ export function useProcReqEdit(fromModuleId) {
         );
     }
 
-    /** Buat ProcReq baru dengan pola terpilih (rup_langsung | konsolidasi | pemecahan). */
+    /** Buat ProcReq baru dengan pola terpilih (pr_langsung | konsolidasi | pemecahan). */
     function openProcReqCreate(opts = {}) {
         const title = String(opts.title ?? '').trim() || 'Buat Procurement Request';
         modulesStore.openModule(
@@ -41,7 +41,7 @@ export function useProcReqEdit(fromModuleId) {
             {
                 mode: 'create',
                 title,
-                pola: String(opts.pola ?? 'rup_langsung'),
+                pola: String(opts.pola ?? 'pr_langsung'),
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
             true,

@@ -451,10 +451,10 @@ html[data-theme='dark'] .pld-doc-warn span {
   margin: 0;
 }
 
-.module-request-edit .ue-hps-value {
-  margin: 0;
+.module-request-edit .ue-hps-readonly :deep(.p-inputnumber-input) {
   font-weight: 600;
-  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
 }
 
 .module-request-edit .ue-subhead {
@@ -518,6 +518,11 @@ html[data-theme='dark'] .pld-doc-warn span {
   white-space: nowrap;
 }
 .ue-dialog .ue-edit-no { width: 2.5rem; color: var(--fw-text-muted, #64748b); }
+.ue-dialog .ue-edit-table .ue-col-qty { width: 4.25rem; }
+.ue-dialog .ue-edit-table .ue-col-satuan { width: 5.5rem; }
+.ue-dialog .ue-edit-table .ue-col-harga { width: 9rem; }
+.ue-dialog .ue-edit-table .ue-col-sub { width: 8.5rem; }
+.ue-dialog .ue-edit-table td.ue-num { text-align: right; font-variant-numeric: tabular-nums; }
 .ue-dialog .ue-edit-sub { white-space: nowrap; font-weight: 600; }
 .ue-dialog .ue-edit-act { width: 2.75rem; text-align: center; }
 .ue-dialog .ue-edit-table .p-inputnumber,

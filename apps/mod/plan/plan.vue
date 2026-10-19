@@ -195,9 +195,9 @@ async function handleSubmit(row) {
   }
 }
 
-/** Buka form Purchase Request dengan paket RUP ini sudah terpilih. */
-function openPurchaseRequest(row) {
-  openRequestCreate({ title: 'Buat Purchase Request', plan_item_id: row.plan_item_id });
+/** Buka form Purchase Request mandiri (tanpa kait RUP). */
+function openPurchaseRequest() {
+  openRequestCreate({ title: 'Buat Purchase Request' });
 }
 
 /** Hapus paket setelah konfirmasi. */
@@ -264,7 +264,7 @@ onUnmounted(() => window.removeEventListener('fw:plan-saved', onPlanSaved));
       @edit="openPlanEdit(detail)"
       @submit="handleSubmit(detail)"
       @delete="handleDelete(detail)"
-      @request="openPurchaseRequest(detail)"
+      @request="openPurchaseRequest()"
     />
   </div>
 </template>

@@ -1,5 +1,17 @@
 # Changelog: procurement-request
 
+## 2026-10-19 — detail selaras form edit
+
+### Changed
+- `ProcReqDetailView`: informasi lengkap (PR sumber, anggaran/HPS, rentang tanggal, tahap, persyaratan & dokumen tabel seperti form).
+
+
+## 2026-10-19 — sumber PR & pola pr_langsung
+
+### Changed
+- Pola `rup_langsung` diganti `pr_langsung` (label PR Langsung); pembentukan baru hanya dari Purchase Request disetujui.
+- Skrip migrasi `194_alter_proc_req_pola_pr_langsung.sql`.
+
 ## 2026-10-01 — dipakai paket
 
 ### Changed

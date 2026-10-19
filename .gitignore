@@ -46,6 +46,12 @@ apps/api/.env.*
 !.cursor/rules/**
 !.cursor/skills/
 !.cursor/skills/**
+# Claude Code — commit rules + skills mirror; abaikan root (.claude/settings*, cache, dll.)
+.claude/*
+!.claude/rules/
+!.claude/rules/**
+!.claude/skills/
+!.claude/skills/**
 .gitea/*
 !.gitea/workflows/
 !.gitea/workflows/**
@@ -65,6 +71,11 @@ apps/api/.env.*
 !.cursor/rules/**
 !.cursor/skills/
 !.cursor/skills/**
+!.claude/
+!.claude/rules/
+!.claude/rules/**
+!.claude/skills/
+!.claude/skills/**
 !.gitea/
 !.gitea/workflows/
 !.gitea/workflows/**

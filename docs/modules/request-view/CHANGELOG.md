@@ -2,6 +2,28 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-19 — selaras form PR
+
+### Changed
+- Isian detail ditampilkan sebagai **view read-only** (label di atas, kotak nilai) mengikuti urutan form tambah/ubah request.
+- Lingkup: nama/uraian + tabel rincian; dokumen pendukung sebagai tabel kolom sama seperti form.
+- Kartu terpisah **Anggaran** (sumber, pagu, HPS dari rincian) dan **Jadwal & Pelaksanaan**; informasi request disederhanakan.
+- Lokasi/jadwal dibaca dari `request_detail`; tanpa jangka waktu / justifikasi penunjukan / saldo RUP di hero.
+- Hero: label Dokumen; HPS & selisih pagu konsisten dengan rincian.
+
+## 2026-10-19 — jadwal & dokumen PR
+
+### Changed
+- Informasi: tanpa jenis/metode; jadwal target mulai/selesai pengadaan; dokumen pendukung menampilkan nomor/tanggal/publik.
+
+## 2026-10-19 — selaras form request-edit
+
+### Changed
+- Kartu Informasi: field yang dihapus di form (PIC, Kategori, Kode Anggaran, Jenis Kontrak, TKDN, PIC Teknis, Cara Pembayaran) tidak ditampilkan; Sumber Anggaran dengan normalisasi CAPEX/OPEX.
+
+### Removed
+- Baris Paket RUP di kartu Informasi (selaras form PR mandiri).
+
 ## 2026-10-01 — kartu Procurement Request
 
 ### Added

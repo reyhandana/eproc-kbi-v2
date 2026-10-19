@@ -23,11 +23,12 @@ import { useUserInstansi } from '@/composables/useUserInstansi';
 import { useRequestView } from '@/composables/useRequestView';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
-import { formatPlanItemPicklistLabel, normalizeLingkupItemNumbers, planAutofillPatch } from '../_shared/eprocRequestHelpers.ts';
+import { normalizeLingkupItemNumbers } from '../_shared/eprocRequestHelpers.ts';
 import { evaluateForm, validateForSave } from './form-rules.ts';
 import ItemBaruDialog from './components/ItemBaruDialog.vue';
 import ItemRincianDialog from './components/ItemRincianDialog.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
+import RequestDokumenDialog from './components/RequestDokumenDialog.vue';
 import './request-edit.css';
 
 /** Payload dari openModule (create tanpa id, edit dengan request_id). */
@@ -39,7 +40,7 @@ const props = defineProps({
 const MODULE_ID = 'request-edit';
 
 // Dispatcher API + RBAC + toast + konfirmasi + formatter + tutup tab panel
-const { module } = useApi();
+const { module, moduleWithFiles } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
@@ -52,6 +53,13 @@ const { activeOrganisasi } = useUserInstansi();
 
 /** Opsi jenis kontrak dari master (value = kode). */
 const jenisKontrakOptions = ref([]);
+/** Preview nomor PR (create, indikatif dari API). */
+const nomorPreview = ref('');
+/** Opsi tetap sumber anggaran CAPEX/OPEX. */
+const sumberAnggaranOptions = [
+  { label: 'CAPEX', value: 'CAPEX' },
+  { label: 'OPEX', value: 'OPEX' },
+];
 
 /** Error muat / validasi halaman. */
 const pageError = ref('');
@@ -63,14 +71,6 @@ const saving = ref(false);
 const summary = ref(null);
 /** Detail request setelah tersimpan (anak: dokumen). */
 const detail = ref(null);
-/** Opsi metode. */
-const metodeOptions = ref([]);
-/** Opsi item plan (hanya status disetujui). */
-const planItemOptions = ref([]);
-/** Galat muat picklist RUP (jangan ditelan diam-diam). */
-const planItemPicklistError = ref('');
-/** Opsi jenis pengadaan. */
-const jenisPengadaanOptions = ref([]);
 /** Opsi unit kerja (organisasi). */
 const organisasiOptions = ref([]);
 /** Opsi master item (picklist modul ini). */
@@ -83,8 +83,10 @@ const itemDlg = reactive({ visible: false, mode: 'tambah', index: null, item: nu
 const itemDialogRef = ref(null);
 /** Kata kunci terakhir di pencarian master item (jadi nama awal item baru). */
 const lastItemKeyword = ref('');
-/** Dialog tambah lampiran. */
-const showDokumenForm = ref(false);
+/** Dialog tambah dokumen pendukung. */
+const showDokumenDialog = ref(false);
+/** Galat simpan dokumen. */
+const dokumenError = ref('');
 
 /** Form header, identitas, anggaran, dan justifikasi. */
 const form = reactive({
@@ -99,12 +101,12 @@ const form = reactive({
   request_pic: '',
   jenis_pengadaan_id: null,
   request_kategori: '',
-  plan_item_id: null,
   request_sumber_anggaran: '',
   request_kode_anggaran: '',
   request_pagu: null,
   request_lokasi: '',
-  request_target_pelaksanaan: '',
+  request_tgl_mulai_pengadaan: null,
+  request_tgl_selesai_pengadaan: null,
   request_jangka_waktu: '',
   request_jenis_kontrak: null,
   request_cara_pembayaran: '',
@@ -126,13 +128,6 @@ const lingkupEditIndex = ref(null);
 /** Draf isian di dalam dialog. */
 const lingkupDraft = ref(null);
 
-/** Form lampiran sementara. */
-const dokumenForm = reactive({
-  request_dokumen_jenis: '',
-  request_dokumen_url: '',
-  request_dokumen_nama: '',
-});
-
 /** Form mandiri aktif menurut flag. */
 const standaloneActive = computed(
   () => summary.value?.standalone_active !== false && summary.value?.request_form !== 'embedded_in_letter',
@@ -144,16 +139,12 @@ const editable = computed(() => {
   const s = detail.value?.request_status ?? 'draft';
   return s === 'draft' || s === 'dikembalikan';
 });
-/** Metode terpilih tampak penunjukan (justifikasi wajib). */
-const isPenunjukan = computed(() => {
-  const opt = metodeOptions.value.find((m) => m.value === form.metode_id);
-  const label = String(opt?.label ?? '').toLowerCase();
-  return label.includes('penunjukan');
-});
 /** Kontrak lumsum: tepat 1 lingkup dan 1 baris. */
 const isLumpsum = computed(() => isLumpsumValue(form.request_jenis_kontrak));
 /** Judul form. */
 const formTitle = computed(() => (hasId.value ? 'Ubah Request' : 'Buat Request'));
+/** Nomor tampilan: tersimpan atau preview (selalu read-only). */
+const displayRequestNomor = computed(() => String(form.request_nomor || nomorPreview.value || '').trim());
 /** Status untuk badge header (draft bila belum tersimpan). */
 const headerStatus = computed(() => detail.value?.request_status || 'draft');
 
@@ -179,7 +170,7 @@ const ruleValues = computed(() => ({
   ...form,
   total_hps: totalHps.value,
   lingkup_lengkap: lingkupLengkap.value,
-  justifikasi_wajib: isPenunjukan.value,
+  justifikasi_wajib: false,
 }));
 /** Kelengkapan per bagian + persen (maks. 90 sampai lampiran ada). */
 const completeness = computed(() => {
@@ -193,12 +184,10 @@ const openSection = reactive({});
 /** Baris Ringkasan Request (live). */
 const summaryRows = computed(() => [
   { icon: 'pi pi-building', label: 'Unit Pemohon', value: form.organisasi_id ? organisasiLabel() : '' },
-  { icon: 'pi pi-tag', label: 'Jenis Pengadaan', value: form.jenis_pengadaan_id ? jenisPengadaanLabel() : '' },
-  { icon: 'pi pi-sliders-h', label: 'Metode', value: form.metode_id ? metodeLabel() : '' },
   { icon: 'pi pi-database', label: 'Pagu', value: form.request_pagu ? money(form.request_pagu) : '' },
   { icon: 'pi pi-calculator', label: 'HPS', value: totalHps.value > 0 ? money(totalHps.value) : '' },
   { icon: 'pi pi-list', label: 'Ruang Lingkup', value: lingkup.value.length ? `${lingkup.value.length} lingkup` : '' },
-  { icon: 'pi pi-paperclip', label: 'Lampiran', value: hasId.value ? `${(detail.value?.dokumen || []).length} berkas` : '' },
+  { icon: 'pi pi-paperclip', label: 'Dokumen', value: hasId.value ? `${(detail.value?.dokumen || []).length} berkas` : '' },
 ]);
 
 /** Payload list: array langsung atau legacy terbungkus. */
@@ -214,24 +203,6 @@ function money(val) {
   } catch {
     return String(val);
   }
-}
-
-/** Label metode terpilih. */
-function metodeLabel() {
-  const opt = metodeOptions.value.find((m) => m.value === form.metode_id);
-  return opt?.label || form.metode_id || '—';
-}
-
-/** Label item plan terpilih. */
-function planLabel() {
-  const opt = planItemOptions.value.find((m) => m.value === form.plan_item_id);
-  return opt?.label || form.plan_item_id || '—';
-}
-
-/** Label jenis pengadaan terpilih. */
-function jenisPengadaanLabel() {
-  const opt = jenisPengadaanOptions.value.find((m) => m.value === form.jenis_pengadaan_id);
-  return opt?.label || form.jenis_pengadaan_id || '—';
 }
 
 /** Label unit kerja terpilih. */
@@ -284,6 +255,11 @@ function tanggalLabel(val) {
   }
 }
 
+/** Tanggal dokumen untuk kolom tabel. */
+function formatDokumenTanggal(val) {
+  return tanggalLabel(val);
+}
+
 /** Date → `YYYY-MM-DD` (kalender lokal). */
 function toYmd(val) {
   if (!val) return null;
@@ -306,18 +282,14 @@ function parseDateInput(val) {
   return new Date(y, m - 1, d);
 }
 
-/** Isi field request yang cocok saat paket RUP dipilih. */
-function onPlanItemChange(id) {
-  const opt = planItemOptions.value.find((m) => m.value === id);
-  if (!opt) return;
-  Object.assign(form, planAutofillPatch(opt));
-  const unitKode = String(opt.plan_item_unit || opt.unit_id || '').trim();
-  if (unitKode) {
-    const hit = organisasiOptions.value.find((o) => o.organisasi_kode === unitKode);
-    if (hit) form.organisasi_id = hit.organisasi_id;
-    else if (!form.unit_id) form.unit_id = unitKode;
+/** Opsi sumber anggaran + nilai historis di luar CAPEX/OPEX. */
+const sumberAnggaranSelectOptions = computed(() => {
+  const cur = String(form.request_sumber_anggaran || '').trim();
+  if (cur && !sumberAnggaranOptions.some((o) => o.value === cur)) {
+    return [...sumberAnggaranOptions, { label: cur, value: cur }];
   }
-}
+  return sumberAnggaranOptions;
+});
 
 /** Opsi jenis kontrak + nilai tersimpan yang di luar katalog. */
 const jenisKontrakSelectOptions = computed(() => {
@@ -640,13 +612,13 @@ function applyDetail(row) {
   form.request_pic = row.request_pic || '';
   form.jenis_pengadaan_id = row.jenis_pengadaan_id || null;
   form.request_kategori = row.request_kategori || '';
-  form.plan_item_id = row.plan_item_id || null;
   form.request_sumber_anggaran = row.request_sumber_anggaran || '';
   form.request_kode_anggaran = row.request_kode_anggaran || '';
   form.request_pagu = row.request_pagu != null && row.request_pagu !== '' ? Number(row.request_pagu) : null;
   form.request_lokasi = row.request_lokasi || '';
   const d = row.detail || {};
-  form.request_target_pelaksanaan = d.request_target_pelaksanaan || '';
+  form.request_tgl_mulai_pengadaan = d.request_tgl_mulai_pengadaan ? parseDateInput(d.request_tgl_mulai_pengadaan) : null;
+  form.request_tgl_selesai_pengadaan = d.request_tgl_selesai_pengadaan ? parseDateInput(d.request_tgl_selesai_pengadaan) : null;
   form.request_jangka_waktu = d.request_jangka_waktu || '';
   form.request_jenis_kontrak = d.request_jenis_kontrak || null;
   form.request_cara_pembayaran = d.request_cara_pembayaran || '';
@@ -682,29 +654,29 @@ function applyDetail(row) {
 /** Payload header + detail untuk insert/update. */
 function headerPayload() {
   return {
-    request_nomor: form.request_nomor,
     request_tanggal: toYmd(form.request_tanggal),
     request_judul: form.request_judul,
     request_deskripsi: form.request_deskripsi,
-    metode_id: form.metode_id,
+    metode_id: null,
     organisasi_id: form.organisasi_id,
     unit_id:
       organisasiOptions.value.find((o) => o.organisasi_id === form.organisasi_id)?.organisasi_kode ||
       form.unit_id ||
       null,
-    request_pic: form.request_pic,
-    jenis_pengadaan_id: form.jenis_pengadaan_id,
-    request_kategori: form.request_kategori,
-    plan_item_id: form.plan_item_id,
+    request_pic: null,
+    jenis_pengadaan_id: null,
+    request_kategori: null,
+    plan_item_id: null,
     request_sumber_anggaran: form.request_sumber_anggaran,
-    request_kode_anggaran: form.request_kode_anggaran,
+    request_kode_anggaran: null,
     request_pagu: form.request_pagu,
     request_lokasi: form.request_lokasi,
     detail: {
       request_justifikasi: form.request_justifikasi,
       request_penunjukan_ke: form.request_penunjukan_ke,
       request_potensi_kenaikan_harga: form.request_potensi_kenaikan_harga,
-      request_target_pelaksanaan: form.request_target_pelaksanaan,
+      request_tgl_mulai_pengadaan: toYmd(form.request_tgl_mulai_pengadaan),
+      request_tgl_selesai_pengadaan: toYmd(form.request_tgl_selesai_pengadaan),
       request_jangka_waktu: form.request_jangka_waktu,
       request_jenis_kontrak: form.request_jenis_kontrak,
       request_cara_pembayaran: form.request_cara_pembayaran,
@@ -746,36 +718,6 @@ function closeWizard() {
 /** Muat picklist lokal modul ini. */
 async function loadPicklists() {
   try {
-    const res = await module(MODULE_ID, 'request', 'metode_picklist', {});
-    metodeOptions.value = unwrapList(res.result).map((m) => ({
-      label: `${m.metode_nama} (${m.metode_kode})`,
-      value: m.metode_id,
-    }));
-  } catch {
-    metodeOptions.value = [];
-  }
-  planItemPicklistError.value = '';
-  try {
-    const res = await module(MODULE_ID, 'request', 'plan_item_picklist', {});
-    planItemOptions.value = unwrapList(res.result).map((m) => ({
-      ...m,
-      label: formatPlanItemPicklistLabel(m, money),
-      value: m.plan_item_id,
-    }));
-  } catch (e) {
-    planItemOptions.value = [];
-    planItemPicklistError.value = formatUserFacingError(e);
-  }
-  try {
-    const res = await module(MODULE_ID, 'request', 'jenis_pengadaan_picklist', {});
-    jenisPengadaanOptions.value = unwrapList(res.result).map((m) => ({
-      label: m.jenis_pengadaan_nama,
-      value: m.jenis_pengadaan_id,
-    }));
-  } catch {
-    jenisPengadaanOptions.value = [];
-  }
-  try {
     const res = await module(MODULE_ID, 'request', 'jenis_kontrak_picklist', {});
     jenisKontrakOptions.value = unwrapList(res.result).map((m) => ({
       label: m.jenis_kontrak,
@@ -799,6 +741,20 @@ async function loadPicklists() {
     organisasiOptions.value = [];
   }
   applyDefaultOrganisasi();
+}
+
+/** Muat preview nomor PR untuk mode create (indikatif). */
+async function loadNomorPreview() {
+  if (hasId.value) return;
+  try {
+    const res = await module(MODULE_ID, 'request', 'nomor_preview', {
+      request_tanggal: toYmd(form.request_tanggal),
+    });
+    const row = res.result?.result ?? res.result;
+    nomorPreview.value = String(row?.request_nomor ?? '').trim();
+  } catch {
+    nomorPreview.value = '';
+  }
 }
 
 /** Muat bundel request untuk form edit. */
@@ -860,24 +816,40 @@ function toggleSection(key) {
   openSection[key] = !openSection[key];
 }
 
-/** Simpan lampiran. */
-async function saveDokumen() {
-  if (!form.request_id) return;
+/** Unggah berkas lalu simpan baris dokumen pendukung. */
+async function saveDokumenBaru(payload) {
+  if (!form.request_id || !payload?.file) return;
+  dokumenError.value = '';
   saving.value = true;
   try {
-    await module(MODULE_ID, 'request_dokumen', 'insert', {
+    const up = await moduleWithFiles(
+      MODULE_ID,
+      'request',
+      'file_upload',
+      { request_id: form.request_id },
+      { file: payload.file },
+    );
+    const out = up?.result?.result ?? up?.result ?? up;
+    const url = String(out?.url ?? '').trim();
+    if (!url) {
+      throw new Error('Berkas gagal diunggah.');
+    }
+    await module(MODULE_ID, 'request', 'dokumen_insert', {
       request_id: form.request_id,
-      ...dokumenForm,
+      request_dokumen_jenis: payload.jenis,
+      request_dokumen_nomor: payload.nomor || null,
+      request_dokumen_nama: payload.nama || null,
+      request_dokumen_tanggal: toYmd(payload.tanggal),
+      request_dokumen_publik: payload.publik,
+      request_dokumen_url: url,
     });
-    toast.success('Lampiran ditambahkan.');
-    showDokumenForm.value = false;
-    dokumenForm.request_dokumen_jenis = '';
-    dokumenForm.request_dokumen_url = '';
-    dokumenForm.request_dokumen_nama = '';
+    toast.success('Dokumen pendukung ditambahkan.');
+    showDokumenDialog.value = false;
     await loadDetail(form.request_id);
     notifySaved();
   } catch (e) {
-    toast.error(formatUserFacingError(e));
+    dokumenError.value = formatUserFacingError(e);
+    toast.error(dokumenError.value);
   } finally {
     saving.value = false;
   }
@@ -912,12 +884,7 @@ async function boot() {
     if (id) {
       await loadDetail(id);
     } else {
-      // Dibuka dari detail RUP: pilih paket RUP tersebut dan isi otomatis field yang cocok.
-      const planItemId = String(props.payload?.plan_item_id ?? '').trim();
-      if (planItemId && planItemOptions.value.some((o) => o.value === planItemId)) {
-        form.plan_item_id = planItemId;
-        onPlanItemChange(planItemId);
-      }
+      await loadNomorPreview();
     }
   } catch (e) {
     pageError.value = formatUserFacingError(e);
@@ -933,6 +900,13 @@ watch(
   },
 );
 
+watch(
+  () => form.request_tanggal,
+  () => {
+    if (!hasId.value) loadNomorPreview();
+  },
+);
+
 onMounted(() => {
   boot();
 });
@@ -945,7 +919,7 @@ onMounted(() => {
       <span class="re-head-icon"><i class="pi pi-file-plus" aria-hidden="true"></i></span>
       <div class="min-w-0">
         <h1 class="re-title">{{ formTitle }}</h1>
-        <p class="re-subtitle">Lengkapi informasi request pengadaan. Lampiran dapat ditambahkan setelah draft tersimpan.</p>
+        <p class="re-subtitle">Lengkapi informasi request pengadaan. Dokumen pendukung dapat ditambahkan setelah draft tersimpan.</p>
       </div>
       <RefStatusTag :status="headerStatus" class="re-head-status" />
     </header>
@@ -966,17 +940,9 @@ onMounted(() => {
           <section class="pld-card">
             <h2 class="pld-card-title"><i class="pi pi-file" aria-hidden="true"></i>Informasi Request</h2>
             <div class="pld-fields pld-fields--2">
-              <div class="pld-field pld-span-2">
-                <label for="ue-plan">Paket RUP (sudah disetujui)</label>
-                <Select id="ue-plan" v-model="form.plan_item_id" :options="planItemOptions" option-label="label" option-value="value" placeholder="Pilih paket RUP" size="small" class="w-full" filter show-clear :disabled="!editable" @update:model-value="onPlanItemChange" />
-                <Message v-if="planItemPicklistError" severity="error" size="small" :closable="false" class="mt-2">{{ planItemPicklistError }}</Message>
-                <small v-else-if="!planItemOptions.length" class="pld-hint">Belum ada paket RUP yang sudah disetujui.</small>
-                <small v-else class="pld-hint">Memilih paket RUP mengisi otomatis nama kegiatan, jenis, metode, anggaran, dan isian lain yang cocok.</small>
-              </div>
               <div class="pld-field">
                 <label for="ue-nomor">Nomor Request</label>
-                <InputText id="ue-nomor" v-model="form.request_nomor" size="small" class="w-full" placeholder="Otomatis" :disabled="!editable" />
-                <small class="pld-hint">Kosongkan agar nomor dibuat otomatis (PR-tahun-urutan).</small>
+                <InputText id="ue-nomor" :model-value="displayRequestNomor" size="small" class="w-full" placeholder="—" disabled />
               </div>
               <div class="pld-field">
                 <label for="ue-tanggal">Tanggal Pengajuan</label>
@@ -985,10 +951,6 @@ onMounted(() => {
               <div class="pld-field">
                 <label for="ue-unit">Unit Pemohon</label>
                 <Select id="ue-unit" v-model="form.organisasi_id" :options="organisasiOptions" option-label="label" option-value="organisasi_id" placeholder="Pilih unit kerja" size="small" filter show-clear class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field">
-                <label for="ue-pic">Pemohon / PIC</label>
-                <InputText id="ue-pic" v-model="form.request_pic" size="small" class="w-full" :disabled="!editable" />
               </div>
               <div class="pld-field pld-span-2">
                 <label for="ue-judul">Nama Kegiatan <span class="pld-req">*</span></label>
@@ -1001,36 +963,24 @@ onMounted(() => {
             </div>
           </section>
 
-          <!-- Klasifikasi Pengadaan -->
-          <section class="pld-card">
-            <h2 class="pld-card-title"><i class="pi pi-tag" aria-hidden="true"></i>Klasifikasi Pengadaan</h2>
-            <div class="pld-fields pld-fields--3">
-              <div class="pld-field">
-                <label for="ue-jenis">Jenis Pengadaan</label>
-                <Select id="ue-jenis" v-model="form.jenis_pengadaan_id" :options="jenisPengadaanOptions" option-label="label" option-value="value" placeholder="Pilih jenis" size="small" class="w-full" filter show-clear :disabled="!editable" />
-              </div>
-              <div class="pld-field">
-                <label for="ue-kategori">Kategori</label>
-                <InputText id="ue-kategori" v-model="form.request_kategori" size="small" class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field">
-                <label for="ue-metode">Metode Pengadaan</label>
-                <Select id="ue-metode" v-model="form.metode_id" :options="metodeOptions" option-label="label" option-value="value" placeholder="Pilih metode" size="small" class="w-full" filter show-clear :disabled="!editable" />
-              </div>
-            </div>
-          </section>
-
           <!-- Anggaran -->
           <section class="pld-card">
             <h2 class="pld-card-title"><i class="pi pi-wallet" aria-hidden="true"></i>Anggaran</h2>
             <div class="pld-fields pld-fields--2">
               <div class="pld-field">
                 <label for="ue-sumber">Sumber Anggaran</label>
-                <InputText id="ue-sumber" v-model="form.request_sumber_anggaran" size="small" class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field">
-                <label for="ue-kode">Kode Anggaran</label>
-                <InputText id="ue-kode" v-model="form.request_kode_anggaran" size="small" class="w-full" :disabled="!editable" />
+                <Select
+                  id="ue-sumber"
+                  v-model="form.request_sumber_anggaran"
+                  :options="sumberAnggaranSelectOptions"
+                  option-label="label"
+                  option-value="value"
+                  placeholder="Pilih sumber"
+                  size="small"
+                  class="w-full"
+                  show-clear
+                  :disabled="!editable"
+                />
               </div>
               <div class="pld-field">
                 <label for="ue-pagu">Pagu Anggaran</label>
@@ -1040,9 +990,22 @@ onMounted(() => {
                 </InputGroup>
               </div>
               <div class="pld-field">
-                <label>HPS / OE</label>
-                <p class="ue-hps-value">{{ money(totalHps) }}</p>
-                <small class="pld-hint">Dihitung otomatis dari rincian ruang lingkup.</small>
+                <label for="ue-hps">HPS</label>
+                <InputGroup>
+                  <InputGroupAddon>Rp</InputGroupAddon>
+                  <InputNumber
+                    id="ue-hps"
+                    :model-value="totalHps"
+                    locale="id-ID"
+                    :min="0"
+                    :max-fraction-digits="2"
+                    size="small"
+                    class="w-full ue-hps-readonly"
+                    readonly
+                    disabled
+                  />
+                </InputGroup>
+                <small class="pld-hint">Total otomatis dari rincian kebutuhan.</small>
               </div>
             </div>
           </section>
@@ -1056,50 +1019,12 @@ onMounted(() => {
                 <InputText id="ue-lokasi" v-model="form.request_lokasi" size="small" class="w-full" :disabled="!editable" />
               </div>
               <div class="pld-field">
-                <label for="ue-target">Target Pelaksanaan</label>
-                <InputText id="ue-target" v-model="form.request_target_pelaksanaan" size="small" class="w-full" :disabled="!editable" />
+                <label for="ue-tgl-mulai">Target mulai pengadaan</label>
+                <DatePicker id="ue-tgl-mulai" v-model="form.request_tgl_mulai_pengadaan" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" />
               </div>
               <div class="pld-field">
-                <label for="ue-jangka">Jangka Waktu Pelaksanaan</label>
-                <InputText id="ue-jangka" v-model="form.request_jangka_waktu" size="small" class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field">
-                <label for="ue-kontrak">Jenis Kontrak</label>
-                <Select id="ue-kontrak" :model-value="form.request_jenis_kontrak" :options="jenisKontrakSelectOptions" option-label="label" option-value="value" placeholder="Pilih jenis kontrak" size="small" class="w-full" show-clear :disabled="!editable" @update:model-value="onJenisKontrakChange" />
-              </div>
-              <div class="pld-field">
-                <label for="ue-pic-teknis">PIC Teknis</label>
-                <InputText id="ue-pic-teknis" v-model="form.request_pic_teknis" size="small" class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field">
-                <label for="ue-tkdn">Kebutuhan TKDN</label>
-                <InputText id="ue-tkdn" v-model="form.request_tkdn" size="small" class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field pld-span-2">
-                <label for="ue-bayar">Cara Pembayaran</label>
-                <Textarea id="ue-bayar" v-model="form.request_cara_pembayaran" rows="2" size="small" class="w-full" :disabled="!editable" />
-              </div>
-            </div>
-          </section>
-
-          <!-- Justifikasi Penunjukan (hanya metode penunjukan) -->
-          <section v-if="isPenunjukan" class="pld-card">
-            <h2 class="pld-card-title"><i class="pi pi-comment" aria-hidden="true"></i>Justifikasi Penunjukan</h2>
-            <Message severity="info" :closable="false" class="mb-2">
-              Metode penunjukan: justifikasi wajib diisi sebelum request diajukan.
-            </Message>
-            <div class="pld-fields pld-fields--2">
-              <div class="pld-field pld-span-2">
-                <label for="ue-justifikasi">Justifikasi <span class="pld-req">*</span></label>
-                <Textarea id="ue-justifikasi" v-model="form.request_justifikasi" rows="3" size="small" class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field">
-                <label for="ue-penunjukan">Penunjukan ke</label>
-                <InputText id="ue-penunjukan" v-model="form.request_penunjukan_ke" size="small" class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field">
-                <label for="ue-kenaikan">Potensi Kenaikan Harga</label>
-                <InputText id="ue-kenaikan" v-model="form.request_potensi_kenaikan_harga" size="small" class="w-full" :disabled="!editable" />
+                <label for="ue-tgl-selesai">Target selesai pengadaan</label>
+                <DatePicker id="ue-tgl-selesai" v-model="form.request_tgl_selesai_pengadaan" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" />
               </div>
             </div>
           </section>
@@ -1238,44 +1163,53 @@ onMounted(() => {
       </template>
           </section>
 
-          <!-- Lampiran -->
+          <!-- Dokumen Pendukung -->
           <section class="pld-card">
             <div class="ue-toolbar">
-              <h2 class="pld-card-title m-0"><i class="pi pi-paperclip" aria-hidden="true"></i>Lampiran</h2>
-              <Button v-if="hasId && can('request_dokumen_insert') && editable" class="ml-auto" label="Tambah" icon="pi pi-plus" size="small" severity="secondary" outlined @click="showDokumenForm = true" />
+              <h2 class="pld-card-title m-0"><i class="pi pi-paperclip" aria-hidden="true"></i>Dokumen Pendukung</h2>
+              <Button
+                v-if="hasId && can('request_dokumen_insert') && editable"
+                class="ml-auto"
+                label="Tambah"
+                icon="pi pi-plus"
+                size="small"
+                severity="secondary"
+                outlined
+                @click="showDokumenDialog = true"
+              />
             </div>
-            <p v-if="!hasId" class="ue-muted">Simpan draft terlebih dahulu untuk menambahkan lampiran.</p>
-            <template v-else>
+            <p v-if="!hasId" class="ue-muted">Simpan draft terlebih dahulu untuk menambahkan dokumen pendukung.</p>
+            <div v-else class="pl-table-scroll">
               <DataTable :value="detail?.dokumen || []" data-key="request_dokumen_id" size="small">
-                <template #empty><div class="ue-empty">Belum ada lampiran.</div></template>
-                <Column field="request_dokumen_jenis" header="Jenis" />
-                <Column field="request_dokumen_nama" header="Nama"><template #body="{ data }">{{ data.request_dokumen_nama || '—' }}</template></Column>
-                <Column field="request_dokumen_url" header="Tautan" />
-                <Column header="" style="width: 5rem">
+                <template #empty><div class="ue-empty">Belum ada dokumen pendukung.</div></template>
+                <Column field="request_dokumen_jenis" header="Jenis" style="min-width: 8rem" />
+                <Column header="Nomor" style="min-width: 7rem"><template #body="{ data }">{{ data.request_dokumen_nomor || '—' }}</template></Column>
+                <Column header="Nama" style="min-width: 9rem"><template #body="{ data }">{{ data.request_dokumen_nama || '—' }}</template></Column>
+                <Column header="Tanggal" style="width: 7rem"><template #body="{ data }">{{ formatDokumenTanggal(data.request_dokumen_tanggal) }}</template></Column>
+                <Column header="Publik" style="width: 5rem"><template #body="{ data }">{{ data.request_dokumen_publik ? 'Ya' : 'Tidak' }}</template></Column>
+                <Column header="" style="width: 6.5rem">
                   <template #body="{ data }">
-                    <Button v-if="can('request_dokumen_delete') && editable" icon="pi pi-trash" severity="danger" text size="small" aria-label="Hapus lampiran" @click="deleteDokumen(data)" />
+                    <a
+                      v-if="data.request_dokumen_url"
+                      :href="data.request_dokumen_url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="pl-icon-btn"
+                      aria-label="Buka dokumen"
+                    ><i class="pi pi-external-link" aria-hidden="true"></i></a>
+                    <Button
+                      v-if="can('request_dokumen_delete') && editable"
+                      icon="pi pi-trash"
+                      severity="danger"
+                      text
+                      size="small"
+                      aria-label="Hapus dokumen"
+                      @click="deleteDokumen(data)"
+                    />
                   </template>
                 </Column>
               </DataTable>
-              <div v-if="showDokumenForm" class="ue-form-grid">
-                <div class="ue-field">
-                  <label for="ue-dok-jenis">Jenis</label>
-                  <InputText id="ue-dok-jenis" v-model="dokumenForm.request_dokumen_jenis" size="small" class="w-full" />
-                </div>
-                <div class="ue-field">
-                  <label for="ue-dok-nama">Nama</label>
-                  <InputText id="ue-dok-nama" v-model="dokumenForm.request_dokumen_nama" size="small" class="w-full" />
-                </div>
-                <div class="ue-field ue-span-2">
-                  <label for="ue-dok-url">Tautan / path</label>
-                  <InputText id="ue-dok-url" v-model="dokumenForm.request_dokumen_url" size="small" class="w-full" />
-                </div>
-                <div class="ue-toolbar">
-                  <Button label="Batal" severity="secondary" outlined size="small" @click="showDokumenForm = false" />
-                  <Button label="Simpan lampiran" size="small" :loading="saving" @click="saveDokumen" />
-                </div>
-              </div>
-            </template>
+            </div>
           </section>
         </div>
 
@@ -1323,8 +1257,8 @@ onMounted(() => {
             <div v-if="!(detail?.dokumen || []).length" class="pld-doc-warn">
               <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
               <div>
-                <strong>Lampiran belum ditambahkan.</strong>
-                <span>Tambahkan lampiran setelah draft tersimpan.</span>
+                <strong>Dokumen pendukung belum ditambahkan.</strong>
+                <span>Tambahkan dokumen setelah draft tersimpan.</span>
               </div>
             </div>
           </section>
@@ -1393,10 +1327,10 @@ onMounted(() => {
                   <th scope="col">No</th>
                   <th scope="col">Barang/Jasa</th>
                   <th scope="col">Spesifikasi</th>
-                  <th scope="col">Jumlah</th>
-                  <th scope="col">Satuan</th>
-                  <th scope="col">Harga satuan</th>
-                  <th scope="col">Subtotal</th>
+                  <th scope="col" class="ue-col-qty">Jumlah</th>
+                  <th scope="col" class="ue-col-satuan">Satuan</th>
+                  <th scope="col" class="ue-col-harga">Harga satuan</th>
+                  <th scope="col" class="ue-col-sub">Subtotal</th>
                   <th v-if="editable" scope="col"><span class="sr-only">Aksi</span></th>
                 </tr>
               </thead>
@@ -1405,10 +1339,10 @@ onMounted(() => {
                   <td class="ue-edit-no">{{ index + 1 }}</td>
                   <td>{{ item.request_lingkup_item_nama || '—' }}</td>
                   <td>{{ item.request_lingkup_item_spesifikasi || '—' }}</td>
-                  <td>{{ item.request_lingkup_item_qty ?? '—' }}</td>
-                  <td>{{ item.request_lingkup_item_satuan || '—' }}</td>
-                  <td class="ue-money">{{ item.request_lingkup_item_harga_satuan != null ? money(item.request_lingkup_item_harga_satuan) : '—' }}</td>
-                  <td class="ue-money ue-edit-sub">{{ money(draftItemSubtotal(index)) }}</td>
+                  <td class="ue-col-qty ue-num">{{ item.request_lingkup_item_qty ?? '—' }}</td>
+                  <td class="ue-col-satuan">{{ item.request_lingkup_item_satuan || '—' }}</td>
+                  <td class="ue-col-harga ue-money">{{ item.request_lingkup_item_harga_satuan != null ? money(item.request_lingkup_item_harga_satuan) : '—' }}</td>
+                  <td class="ue-col-sub ue-money ue-edit-sub">{{ money(draftItemSubtotal(index)) }}</td>
                   <td v-if="editable" class="ue-edit-act">
                     <Button
                       icon="pi pi-pencil"
@@ -1469,6 +1403,13 @@ onMounted(() => {
       :saving="itemBaru.saving"
       :error="itemBaru.error"
       @save="simpanItemBaru"
+    />
+
+    <RequestDokumenDialog
+      v-model:visible="showDokumenDialog"
+      :saving="saving"
+      :error="dokumenError"
+      @save="saveDokumenBaru"
     />
   </div>
 </template>

@@ -10,6 +10,7 @@ import {
 } from '../_shared/eprocRequestApproval.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { loadRequestLingkupTree } from '../_shared/eprocRequestService.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -153,18 +154,12 @@ async function loadRequest(
     const detail = (await knex.schema.hasTable('request_detail'))
         ? ((await knex('request_detail').where({ request_id: requestId }).first()) ?? null)
         : null;
-    const lingkup = (await knex.schema.hasTable('request_lingkup'))
-        ? await knex('request_lingkup')
-              .where({ request_id: requestId })
-              .orderBy('request_lingkup_urutan', 'asc')
-              .select(
-                  'request_lingkup_id',
-                  'request_lingkup_nama',
-                  'request_lingkup_uraian',
-                  'request_lingkup_urutan',
-              )
-        : [];
-    return { ...row, detail, lingkup };
+    const lingkup = await loadRequestLingkupTree(knex, requestId);
+    const dokumen =
+        (await knex.schema.hasTable('request_dokumen'))
+            ? await knex('request_dokumen').where({ request_id: requestId }).orderBy('created_at', 'desc')
+            : [];
+    return { ...row, detail, lingkup, dokumen };
 }
 
 /** Nama pemohon dari user pembuat instance approval. */

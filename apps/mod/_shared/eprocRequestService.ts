@@ -25,6 +25,7 @@ import { listMdItemPicklist } from './eprocMdItemService.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import { getStrukturUserContext, listOrganisasiPicklist, STR_TABLE } from './eprocStruktur.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { saveRequestFile, validateRequestUpload } from './requestFileStorage.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import {
@@ -198,6 +199,9 @@ const USULAN_DETAIL_TEXT_COLS = [
     'request_pic_teknis',
 ] as const;
 
+/** Kolom tanggal di request_detail. */
+const USULAN_DETAIL_DATE_COLS = ['request_tgl_mulai_pengadaan', 'request_tgl_selesai_pengadaan'] as const;
+
 /** Isi kolom identitas header bila kolom ada di skema. */
 async function applyHeaderIdentitas(
     knex: Knex,
@@ -206,6 +210,10 @@ async function applyHeaderIdentitas(
     mode: 'insert' | 'update',
 ): Promise<void> {
     for (const col of USULAN_HEADER_TEXT_COLS) {
+        // Nomor PR hanya ditetapkan server saat insert (nextRequestNomor); tidak boleh diubah lewat API.
+        if (col === 'request_nomor') {
+            continue;
+        }
         if (mode === 'update' && params[col] === undefined) {
             continue;
         }
@@ -329,6 +337,14 @@ async function upsertDetail(
         }
         if (await knex.schema.hasColumn('request_detail', col)) {
             payload[col] = parseOptionalText(opts.detail[col]);
+        }
+    }
+    for (const col of USULAN_DETAIL_DATE_COLS) {
+        if (!opts.includeMissing && opts.detail[col] === undefined) {
+            continue;
+        }
+        if (await knex.schema.hasColumn('request_detail', col)) {
+            payload[col] = parseOptionalDate(opts.detail[col]);
         }
     }
     const existing = await knex('request_detail').where({ request_id: opts.requestId }).first();
@@ -527,8 +543,8 @@ async function recalcRequestHps(
     return hps;
 }
 
-/** Muat pohon lingkup + item terurut. */
-async function loadLingkupTree(knex: Knex, requestId: string): Promise<
+/** Muat pohon lingkup + item terurut (dipakai modul request-view & request-approval). */
+export async function loadRequestLingkupTree(knex: Knex, requestId: string): Promise<
     Array<Record<string, unknown> & { items: Record<string, unknown>[] }>
 > {
     if (!(await knex.schema.hasTable('request_lingkup'))) {
@@ -795,7 +811,7 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
     }
 
     const flags = await loadFlags(knex, tenantId);
-    const lingkup = await loadLingkupTree(knex, requestId);
+    const lingkup = await loadRequestLingkupTree(knex, requestId);
 
     // Nama unit pemohon untuk header detail.
     let unitNama: string | null = null;
@@ -856,19 +872,38 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
     };
 }
 
-/** Nomor request berikutnya PR-{tahun}-{urut}: angka akhir tertinggi tahun itu + 1 (dikunci per tenant+tahun). */
-async function nextRequestNomor(trx: Knex, tenantId: string, tanggal: unknown): Promise<string> {
+/** Tahun kalender dari tanggal pengajuan (fallback tahun berjalan). */
+function requestNomorTahun(tanggal: unknown): number {
     const d = tanggal ? new Date(String(tanggal)) : new Date();
-    const tahun = Number.isFinite(d.getTime()) ? d.getFullYear() : new Date().getFullYear();
-    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`request_nomor:${tenantId}:${tahun}`]);
+    return Number.isFinite(d.getTime()) ? d.getFullYear() : new Date().getFullYear();
+}
+
+/** Hitung nomor PR berikutnya dari MAX urut tahun (tanpa lock — hanya preview UI). */
+export async function peekRequestNomor(knex: Knex, tenantId: string, tanggal: unknown): Promise<string> {
+    const tahun = requestNomorTahun(tanggal);
     const prefix = `PR-${tahun}-`;
-    const res = (await trx.raw(
+    const res = (await knex.raw(
         `SELECT COALESCE(MAX(CAST(substring(request_nomor FROM '[0-9]+$') AS integer)), 0) AS maks
            FROM request
           WHERE tenant_id = ? AND request_nomor LIKE ? AND request_nomor ~ '[0-9]+$'`,
         [tenantId, `${prefix}%`],
     )) as { rows: { maks: number | string }[] };
     return formatRequestKode(tahun, Number(res.rows[0]?.maks ?? 0) + 1);
+}
+
+/** Preview nomor untuk form create (indikatif; insert memakai nextRequestNomor + lock). */
+export async function requestNomorPreview(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'request');
+    const tenantId = tenantOf(ctx);
+    const nomor = await peekRequestNomor(knex, tenantId, params.request_tanggal);
+    return { request_nomor: nomor };
+}
+
+/** Nomor request berikutnya PR-{tahun}-{urut}: angka akhir tertinggi tahun itu + 1 (dikunci per tenant+tahun). */
+async function nextRequestNomor(trx: Knex, tenantId: string, tanggal: unknown): Promise<string> {
+    const tahun = requestNomorTahun(tanggal);
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`request_nomor:${tenantId}:${tahun}`]);
+    return peekRequestNomor(trx, tenantId, tanggal);
 }
 
 /** Buat request draft (+ detail opsional). */
@@ -939,6 +974,8 @@ export async function requestInsert(knex: Knex, ctx: Ctx, params: Record<string,
                     request_penunjukan_ke: detailIn.request_penunjukan_ke ?? null,
                     request_potensi_kenaikan_harga: detailIn.request_potensi_kenaikan_harga ?? null,
                     request_target_pelaksanaan: detailIn.request_target_pelaksanaan ?? null,
+                    request_tgl_mulai_pengadaan: detailIn.request_tgl_mulai_pengadaan ?? null,
+                    request_tgl_selesai_pengadaan: detailIn.request_tgl_selesai_pengadaan ?? null,
                     request_jangka_waktu: detailIn.request_jangka_waktu ?? null,
                     request_jenis_kontrak: detailIn.request_jenis_kontrak ?? null,
                     request_cara_pembayaran: detailIn.request_cara_pembayaran ?? null,
@@ -1135,7 +1172,7 @@ export async function requestSubmit(knex: Knex, ctx: Ctx, params: Record<string,
     let hps: number;
     let lingkupTree: Array<Record<string, unknown> & { items: Record<string, unknown>[] }> = [];
     if (await knex.schema.hasTable('request_lingkup')) {
-        lingkupTree = await loadLingkupTree(knex, requestId);
+        lingkupTree = await loadRequestLingkupTree(knex, requestId);
         assertLingkupForSubmit(lingkupTree, {
             jenisKontrak: (detail as { request_jenis_kontrak?: unknown } | null)?.request_jenis_kontrak,
         });
@@ -1455,10 +1492,13 @@ export async function requestDokumenInsert(knex: Knex, ctx: Ctx, params: Record<
     const jenis = requireText(params.request_dokumen_jenis, REQUEST_MSG.DOKUMEN_REQUIRED);
     const url = requireText(params.request_dokumen_url, REQUEST_MSG.DOKUMEN_REQUIRED);
     const nama = String(params.request_dokumen_nama ?? '').trim() || null;
+    const nomor = String(params.request_dokumen_nomor ?? '').trim() || null;
+    const tanggal = parseOptionalDate(params.request_dokumen_tanggal);
+    const publik = params.request_dokumen_publik === true || params.request_dokumen_publik === 1 || params.request_dokumen_publik === '1';
 
     const id = randomUUID();
     const now = knex.fn.now();
-    const row = {
+    const row: Record<string, unknown> = {
         request_dokumen_id: id,
         tenant_id: tenantId,
         request_id: requestId,
@@ -1470,12 +1510,40 @@ export async function requestDokumenInsert(knex: Knex, ctx: Ctx, params: Record<
         created_at: now,
         updated_at: now,
     };
+    if (await knex.schema.hasColumn('request_dokumen', 'request_dokumen_nomor')) {
+        row.request_dokumen_nomor = nomor;
+    }
+    if (await knex.schema.hasColumn('request_dokumen', 'request_dokumen_tanggal')) {
+        row.request_dokumen_tanggal = tanggal;
+    }
+    if (await knex.schema.hasColumn('request_dokumen', 'request_dokumen_publik')) {
+        row.request_dokumen_publik = publik;
+    }
     await knex('request_dokumen').insert(row);
     await audit(knex, ctx, tenantId, 'request_dokumen', id, 'insert', null, row);
 
     return {
         result: { ok: true, request_dokumen_id: id },
-        message: 'Lampiran ditambahkan.',
+        message: 'Dokumen pendukung ditambahkan.',
+    };
+}
+
+/** Unggah berkas dokumen PR (simpan ke storage publik). */
+export async function requestFileUpload(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTable(knex, 'request');
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    assertStandaloneRequestForm(flags);
+
+    const requestId = requireUuid(params.request_id);
+    const header = await fetchRequest(knex, tenantId, requestId);
+    assertEditableStatus(header.request_status, REQUEST_MSG.STATUS_MUTATE_CHILD);
+
+    const info = validateRequestUpload(params.file_name, params.file);
+    const url = await saveRequestFile(requestId, info.ext, params.file as Buffer);
+    return {
+        result: { ok: true, url, nama: String(params.file_name ?? ''), ukuran: (params.file as Buffer).length },
+        message: 'Berkas diunggah.',
     };
 }
 

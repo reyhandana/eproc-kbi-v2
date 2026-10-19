@@ -106,6 +106,31 @@ html[data-theme='dark'] .module-request-view .drc-hl-match {
   color: var(--drc-primary);
 }
 
+/* Halaman detail — scroll vertikal (sama pola plan) */
+.module-request-view .pl-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1.25rem;
+  background: var(--drc-page-bg);
+}
+
+.module-request-view .pl-page > * {
+  flex: 0 0 auto;
+}
+
+.module-request-view .pl-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
 .module-request-view .pl-d-card {
   background: var(--drc-surface);
   border: 1px solid var(--drc-border);
@@ -262,6 +287,106 @@ html[data-theme='dark'] .module-request-view .drc-hl-match {
   color: var(--drc-primary);
 }
 
+/* Kartu isian read-only — selaras grid form request-edit */
+.module-request-view .rv-fields {
+  display: grid;
+  gap: 0.75rem 1rem;
+}
+
+.module-request-view .rv-fields--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.module-request-view .rv-span-2 {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .module-request-view .rv-fields--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .module-request-view .rv-span-2 {
+    grid-column: auto;
+  }
+}
+
+.module-request-view .rv-label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .rv-value {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--drc-text);
+  word-break: break-word;
+}
+
+.module-request-view .rv-value--strong {
+  font-weight: 600;
+}
+
+.module-request-view .rv-value--money {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.module-request-view .rv-value--icon {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.module-request-view .rv-value--icon .pi {
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-request-view .rv-field--area .rv-value {
+  white-space: pre-wrap;
+}
+
+.module-request-view .rv-hint {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .rv-lumpsum-msg {
+  margin-bottom: 0.75rem;
+}
+
+.module-request-view .rv-lingkup-head {
+  margin: 0 0 0.65rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.module-request-view .rv-rincian-head {
+  margin: 0.85rem 0 0.45rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .rv-lingkup-meta {
+  margin-bottom: 0.25rem;
+}
+
+.module-request-view .rv-dokumen-empty {
+  padding: 1.25rem 0.5rem;
+  text-align: center;
+}
+
 .module-request-view .pl-d-dl {
   display: grid;
   grid-template-columns: 11rem minmax(0, 1fr);
@@ -276,6 +401,21 @@ html[data-theme='dark'] .module-request-view .drc-hl-match {
 
 .module-request-view .pl-d-dl dd {
   margin: 0;
+}
+
+.module-request-view .pl-d-money {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.module-request-view .pl-d-hps-hint {
+  display: block;
+  margin-top: 0.2rem;
+  font-weight: 400;
+}
+
+.module-request-view .pl-d-qty {
+  font-variant-numeric: tabular-nums;
 }
 
 .module-request-view .pl-d-person,

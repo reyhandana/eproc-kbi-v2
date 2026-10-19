@@ -115,35 +115,28 @@ export function planAutofillPatch(
     if (lokasi) {
         patch.request_lokasi = lokasi;
     }
-    const sumberRup = text(opt.plan_item_sumber_anggaran);
-    if (sumberRup) {
-        patch.request_sumber_anggaran = sumberRup;
+    const kategori = text(opt.plan_item_kategori).toLowerCase();
+    if (kategori === 'capex' || kategori === 'opex') {
+        patch.request_sumber_anggaran = kategori.toUpperCase();
     } else {
-        const tipe = text(opt.plan_tipe).toUpperCase();
-        const tahun = String(opt.plan_tahun ?? '').trim();
-        if (tipe && tahun) {
-            patch.request_sumber_anggaran = `${tipe} Tahun ${tahun}`;
-        } else if (tipe) {
-            patch.request_sumber_anggaran = tipe;
+        const sumberRup = text(opt.plan_item_sumber_anggaran);
+        if (sumberRup) {
+            patch.request_sumber_anggaran = sumberRup;
+        } else {
+            const tipe = text(opt.plan_tipe).toUpperCase();
+            const tahun = String(opt.plan_tahun ?? '').trim();
+            if (tipe && tahun) {
+                patch.request_sumber_anggaran = `${tipe} Tahun ${tahun}`;
+            } else if (tipe) {
+                patch.request_sumber_anggaran = tipe;
+            }
         }
-    }
-    const kode = text(opt.plan_item_kode_anggaran);
-    if (kode) {
-        patch.request_kode_anggaran = kode;
     }
     if (opt.plan_item_pagu != null && String(opt.plan_item_pagu).trim() !== '') {
         const pagu = Number(opt.plan_item_pagu);
         if (Number.isFinite(pagu)) {
             patch.request_pagu = pagu;
         }
-    }
-    const kontrak = text(opt.plan_item_jenis_kontrak);
-    if (kontrak) {
-        patch.request_jenis_kontrak = kontrak;
-    }
-    const pic = text(opt.plan_item_pic);
-    if (pic) {
-        patch.request_pic = pic;
     }
     const mulai = ymdFromUnknown(opt.plan_item_tgl_mulai_pelaksanaan);
     const selesai = ymdFromUnknown(opt.plan_item_tgl_selesai);

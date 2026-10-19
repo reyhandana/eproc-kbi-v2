@@ -304,10 +304,8 @@ describe('planAutofillPatch', () => {
             metode_id: '22222222-2222-4222-8222-222222222222',
             plan_item_lokasi: 'Jakarta',
             plan_item_sumber_anggaran: 'APBN',
-            plan_item_kode_anggaran: '5.1.02',
+            plan_item_kategori: 'capex',
             plan_item_pagu: 150000000,
-            plan_item_jenis_kontrak: 'Lumpsum',
-            plan_item_pic: 'Andi',
             plan_item_tgl_mulai_pelaksanaan: '2026-03-01',
             plan_item_tgl_selesai: '2026-12-31',
         });
@@ -316,11 +314,9 @@ describe('planAutofillPatch', () => {
         assert.equal(patch.jenis_pengadaan_id, '11111111-1111-4111-8111-111111111111');
         assert.equal(patch.metode_id, '22222222-2222-4222-8222-222222222222');
         assert.equal(patch.request_lokasi, 'Jakarta');
-        assert.equal(patch.request_sumber_anggaran, 'APBN');
-        assert.equal(patch.request_kode_anggaran, '5.1.02');
+        assert.equal(patch.request_sumber_anggaran, 'CAPEX');
         assert.equal(patch.request_pagu, 150000000);
-        assert.equal(patch.request_jenis_kontrak, 'Lumpsum');
-        assert.equal(patch.request_pic, 'Andi');
+        assert.equal(patch.request_kode_anggaran, undefined);
         assert.equal(patch.request_target_pelaksanaan, '2026-03-01 s.d. 2026-12-31');
     });
 

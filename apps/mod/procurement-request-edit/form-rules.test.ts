@@ -15,7 +15,7 @@ const FULL = {
     jenis_kontrak: 'harga-satuan',
     pagu: 1000,
     hps: 900,
-    sumber_anggaran: 'RKAP',
+    sumber_anggaran: 'CAPEX',
     tahap_count: 3,
     persyaratan_count: 2,
     tim_count: 1,
@@ -34,8 +34,11 @@ describe('evaluateForm', () => {
     });
     it('hitungan nol dan flag false dianggap kosong', () => {
         const r = evaluateForm({ ...FULL, item_count: 0, alokasi_valid: false, hps: 0 });
-        assert.deepEqual(r.sections.find((s) => s.key === 'sumber')?.missing, ['Minimal satu item', 'Jumlah alokasi sesuai sisa']);
-        assert.deepEqual(r.sections.find((s) => s.key === 'anggaran')?.missing, ['HPS (dari item)']);
+        assert.deepEqual(
+            r.sections.find((s) => s.key === 'informasi')?.missing,
+            ['Minimal satu item', 'Jumlah alokasi sesuai sisa'],
+        );
+        assert.deepEqual(r.sections.find((s) => s.key === 'klasifikasi')?.missing?.includes('HPS (dari item)'), true);
     });
 });
 

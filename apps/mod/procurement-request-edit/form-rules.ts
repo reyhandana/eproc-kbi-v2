@@ -33,50 +33,32 @@ export type ProcReqFormSection = {
 export const PROC_REQ_FORM_SECTIONS: readonly ProcReqFormSection[] = [
     {
         key: 'informasi',
-        title: 'Informasi',
+        title: 'Informasi & Sumber',
         fields: [
             { key: 'proc_req_judul', label: 'Judul' },
             { key: 'tahun_anggaran', label: 'Tahun Anggaran' },
             { key: 'organisasi_id', label: 'Unit' },
-        ],
-    },
-    {
-        key: 'sumber',
-        title: 'Sumber & Item',
-        fields: [
             { key: 'item_count', label: 'Minimal satu item' },
             { key: 'alokasi_valid', label: 'Jumlah alokasi sesuai sisa' },
         ],
     },
     {
         key: 'klasifikasi',
-        title: 'Klasifikasi',
+        title: 'Klasifikasi & Anggaran',
         fields: [
             { key: 'metode_id', label: 'Metode Pengadaan' },
             { key: 'jenis_pengadaan_id', label: 'Jenis Pengadaan' },
             { key: 'kategori', label: 'Kategori' },
             { key: 'jenis_kontrak', label: 'Jenis Kontrak' },
-        ],
-    },
-    {
-        key: 'anggaran',
-        title: 'Anggaran',
-        fields: [
             { key: 'pagu', label: 'Pagu' },
             { key: 'hps', label: 'HPS (dari item)' },
             { key: 'sumber_anggaran', label: 'Sumber Anggaran' },
-        ],
-    },
-    { key: 'jadwal', title: 'Jadwal Tahapan', fields: [{ key: 'tahap_count', label: 'Tahapan' }] },
-    { key: 'persyaratan', title: 'Persyaratan', fields: [{ key: 'persyaratan_count', label: 'Persyaratan' }] },
-    {
-        key: 'tim',
-        title: 'Tim & Penyedia',
-        fields: [
             { key: 'tim_count', label: 'Anggota tim' },
             { key: 'vendor_count', label: 'Penyedia diundang' },
         ],
     },
+    { key: 'jadwal', title: 'Jadwal Tahapan', fields: [{ key: 'tahap_count', label: 'Tahapan' }] },
+    { key: 'persyaratan', title: 'Persyaratan', fields: [{ key: 'persyaratan_count', label: 'Persyaratan' }] },
 ];
 
 /** Ringkasan kelengkapan satu bagian. */
@@ -136,7 +118,7 @@ export function validateForSave(values: ProcReqFormValues, mode: ProcReqSaveMode
     }
     // Server menyimpan draf bersama item + sumbernya, jadi minimal satu item wajib ada sejak draf.
     if (!isFilled('item_count', values.item_count)) {
-        return 'Tambahkan minimal satu item dari Purchase Request atau paket RUP (tab Sumber & Item).';
+        return 'Tambahkan minimal satu item dari Purchase Request (tab Informasi & Sumber).';
     }
     if (values.alokasi_valid !== true) {
         return 'Jumlah alokasi harus lebih dari nol dan tidak melebihi sisa pada sumbernya.';
@@ -153,7 +135,7 @@ export function validateForSave(values: ProcReqFormValues, mode: ProcReqSaveMode
     return null;
 }
 
-/** Satu sumber alokasi item (PR/RUP) dengan jumlah dialokasikan dan sisa yang boleh diambil. */
+/** Satu sumber alokasi item (PR) dengan jumlah dialokasikan dan sisa yang boleh diambil. */
 export type ItemPrSumber = { qty_alokasi?: unknown; sisa_qty?: unknown };
 
 /** Isian satu item ProcReq yang divalidasi di dialog ubah item. */

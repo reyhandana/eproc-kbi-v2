@@ -12,6 +12,7 @@ import { useUtils } from '@/composables/useUtils';
 import ApprovalTimeline from './ApprovalTimeline.vue';
 import RefStatusTag from './RefStatusTag.vue';
 import UserAvatar from './UserAvatar.vue';
+import { polaLabel } from './procReqStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -67,6 +68,19 @@ const itemRows = computed(() => (Array.isArray(request.value.items) ? request.va
 /** Jadwal tahapan dan persyaratan untuk tinjauan. */
 const tahapRows = computed(() => (Array.isArray(request.value.tahap) ? request.value.tahap : []));
 const syaratRows = computed(() => (Array.isArray(request.value.persyaratan) ? request.value.persyaratan : []));
+const dokumenRows = computed(() => (Array.isArray(request.value.dokumen) ? request.value.dokumen : []));
+const timUser = computed(() => (Array.isArray(request.value.tim) ? request.value.tim : []).filter((t) => t.peran === 'user'));
+const timPengadaan = computed(() => (Array.isArray(request.value.tim) ? request.value.tim : []).filter((t) => t.peran === 'pengadaan'));
+const vendorRows = computed(() => (Array.isArray(request.value.vendors) ? request.value.vendors : []));
+const prNomors = computed(() => {
+  const set = new Set();
+  for (const it of itemRows.value) {
+    for (const s of it.sources ?? []) {
+      if (s.request_nomor) set.add(String(s.request_nomor));
+    }
+  }
+  return [...set];
+});
 
 /** Sumber item sebagai teks: "PR-2026-0001 (3)" atau kode paket RUP. */
 function sumberItem(it) {
@@ -93,6 +107,16 @@ function money(v) {
 function dash(v) {
   const s = String(v ?? '').trim();
   return s === '' ? '—' : s;
+}
+
+/** Tanggal singkat selaras form. */
+function tgl(v) {
+  return v ? formatDate(v, 'DM3Y') : '—';
+}
+
+/** Label Ya/Tidak. */
+function ynFlag(v) {
+  return v ? 'Ya' : 'Tidak';
 }
 
 /** Buka dialog keputusan. */
@@ -140,7 +164,7 @@ defineExpose({ closeDialog });
           <h1 class="pl-d-title">{{ request.proc_req_judul }}</h1>
           <p v-if="request.proc_req_nomor" class="pl-d-kode">{{ request.proc_req_nomor }}</p>
           <p class="pl-d-sub">
-            {{ request.unit_nama || 'Unit belum diisi' }}<span aria-hidden="true"> • </span>Tahun {{ request.tahun || '—' }}
+            {{ request.unit_nama || 'Unit belum diisi' }}<span aria-hidden="true"> • </span>Tahun {{ request.tahun_anggaran || request.tahun || '—' }}<span aria-hidden="true"> • </span>{{ polaLabel(request.proc_req_pola) }}
           </p>
           <RefStatusTag :status="request.proc_req_status" />
         </div>
@@ -174,12 +198,16 @@ defineExpose({ closeDialog });
         <section class="pl-d-card">
           <h2 class="pl-d-card-title"><i class="pi pi-file" aria-hidden="true"></i>Informasi Procurement Request</h2>
           <dl class="pl-d-dl">
-            <dt>Judul</dt><dd>{{ dash(request.proc_req_judul) }}</dd>
-            <dt>Nomor</dt><dd>{{ dash(request.proc_req_nomor) }}</dd>
-            <dt>Unit</dt><dd>{{ dash(request.unit_nama) }}</dd>
+            <dt>Pola</dt><dd>{{ polaLabel(request.proc_req_pola) }}</dd>
+            <dt v-if="prNomors.length">Purchase Request</dt>
+            <dd v-if="prNomors.length">{{ prNomors.join(', ') }}</dd>
             <dt>Metode</dt><dd>{{ dash(request.metode_nama) }}</dd>
+            <dt>Jenis Pengadaan</dt><dd>{{ dash(request.jenis_pengadaan_nama) }}</dd>
+            <dt>Kategori</dt><dd>{{ dash(request.kategori) }}</dd>
+            <dt>Sumber Anggaran</dt><dd>{{ dash(request.sumber_anggaran) }}</dd>
+            <dt>Pagu</dt><dd>{{ money(request.pagu) }}</dd>
             <dt>HPS</dt><dd>{{ money(request.hps) }}</dd>
-            <dt>Langkah</dt><dd>{{ tugas.urutan ? `Langkah ${tugas.urutan}` : '—' }}</dd>
+            <dt>Langkah persetujuan</dt><dd>{{ tugas.urutan ? `Langkah ${tugas.urutan}` : '—' }}</dd>
             <dt>Pemohon</dt>
             <dd class="pl-d-person">
               <template v-if="request.pemohon_nama"><UserAvatar :name="request.pemohon_nama" size="sm" />{{ request.pemohon_nama }}</template>
@@ -200,8 +228,14 @@ defineExpose({ closeDialog });
               <Column header="No" style="width: 3rem">
                 <template #body="{ index }">{{ index + 1 }}</template>
               </Column>
-              <Column field="nama" header="Item" />
+              <Column header="Item">
+                <template #body="{ data: row }">
+                  {{ row.nama }}
+                  <span v-if="row.spesifikasi" class="pl-sub">{{ row.spesifikasi }}</span>
+                </template>
+              </Column>
               <Column header="Qty"><template #body="{ data: row }">{{ Number(row.qty) }} {{ row.satuan || '' }}</template></Column>
+              <Column header="Harga Satuan"><template #body="{ data: row }">{{ money(row.harga_satuan) }}</template></Column>
               <Column header="Subtotal"><template #body="{ data: row }">{{ money(row.subtotal) }}</template></Column>
               <Column header="Sumber"><template #body="{ data: row }">{{ sumberItem(row) || '—' }}</template></Column>
             </DataTable>
@@ -209,26 +243,48 @@ defineExpose({ closeDialog });
         </section>
 
         <section class="pl-d-card">
-          <h2 class="pl-d-card-title"><i class="pi pi-calendar" aria-hidden="true"></i>Jadwal Tahapan &amp; Persyaratan</h2>
-          <p v-if="!tahapRows.length && !syaratRows.length" class="ap-timeline-empty">Belum ada jadwal atau persyaratan.</p>
-          <ul v-else class="pl-d-activity">
-            <li v-for="t in tahapRows" :key="t.proc_req_tahap_id">
-              <span class="pl-d-act-icon pl-d-act--info"><i class="pi pi-clock" aria-hidden="true"></i></span>
-              <div class="pl-d-act-main"><strong>{{ t.tahap_nama }}</strong><span>{{ t.mulai ? formatDate(t.mulai, 'DMY') : '—' }} – {{ t.selesai ? formatDate(t.selesai, 'DMY') : '—' }}</span></div>
-            </li>
-            <li v-for="s in syaratRows" :key="s.proc_req_persyaratan_id">
-              <span class="pl-d-act-icon pl-d-act--success"><i class="pi pi-check" aria-hidden="true"></i></span>
-              <div class="pl-d-act-main"><strong>{{ s.nama }}</strong><span>{{ s.wajib ? 'Wajib' : 'Opsional' }}</span></div>
-            </li>
-          </ul>
+          <h2 class="pl-d-card-title"><i class="pi pi-calendar" aria-hidden="true"></i>Rentang &amp; Jadwal</h2>
+          <dl class="pl-d-dl">
+            <dt>Mulai</dt><dd>{{ tgl(request.tgl_mulai) }}</dd>
+            <dt>Selesai</dt><dd>{{ tgl(request.tgl_selesai) }}</dd>
+            <dt>Pengumuman</dt><dd>{{ tgl(request.tgl_publish) }}</dd>
+          </dl>
+          <div class="pl-table-scroll">
+            <DataTable :value="tahapRows" data-key="proc_req_tahap_id" size="small">
+              <template #empty><div class="pl-empty">Belum ada tahapan.</div></template>
+              <Column field="tahap_nama" header="Tahap" />
+              <Column header="Mulai"><template #body="{ data }">{{ tgl(data.mulai) }}</template></Column>
+              <Column header="Selesai"><template #body="{ data }">{{ tgl(data.selesai) }}</template></Column>
+            </DataTable>
+          </div>
         </section>
 
         <section class="pl-d-card">
-          <h2 class="pl-d-card-title"><i class="pi pi-paperclip" aria-hidden="true"></i>Dokumen Pendukung</h2>
-          <div class="pl-d-empty">
-            <i class="pi pi-folder-open" aria-hidden="true"></i>
-            <p>Belum ada dokumen pendukung.</p>
-            <span>Fitur melampirkan dokumen akan tersedia menyusul.</span>
+          <h2 class="pl-d-card-title"><i class="pi pi-check-square" aria-hidden="true"></i>Persyaratan</h2>
+          <div class="pl-table-scroll">
+            <DataTable :value="syaratRows" data-key="proc_req_persyaratan_id" size="small">
+              <template #empty><div class="pl-empty">Belum ada persyaratan.</div></template>
+              <Column header="Dipakai" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.dipilih) }}</template></Column>
+              <Column field="nama" header="Persyaratan" />
+              <Column header="Wajib" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.wajib) }}</template></Column>
+            </DataTable>
+          </div>
+        </section>
+
+        <section class="pl-d-card">
+          <h2 class="pl-d-card-title"><i class="pi pi-paperclip" aria-hidden="true"></i>Dokumen Pengadaan</h2>
+          <div class="pl-table-scroll">
+            <DataTable :value="dokumenRows" data-key="proc_req_dokumen_id" size="small">
+              <template #empty><div class="pl-empty">Belum ada dokumen.</div></template>
+              <Column field="jenis" header="Jenis" />
+              <Column header="Nama"><template #body="{ data }">{{ dash(data.nama) }}</template></Column>
+              <Column header="Publik" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.publik) }}</template></Column>
+              <Column header="" style="width: 3rem">
+                <template #body="{ data }">
+                  <a v-if="data.url" :href="data.url" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Buka dokumen"><i class="pi pi-external-link" aria-hidden="true"></i></a>
+                </template>
+              </Column>
+            </DataTable>
           </div>
         </section>
       </div>
@@ -238,6 +294,20 @@ defineExpose({ closeDialog });
         <section class="pl-d-card">
           <h2 class="pl-d-card-title"><i class="pi pi-history" aria-hidden="true"></i>Riwayat Persetujuan</h2>
           <ApprovalTimeline :approval="data.approval" />
+        </section>
+
+        <section class="pl-d-card">
+          <h2 class="pl-d-card-title"><i class="pi pi-users" aria-hidden="true"></i>Tim &amp; Penyedia</h2>
+          <h3 class="pr-sub">Tim Pengadaan</h3>
+          <p v-if="!timPengadaan.length" class="ap-timeline-empty">—</p>
+          <ul v-else class="pl-d-activity">
+            <li v-for="t in timPengadaan" :key="t.proc_req_tim_id"><UserAvatar :name="t.nama || t.username || ''" size="sm" /><strong>{{ t.nama || t.username }}</strong></li>
+          </ul>
+          <h3 class="pr-sub">Penyedia Diundang</h3>
+          <p v-if="!vendorRows.length" class="ap-timeline-empty">—</p>
+          <ul v-else class="pl-d-activity">
+            <li v-for="v in vendorRows" :key="v.proc_req_vendor_id"><strong>{{ v.vendor_nama }}</strong></li>
+          </ul>
         </section>
 
         <section class="pl-d-card">

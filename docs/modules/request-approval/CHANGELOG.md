@@ -1,5 +1,11 @@
 # Changelog: request-approval
 
+## 2026-10-19 — detail tinjau selaras PR
+
+### Changed
+- `approval_get`: lingkup lengkap (item + subtotal) dan dokumen pendukung via `loadRequestLingkupTree`.
+- Layar tinjau: struktur sama `request-view` (informasi, anggaran, jadwal, rincian, dokumen) + kartu konteks langkah/pemohon.
+
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ## 2026-09-30 — modul baru

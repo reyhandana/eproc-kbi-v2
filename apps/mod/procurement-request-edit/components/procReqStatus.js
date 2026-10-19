@@ -36,21 +36,21 @@ export const STATUS_ORDER = ['draft', 'pending', 'dikembalikan', 'disetujui', 'd
 
 /** Label pola pembentukan. */
 export const POLA_LABEL = {
-  rup_langsung: 'RUP Langsung',
+  pr_langsung: 'PR Langsung',
   konsolidasi: 'Konsolidasi',
   pemecahan: 'Pemecahan',
 };
 
 /** Keterangan singkat tiap pola untuk menu "Buat". */
 export const POLA_DESC = {
-  rup_langsung: 'Satu paket RUP langsung menjadi Procurement Request.',
+  pr_langsung: 'Satu Purchase Request disetujui langsung menjadi Procurement Request.',
   konsolidasi: 'Gabungkan beberapa Purchase Request yang disetujui.',
   pemecahan: 'Pecah satu Purchase Request ke beberapa Procurement Request.',
 };
 
 /** Ikon tiap pola. */
 export const POLA_ICON = {
-  rup_langsung: 'pi pi-bolt',
+  pr_langsung: 'pi pi-bolt',
   konsolidasi: 'pi pi-objects-column',
   pemecahan: 'pi pi-sitemap',
 };
@@ -62,7 +62,8 @@ export function statusLabel(status) {
 
 /** Label pola (fallback ke nilai mentah). */
 export function polaLabel(pola) {
-  return POLA_LABEL[pola] || pola || '—';
+  const key = pola === 'rup_langsung' ? 'pr_langsung' : pola;
+  return POLA_LABEL[key] || pola || '—';
 }
 
 /** Boleh diubah (selaras server: draft / dikembalikan). */

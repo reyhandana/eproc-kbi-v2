@@ -1,7 +1,7 @@
 <script setup>
 /**
  * Dialog ubah satu item Procurement Request — tabel item hanya tampilan.
- * Item berasal dari PR/RUP; di sini nama, spesifikasi, satuan, harga, dan jumlah per sumber boleh disesuaikan.
+ * Item berasal dari Purchase Request; di sini nama, spesifikasi, satuan, harga, dan jumlah per sumber boleh disesuaikan.
  */
 import { computed, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';

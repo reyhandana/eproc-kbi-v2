@@ -94,6 +94,17 @@ const jumlahSumber = computed(() => {
 });
 /** Tahun anggaran untuk subjudul hero. */
 const tahun = computed(() => props.row.tahun_anggaran || (props.row.created_at ? new Date(props.row.created_at).getFullYear() : ''));
+/** Nomor Purchase Request dari sumber item (pola PR langsung / pemecahan). */
+const prNomors = computed(() => {
+  const set = new Set();
+  for (const it of items.value) {
+    for (const s of it.sources ?? []) {
+      if (s.request_nomor) set.add(String(s.request_nomor));
+    }
+  }
+  return [...set];
+});
+
 /** Catatan approver terakhir bila ditolak/dikembalikan. */
 const catatanApprover = computed(() => {
   if (status.value !== 'dikembalikan' && status.value !== 'ditolak') return '';
@@ -116,9 +127,14 @@ function dash(val) {
   return s || '—';
 }
 
-/** Tanggal panjang atau strip. */
+/** Tanggal singkat (selaras form). */
 function tgl(v) {
-  return v ? formatDate(v, 'DMY') : '—';
+  return v ? formatDate(v, 'DM3Y') : '—';
+}
+
+/** Label Ya/Tidak. */
+function ynFlag(v) {
+  return v ? 'Ya' : 'Tidak';
 }
 
 /** Daftar teks digabung koma atau strip. */
@@ -218,20 +234,36 @@ function toggleMenu(event) {
           <h2 class="pl-d-card-title"><i class="pi pi-file" aria-hidden="true"></i>Informasi</h2>
           <dl class="pl-d-dl">
             <dt>Pola Pembentukan</dt><dd>{{ polaLabel(row.proc_req_pola) }}</dd>
+            <dt v-if="prNomors.length">Purchase Request</dt>
+            <dd v-if="prNomors.length">{{ prNomors.join(', ') }}</dd>
+            <dt>Unit Kerja</dt><dd>{{ dash(row.unit_nama) }}</dd>
+            <dt>Tahun Anggaran</dt><dd>{{ tahun || '—' }}</dd>
             <dt>Metode Pengadaan</dt><dd>{{ dash(row.metode_nama) }}</dd>
             <dt>Jenis Pengadaan</dt><dd>{{ dash(row.jenis_pengadaan_nama) }}</dd>
             <dt>Kategori</dt><dd>{{ dash(row.kategori) }}</dd>
             <dt>Jenis Kontrak</dt><dd>{{ dash(row.jenis_kontrak) }}</dd>
-            <dt>Lokasi</dt><dd>{{ dash(row.lokasi) }}</dd>
-            <dt>Sumber Anggaran</dt><dd>{{ dash(row.sumber_anggaran) }}</dd>
-            <dt>Kode Anggaran</dt><dd>{{ dash(row.kode_anggaran) }}</dd>
+            <dt>Lokasi Pekerjaan</dt><dd>{{ dash(row.lokasi) }}</dd>
             <dt>TKDN</dt><dd>{{ row.tkdn == null ? '—' : `${row.tkdn}%` }}</dd>
             <dt>KBLI</dt><dd>{{ list(row.kbli) }}</dd>
             <dt>Klasifikasi Usaha</dt><dd>{{ list(row.klasifikasi_usaha) }}</dd>
+            <dt>Catatan</dt><dd>{{ dash(row.proc_req_catatan) }}</dd>
           </dl>
           <div class="pl-d-uraian">
             <span class="pl-d-uraian-label"><i class="pi pi-file-edit" aria-hidden="true"></i>Deskripsi</span>
             <p>{{ row.proc_req_deskripsi || '—' }}</p>
+          </div>
+        </section>
+
+        <section class="pl-d-card">
+          <h2 class="pl-d-card-title"><i class="pi pi-wallet" aria-hidden="true"></i>Anggaran &amp; HPS</h2>
+          <dl class="pl-d-dl">
+            <dt>Sumber Anggaran</dt><dd>{{ dash(row.sumber_anggaran) }}</dd>
+            <dt>Pagu Anggaran</dt><dd>{{ money(row.pagu) }}</dd>
+            <dt>Total HPS / OE</dt><dd><strong>{{ money(row.hps) }}</strong></dd>
+          </dl>
+          <div v-if="row.hps_keterangan" class="pl-d-uraian">
+            <span class="pl-d-uraian-label"><i class="pi pi-info-circle" aria-hidden="true"></i>Keterangan HPS</span>
+            <p>{{ row.hps_keterangan }}</p>
           </div>
         </section>
 
@@ -257,50 +289,63 @@ function toggleMenu(event) {
         </section>
 
         <section class="pl-d-card">
-          <h2 class="pl-d-card-title"><i class="pi pi-calendar" aria-hidden="true"></i>Jadwal Tahapan</h2>
+          <h2 class="pl-d-card-title"><i class="pi pi-calendar" aria-hidden="true"></i>Rentang &amp; Jadwal Pengadaan</h2>
+          <dl class="pl-d-dl">
+            <dt>Tanggal Mulai</dt><dd>{{ tgl(row.tgl_mulai) }}</dd>
+            <dt>Tanggal Selesai</dt><dd>{{ tgl(row.tgl_selesai) }}</dd>
+            <dt>Tanggal Pengumuman</dt><dd>{{ tgl(row.tgl_publish) }}</dd>
+          </dl>
+          <h3 class="pr-sub">Jadwal Tahapan</h3>
           <div class="pl-table-scroll">
             <DataTable :value="tahap" data-key="proc_req_tahap_id" size="small">
               <template #empty><div class="pl-empty">Belum ada jadwal tahapan.</div></template>
               <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
-              <Column field="tahap_nama" header="Tahap" />
-              <Column header="Mulai"><template #body="{ data }">{{ data.mulai ? formatDate(data.mulai, 'DMY_JAM') : '—' }}</template></Column>
-              <Column header="Selesai"><template #body="{ data }">{{ data.selesai ? formatDate(data.selesai, 'DMY_JAM') : '—' }}</template></Column>
+              <Column field="tahap_nama" header="Tahap" style="min-width: 10rem" />
+              <Column header="Mulai" style="width: 8rem"><template #body="{ data }">{{ tgl(data.mulai) }}</template></Column>
+              <Column header="Selesai" style="width: 8rem"><template #body="{ data }">{{ tgl(data.selesai) }}</template></Column>
+              <Column header="Wajib" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.wajib) }}</template></Column>
+              <Column header="Keterangan" style="min-width: 10rem"><template #body="{ data }">{{ dash(data.keterangan) }}</template></Column>
             </DataTable>
           </div>
         </section>
 
         <section class="pl-d-card">
           <h2 class="pl-d-card-title"><i class="pi pi-check-square" aria-hidden="true"></i>Persyaratan</h2>
-          <p v-if="!persyaratan.length" class="ap-timeline-empty">Belum ada persyaratan.</p>
-          <ul v-else class="pl-d-files">
-            <li v-for="s in persyaratan" :key="s.proc_req_persyaratan_id">
-              <i :class="s.dipilih ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true"></i>
-              <div class="min-w-0">
-                <strong>{{ s.nama }}</strong>
-                <span class="pl-sub">{{ s.wajib ? 'Wajib' : 'Opsional' }}{{ s.keterangan ? ` • ${s.keterangan}` : '' }}</span>
-              </div>
-            </li>
-          </ul>
+          <div class="pl-table-scroll">
+            <DataTable :value="persyaratan" data-key="proc_req_persyaratan_id" size="small">
+              <template #empty><div class="pl-empty">Belum ada persyaratan.</div></template>
+              <Column header="Dipakai" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.dipilih) }}</template></Column>
+              <Column field="nama" header="Persyaratan" style="min-width: 12rem" />
+              <Column header="Wajib" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.wajib) }}</template></Column>
+              <Column header="Keterangan tambahan" style="min-width: 10rem"><template #body="{ data }">{{ dash(data.keterangan) }}</template></Column>
+            </DataTable>
+          </div>
         </section>
 
         <section class="pl-d-card">
           <h2 class="pl-d-card-title"><i class="pi pi-paperclip" aria-hidden="true"></i>Dokumen Pengadaan</h2>
-          <div v-if="!dokumen.length" class="pl-d-empty">
-            <i class="pi pi-folder-open" aria-hidden="true"></i>
-            <p>Belum ada dokumen pengadaan.</p>
+          <div class="pl-table-scroll">
+            <DataTable :value="dokumen" data-key="proc_req_dokumen_id" size="small">
+              <template #empty><div class="pl-empty">Belum ada dokumen pengadaan.</div></template>
+              <Column field="jenis" header="Jenis" style="min-width: 8rem" />
+              <Column header="Nomor" style="min-width: 7rem"><template #body="{ data }">{{ dash(data.nomor) }}</template></Column>
+              <Column header="Nama" style="min-width: 9rem"><template #body="{ data }">{{ dash(data.nama) }}</template></Column>
+              <Column header="Tanggal" style="width: 8rem"><template #body="{ data }">{{ tgl(data.tanggal) }}</template></Column>
+              <Column header="Publik" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.publik) }}</template></Column>
+              <Column header="" style="width: 3rem">
+                <template #body="{ data }">
+                  <a
+                    v-if="data.url"
+                    :href="data.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="pl-icon-btn"
+                    aria-label="Buka dokumen"
+                  ><i class="pi pi-external-link" aria-hidden="true"></i></a>
+                </template>
+              </Column>
+            </DataTable>
           </div>
-          <ul v-else class="pl-d-files">
-            <li v-for="d in dokumen" :key="d.proc_req_dokumen_id">
-              <i class="pi pi-file" aria-hidden="true"></i>
-              <div class="min-w-0">
-                <strong>{{ d.nama || d.jenis }}</strong>
-                <span class="pl-sub">{{ d.jenis }}{{ d.nomor ? ` • ${d.nomor}` : '' }}{{ d.publik ? ' • Publik' : '' }}</span>
-              </div>
-              <a v-if="d.url" :href="d.url" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Buka dokumen">
-                <i class="pi pi-external-link" aria-hidden="true"></i>
-              </a>
-            </li>
-          </ul>
         </section>
       </div>
 

@@ -52,7 +52,7 @@ watch(() => props.visible, (v) => {
   kataKunci.value = '';
 });
 
-/** Subtotal baris. */
+/** Subtotal baris (jumlah × harga satuan); HPS dokumen = jumlah semua rincian di kartu Anggaran. */
 const subtotal = computed(() => Math.round(Number(draft.qty || 0) * Number(draft.harga || 0) * 100) / 100);
 /** Ringkasan kanan. */
 const summary = computed(() => [
@@ -61,6 +61,13 @@ const summary = computed(() => [
   { icon: 'pi pi-wallet', label: 'Harga satuan', value: draft.harga != null ? formatRupiah(draft.harga) : '' },
   { icon: 'pi pi-calculator', label: 'Subtotal', value: formatRupiah(subtotal.value) },
 ]);
+
+/** Form siap disimpan (nama + jumlah terisi). */
+const formValid = computed(() => {
+  if (!String(draft.nama ?? '').trim()) return false;
+  const q = draft.qty;
+  return q !== null && q !== undefined && q !== '' && Number.isFinite(Number(q)) && Number(q) > 0;
+});
 
 /** Isi isian dari master item (nama/spesifikasi/satuan/harga tetap bisa diubah setelahnya). */
 function pilihMaster(master) {
@@ -118,7 +125,7 @@ defineExpose({ pilihMaster });
     subtitle="Isi rincian kebutuhan; baris masuk ke tabel setelah disimpan"
     save-label="Simpan"
     :error="error"
-    :valid="true"
+    :valid="formValid"
     :summary-rows="summary"
     width="min(56rem, 98vw)"
     @update:visible="(v) => emit('update:visible', v)"
@@ -126,7 +133,7 @@ defineExpose({ pilihMaster });
   >
     <section class="afd-section">
       <div class="afd-grid">
-        <div class="afd-field" style="grid-column: 1 / -1">
+        <div class="afd-field afd-span-2">
           <label for="ird-master">Pilih dari master item</label>
           <Select
             id="ird-master"
@@ -150,23 +157,31 @@ defineExpose({ pilihMaster });
             </template>
           </Select>
         </div>
-        <div class="afd-field" style="grid-column: 1 / -1">
+        <div class="afd-field afd-span-2">
           <label for="ird-nama">Nama barang/jasa <span class="afd-req">*</span></label>
           <InputText id="ird-nama" v-model="draft.nama" size="small" class="w-full" />
         </div>
-        <div class="afd-field" style="grid-column: 1 / -1">
+        <div class="afd-field afd-span-2">
           <label for="ird-spes">Spesifikasi</label>
           <Textarea id="ird-spes" v-model="draft.spesifikasi" rows="2" class="w-full" />
         </div>
-        <div class="afd-field">
+        <div class="afd-field ird-col-qty">
           <label for="ird-qty">Jumlah <span class="afd-req">*</span></label>
-          <InputNumber v-model="draft.qty" input-id="ird-qty" locale="id-ID" :min="0" :max-fraction-digits="4" size="small" class="w-full" />
+          <InputNumber
+            v-model="draft.qty"
+            input-id="ird-qty"
+            locale="id-ID"
+            :min="0"
+            :max-fraction-digits="4"
+            size="small"
+            fluid
+          />
         </div>
-        <div class="afd-field">
+        <div class="afd-field ird-col-satuan">
           <label for="ird-satuan">Satuan</label>
-          <InputText id="ird-satuan" v-model="draft.satuan" size="small" class="w-full" placeholder="mis. unit, paket" />
+          <InputText id="ird-satuan" v-model="draft.satuan" size="small" class="w-full" placeholder="mis. unit, paket, bulan" />
         </div>
-        <div class="afd-field">
+        <div class="afd-field afd-span-2">
           <label for="ird-harga">Harga satuan</label>
           <InputGroup>
             <InputGroupAddon>Rp</InputGroupAddon>

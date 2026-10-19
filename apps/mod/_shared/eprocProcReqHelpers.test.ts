@@ -47,6 +47,7 @@ describe('nomor, pola, sort', () => {
     it('format nomor & pola & sort whitelist', () => {
         assert.equal(formatProcReqNomor(2026, 7), 'PRQ-2026-0007');
         assert.equal(parsePola('KONSOLIDASI'), 'konsolidasi');
+        assert.equal(parsePola('rup_langsung'), 'pr_langsung');
         assert.throws(() => parsePola('lain'));
         assert.deepEqual(resolveProcReqSort('hps', 'desc', true), { column: 'p.hps', dir: 'desc' });
         assert.equal(resolveProcReqSort('hps; drop', 'asc', true), null);
@@ -56,10 +57,13 @@ describe('nomor, pola, sort', () => {
 
 describe('sumber alokasi per pola', () => {
     const pr = (id: string, req: string, qty = 1) => ({ request_lingkup_item_id: id, request_id: req, qty_alokasi: qty });
-    it('rup_langsung: tepat satu RUP, tanpa PR', () => {
-        assert.deepEqual(validateSumberByPola('rup_langsung', [{ plan_item_id: 'r1', qty_alokasi: 1 }]), { prCount: 0, rupCount: 1 });
-        assert.throws(() => validateSumberByPola('rup_langsung', [pr('i1', 'a')]));
-        assert.throws(() => validateSumberByPola('rup_langsung', [{ plan_item_id: 'r1', qty_alokasi: 1 }, { plan_item_id: 'r2', qty_alokasi: 1 }]));
+    it('pr_langsung: tepat satu PR; legacy satu RUP hanya untuk data lama', () => {
+        assert.deepEqual(validateSumberByPola('pr_langsung', [pr('i1', 'a'), pr('i2', 'a')]), { prCount: 1, rupCount: 0 });
+        assert.deepEqual(validateSumberByPola('pr_langsung', [{ plan_item_id: 'r1', qty_alokasi: 1 }]), { prCount: 0, rupCount: 1 });
+        assert.throws(() => validateSumberByPola('pr_langsung', [pr('i1', 'a'), pr('i2', 'b')]));
+        assert.throws(() =>
+            validateSumberByPola('pr_langsung', [{ plan_item_id: 'r1', qty_alokasi: 1 }, { plan_item_id: 'r2', qty_alokasi: 1 }]),
+        );
     });
     it('konsolidasi: ≥2 PR berbeda', () => {
         assert.doesNotThrow(() => validateSumberByPola('konsolidasi', [pr('i1', 'a'), pr('i2', 'b')]));

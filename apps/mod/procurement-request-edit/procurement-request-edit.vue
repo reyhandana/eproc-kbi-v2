@@ -23,10 +23,12 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
+import DokumenProcDialog from './components/DokumenProcDialog.vue';
 import ItemBaruDialog from './components/ItemBaruDialog.vue';
 import ItemPrDialog from './components/ItemPrDialog.vue';
+import PersyaratanDialog from './components/PersyaratanDialog.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
-import { POLA_DESC, POLA_LABEL } from './components/procReqStatus.js';
+import { POLA_DESC, POLA_LABEL, polaLabel } from './components/procReqStatus.js';
 import { evaluateForm, validateForSave } from './form-rules.ts';
 import './procurement-request-edit.css';
 
@@ -45,11 +47,11 @@ const props = defineProps({
 const MODULE_ID = 'procurement-request-edit';
 
 // Dispatcher API + toast + konfirmasi + formatter + store tab
-const { module } = useApi();
+const { module, moduleWithFiles } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
-const { formatUserFacingError, formatRupiah } = useUtils();
+const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 const modulesStore = useModulesStore();
 
 // ============================================================
@@ -57,17 +59,19 @@ const modulesStore = useModulesStore();
 // ============================================================
 /** Tab form berurutan. */
 const TABS = [
-  { id: 'informasi', label: 'Informasi', icon: 'pi pi-file' },
-  { id: 'sumber', label: 'Sumber & Item', icon: 'pi pi-list' },
-  { id: 'klasifikasi', label: 'Klasifikasi', icon: 'pi pi-tag' },
-  { id: 'anggaran', label: 'Anggaran', icon: 'pi pi-wallet' },
+  { id: 'informasi', label: 'Informasi & Sumber', icon: 'pi pi-file' },
+  { id: 'klasifikasi', label: 'Klasifikasi & Anggaran', icon: 'pi pi-tag' },
   { id: 'jadwal', label: 'Jadwal Tahapan', icon: 'pi pi-calendar' },
   { id: 'persyaratan', label: 'Persyaratan & Dokumen', icon: 'pi pi-check-square' },
-  { id: 'tim', label: 'Tim & Penyedia', icon: 'pi pi-users' },
 ];
 /** Opsi statis. */
 const KATEGORI_OPTIONS = ['Barang', 'Jasa Lainnya', 'Pekerjaan Konstruksi', 'Jasa Konsultansi'];
 const KLASIFIKASI_OPTIONS = ['Usaha Mikro', 'Usaha Kecil', 'Usaha Menengah', 'Usaha Besar'];
+/** Opsi tetap sumber anggaran CAPEX/OPEX (selaras request-edit). */
+const sumberAnggaranOptions = [
+  { label: 'CAPEX', value: 'CAPEX' },
+  { label: 'OPEX', value: 'OPEX' },
+];
 
 // ============================================================
 // STATE
@@ -88,7 +92,7 @@ const openSection = ref({});
 
 /** Isian header ProcReq. */
 const form = reactive({
-  proc_req_pola: 'rup_langsung',
+  proc_req_pola: 'pr_langsung',
   proc_req_judul: '',
   proc_req_deskripsi: '',
   organisasi_id: null,
@@ -131,8 +135,9 @@ const kontrakOptions = ref([]);
 const userOptions = ref([]);
 const vendorOptions = ref([]);
 const kbliOptions = ref([]);
-const rupOptions = ref([]);
 const prOptions = ref([]);
+/** PR terpilih pada pola pr_langsung (sinkron dengan item). */
+const selectedPrId = ref(null);
 /** Opsi master item (picklist modul ini). */
 const mdItemOptions = ref([]);
 /** Dialog "Tambah item baru" ke master item: terbuka, baris item tujuan, nama awal, simpan, galat. */
@@ -146,6 +151,12 @@ const lastItemKeyword = ref('');
 
 /** Dialog "Tambah dari PR": PR terpilih, item PR + alokasi yang dicentang. */
 const prDialog = reactive({ visible: false, requestId: null, rows: [], loading: false });
+/** Dialog persyaratan: indeks baris (null = tambah). */
+const syaratDlg = reactive({ visible: false, index: null });
+/** Dialog dokumen pengadaan: indeks baris (null = tambah). */
+const dokDlg = reactive({ visible: false, index: null });
+const dokumenSaving = ref(false);
+const dokumenError = ref('');
 
 // ============================================================
 // COMPUTED
@@ -154,8 +165,23 @@ const prDialog = reactive({ visible: false, requestId: null, rows: [], loading: 
 const hasId = computed(() => Boolean(procReqId.value));
 /** Status untuk badge (draft bila baru). */
 const headerStatus = computed(() => bundle.value?.proc_req_status || 'draft');
-/** Boleh diubah (baru = boleh; selain itu draft/dikembalikan). */
-const editable = computed(() => !hasId.value || ['draft', 'dikembalikan'].includes(String(bundle.value?.proc_req_status)));
+/** Sumber legacy paket RUP (hanya baca, tidak boleh diubah lewat form baru). */
+const hasLegacyRupSource = computed(() => items.value.some((it) => (it.sources ?? []).some((s) => s.plan_item_id)));
+/** Boleh diubah (baru = boleh; selain itu draft/dikembalikan; legacy RUP = tidak). */
+const editable = computed(
+  () =>
+    !hasLegacyRupSource.value && (!hasId.value || ['draft', 'dikembalikan'].includes(String(bundle.value?.proc_req_status))),
+);
+/** PR disetujui yang masih punya sisa alokasi (pola pr_langsung). */
+const prOptionsAvailable = computed(() => prOptions.value.filter((p) => Number(p.sisa_qty) > 0));
+/** Opsi sumber anggaran + nilai historis di luar CAPEX/OPEX. */
+const sumberAnggaranSelectOptions = computed(() => {
+  const cur = String(form.sumber_anggaran || '').trim();
+  if (cur && !sumberAnggaranOptions.some((o) => o.value === cur)) {
+    return [...sumberAnggaranOptions, { label: cur, value: cur }];
+  }
+  return sumberAnggaranOptions;
+});
 /** Judul form. */
 const formTitle = computed(() => (hasId.value ? 'Ubah Procurement Request' : 'Buat Procurement Request'));
 /** Total HPS = Σ subtotal item. */
@@ -188,7 +214,7 @@ function labelOf(options, value, key = 'value') {
 
 /** Baris Ringkasan live. */
 const summaryRows = computed(() => [
-  { icon: 'pi pi-share-alt', label: 'Pola', value: POLA_LABEL[form.proc_req_pola] },
+  { icon: 'pi pi-share-alt', label: 'Pola', value: polaLabel(form.proc_req_pola) },
   { icon: 'pi pi-file', label: 'Judul', value: form.proc_req_judul },
   { icon: 'pi pi-cog', label: 'Metode', value: labelOf(metodeOptions.value, form.metode_id) },
   { icon: 'pi pi-list', label: 'Item', value: items.value.length ? `${items.value.length} item` : '' },
@@ -268,6 +294,62 @@ async function pick(action, params = {}) {
   }
 }
 
+/** Muat item PR + header untuk sinkron isian ProcReq. */
+async function fetchRequestItems(requestId) {
+  if (!requestId) return { header: null, items: [], dokumen: [] };
+  try {
+    const res = await module(MODULE_ID, 'proc_req', 'request_items', {
+      request_id: requestId,
+      exclude_proc_req_id: procReqId.value || undefined,
+    });
+    const raw = res?.result?.result ?? res?.result ?? res;
+    if (Array.isArray(raw)) return { header: null, items: raw, dokumen: [] };
+    const rows = Array.isArray(raw.items) ? raw.items : unwrapList(raw.items);
+    const docs = Array.isArray(raw.dokumen) ? raw.dokumen : [];
+    return { header: raw.header ?? null, items: rows, dokumen: docs };
+  } catch {
+    return { header: null, items: [], dokumen: [] };
+  }
+}
+
+/** UUID organisasi dari header PR (organisasi_id atau kode unit_id). */
+function resolveOrganisasiIdFromHeader(header) {
+  if (!header) return null;
+  if (header.organisasi_id) return header.organisasi_id;
+  const kode = String(header.unit_id ?? '').trim();
+  if (!kode) return null;
+  const hit = organisasiOptions.value.find((o) => o.kode === kode || o.value === kode);
+  return hit?.value ?? null;
+}
+
+/** Salin field header PR ke form ProcReq (field yang sama di request-edit). */
+function applyFromPrHeader(header) {
+  if (!header) return;
+  const judul = String(header.proc_req_judul ?? '').trim();
+  if (judul) form.proc_req_judul = judul;
+  form.proc_req_deskripsi = header.proc_req_deskripsi ?? '';
+  const orgId = resolveOrganisasiIdFromHeader(header);
+  if (orgId) {
+    form.organisasi_id = orgId;
+    if (!organisasiOptions.value.some((o) => o.value === orgId)) {
+      const kode = String(header.unit_id ?? '').trim();
+      organisasiOptions.value.push({ label: kode ? `Unit (${kode})` : 'Unit kerja PR', value: orgId, kode });
+    }
+  }
+  if (header.tahun_anggaran) form.tahun_anggaran = Number(header.tahun_anggaran);
+  if (header.metode_id) form.metode_id = header.metode_id;
+  if (header.jenis_pengadaan_id) form.jenis_pengadaan_id = header.jenis_pengadaan_id;
+  if (header.kategori != null && String(header.kategori).trim() !== '') form.kategori = String(header.kategori);
+  if (header.lokasi != null) form.lokasi = String(header.lokasi);
+  if (header.jenis_kontrak) form.jenis_kontrak = header.jenis_kontrak;
+  const sumber = String(header.sumber_anggaran ?? '').trim();
+  if (sumber) form.sumber_anggaran = sumber;
+  if (header.pagu != null && Number.isFinite(Number(header.pagu))) form.pagu = Number(header.pagu);
+  if (header.tkdn != null && Number.isFinite(Number(header.tkdn))) form.tkdn = Number(header.tkdn);
+  if (header.tgl_mulai) form.tgl_mulai = fromIso(header.tgl_mulai);
+  if (header.tgl_selesai) form.tgl_selesai = fromIso(header.tgl_selesai);
+}
+
 // ============================================================
 // MUAT DATA
 // ============================================================
@@ -282,7 +364,11 @@ async function loadPicklists() {
     pick('vendor_picklist'),
     pick('kbli_picklist'),
   ]);
-  organisasiOptions.value = org.map((o) => ({ label: `${o.organisasi_nama} (${o.organisasi_kode})`, value: o.organisasi_id }));
+  organisasiOptions.value = org.map((o) => ({
+    label: `${o.organisasi_nama} (${o.organisasi_kode})`,
+    value: o.organisasi_id,
+    kode: o.organisasi_kode != null ? String(o.organisasi_kode) : '',
+  }));
   metodeOptions.value = met.map((m) => ({ label: `${m.metode_nama} (${m.metode_kode})`, value: m.metode_id }));
   jenisOptions.value = jen.map((j) => ({ label: j.jenis_pengadaan_nama, value: j.jenis_pengadaan_id }));
   kontrakOptions.value = kon.map((k) => ({ label: k.jenis_kontrak, value: k.jenis_kontrak_kode }));
@@ -385,6 +471,9 @@ async function applyBundle(b) {
   for (const key of Object.keys(form)) {
     if (key in b && b[key] != null) form[key] = Array.isArray(form[key]) ? [...b[key]] : b[key];
   }
+  if (form.proc_req_pola === 'rup_langsung') {
+    form.proc_req_pola = 'pr_langsung';
+  }
   form.pagu = b.pagu != null ? Number(b.pagu) : null;
   form.tkdn = b.tkdn != null ? Number(b.tkdn) : null;
   form.tgl_mulai = fromIso(b.tgl_mulai);
@@ -395,7 +484,7 @@ async function applyBundle(b) {
   const sisaPr = new Map();
   const requestIds = [...new Set((b.items ?? []).flatMap((it) => (it.sources ?? []).map((s) => s.request_id).filter(Boolean)))];
   for (const rid of requestIds) {
-    const rows = await pick('request_items', { request_id: rid, exclude_proc_req_id: b.proc_req_id });
+    const { items: rows } = await fetchRequestItems(rid);
     for (const r of rows) sisaPr.set(String(r.request_lingkup_item_id), Number(r.sisa_qty));
   }
   const rupRows = (b.items ?? []).some((it) => (it.sources ?? []).some((s) => s.plan_item_id))
@@ -424,10 +513,16 @@ async function applyBundle(b) {
   }));
   tahap.value = (b.tahap ?? []).map((t) => ({ _key: t.proc_req_tahap_id, tahap_id: t.tahap_id, tahap_nama: t.tahap_nama, mulai: fromIso(t.mulai), selesai: fromIso(t.selesai), keterangan: t.keterangan || '', wajib: Boolean(t.wajib) }));
   persyaratan.value = (b.persyaratan ?? []).map((s) => ({ _key: s.proc_req_persyaratan_id, nama: s.nama, wajib: Boolean(s.wajib), dipilih: s.dipilih !== false, keterangan: s.keterangan || '' }));
-  dokumen.value = (b.dokumen ?? []).map((d) => ({ _key: d.proc_req_dokumen_id, jenis: d.jenis, nomor: d.nomor || '', nama: d.nama || '', tanggal: fromIso(d.tanggal), url: d.url || '', publik: Boolean(d.publik) }));
+  dokumen.value = mapDokumenRows(b.dokumen);
   timPengadaan.value = (b.tim ?? []).filter((t) => t.peran === 'pengadaan').map((t) => t.user_id);
   timUser.value = (b.tim ?? []).filter((t) => t.peran === 'user').map((t) => t.user_id);
   vendorIds.value = (b.vendors ?? []).map((v) => v.vendor_id);
+  const firstPr = items.value[0]?.sources?.find((s) => s.request_id)?.request_id;
+  selectedPrId.value = firstPr ? String(firstPr) : null;
+  if (!dokumen.value.length && selectedPrId.value && form.proc_req_pola === 'pr_langsung') {
+    const { dokumen: prDocs } = await fetchRequestItems(selectedPrId.value);
+    dokumen.value = mapPrDokumenRows(prDocs);
+  }
   // Pastikan pilihan tersimpan muncul di Select/MultiSelect walau di luar hasil picklist.
   for (const t of b.tim ?? []) {
     if (!userOptions.value.some((o) => o.value === t.user_id)) userOptions.value.push({ label: t.nama || t.username || t.user_id, value: t.user_id });
@@ -458,14 +553,11 @@ async function boot() {
       procReqId.value = id;
       await reload();
     } else {
-      const pola = String(props.payload?.pola ?? 'rup_langsung');
-      form.proc_req_pola = POLA_LABEL[pola] ? pola : 'rup_langsung';
-      if (form.proc_req_pola === 'rup_langsung') {
-        rupOptions.value = await pick('plan_item_picklist');
-      } else {
-        prOptions.value = await pick('request_picklist');
-      }
+      let pola = String(props.payload?.pola ?? 'pr_langsung');
+      if (pola === 'rup_langsung') pola = 'pr_langsung';
+      form.proc_req_pola = POLA_LABEL[pola] ? pola : 'pr_langsung';
     }
+    prOptions.value = await pick('request_picklist');
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   } finally {
@@ -476,30 +568,40 @@ async function boot() {
 // ============================================================
 // SUMBER & ITEM
 // ============================================================
-/** Pola RUP langsung: pilih paket RUP → satu item + isian header otomatis. */
-function pickRup(planItemId) {
-  const r = rupOptions.value.find((x) => String(x.plan_item_id) === String(planItemId));
-  if (!r) return;
-  const qty = Number(r.sisa_qty) > 0 ? Number(r.sisa_qty) : 1;
-  const total = Number(r.plan_item_pagu ?? 0);
-  items.value = [
-    {
-      _key: newKey(),
-      item_id: null,
-      nama: r.plan_item_nama,
-      spesifikasi: '',
-      satuan: r.plan_item_satuan || '',
-      harga_satuan: qty > 0 ? Math.round((total / qty) * 100) / 100 : total,
-      sources: [{ request_lingkup_item_id: null, plan_item_id: r.plan_item_id, qty_alokasi: qty, label: r.plan_item_kode || r.plan_item_nama, sisa_qty: qty }],
-    },
-  ];
-  if (!form.proc_req_judul) form.proc_req_judul = r.plan_item_nama;
-  if (!form.metode_id && r.metode_id) form.metode_id = r.metode_id;
-  if (!form.jenis_pengadaan_id && r.jenis_pengadaan_id) form.jenis_pengadaan_id = r.jenis_pengadaan_id;
-  if (!form.sumber_anggaran && r.plan_item_sumber_anggaran) form.sumber_anggaran = r.plan_item_sumber_anggaran;
-  if (!form.kode_anggaran && r.plan_item_kode_anggaran) form.kode_anggaran = r.plan_item_kode_anggaran;
-  if (!form.lokasi && r.plan_item_lokasi) form.lokasi = r.plan_item_lokasi;
-  if (form.pagu == null) form.pagu = total;
+/** Pola PR langsung: pilih satu PR → muat semua item (sisa qty penuh) + isian header. */
+async function pickPr(requestId) {
+  selectedPrId.value = requestId ? String(requestId) : null;
+  if (!requestId) {
+    items.value = [];
+    return;
+  }
+  const { header, items: rows, dokumen: prDocs } = await fetchRequestItems(requestId);
+  applyFromPrHeader(header);
+  dokumen.value = mapPrDokumenRows(prDocs);
+  const usable = rows.filter((r) => Number(r.sisa_qty) > 0);
+  if (!usable.length) {
+    toast.error('Purchase Request ini tidak memiliki sisa jumlah yang dapat dialokasikan.');
+    items.value = [];
+    return;
+  }
+  items.value = usable.map((r) => ({
+    _key: newKey(),
+    item_id: r.item_id || null,
+    nama: r.nama || 'Item',
+    spesifikasi: r.spesifikasi || '',
+    satuan: r.satuan || '',
+    harga_satuan: Number(r.harga_satuan || 0),
+    sources: [
+      {
+        request_lingkup_item_id: r.request_lingkup_item_id,
+        plan_item_id: null,
+        request_id: r.request_id,
+        qty_alokasi: Number(r.sisa_qty),
+        label: r.request_nomor || 'PR',
+        sisa_qty: Number(r.sisa_qty),
+      },
+    ],
+  }));
 }
 
 /** Buka dialog tambah dari PR (pemecahan: terkunci ke satu PR). */
@@ -515,7 +617,8 @@ async function loadPrItems(requestId) {
   prDialog.loading = true;
   prDialog.requestId = requestId;
   try {
-    const rows = await pick('request_items', { request_id: requestId, exclude_proc_req_id: procReqId.value || undefined });
+    const { header, items: rows } = await fetchRequestItems(requestId);
+    applyFromPrHeader(header);
     prDialog.rows = rows.map((r) => ({
       ...r,
       sisa_qty: Number(r.sisa_qty),
@@ -612,12 +715,133 @@ async function loadSyaratDefault() {
   if (!rows.length) toast.info('Metode ini belum punya persyaratan default. Tambahkan secara manual.');
 }
 
-/** Tambah baris persyaratan / dokumen kosong. */
-function addSyarat() {
-  persyaratan.value.push({ _key: newKey(), nama: '', wajib: false, dipilih: true, keterangan: '' });
+/** Label Ya/Tidak untuk tabel view. */
+function ynFlag(v) {
+  return v ? 'Ya' : 'Tidak';
 }
-function addDokumen() {
-  dokumen.value.push({ _key: newKey(), jenis: '', nomor: '', nama: '', tanggal: null, url: '', publik: false });
+
+/** Buka dialog persyaratan (tambah atau ubah). */
+function bukaSyaratDialog(index = null) {
+  syaratDlg.index = index;
+  syaratDlg.visible = true;
+}
+
+/** Simpan baris persyaratan dari dialog ke tabel. */
+function simpanSyarat(row) {
+  if (syaratDlg.index === null) {
+    persyaratan.value.push({ _key: newKey(), ...row });
+  } else {
+    const prev = persyaratan.value[syaratDlg.index];
+    persyaratan.value.splice(syaratDlg.index, 1, { ...prev, ...row });
+  }
+  syaratDlg.visible = false;
+}
+
+/** Map baris dokumen ProcReq (proc_req_get) ke tabel form. */
+function mapDokumenRows(rows) {
+  return (rows ?? []).map((d) => ({
+    _key: d.proc_req_dokumen_id || newKey(),
+    proc_req_dokumen_id: d.proc_req_dokumen_id,
+    request_dokumen_id: null,
+    jenis: d.jenis,
+    nomor: d.nomor || '',
+    nama: d.nama || '',
+    tanggal: fromIso(d.tanggal),
+    url: d.url || '',
+    publik: Boolean(d.publik),
+  }));
+}
+
+/** Salin dokumen dari Purchase Request ke daftar lokal. */
+function mapPrDokumenRows(rows) {
+  return (rows ?? [])
+    .filter((d) => String(d.url ?? '').trim())
+    .map((d) => ({
+      _key: newKey(),
+      request_dokumen_id: d.request_dokumen_id || null,
+      jenis: d.jenis || '',
+      nomor: d.nomor || '',
+      nama: d.nama || '',
+      tanggal: fromIso(d.tanggal),
+      url: String(d.url).trim(),
+      publik: Boolean(d.publik),
+    }));
+}
+
+/** Unggah satu berkas ke storage ProcReq (butuh draft tersimpan). */
+async function uploadDokumenFile(procId, file) {
+  const up = await moduleWithFiles(MODULE_ID, 'proc_req', 'file_upload', { proc_req_id: procId }, { file });
+  const out = up?.result?.result ?? up?.result ?? up;
+  const url = String(out?.url ?? '').trim();
+  if (!url) throw new Error('Berkas gagal diunggah.');
+  return url;
+}
+
+/** Unggah berkas tertunda sebelum simpan draft. */
+async function uploadPendingDokumen() {
+  if (!procReqId.value) return;
+  for (const row of dokumen.value) {
+    if (!row._pendingFile) continue;
+    row.url = await uploadDokumenFile(procReqId.value, row._pendingFile);
+    delete row._pendingFile;
+  }
+}
+
+/** Buka dialog dokumen (tambah atau ubah). */
+function bukaDokumenDialog(index = null) {
+  dokDlg.index = index;
+  dokDlg.visible = true;
+  dokumenError.value = '';
+}
+
+/** Simpan baris dokumen dari dialog (client-side; persist lewat Simpan Draft). */
+async function simpanDokumen(payload) {
+  dokumenError.value = '';
+  dokumenSaving.value = true;
+  try {
+    let url = String(payload.url ?? '').trim();
+    let pendingFile = null;
+    if (payload.file) {
+      if (procReqId.value) {
+        url = await uploadDokumenFile(procReqId.value, payload.file);
+      } else {
+        pendingFile = payload.file;
+        url = '';
+      }
+    }
+    if (!url && !pendingFile) {
+      dokumenError.value = 'Berkas wajib diunggah.';
+      return;
+    }
+    const baris = {
+      jenis: payload.jenis,
+      nomor: payload.nomor,
+      nama: payload.nama,
+      tanggal: payload.tanggal,
+      publik: payload.publik,
+      url,
+      ...(pendingFile ? { _pendingFile: pendingFile } : {}),
+    };
+    if (dokDlg.index === null) {
+      dokumen.value.push({ _key: newKey(), request_dokumen_id: null, ...baris });
+    } else {
+      const prev = dokumen.value[dokDlg.index];
+      dokumen.value.splice(dokDlg.index, 1, { ...prev, ...baris });
+    }
+    dokDlg.visible = false;
+  } catch (e) {
+    dokumenError.value = formatUserFacingError(e);
+  } finally {
+    dokumenSaving.value = false;
+  }
+}
+
+/** Hapus baris dokumen dari daftar lokal. */
+async function deleteDokumen(row) {
+  const ok = await confirm('Hapus dokumen?', row.nama || row.jenis || '');
+  if (!ok) return;
+  const idx = dokumen.value.findIndex((d) => d._key === row._key);
+  if (idx >= 0) dokumen.value.splice(idx, 1);
 }
 
 // ============================================================
@@ -627,11 +851,12 @@ function addDokumen() {
 function buildPayload() {
   return {
     ...form,
+    kode_anggaran: null,
     proc_req_judul: String(form.proc_req_judul ?? '').trim(),
     tgl_mulai: toIso(form.tgl_mulai)?.slice(0, 10) ?? null,
     tgl_selesai: toIso(form.tgl_selesai)?.slice(0, 10) ?? null,
     tgl_publish: toIso(form.tgl_publish)?.slice(0, 10) ?? null,
-    aanwijzing_batas: toIso(form.aanwijzing_batas),
+    aanwijzing_batas: null,
     items: items.value.map((it) => ({
       item_id: it.item_id || null,
       nama: it.nama,
@@ -642,7 +867,16 @@ function buildPayload() {
     })),
     tahap: tahap.value.map((t) => ({ tahap_id: t.tahap_id, mulai: toIso(t.mulai), selesai: toIso(t.selesai), keterangan: t.keterangan, wajib: t.wajib })),
     persyaratan: persyaratan.value.filter((s) => String(s.nama).trim() !== '').map((s) => ({ nama: s.nama, wajib: s.wajib, dipilih: s.dipilih, keterangan: s.keterangan })),
-    dokumen: dokumen.value.filter((d) => String(d.jenis).trim() !== '').map((d) => ({ ...d, tanggal: toIso(d.tanggal)?.slice(0, 10) ?? null })),
+    dokumen: dokumen.value
+      .filter((d) => String(d.jenis).trim() !== '' && String(d.url).trim() !== '')
+      .map((d) => ({
+        jenis: d.jenis,
+        nomor: d.nomor,
+        nama: d.nama,
+        tanggal: toIso(d.tanggal)?.slice(0, 10) ?? null,
+        url: d.url,
+        publik: d.publik,
+      })),
     tim: [...timPengadaan.value.map((u) => ({ user_id: u, peran: 'pengadaan' })), ...timUser.value.map((u) => ({ user_id: u, peran: 'user' }))],
     vendor_ids: vendorIds.value,
   };
@@ -659,7 +893,9 @@ async function persist() {
     if (!procReqId.value) {
       const res = await module(MODULE_ID, 'proc_req', 'insert', buildPayload());
       procReqId.value = res?.result?.proc_req_id ?? res?.result?.result?.proc_req_id ?? null;
-    } else {
+    }
+    await uploadPendingDokumen();
+    if (procReqId.value) {
       await module(MODULE_ID, 'proc_req', 'update', { ...buildPayload(), proc_req_id: procReqId.value });
     }
     await reload();
@@ -715,7 +951,10 @@ onMounted(boot);
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
       <div v-if="loading" class="re-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
       <Message v-if="formError" severity="error" :closable="false">{{ formError }}</Message>
-      <Message v-if="!editable" severity="info" :closable="false">
+      <Message v-if="hasLegacyRupSource" severity="warn" :closable="false">
+        Procurement Request ini bersumber dari paket RUP lama dan hanya dapat dilihat, tidak diubah lewat form ini.
+      </Message>
+      <Message v-else-if="!editable" severity="info" :closable="false">
         Procurement Request sedang diproses atau sudah diputuskan sehingga tidak dapat diubah.
       </Message>
 
@@ -739,52 +978,62 @@ onMounted(boot);
       <div v-if="!loading" class="pld-grid">
         <!-- ── Kolom kiri: isi tab aktif ── -->
         <div class="pld-main">
-          <!-- 1 Informasi -->
-          <section v-if="activeTab === 'informasi'" class="pld-card">
-            <h2 class="pld-card-title"><i class="pi pi-file" aria-hidden="true"></i>Informasi Procurement Request</h2>
-            <div class="pld-fields pld-fields--2">
-              <div class="pld-field pld-span-2">
-                <label for="pe-judul">Judul <span class="pld-req">*</span></label>
-                <InputText id="pe-judul" v-model="form.proc_req_judul" maxlength="255" size="small" class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field pld-span-2">
-                <label for="pe-deskripsi">Deskripsi</label>
-                <Textarea id="pe-deskripsi" v-model="form.proc_req_deskripsi" rows="3" size="small" class="w-full" :disabled="!editable" />
-              </div>
+          <!-- 1 Informasi & Sumber -->
+          <template v-if="activeTab === 'informasi'">
+            <section v-if="form.proc_req_pola === 'pr_langsung' && editable" class="pld-card">
+              <h2 class="pld-card-title"><i class="pi pi-bolt" aria-hidden="true"></i>Pilih Purchase Request</h2>
               <div class="pld-field">
-                <label for="pe-unit">Unit</label>
-                <Select id="pe-unit" v-model="form.organisasi_id" :options="organisasiOptions" option-label="label" option-value="value" filter show-clear placeholder="Pilih unit kerja" size="small" class="w-full" :disabled="!editable" />
+                <label for="pe-pr-langsung">Purchase Request (disetujui, masih ada sisa)</label>
+                <Select
+                  id="pe-pr-langsung"
+                  :model-value="selectedPrId"
+                  :options="prOptionsAvailable"
+                  :option-label="(o) => `${o.request_nomor || 'PR'} — ${o.request_judul} (sisa ${o.sisa_qty})`"
+                  option-value="request_id"
+                  filter
+                  show-clear
+                  placeholder="Pilih Purchase Request"
+                  size="small"
+                  class="w-full"
+                  @update:model-value="pickPr"
+                />
+                <small class="pld-hint">Memilih Purchase Request memuat semua item dengan sisa jumlah dan mengisi data yang cocok.</small>
               </div>
-              <div class="pld-field">
-                <label for="pe-tahun">Tahun Anggaran</label>
-                <Select id="pe-tahun" v-model="form.tahun_anggaran" :options="tahunOptions" option-label="label" option-value="value" size="small" class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field pld-span-2">
-                <label for="pe-catatan">Catatan</label>
-                <Textarea id="pe-catatan" v-model="form.proc_req_catatan" rows="2" size="small" class="w-full" :disabled="!editable" />
-              </div>
-            </div>
-          </section>
-
-          <!-- 2 Sumber & Item -->
-          <template v-else-if="activeTab === 'sumber'">
-            <section v-if="form.proc_req_pola === 'rup_langsung' && editable" class="pld-card">
-              <h2 class="pld-card-title"><i class="pi pi-bolt" aria-hidden="true"></i>Pilih Paket RUP</h2>
-              <div class="pld-field">
-                <label for="pe-rup">Paket RUP (disetujui, belum dipakai)</label>
-                <Select id="pe-rup" :model-value="items[0]?.sources[0]?.plan_item_id" :options="rupOptions" option-label="plan_item_nama" option-value="plan_item_id" filter placeholder="Pilih paket RUP" size="small" class="w-full" @update:model-value="pickRup" />
-                <small class="pld-hint">Memilih paket RUP membuat satu item dan mengisi metode, jenis, anggaran, dan lokasi yang cocok.</small>
+            </section>
+            <section class="pld-card">
+              <h2 class="pld-card-title"><i class="pi pi-file" aria-hidden="true"></i>Informasi Procurement Request</h2>
+              <div class="pld-fields pld-fields--2">
+                <div class="pld-field pld-span-2">
+                  <label for="pe-judul">Judul <span class="pld-req">*</span></label>
+                  <InputText id="pe-judul" v-model="form.proc_req_judul" maxlength="255" size="small" class="w-full" :disabled="!editable" />
+                </div>
+                <div class="pld-field pld-span-2">
+                  <label for="pe-deskripsi">Deskripsi</label>
+                  <Textarea id="pe-deskripsi" v-model="form.proc_req_deskripsi" rows="3" size="small" class="w-full" :disabled="!editable" />
+                </div>
+                <div class="pld-field">
+                  <label for="pe-unit">Unit</label>
+                  <Select id="pe-unit" v-model="form.organisasi_id" :options="organisasiOptions" option-label="label" option-value="value" filter show-clear placeholder="Pilih unit kerja" size="small" class="w-full" :disabled="!editable" />
+                </div>
+                <div class="pld-field">
+                  <label for="pe-tahun">Tahun Anggaran</label>
+                  <Select id="pe-tahun" v-model="form.tahun_anggaran" :options="tahunOptions" option-label="label" option-value="value" size="small" class="w-full" :disabled="!editable" />
+                </div>
+                <div class="pld-field pld-span-2">
+                  <label for="pe-catatan">Catatan</label>
+                  <Textarea id="pe-catatan" v-model="form.proc_req_catatan" rows="2" size="small" class="w-full" :disabled="!editable" />
+                </div>
               </div>
             </section>
             <section class="pld-card">
               <div class="pe-toolbar">
                 <h2 class="pld-card-title m-0"><i class="pi pi-list" aria-hidden="true"></i>Item Pengadaan</h2>
-                <Button v-if="form.proc_req_pola !== 'rup_langsung' && editable" class="ml-auto" label="Tambah dari Purchase Request" icon="pi pi-plus" size="small" @click="openPrDialog" />
+                <Button v-if="form.proc_req_pola !== 'pr_langsung' && editable" class="ml-auto" label="Tambah dari Purchase Request" icon="pi pi-plus" size="small" @click="openPrDialog" />
               </div>
               <div class="pl-table-scroll">
                 <DataTable :value="items" data-key="_key" size="small">
                   <template #empty>
-                    <div class="pe-empty">{{ form.proc_req_pola === 'rup_langsung' ? 'Pilih paket RUP untuk membuat item.' : 'Belum ada item. Tambahkan item dari Purchase Request yang sudah disetujui.' }}</div>
+                    <div class="pe-empty">{{ form.proc_req_pola === 'pr_langsung' ? 'Pilih Purchase Request untuk memuat item.' : 'Belum ada item. Tambahkan item dari Purchase Request yang sudah disetujui.' }}</div>
                   </template>
                   <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
                   <Column header="Item" style="min-width: 14rem">
@@ -816,7 +1065,7 @@ onMounted(boot);
             </section>
           </template>
 
-          <!-- 3 Klasifikasi & Kualifikasi -->
+          <!-- 2 Klasifikasi, Anggaran & Tim -->
           <template v-else-if="activeTab === 'klasifikasi'">
             <section class="pld-card">
               <h2 class="pld-card-title"><i class="pi pi-tag" aria-hidden="true"></i>Klasifikasi Pengadaan</h2>
@@ -860,28 +1109,57 @@ onMounted(boot);
                 </div>
               </div>
             </section>
+            <section class="pld-card">
+              <h2 class="pld-card-title"><i class="pi pi-wallet" aria-hidden="true"></i>Anggaran</h2>
+              <div class="pld-fields pld-fields--2">
+                <div class="pld-field">
+                  <label for="pe-sumber">Sumber Anggaran</label>
+                  <Select
+                    id="pe-sumber"
+                    v-model="form.sumber_anggaran"
+                    :options="sumberAnggaranSelectOptions"
+                    option-label="label"
+                    option-value="value"
+                    placeholder="Pilih sumber"
+                    size="small"
+                    class="w-full"
+                    show-clear
+                    :disabled="!editable"
+                  />
+                </div>
+                <div class="pld-field">
+                  <label for="pe-pagu">Pagu Anggaran</label>
+                  <InputNumber id="pe-pagu" v-model="form.pagu" :min="0" mode="currency" currency="IDR" locale="id-ID" size="small" class="w-full" :disabled="!editable" />
+                </div>
+                <div class="pld-field">
+                  <label>HPS / OE</label>
+                  <p class="pe-hps">{{ formatRupiah(totalHps) }}</p>
+                  <small class="pld-hint">Dihitung otomatis dari item pada tab Informasi &amp; Sumber.</small>
+                </div>
+                <div class="pld-field pld-span-2"><label for="pe-hpsk">Keterangan HPS</label><Textarea id="pe-hpsk" v-model="form.hps_keterangan" rows="2" size="small" class="w-full" :disabled="!editable" /></div>
+              </div>
+            </section>
+            <section class="pld-card">
+              <h2 class="pld-card-title"><i class="pi pi-users" aria-hidden="true"></i>Tim &amp; Penyedia</h2>
+              <div class="pld-fields pld-fields--2">
+                <div class="pld-field">
+                  <label for="pe-tim-p">Tim Pengadaan</label>
+                  <MultiSelect id="pe-tim-p" v-model="timPengadaan" :options="userOptions" option-label="label" option-value="value" filter display="chip" placeholder="Pilih anggota tim pengadaan" size="small" class="w-full" :disabled="!editable" @filter="(e) => searchUser(e.value)" />
+                </div>
+                <div class="pld-field">
+                  <label for="pe-tim-u">Tim User</label>
+                  <MultiSelect id="pe-tim-u" v-model="timUser" :options="userOptions" option-label="label" option-value="value" filter display="chip" placeholder="Pilih anggota tim user" size="small" class="w-full" :disabled="!editable" @filter="(e) => searchUser(e.value)" />
+                </div>
+                <div class="pld-field pld-span-2">
+                  <label for="pe-vendor">Penyedia Diundang</label>
+                  <MultiSelect id="pe-vendor" v-model="vendorIds" :options="vendorOptions" option-label="label" option-value="value" filter display="chip" placeholder="Pilih penyedia aktif" size="small" class="w-full" :disabled="!editable" />
+                  <small class="pld-hint">Hanya penyedia berstatus aktif yang dapat diundang.</small>
+                </div>
+              </div>
+            </section>
           </template>
 
-          <!-- 4 Anggaran -->
-          <section v-else-if="activeTab === 'anggaran'" class="pld-card">
-            <h2 class="pld-card-title"><i class="pi pi-wallet" aria-hidden="true"></i>Anggaran</h2>
-            <div class="pld-fields pld-fields--2">
-              <div class="pld-field">
-                <label for="pe-pagu">Pagu Anggaran</label>
-                <InputNumber id="pe-pagu" v-model="form.pagu" :min="0" mode="currency" currency="IDR" locale="id-ID" size="small" class="w-full" :disabled="!editable" />
-              </div>
-              <div class="pld-field">
-                <label>HPS / OE</label>
-                <p class="pe-hps">{{ formatRupiah(totalHps) }}</p>
-                <small class="pld-hint">Dihitung otomatis dari item pada tab Sumber &amp; Item.</small>
-              </div>
-              <div class="pld-field"><label for="pe-sumber">Sumber Anggaran</label><InputText id="pe-sumber" v-model="form.sumber_anggaran" size="small" class="w-full" :disabled="!editable" /></div>
-              <div class="pld-field"><label for="pe-kode">Kode Anggaran</label><InputText id="pe-kode" v-model="form.kode_anggaran" size="small" class="w-full" :disabled="!editable" /></div>
-              <div class="pld-field pld-span-2"><label for="pe-hpsk">Keterangan HPS</label><Textarea id="pe-hpsk" v-model="form.hps_keterangan" rows="2" size="small" class="w-full" :disabled="!editable" /></div>
-            </div>
-          </section>
-
-          <!-- 5 Jadwal -->
+          <!-- 3 Jadwal -->
           <template v-else-if="activeTab === 'jadwal'">
             <section class="pld-card">
               <h2 class="pld-card-title"><i class="pi pi-calendar" aria-hidden="true"></i>Rentang Pengadaan</h2>
@@ -889,7 +1167,6 @@ onMounted(boot);
                 <div class="pld-field"><label for="pe-mulai">Tanggal Mulai</label><DatePicker id="pe-mulai" v-model="form.tgl_mulai" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" /></div>
                 <div class="pld-field"><label for="pe-selesai">Tanggal Selesai</label><DatePicker id="pe-selesai" v-model="form.tgl_selesai" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" /></div>
                 <div class="pld-field"><label for="pe-publish">Tanggal Pengumuman</label><DatePicker id="pe-publish" v-model="form.tgl_publish" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="pe-aanw">Batas Waktu Aanwijzing</label><DatePicker id="pe-aanw" v-model="form.aanwijzing_batas" date-format="dd MM yy" show-time hour-format="24" show-icon size="small" class="w-full" :disabled="!editable" /></div>
               </div>
             </section>
             <section class="pld-card">
@@ -902,8 +1179,8 @@ onMounted(boot);
                   <template #empty><div class="pe-empty">Belum ada tahapan. Pilih metode lalu klik "Muat dari metode".</div></template>
                   <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
                   <Column field="tahap_nama" header="Tahap" style="min-width: 10rem" />
-                  <Column header="Mulai" style="min-width: 12rem"><template #body="{ data }"><DatePicker v-model="data.mulai" date-format="dd M yy" show-time hour-format="24" size="small" class="w-full" :disabled="!editable" /></template></Column>
-                  <Column header="Selesai" style="min-width: 12rem"><template #body="{ data }"><DatePicker v-model="data.selesai" date-format="dd M yy" show-time hour-format="24" size="small" class="w-full" :disabled="!editable" /></template></Column>
+                  <Column header="Mulai" style="min-width: 12rem"><template #body="{ data }"><DatePicker v-model="data.mulai" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" /></template></Column>
+                  <Column header="Selesai" style="min-width: 12rem"><template #body="{ data }"><DatePicker v-model="data.selesai" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" /></template></Column>
                   <Column header="Keterangan" style="min-width: 10rem"><template #body="{ data }"><InputText v-model="data.keterangan" size="small" class="w-full" :disabled="!editable" /></template></Column>
                   <Column v-if="editable" header="Aksi" style="width: 9rem">
                     <template #body="{ data, index }">
@@ -917,63 +1194,63 @@ onMounted(boot);
             </section>
           </template>
 
-          <!-- 6 Persyaratan & Dokumen -->
+          <!-- 4 Persyaratan & Dokumen -->
           <template v-else-if="activeTab === 'persyaratan'">
             <section class="pld-card">
               <div class="pe-toolbar">
                 <h2 class="pld-card-title m-0"><i class="pi pi-check-square" aria-hidden="true"></i>Persyaratan</h2>
                 <Button v-if="editable" class="ml-auto" label="Muat dari metode" icon="pi pi-refresh" size="small" severity="secondary" outlined @click="loadSyaratDefault" />
-                <Button v-if="editable" label="Tambah" icon="pi pi-plus" size="small" @click="addSyarat" />
+                <Button v-if="editable" label="Tambah" icon="pi pi-plus" size="small" @click="bukaSyaratDialog()" />
               </div>
               <div class="pl-table-scroll">
                 <DataTable :value="persyaratan" data-key="_key" size="small">
                   <template #empty><div class="pe-empty">Belum ada persyaratan.</div></template>
-                  <Column header="Pilih" style="width: 4rem"><template #body="{ data }"><Checkbox v-model="data.dipilih" binary :disabled="!editable" /></template></Column>
-                  <Column header="Persyaratan" style="min-width: 14rem"><template #body="{ data }"><InputText v-model="data.nama" size="small" class="w-full" :disabled="!editable" /></template></Column>
-                  <Column header="Wajib" style="width: 5rem"><template #body="{ data }"><Checkbox v-model="data.wajib" binary :disabled="!editable" /></template></Column>
-                  <Column header="Keterangan tambahan" style="min-width: 12rem"><template #body="{ data }"><InputText v-model="data.keterangan" size="small" class="w-full" :disabled="!editable" /></template></Column>
-                  <Column v-if="editable" header="" style="width: 3.5rem"><template #body="{ index }"><Button icon="pi pi-trash" severity="danger" text rounded size="small" aria-label="Hapus persyaratan" @click="persyaratan.splice(index, 1)" /></template></Column>
+                  <Column header="Dipakai" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.dipilih) }}</template></Column>
+                  <Column header="Persyaratan" style="min-width: 14rem"><template #body="{ data }">{{ data.nama || '—' }}</template></Column>
+                  <Column header="Wajib" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.wajib) }}</template></Column>
+                  <Column header="Keterangan tambahan" style="min-width: 12rem"><template #body="{ data }">{{ data.keterangan || '—' }}</template></Column>
+                  <Column v-if="editable" header="Aksi" style="width: 6.5rem">
+                    <template #body="{ data, index }">
+                      <Button icon="pi pi-pencil" text rounded size="small" aria-label="Ubah persyaratan" @click="bukaSyaratDialog(index)" />
+                      <Button icon="pi pi-trash" severity="danger" text rounded size="small" aria-label="Hapus persyaratan" @click="persyaratan.splice(index, 1)" />
+                    </template>
+                  </Column>
                 </DataTable>
               </div>
             </section>
             <section class="pld-card">
               <div class="pe-toolbar">
                 <h2 class="pld-card-title m-0"><i class="pi pi-paperclip" aria-hidden="true"></i>Dokumen Pengadaan</h2>
-                <Button v-if="editable" class="ml-auto" label="Tambah" icon="pi pi-plus" size="small" @click="addDokumen" />
+                <Button v-if="editable" class="ml-auto" label="Tambah" icon="pi pi-plus" size="small" @click="bukaDokumenDialog()" />
               </div>
+              <p v-if="!hasId" class="pld-hint m-0">Dokumen dari Purchase Request terisi otomatis. Berkas baru diunggah saat simpan draft.</p>
               <div class="pl-table-scroll">
                 <DataTable :value="dokumen" data-key="_key" size="small">
-                  <template #empty><div class="pe-empty">Belum ada dokumen. Berkas dilampirkan sebagai tautan/path.</div></template>
-                  <Column header="Jenis" style="min-width: 10rem"><template #body="{ data }"><InputText v-model="data.jenis" size="small" class="w-full" :disabled="!editable" /></template></Column>
-                  <Column header="Nomor" style="min-width: 8rem"><template #body="{ data }"><InputText v-model="data.nomor" size="small" class="w-full" :disabled="!editable" /></template></Column>
-                  <Column header="Nama" style="min-width: 10rem"><template #body="{ data }"><InputText v-model="data.nama" size="small" class="w-full" :disabled="!editable" /></template></Column>
-                  <Column header="Tautan / path" style="min-width: 12rem"><template #body="{ data }"><InputText v-model="data.url" size="small" class="w-full" :disabled="!editable" /></template></Column>
-                  <Column header="Publik" style="width: 5rem"><template #body="{ data }"><Checkbox v-model="data.publik" binary :disabled="!editable" /></template></Column>
-                  <Column v-if="editable" header="" style="width: 3.5rem"><template #body="{ index }"><Button icon="pi pi-trash" severity="danger" text rounded size="small" aria-label="Hapus dokumen" @click="dokumen.splice(index, 1)" /></template></Column>
+                  <template #empty><div class="pe-empty">Belum ada dokumen pengadaan.</div></template>
+                  <Column header="Jenis" style="min-width: 10rem"><template #body="{ data }">{{ data.jenis || '—' }}</template></Column>
+                  <Column header="Nomor" style="min-width: 8rem"><template #body="{ data }">{{ data.nomor || '—' }}</template></Column>
+                  <Column header="Nama" style="min-width: 10rem"><template #body="{ data }">{{ data.nama || '—' }}</template></Column>
+                  <Column header="Tanggal" style="width: 8rem"><template #body="{ data }">{{ data.tanggal ? formatDate(data.tanggal, 'DM3Y') : '—' }}</template></Column>
+                  <Column header="Publik" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.publik) }}</template></Column>
+                  <Column v-if="editable" header="Aksi" style="width: 7.5rem">
+                    <template #body="{ data, index }">
+                      <a
+                        v-if="data.url"
+                        :href="data.url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="pl-icon-btn"
+                        aria-label="Buka dokumen"
+                      ><i class="pi pi-external-link" aria-hidden="true"></i></a>
+                      <span v-else-if="data._pendingFile" class="pld-hint" title="Akan diunggah saat simpan draft"><i class="pi pi-clock" aria-hidden="true"></i></span>
+                      <Button icon="pi pi-pencil" text rounded size="small" aria-label="Ubah dokumen" @click="bukaDokumenDialog(index)" />
+                      <Button icon="pi pi-trash" severity="danger" text rounded size="small" aria-label="Hapus dokumen" @click="deleteDokumen(data)" />
+                    </template>
+                  </Column>
                 </DataTable>
               </div>
             </section>
           </template>
-
-          <!-- 7 Tim & Penyedia -->
-          <section v-else-if="activeTab === 'tim'" class="pld-card">
-            <h2 class="pld-card-title"><i class="pi pi-users" aria-hidden="true"></i>Tim &amp; Penyedia</h2>
-            <div class="pld-fields pld-fields--2">
-              <div class="pld-field">
-                <label for="pe-tim-p">Tim Pengadaan</label>
-                <MultiSelect id="pe-tim-p" v-model="timPengadaan" :options="userOptions" option-label="label" option-value="value" filter display="chip" placeholder="Pilih anggota tim pengadaan" size="small" class="w-full" :disabled="!editable" @filter="(e) => searchUser(e.value)" />
-              </div>
-              <div class="pld-field">
-                <label for="pe-tim-u">Tim User</label>
-                <MultiSelect id="pe-tim-u" v-model="timUser" :options="userOptions" option-label="label" option-value="value" filter display="chip" placeholder="Pilih anggota tim user" size="small" class="w-full" :disabled="!editable" @filter="(e) => searchUser(e.value)" />
-              </div>
-              <div class="pld-field pld-span-2">
-                <label for="pe-vendor">Penyedia Diundang</label>
-                <MultiSelect id="pe-vendor" v-model="vendorIds" :options="vendorOptions" option-label="label" option-value="value" filter display="chip" placeholder="Pilih penyedia aktif" size="small" class="w-full" :disabled="!editable" />
-                <small class="pld-hint">Hanya penyedia berstatus aktif yang dapat diundang.</small>
-              </div>
-            </div>
-          </section>
         </div>
 
         <!-- ── Kolom kanan: ringkasan + kelengkapan ── -->
@@ -1089,6 +1366,20 @@ onMounted(boot);
       :saving="itemBaru.saving"
       :error="itemBaru.error"
       @save="simpanItemBaru"
+    />
+
+    <PersyaratanDialog
+      v-model:visible="syaratDlg.visible"
+      :item="syaratDlg.index === null ? null : persyaratan[syaratDlg.index]"
+      @save="simpanSyarat"
+    />
+
+    <DokumenProcDialog
+      v-model:visible="dokDlg.visible"
+      :item="dokDlg.index === null ? null : dokumen[dokDlg.index]"
+      :saving="dokumenSaving"
+      :error="dokumenError"
+      @save="simpanDokumen"
     />
   </div>
 </template>

@@ -18,12 +18,12 @@ export const PROC_REQ_MSG = {
     ITEM_NAMA: 'Nama item pengadaan wajib diisi.',
     ITEM_QTY: 'Jumlah item harus lebih besar dari nol.',
     ITEM_HARGA: 'Harga satuan tidak boleh negatif.',
-    SUMBER_REQUIRED: 'Setiap item harus punya sumber (Purchase Request atau paket RUP).',
+    SUMBER_REQUIRED: 'Setiap item harus punya sumber dari Purchase Request.',
     SUMBER_INVALID: 'Sumber item tidak valid.',
     ALOKASI_LEBIH: 'Jumlah yang dialokasikan melebihi sisa jumlah pada sumbernya.',
     PR_BELUM_SETUJU: 'Hanya Purchase Request yang sudah disetujui yang dapat dipakai.',
     RUP_BELUM_SIAP: 'Paket RUP harus berstatus disetujui dan belum dipakai Purchase Request atau Procurement Request lain.',
-    POLA_RUP: 'Pola RUP langsung harus memakai tepat satu paket RUP dan tanpa Purchase Request.',
+    POLA_PR_LANGSUNG: 'Pola PR langsung harus bersumber dari tepat satu Purchase Request.',
     POLA_KONSOLIDASI: 'Pola konsolidasi harus menggabungkan minimal dua Purchase Request berbeda.',
     POLA_PEMECAHAN: 'Pola pemecahan harus bersumber dari tepat satu Purchase Request.',
     METODE_REQUIRED: 'Metode pengadaan wajib dipilih.',
@@ -32,10 +32,11 @@ export const PROC_REQ_MSG = {
     SUBMIT_INCOMPLETE: 'Lengkapi data sebelum mengajukan',
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
     DUPLICATE: 'Data sudah ada.',
+    DOKUMEN_REQUIRED: 'Jenis dokumen dan berkas wajib diisi.',
 } as const;
 
 /** Pola pembentukan ProcReq. */
-export const PROC_REQ_POLA = ['rup_langsung', 'konsolidasi', 'pemecahan'] as const;
+export const PROC_REQ_POLA = ['pr_langsung', 'konsolidasi', 'pemecahan'] as const;
 export type ProcReqPola = (typeof PROC_REQ_POLA)[number];
 
 /** Status ProcReq yang diizinkan DDL. */
@@ -110,7 +111,10 @@ export function assertProcReqCancellable(status: unknown): void {
 
 /** Pola valid atau error. */
 export function parsePola(value: unknown): ProcReqPola {
-    const p = String(value ?? '').trim().toLowerCase();
+    let p = String(value ?? '').trim().toLowerCase();
+    if (p === 'rup_langsung') {
+        p = 'pr_langsung';
+    }
     if (!(PROC_REQ_POLA as readonly string[]).includes(p)) {
         throw errValidate(PROC_REQ_MSG.POLA_INVALID);
     }
@@ -180,12 +184,18 @@ export function validateSumberByPola(
         if (hasPr) prSet.add(String(s.request_id ?? s.request_lingkup_item_id));
         if (hasRup) rupSet.add(String(s.plan_item_id));
     }
-    if (pola === 'rup_langsung') {
-        if (rupSet.size !== 1 || prSet.size !== 0) throw errValidate(PROC_REQ_MSG.POLA_RUP);
-    } else if (pola === 'konsolidasi') {
+    // Data lama: satu paket RUP (tidak untuk ProcReq baru).
+    if (rupSet.size > 0) {
+        if (rupSet.size !== 1 || prSet.size !== 0) {
+            throw errValidate(PROC_REQ_MSG.SUMBER_INVALID);
+        }
+        return { prCount: 0, rupCount: 1 };
+    }
+    if (pola === 'konsolidasi') {
         if (rupSet.size !== 0 || prSet.size < 2) throw errValidate(PROC_REQ_MSG.POLA_KONSOLIDASI);
     } else if (rupSet.size !== 0 || prSet.size !== 1) {
-        throw errValidate(PROC_REQ_MSG.POLA_PEMECAHAN);
+        const msg = pola === 'pr_langsung' ? PROC_REQ_MSG.POLA_PR_LANGSUNG : PROC_REQ_MSG.POLA_PEMECAHAN;
+        throw errValidate(msg);
     }
     return { prCount: prSet.size, rupCount: rupSet.size };
 }

@@ -7,16 +7,12 @@ const FULL = {
     request_judul: 'Pengadaan Laptop',
     request_tanggal: new Date(),
     organisasi_id: 'org-1',
-    request_pic: 'Budi',
-    jenis_pengadaan_id: 'j1',
-    metode_id: 'm1',
-    request_kategori: 'Barang',
-    request_sumber_anggaran: 'APBN',
+    request_sumber_anggaran: 'CAPEX',
     request_pagu: 1000,
     total_hps: 900,
     request_lokasi: 'Jakarta',
-    request_jangka_waktu: '30 hari',
-    request_jenis_kontrak: 'harga-satuan',
+    request_tgl_mulai_pengadaan: new Date('2026-06-01'),
+    request_tgl_selesai_pengadaan: new Date('2026-12-31'),
     lingkup_lengkap: true,
 };
 
@@ -24,7 +20,7 @@ describe('evaluateForm', () => {
     it('isian kosong → 0% dan semua bagian belum lengkap', () => {
         const r = evaluateForm({});
         assert.equal(r.percent, 0);
-        assert.equal(r.total, 14);
+        assert.equal(r.total, 10);
         assert.ok(r.sections.every((s) => !s.complete));
     });
     it('isian lengkap → maks. 90%', () => {
@@ -34,7 +30,7 @@ describe('evaluateForm', () => {
     });
     it('pagu/HPS nol dan flag false dianggap kosong', () => {
         const r = evaluateForm({ ...FULL, request_pagu: 0, total_hps: 0, lingkup_lengkap: false });
-        assert.deepEqual(r.sections.find((s) => s.key === 'anggaran')?.missing, ['Pagu', 'HPS (dari rincian)']);
+        assert.deepEqual(r.sections.find((s) => s.key === 'anggaran')?.missing, ['Pagu', 'HPS']);
         assert.equal(r.sections.find((s) => s.key === 'lingkup')?.complete, false);
     });
 });
@@ -48,6 +44,21 @@ describe('validateForSave', () => {
         assert.equal(validateForSave(FULL, 'lanjut'), null);
         assert.match(String(validateForSave({ ...FULL, lingkup_lengkap: false }, 'lanjut')), /ruang lingkup/);
         assert.match(String(validateForSave({ ...FULL, total_hps: 0 }, 'lanjut')), /HPS/);
+    });
+    it('lanjut: menolak tanggal selesai sebelum mulai', () => {
+        assert.match(
+            String(
+                validateForSave(
+                    {
+                        ...FULL,
+                        request_tgl_mulai_pengadaan: new Date('2026-12-01'),
+                        request_tgl_selesai_pengadaan: new Date('2026-06-01'),
+                    },
+                    'lanjut',
+                ),
+            ),
+            /selesai/,
+        );
     });
     it('lanjut: justifikasi wajib untuk penunjukan', () => {
         assert.match(

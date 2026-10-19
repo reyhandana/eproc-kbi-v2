@@ -456,7 +456,6 @@ defineExpose({ reload: loadRows });
         <Column field="unit" header="Unit" sortable style="min-width: 10rem">
           <template #body="{ data }">
             <RefHighlightText :text="data.unit_nama || data.unit_id || '—'" :keyword="appliedKeyword" />
-            <span v-if="data.request_pic" class="pl-sub">{{ data.request_pic }}</span>
           </template>
         </Column>
         <Column field="jenis" header="Jenis & Metode" sortable style="min-width: 11rem">

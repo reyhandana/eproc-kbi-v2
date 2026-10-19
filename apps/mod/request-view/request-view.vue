@@ -8,6 +8,7 @@ import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import Menu from 'primevue/menu';
 import Message from 'primevue/message';
+import Tag from 'primevue/tag';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
@@ -20,7 +21,6 @@ import { useAuthStore } from '@/stores/auth';
 import { useModulesStore } from '@/stores/modules';
 import ApprovalTimeline from './components/ApprovalTimeline.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
-import UserAvatar from './components/UserAvatar.vue';
 import { canDeleteStatus, canEditStatus, canSubmitStatus } from './components/requestStatus.js';
 import './request-view.css';
 
@@ -133,10 +133,47 @@ const menuItems = computed(() => {
 const selisih = computed(() => {
   const pagu = detail.value?.request_pagu;
   if (pagu == null || pagu === '') return null;
-  return Number(pagu) - Number(detail.value?.request_hps ?? 0);
+  return Number(pagu) - Number(hpsTampilan.value ?? 0);
 });
-/** Jumlah lampiran. */
-const jumlahLampiran = computed(() => (detail.value?.dokumen ?? []).length);
+/** Jumlah dokumen pendukung. */
+const jumlahDokumen = computed(() => (detail.value?.dokumen ?? []).length);
+/** Field pelaksanaan/anggaran tambahan (request_detail + fallback header). */
+const reqExtra = computed(() => {
+  const r = detail.value;
+  if (!r) return {};
+  const d = r.detail && typeof r.detail === 'object' ? r.detail : {};
+  return {
+    ...d,
+    request_lokasi: d.request_lokasi ?? r.request_lokasi,
+  };
+});
+/** Tampilan target mulai pengadaan (tanggal atau teks legacy). */
+const jadwalMulaiLabel = computed(() => {
+  const d = reqExtra.value;
+  if (d.request_tgl_mulai_pengadaan) return tgl(d.request_tgl_mulai_pengadaan);
+  const legacy = String(d.request_target_pelaksanaan ?? '').trim();
+  if (legacy && !d.request_tgl_selesai_pengadaan) return legacy;
+  return '—';
+});
+/** Tampilan target selesai pengadaan. */
+const jadwalSelesaiLabel = computed(() => {
+  const d = reqExtra.value;
+  return d.request_tgl_selesai_pengadaan ? tgl(d.request_tgl_selesai_pengadaan) : '—';
+});
+/** Kontrak lumpsum (satu lingkup + satu baris) bila jenis kontrak lumsum. */
+const isLumpsumView = computed(() => {
+  const s = String(reqExtra.value.request_jenis_kontrak ?? '').trim().toLowerCase();
+  return s === 'lumsum' || s === 'lumpsum';
+});
+/** HPS tampilan: header request_hps atau jumlah subtotal rincian. */
+const hpsTampilan = computed(() => {
+  const r = detail.value;
+  if (!r) return null;
+  const dariHeader = r.request_hps;
+  if (dariHeader != null && dariHeader !== '' && Number(dariHeader) > 0) return Number(dariHeader);
+  const dariRincian = (r.lingkup ?? []).reduce((sum, row) => sum + lingkupTotal(row), 0);
+  return dariRincian > 0 ? dariRincian : dariHeader;
+});
 /** Tahun request (tanggal pengajuan, fallback tanggal dibuat). */
 const tahun = computed(() => {
   const t = detail.value?.request_tanggal || detail.value?.created_at;
@@ -166,7 +203,16 @@ function money(v) {
   return v == null || v === '' ? '—' : formatRupiah(Number(v));
 }
 
-/** Teks kosong → em dash. */
+/** Normalisasi tampilan sumber anggaran (CAPEX/OPEX); data lama tetap apa adanya. */
+function formatSumberAnggaran(val) {
+  const s = String(val ?? '').trim();
+  if (!s) return '—';
+  const low = s.toLowerCase();
+  if (low === 'capex') return 'CAPEX';
+  if (low === 'opex') return 'OPEX';
+  return s;
+}
+
 function dash(val) {
   const s = val == null ? '' : String(val).trim();
   return s || '—';
@@ -330,7 +376,7 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
             <div class="pl-d-stats">
               <div class="pl-d-stat">
                 <span class="pl-d-stat-icon pl-d-tone--blue"><i class="pi pi-calculator" aria-hidden="true"></i></span>
-                <div><span class="pl-d-stat-label">HPS</span><strong>{{ money(detail.request_hps) }}</strong></div>
+                <div><span class="pl-d-stat-label">HPS</span><strong>{{ money(hpsTampilan) }}</strong></div>
               </div>
               <div class="pl-d-stat">
                 <span class="pl-d-stat-icon pl-d-tone--purple"><i class="pi pi-database" aria-hidden="true"></i></span>
@@ -339,13 +385,13 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
               <div class="pl-d-stat">
                 <span class="pl-d-stat-icon pl-d-tone--green"><i class="pi pi-chart-pie" aria-hidden="true"></i></span>
                 <div>
-                  <span class="pl-d-stat-label">{{ detail.plan_item ? 'Saldo Paket RUP' : 'Selisih Pagu' }}</span>
-                  <strong>{{ detail.plan_item ? money(detail.plan_item.plan_item_saldo) : money(selisih) }}</strong>
+                  <span class="pl-d-stat-label">Selisih Pagu</span>
+                  <strong>{{ money(selisih) }}</strong>
                 </div>
               </div>
               <div class="pl-d-stat">
                 <span class="pl-d-stat-icon pl-d-tone--red"><i class="pi pi-paperclip" aria-hidden="true"></i></span>
-                <div><span class="pl-d-stat-label">Lampiran</span><strong>{{ jumlahLampiran }}</strong></div>
+                <div><span class="pl-d-stat-label">Dokumen</span><strong>{{ jumlahDokumen }}</strong></div>
               </div>
             </div>
           </div>
@@ -363,61 +409,109 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
           <div class="pl-d-col">
             <section class="pl-d-card">
               <h2 class="pl-d-card-title"><i class="pi pi-file" aria-hidden="true"></i>Informasi Request</h2>
-              <dl class="pl-d-dl">
-                <dt>Paket RUP</dt><dd>{{ detail.plan_item ? detail.plan_item.plan_item_nama : '—' }}</dd>
-                <dt>Tanggal Pengajuan</dt><dd class="pl-d-date"><i class="pi pi-calendar" aria-hidden="true"></i>{{ tgl(detail.request_tanggal) }}</dd>
-                <dt>Unit Pemohon</dt><dd>{{ dash(detail.unit_nama || detail.unit_id) }}</dd>
-                <dt>Pemohon / PIC</dt>
-                <dd class="pl-d-person">
-                  <template v-if="detail.request_pic"><UserAvatar :name="detail.request_pic" size="sm" />{{ detail.request_pic }}</template>
-                  <template v-else>—</template>
-                </dd>
-                <dt>Jenis Pengadaan</dt><dd>{{ dash(detail.jenis_pengadaan?.jenis_pengadaan_nama) }}</dd>
-                <dt>Kategori</dt><dd>{{ dash(detail.request_kategori) }}</dd>
-                <dt>Metode</dt>
-                <dd>{{ detail.metode ? `${detail.metode.metode_nama} (${detail.metode.metode_kode})` : '—' }}</dd>
-                <dt>Sumber Anggaran</dt><dd>{{ dash(detail.request_sumber_anggaran) }}</dd>
-                <dt>Kode Anggaran</dt><dd>{{ dash(detail.request_kode_anggaran) }}</dd>
-                <dt>Lokasi Pekerjaan</dt><dd>{{ dash(detail.request_lokasi) }}</dd>
-                <dt>Target Pelaksanaan</dt><dd>{{ dash(detail.detail?.request_target_pelaksanaan) }}</dd>
-                <dt>Jangka Waktu</dt><dd>{{ dash(detail.detail?.request_jangka_waktu) }}</dd>
-                <dt>Jenis Kontrak</dt><dd>{{ dash(detail.detail?.request_jenis_kontrak) }}</dd>
-                <dt>Cara Pembayaran</dt><dd>{{ dash(detail.detail?.request_cara_pembayaran) }}</dd>
-                <dt>Kebutuhan TKDN</dt><dd>{{ dash(detail.detail?.request_tkdn) }}</dd>
-                <dt>PIC Teknis</dt><dd>{{ dash(detail.detail?.request_pic_teknis) }}</dd>
-              </dl>
-              <div class="pl-d-uraian">
-                <span class="pl-d-uraian-label"><i class="pi pi-file-edit" aria-hidden="true"></i>Deskripsi</span>
-                <p>{{ detail.request_deskripsi || '—' }}</p>
+              <div class="rv-fields rv-fields--2">
+                <div class="rv-field">
+                  <span class="rv-label">Nomor Request</span>
+                  <div class="rv-value">{{ dash(detail.request_nomor) }}</div>
+                </div>
+                <div class="rv-field">
+                  <span class="rv-label">Tanggal Pengajuan</span>
+                  <div class="rv-value rv-value--icon"><i class="pi pi-calendar" aria-hidden="true"></i>{{ tgl(detail.request_tanggal) }}</div>
+                </div>
+                <div class="rv-field">
+                  <span class="rv-label">Unit Pemohon</span>
+                  <div class="rv-value">{{ dash(detail.unit_nama || detail.unit_id) }}</div>
+                </div>
+                <div class="rv-field rv-span-2">
+                  <span class="rv-label">Nama Kegiatan</span>
+                  <div class="rv-value rv-value--strong">{{ dash(detail.request_judul) }}</div>
+                </div>
+                <div class="rv-field rv-span-2 rv-field--area">
+                  <span class="rv-label">Deskripsi</span>
+                  <div class="rv-value">{{ detail.request_deskripsi || '—' }}</div>
+                </div>
               </div>
-              <div v-if="detail.detail?.request_justifikasi" class="pl-d-uraian">
-                <span class="pl-d-uraian-label"><i class="pi pi-comment" aria-hidden="true"></i>Justifikasi Penunjukan</span>
-                <p>{{ detail.detail.request_justifikasi }}</p>
-                <p v-if="detail.detail?.request_penunjukan_ke" class="pl-sub">Ditunjuk ke: {{ detail.detail.request_penunjukan_ke }}</p>
+            </section>
+
+            <section class="pl-d-card">
+              <h2 class="pl-d-card-title"><i class="pi pi-wallet" aria-hidden="true"></i>Anggaran</h2>
+              <div class="rv-fields rv-fields--2">
+                <div class="rv-field">
+                  <span class="rv-label">Sumber Anggaran</span>
+                  <div class="rv-value">{{ formatSumberAnggaran(detail.request_sumber_anggaran) }}</div>
+                </div>
+                <div class="rv-field">
+                  <span class="rv-label">Pagu Anggaran</span>
+                  <div class="rv-value rv-value--money">{{ money(detail.request_pagu) }}</div>
+                </div>
+                <div class="rv-field">
+                  <span class="rv-label">HPS</span>
+                  <div class="rv-value rv-value--money">{{ money(hpsTampilan) }}</div>
+                  <span class="rv-hint">Total otomatis dari rincian kebutuhan.</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="pl-d-card">
+              <h2 class="pl-d-card-title"><i class="pi pi-calendar" aria-hidden="true"></i>Jadwal &amp; Pelaksanaan</h2>
+              <div class="rv-fields rv-fields--2">
+                <div class="rv-field rv-span-2">
+                  <span class="rv-label">Lokasi Pekerjaan</span>
+                  <div class="rv-value">{{ dash(reqExtra.request_lokasi) }}</div>
+                </div>
+                <div class="rv-field">
+                  <span class="rv-label">Target mulai pengadaan</span>
+                  <div class="rv-value rv-value--icon"><i class="pi pi-calendar" aria-hidden="true"></i>{{ jadwalMulaiLabel }}</div>
+                </div>
+                <div class="rv-field">
+                  <span class="rv-label">Target selesai pengadaan</span>
+                  <div class="rv-value rv-value--icon"><i class="pi pi-calendar" aria-hidden="true"></i>{{ jadwalSelesaiLabel }}</div>
+                </div>
               </div>
             </section>
 
             <section class="pl-d-card">
               <h2 class="pl-d-card-title"><i class="pi pi-list" aria-hidden="true"></i>Lingkup &amp; Rincian</h2>
+              <Message v-if="isLumpsumView" severity="info" :closable="false" class="rv-lumpsum-msg">
+                Kontrak lumpsum: satu ruang lingkup dan satu baris kebutuhan. HPS = subtotal baris itu.
+              </Message>
               <p v-if="!(detail.lingkup || []).length" class="ap-timeline-empty">Belum ada ruang lingkup.</p>
               <article v-for="(row, i) in detail.lingkup || []" :key="row.request_lingkup_id || i" class="pl-d-lingkup">
-                <h3>{{ row.request_lingkup_nama || `Lingkup ${i + 1}` }}</h3>
-                <p v-if="row.request_lingkup_uraian" class="pl-sub">{{ row.request_lingkup_uraian }}</p>
+                <p class="rv-lingkup-head">Ruang lingkup {{ i + 1 }}</p>
+                <div class="rv-fields rv-fields--2 rv-lingkup-meta">
+                  <div class="rv-field rv-span-2">
+                    <span class="rv-label">Nama ruang lingkup</span>
+                    <div class="rv-value">{{ dash(row.request_lingkup_nama) }}</div>
+                  </div>
+                  <div class="rv-field rv-span-2 rv-field--area">
+                    <span class="rv-label">Uraian</span>
+                    <div class="rv-value">{{ row.request_lingkup_uraian || '—' }}</div>
+                  </div>
+                </div>
+                <p class="rv-rincian-head">Rincian kebutuhan</p>
                 <div class="pl-table-scroll">
                   <DataTable :value="row.items || []" data-key="request_lingkup_item_id" size="small">
                     <template #empty><div class="pl-empty">Belum ada rincian.</div></template>
                     <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
                     <Column field="request_lingkup_item_nama" header="Barang/Jasa" />
                     <Column field="request_lingkup_item_spesifikasi" header="Spesifikasi" />
-                    <Column field="request_lingkup_item_qty" header="Qty" />
-                    <Column field="request_lingkup_item_satuan" header="Satuan" />
-                    <Column header="Harga Satuan"><template #body="{ data }">{{ money(data.request_lingkup_item_harga_satuan) }}</template></Column>
-                    <Column header="Subtotal"><template #body="{ data }">{{ money(data.request_lingkup_item_subtotal) }}</template></Column>
+                    <Column header="Jumlah" style="width: 5rem">
+                      <template #body="{ data }">
+                        <span class="pl-d-qty">{{ data.request_lingkup_item_qty ?? '—' }}</span>
+                      </template>
+                    </Column>
+                    <Column field="request_lingkup_item_satuan" header="Satuan" style="width: 5.5rem" />
+                    <Column header="Harga satuan" style="width: 9rem">
+                      <template #body="{ data }">{{ money(data.request_lingkup_item_harga_satuan) }}</template>
+                    </Column>
+                    <Column header="Subtotal" style="width: 8.5rem">
+                      <template #body="{ data }">{{ money(data.request_lingkup_item_subtotal) }}</template>
+                    </Column>
                   </DataTable>
                 </div>
                 <p class="pl-d-lingkup-total">Subtotal: <strong>{{ money(lingkupTotal(row)) }}</strong></p>
               </article>
-              <p v-if="(detail.lingkup || []).length" class="pl-d-lingkup-total">Total HPS: <strong>{{ money(detail.request_hps) }}</strong></p>
+              <p v-if="(detail.lingkup || []).length" class="pl-d-lingkup-total">Total HPS: <strong>{{ money(hpsTampilan) }}</strong></p>
             </section>
 
             <section v-if="(detail.proc_req || []).length" class="pl-d-card">
@@ -436,27 +530,44 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
 
             <section class="pl-d-card">
               <h2 class="pl-d-card-title"><i class="pi pi-paperclip" aria-hidden="true"></i>Dokumen Pendukung</h2>
-              <div v-if="!jumlahLampiran" class="pl-d-empty">
-                <i class="pi pi-folder-open" aria-hidden="true"></i>
-                <p>Belum ada dokumen pendukung.</p>
+              <div class="pl-table-scroll">
+                <DataTable :value="detail.dokumen || []" data-key="request_dokumen_id" size="small">
+                  <template #empty>
+                    <div class="pl-d-empty rv-dokumen-empty">
+                      <i class="pi pi-folder-open" aria-hidden="true"></i>
+                      <p>Belum ada dokumen pendukung.</p>
+                    </div>
+                  </template>
+                  <Column field="request_dokumen_jenis" header="Jenis" style="min-width: 8rem" />
+                  <Column header="Nomor" style="min-width: 7rem">
+                    <template #body="{ data }">{{ dash(data.request_dokumen_nomor) }}</template>
+                  </Column>
+                  <Column header="Nama" style="min-width: 9rem">
+                    <template #body="{ data }">{{ dash(data.request_dokumen_nama) }}</template>
+                  </Column>
+                  <Column header="Tanggal" style="width: 7rem">
+                    <template #body="{ data }">{{ data.request_dokumen_tanggal ? tgl(data.request_dokumen_tanggal) : '—' }}</template>
+                  </Column>
+                  <Column header="Publik" style="width: 5.5rem">
+                    <template #body="{ data }">
+                      <Tag v-if="data.request_dokumen_publik" value="Ya" severity="success" />
+                      <span v-else class="pl-sub">Tidak</span>
+                    </template>
+                  </Column>
+                  <Column header="" style="width: 3.5rem">
+                    <template #body="{ data }">
+                      <a
+                        v-if="data.request_dokumen_url"
+                        :href="data.request_dokumen_url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="pl-icon-btn"
+                        aria-label="Buka dokumen"
+                      ><i class="pi pi-external-link" aria-hidden="true"></i></a>
+                    </template>
+                  </Column>
+                </DataTable>
               </div>
-              <ul v-else class="pl-d-files">
-                <li v-for="d in detail.dokumen" :key="d.request_dokumen_id">
-                  <i class="pi pi-file" aria-hidden="true"></i>
-                  <div class="min-w-0">
-                    <strong>{{ d.request_dokumen_nama || d.request_dokumen_jenis || 'Dokumen' }}</strong>
-                    <span class="pl-sub">{{ d.request_dokumen_jenis || '—' }}</span>
-                  </div>
-                  <a
-                    v-if="d.request_dokumen_url"
-                    :href="d.request_dokumen_url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="pl-icon-btn"
-                    aria-label="Buka dokumen"
-                  ><i class="pi pi-external-link" aria-hidden="true"></i></a>
-                </li>
-              </ul>
             </section>
           </div>
 

@@ -37,6 +37,20 @@ export const STATUS_ICON = {
 /** Urutan status untuk chip ringkasan/filter. */
 export const STATUS_ORDER = ['draft', 'dikirim', 'pending', 'dikembalikan', 'disetujui', 'ditolak'];
 
+/** Label pola pembentukan ProcReq. */
+export const POLA_LABEL = {
+  pr_langsung: 'PR Langsung',
+  konsolidasi: 'Konsolidasi',
+  pemecahan: 'Pemecahan',
+  rup_langsung: 'RUP Langsung (legacy)',
+};
+
+/** Label pola (fallback ke nilai mentah). */
+export function polaLabel(pola) {
+  const key = String(pola ?? '').trim();
+  return POLA_LABEL[key] || pola || '—';
+}
+
 /** Label status (fallback ke nilai mentah). */
 export function statusLabel(status) {
   return STATUS_LABEL[status] || status || '—';

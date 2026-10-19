@@ -104,6 +104,26 @@
 .afd-check { display: flex; align-items: center; gap: 0.5rem; }
 .afd-check label { margin: 0; font-weight: 400; }
 
+/* Dialog rincian PR: jumlah sempit, satuan lebar (teleport — gaya global) */
+.p-dialog.afd .afd-grid .ird-col-qty {
+  min-width: 0;
+}
+.p-dialog.afd .afd-grid .ird-col-qty .p-inputnumber {
+  width: 100%;
+  max-width: 6.75rem;
+}
+.p-dialog.afd .afd-grid .ird-col-satuan {
+  min-width: 0;
+}
+.p-dialog.afd .afd-grid .ird-col-satuan .p-inputtext {
+  width: 100%;
+}
+@media (max-width: 640px) {
+  .p-dialog.afd .afd-grid .ird-col-qty .p-inputnumber {
+    max-width: none;
+  }
+}
+
 /* Panel ringkasan */
 .afd-progress { margin-bottom: 0.85rem; }
 .afd-progress__head { display: flex; justify-content: space-between; margin-bottom: 0.35rem; font-size: 0.85rem; font-weight: 600; }

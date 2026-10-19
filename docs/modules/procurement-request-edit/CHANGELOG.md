@@ -2,6 +2,22 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-19 — unggah dokumen pengadaan
+
+### Added
+- Dokumen pengadaan: `AppFileDropzone`, salin otomatis dari PR (`proc_req_request_items.dokumen`), tambah/ubah/hapus di form; persist lewat `proc_req_insert/update`.
+- Opsional API langsung: `proc_req_file_upload` / `proc_req_dokumen_*` (skrip `195`).
+
+### Changed
+- Tombol Tambah dokumen tidak bergantung RBAC `proc_req_dokumen_insert` (sama persyaratan).
+
+## 2026-10-19 — tab 4 langkah & PR langsung
+
+### Changed
+- Form 4 tab: Informasi & Sumber, Klasifikasi & Anggaran (+ Tim/Penyedia), Jadwal, Persyaratan & Dokumen.
+- Pola PR Langsung: pilih satu PR → muat otomatis semua item (sisa qty); hilangkan pilih paket RUP.
+- `form-rules`: 4 section kelengkapan (16 field); record sumber RUP legacy read-only.
+
 ## 2026-10-15 — input item lewat dialog
 
 ### Changed

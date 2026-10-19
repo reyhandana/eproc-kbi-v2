@@ -4,8 +4,10 @@ import {
     requestDokumenDelete,
     requestDokumenInsert,
     requestDokumenList,
+    requestFileUpload,
     requestGet,
     requestInsert,
+    requestNomorPreview,
     requestJenisPengadaanPicklist,
     requestList,
     requestMetodePicklist,
@@ -47,6 +49,8 @@ export async function handle(
             return requestGet(knex, ctx, params);
         case 'request_insert':
             return requestInsert(knex, ctx, params);
+        case 'request_nomor_preview':
+            return requestNomorPreview(knex, ctx, params);
         case 'request_update':
             return requestUpdate(knex, ctx, params);
         case 'request_delete':
@@ -65,6 +69,8 @@ export async function handle(
             return requestDokumenInsert(knex, ctx, params);
         case 'request_dokumen_delete':
             return requestDokumenDelete(knex, ctx, params);
+        case 'request_file_upload':
+            return requestFileUpload(knex, ctx, params);
         case 'request_metode_picklist':
             return requestMetodePicklist(knex, ctx, params);
         case 'request_vendor_picklist':

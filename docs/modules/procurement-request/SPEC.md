@@ -4,11 +4,11 @@
 |-------|-------|
 | Status | Implemented |
 | Plan | `docs/requirement/flow-pengadaan.md` (Tahap 3–4) |
-| Requirement | Alur pengadaan: RUP/PR → Procurement Request → Paket |
+| Requirement | Alur pengadaan: PR → Procurement Request → Paket |
 
 ## Tujuan Modul
 
-Daftar dan detail **Procurement Request (ProcReq)** — dokumen permintaan pengadaan yang dibentuk **tim pengadaan** dari RUP atau Purchase Request (PR) yang sudah disetujui, sebelum menjadi Paket. Terletak di antara `request` (PR) dan `paket`. Catatan: istilah "Procurement Request" di dokumen lama sering menyebut paket; sejak modul ini, ProcReq adalah lapisan tersendiri (spesifikasi `docs/requirement/flow-pengadaan.md`).
+Daftar dan detail **Procurement Request (ProcReq)** — dokumen permintaan pengadaan yang dibentuk **tim pengadaan** dari Purchase Request (PR) yang sudah disetujui, sebelum menjadi Paket. Terletak di antara `request` (PR) dan `paket`. Catatan: istilah "Procurement Request" di dokumen lama sering menyebut paket; sejak modul ini, ProcReq adalah lapisan tersendiri (spesifikasi `docs/requirement/flow-pengadaan.md`).
 
 Form tambah/ubah ada di modul `procurement-request-edit`; inbox persetujuan di `procurement-request-approval`. Logika di `_shared/eprocProcReqService.ts`.
 
@@ -17,7 +17,7 @@ Form tambah/ubah ada di modul `procurement-request-edit`; inbox persetujuan di `
 ### Tiga pola pembentukan
 | Pola | Aturan |
 |------|--------|
-| `rup_langsung` | Tepat satu paket RUP berstatus disetujui yang belum dipakai PR/ProcReq aktif lain; satu item dibuat dari paket. |
+| `pr_langsung` | Tepat satu PR disetujui; semua item dengan sisa jumlah dimuat otomatis ke satu ProcReq. |
 | `konsolidasi` | Item dari ≥ 2 PR berbeda yang disetujui digabung dalam satu ProcReq. |
 | `pemecahan` | Item dari tepat satu PR; sebagian jumlahnya dialokasikan ke ProcReq ini, sisanya ke ProcReq lain. |
 

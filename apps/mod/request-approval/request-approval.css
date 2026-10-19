@@ -46,6 +46,17 @@
   overflow: hidden;
 }
 
+.module-request-approval.module-request-approval--detail {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-request-approval.module-request-approval--detail > .ra-detail-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 /* ── Shell header · body · footer ── */
 .module-request-approval .drc-shell {
   flex: 1 1 auto;
@@ -400,6 +411,135 @@ html[data-theme='dark'] .module-request-approval .drc-hl-match {
   flex-direction: column;
   gap: 0.75rem;
   min-width: 0;
+}
+
+.module-request-approval .ra-detail-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-request-approval .ra-detail-shell > .pl-page {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.module-request-approval .rv-fields {
+  display: grid;
+  gap: 0.75rem 1rem;
+}
+
+.module-request-approval .rv-fields--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.module-request-approval .rv-span-2 {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .module-request-approval .rv-fields--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .module-request-approval .rv-span-2 {
+    grid-column: auto;
+  }
+}
+
+.module-request-approval .rv-label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--drc-text-muted);
+}
+
+.module-request-approval .rv-value {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--drc-text);
+  word-break: break-word;
+}
+
+.module-request-approval .rv-value--strong {
+  font-weight: 600;
+}
+
+.module-request-approval .rv-value--money {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.module-request-approval .rv-value--icon {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.module-request-approval .rv-value--icon .pi {
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-request-approval .rv-field--area .rv-value {
+  white-space: pre-wrap;
+}
+
+.module-request-approval .rv-hint {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-request-approval .rv-lumpsum-msg {
+  margin-bottom: 0.75rem;
+}
+
+.module-request-approval .rv-lingkup-head {
+  margin: 0 0 0.65rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.module-request-approval .rv-rincian-head {
+  margin: 0.85rem 0 0.45rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--drc-text-muted);
+}
+
+.module-request-approval .rv-lingkup-meta {
+  margin-bottom: 0.25rem;
+}
+
+.module-request-approval .rv-dokumen-empty {
+  padding: 1.25rem 0.5rem;
+  text-align: center;
+}
+
+.module-request-approval .pl-d-lingkup {
+  border: 1px solid var(--drc-border);
+  border-radius: 0.6rem;
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-request-approval .pl-d-lingkup-total {
+  margin: 0.5rem 0 0;
+  text-align: right;
+  font-size: 0.85rem;
+}
+
+.module-request-approval .pl-d-qty {
+  font-variant-numeric: tabular-nums;
 }
 
 .module-request-approval .pl-d-card-title {

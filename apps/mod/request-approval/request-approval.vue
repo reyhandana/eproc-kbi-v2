@@ -139,7 +139,7 @@ async function handleDecide({ keputusan, catatan }) {
 </script>
 
 <template>
-  <div class="module-request-approval">
+  <div class="module-request-approval" :class="{ 'module-request-approval--detail': currentView === 'detail' }">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
     <div v-if="bootLoading" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 

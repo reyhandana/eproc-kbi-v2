@@ -97,8 +97,15 @@ async function loadProcReq(knex: Knex | Knex.Transaction, tenantId: string, id: 
     const row = (await knex('proc_req as p')
         .leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'p.organisasi_id')
         .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
+        .leftJoin(`${MD_TABLE.jenisPengadaan} as jp`, 'jp.jenis_pengadaan_id', 'p.jenis_pengadaan_id')
         .where({ 'p.proc_req_id': id, 'p.tenant_id': tenantId })
-        .select('p.*', 'org.organisasi_nama as unit_nama', 'm.metode_nama', knex.raw(`${TAHUN_SQL} AS tahun`))
+        .select(
+            'p.*',
+            'org.organisasi_nama as unit_nama',
+            'm.metode_nama',
+            'jp.jenis_pengadaan_nama',
+            knex.raw(`${TAHUN_SQL} AS tahun`),
+        )
         .first()) as Record<string, unknown> | undefined;
     if (!row) {
         throw errValidate(PROC_REQ_APPROVAL_MSG.PROC_REQ_HILANG);
@@ -111,13 +118,22 @@ async function loadProcReq(knex: Knex | Knex.Transaction, tenantId: string, id: 
         .leftJoin('request as r', 'r.request_id', 'l.request_id')
         .leftJoin('plan_item as pi', 'pi.plan_item_id', 's.plan_item_id')
         .where('i.proc_req_id', id)
-        .select('s.proc_req_item_id', 's.qty_alokasi', 'r.request_nomor', 'r.request_judul', 'pi.plan_item_kode', 'pi.plan_item_nama');
+        .select('s.proc_req_item_id', 's.qty_alokasi', 'r.request_id', 'r.request_nomor', 'r.request_judul', 'pi.plan_item_kode', 'pi.plan_item_nama');
     const tahap = await knex('proc_req_tahap as t')
         .leftJoin(`${MD_TABLE.tahap} as mt`, 'mt.tahap_id', 't.tahap_id')
         .where('t.proc_req_id', id)
         .orderBy('t.urutan', 'asc')
         .select('t.*', 'mt.tahap_nama');
     const persyaratan = await knex('proc_req_persyaratan').where({ proc_req_id: id }).orderBy('urutan', 'asc');
+    const dokumen = await knex('proc_req_dokumen').where({ proc_req_id: id }).orderBy('created_at', 'asc');
+    const tim = await knex('proc_req_tim as t')
+        .leftJoin('fw_users as u', 'u.user_id', 't.user_id')
+        .where('t.proc_req_id', id)
+        .select('t.*', 'u.nama', 'u.username');
+    const vendors = await knex('proc_req_vendor as v')
+        .leftJoin('vendor as vd', 'vd.vendor_id', 'v.vendor_id')
+        .where('v.proc_req_id', id)
+        .select('v.*', 'vd.vendor_nama', 'vd.vendor_npwp');
     return {
         ...row,
         items: items.map((it) => ({
@@ -126,6 +142,9 @@ async function loadProcReq(knex: Knex | Knex.Transaction, tenantId: string, id: 
         })),
         tahap,
         persyaratan,
+        dokumen,
+        tim,
+        vendors,
     };
 }
 
