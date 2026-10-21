@@ -15,9 +15,9 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 ## Flow
 
 1. Daftar `request` memanggil `openRequestCreate` / `openRequestEdit` (`useRequestEdit`). Detail RUP (`plan`) juga memanggil `openRequestCreate({ plan_item_id })`: form baru langsung memilih paket RUP itu dan mengisi otomatis field yang cocok (paket harus berstatus `disetujui` agar ada di picklist).
-2. Satu halaman berisi kartu bagian: Informasi Request (pilih paket RUP **disetujui** lewat `request_plan_item_picklist`; kosong = hint; gagal muat = pesan di bawah Select), Klasifikasi Pengadaan, Anggaran, Jadwal & Pelaksanaan, Justifikasi Penunjukan (hanya metode penunjukan), Lingkup & Rincian (daftar ringkas + dialog tabel rincian: qty/harga satuan menulis ke `items[index]`, subtotal baris + total lingkup dihitung ulang otomatis), Lampiran. Panel kanan: Ringkasan Request + Kelengkapan Informasi (maks. 90%, aturan di `form-rules.ts`).
+2. Satu halaman berisi kartu bagian: Informasi Request (nomor, tanggal pengajuan, unit, nama kegiatan, deskripsi, **kategori kebutuhan**, **tanggal dibutuhkan**, **prioritas**, **lokasi penggunaan**, **justifikasi/alasan**), Anggaran (**sumber anggaran** teks bebas selaras plan, mis. RKAP 2026 + pagu), **Daftar Kebutuhan** (tabel tampilan; tambah/ubah lewat dialog — pilih master item atau isi manual; spesifikasi, qty, satuan, estimasi harga), **Preferensi Pengadaan** (opsional: usulan metode; calon vendor terdaftar dari master atau vendor baru + estimasi/quotation/alasan — tidak mengikat tim pengadaan), Lampiran Pendukung. Panel kanan: Ringkasan Request + Kelengkapan Informasi (maks. 90%, aturan di `form-rules.ts`). Data kebutuhan disimpan sebagai satu `request_lingkup` implisit + `request_lingkup_item`; calon vendor di `request_vendor`.
 3. Lampiran aktif setelah `request_id` ada (draft tersimpan).
-4. Footer: **Simpan Draft** (`request_insert` / `request_update`, tetap di form) dan **Simpan & Lanjutkan** (validasi judul + lingkup lengkap + HPS > 0 [+ justifikasi penunjukan] → simpan → tutup tab → buka `request-view`). Pengajuan (`request_submit`) dilakukan dari detail lewat Proses Lanjutan.
+4. Footer: **Simpan Draft** (`request_insert` / `request_update`, tetap di form) dan **Simpan & Lanjutkan** (validasi judul + kategori + tanggal dibutuhkan + justifikasi + lingkup lengkap + HPS > 0 → simpan → tutup tab → buka `request-view`). Pengajuan (`request_submit`) dilakukan dari detail lewat Proses Lanjutan.
    Nomor request boleh kosong → otomatis `PR-{tahun}-{urut}` di server.
 5. Setelah simpan, event window `fw:request-saved` agar daftar/profil memuat ulang.
 6. Picklist RUP menyelaraskan dulu paket `menunggu_approval` dengan instance approval terminal, lalu hanya menampilkan `disetujui`. Action RBAC: `request_plan_item_picklist` (skrip `133`; bukan `request_rencana_item_picklist`).
@@ -46,10 +46,11 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 
 | Tabel | Fungsi |
 |-------|--------|
-| `request` | Header + identitas pengajuan + status + HPS |
-| `request_detail` | Justifikasi / penunjukan / pelaksanaan / kontrak |
+| `request` | Header + identitas + `metode_id` usulan + `request_punya_calon_vendor` + status + HPS |
+| `request_detail` | Justifikasi / alasan permintaan + penunjukan / pelaksanaan / kontrak |
 | `request_lingkup` | Nama + uraian ruang lingkup |
 | `request_lingkup_item` | Rincian kebutuhan (HPS) |
+| `request_vendor` | Calon vendor usulan (terdaftar / baru + estimasi + quotation + alasan) |
 | `request_dokumen` | Lampiran |
 | `plan_item` | Reserve/release saldo saat submit (milik `plan`) |
 
@@ -57,7 +58,9 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
-| `md_metode` / `md_jenis_pengadaan` | `master-metode` / `master-jenis-pengadaan` | Picklist + heuristik penunjukan |
+| `md_metode` | `master-metode` | Picklist usulan metode (`request_metode_picklist`) |
+| `vendor` | `vendor` | Picklist calon vendor terdaftar (`request_vendor_picklist`) |
+| — | `_shared/eprocKategoriOptions` | Kategori Kebutuhan = opsi tetap sama paket (`request_kategori`) |
 | `organisasi` | `master-organisasi` | Picklist unit kerja (`request_organisasi_picklist`) |
 | `plan` / `plan_item` | `plan` | Ikatan pagu |
 | `tenant_config` | `config-engine` | Flags |

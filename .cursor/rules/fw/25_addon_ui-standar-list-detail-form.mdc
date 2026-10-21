@@ -39,9 +39,9 @@ Orkestrator: daftar tetap mounted (`v-show`), detail `v-if` dengan spinner saat 
 
 ## 3. Halaman daftar
 
-Urutan: **breadcrumb → judul + subjudul + tombol utama "Tambah … " (kanan atas) → 4 kartu ringkasan → kartu filter → kartu tabel (footer paginasi di dalam kartu)**.
+Urutan: **breadcrumb → judul + subjudul + aksi kanan atas (tombol **Show Summary** + "Tambah/Buat …") → 4 kartu ringkasan (opsional) → kartu filter → kartu tabel (footer paginasi di dalam kartu)**.
 
-- **Kartu ringkasan (4):** ikon tile 2,75rem (biru/hijau/hijau/oranye), label kecil, angka 1,3rem/700; nilai uang ringkas ("Rp18,75 M"). Angka dari `summary` respons list (mis. `status_counts`, `total_pagu`, `tahun_options`) yang mengikuti filter **kecuali filter status**.
+- **Kartu ringkasan (4):** default **tersembunyi**. Tombol **Show Summary** / **Hide Summary** (outlined sekunder) di samping tombol Buat/Tambah — composable `useListSummaryToggle` (`apps/web/resources/js/composables/useListSummaryToggle.js`). Saat tampil: ikon tile 2,75rem (biru/hijau/hijau/oranye), label kecil, angka 1,3rem/700; nilai uang ringkas ("Rp18,75 M"). Angka dari `summary` respons list (mis. `status_counts`, `total_pagu`, `tahun_options`) yang mengikuti filter **kecuali filter status**.
 - **Filter:** Tahun/Unit/Jenis/Status (label kecil di atas), kolom cari dengan ikon (Enter = terapkan, tombol hapus kata kunci), tombol **Export** (menu popup, CSV lewat API dengan filter aktif, BOM UTF-8), tombol muat ulang. Semua filter dan **urutan kolom diproses server** (whitelist kolom di `helpers.ts`, kunci asing → urutan default).
 - **Tabel (`DataTable` native, `lazy`, `removable-sort`):** kolom checkbox; kolom utama = judul biru (klik = detail) + baris kedua abu (uraian/sub); kolom bertumpuk dua baris (mis. Unit/Jenis & Metode/Jadwal/Pagu & Saldo); **Status = pil berwarna + ikon** (`RefStatusTag`, teks Indonesia mis. Disetujui, Proses Persetujuan, Draft, Revisi, Ditolak); kolom **Aksi**: ikon mata (detail), pensil (ubah, hanya bila status mengizinkan), titik tiga (`Menu` popup: Lihat detail, aksi status, Hapus merah). Highlight kata kunci pakai `RefHighlightText` + `appliedKeyword` (`10-table-search-highlight.mdc`).
 - **Footer kartu:** "Baris per halaman [select]" + "1–5 dari N ..." di kiri; tombol halaman bernomor (jendela 5) + panah di kanan.

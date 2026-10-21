@@ -129,14 +129,10 @@ const menuItems = computed(() => {
   return items;
 });
 
-/** Selisih pagu dan HPS (positif = masih ada ruang anggaran). */
-const selisih = computed(() => {
-  const pagu = detail.value?.request_pagu;
-  if (pagu == null || pagu === '') return null;
-  return Number(pagu) - Number(hpsTampilan.value ?? 0);
-});
 /** Jumlah dokumen pendukung. */
 const jumlahDokumen = computed(() => (detail.value?.dokumen ?? []).length);
+/** Jumlah ruang lingkup. */
+const jumlahLingkup = computed(() => (detail.value?.lingkup ?? []).length);
 /** Field pelaksanaan/anggaran tambahan (request_detail + fallback header). */
 const reqExtra = computed(() => {
   const r = detail.value;
@@ -147,32 +143,10 @@ const reqExtra = computed(() => {
     request_lokasi: d.request_lokasi ?? r.request_lokasi,
   };
 });
-/** Tampilan target mulai pengadaan (tanggal atau teks legacy). */
-const jadwalMulaiLabel = computed(() => {
-  const d = reqExtra.value;
-  if (d.request_tgl_mulai_pengadaan) return tgl(d.request_tgl_mulai_pengadaan);
-  const legacy = String(d.request_target_pelaksanaan ?? '').trim();
-  if (legacy && !d.request_tgl_selesai_pengadaan) return legacy;
-  return '—';
-});
-/** Tampilan target selesai pengadaan. */
-const jadwalSelesaiLabel = computed(() => {
-  const d = reqExtra.value;
-  return d.request_tgl_selesai_pengadaan ? tgl(d.request_tgl_selesai_pengadaan) : '—';
-});
 /** Kontrak lumpsum (satu lingkup + satu baris) bila jenis kontrak lumsum. */
 const isLumpsumView = computed(() => {
   const s = String(reqExtra.value.request_jenis_kontrak ?? '').trim().toLowerCase();
   return s === 'lumsum' || s === 'lumpsum';
-});
-/** HPS tampilan: header request_hps atau jumlah subtotal rincian. */
-const hpsTampilan = computed(() => {
-  const r = detail.value;
-  if (!r) return null;
-  const dariHeader = r.request_hps;
-  if (dariHeader != null && dariHeader !== '' && Number(dariHeader) > 0) return Number(dariHeader);
-  const dariRincian = (r.lingkup ?? []).reduce((sum, row) => sum + lingkupTotal(row), 0);
-  return dariRincian > 0 ? dariRincian : dariHeader;
 });
 /** Tahun request (tanggal pengajuan, fallback tanggal dibuat). */
 const tahun = computed(() => {
@@ -203,14 +177,10 @@ function money(v) {
   return v == null || v === '' ? '—' : formatRupiah(Number(v));
 }
 
-/** Normalisasi tampilan sumber anggaran (CAPEX/OPEX); data lama tetap apa adanya. */
+/** Tampilkan sumber anggaran apa adanya (teks bebas). */
 function formatSumberAnggaran(val) {
   const s = String(val ?? '').trim();
-  if (!s) return '—';
-  const low = s.toLowerCase();
-  if (low === 'capex') return 'CAPEX';
-  if (low === 'opex') return 'OPEX';
-  return s;
+  return s || '—';
 }
 
 function dash(val) {
@@ -375,19 +345,12 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
             </div>
             <div class="pl-d-stats">
               <div class="pl-d-stat">
-                <span class="pl-d-stat-icon pl-d-tone--blue"><i class="pi pi-calculator" aria-hidden="true"></i></span>
-                <div><span class="pl-d-stat-label">HPS</span><strong>{{ money(hpsTampilan) }}</strong></div>
-              </div>
-              <div class="pl-d-stat">
                 <span class="pl-d-stat-icon pl-d-tone--purple"><i class="pi pi-database" aria-hidden="true"></i></span>
                 <div><span class="pl-d-stat-label">Pagu</span><strong>{{ money(detail.request_pagu) }}</strong></div>
               </div>
               <div class="pl-d-stat">
-                <span class="pl-d-stat-icon pl-d-tone--green"><i class="pi pi-chart-pie" aria-hidden="true"></i></span>
-                <div>
-                  <span class="pl-d-stat-label">Selisih Pagu</span>
-                  <strong>{{ money(selisih) }}</strong>
-                </div>
+                <span class="pl-d-stat-icon pl-d-tone--blue"><i class="pi pi-list" aria-hidden="true"></i></span>
+                <div><span class="pl-d-stat-label">Lingkup</span><strong>{{ jumlahLingkup }}</strong></div>
               </div>
               <div class="pl-d-stat">
                 <span class="pl-d-stat-icon pl-d-tone--red"><i class="pi pi-paperclip" aria-hidden="true"></i></span>
@@ -430,6 +393,26 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
                   <span class="rv-label">Deskripsi</span>
                   <div class="rv-value">{{ detail.request_deskripsi || '—' }}</div>
                 </div>
+                <div class="rv-field">
+                  <span class="rv-label">Kategori Kebutuhan</span>
+                  <div class="rv-value">{{ dash(detail.request_kategori || detail.jenis_pengadaan?.jenis_pengadaan_nama) }}</div>
+                </div>
+                <div class="rv-field">
+                  <span class="rv-label">Tanggal Dibutuhkan</span>
+                  <div class="rv-value rv-value--icon"><i class="pi pi-calendar" aria-hidden="true"></i>{{ tgl(detail.request_tanggal_dibutuhkan) }}</div>
+                </div>
+                <div class="rv-field">
+                  <span class="rv-label">Prioritas</span>
+                  <div class="rv-value">{{ dash(detail.request_prioritas) }}</div>
+                </div>
+                <div class="rv-field">
+                  <span class="rv-label">Lokasi Penggunaan</span>
+                  <div class="rv-value">{{ dash(reqExtra.request_lokasi) }}</div>
+                </div>
+                <div class="rv-field rv-span-2 rv-field--area">
+                  <span class="rv-label">Justifikasi / Alasan Permintaan</span>
+                  <div class="rv-value">{{ reqExtra.request_justifikasi || '—' }}</div>
+                </div>
               </div>
             </section>
 
@@ -444,36 +427,13 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
                   <span class="rv-label">Pagu Anggaran</span>
                   <div class="rv-value rv-value--money">{{ money(detail.request_pagu) }}</div>
                 </div>
-                <div class="rv-field">
-                  <span class="rv-label">HPS</span>
-                  <div class="rv-value rv-value--money">{{ money(hpsTampilan) }}</div>
-                  <span class="rv-hint">Total otomatis dari rincian kebutuhan.</span>
-                </div>
-              </div>
-            </section>
-
-            <section class="pl-d-card">
-              <h2 class="pl-d-card-title"><i class="pi pi-calendar" aria-hidden="true"></i>Jadwal &amp; Pelaksanaan</h2>
-              <div class="rv-fields rv-fields--2">
-                <div class="rv-field rv-span-2">
-                  <span class="rv-label">Lokasi Pekerjaan</span>
-                  <div class="rv-value">{{ dash(reqExtra.request_lokasi) }}</div>
-                </div>
-                <div class="rv-field">
-                  <span class="rv-label">Target mulai pengadaan</span>
-                  <div class="rv-value rv-value--icon"><i class="pi pi-calendar" aria-hidden="true"></i>{{ jadwalMulaiLabel }}</div>
-                </div>
-                <div class="rv-field">
-                  <span class="rv-label">Target selesai pengadaan</span>
-                  <div class="rv-value rv-value--icon"><i class="pi pi-calendar" aria-hidden="true"></i>{{ jadwalSelesaiLabel }}</div>
-                </div>
               </div>
             </section>
 
             <section class="pl-d-card">
               <h2 class="pl-d-card-title"><i class="pi pi-list" aria-hidden="true"></i>Lingkup &amp; Rincian</h2>
               <Message v-if="isLumpsumView" severity="info" :closable="false" class="rv-lumpsum-msg">
-                Kontrak lumpsum: satu ruang lingkup dan satu baris kebutuhan. HPS = subtotal baris itu.
+                Kontrak lumpsum: satu ruang lingkup dan satu baris kebutuhan.
               </Message>
               <p v-if="!(detail.lingkup || []).length" class="ap-timeline-empty">Belum ada ruang lingkup.</p>
               <article v-for="(row, i) in detail.lingkup || []" :key="row.request_lingkup_id || i" class="pl-d-lingkup">
@@ -511,7 +471,6 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
                 </div>
                 <p class="pl-d-lingkup-total">Subtotal: <strong>{{ money(lingkupTotal(row)) }}</strong></p>
               </article>
-              <p v-if="(detail.lingkup || []).length" class="pl-d-lingkup-total">Total HPS: <strong>{{ money(hpsTampilan) }}</strong></p>
             </section>
 
             <section v-if="(detail.proc_req || []).length" class="pl-d-card">

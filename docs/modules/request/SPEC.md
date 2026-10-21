@@ -120,7 +120,7 @@ Tidak memotong saldo bila approval bisa ditolak tanpa pernah reserve (mis. loose
 | `request_lingkup_item` | Rincian kebutuhan / HPS per lingkup | `tenant_id` |
 | `request_dokumen` | Lampiran | `tenant_id` |
 | `request_tim` | Tabel tetap ada; **tidak** diisi dari UI request unit | `tenant_id`; UNIQUE `(request_id, user_id)` |
-| `request_vendor` | Tabel tetap ada; **tidak** diisi dari UI request unit | `tenant_id`; UNIQUE `(request_id, vendor_id)` |
+| `request_vendor` | Calon vendor usulan unit (preferensi opsional; terdaftar atau baru) | `tenant_id`; partial UNIQUE `(request_id, vendor_id)` bila terdaftar |
 
 ### Dibaca / ditulis saldo (milik modul lain / fw)
 
@@ -153,7 +153,7 @@ Tidak memotong saldo bila approval bisa ditolak tanpa pernah reserve (mis. loose
 |-----------|-------------|-----|
 | — | — | Tetangga baca `request` langsung dari handler mereka (mis. `paket`). |
 
-Picklist **internal** (bukan proxy antar-modul Vue): `request_metode_picklist`, `request_plan_item_picklist`, `request_jenis_pengadaan_picklist`. `request_vendor_picklist` tetap di handler (kompatibilitas API) tetapi **tidak** dipakai UI.
+Picklist **internal** (bukan proxy antar-modul Vue): `request_metode_picklist`, `request_plan_item_picklist`, `request_jenis_pengadaan_picklist`, `request_vendor_picklist` (calon vendor terdaftar di Preferensi Pengadaan).
 
 ## Daftar option/action
 

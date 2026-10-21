@@ -1,5 +1,16 @@
 # Changelog: request
 
+## 2026-10-21 — HPS disembunyikan di UI
+
+### Removed
+- KPI Total HPS, kolom HPS di tabel, dan kolom HPS di ekspor CSV (diganti KPI Menunggu).
+- Kolom `request_hps` tetap di DB/API.
+
+## 2026-10-21 — Show Summary
+
+### Changed
+- Kartu ringkasan daftar default tersembunyi; tombol **Show Summary** / **Hide Summary** di samping **Buat Request** (composable `useListSummaryToggle`).
+
 ## 2026-10-01 — keterkaitan Procurement Request
 
 ### Added

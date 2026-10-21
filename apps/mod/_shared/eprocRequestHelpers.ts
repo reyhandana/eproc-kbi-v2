@@ -58,6 +58,8 @@ export const REQUEST_MSG = {
     MULTIPLE_MVP: 'Ikatan multi-item belum didukung penuh; pilih satu item plan.',
     VENDOR_INACTIVE: 'Hanya penyedia berstatus aktif yang dapat diundang.',
     VENDOR_NOT_FOUND: 'Data penyedia tidak ditemukan.',
+    CALON_VENDOR_NAMA: 'Nama calon vendor wajib diisi.',
+    CALON_VENDOR_TERDAFTAR: 'Pilih vendor yang sudah terdaftar di sistem.',
     DOKUMEN_REQUIRED: 'Jenis dan tautan lampiran wajib diisi.',
     TIM_REQUIRED: 'Daftar anggota tim tidak valid.',
     MATRIX_MISSING: 'Matrix approval request belum dikonfigurasi. Hubungi administrator.',
@@ -115,21 +117,17 @@ export function planAutofillPatch(
     if (lokasi) {
         patch.request_lokasi = lokasi;
     }
-    const kategori = text(opt.plan_item_kategori).toLowerCase();
-    if (kategori === 'capex' || kategori === 'opex') {
-        patch.request_sumber_anggaran = kategori.toUpperCase();
+    // Sumber anggaran = teks bebas (selaras plan); bukan klasifikasi CAPEX/OPEX.
+    const sumberRup = text(opt.plan_item_sumber_anggaran);
+    if (sumberRup) {
+        patch.request_sumber_anggaran = sumberRup;
     } else {
-        const sumberRup = text(opt.plan_item_sumber_anggaran);
-        if (sumberRup) {
-            patch.request_sumber_anggaran = sumberRup;
-        } else {
-            const tipe = text(opt.plan_tipe).toUpperCase();
-            const tahun = String(opt.plan_tahun ?? '').trim();
-            if (tipe && tahun) {
-                patch.request_sumber_anggaran = `${tipe} Tahun ${tahun}`;
-            } else if (tipe) {
-                patch.request_sumber_anggaran = tipe;
-            }
+        const tipe = text(opt.plan_tipe).toUpperCase();
+        const tahun = String(opt.plan_tahun ?? '').trim();
+        if (tipe && tahun) {
+            patch.request_sumber_anggaran = `${tipe} Tahun ${tahun}`;
+        } else if (tipe) {
+            patch.request_sumber_anggaran = tipe;
         }
     }
     if (opt.plan_item_pagu != null && String(opt.plan_item_pagu).trim() !== '') {

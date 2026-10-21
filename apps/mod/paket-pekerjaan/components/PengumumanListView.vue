@@ -10,6 +10,7 @@ import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useUtils } from '@/composables/useUtils';
+import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 import PagerFooter from './PagerFooter.vue';
 import RefHighlightText from './RefHighlightText.vue';
@@ -31,6 +32,8 @@ const emit = defineEmits(['view', 'apply', 'error']);
 // Dispatcher API + formatter + paginasi server-side
 const { module } = useApi();
 const { formatUserFacingError, formatDate } = useUtils();
+/** Toggle kartu ringkasan — default tersembunyi. */
+const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
 const { first, limit, rowsPerPageOptions } = useFwTablePagination();
 
 // ============================================================
@@ -135,7 +138,18 @@ defineExpose({ reload: loadRows });
 <template>
   <div class="pp-section">
     <!-- ── Kartu ringkasan ── -->
-    <section class="pl-kpis" aria-label="Ringkasan pengumuman">
+    <div class="pl-head-actions flex flex-wrap align-items-center gap-2" style="justify-content:flex-end;display:flex;margin-bottom:0.5rem">
+        <Button
+          :label="summaryToggleLabel"
+          :icon="summaryToggleIcon"
+          severity="secondary"
+          outlined
+          size="small"
+          :aria-pressed="showSummary"
+          @click="toggleSummary"
+        />
+    </div>
+    <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan pengumuman">
       <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-megaphone" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Sedang Dibuka</span><strong class="pl-kpi-value">{{ summary.aktif }}</strong></div></article>
       <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-check-circle" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Sudah Apply</span><strong class="pl-kpi-value">{{ summary.sudah_apply }}</strong></div></article>
       <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-clock" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Segera Berakhir</span><strong class="pl-kpi-value">{{ summary.segera }}</strong></div></article>

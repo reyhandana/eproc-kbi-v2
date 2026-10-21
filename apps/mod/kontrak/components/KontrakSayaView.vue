@@ -16,6 +16,7 @@ import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useUtils } from '@/composables/useUtils';
+import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { useAuthStore } from '@/stores/auth';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 import '../kontrak-saya.css';
@@ -34,6 +35,8 @@ const props = defineProps({
 // Dispatcher API + formatter + paginasi + metadata modul
 const { module } = useApi();
 const { formatUserFacingError, formatDate, formatRupiah } = useUtils();
+/** Toggle kartu ringkasan — default tersembunyi. */
+const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
 const { first, limit } = useFwTablePagination();
 const auth = useAuthStore();
 
@@ -303,9 +306,20 @@ onMounted(loadRows);
             <h1 class="pl-title">{{ moduleTitle }}</h1>
             <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
           </div>
+          <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+            <Button
+              :label="summaryToggleLabel"
+              :icon="summaryToggleIcon"
+              severity="secondary"
+              outlined
+              size="small"
+              :aria-pressed="showSummary"
+              @click="toggleSummary"
+            />
+          </div>
         </header>
 
-        <section class="pl-kpis" aria-label="Ringkasan">
+        <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan">
           <article class="pl-kpi">
             <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-list" aria-hidden="true"></i></span>
             <div><span class="pl-kpi-label">Total Kontrak</span><strong class="pl-kpi-value">{{ summary.total ?? 0 }}</strong></div>

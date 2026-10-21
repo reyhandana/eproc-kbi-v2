@@ -2,6 +2,71 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-21 — calon vendor lewat dialog
+
+### Changed
+- Daftar calon vendor: tabel tampilan; tambah/ubah lewat `CalonVendorDialog` (pilih vendor terdaftar atau isi baru).
+
+## 2026-10-21 — preferensi pengadaan (opsional)
+
+### Added
+- Kartu **Preferensi Pengadaan**: usulan metode, flag calon vendor, daftar calon vendor (terdaftar dari master / baru), estimasi harga, quotation, alasan.
+- Skrip `200_alter_request_vendor_preferensi.sql` — flag `request_punya_calon_vendor` + kolom usulan di `request_vendor`.
+
+### Changed
+- Simpan/muat `metode_id` + sync `vendors` lewat `request_insert` / `request_update`.
+
+## 2026-10-21 — sumber anggaran teks bebas
+
+### Changed
+- **Sumber Anggaran**: Select CAPEX/OPEX diganti `InputText` bebas (placeholder seperti plan, mis. RKAP 2026).
+- Autofill dari RUP memakai `plan_item_sumber_anggaran` (bukan memetakan `plan_item_kategori` capex/opex).
+
+## 2026-10-21 — daftar kebutuhan (tabel + dialog)
+
+### Changed
+- **Daftar Kebutuhan**: tabel tampilan saja (nama, qty, satuan, estimasi, subtotal, aksi ubah/hapus); tambah/ubah lewat `ItemRincianDialog` (pilih master atau isi manual).
+
+## 2026-10-21 — daftar kebutuhan
+
+### Added
+- Kartu **Daftar Kebutuhan** setelah Anggaran: rincian barang/jasa + estimasi biaya; backend satu `request_lingkup` implisit "Kebutuhan".
+
+### Changed
+- UI ruang lingkup diganti daftar datar; backend tetap satu `request_lingkup` implisit bernama "Kebutuhan".
+
+## 2026-10-21 — HPS disembunyikan di UI PR
+
+### Removed
+- Tampilkan HPS di form Anggaran, ringkasan, total lingkup, daftar, dan detail; validasi HPS di `form-rules`.
+- Kolom `request_hps` tetap di DB dan tetap dihitung/disimpan di server dari rincian.
+
+## 2026-10-21 — lampiran pendukung (dropzone)
+
+### Changed
+- Kartu **Lampiran Pendukung**: zona seret/klik unggah (PDF/JPG/PNG), daftar berkas, catatan wajib sebelum pengajuan; dialog metadata dokumen diganti unggah langsung.
+
+## 2026-10-21 — hapus kartu Jadwal & Pelaksanaan
+
+### Removed
+- Kartu Jadwal & Pelaksanaan (target mulai/selesai pengadaan) dari form edit dan detail view.
+- Bagian `jadwal` dari `form-rules` (kelengkapan kembali 10 field).
+
+## 2026-10-21 — kategori kebutuhan = opsi paket
+
+### Changed
+- **Kategori Kebutuhan** memakai daftar tetap sama paket pengadaan (`EPROC_KATEGORI_OPTIONS` di `_shared`: Barang, Jasa Lainnya, Pekerjaan Konstruksi, Jasa Konsultansi), disimpan di `request_kategori` — bukan lagi picklist `md_jenis_pengadaan`.
+
+## 2026-10-21 — field Informasi Request
+
+### Added
+- Isian Informasi Request: Kategori Kebutuhan, Tanggal Dibutuhkan, Prioritas, Lokasi Penggunaan, Justifikasi / Alasan Permintaan.
+- Kolom `request_prioritas`, `request_tanggal_dibutuhkan` (skrip `197_alter_request_prioritas_tanggal_dibutuhkan.sql`).
+
+### Changed
+- Lokasi dipindah ke Informasi (label Lokasi Penggunaan); justifikasi ikut disimpan dari form.
+- `form-rules`: Simpan & Lanjutkan wajib kategori, tanggal dibutuhkan, dan justifikasi.
+
 ## 2026-10-19 — jadwal pengadaan & dokumen upload
 
 ### Added

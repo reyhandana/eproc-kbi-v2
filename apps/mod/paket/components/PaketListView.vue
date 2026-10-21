@@ -13,6 +13,7 @@ import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 import RefHighlightText from './RefHighlightText.vue';
 import RefStatusTag from './RefStatusTag.vue';
@@ -44,6 +45,8 @@ const { can } = useRbac(props.moduleId);
 const { can: canEntry } = useRbac('paket-edit');
 const toast = useToast();
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
+/** Toggle kartu ringkasan — default tersembunyi. */
+const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
 /** Paginasi server-side dengan default dari Konfigurasi Tampilan. */
 const { first, limit, rowsPerPageOptions } = useFwTablePagination();
 
@@ -351,8 +354,17 @@ defineExpose({ reload: loadRows });
         <h1 class="pl-title">{{ moduleTitle }}</h1>
         <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
       </div>
-      <div v-if="canInsert" class="pl-head-actions">
-        <Button label="Bentuk Paket" icon="pi pi-plus" icon-pos="left" size="small" class="pl-add" @click="emit('add')" />
+      <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+        <Button
+          :label="summaryToggleLabel"
+          :icon="summaryToggleIcon"
+          severity="secondary"
+          outlined
+          size="small"
+          :aria-pressed="showSummary"
+          @click="toggleSummary"
+        />
+        <Button v-if="canInsert" label="Bentuk Paket" icon="pi pi-plus" icon-pos="left" size="small" class="pl-add" @click="emit('add')" />
       </div>
     </header>
 
@@ -374,7 +386,7 @@ defineExpose({ reload: loadRows });
     </nav>
 
     <!-- ── Kartu ringkasan ── -->
-    <section class="pl-kpis" aria-label="Ringkasan">
+    <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan">
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-box" aria-hidden="true"></i></span>
         <div>

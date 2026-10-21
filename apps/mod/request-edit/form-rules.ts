@@ -10,18 +10,16 @@ export type RequestFormValues = {
     jenis_pengadaan_id?: unknown;
     metode_id?: unknown;
     request_kategori?: unknown;
+    request_tanggal_dibutuhkan?: unknown;
+    request_prioritas?: unknown;
     request_sumber_anggaran?: unknown;
     request_pagu?: unknown;
-    /** Total HPS dari rincian lingkup (dihitung form). */
-    total_hps?: unknown;
     request_lokasi?: unknown;
-    request_tgl_mulai_pengadaan?: unknown;
-    request_tgl_selesai_pengadaan?: unknown;
     request_jangka_waktu?: unknown;
     request_jenis_kontrak?: unknown;
     /** True bila ada lingkup dan tiap lingkup + rincian terisi lengkap (dihitung form). */
     lingkup_lengkap?: unknown;
-    /** True bila metode penunjukan (justifikasi wajib). */
+    /** True bila metode penunjukan (justifikasi wajib) — legacy; lanjut selalu cek justifikasi. */
     justifikasi_wajib?: unknown;
     request_justifikasi?: unknown;
 };
@@ -33,7 +31,7 @@ export type RequestFormSection = {
     fields: { key: keyof RequestFormValues; label: string }[];
 };
 
-/** Bagian form untuk penilaian kelengkapan (jumlah field total = 10). */
+/** Bagian form untuk penilaian kelengkapan (jumlah field total = 9). */
 export const REQUEST_FORM_SECTIONS: readonly RequestFormSection[] = [
     {
         key: 'informasi',
@@ -42,6 +40,9 @@ export const REQUEST_FORM_SECTIONS: readonly RequestFormSection[] = [
             { key: 'request_judul', label: 'Nama Kegiatan' },
             { key: 'request_tanggal', label: 'Tanggal Pengajuan' },
             { key: 'organisasi_id', label: 'Unit Pemohon' },
+            { key: 'request_kategori', label: 'Kategori Kebutuhan' },
+            { key: 'request_tanggal_dibutuhkan', label: 'Tanggal Dibutuhkan' },
+            { key: 'request_justifikasi', label: 'Justifikasi / Alasan Permintaan' },
         ],
     },
     {
@@ -50,19 +51,9 @@ export const REQUEST_FORM_SECTIONS: readonly RequestFormSection[] = [
         fields: [
             { key: 'request_sumber_anggaran', label: 'Sumber Anggaran' },
             { key: 'request_pagu', label: 'Pagu' },
-            { key: 'total_hps', label: 'HPS' },
         ],
     },
-    {
-        key: 'jadwal',
-        title: 'Jadwal & pelaksanaan',
-        fields: [
-            { key: 'request_lokasi', label: 'Lokasi Pekerjaan' },
-            { key: 'request_tgl_mulai_pengadaan', label: 'Target mulai pengadaan' },
-            { key: 'request_tgl_selesai_pengadaan', label: 'Target selesai pengadaan' },
-        ],
-    },
-    { key: 'lingkup', title: 'Lingkup & rincian', fields: [{ key: 'lingkup_lengkap', label: 'Lingkup dan rincian lengkap' }] },
+    { key: 'lingkup', title: 'Daftar kebutuhan', fields: [{ key: 'lingkup_lengkap', label: 'Daftar kebutuhan lengkap' }] },
 ];
 
 /** Bobot isian pada persen kelengkapan; sisanya dicadangkan untuk lampiran. */
@@ -78,7 +69,7 @@ export type RequestSectionStatus = {
     missing: string[];
 };
 
-/** Field dianggap terisi: teks tidak kosong, angka > 0 (pagu/HPS), flag true, pilihan/tanggal ada. */
+/** Field dianggap terisi: teks tidak kosong, angka > 0 (pagu), flag true, pilihan/tanggal ada. */
 function isFilled(key: keyof RequestFormValues, value: unknown): boolean {
     if (value === null || value === undefined) {
         return false;
@@ -86,7 +77,7 @@ function isFilled(key: keyof RequestFormValues, value: unknown): boolean {
     if (typeof value === 'boolean') {
         return value;
     }
-    if (key === 'request_pagu' || key === 'total_hps' || typeof value === 'number') {
+    if (key === 'request_pagu' || typeof value === 'number') {
         return Number.isFinite(Number(value)) && Number(value) > 0;
     }
     return String(value).trim() !== '';
@@ -126,23 +117,20 @@ export function validateForSave(values: RequestFormValues, mode: RequestSaveMode
     if (mode === 'draft') {
         return null;
     }
-    if (values.lingkup_lengkap !== true) {
-        return 'Lengkapi ruang lingkup dan rincian kebutuhan (nama, satuan, jumlah) sebelum melanjutkan.';
+    if (!isFilled('request_kategori', values.request_kategori)) {
+        return 'Kategori kebutuhan wajib dipilih.';
     }
-    if (!isFilled('total_hps', values.total_hps)) {
-        return 'Total HPS harus lebih besar dari nol. Isi harga satuan pada rincian.';
+    if (!isFilled('request_tanggal_dibutuhkan', values.request_tanggal_dibutuhkan)) {
+        return 'Tanggal dibutuhkan wajib diisi.';
+    }
+    if (!isFilled('request_justifikasi', values.request_justifikasi)) {
+        return 'Justifikasi / alasan permintaan wajib diisi.';
+    }
+    if (values.lingkup_lengkap !== true) {
+        return 'Lengkapi daftar kebutuhan (nama, satuan, jumlah) sebelum melanjutkan.';
     }
     if (values.justifikasi_wajib === true && !isFilled('request_justifikasi', values.request_justifikasi)) {
         return 'Justifikasi wajib diisi untuk metode penunjukan.';
-    }
-    const mulai = values.request_tgl_mulai_pengadaan;
-    const selesai = values.request_tgl_selesai_pengadaan;
-    if (mulai && selesai) {
-        const a = mulai instanceof Date ? mulai.getTime() : Date.parse(String(mulai));
-        const b = selesai instanceof Date ? selesai.getTime() : Date.parse(String(selesai));
-        if (Number.isFinite(a) && Number.isFinite(b) && b < a) {
-            return 'Tanggal target selesai pengadaan tidak boleh lebih awal dari tanggal mulai.';
-        }
     }
     return null;
 }

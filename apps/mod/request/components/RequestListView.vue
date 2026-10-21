@@ -13,6 +13,7 @@ import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 import RefHighlightText from './RefHighlightText.vue';
 import RefStatusTag from './RefStatusTag.vue';
@@ -45,7 +46,9 @@ const { module } = useApi();
 const { can } = useRbac(props.moduleId);
 const { can: canEdit } = useRbac('request-edit');
 const toast = useToast();
-const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
+const { formatUserFacingError, formatDate } = useUtils();
+/** Toggle kartu ringkasan — default tersembunyi. */
+const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
 /** Paginasi server-side dengan default dari Konfigurasi Tampilan. */
 const { first, limit, rowsPerPageOptions } = useFwTablePagination();
 
@@ -66,9 +69,8 @@ const filterTahun = ref('');
 const filterUnit = ref('');
 const filterJenis = ref('');
 const filterStatus = ref('');
-/** Ringkasan server: jumlah per status, total HPS, opsi filter. */
+/** Ringkasan server: jumlah per status, opsi filter. */
 const statusCounts = ref({});
-const totalHps = ref(0);
 const tahunList = ref([]);
 const unitList = ref([]);
 const jenisList = ref([]);
@@ -109,7 +111,7 @@ const unitSelect = computed(() => [
   ...unitList.value.map((u) => ({ label: u.organisasi_nama, value: u.organisasi_id })),
 ]);
 const jenisSelect = computed(() => [
-  { label: 'Semua Jenis', value: '' },
+  { label: 'Semua Kategori', value: '' },
   ...jenisList.value.map((j) => ({ label: j.jenis_pengadaan_nama, value: j.jenis_pengadaan_id })),
 ]);
 const statusSelect = computed(() => [
@@ -120,6 +122,8 @@ const statusSelect = computed(() => [
 /** Kartu ringkasan. */
 const jumlahTotal = computed(() => Object.values(statusCounts.value).reduce((a, b) => a + Number(b), 0));
 const jumlahDisetujui = computed(() => Number(statusCounts.value.disetujui ?? 0));
+/** Menunggu persetujuan. */
+const jumlahMenunggu = computed(() => Number(statusCounts.value.pending ?? 0));
 const jumlahDraftRevisi = computed(
   () => Number(statusCounts.value.draft ?? 0) + Number(statusCounts.value.dikembalikan ?? 0),
 );
@@ -163,21 +167,6 @@ const exportItems = [{ label: 'Ekspor CSV', icon: 'pi pi-file', command: () => v
 // ============================================================
 // HELPERS
 // ============================================================
-/** Rupiah lengkap atau strip. */
-function money(v) {
-  return v == null || v === '' ? '—' : formatRupiah(Number(v));
-}
-
-/** Rupiah ringkas untuk kartu: Rp18,75 M / Rp850 Jt / Rp1,2 T. */
-function compactRupiah(v) {
-  const n = Number(v ?? 0);
-  const fmt = (x) => x.toLocaleString('id-ID', { maximumFractionDigits: 2 });
-  if (n >= 1e12) return `Rp${fmt(n / 1e12)} T`;
-  if (n >= 1e9) return `Rp${fmt(n / 1e9)} M`;
-  if (n >= 1e6) return `Rp${fmt(n / 1e6)} Jt`;
-  return formatRupiah(n);
-}
-
 /** Tanggal pengajuan singkat; strip bila kosong. */
 function tanggalText(row) {
   const t = row.request_tanggal || row.created_at;
@@ -218,7 +207,6 @@ async function loadRows() {
     rows.value = unwrapList(res.result);
     total.value = Number(res.total ?? 0);
     statusCounts.value = res.summary?.status_counts ?? {};
-    totalHps.value = Number(res.summary?.total_hps ?? 0);
     tahunList.value = res.summary?.tahun_options ?? [];
     unitList.value = res.summary?.unit_options ?? [];
     jenisList.value = res.summary?.jenis_options ?? [];
@@ -288,16 +276,15 @@ async function exportCsv() {
     const res = await module(props.moduleId, 'request', 'list', { page: 1, limit: 1000, ...filterParams() });
     const data = unwrapList(res.result);
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['Nomor', 'Judul', 'Unit', 'Jenis', 'Metode', 'Tanggal', 'HPS', 'Status'];
+    const head = ['Nomor', 'Judul', 'Unit', 'Kategori', 'Metode', 'Tanggal', 'Status'];
     const lines = data.map((r) =>
       [
         r.request_nomor,
         r.request_judul,
         r.unit_nama || r.unit_id,
-        r.jenis_pengadaan_nama,
+        r.request_kategori || r.jenis_pengadaan_nama,
         r.metode_nama,
         (r.request_tanggal || r.created_at) ? String(r.request_tanggal || r.created_at).slice(0, 10) : '',
-        r.request_hps,
         statusLabel(r.request_status),
       ]
         .map(esc)
@@ -347,11 +334,22 @@ defineExpose({ reload: loadRows });
         <h1 class="pl-title">{{ moduleTitle }}</h1>
         <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
       </div>
-      <Button v-if="canInsert" label="Buat Request" icon="pi pi-plus" size="small" class="pl-add" @click="emit('add')" />
+      <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+        <Button
+          :label="summaryToggleLabel"
+          :icon="summaryToggleIcon"
+          severity="secondary"
+          outlined
+          size="small"
+          :aria-pressed="showSummary"
+          @click="toggleSummary"
+        />
+        <Button v-if="canInsert" label="Buat Request" icon="pi pi-plus" size="small" class="pl-add" @click="emit('add')" />
+      </div>
     </header>
 
     <!-- ── Kartu ringkasan ── -->
-    <section class="pl-kpis" aria-label="Ringkasan">
+    <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan">
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-list" aria-hidden="true"></i></span>
         <div>
@@ -360,10 +358,10 @@ defineExpose({ reload: loadRows });
         </div>
       </article>
       <article class="pl-kpi">
-        <span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-wallet" aria-hidden="true"></i></span>
+        <span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-clock" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Total HPS</span>
-          <strong class="pl-kpi-value">{{ compactRupiah(totalHps) }}</strong>
+          <span class="pl-kpi-label">Menunggu</span>
+          <strong class="pl-kpi-value">{{ jumlahMenunggu }}</strong>
         </div>
       </article>
       <article class="pl-kpi">
@@ -393,8 +391,8 @@ defineExpose({ reload: loadRows });
         <Select id="pl-f-unit" v-model="filterUnit" :options="unitSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Unit" class="w-full" @change="applyFilters" />
       </div>
       <div class="pl-filter">
-        <label for="pl-f-jenis">Jenis</label>
-        <Select id="pl-f-jenis" v-model="filterJenis" :options="jenisSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Jenis" class="w-full" @change="applyFilters" />
+        <label for="pl-f-jenis">Kategori</label>
+        <Select id="pl-f-jenis" v-model="filterJenis" :options="jenisSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Kategori" class="w-full" @change="applyFilters" />
       </div>
       <div class="pl-filter">
         <label for="pl-f-status">Status</label>
@@ -458,17 +456,14 @@ defineExpose({ reload: loadRows });
             <RefHighlightText :text="data.unit_nama || data.unit_id || '—'" :keyword="appliedKeyword" />
           </template>
         </Column>
-        <Column field="jenis" header="Jenis & Metode" sortable style="min-width: 11rem">
+        <Column field="jenis" header="Kategori & Metode" sortable style="min-width: 11rem">
           <template #body="{ data }">
-            {{ data.jenis_pengadaan_nama || '—' }}
+            {{ data.request_kategori || data.jenis_pengadaan_nama || '—' }}
             <span class="pl-sub">{{ data.metode_nama || '—' }}</span>
           </template>
         </Column>
         <Column field="tanggal" header="Tanggal" sortable style="min-width: 8rem">
           <template #body="{ data }">{{ tanggalText(data) }}</template>
-        </Column>
-        <Column field="hps" header="HPS" sortable style="min-width: 9rem">
-          <template #body="{ data }"><strong>{{ money(data.request_hps) }}</strong></template>
         </Column>
         <Column field="status" header="Status" sortable style="min-width: 9.5rem">
           <template #body="{ data }"><RefStatusTag :status="data.request_status" /></template>

@@ -23,16 +23,19 @@
   font-family: var(--fw-font, inherit);
   font-size: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
   color: var(--drc-text);
+  /* Isi penuh pane (absolute): scroll hanya di .re-body; footer form tetap di bawah viewport konten. */
+  position: absolute;
+  inset: 0;
+  left: calc(-1 * var(--fw-content-padding, 1rem));
+  right: calc(-1 * var(--fw-content-padding, 1rem));
+  width: auto;
   min-width: 0;
   min-height: 0;
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
-  height: 100%;
-  max-height: 100%;
+  height: auto;
+  max-height: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  flex: 1 1 auto;
 }
 
 /* Header putih: tile ikon + judul + status */
@@ -63,7 +66,7 @@
 
 /* Badan bisa di-scroll; anak tidak menyusut */
 .module-request-edit .re-body {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
@@ -540,3 +543,293 @@ html[data-theme='dark'] .pld-doc-warn span {
 
 /* Footer panel pilihan master item (di-teleport keluar root modul, jadi tanpa prefiks modul). */
 .ue-select-footer { padding: 0.25rem 0.5rem; border-top: 1px solid var(--p-content-border-color, #e2e8f0); }
+
+/* Lampiran Pendukung — zona unggah (mockup stacked) */
+/* Daftar Kebutuhan */
+.module-request-edit .ue-kebutuhan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.module-request-edit .ue-kebutuhan-sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+}
+.module-request-edit .ue-kebutuhan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+.module-request-edit .ue-kebutuhan-table :deep(.p-datatable-tbody > tr > td) {
+  vertical-align: middle;
+}
+.module-request-edit .ue-kebutuhan-nama {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.module-request-edit .ue-kebutuhan-nama strong {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.module-request-edit .ue-kebutuhan-spec {
+  font-size: 0.78rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 28rem;
+}
+.module-request-edit .ue-kebutuhan-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+}
+.module-request-edit .ue-kebutuhan-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.75rem;
+}
+.module-request-edit .ue-kebutuhan-total__label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+}
+.module-request-edit .ue-kebutuhan-total__value {
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--drc-text, var(--fw-text, #0f172a));
+}
+
+/* Preferensi Pengadaan */
+.module-request-edit .ue-preferensi-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+.module-request-edit .ue-preferensi-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+  background: var(--p-content-hover-background, #f1f5f9);
+  border: 1px solid var(--drc-border, var(--fw-border, #e2e8f0));
+}
+.module-request-edit .ue-preferensi-sub {
+  margin: 0 0 0.85rem;
+  font-size: 0.82rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+}
+.module-request-edit .ue-preferensi .pld-field--full {
+  grid-column: 1 / -1;
+}
+.module-request-edit .ue-calon {
+  margin-top: 1rem;
+}
+.module-request-edit .ue-calon-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+.module-request-edit .ue-calon-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+.module-request-edit .ue-calon-table :deep(.p-datatable-tbody > tr > td) {
+  vertical-align: middle;
+}
+.module-request-edit .ue-preferensi-note {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+.module-request-edit .ue-kebutuhan-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+}
+.module-request-edit .ue-kebutuhan-empty .pi {
+  font-size: 1.5rem;
+  opacity: 0.7;
+}
+.module-request-edit .ue-kebutuhan-empty strong {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--drc-text, var(--fw-text, #0f172a));
+}
+.module-request-edit .ue-kebutuhan-empty span {
+  font-size: 0.82rem;
+  max-width: 28rem;
+  line-height: 1.4;
+}
+.module-request-edit .ue-kebutuhan-empty em {
+  font-style: normal;
+  font-weight: 600;
+}
+
+.module-request-edit .ue-lampiran .pld-card-title {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--drc-border, var(--fw-border, var(--p-content-border-color, #e2e8f0)));
+}
+.module-request-edit .ue-lampiran__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.module-request-edit .ue-lampiran-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 9.5rem;
+  padding: 1.25rem 1rem;
+  text-align: center;
+  cursor: pointer;
+  border: 1.5px dashed color-mix(in srgb, var(--fw-accent, var(--p-primary-color, #3b82f6)) 45%, var(--drc-border, #cbd5e1));
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--fw-accent, var(--p-primary-color, #3b82f6)) 4%, transparent);
+}
+.module-request-edit .ue-lampiran-drop--on {
+  border-color: var(--fw-accent, var(--p-primary-color, #3b82f6));
+  background: color-mix(in srgb, var(--fw-accent, var(--p-primary-color, #3b82f6)) 10%, transparent);
+}
+.module-request-edit .ue-lampiran-drop--off {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+.module-request-edit .ue-lampiran-drop__icon {
+  font-size: 2rem;
+  color: var(--fw-accent, var(--p-primary-color, #3b82f6));
+  margin-bottom: 0.15rem;
+}
+.module-request-edit .ue-lampiran-drop__prompt {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+}
+.module-request-edit .ue-lampiran-drop__link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--fw-accent, var(--p-primary-color, #3b82f6));
+  cursor: pointer;
+}
+.module-request-edit .ue-lampiran-drop__link:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.module-request-edit .ue-lampiran-drop__hint {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, #94a3b8));
+}
+.module-request-edit .ue-lampiran-drop__status {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+}
+.module-request-edit .ue-lampiran-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.module-request-edit .ue-lampiran-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--drc-border, var(--fw-border, #e2e8f0));
+  border-radius: 0.65rem;
+  background: var(--drc-surface, var(--fw-surface, #fff));
+}
+.module-request-edit .ue-lampiran-item__type {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 0.25rem;
+  border-radius: 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--p-red-500, #ef4444) 14%, transparent);
+  color: var(--p-red-600, #dc2626);
+}
+.module-request-edit .ue-lampiran-item__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.module-request-edit .ue-lampiran-item__main strong {
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.module-request-edit .ue-lampiran-item__main span {
+  font-size: 0.75rem;
+  color: var(--drc-text-muted, #64748b);
+}
+.module-request-edit .ue-lampiran-item__btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--drc-text-muted, #64748b);
+  cursor: pointer;
+  text-decoration: none;
+}
+.module-request-edit .ue-lampiran-item__btn:hover {
+  background: color-mix(in srgb, var(--fw-accent, #3b82f6) 12%, transparent);
+  color: var(--fw-accent, #3b82f6);
+}
+.module-request-edit .ue-lampiran-item__btn--danger:hover {
+  background: color-mix(in srgb, var(--p-red-500, #ef4444) 12%, transparent);
+  color: var(--p-red-600, #dc2626);
+}
+.module-request-edit .ue-lampiran-note {
+  margin: 0.65rem 0 0;
+  font-size: 0.78rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+}

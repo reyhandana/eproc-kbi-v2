@@ -21,6 +21,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
+import { EPROC_KATEGORI_OPTIONS } from '../_shared/eprocKategoriOptions.ts';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import RefStatusTag from './components/RefStatusTag.vue';
 import { evaluateForm, validateForSave } from './form-rules.ts';
@@ -61,7 +62,8 @@ const TABS = [
   { id: 'tim', label: 'Tim & Penyedia', icon: 'pi pi-users', needsSaved: true },
 ];
 /** Opsi statis. */
-const KATEGORI_OPTIONS = ['Barang', 'Jasa Lainnya', 'Pekerjaan Konstruksi', 'Jasa Konsultansi'];
+/** Opsi kategori — SSOT `_shared/eprocKategoriOptions`. */
+const KATEGORI_OPTIONS = [...EPROC_KATEGORI_OPTIONS];
 
 // ============================================================
 // STATE

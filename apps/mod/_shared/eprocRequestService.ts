@@ -181,6 +181,7 @@ const USULAN_HEADER_TEXT_COLS = [
     'request_nomor',
     'request_pic',
     'request_kategori',
+    'request_prioritas',
     'request_lokasi',
     'request_sumber_anggaran',
     'request_kode_anggaran',
@@ -225,6 +226,11 @@ async function applyHeaderIdentitas(
         if (await knex.schema.hasColumn('request', 'request_tanggal')) {
             const ymd = parseOptionalDate(params.request_tanggal);
             target.request_tanggal = ymd;
+        }
+    }
+    if (mode === 'insert' || params.request_tanggal_dibutuhkan !== undefined) {
+        if (await knex.schema.hasColumn('request', 'request_tanggal_dibutuhkan')) {
+            target.request_tanggal_dibutuhkan = parseOptionalDate(params.request_tanggal_dibutuhkan);
         }
     }
     if (mode === 'insert' || params.jenis_pengadaan_id !== undefined) {
@@ -525,6 +531,134 @@ async function replaceSetLingkup(
     }
 }
 
+/** Normalisasi status usulan calon vendor. */
+function parseCalonVendorStatus(value: unknown): 'terdaftar' | 'baru' {
+    const s = String(value ?? '').trim().toLowerCase();
+    return s === 'terdaftar' ? 'terdaftar' : 'baru';
+}
+
+/** Ganti set calon vendor usulan (preferensi unit) milik satu request. */
+async function replaceSetCalonVendors(
+    trx: Knex.Transaction,
+    opts: {
+        tenantId: string;
+        requestId: string;
+        userId: string;
+        vendors: unknown[];
+    },
+): Promise<void> {
+    if (!(await trx.schema.hasTable('request_vendor'))) {
+        return;
+    }
+    const now = trx.fn.now();
+    const hasNama = await trx.schema.hasColumn('request_vendor', 'request_vendor_nama');
+    const hasStatus = await trx.schema.hasColumn('request_vendor', 'request_vendor_status');
+    const hasEstimasi = await trx.schema.hasColumn('request_vendor', 'request_vendor_estimasi_harga');
+    const hasQuotUrl = await trx.schema.hasColumn('request_vendor', 'request_vendor_quotation_url');
+    const hasQuotNama = await trx.schema.hasColumn('request_vendor', 'request_vendor_quotation_nama');
+    const hasAlasan = await trx.schema.hasColumn('request_vendor', 'request_vendor_alasan');
+    const hasUrutan = await trx.schema.hasColumn('request_vendor', 'request_vendor_urutan');
+    const hasVendorTable = await trx.schema.hasTable('vendor');
+
+    const keptIds: string[] = [];
+    for (let i = 0; i < opts.vendors.length; i += 1) {
+        const raw = opts.vendors[i];
+        if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+            throw errValidate(REQUEST_MSG.CHECK_FAILED);
+        }
+        const V = raw as Record<string, unknown>;
+        const status = parseCalonVendorStatus(V.request_vendor_status ?? V.status);
+        let vendorId = parseOptionalUuid(V.vendor_id);
+        let nama = parseOptionalText(V.request_vendor_nama ?? V.vendor_nama);
+
+        if (status === 'terdaftar') {
+            if (!vendorId) {
+                throw errValidate(REQUEST_MSG.CALON_VENDOR_TERDAFTAR);
+            }
+            if (hasVendorTable) {
+                const vendor = await trx('vendor')
+                    .where({ vendor_id: vendorId, tenant_id: opts.tenantId })
+                    .first();
+                if (!vendor) {
+                    throw errValidate(REQUEST_MSG.VENDOR_NOT_FOUND);
+                }
+                if (String((vendor as { vendor_status?: unknown }).vendor_status) !== 'active') {
+                    throw errValidate(REQUEST_MSG.VENDOR_INACTIVE);
+                }
+                if (!nama) {
+                    nama = parseOptionalText((vendor as { vendor_nama?: unknown }).vendor_nama);
+                }
+            }
+        } else {
+            vendorId = null;
+            if (!nama) {
+                throw errValidate(REQUEST_MSG.CALON_VENDOR_NAMA);
+            }
+        }
+
+        let rowId = parseOptionalUuid(V.request_vendor_id);
+        if (rowId) {
+            const owned = await trx('request_vendor')
+                .where({
+                    request_vendor_id: rowId,
+                    request_id: opts.requestId,
+                    tenant_id: opts.tenantId,
+                })
+                .first();
+            if (!owned) {
+                rowId = null;
+            }
+        }
+        if (!rowId) {
+            rowId = randomUUID();
+        }
+
+        const patch: Record<string, unknown> = {
+            vendor_id: vendorId,
+            updated_by: opts.userId,
+            updated_at: now,
+        };
+        if (hasNama) patch.request_vendor_nama = nama;
+        if (hasStatus) patch.request_vendor_status = status;
+        if (hasEstimasi) {
+            const est = parseOptionalNumeric(V.request_vendor_estimasi_harga);
+            if (est != null && est < 0) {
+                throw errValidate(REQUEST_MSG.CHECK_FAILED);
+            }
+            patch.request_vendor_estimasi_harga = est;
+        }
+        if (hasQuotUrl) patch.request_vendor_quotation_url = parseOptionalText(V.request_vendor_quotation_url);
+        if (hasQuotNama) patch.request_vendor_quotation_nama = parseOptionalText(V.request_vendor_quotation_nama);
+        if (hasAlasan) patch.request_vendor_alasan = parseOptionalText(V.request_vendor_alasan);
+        if (hasUrutan) patch.request_vendor_urutan = i + 1;
+
+        const existing = await trx('request_vendor').where({ request_vendor_id: rowId }).first();
+        if (existing) {
+            await trx('request_vendor').where({ request_vendor_id: rowId }).update(patch);
+        } else {
+            await trx('request_vendor').insert({
+                request_vendor_id: rowId,
+                tenant_id: opts.tenantId,
+                request_id: opts.requestId,
+                request_vendor_diundang_pada: now,
+                ...patch,
+                created_by: opts.userId,
+                created_at: now,
+            });
+        }
+        keptIds.push(rowId);
+    }
+
+    if (keptIds.length === 0) {
+        await trx('request_vendor').where({ request_id: opts.requestId, tenant_id: opts.tenantId }).del();
+    } else {
+        await trx('request_vendor')
+            .where({ request_id: opts.requestId, tenant_id: opts.tenantId })
+            .whereNotIn('request_vendor_id', keptIds)
+            .del();
+    }
+}
+
 /** Hitung ulang request_hps dari SUM subtotal rincian. */
 async function recalcRequestHps(
     trx: Knex.Transaction,
@@ -756,19 +890,27 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
         : [];
     let vendors: unknown[] = [];
     if (await knex.schema.hasTable('request_vendor')) {
+        const hasUrutan = await knex.schema.hasColumn('request_vendor', 'request_vendor_urutan');
         if (await knex.schema.hasTable('vendor')) {
-            vendors = await knex('request_vendor as uv')
+            let q = knex('request_vendor as uv')
                 .leftJoin('vendor as v', 'v.vendor_id', 'uv.vendor_id')
                 .where({ 'uv.request_id': requestId })
                 .select(
                     'uv.*',
-                    'v.vendor_nama',
+                    'v.vendor_nama as master_vendor_nama',
                     'v.vendor_npwp',
                     'v.vendor_status',
-                )
-                .orderBy('uv.created_at', 'asc');
+                );
+            q = hasUrutan
+                ? q.orderBy('uv.request_vendor_urutan', 'asc').orderBy('uv.created_at', 'asc')
+                : q.orderBy('uv.created_at', 'asc');
+            vendors = await q;
         } else {
-            vendors = await knex('request_vendor').where({ request_id: requestId }).orderBy('created_at', 'asc');
+            let q = knex('request_vendor').where({ request_id: requestId });
+            q = hasUrutan
+                ? q.orderBy('request_vendor_urutan', 'asc').orderBy('created_at', 'asc')
+                : q.orderBy('created_at', 'asc');
+            vendors = await q;
         }
     }
 
@@ -997,6 +1139,25 @@ export async function requestInsert(knex: Knex, ctx: Ctx, params: Record<string,
                 });
                 await recalcRequestHps(trx, { tenantId, requestId, userId: ctx.userId });
             }
+            if (params.vendors !== undefined || params.request_punya_calon_vendor !== undefined) {
+                const punya = params.request_punya_calon_vendor === true || params.request_punya_calon_vendor === 1
+                    || params.request_punya_calon_vendor === '1'
+                    || String(params.request_punya_calon_vendor).toLowerCase() === 'true';
+                if (await trx.schema.hasColumn('request', 'request_punya_calon_vendor')) {
+                    await trx('request').where({ request_id: requestId }).update({
+                        request_punya_calon_vendor: punya,
+                        updated_by: ctx.userId,
+                        updated_at: trx.fn.now(),
+                    });
+                }
+                const list = punya && Array.isArray(params.vendors) ? params.vendors : [];
+                await replaceSetCalonVendors(trx, {
+                    tenantId,
+                    requestId,
+                    userId: ctx.userId,
+                    vendors: list,
+                });
+            }
         });
     } catch (err) {
         reraiseDb(err);
@@ -1135,6 +1296,25 @@ export async function requestUpdate(knex: Knex, ctx: Ctx, params: Record<string,
             }
             if (hasLingkup) {
                 await recalcRequestHps(trx, { tenantId, requestId, userId: ctx.userId });
+            }
+            if (params.vendors !== undefined || params.request_punya_calon_vendor !== undefined) {
+                const punya = params.request_punya_calon_vendor === true || params.request_punya_calon_vendor === 1
+                    || params.request_punya_calon_vendor === '1'
+                    || String(params.request_punya_calon_vendor).toLowerCase() === 'true';
+                if (await trx.schema.hasColumn('request', 'request_punya_calon_vendor')) {
+                    await trx('request').where({ request_id: requestId }).update({
+                        request_punya_calon_vendor: punya,
+                        updated_by: ctx.userId,
+                        updated_at: trx.fn.now(),
+                    });
+                }
+                const list = punya && Array.isArray(params.vendors) ? params.vendors : [];
+                await replaceSetCalonVendors(trx, {
+                    tenantId,
+                    requestId,
+                    userId: ctx.userId,
+                    vendors: list,
+                });
             }
         });
     } catch (err) {

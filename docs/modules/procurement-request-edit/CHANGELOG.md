@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-21 — sumber anggaran teks bebas
+
+### Changed
+- **Sumber Anggaran**: Select CAPEX/OPEX diganti `InputText` bebas (selaras request-edit / plan).
+
 ## 2026-10-19 — unggah dokumen pengadaan
 
 ### Added

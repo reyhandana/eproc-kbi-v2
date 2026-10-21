@@ -1,7 +1,10 @@
 /**
  * Deep link & path modul FW — buka tab dari URL.
  * Query: `?m=module-id|slug` · path cantik · `/m/{slug|module_id}` · meta.route_path di boot.
+ * VITE_FW_MODULE_PATH_BY_ID=true → segmen `/m/…` memakai module_id (bukan slug).
  */
+
+import { useModuleIdInPublicPath } from '@/utils/fwModulePathMode';
 
 /** Prefix path dinamis — fallback bila path cantik tidak terdaftar. */
 export const FW_DYNAMIC_MODULE_PATH_PREFIX = '/m/';
@@ -71,7 +74,11 @@ export function normalizeRoutePath(raw) {
 export function defaultRoutePathForModuleId(moduleId, slug = null) {
     const id = String(moduleId ?? '').trim();
     if (!id) return null;
-    const seg = slug != null && String(slug).trim() !== '' ? String(slug).trim() : id;
+    /** Dev: pakai nama modul; produksi default: slug opaque bila ada. */
+    const seg =
+        useModuleIdInPublicPath() || slug == null || String(slug).trim() === ''
+            ? id
+            : String(slug).trim();
     return `${FW_DYNAMIC_MODULE_PATH_PREFIX}${seg}`;
 }
 
@@ -146,6 +153,11 @@ export function getRoutePathForModuleId(modulesTree, moduleId) {
 
     const leaf = findRawModuleNode(modulesTree, moduleId);
     const slug = leaf?.slug != null ? String(leaf.slug).trim() : '';
+
+    /** Paksa `/m/{module_id}` — abaikan path cantik & slug. */
+    if (useModuleIdInPublicPath()) {
+        return defaultRoutePathForModuleId(moduleId, null);
+    }
 
     if (import.meta.env.DEV) {
         const walk = (nodes) => {

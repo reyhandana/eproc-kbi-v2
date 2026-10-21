@@ -13,6 +13,7 @@ import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 import RefHighlightText from './RefHighlightText.vue';
 import RefStatusTag from './RefStatusTag.vue';
@@ -55,6 +56,8 @@ const { can } = useRbac(props.moduleId);
 const { can: canEntry } = useRbac('procurement-request-edit');
 const toast = useToast();
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
+/** Toggle kartu ringkasan — default tersembunyi. */
+const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
 /** Paginasi server-side dengan default dari Konfigurasi Tampilan. */
 const { first, limit, rowsPerPageOptions } = useFwTablePagination();
 
@@ -356,9 +359,18 @@ defineExpose({ reload: loadRows });
         <h1 class="pl-title">{{ moduleTitle }}</h1>
         <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
       </div>
-      <div v-if="canInsert" class="pl-head-actions">
-        <Button label="Buat Procurement Request" icon="pi pi-plus" icon-pos="left" size="small" class="pl-add" aria-haspopup="true" @click="togglePola" />
-        <Menu ref="polaMenuRef" :model="polaItems" popup>
+      <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+        <Button
+          :label="summaryToggleLabel"
+          :icon="summaryToggleIcon"
+          severity="secondary"
+          outlined
+          size="small"
+          :aria-pressed="showSummary"
+          @click="toggleSummary"
+        />
+        <Button v-if="canInsert" label="Buat Procurement Request" icon="pi pi-plus" icon-pos="left" size="small" class="pl-add" aria-haspopup="true" @click="togglePola" />
+        <Menu v-if="canInsert" ref="polaMenuRef" :model="polaItems" popup>
           <template #item="{ item, props: itemProps }">
             <a class="flex align-items-center gap-2 p-2" v-bind="itemProps.action">
               <i :class="item.icon" aria-hidden="true"></i>
@@ -373,7 +385,7 @@ defineExpose({ reload: loadRows });
     </header>
 
     <!-- ── Kartu ringkasan ── -->
-    <section class="pl-kpis" aria-label="Ringkasan">
+    <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan">
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-list" aria-hidden="true"></i></span>
         <div>

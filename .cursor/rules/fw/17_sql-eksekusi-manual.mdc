@@ -1,30 +1,30 @@
 ---
-description: Skrip SQL hanya dieksekusi manual oleh user — agent dilarang menjalankan DDL/DML/seed/RBAC ke database.
+description: Agent boleh menjalankan skrip SQL ke database target hanya setelah konfirmasi eksplisit user (target + nama skrip).
 alwaysApply: true
 ---
 
-# SQL — eksekusi manual oleh user
+# SQL — eksekusi setelah konfirmasi
 
-**Untuk kasus eksekusi skrip / mutasi DB, rule ini mengalahkan / memperketat `01-core` §6b** (yang sebelumnya mengizinkan agent menjalankan skrip setelah konfirmasi).
+**Untuk kasus eksekusi skrip / mutasi DB, rule ini selaras `01-core` §6b dan `23_addon_sql-eksekusi-dengan-konfirmasi.mdc`.** Agent boleh menjalankan skrip, tetapi **selalu bertanya dulu**.
 
 ## Kebijakan
 
 1. **Agent boleh** menulis/menyunting file `.sql` di `docs/database/script/` (SSOT) dan menjelaskan isi + cara menjalankannya.
-2. **Agent dilarang** mengeksekusi skrip SQL atau menerapkan mutasi ke database target, termasuk setelah user bilang “jalanin” / “apply” / “eksekusi”. Eksekusi **hanya** dilakukan **manual oleh user**.
-3. **Baca-only** (`SELECT`, introspeksi skema lewat tool/query non-mutasi) tetap boleh untuk inspeksi/debug — selaras §6b. Jangan memakai jalur “baca” untuk menyisipkan DDL/DML.
+2. **Agent boleh** mengeksekusi skrip SQL atau mutasi ke database target **hanya setelah** user mengonfirmasi secara eksplisit dalam chat. Sebelum eksekusi, agent menampilkan:
+   - **target** (host / database / schema dari `apps/api/.env`, atau ringkasan yang sama), dan
+   - **nama skrip** (path di `docs/database/script/…`) atau ringkasan pernyataan SQL.
+3. Konfirmasi yang sah: “ya”, “jalanin”, “apply”, “eksekusi”, atau kalimat setara **setelah** agent menampilkan target + skrip. Permintaan “jalankan” tanpa daftar itu → tampilkan dulu target + skrip, lalu **tunggu** jawaban. Jangan mengeksekusi di giliran yang sama dengan pertanyaan konfirmasi.
+4. **Baca-only** (`SELECT`, introspeksi skema lewat tool/query non-mutasi) tetap boleh tanpa konfirmasi. Jangan memakai jalur “baca” untuk menyisipkan DDL/DML.
+5. **`DROP` / `TRUNCATE` massal, wipe, dan `pg_restore` yang menimpa** tetap butuh konfirmasi terpisah yang menyebut risiko.
 
-## Yang dilarang (agent)
+## Cara eksekusi (setelah konfirmasi)
 
-- Menjalankan `psql -f …`, `script/run-pg-sql.sh`, `npm run db:apply-migrations`, `npm run db:init`, atau perintah setara yang menerapkan `.sql`
-- Memanggil MCP / klien DB dengan pernyataan mutasi (INSERT/UPDATE/DELETE/DDL/TRUNCATE/DROP/RESTORE menimpa)
-- `pg_restore` / restore snapshot yang mengubah data atau skema
+- `./script/run-pg-sql.sh docs/database/script/NNN_….sql` (membaca `DB_*` / `DB_PG_SCHEMA` dari `apps/api/.env`), atau
+- `psql` / klien DB setara dengan schema yang sama.
 
-## Setelah skrip siap
+Setelah sukses: laporkan skrip yang jalan dan ringkas hasilnya.
 
-Agent cukup:
+## Yang tidak berubah
 
-1. Sebut path file skrip (mis. `docs/database/script/012_….sql`)
-2. Ingatkan user membaca **`DB_PG_SCHEMA`** / koneksi di `apps/api/.env`
-3. Opsional: contoh perintah untuk **user** jalankan sendiri, mis.  
-   `./script/run-pg-sql.sh docs/database/script/012_….sql`  
-   — **jangan** menjalankan perintah itu dari agent
+- SSOT skrip tetap di `docs/database/script/` — eksekusi bukan pengganti pencatatan file.
+- Jangan commit secret `.env`.

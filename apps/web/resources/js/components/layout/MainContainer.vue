@@ -351,8 +351,11 @@ watch(
 .fw-main {
     min-width: 0;
     min-height: 0;
+    height: 100%;
+    max-height: 100%;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
     background: var(--fw-bg);
 }
 
@@ -510,9 +513,10 @@ watch(
 }
 
 .fw-content {
-    flex: 1;
+    flex: 1 1 0%;
     padding: var(--fw-content-padding, 1rem);
-    overflow: auto;
+    /* Scroll di dalam modul (.re-body / .pl-page), bukan di sini — form panjang tidak geser header+footer form. */
+    overflow: hidden;
     font-size: var(--fw-font-size-md);
     box-sizing: border-box;
     max-width: 100%;
@@ -529,10 +533,14 @@ watch(
 }
 
 .fw-content-module {
-    overflow: auto;
+    flex: 1 1 0%;
+    overflow: hidden;
     min-height: 0;
     width: 100%;
     align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    position: relative;
 }
 
 /** Pane modul keep-alive — jangan pakai class PrimeFlex `flex` (display:!important mengalahkan v-show). */
@@ -546,8 +554,27 @@ watch(
 
 .fw-module-tab-pane--active {
     display: flex !important;
-    flex: 1 1 auto;
+    /* flex-basis 0% (bukan auto): tinggi dari sisa viewport, bukan tinggi konten form. */
+    flex: 1 1 0% !important;
     flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+    position: relative;
+}
+
+.fw-module-tab-pane--active > :deep(*) {
+    flex: 1 1 0%;
+    min-height: 0;
+    min-width: 0;
+    align-self: stretch;
+}
+
+/* Non keep-alive: root modul langsung di bawah content-module */
+.fw-content-module > :deep(*:not(.fw-module-tab-pane):not(.fw-welcome-home)) {
+    flex: 1 1 0%;
+    min-height: 0;
+    min-width: 0;
+    align-self: stretch;
 }
 
 /* Saat menu horizontal, konten modul mengikuti lebar container shell */

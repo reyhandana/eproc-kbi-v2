@@ -2,16 +2,21 @@ import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
 import { encryptPayload, decryptResponse } from '@/utils/crypto';
 import { useAuthStore } from '@/stores/auth';
+import { useModuleIdInPublicPath } from '@/utils/fwModulePathMode';
 
 const ENCRYPT = import.meta.env.VITE_ENCRYPT === 'true';
 
 /**
- * Path dispatcher: pakai slug dari boot bila ada, else module_id (fallback).
+ * Path dispatcher: slug dari boot bila ada, else module_id.
+ * VITE_FW_MODULE_PATH_BY_ID=true → selalu module_id (development).
  * @param {string} moduleId
  */
 function dispatcherPathModule(moduleId) {
     const id = moduleId != null ? String(moduleId) : '';
     if (!id) {
+        return id;
+    }
+    if (useModuleIdInPublicPath()) {
         return id;
     }
     try {

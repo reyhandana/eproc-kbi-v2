@@ -7,12 +7,12 @@ const FULL = {
     request_judul: 'Pengadaan Laptop',
     request_tanggal: new Date(),
     organisasi_id: 'org-1',
+    request_kategori: 'Jasa Lainnya',
+    request_tanggal_dibutuhkan: new Date('2026-11-05'),
+    request_justifikasi: 'Menunjang kegiatan belajar mengajar.',
     request_sumber_anggaran: 'CAPEX',
     request_pagu: 1000,
-    total_hps: 900,
     request_lokasi: 'Jakarta',
-    request_tgl_mulai_pengadaan: new Date('2026-06-01'),
-    request_tgl_selesai_pengadaan: new Date('2026-12-31'),
     lingkup_lengkap: true,
 };
 
@@ -20,7 +20,7 @@ describe('evaluateForm', () => {
     it('isian kosong → 0% dan semua bagian belum lengkap', () => {
         const r = evaluateForm({});
         assert.equal(r.percent, 0);
-        assert.equal(r.total, 10);
+        assert.equal(r.total, 9);
         assert.ok(r.sections.every((s) => !s.complete));
     });
     it('isian lengkap → maks. 90%', () => {
@@ -28,9 +28,9 @@ describe('evaluateForm', () => {
         assert.equal(r.percent, 90);
         assert.ok(r.sections.every((s) => s.complete));
     });
-    it('pagu/HPS nol dan flag false dianggap kosong', () => {
-        const r = evaluateForm({ ...FULL, request_pagu: 0, total_hps: 0, lingkup_lengkap: false });
-        assert.deepEqual(r.sections.find((s) => s.key === 'anggaran')?.missing, ['Pagu', 'HPS']);
+    it('pagu nol dan flag false dianggap kosong', () => {
+        const r = evaluateForm({ ...FULL, request_pagu: 0, lingkup_lengkap: false });
+        assert.deepEqual(r.sections.find((s) => s.key === 'anggaran')?.missing, ['Pagu']);
         assert.equal(r.sections.find((s) => s.key === 'lingkup')?.complete, false);
     });
 });
@@ -40,32 +40,12 @@ describe('validateForSave', () => {
         assert.equal(validateForSave({ request_judul: 'A' }, 'draft'), null);
         assert.match(String(validateForSave({ request_judul: '  ' }, 'draft')), /Nama kegiatan/);
     });
-    it('lanjut: lingkup lengkap dan HPS > 0', () => {
+    it('lanjut: kategori, tanggal dibutuhkan, justifikasi, lingkup', () => {
         assert.equal(validateForSave(FULL, 'lanjut'), null);
-        assert.match(String(validateForSave({ ...FULL, lingkup_lengkap: false }, 'lanjut')), /ruang lingkup/);
-        assert.match(String(validateForSave({ ...FULL, total_hps: 0 }, 'lanjut')), /HPS/);
-    });
-    it('lanjut: menolak tanggal selesai sebelum mulai', () => {
-        assert.match(
-            String(
-                validateForSave(
-                    {
-                        ...FULL,
-                        request_tgl_mulai_pengadaan: new Date('2026-12-01'),
-                        request_tgl_selesai_pengadaan: new Date('2026-06-01'),
-                    },
-                    'lanjut',
-                ),
-            ),
-            /selesai/,
-        );
-    });
-    it('lanjut: justifikasi wajib untuk penunjukan', () => {
-        assert.match(
-            String(validateForSave({ ...FULL, justifikasi_wajib: true, request_justifikasi: '' }, 'lanjut')),
-            /Justifikasi/,
-        );
-        assert.equal(validateForSave({ ...FULL, justifikasi_wajib: true, request_justifikasi: 'x' }, 'lanjut'), null);
+        assert.match(String(validateForSave({ ...FULL, request_kategori: '' }, 'lanjut')), /Kategori/);
+        assert.match(String(validateForSave({ ...FULL, request_tanggal_dibutuhkan: null }, 'lanjut')), /dibutuhkan/);
+        assert.match(String(validateForSave({ ...FULL, request_justifikasi: '' }, 'lanjut')), /Justifikasi/);
+        assert.match(String(validateForSave({ ...FULL, lingkup_lengkap: false }, 'lanjut')), /daftar kebutuhan/);
     });
 });
 

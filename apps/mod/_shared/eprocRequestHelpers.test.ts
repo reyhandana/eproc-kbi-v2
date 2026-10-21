@@ -314,7 +314,7 @@ describe('planAutofillPatch', () => {
         assert.equal(patch.jenis_pengadaan_id, '11111111-1111-4111-8111-111111111111');
         assert.equal(patch.metode_id, '22222222-2222-4222-8222-222222222222');
         assert.equal(patch.request_lokasi, 'Jakarta');
-        assert.equal(patch.request_sumber_anggaran, 'CAPEX');
+        assert.equal(patch.request_sumber_anggaran, 'APBN');
         assert.equal(patch.request_pagu, 150000000);
         assert.equal(patch.request_kode_anggaran, undefined);
         assert.equal(patch.request_target_pelaksanaan, '2026-03-01 s.d. 2026-12-31');

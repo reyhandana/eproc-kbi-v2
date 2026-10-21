@@ -1,5 +1,7 @@
-/** Opsi pilihan statis form penyedia. */
-export const KATEGORI_OPTIONS = ['Barang', 'Jasa Lainnya', 'Pekerjaan Konstruksi', 'Jasa Konsultansi'];
+import { EPROC_KATEGORI_OPTIONS } from '../../_shared/eprocKategoriOptions.ts';
+
+/** Opsi kategori — SSOT `_shared/eprocKategoriOptions` (sama paket / PR). */
+export const KATEGORI_OPTIONS = [...EPROC_KATEGORI_OPTIONS];
 export const KLASIFIKASI_OPTIONS = ['Usaha Mikro', 'Usaha Kecil', 'Usaha Menengah', 'Usaha Besar'];
 export const CURRENCY_OPTIONS = ['IDR', 'USD', 'EUR', 'SGD'];
 export const KEPEMILIKAN_OPTIONS = ['Individu WNI', 'Individu WNA', 'Perusahaan Nasional', 'Perusahaan Asing', 'Pemerintah'];

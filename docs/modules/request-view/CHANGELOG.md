@@ -2,6 +2,23 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-21 — sumber anggaran teks bebas
+
+### Changed
+- Detail Sumber Anggaran menampilkan nilai apa adanya (bukan normalisasi CAPEX/OPEX).
+
+## 2026-10-21 — tampilan Informasi Request
+
+### Added
+- Detail Informasi Request: kategori kebutuhan, tanggal dibutuhkan, prioritas, lokasi penggunaan, justifikasi.
+
+### Changed
+- Lokasi dipindah ke Informasi Request.
+- Hero: HPS & selisih pagu diganti hitungan lingkup; HPS dihapus dari kartu Anggaran (kolom DB tetap).
+
+### Removed
+- Kartu Jadwal & Pelaksanaan dari detail.
+
 ## 2026-10-19 — selaras form PR
 
 ### Changed

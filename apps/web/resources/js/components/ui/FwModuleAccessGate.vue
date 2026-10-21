@@ -34,10 +34,11 @@ const { accessOk } = useFwModuleAccess(props.moduleId, { actions: props.actions 
 </template>
 
 <style scoped>
-/* Anak slot (root modul shell) mengisi tinggi gate, bukan tumbuh melebihi viewport. */
+/* Anak slot: basis 0% agar form panjang (request-edit) tidak memanjangkan shell. */
 .fw-module-access-gate > :deep(*) {
-    flex: 1 1 auto;
+    flex: 1 1 0%;
     min-height: 0;
     min-width: 0;
+    align-self: stretch;
 }
 </style>

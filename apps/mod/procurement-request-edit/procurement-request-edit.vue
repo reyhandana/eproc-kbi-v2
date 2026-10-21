@@ -22,6 +22,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
+import { EPROC_KATEGORI_OPTIONS } from '../_shared/eprocKategoriOptions.ts';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import DokumenProcDialog from './components/DokumenProcDialog.vue';
 import ItemBaruDialog from './components/ItemBaruDialog.vue';
@@ -65,14 +66,9 @@ const TABS = [
   { id: 'persyaratan', label: 'Persyaratan & Dokumen', icon: 'pi pi-check-square' },
 ];
 /** Opsi statis. */
-const KATEGORI_OPTIONS = ['Barang', 'Jasa Lainnya', 'Pekerjaan Konstruksi', 'Jasa Konsultansi'];
+/** Opsi kategori — SSOT `_shared/eprocKategoriOptions`. */
+const KATEGORI_OPTIONS = [...EPROC_KATEGORI_OPTIONS];
 const KLASIFIKASI_OPTIONS = ['Usaha Mikro', 'Usaha Kecil', 'Usaha Menengah', 'Usaha Besar'];
-/** Opsi tetap sumber anggaran CAPEX/OPEX (selaras request-edit). */
-const sumberAnggaranOptions = [
-  { label: 'CAPEX', value: 'CAPEX' },
-  { label: 'OPEX', value: 'OPEX' },
-];
-
 // ============================================================
 // STATE
 // ============================================================
@@ -174,14 +170,6 @@ const editable = computed(
 );
 /** PR disetujui yang masih punya sisa alokasi (pola pr_langsung). */
 const prOptionsAvailable = computed(() => prOptions.value.filter((p) => Number(p.sisa_qty) > 0));
-/** Opsi sumber anggaran + nilai historis di luar CAPEX/OPEX. */
-const sumberAnggaranSelectOptions = computed(() => {
-  const cur = String(form.sumber_anggaran || '').trim();
-  if (cur && !sumberAnggaranOptions.some((o) => o.value === cur)) {
-    return [...sumberAnggaranOptions, { label: cur, value: cur }];
-  }
-  return sumberAnggaranOptions;
-});
 /** Judul form. */
 const formTitle = computed(() => (hasId.value ? 'Ubah Procurement Request' : 'Buat Procurement Request'));
 /** Total HPS = Σ subtotal item. */
@@ -1114,16 +1102,13 @@ onMounted(boot);
               <div class="pld-fields pld-fields--2">
                 <div class="pld-field">
                   <label for="pe-sumber">Sumber Anggaran</label>
-                  <Select
+                  <InputText
                     id="pe-sumber"
                     v-model="form.sumber_anggaran"
-                    :options="sumberAnggaranSelectOptions"
-                    option-label="label"
-                    option-value="value"
-                    placeholder="Pilih sumber"
+                    maxlength="255"
+                    placeholder="Mis. RKAP 2026"
                     size="small"
                     class="w-full"
-                    show-clear
                     :disabled="!editable"
                   />
                 </div>

@@ -5,7 +5,7 @@ alwaysApply: true
 
 # SQL — eksekusi agent dengan konfirmasi
 
-**Untuk kasus eksekusi skrip / mutasi DB setelah konfirmasi user, rule ini mengalahkan `17_sql-eksekusi-manual.mdc` dan melengkapi `01-core` §6b.**
+**Untuk kasus eksekusi skrip / mutasi DB, rule ini selaras `17_sql-eksekusi-manual.mdc` dan `01-core` §6b.** Agent boleh menjalankan skrip, tetapi selalu menampilkan target + nama skrip lalu menunggu konfirmasi.
 
 ## Kebijakan
 

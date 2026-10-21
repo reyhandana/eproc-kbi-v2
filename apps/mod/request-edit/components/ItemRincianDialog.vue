@@ -52,7 +52,7 @@ watch(() => props.visible, (v) => {
   kataKunci.value = '';
 });
 
-/** Subtotal baris (jumlah × harga satuan); HPS dokumen = jumlah semua rincian di kartu Anggaran. */
+/** Subtotal baris (jumlah × harga satuan). */
 const subtotal = computed(() => Math.round(Number(draft.qty || 0) * Number(draft.harga || 0) * 100) / 100);
 /** Ringkasan kanan. */
 const summary = computed(() => [
@@ -120,9 +120,9 @@ defineExpose({ pilihMaster });
   <AppFormDialog
     :visible="visible"
     icon="pi pi-box"
-    :title="mode === 'ubah' ? 'Ubah Rincian' : 'Tambah Rincian'"
+    :title="mode === 'ubah' ? 'Ubah Item' : 'Tambah Item'"
     badge="Barang/Jasa"
-    subtitle="Isi rincian kebutuhan; baris masuk ke tabel setelah disimpan"
+    subtitle="Pilih dari master atau isi nama sendiri; baris masuk ke daftar setelah disimpan"
     save-label="Simpan"
     :error="error"
     :valid="formValid"
@@ -139,7 +139,7 @@ defineExpose({ pilihMaster });
             id="ird-master"
             :model-value="draft.item_id"
             :options="mdItemOptions"
-            option-label="label"
+            option-label="item_nama"
             option-value="item_id"
             filter
             show-clear

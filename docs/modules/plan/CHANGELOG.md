@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-21 — Show Summary
+
+### Changed
+- Kartu ringkasan daftar default tersembunyi; tombol **Show Summary** / **Hide Summary** di samping **Tambah Paket RUP**.
+
 ## 2026-09-30 — form tambah/ubah jadi tab penuh
 
 ### Changed

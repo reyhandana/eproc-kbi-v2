@@ -219,10 +219,12 @@ watch(
 .fw-shell {
     display: grid;
     grid-template-columns: var(--fw-sidebar-width, 265px) minmax(0, 1fr);
-    grid-template-rows: var(--fw-header-height, 56px) 1fr var(--fw-footer-height, 40px);
+    /* minmax(0,1fr): cegah baris konten memanjang ikut tinggi form (min-height:auto). */
+    grid-template-rows: var(--fw-header-height, 56px) minmax(0, 1fr) var(--fw-footer-height, 40px);
     width: 100%;
     min-width: 0;
     height: 100vh;
+    max-height: 100vh;
     overflow: hidden;
 }
 
@@ -232,12 +234,12 @@ watch(
 
 .fw-shell.menu-horizontal {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: var(--fw-header-height, 56px) 44px 1fr var(--fw-footer-height, 40px);
+    grid-template-rows: var(--fw-header-height, 56px) 44px minmax(0, 1fr) var(--fw-footer-height, 40px);
 }
 
 .fw-shell.menu-horizontal.sidebar-right {
     grid-template-columns: minmax(0, 1fr) var(--fw-sidebar-right-width, 280px);
-    grid-template-rows: var(--fw-header-height, 56px) 44px 1fr var(--fw-footer-height, 40px);
+    grid-template-rows: var(--fw-header-height, 56px) 44px minmax(0, 1fr) var(--fw-footer-height, 40px);
 }
 
 .fw-shell.menu-horizontal.sidebar-collapsed {
