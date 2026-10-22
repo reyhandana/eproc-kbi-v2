@@ -387,7 +387,7 @@ export async function tahapGet(knex: Knex, ctx: ProsesCtx, params: Record<string
     }
 }
 
-/** Umumkan paket: draft → published (tanggal publish/mulai diisi), riwayat status, audit, notifikasi PIC (gagal-diam). */
+/** Umumkan paket: disetujui (atau legacy draft) → published. */
 export async function publishPaket(knex: Knex, ctx: ProsesCtx, params: Record<string, unknown>) {
     const tenantId = tenantOf(ctx);
     const paketId = requireUuid(params.paket_id, PAKET_MSG.REQUIRED_FIELD);
@@ -395,7 +395,9 @@ export async function publishPaket(knex: Knex, ctx: ProsesCtx, params: Record<st
     if (!before) {
         throw errValidate(PAKET_MSG.NOT_FOUND);
     }
-    if (String(before.paket_status) !== 'draft') {
+    const dari = String(before.paket_status ?? '');
+    // Setelah merge ProcReq→paket: publish dari disetujui; draft legacy masih diterima.
+    if (!['disetujui', 'draft'].includes(dari)) {
         throw errValidate(PAKET_MSG.PUBLISH_STATUS);
     }
     await knex.transaction(async (trx) => {
@@ -403,7 +405,7 @@ export async function publishPaket(knex: Knex, ctx: ProsesCtx, params: Record<st
         await trx('paket').where({ paket_id: paketId }).update({ paket_status: 'published', updated_by: ctx.userId, updated_at: now });
         await trx('paket_detail').where({ paket_id: paketId }).update({ paket_tanggal_publish: now, paket_tanggal_mulai: now, updated_by: ctx.userId, updated_at: now });
         if (await trx.schema.hasTable('paket_status_history')) {
-            await trx('paket_status_history').insert({ tenant_id: tenantId, paket_id: paketId, status_dari: 'draft', status_ke: 'published', user_id: ctx.userId, catatan: null });
+            await trx('paket_status_history').insert({ tenant_id: tenantId, paket_id: paketId, status_dari: dari, status_ke: 'published', user_id: ctx.userId, catatan: null });
         }
     });
     if (await knex.schema.hasTable('audit_log')) {

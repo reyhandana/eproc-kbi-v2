@@ -4,11 +4,14 @@ import {
     AANWIJZING_MSG,
     AANWIJZING_METODE,
     AANWIJZING_STATUS,
+    AANWIJZING_STATUS_AKTIF,
     BERKAS_JENIS,
     PRESENSI_STATUS,
     formatAanwijzingNomor,
+    isAanwijzingAktif,
     isHadirStatus,
     needText,
+    normalizeAanwijzingAkses,
     optText,
     parseWaktu,
     pickEnum,
@@ -57,11 +60,58 @@ async function loadMeeting(knex: Knex, tenantId: string, aanwijzingId: string): 
     return m;
 }
 
-/** Aanwijzing yang sudah selesai tidak menerima presensi/pertanyaan baru. */
+/** Aanwijzing selesai/dibatalkan tidak menerima presensi/pertanyaan baru. */
 function assertOpen(meeting: Record<string, unknown>): void {
-    if (String(meeting.aanwijzing_status) === 'selesai') {
-        throw errValidate(AANWIJZING_MSG.SELESAI);
-    }
+    const st = String(meeting.aanwijzing_status);
+    if (st === 'selesai') throw errValidate(AANWIJZING_MSG.SELESAI);
+    if (st === 'dibatalkan') throw errValidate(AANWIJZING_MSG.DIBATALKAN);
+}
+
+/** Meeting aktif (dijadwalkan|berlangsung) untuk satu tahap, atau undefined. */
+async function loadActiveMeeting(
+    knex: Knex,
+    tenantId: string,
+    paketTahapId: string,
+): Promise<Record<string, unknown> | undefined> {
+    return (await knex('aanwijzing')
+        .where({ paket_tahap_id: paketTahapId, tenant_id: tenantId })
+        .whereIn('aanwijzing_status', [...AANWIJZING_STATUS_AKTIF])
+        .orderBy('created_at', 'desc')
+        .first()) as Record<string, unknown> | undefined;
+}
+
+/** Semua meeting tahap (aktif + riwayat), terbaru dulu. */
+async function listMeetingsByTahap(
+    knex: Knex,
+    tenantId: string,
+    paketTahapId: string,
+): Promise<Record<string, unknown>[]> {
+    return (await knex('aanwijzing')
+        .where({ paket_tahap_id: paketTahapId, tenant_id: tenantId })
+        .orderBy('created_at', 'desc')) as Record<string, unknown>[];
+}
+
+/** Bentuk ringkas baris aanwijzing untuk API. */
+function mapMeetingBrief(aw: Record<string, unknown>) {
+    return {
+        ada: true,
+        aanwijzing_id: String(aw.aanwijzing_id),
+        nomor: aw.aanwijzing_nomor ?? null,
+        keterangan: aw.aanwijzing_keterangan ?? null,
+        mulai: aw.aanwijzing_mulai ?? null,
+        selesai: aw.aanwijzing_selesai ?? null,
+        metode: aw.aanwijzing_metode ? String(aw.aanwijzing_metode) : null,
+        lokasi: aw.aanwijzing_lokasi ?? null,
+        link: aw.aanwijzing_link ?? null,
+        map_url: aw.aanwijzing_map_url ?? null,
+        pic: aw.aanwijzing_pic ?? null,
+        pic_wa: aw.aanwijzing_pic_wa ?? null,
+        status: aw.aanwijzing_status ? String(aw.aanwijzing_status) : null,
+        catatan: aw.aanwijzing_catatan ?? null,
+        dibatalkan_pada: aw.dibatalkan_pada ?? null,
+        dibatalkan_alasan: aw.dibatalkan_alasan ?? null,
+        created_at: aw.created_at ?? null,
+    };
 }
 
 /** Detail aanwijzing satu tahap: jadwal, daftar hadir (undangan ∪ kandidat ∪ presensi), forum, finalisasi, berkas. */
@@ -88,9 +138,23 @@ export async function aanwijzingGet(knex: Knex, ctx: AanwijzingCtx, params: Reco
         }
     }
     const paket = { paket_id: tahap.paket_id, paket_judul: tahap.paket_judul ?? '', paket_kode: tahap.paket_kode ?? '', paket_status: tahap.paket_status ?? '' };
-    const meeting = (await knex('aanwijzing').where({ paket_tahap_id: paketTahapId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const semua = await listMeetingsByTahap(knex, tenantId, paketTahapId);
+    const meeting = semua.find((m) => isAanwijzingAktif(m.aanwijzing_status)) ?? undefined;
+    const riwayat = semua
+        .filter((m) => !isAanwijzingAktif(m.aanwijzing_status))
+        .map((m) => mapMeetingBrief(m));
     if (!meeting) {
-        return { aanwijzing: null, paket, paket_id: tahap.paket_id, tahap_status: tahap.paket_tahap_status, hadir: [], forum: [], finalisasi: [], berkas: [] };
+        return {
+            aanwijzing: null,
+            riwayat,
+            paket,
+            paket_id: tahap.paket_id,
+            tahap_status: tahap.paket_tahap_status,
+            hadir: [],
+            forum: [],
+            finalisasi: [],
+            berkas: [],
+        };
     }
     const mid = String(meeting.aanwijzing_id);
 
@@ -142,10 +206,23 @@ export async function aanwijzingGet(knex: Knex, ctx: AanwijzingCtx, params: Reco
         .orderBy('created_at', 'desc')
         .select('aanwijzing_berkas_id', 'aanwijzing_berkas_jenis', 'aanwijzing_berkas_nama', 'aanwijzing_berkas_url', 'created_at');
 
-    return { aanwijzing: meeting, paket, paket_id: tahap.paket_id, tahap_status: tahap.paket_tahap_status, hadir, forum, finalisasi, berkas };
+    return {
+        aanwijzing: meeting,
+        riwayat,
+        paket,
+        paket_id: tahap.paket_id,
+        tahap_status: tahap.paket_tahap_status,
+        hadir,
+        forum,
+        finalisasi,
+        berkas,
+    };
 }
 
-/** Buat/ubah jadwal & acara aanwijzing (1:1 per tahap); nomor BA otomatis saat dibuat. */
+/**
+ * Buat/ubah jadwal & acara aanwijzing aktif per tahap.
+ * Bila meeting aktif ada → update; bila tidak (baru / setelah batal) → insert baru (riwayat tetap).
+ */
 export async function aanwijzingUpsert(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     const tenantId = tenantOf(ctx);
@@ -160,19 +237,30 @@ export async function aanwijzingUpsert(knex: Knex, ctx: AanwijzingCtx, params: R
     const mulai = parseWaktu(params.aanwijzing_mulai);
     const selesai = parseWaktu(params.aanwijzing_selesai);
     validateJadwal(mulai, selesai);
+    const statusIn = pickEnum(params.aanwijzing_status, AANWIJZING_STATUS, 'dijadwalkan', AANWIJZING_MSG.STATUS_INVALID);
+    // Upsert hanya untuk status aktif — jangan set dibatalkan/selesai lewat form setup.
+    const statusAktif = isAanwijzingAktif(statusIn) ? statusIn : 'dijadwalkan';
+    const metode = pickEnum(params.aanwijzing_metode, AANWIJZING_METODE, 'offline', AANWIJZING_MSG.METODE_INVALID);
+    const akses = normalizeAanwijzingAkses(metode, {
+        lokasi: params.aanwijzing_lokasi,
+        link: params.aanwijzing_link,
+        map_url: params.aanwijzing_map_url,
+    });
     const values = {
         aanwijzing_keterangan: optText(params.aanwijzing_keterangan),
         aanwijzing_mulai: mulai,
         aanwijzing_jadwal: mulai,
         aanwijzing_selesai: selesai,
-        aanwijzing_metode: pickEnum(params.aanwijzing_metode, AANWIJZING_METODE, 'offline', AANWIJZING_MSG.METODE_INVALID),
-        aanwijzing_lokasi: optText(params.aanwijzing_lokasi, 255),
+        aanwijzing_metode: metode,
+        aanwijzing_lokasi: akses.lokasi,
+        aanwijzing_link: akses.link,
+        aanwijzing_map_url: akses.map_url,
         aanwijzing_pic: optText(params.aanwijzing_pic, 150),
         aanwijzing_pic_wa: optText(params.aanwijzing_pic_wa, 40),
         aanwijzing_catatan: optText(params.aanwijzing_catatan),
-        aanwijzing_status: pickEnum(params.aanwijzing_status, AANWIJZING_STATUS, 'dijadwalkan', AANWIJZING_MSG.STATUS_INVALID),
+        aanwijzing_status: statusAktif,
     };
-    const existing = (await knex('aanwijzing').where({ paket_tahap_id: paketTahapId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const existing = await loadActiveMeeting(knex, tenantId, paketTahapId);
     const now = knex.fn.now();
     if (existing) {
         const id = String(existing.aanwijzing_id);
@@ -201,6 +289,41 @@ export async function aanwijzingUpsert(knex: Knex, ctx: AanwijzingCtx, params: R
     });
     await audit(knex, ctx, tenantId, 'aanwijzing', id, 'insert', null, values);
     return { result: { ok: true, aanwijzing_id: id }, message: 'Aanwijzing dijadwalkan.' };
+}
+
+/** Batalkan meeting aktif → status dibatalkan (riwayat); boleh buat aanwijzing baru. */
+export async function aanwijzingBatal(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
+    await assertTables(knex);
+    const tenantId = tenantOf(ctx);
+    const alasan = needText(params.alasan ?? params.dibatalkan_alasan, AANWIJZING_MSG.BATAL_ALASAN);
+    let meeting: Record<string, unknown> | undefined;
+    const idParam = String(params.aanwijzing_id ?? '').trim();
+    if (idParam) {
+        meeting = await loadMeeting(knex, tenantId, requireUuid(params.aanwijzing_id, AANWIJZING_MSG.REQUIRED_FIELD));
+    } else {
+        const paketTahapId = requireUuid(params.paket_tahap_id, AANWIJZING_MSG.REQUIRED_FIELD);
+        meeting = await loadActiveMeeting(knex, tenantId, paketTahapId);
+    }
+    if (!meeting) throw errValidate(AANWIJZING_MSG.NOT_FOUND);
+    if (!isAanwijzingAktif(meeting.aanwijzing_status)) {
+        throw errValidate(AANWIJZING_MSG.BATAL_TIDAK_AKTIF);
+    }
+    const id = String(meeting.aanwijzing_id);
+    const now = knex.fn.now();
+    const patch = {
+        aanwijzing_status: 'dibatalkan',
+        dibatalkan_pada: now,
+        dibatalkan_oleh: ctx.userId,
+        dibatalkan_alasan: alasan,
+        updated_by: ctx.userId,
+        updated_at: now,
+    };
+    await knex('aanwijzing').where({ aanwijzing_id: id }).update(patch);
+    await audit(knex, ctx, tenantId, 'aanwijzing', id, 'batal', meeting, patch);
+    return {
+        result: { ok: true, aanwijzing_id: id, status: 'dibatalkan' },
+        message: 'Aanwijzing dibatalkan. Anda dapat membuat aanwijzing baru; riwayat tetap tersimpan.',
+    };
 }
 
 /** Kirim kehadiran (penyedia: miliknya; staf: atas nama penyedia) dengan keterangan + bukti; menunggu verifikasi. */
@@ -416,12 +539,20 @@ export async function aanwijzingList(knex: Knex, ctx: AanwijzingCtx, params: Rec
         throw errValidate(AANWIJZING_MSG.OWN_ONLY);
     }
 
-    /** Query dasar tanpa filter status (dipakai daftar + ringkasan). */
+    /** Query dasar: 1 baris per tahap; meeting = aktif bila ada, else riwayat terbaru. */
     const base = () => {
         let q = knex('paket_tahap as pt')
             .join('md_tahap as t', 't.tahap_id', 'pt.tahap_id')
             .join('paket as p', 'p.paket_id', 'pt.paket_id')
-            .leftJoin('aanwijzing as a', 'a.paket_tahap_id', 'pt.paket_tahap_id')
+            .leftJoin(
+                knex.raw(`LATERAL (
+                    SELECT * FROM aanwijzing ax
+                    WHERE ax.paket_tahap_id = pt.paket_tahap_id AND ax.tenant_id = pt.tenant_id
+                    ORDER BY CASE WHEN ax.aanwijzing_status IN ('dijadwalkan','berlangsung') THEN 0 ELSE 1 END,
+                             ax.created_at DESC
+                    LIMIT 1
+                ) a ON true`),
+            )
             .where('pt.tenant_id', tenantId)
             .where('t.tahap_kode', 'aanwijzing')
             .whereNotIn('p.paket_status', ['draft', 'dibatalkan']);
@@ -433,8 +564,9 @@ export async function aanwijzingList(knex: Knex, ctx: AanwijzingCtx, params: Rec
         }
         return applyKeywordIlike(q, keyword, ['p.paket_judul', 'p.paket_kode', 'a.aanwijzing_nomor', 'a.aanwijzing_lokasi']);
     };
-    /** Terapkan filter status daftar. */
-    const withStatus = <T extends Knex.QueryBuilder>(q: T): T => (status === '' ? q : status === 'belum' ? (q.whereNull('a.aanwijzing_id') as T) : (q.where('a.aanwijzing_status', status) as T));
+    /** Terapkan filter status daftar (`belum` = belum pernah ada baris meeting). */
+    const withStatus = <T extends Knex.QueryBuilder>(q: T): T =>
+        (status === '' ? q : status === 'belum' ? (q.whereNull('a.aanwijzing_id') as T) : (q.where('a.aanwijzing_status', status) as T));
 
     const totalRow = (await withStatus(base()).count({ c: '*' }).first()) as { c?: string | number } | undefined;
     const total = Number(totalRow?.c ?? 0);
@@ -465,7 +597,13 @@ export async function aanwijzingList(knex: Knex, ctx: AanwijzingCtx, params: Rec
 
     // Ringkasan: jumlah per status (tanpa filter status) + total jadwal hari ini.
     const grouped = (await base().select(knex.raw("COALESCE(a.aanwijzing_status, 'belum') AS st"), knex.raw('COUNT(*)::int AS c')).groupByRaw("COALESCE(a.aanwijzing_status, 'belum')")) as { st: string; c: number }[];
-    const status_counts: Record<string, number> = { belum: 0, dijadwalkan: 0, berlangsung: 0, selesai: 0 };
+    const status_counts: Record<string, number> = {
+        belum: 0,
+        dijadwalkan: 0,
+        berlangsung: 0,
+        selesai: 0,
+        dibatalkan: 0,
+    };
     for (const g of grouped) {
         status_counts[g.st] = Number(g.c);
     }
