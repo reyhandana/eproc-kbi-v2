@@ -177,7 +177,12 @@ defineExpose({ reload: loadRows });
           scroll-height="flex"
           @sort="onSort"
       >
-          <template #empty><div class="pl-empty">Anda belum mengikuti atau diundang pada paket mana pun.</div></template>
+          <template #empty>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>Anda belum mengikuti atau diundang pada paket mana pun.</p>
+            </div>
+          </template>
           <Column field="judul" header="Paket" sortable style="min-width: 16rem">
             <template #body="{ data }">
               <button type="button" class="pl-link" @click="emit('view', data)"><RefHighlightText :text="data.paket_judul" :keyword="appliedKeyword" /></button>

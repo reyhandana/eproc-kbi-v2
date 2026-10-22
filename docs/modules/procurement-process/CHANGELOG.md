@@ -1,0 +1,186 @@
+# CHANGELOG: procurement-process
+
+## 2026-10-22 — kertas kerja semua tahap
+
+### Added
+- Aksi `tahap_ringkas` (generik) + kontrak server `StageHandler.evaluate` (`{ data, checklist }`) + hook opsional `afterOpen`/`afterClose` (belum dipakai).
+- `StagePanel.vue`, `useTahapRingkas.js` (muat ulang otomatis), dan panel per tahap: `BeautyContestStage`, `PenawaranStage`, `EvaluasiTeknisStage`, `NegosiasiStage`, `ReverseAuctionStage`, `KualifikasiStage` (pra & pasca), `PenetapanStage`, `MasaSanggahStage`, `KontrakStage` (PO/SPK & Kontrak).
+- Handler server `stages/{beauty_contest,penawaran_harga,evaluasi_teknis,klarifikasi_negosiasi,reverse_auction,kualifikasi,penetapan_pemenang,masa_sanggah,po_spk_kontrak}.ts` + tes aturan tutup (`stages/*.test.ts`; glob ditambahkan ke `apps/api` `npm test`).
+- Aksi kebab "Buka kertas kerja" di daftar `stage-aanwijzing`, `stage-beauty-contest`, `stage-pemasukan-penawaran`, `stage-evaluasi-teknis`, `stage-negosiasi`, `stage-reverse-auction`, `stage-prakualifikasi`, `stage-pascakualifikasi`, `stage-masa-sanggah`.
+- Skrip `246_add_procurement-process_tahap_ringkas_action.sql`.
+
+### Changed
+- `tahap_tutup` mengevaluasi checklist `evaluate` tahap (butir keras memblokir) sebelum menutup.
+- `stageModules.js`: kode reverse auction diluruskan ke `reverse_auction`; ditambah `po_spk`/`agreement`/`bast`/`kick_off`/`penetapan_pemenang`.
+
+## 2026-10-22 — fondasi kertas kerja semua tahap
+
+### Added
+- Panel generik `GenericStage.vue` untuk tahap tanpa kertas kerja khusus: status, jadwal rencana vs aktual, Buka/Tutup Tahap, jalan pintas ke modul daftar tahap lama (`stageModules.js`).
+- `TahapStageShell.vue` (hero + aksi + peringatan hambatan), `TahapTutupDialog.vue` (checklist item **wajib** vs **disarankan**), composable `useTahapLifecycle.js` (buka/tutup + buka otomatis tahap berikutnya).
+- Registry panel di `TahapWorkspace` (`STAGE_PANELS`); registry server `stages/registry.ts` dengan kontrak `StageHandler.validateClose`.
+- `proses_get`: setiap tahap membawa `open_blockers`; `paket.paket_aktif`.
+- Tes `_shared/eprocStageConfig.test.ts`.
+
+### Changed
+- `process-service.ts` dipecah: `stage-common.ts` (pesan, helper, `fetchTahap`, `collectOpenBlockers`), `stages/pengumuman.ts`, `stages/aanwijzing.ts`; `tahapTutup` memakai registry (bukan cabang hardcode).
+- Aanwijzing: presensi, berita acara, dan "peserta diinformasikan" kini **saran** (tidak memblokir tutup); jadwal + lokasi/tautan tetap wajib. `aanwijzing_ringkas` memisahkan `close_blockers` (keras) dan `close_saran` (lunak).
+- Tipe `Ctx` handler memakai `EprocCtx['user']`.
+
+### Removed
+- `PengumumanTutupDialog.vue` dan `AanwijzingTutupDialog.vue` (diganti `TahapTutupDialog.vue`); logika buka/tutup duplikat di `PengumumanStage` / `AanwijzingStage`.
+
+## 2026-10-22 — tahap wajib tidak bisa di-skip
+
+### Changed
+- `tahap_skip` menolak tahap `paket_tahap_wajib`; menu Lewati disembunyikan di UI.
+
+## 2026-10-22 — jadwal otomatis setelah skip/sisip
+
+### Changed
+- Setelah `tahap_skip` / `tahap_unskip` / `tahap_sisip`, jadwal semua tahap `pending` disusun ulang berantai (`reschedulePendingTahapJadwal`).
+
+## 2026-10-22 — skip & sisip tahap
+
+### Added
+- Aksi `tahap_skip`, `tahap_unskip`, `tahap_sisip`, `tahap_katalog` (+ skrip `244_…sql`).
+- Dialog `TahapSkipDialog` / `TahapSisipDialog`; menu kelola tahap di `TahapWorkspace` (⋮).
+
+## 2026-10-22 — checklist hanya saat penutupan tahap
+
+### Changed
+- Hapus blok «Yang perlu disiapkan» dan checklist dari badan panel `AanwijzingStage`.
+- Tutup Aanwijzing memakai `AanwijzingTutupDialog` (checklist tahap + catatan), selaras Pengumuman.
+- Label checklist di dialog tutup: **Checklist tahap** (Pengumuman & Aanwijzing).
+
+### Added
+- `evaluateCloseChecklist` di `eprocAanwijzingStageConfig.js`.
+
+## 2026-10-22 — UI pengumuman per metode
+
+### Changed
+- **Tender umum:** tampilkan pengumuman + **Ubah Pengumuman** (tanpa list vendor / kirim email).
+- **Terbatas / penunjukan:** tampilkan **Kirim Undangan** + daftar vendor; tutup tahap mensyaratkan email terkirim (bukan terbitkan pengumuman).
+
+## 2026-10-22 — kirim undangan email
+
+### Added
+- Tombol **Kirim Undangan** di `PengumumanStage` → modal `stage-pengumuman-email`.
+
+## 2026-10-22 — form tutup tahap Pengumuman
+
+### Added
+- Dialog **Selesaikan Tahap** (`PengumumanTutupDialog`): checklist penyelesaian, catatan opsional, badge «BA tidak diperlukan».
+- `tahap_tutup` menerima `catatan` → disimpan ke `paket_tahap_keterangan`.
+- Helper checklist tutup di `eprocPengumumanStageConfig.js`.
+
+### Changed
+- Tutup tahap Pengumuman memakai form mockup (bukan `TahapAktualDialog`); buka tahap tetap dialog tanggal aktual.
+
+## 2026-10-22 — pengumuman pada penunjukan langsung
+
+### Fixed
+- Template `penunjukan-langsung` (dan mitra/kerjasama) tidak punya tahap Pengumuman — tampak “hilang” di timeline.
+- Skrip `240_tambah_pengumuman_ke_penunjukan_langsung.sql` (+ update seed 145).
+
+## 2026-10-22 — tahap sequential ketat
+
+### Changed
+- `tahap_buka` tidak lagi menutup tahap ongoing lain otomatis.
+- Buka tahap hanya jika semua tahap urutan sebelumnya `closed`/`skipped` dan tidak ada ongoing lain.
+- Ringkas: `aksi.open_blockers` + `can_open` mengikuti aturan sequential.
+- Skrip `239_reset_paket_tahap_status_sequential.sql` (reset status/aktual tahap).
+
+## 2026-10-22 — metode link/map + E-Aanwijzing
+
+### Added
+- Ringkasan setup: tautan meet / lokasi+Maps / tombol **Buka E-Aanwijzing**; daftar bahan.
+- `aanwijzing_ringkas` expose `link`, `map_url`, `bahan[]`, `aksi.can_buka_process`.
+
+## 2026-10-22 — batal aanwijzing + riwayat
+
+### Added
+- Tombol **Batalkan** (alasan wajib) dan **Buat Aanwijzing Baru** di `AanwijzingStage`; kartu **Riwayat Aanwijzing**.
+- Action `aanwijzing_batal`; `aanwijzing_ringkas` mengembalikan `riwayat[]` + `aksi.can_batal` / `can_buat_baru`.
+- Skrip `236_aanwijzing_batal_riwayat.sql` (unique parsial aktif, kolom batal, RBAC).
+
+## 2026-10-22 — konfirmasi dampak tahap tetangga
+
+### Changed
+- Dialog buka/tutup selalu menjelaskan dampak: buka menutup tahap ongoing lain; tutup membuka tahap pending berikutnya (otomatis).
+
+## 2026-10-22 — tanggal aktual wajib saat buka/tutup tahap
+
+### Changed
+- `tahap_buka` / `tahap_tutup` wajib `dibuka_pada` / `ditutup_pada` (terpisah dari jadwal `paket_tahap_mulai`/`selesai`).
+- Dialog `TahapAktualDialog` sebelum buka/tutup; timeline menampilkan aktual bila ada.
+
+## 2026-10-22 — buka tahap menutup tahap ongoing sebelumnya
+
+### Changed
+- `tahap_buka`: otomatis menutup tahap lain yang masih `ongoing` (mis. Pengumuman ditutup saat Aanwijzing dibuka).
+
+## 2026-10-22 — tahap Aanwijzing informatif + setup terpisah
+
+### Added
+- Panel `AanwijzingStage.vue`: ringkasan jadwal/metode/kehadiran/BA, buka-tutup tahap, Setup & Buka Modul.
+- Action `aanwijzing_ringkas`; `tahap_buka`/`tahap_tutup` mendukung kode tahap `aanwijzing`.
+- Config `_shared/eprocAanwijzingStageConfig.js` (Onsite / Online / E-Aanwijzing).
+- Skrip `235_add_procurement-process_aanwijzing_actions.sql` (+ modul form `234_insert_stage-aanwijzing-edit_module.sql`).
+
+## 2026-10-22 — ringkasan operasional Pengumuman + buka/tutup
+
+### Added
+- `pengumuman_ringkas`: status tayang pengumuman, periode, undangan/email vendor (proxy dari catatan undangan).
+- `tahap_buka` / `tahap_tutup` untuk tahap Pengumuman; tutup mensyaratkan pengumuman sudah diterbitkan.
+- Panel informatif menampilkan KPI + daftar vendor + tombol Buka/Tutup/Ubah.
+- Skrip `232_add_procurement-process_pengumuman_actions.sql`.
+
+## 2026-10-22 — tahap Pengumuman informatif + form di modul edit
+
+### Changed
+- Panel tahap Pengumuman di kertas kerja menjadi ringkasan panduan + tombol **Ubah Pengumuman** (bukan form inline).
+
+### Removed
+- Form pengumuman inline (dipindah ke `stage-pengumuman-edit`).
+
+## 2026-10-22 — draft UI tahap Pengumuman (per metode)
+
+### Added
+- Panel `PengumumanStage.vue` di kertas kerja saat tahap Pengumuman: informasi pengumuman, dokumen (placeholder), catatan, checklist.
+- Variasi **Tender Terbatas** / **Penunjukan Langsung**: blok Undangan Vendor (tambah, kirim simulasi, RSVP) + checklist undangan (`pengumumanConfig.js`).
+- `proses_get.paket` menambah `metode_kode` dan `metode_id`.
+
+## 2026-10-22 — tata letak dialog Ringkasan
+
+### Changed
+- Dialog Ringkasan dirapikan: hero tahap + progress bar, strip 4 KPI, daftar perhatian ringkas, fakta dalam definisi list 2 kolom (tanpa tumpukan kartu berbatasan), tim dengan avatar inisial.
+
+## 2026-10-22 — Ringkasan Pengadaan (panduan PIC)
+
+### Added
+- Tombol **Ringkasan** di header + dialog `RingkasanDialog.vue`: posisi tahap & sisa waktu, "Perlu diperhatikan", anggaran, lingkup, penyedia, tim, persyaratan, dokumen.
+- `proses_get` mengembalikan `ringkasan` (`loadRingkasan` di `process-service.ts`).
+
+## 2026-10-22 — header lebih ringkas
+
+### Changed
+- Bulatan nomor di timeline tahap diganti pil **tanggal mulai** (mis. "31 Okt", "—" bila belum dijadwalkan); warna tetap menurut status, lebar pil menyesuaikan teks.
+
+### Removed
+- Badge status paket (mis. "Diumumkan") di header kertas kerja; status tetap terlihat di detail paket.
+
+## 2026-10-22 — kerangka awal
+
+### Added
+- Modul **Proses Pengadaan** (kertas kerja pengadaan): header paket, ringkasan (metode, HPS, progres tahapan), **tab tahapan model timeline** horizontal, area kerja per tahap (placeholder form) + navigasi tahap sebelumnya/berikutnya.
+- Handler `proses_get` + `data_list`; service lokal `process-service.ts`.
+- Composable `useProcurementProcess()` untuk membuka modul dari modul lain.
+- Skrip registrasi `228_insert_procurement-process_module.sql`.
+
+### Changed
+- Tampilan dipadatkan: kartu ringkasan Metode/Nilai dihapus (metode ke baris kode, progres jadi pil di judul), judul "Tahapan Pengadaan" dihapus, status "Menunggu" tidak ditampilkan di timeline, jarak/ukuran lebih rapat.
+- Timeline yang memanjang bisa digulir ke kanan; tahap aktif/terpilih otomatis berada di tengah (halus saat berpindah tahap, langsung saat pertama dimuat).
+- Tanggal dihapus dari langkah timeline (nama + status saja).
+- Penanda/keterangan "Wajib" dihapus dari timeline dan area kerja tahap.
+- Nama tahap di timeline maksimal 2 baris (elipsis + tooltip nama penuh); lebar langkah diperlebar ke 11rem.

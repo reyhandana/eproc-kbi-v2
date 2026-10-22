@@ -1,0 +1,176 @@
+/* Modal kirim undangan/email tahap Pengumuman */
+
+.module-stage-pengumuman-email {
+  --spe-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --spe-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --spe-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --spe-surface: var(--fw-bg2, var(--p-content-background, #fff));
+  font-size: var(--fw-font-size-md, 0.875rem);
+  color: var(--spe-text);
+}
+
+.module-stage-pengumuman-email--modal {
+  min-height: 0;
+}
+
+.module-stage-pengumuman-email .spe-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+.module-stage-pengumuman-email .spe-loading,
+.module-stage-pengumuman-email .spe-notfound {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--spe-muted);
+}
+
+.module-stage-pengumuman-email .spe-modal-sub {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--spe-muted);
+}
+
+.module-stage-pengumuman-email .spe-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-height: 0;
+  max-height: min(70vh, 36rem);
+  overflow-y: auto;
+}
+
+.module-stage-pengumuman-email .spe-card {
+  border: 1px solid var(--spe-border);
+  border-radius: 0.7rem;
+  padding: 0.85rem 1rem;
+  background: var(--spe-surface);
+}
+
+.module-stage-pengumuman-email .spe-card h3 {
+  margin: 0 0 0.65rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.module-stage-pengumuman-email .spe-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.65rem;
+}
+
+.module-stage-pengumuman-email .spe-field > span {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.module-stage-pengumuman-email .spe-field em {
+  color: var(--p-red-500, #ef4444);
+  font-style: normal;
+}
+
+.module-stage-pengumuman-email .spe-vendors-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.module-stage-pengumuman-email .spe-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--spe-border);
+  border-radius: 0.5rem;
+}
+
+.module-stage-pengumuman-email .spe-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.module-stage-pengumuman-email .spe-table th,
+.module-stage-pengumuman-email .spe-table td {
+  padding: 0.45rem 0.55rem;
+  text-align: left;
+  border-bottom: 1px solid var(--spe-border);
+}
+
+.module-stage-pengumuman-email .spe-table th {
+  font-size: 0.72rem;
+  color: var(--spe-muted);
+  font-weight: 600;
+}
+
+.module-stage-pengumuman-email .spe-empty {
+  text-align: center;
+  color: var(--spe-muted);
+  padding: 1rem !important;
+}
+
+.module-stage-pengumuman-email .spe-badge {
+  display: inline-flex;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: color-mix(in srgb, #64748b 14%, transparent);
+  color: #475569;
+}
+
+.module-stage-pengumuman-email .spe-badge--terkirim {
+  background: color-mix(in srgb, #22c55e 16%, transparent);
+  color: #15803d;
+}
+
+.module-stage-pengumuman-email .spe-badge--gagal {
+  background: color-mix(in srgb, #ef4444 16%, transparent);
+  color: #b91c1c;
+}
+
+.module-stage-pengumuman-email .spe-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.65rem;
+  font-size: 0.8rem;
+  color: var(--spe-muted);
+}
+
+.module-stage-pengumuman-email .spe-stats strong {
+  color: var(--spe-text);
+  margin-right: 0.25rem;
+}
+
+.module-stage-pengumuman-email .spe-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--spe-border);
+}
+
+.module-stage-pengumuman-email .spe-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .module-stage-pengumuman-email .spe-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -21,7 +21,6 @@ import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import emptyTableImg from '@/assets/fw-empty-table.png';
 import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './penetapan.css';
 
@@ -405,7 +404,7 @@ onMounted(boot);
                 >
                   <template #empty>
                     <div class="ep-empty">
-                      <img :src="emptyTableImg" alt="" width="96" height="96" />
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
                       <p>Belum ada hasil evaluasi untuk paket ini.</p>
                     </div>
                   </template>
@@ -478,7 +477,7 @@ onMounted(boot);
                   </div>
                 </template>
                 <div v-else class="ep-empty">
-                  <img :src="emptyTableImg" alt="" width="96" height="96" />
+                  <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
                   <p>Belum ada rekomendasi. Pilih vendor di tab Ranking lalu simpan.</p>
                 </div>
               </TabPanel>
@@ -513,7 +512,7 @@ onMounted(boot);
                 >
                   <template #empty>
                     <div class="ep-empty">
-                      <img :src="emptyTableImg" alt="" width="96" height="96" />
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
                       <p>Belum ada PIC untuk paket ini.</p>
                     </div>
                   </template>
@@ -539,9 +538,9 @@ onMounted(boot);
         </template>
 
         <div v-else class="ep-empty">
-          <img :src="emptyTableImg" alt="" width="96" height="96" />
-          <p>Pilih paket untuk meninjau ranking dan menetapkan pemenang.</p>
-        </div>
+                  <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                  <p>Pilih paket untuk meninjau ranking dan menetapkan pemenang.</p>
+                </div>
     </EprocDomainCard>
   </div>
 </template>

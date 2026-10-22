@@ -373,7 +373,8 @@ defineExpose({ reload: loadRows });
       >
           <template #empty>
             <div class="pl-empty">
-              {{ filterStatus === 'menunggu' ? 'Tidak ada penyedia yang menunggu persetujuan Anda.' : 'Tidak ada data untuk filter ini.' }}
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>{{ filterStatus === 'menunggu' ? 'Tidak ada penyedia yang menunggu persetujuan Anda.' : 'Tidak ada data untuk filter ini.' }}</p>
             </div>
           </template>
           <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />

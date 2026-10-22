@@ -9,10 +9,16 @@ export const PROC_REQ_MSG = {
     JUDUL_REQUIRED: 'Judul Procurement Request wajib diisi.',
     POLA_INVALID: 'Pola pembentukan tidak valid.',
     POLA_LOCKED: 'Pola pembentukan tidak dapat diubah setelah draft tersimpan.',
-    STATUS_EDIT: 'Procurement Request hanya dapat diubah saat berstatus draft atau dikembalikan.',
+    STATUS_EDIT: 'Paket hanya dapat diubah saat berstatus Draft, Revisi, atau Disetujui (belum diumumkan).',
+    STATUS_EDIT_PUBLISHED:
+        'Paket yang sudah diumumkan hanya dapat diubah oleh superadmin dengan izin khusus.',
     STATUS_SUBMIT: 'Hanya Procurement Request berstatus draft atau dikembalikan yang dapat diajukan.',
     STATUS_HAPUS: 'Hanya Procurement Request berstatus draft, dikembalikan, atau ditolak yang dapat dihapus.',
-    STATUS_BATAL: 'Hanya Procurement Request yang sudah disetujui (dan belum menjadi paket) yang dapat dibatalkan.',
+    STATUS_BATAL: 'Hanya paket yang sudah disetujui (belum diumumkan) yang dapat dibatalkan dari tahap persetujuan.',
+    STATUS_PUBLISH: 'Hanya paket berstatus Disetujui yang dapat diumumkan.',
+    PUBLISH_MODE: 'Pilih mode pengumuman: langsung atau terjadwal.',
+    JADWAL_REQUIRED: 'Tanggal dan waktu pengumuman wajib diisi untuk mode terjadwal.',
+    JADWAL_PAST: 'Waktu pengumuman terjadwal harus setelah waktu sekarang.',
     ALASAN_BATAL: 'Alasan pembatalan wajib diisi.',
     ITEM_REQUIRED: 'Tambahkan minimal satu item pengadaan.',
     ITEM_NAMA: 'Nama item pengadaan wajib diisi.',
@@ -39,34 +45,44 @@ export const PROC_REQ_MSG = {
 export const PROC_REQ_POLA = ['pr_langsung', 'konsolidasi', 'pemecahan'] as const;
 export type ProcReqPola = (typeof PROC_REQ_POLA)[number];
 
-/** Status ProcReq yang diizinkan DDL. */
+/**
+ * Status paket digabung (ex-ProcReq + ex-paket tender).
+ * Status pra-publish: draft…disetujui; pasca: published…selesai.
+ */
 export const PROC_REQ_STATUS = [
     'draft',
     'pending',
     'disetujui',
     'ditolak',
     'dikembalikan',
-    'menjadi_paket',
+    'published',
+    'berjalan',
+    'evaluasi',
+    'selesai',
     'dibatalkan',
+    'tender_ulang',
 ] as const;
 export type ProcReqStatus = (typeof PROC_REQ_STATUS)[number];
 
 /** Status yang TIDAK lagi menahan alokasi qty pada sumber (alokasi dilepas). */
-export const PROC_REQ_STATUS_LEPAS_ALOKASI: readonly string[] = ['ditolak', 'dibatalkan'];
+export const PROC_REQ_STATUS_LEPAS_ALOKASI: readonly string[] = ['ditolak', 'dibatalkan', 'tender_ulang'];
 
-/** Tipe dokumen approval untuk ProcReq. */
+/** Tipe dokumen approval (tetap id lama agar instance existing cocok; dokumen_id = paket_id). */
 export const PROC_REQ_TIPE_DOKUMEN = 'procurement_request';
 
-/** Matriks transisi status (asal → tujuan yang boleh). */
+/** Matriks transisi status gabungan (asal → tujuan yang boleh). */
 const TRANSISI: Record<string, readonly string[]> = {
     draft: ['pending'],
     dikembalikan: ['pending'],
     pending: ['disetujui', 'ditolak', 'dikembalikan'],
-    disetujui: ['menjadi_paket', 'dibatalkan'],
+    disetujui: ['published', 'dibatalkan'],
     ditolak: [],
-    // Paket dibatalkan / ditender ulang melepas ProcReq kembali ke disetujui.
-    menjadi_paket: ['disetujui'],
+    published: ['berjalan', 'dibatalkan', 'tender_ulang'],
+    berjalan: ['evaluasi', 'selesai', 'dibatalkan', 'tender_ulang'],
+    evaluasi: ['selesai', 'dibatalkan', 'tender_ulang'],
+    selesai: [],
     dibatalkan: [],
+    tender_ulang: [],
 };
 
 /** Boleh berpindah dari status asal ke tujuan? */
@@ -81,9 +97,40 @@ export function assertTransition(from: unknown, to: unknown): void {
     }
 }
 
-/** Pastikan status boleh diubah. */
+/** Status yang boleh diubah user biasa (tim pengadaan) lewat `proc_req_update`. */
+export const PROC_REQ_STATUS_EDIT_USER: readonly string[] = ['draft', 'dikembalikan', 'disetujui'];
+
+/**
+ * Status pasca-pengumuman: hanya superadmin lewat action `proc_req_update_published`.
+ * (published … tender_ulang; bukan dibatalkan.)
+ */
+export const PROC_REQ_STATUS_EDIT_PUBLISHED: readonly string[] = [
+    'published',
+    'berjalan',
+    'evaluasi',
+    'selesai',
+    'tender_ulang',
+];
+
+/** Action RBAC khusus ubah paket yang sudah diumumkan. */
+export const PROC_REQ_ACTION_UPDATE_PUBLISHED = 'proc_req_update_published';
+
+/** Status boleh diubah user biasa? */
+export function canEditProcReqAsUser(status: unknown): boolean {
+    return PROC_REQ_STATUS_EDIT_USER.includes(String(status ?? ''));
+}
+
+/** Status terkunci pasca-publish (butuh action khusus)? */
+export function isProcReqPublishedLocked(status: unknown): boolean {
+    return PROC_REQ_STATUS_EDIT_PUBLISHED.includes(String(status ?? ''));
+}
+
+/** Pastikan status boleh diubah user biasa (bukan jalur published). */
 export function assertProcReqEditable(status: unknown): void {
-    if (!['draft', 'dikembalikan'].includes(String(status ?? ''))) {
+    if (!canEditProcReqAsUser(status)) {
+        if (isProcReqPublishedLocked(status)) {
+            throw errValidate(PROC_REQ_MSG.STATUS_EDIT_PUBLISHED);
+        }
         throw errValidate(PROC_REQ_MSG.STATUS_EDIT);
     }
 }
@@ -109,6 +156,22 @@ export function assertProcReqCancellable(status: unknown): void {
     }
 }
 
+/** Pastikan status boleh diumumkan (langsung atau dijadwalkan). */
+export function assertProcReqPublishable(status: unknown): void {
+    if (String(status ?? '') !== 'disetujui') {
+        throw errValidate(PROC_REQ_MSG.STATUS_PUBLISH);
+    }
+}
+
+/** Mode pengumuman dari payload. */
+export function parsePublishMode(value: unknown): 'langsung' | 'terjadwal' {
+    const mode = String(value ?? '').trim().toLowerCase();
+    if (mode !== 'langsung' && mode !== 'terjadwal') {
+        throw errValidate(PROC_REQ_MSG.PUBLISH_MODE);
+    }
+    return mode;
+}
+
 /** Pola valid atau error. */
 export function parsePola(value: unknown): ProcReqPola {
     let p = String(value ?? '').trim().toLowerCase();
@@ -128,12 +191,12 @@ export function formatProcReqNomor(tahun: number, urut: number): string {
 
 /** Kolom urut daftar ProcReq yang diizinkan (kunci UI → kolom SQL). */
 export const PROC_REQ_SORT_COLUMNS = {
-    nomor: 'p.proc_req_nomor',
-    judul: 'p.proc_req_judul',
-    pola: 'p.proc_req_pola',
+    nomor: 'p.paket_kode',
+    judul: 'p.paket_judul',
+    pola: 'p.paket_pola',
     metode: 'm.metode_nama',
-    hps: 'p.hps',
-    status: 'p.proc_req_status',
+    hps: 'p.paket_hps',
+    status: 'p.paket_status',
     tanggal: 'p.created_at',
 } as const;
 

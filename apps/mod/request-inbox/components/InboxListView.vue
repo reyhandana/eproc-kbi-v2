@@ -41,8 +41,12 @@ const props = defineProps({
   breadcrumbGroup: { type: String, default: '' },
   /** Label breadcrumb terakhir. */
   breadcrumbCurrent: { type: String, default: '' },
+  /** Boleh buka form Buat Paket (RBAC procurement-paket-edit). */
+  canCreateDraft: { type: Boolean, default: false },
+  /** Boleh tandai PR siap dikonsolidasi (RBAC inbox_mark_ready). */
+  canMark: { type: Boolean, default: false },
 });
-const emit = defineEmits(['view', 'create-draft', 'error']);
+const emit = defineEmits(['view', 'mark-ready', 'create-draft', 'error']);
 
 // ============================================================
 // COMPOSABLES
@@ -306,7 +310,7 @@ function clearSelection() {
   selected.value = [];
 }
 
-/** Buat draft dari pilihan. */
+/** Buat paket dari pilihan (multi). */
 function createDraft() {
   if (!selected.value.length) {
     toast.info('Pilih minimal satu PR yang siap dikonsolidasi.');
@@ -315,14 +319,35 @@ function createDraft() {
   emit('create-draft', selected.value);
 }
 
+/** Buat paket dari satu baris (siap dikonsolidasi). */
+function createDraftFromRow(row) {
+  if (!props.canCreateDraft) {
+    toast.error('Anda tidak memiliki akses untuk membuat paket pengadaan.');
+    return;
+  }
+  if (!canSelectRow(row?.inbox_status)) {
+    toast.info('PR harus berstatus siap dikonsolidasi sebelum dibuat paket.');
+    return;
+  }
+  emit('create-draft', [row]);
+}
+
+/** Tandai siap dikonsolidasi dari baris menunggu review. */
+function markReadyFromRow(row) {
+  if (!props.canMark) {
+    toast.error('Anda tidak memiliki akses untuk menandai PR siap dikonsolidasi.');
+    return;
+  }
+  if (String(row?.inbox_status ?? '') !== 'menunggu_review') {
+    toast.info('Hanya PR menunggu review yang dapat ditandai siap.');
+    return;
+  }
+  emit('mark-ready', row);
+}
+
 /** Apakah baris boleh dicentang (siap dikonsolidasi). */
 function isRowSelectable(event) {
   return canSelectRow(event?.data?.inbox_status);
-}
-
-/** Label tombol aksi baris. */
-function actionLabel(row) {
-  return row.inbox_status === 'menunggu_review' ? 'Review' : 'Detail';
 }
 
 // ============================================================
@@ -474,7 +499,10 @@ defineExpose({ reload: loadRows });
           @sort="onSort"
       >
           <template #empty>
-            <div class="pl-empty">Belum ada PR disetujui untuk filter ini.</div>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>Belum ada PR disetujui untuk filter ini.</p>
+            </div>
           </template>
           <Column selection-mode="multiple" header="Pilih" header-style="width: 3.5rem" aria-label="Pilih baris" />
           <Column field="nomor" header="Nomor PR / Tanggal" sortable style="min-width: 9rem">
@@ -521,15 +549,39 @@ defineExpose({ reload: loadRows });
               <RefStatusTag :status="data.inbox_status" />
             </template>
           </Column>
-          <Column header="Aksi" style="width: 7rem">
+          <Column header="Aksi" style="width: 9rem">
             <template #body="{ data }">
-              <Button
-                :label="`${actionLabel(data)} →`"
-                size="small"
-                text
-                class="ri-action-btn"
-                @click="emit('view', data)"
-              />
+              <div class="pl-actions">
+                <button
+                  type="button"
+                  class="pl-icon-btn"
+                  aria-label="Lihat detail PR"
+                  title="Detail"
+                  @click="emit('view', data)"
+                >
+                  <i class="pi pi-eye" aria-hidden="true"></i>
+                </button>
+                <button
+                  v-if="canMark && data.inbox_status === 'menunggu_review'"
+                  type="button"
+                  class="pl-icon-btn"
+                  aria-label="Tandai siap dikonsolidasi"
+                  title="Tandai siap"
+                  @click="markReadyFromRow(data)"
+                >
+                  <i class="pi pi-check-circle" aria-hidden="true"></i>
+                </button>
+                <button
+                  v-if="canCreateDraft && canSelectRow(data.inbox_status)"
+                  type="button"
+                  class="pl-icon-btn"
+                  aria-label="Buat paket dari PR ini"
+                  title="Buat Paket"
+                  @click="createDraftFromRow(data)"
+                >
+                  <i class="pi pi-box" aria-hidden="true"></i>
+                </button>
+              </div>
             </template>
           </Column>
         </DataTable>
@@ -565,14 +617,20 @@ defineExpose({ reload: loadRows });
     </section>
 
     <!-- ── Sticky footer: hanya saat ada pilihan ── -->
-    <div v-if="selectedCount > 0" class="ri-sticky" role="region" aria-label="Aksi konsolidasi">
+    <div v-if="selectedCount > 0" class="ri-sticky" role="region" aria-label="Aksi buat paket">
       <div class="ri-sticky-left">
-        <strong>{{ selectedCount }} item dipilih.</strong>
-        <span>Item hanya dapat dipilih bila PR siap dikonsolidasi.</span>
+        <strong>{{ selectedCount }} PR dipilih.</strong>
+        <span>Hanya PR siap dikonsolidasi yang dapat dipilih.</span>
       </div>
       <div class="ri-sticky-actions">
         <Button label="Batalkan" severity="secondary" outlined size="small" @click="clearSelection" />
-        <Button label="Buat Draft Requisition →" size="small" @click="createDraft" />
+        <Button
+          v-if="canCreateDraft"
+          label="Buat Paket"
+          icon="pi pi-box"
+          size="small"
+          @click="createDraft"
+        />
       </div>
     </div>
   </div>

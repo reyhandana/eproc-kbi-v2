@@ -251,7 +251,7 @@ defineExpose({ closeDialog });
           </dl>
           <div class="pl-table-scroll">
             <DataTable :value="tahapRows" data-key="proc_req_tahap_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada tahapan.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada tahapan.</p></div></template>
               <Column field="tahap_nama" header="Tahap" />
               <Column header="Mulai"><template #body="{ data }">{{ tgl(data.mulai) }}</template></Column>
               <Column header="Selesai"><template #body="{ data }">{{ tgl(data.selesai) }}</template></Column>
@@ -263,7 +263,7 @@ defineExpose({ closeDialog });
           <h2 class="pl-d-card-title"><i class="pi pi-check-square" aria-hidden="true"></i>Persyaratan</h2>
           <div class="pl-table-scroll">
             <DataTable :value="syaratRows" data-key="proc_req_persyaratan_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada persyaratan.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada persyaratan.</p></div></template>
               <Column header="Dipakai" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.dipilih) }}</template></Column>
               <Column field="nama" header="Persyaratan" />
               <Column header="Wajib" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.wajib) }}</template></Column>
@@ -275,7 +275,7 @@ defineExpose({ closeDialog });
           <h2 class="pl-d-card-title"><i class="pi pi-paperclip" aria-hidden="true"></i>Dokumen Pengadaan</h2>
           <div class="pl-table-scroll">
             <DataTable :value="dokumenRows" data-key="proc_req_dokumen_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada dokumen.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada dokumen.</p></div></template>
               <Column field="jenis" header="Jenis" />
               <Column header="Nama"><template #body="{ data }">{{ dash(data.nama) }}</template></Column>
               <Column header="Publik" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.publik) }}</template></Column>

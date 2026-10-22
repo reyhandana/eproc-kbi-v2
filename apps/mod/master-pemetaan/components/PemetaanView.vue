@@ -24,7 +24,6 @@ import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import emptyTableImg from '@/assets/fw-empty-table.png';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 
 // ============================================================
@@ -377,6 +376,7 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
 
           <template #empty>
             <div class="emp-empty emp-empty--compact" role="status">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
               <h3 class="emp-empty-title">Belum ada metode</h3>
               <p>Tambahkan metode pengadaan di modul Metode terlebih dahulu.</p>
             </div>
@@ -389,7 +389,7 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
         <h2 class="emp-pane-title">Tahap</h2>
 
         <div v-if="!selectedMetode" class="emp-empty" role="status">
-          <img :src="emptyTableImg" alt="" class="emp-empty-illust" width="220" height="140" />
+          <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
           <h3 class="emp-empty-title">Pilih metode</h3>
           <p>Klik satu metode di kiri untuk melihat dan mengatur tahapnya.</p>
         </div>
@@ -503,6 +503,7 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
 
           <template #empty>
             <div class="emp-empty emp-empty--compact" role="status">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
               <h3 class="emp-empty-title">Belum ada tahap</h3>
               <p>Hubungkan tahap katalog ke metode ini. Atur urutan, default (otomatis saat buat pengadaan), dan kewajiban.</p>
             </div>
@@ -602,7 +603,8 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: center;
+  gap: 0.65rem;
   padding: 2rem 1rem;
   text-align: center;
   color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
@@ -612,8 +614,25 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
   padding: 1.25rem 0.75rem;
 }
 
-.emp-empty-illust {
-  opacity: 0.92;
+.pl-empty-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--p-surface-200, #e2e8f0);
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.pl-empty-ico .pi {
+  font-size: 1.5rem;
+}
+
+.emp-empty p {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
 }
 
 .emp-empty-title {

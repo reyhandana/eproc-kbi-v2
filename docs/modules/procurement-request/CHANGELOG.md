@@ -1,5 +1,42 @@
 # Changelog: procurement-request
 
+## 2026-10-22 — daftar: kolom Pola dihapus, Sumber berupa list
+
+### Changed
+- Kolom **Pola** dihapus dari tabel (dan ekspor CSV); jumlah item dipindah ke sub kolom Metode. Filter Pola tetap ada.
+- Kolom **Sumber**: bila lebih dari satu (PR / kode RUP) tampil sebagai daftar `li`; satu sumber tetap teks biasa.
+
+## 2026-10-22 — edit user + kunci published
+
+### Changed
+- User (`proc_req_update`) boleh ubah **Draft / Revisi / Disetujui**.
+- Status **published+** hanya superadmin lewat `proc_req_update_published` (modul form).
+- Skrip RBAC `225_insert_proc_req_update_published_action.sql` (grup `developer`, `admin-sistem`).
+
+## 2026-10-22 — aksi publish langsung / terjadwal
+
+### Added
+- Action `proc_req_publish` + dialog **Umumkan paket** (langsung atau jadwal tanggal/waktu).
+- Jadwal lewat: naik otomatis ke `published` saat list/get.
+- Skrip RBAC `224_insert_proc_req_publish_action.sql`.
+
+## 2026-10-22 — satu pintu edit data pengadaan
+
+### Changed
+- Katalog `paket*` tidak membentuk/mengubah data; entry form hanya modul ini → **`procurement-paket-edit`**.
+
+## 2026-10-22 — merge ProcReq → paket
+
+### Changed
+- Backend daftar/detail/mutasi memakai tabel **`paket*`** (status digabung draft…published…).
+- Form tab penuh: modul **`procurement-paket-edit`** (bukan `procurement-request-edit`).
+
+## 2026-10-22 — detail ke procurement-paket-view
+
+### Changed
+- Detail inline diganti: klik baris / aksi lihat membuka tab `procurement-paket-view` (`useProcReqView`).
+- Orkestrator hanya daftar + aksi submit/hapus/batal; event `open_detail` membuka modul view.
+
 ## 2026-10-21 — tombol Buat Paket
 
 ### Changed

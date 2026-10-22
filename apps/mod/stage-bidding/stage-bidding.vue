@@ -6,6 +6,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
+import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
@@ -13,16 +14,15 @@ import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
-import AppTable from '@/components/ui/AppTable.vue';
-import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
+import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
+import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import emptyTableImg from '@/assets/fw-empty-table.png';
-import EprocDomainCard from '../_shared/EprocDomainCard.vue';
+import { useAuthStore } from '@/stores/auth';
 import './stage-bidding.css';
 
 // ============================================================
@@ -31,14 +31,50 @@ import './stage-bidding.css';
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'stage-bidding';
 
-// Dispatcher API + RBAC + toast + formatter
+// Dispatcher API + RBAC + toast + formatter + auth modul
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
+const auth = useAuthStore();
 const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatDate, formatCurrency } = useUtils();
 /** Paginasi tabel dari Konfigurasi Tampilan. */
-const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions } = useFwTablePagination();
+/** Toggle kartu ringkasan — default tersembunyi. */
+const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
+
+// ============================================================
+// HEADER MODUL (metadata fw_modules dari boot)
+// ============================================================
+/** Cari node modul di pohon boot. */
+function findAuthModuleById(nodes, moduleId) {
+  const id = String(moduleId ?? '').trim();
+  if (!id || !Array.isArray(nodes)) return null;
+  for (const n of nodes) {
+    if (!n || typeof n !== 'object') continue;
+    if (String(n.module_id ?? '') === id) return n;
+    const found = findAuthModuleById(n.children, moduleId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Baris fw_modules untuk layar ini. */
+const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
+/** Judul / subjudul dari metadata modul. */
+const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'E-Bidding');
+const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
+/** Grup breadcrumb. */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Label breadcrumb terakhir. */
+const breadcrumbCurrent = computed(() => {
+  const m = moduleTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : moduleTitle.value;
+});
 
 // ============================================================
 // LOCAL STATE
@@ -55,8 +91,9 @@ const workArea = ref('ronde');
 const rondeRows = ref([]);
 /** Total ronde. */
 const rondeTotal = ref(0);
-/** Keyword pencarian. */
+/** Keyword pencarian + yang diterapkan ke API. */
 const keyword = ref('');
+const appliedKeyword = ref('');
 /** Ringkasan data_list. */
 const summary = ref(null);
 /** Filter tahap terpilih. */
@@ -137,6 +174,52 @@ const isVendorRole = computed(() => summary.value?.role === 'vendor');
 /** Counts KPI. */
 const counts = computed(() => summary.value?.counts ?? { draft: 0, ongoing: 0, closed: 0, total: 0 });
 
+/** Halaman aktif / jendela nomor paginasi. */
+const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
+const pageCount = computed(() => Math.max(1, Math.ceil(rondeTotal.value / limit.value)));
+const pageNumbers = computed(() => {
+  const size = Math.min(5, pageCount.value);
+  let start = Math.max(1, currentPage.value - 2);
+  if (start + size - 1 > pageCount.value) start = pageCount.value - size + 1;
+  return Array.from({ length: size }, (_, i) => start + i);
+});
+const rangeText = computed(() =>
+  rondeTotal.value === 0
+    ? '0'
+    : `${first.value + 1}–${Math.min(first.value + limit.value, rondeTotal.value)}`,
+);
+/** Opsi baris per halaman. */
+const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+
+/** Nomor urut baris (lintas halaman). */
+function rowNo(index) {
+  return first.value + index + 1;
+}
+
+/** Pindah halaman bernomor. */
+function goPage(p) {
+  if (p < 1 || p > pageCount.value) return;
+  first.value = (p - 1) * limit.value;
+  loadList();
+}
+
+/** Ubah baris per halaman. */
+function onRowsChange() {
+  first.value = 0;
+  loadList();
+}
+
+/** Subjudul detail: kode · judul · urutan. */
+const detailPaketDesc = computed(() => {
+  const r = selectedRonde.value;
+  if (!r) return '—';
+  const kode = r.paket_kode ? String(r.paket_kode) : '';
+  const judul = r.paket_judul ? String(r.paket_judul) : '—';
+  const tahun = r.tahun_anggaran ? ` · ${r.tahun_anggaran}` : '';
+  const head = kode ? `${kode} · ${judul}${tahun}` : `${judul}${tahun}`;
+  return `${head} · Urutan ${r.bidding_ronde_urutan || '—'}`;
+});
+
 /** Severity Tag status ronde. */
 const statusSeverity = {
   draft: 'secondary',
@@ -162,14 +245,27 @@ function statusLabel(status) {
   return map[status] || status || '—';
 }
 
-/** Format tanggal tampilan. */
+/** Format tanggal singkat (DM3Y); kosong/invalid → em dash. */
+function tgl(v, fmt = 'DM3Y') {
+  if (v == null || v === '') return '—';
+  const s = formatDate(v, fmt);
+  if (!s || s === 'invalid date') return '—';
+  return s;
+}
+
+/** Rentang dua tanggal (default dengan jam untuk jendela ronde). */
+function tglRange(a, b, fmt = 'DM3Y_JAM') {
+  const x = tgl(a, fmt);
+  const y = tgl(b, fmt);
+  if (x === '—' && y === '—') return '—';
+  if (x === '—') return y;
+  if (y === '—') return x;
+  return `${x} – ${y}`;
+}
+
+/** Alias singkat untuk satu tanggal (daftar submission, dll.). */
 function dt(val) {
-  if (!val) return '—';
-  try {
-    return formatDate(val);
-  } catch {
-    return String(val);
-  }
+  return tgl(val, 'DM3Y_JAM');
 }
 
 /** Format uang. */
@@ -188,14 +284,14 @@ async function loadPicklists() {
     if (can('bidding_paket_tahap_picklist')) {
       const res = await module(MODULE_ID, 'bidding', 'paket_tahap_picklist', {});
       tahapOptions.value = unwrapList(res.result).map((t) => ({
-        label: `${t.paket_judul || 'Paket'} — ${t.tahap_nama || 'E-Bidding'} (${statusLabel(t.paket_tahap_status)})`,
+        label: `${t.paket_kode ? `${t.paket_kode} · ` : ''}${t.paket_judul || 'Paket'} — ${t.tahap_nama || 'E-Bidding'} (${statusLabel(t.paket_tahap_status)})`,
         value: t.paket_tahap_id,
       }));
       const lelangRes = await module(MODULE_ID, 'bidding', 'paket_tahap_picklist', {
         tahap_kode: 'reverse_auction',
       });
       lelangTahapOptions.value = unwrapList(lelangRes.result).map((t) => ({
-        label: `${t.paket_judul || 'Paket'} — ${t.tahap_nama || 'Lelang'} (${statusLabel(t.paket_tahap_status)})`,
+        label: `${t.paket_kode ? `${t.paket_kode} · ` : ''}${t.paket_judul || 'Paket'} — ${t.tahap_nama || 'Lelang'} (${statusLabel(t.paket_tahap_status)})`,
         value: t.paket_tahap_id,
       }));
     }
@@ -330,12 +426,13 @@ async function submitBid() {
 async function loadList() {
   loading.value = true;
   pageError.value = '';
+  appliedKeyword.value = keyword.value.trim();
   try {
     const page = Math.floor(first.value / limit.value) + 1;
     const res = await module(MODULE_ID, 'data', 'list', {
       page,
       limit: limit.value,
-      keyword: keyword.value || undefined,
+      keyword: appliedKeyword.value || undefined,
       paket_tahap_id: filterTahapId.value || undefined,
     });
     // data_list: result = rows; summary di root (normalizeModuleHandlerResult)
@@ -355,16 +452,21 @@ async function loadList() {
   }
 }
 
-/** Cari. */
-function onSearch() {
+/** Terapkan filter / cari (reset ke halaman 1). */
+function applyFilters() {
   first.value = 0;
   loadList();
 }
 
-/** Paginator. */
-function onPage(e) {
-  onPaginatorPage(e);
-  loadList();
+/** Enter di kotak cari. */
+function onSearchKeydown(e) {
+  if (e.key === 'Enter') applyFilters();
+}
+
+/** Hapus kata kunci. */
+function clearKeyword() {
+  keyword.value = '';
+  applyFilters();
 }
 
 /** Buka detail ronde / tahap. */
@@ -624,386 +726,483 @@ onMounted(boot);
 
 <template>
   <div class="module-stage-bidding fw-dialog-host">
-    <AppPageAlert v-if="pageError" :message="pageError" class="mb-2" />
+    <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
 
-    <!-- LIST -->
-    <EprocDomainCard
-      v-if="viewMode === 'list'"
-      :title="workArea === 'lelang' ? 'Reverse Auction' : 'E-Bidding'"
-      :description="
-        workArea === 'lelang'
-          ? 'Kompetisi harga live (English Reverse Auction) dengan leaderboard sesuai visibilitas.'
-          : 'Kelola ronde dinamis dan penawaran tersegel per tahap paket.'
-      "
-      icon="ti ti-list"
-    >
-      <template #actions>
-        <Button
-          :label="workArea === 'lelang' ? 'Ke ronde' : 'Ke lelang'"
-          icon="pi pi-sync"
-          severity="secondary"
-          outlined
-          size="small"
-          @click="workArea = workArea === 'lelang' ? 'ronde' : 'lelang'"
-        />
-        <Button
-          icon="pi pi-refresh"
-          severity="secondary"
-          outlined
-          size="small"
-          aria-label="Muat ulang"
-          :loading="loading"
-          @click="loadList"
-        />
-        <Button
-          v-if="can('bidding_ronde_konfigurasi') && !isVendorRole && workArea === 'ronde'"
-          label="Tambah ronde"
-          icon="pi pi-plus"
-          size="small"
-          @click="openCreateRonde"
-        />
-      </template>
+    <!-- ── LIST ── -->
+    <div v-show="viewMode === 'list'" class="pl-page">
+      <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+        <i class="pi pi-home" aria-hidden="true"></i>
+        <template v-if="breadcrumbGroup">
+          <i class="pi pi-angle-right" aria-hidden="true"></i>
+          <span>{{ breadcrumbGroup }}</span>
+        </template>
+        <span class="pl-crumbs-sep">/</span>
+        <strong>{{ breadcrumbCurrent }}</strong>
+      </nav>
 
-        <div v-if="workArea === 'lelang'" class="eb-lelang">
-          <div class="eb-toolbar">
+      <header class="pl-head">
+        <div class="min-w-0">
+          <h1 class="pl-title">{{ workArea === 'lelang' ? 'Reverse Auction' : moduleTitle }}</h1>
+          <p v-if="workArea === 'lelang'" class="pl-subtitle">
+            Kompetisi harga live dengan leaderboard sesuai visibilitas.
+          </p>
+          <p v-else-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
+        </div>
+        <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+          <Button
+            v-if="workArea === 'ronde'"
+            :icon="summaryToggleIcon"
+            severity="secondary"
+            outlined
+            size="small"
+            :aria-label="summaryToggleLabel"
+            :aria-pressed="showSummary"
+            @click="toggleSummary"
+          />
+          <Button
+            :label="workArea === 'lelang' ? 'Ke ronde' : 'Ke lelang'"
+            icon="pi pi-sync"
+            severity="secondary"
+            outlined
+            size="small"
+            @click="workArea = workArea === 'lelang' ? 'ronde' : 'lelang'"
+          />
+          <Button
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
+            size="small"
+            aria-label="Muat ulang"
+            :loading="loading"
+            @click="workArea === 'lelang' ? loadLelang() : loadList()"
+          />
+          <Button
+            v-if="can('bidding_ronde_konfigurasi') && !isVendorRole && workArea === 'ronde'"
+            label="Tambah ronde"
+            icon="pi pi-plus"
+            size="small"
+            class="pl-add"
+            @click="openCreateRonde"
+          />
+        </div>
+      </header>
+
+      <!-- Lelang (area kerja sekunder) -->
+      <template v-if="workArea === 'lelang'">
+        <section class="pl-filters">
+          <div class="pl-filter" style="min-width: 18rem; flex: 1">
+            <label for="eb-lelang-tahap">Tahap Reverse Auction</label>
             <Select
+              id="eb-lelang-tahap"
               v-model="lelangTahapId"
               :options="lelangTahapOptions"
               option-label="label"
               option-value="value"
-              placeholder="Pilih tahap Reverse Auction"
+              placeholder="Pilih tahap"
               show-clear
               size="small"
+              class="w-full"
               @change="loadLelang"
             />
-            <Button label="Muat" icon="pi pi-refresh" size="small" :disabled="!lelangTahapId" @click="loadLelang" />
           </div>
-          <Message v-if="!lelangTahapId" severity="info" :closable="false" class="mb-3">
-            Pilih tahap Reverse Auction pada paket. Tahap ini terpisah dari ronde e-Bidding.
-          </Message>
-          <template v-if="lelangTahapId">
-            <p class="eb-subtitle mb-2">
-              Status: {{ lelangState?.lelang?.lelang_status || 'belum dikonfigurasi' }}
-              · Rank saya: {{ lelangState?.view?.rank_saya ?? '—' }}
-            </p>
-            <div v-if="can('lelang_konfigurasi') && !isVendorRole" class="eb-form-grid mb-3">
-              <div>
-                <label>Harga pembuka</label>
-                <InputNumber v-model="lelangForm.lelang_harga_pembuka" :min="0" fluid />
-              </div>
-              <div>
-                <label>Penurunan minimal</label>
-                <InputNumber v-model="lelangForm.lelang_penurunan_minimal" :min="0" fluid />
-              </div>
-              <div>
-                <label>Tipe penurunan</label>
-                <Select
-                  v-model="lelangForm.lelang_penurunan_tipe"
-                  :options="[{ label: 'Nominal', value: 'nominal' }, { label: 'Persentase', value: 'persentase' }]"
-                  option-label="label"
-                  option-value="value"
-                  fluid
-                />
-              </div>
-              <div>
-                <label>Visibilitas</label>
-                <Select
-                  v-model="lelangForm.lelang_mode_visibilitas"
-                  :options="[
-                    { label: 'Harga penuh', value: 'harga_penuh' },
-                    { label: 'Rank saja', value: 'rank_saja' },
-                    { label: 'Anonim', value: 'anonim' },
-                  ]"
-                  option-label="label"
-                  option-value="value"
-                  fluid
-                />
-              </div>
-              <div>
-                <label>Mulai</label>
-                <DatePicker v-model="lelangForm.lelang_mulai" show-time hour-format="24" fluid />
-              </div>
-              <div>
-                <label>Selesai</label>
-                <DatePicker v-model="lelangForm.lelang_selesai_terjadwal" show-time hour-format="24" fluid />
-              </div>
-              <div>
-                <label>Anti-sniping (menit)</label>
-                <InputNumber v-model="lelangForm.lelang_perpanjangan_menit" :min="0" fluid />
-              </div>
-              <div class="flex gap-2 align-items-end">
-                <Button label="Simpan" size="small" :loading="saving" @click="saveLelang" />
-                <Button
-                  v-if="lelangState?.lelang?.lelang_status === 'scheduled'"
-                  label="Buka"
-                  size="small"
-                  severity="success"
-                  @click="openLelang"
-                />
-                <Button
-                  v-if="lelangState?.lelang?.lelang_status === 'ongoing'"
-                  label="Tutup"
-                  size="small"
-                  severity="danger"
-                  @click="closeLelang"
-                />
-              </div>
+        </section>
+        <Message v-if="!lelangTahapId" severity="info" :closable="false">
+          Pilih tahap Reverse Auction pada paket. Tahap ini terpisah dari ronde e-Bidding.
+        </Message>
+        <section v-if="lelangTahapId" class="pl-table-card">
+          <p class="pl-sub" style="padding: 0.75rem 1rem 0">
+            Status: {{ lelangState?.lelang?.lelang_status || 'belum dikonfigurasi' }}
+            · Rank saya: {{ lelangState?.view?.rank_saya ?? '—' }}
+          </p>
+          <div v-if="can('lelang_konfigurasi') && !isVendorRole" class="eb-form-grid" style="padding: 0.75rem 1rem">
+            <div class="eb-field">
+              <label>Harga pembuka</label>
+              <InputNumber v-model="lelangForm.lelang_harga_pembuka" :min="0" fluid size="small" />
             </div>
-            <div v-if="isVendorRole && lelangState?.lelang?.lelang_status === 'ongoing'" class="eb-toolbar mb-3">
-              <InputNumber v-model="bidForm.lelang_bid_harga" :min="0" placeholder="Harga bid" />
-              <Button label="Kirim bid" size="small" :loading="saving" @click="submitBid" />
+            <div class="eb-field">
+              <label>Penurunan minimal</label>
+              <InputNumber v-model="lelangForm.lelang_penurunan_minimal" :min="0" fluid size="small" />
             </div>
-            <AppTable :items="lelangState?.view?.bids || []" :fill-viewport="false">
-              <template #empty><span class="eb-muted">Belum ada bid.</span></template>
-              <Column field="lelang_bid_rank" header="Rank" />
+            <div class="eb-field">
+              <label>Tipe penurunan</label>
+              <Select
+                v-model="lelangForm.lelang_penurunan_tipe"
+                :options="[{ label: 'Nominal', value: 'nominal' }, { label: 'Persentase', value: 'persentase' }]"
+                option-label="label"
+                option-value="value"
+                size="small"
+                fluid
+              />
+            </div>
+            <div class="eb-field">
+              <label>Visibilitas</label>
+              <Select
+                v-model="lelangForm.lelang_mode_visibilitas"
+                :options="[
+                  { label: 'Harga penuh', value: 'harga_penuh' },
+                  { label: 'Rank saja', value: 'rank_saja' },
+                  { label: 'Anonim', value: 'anonim' },
+                ]"
+                option-label="label"
+                option-value="value"
+                size="small"
+                fluid
+              />
+            </div>
+            <div class="eb-field">
+              <label>Mulai</label>
+              <DatePicker v-model="lelangForm.lelang_mulai" show-time hour-format="24" fluid size="small" />
+            </div>
+            <div class="eb-field">
+              <label>Selesai</label>
+              <DatePicker v-model="lelangForm.lelang_selesai_terjadwal" show-time hour-format="24" fluid size="small" />
+            </div>
+            <div class="eb-field">
+              <label>Anti-sniping (menit)</label>
+              <InputNumber v-model="lelangForm.lelang_perpanjangan_menit" :min="0" fluid size="small" />
+            </div>
+            <div class="eb-field flex gap-2 align-items-end">
+              <Button label="Simpan" size="small" :loading="saving" @click="saveLelang" />
+              <Button
+                v-if="lelangState?.lelang?.lelang_status === 'scheduled'"
+                label="Buka"
+                size="small"
+                severity="success"
+                @click="openLelang"
+              />
+              <Button
+                v-if="lelangState?.lelang?.lelang_status === 'ongoing'"
+                label="Tutup"
+                size="small"
+                severity="danger"
+                @click="closeLelang"
+              />
+            </div>
+          </div>
+          <div v-if="isVendorRole && lelangState?.lelang?.lelang_status === 'ongoing'" class="eb-toolbar" style="padding: 0 1rem 0.75rem">
+            <InputNumber v-model="bidForm.lelang_bid_harga" :min="0" placeholder="Harga bid" size="small" />
+            <Button label="Kirim bid" size="small" :loading="saving" @click="submitBid" />
+          </div>
+          <div class="pl-table-scroll">
+            <DataTable :value="lelangState?.view?.bids || []" class="pl-table" scrollable>
+              <template #empty>
+                <div class="pl-empty">
+                  <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                  <p>Belum ada bid.</p>
+                </div>
+              </template>
+              <Column field="lelang_bid_rank" header="Rank" style="width: 5rem" />
               <Column field="vendor_id" header="Penyedia" />
               <Column header="Harga">
                 <template #body="{ data }">{{ money(data.lelang_bid_harga) }}</template>
               </Column>
-            </AppTable>
-          </template>
-        </div>
-
-        <div v-if="workArea === 'ronde'" class="eb-kpi">
-          <div class="eb-kpi-item">
-            <span>Draf</span>
-            <strong>{{ counts.draft }}</strong>
+            </DataTable>
           </div>
-          <div class="eb-kpi-item">
-            <span>Berjalan</span>
-            <strong>{{ counts.ongoing }}</strong>
-          </div>
-          <div class="eb-kpi-item">
-            <span>Ditutup</span>
-            <strong>{{ counts.closed }}</strong>
-          </div>
-          <div class="eb-kpi-item">
-            <span>Total</span>
-            <strong>{{ counts.total }}</strong>
-          </div>
-        </div>
-
-        <AppTable
-          v-if="workArea === 'ronde'"
-          :items="rondeRows"
-          :loading="loading"
-          data-key="bidding_ronde_id"
-          :fill-viewport="false"
-        >
-          <template #toolbar>
-            <AppTableToolbar>
-              <AppTableSearchBar :loading="loading" :show-filter="false" @search="onSearch">
-                <template #leading>
-                  <Select
-                    v-if="!isVendorRole && tahapOptions.length"
-                    v-model="filterTahapId"
-                    :options="tahapOptions"
-                    option-label="label"
-                    option-value="value"
-                    placeholder="Filter tahap e-Bidding"
-                    show-clear
-                    size="small"
-                    @change="onSearch"
-                  />
-                </template>
-                <template #search>
-                  <InputText
-                    v-model="keyword"
-                    placeholder="Cari label / paket…"
-                    size="small"
-                    @keyup.enter="onSearch"
-                  />
-                </template>
-              </AppTableSearchBar>
-            </AppTableToolbar>
-          </template>
-          <template #empty>
-            <div class="eb-empty">
-              <img :src="emptyTableImg" alt="" />
-              <p>Belum ada data ronde bidding.</p>
-            </div>
-          </template>
-          <Column field="bidding_ronde_urutan" header="#" style="width: 3rem" />
-          <Column field="bidding_ronde_label" header="Label" />
-          <Column header="Paket">
-            <template #body="{ data }">{{ data.paket_judul || '—' }}</template>
-          </Column>
-          <Column header="Tipe">
-            <template #body="{ data }">
-              {{ data.bidding_tipe_ronde_nama || data.bidding_tipe_ronde_kode || '—' }}
-            </template>
-          </Column>
-          <Column header="Status">
-            <template #body="{ data }">
-              <Tag
-                :value="statusLabel(data.bidding_ronde_status)"
-                :severity="statusSeverity[data.bidding_ronde_status] || 'secondary'"
-              />
-            </template>
-          </Column>
-          <Column header="Jadwal">
-            <template #body="{ data }">
-              {{ dt(data.bidding_ronde_mulai) }} – {{ dt(data.bidding_ronde_selesai) }}
-            </template>
-          </Column>
-          <Column header="Aksi" style="width: 8rem">
-            <template #body="{ data }">
-              <div class="eb-actions-row">
-                <Button
-                  icon="pi pi-eye"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Detail"
-                  @click="openDetail(data)"
-                />
-                <Button
-                  v-if="isVendorRole && data.bidding_ronde_status === 'ongoing' && can('bidding_submission_submit')"
-                  icon="pi pi-send"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Kirim penawaran"
-                  @click="openSubmitForm(data)"
-                />
-              </div>
-            </template>
-          </Column>
-          <template #footer>
-            <AppPaginatorBar
-              :first="first"
-              :rows="limit"
-              :total-records="rondeTotal"
-              :rows-per-page-options="rowsPerPageOptions"
-              @page="onPage"
-            />
-          </template>
-        </AppTable>
-    </EprocDomainCard>
-
-    <!-- DETAIL -->
-    <EprocDomainCard
-      v-else
-      :title="selectedRonde?.bidding_ronde_label || 'Detail ronde'"
-      :description="`${selectedRonde?.paket_judul || '—'} · Urutan ${selectedRonde?.bidding_ronde_urutan || '—'}`"
-      icon="ti ti-list"
-    >
-      <template #actions>
-        <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="backToList" />
-        <Button
-          v-if="can('bidding_ronde_konfigurasi') && !isVendorRole"
-          label="Tambah ronde"
-          icon="pi pi-plus"
-          size="small"
-          @click="openCreateRonde"
-        />
+        </section>
       </template>
 
-        <div class="eb-detail-meta">
-          <span>
-            Status:
-            <Tag
-              :value="statusLabel(selectedRonde?.bidding_ronde_status)"
-              :severity="statusSeverity[selectedRonde?.bidding_ronde_status] || 'secondary'"
+      <!-- Ronde e-Bidding -->
+      <template v-else>
+        <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan">
+          <article class="pl-kpi">
+            <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-list" aria-hidden="true"></i></span>
+            <div><span class="pl-kpi-label">Total</span><strong class="pl-kpi-value">{{ counts.total }}</strong></div>
+          </article>
+          <article class="pl-kpi">
+            <span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-file-edit" aria-hidden="true"></i></span>
+            <div><span class="pl-kpi-label">Draf</span><strong class="pl-kpi-value">{{ counts.draft }}</strong></div>
+          </article>
+          <article class="pl-kpi">
+            <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-play-circle" aria-hidden="true"></i></span>
+            <div><span class="pl-kpi-label">Berjalan</span><strong class="pl-kpi-value">{{ counts.ongoing }}</strong></div>
+          </article>
+          <article class="pl-kpi">
+            <span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-check-circle" aria-hidden="true"></i></span>
+            <div><span class="pl-kpi-label">Ditutup</span><strong class="pl-kpi-value">{{ counts.closed }}</strong></div>
+          </article>
+        </section>
+
+        <section class="pl-filters">
+          <div v-if="!isVendorRole && tahapOptions.length" class="pl-filter">
+            <label for="eb-f-tahap">Tahap</label>
+            <Select
+              id="eb-f-tahap"
+              v-model="filterTahapId"
+              :options="tahapOptions"
+              option-label="label"
+              option-value="value"
+              placeholder="Semua tahap"
+              show-clear
+              size="small"
+              class="w-full"
+              @change="applyFilters"
             />
-          </span>
-          <span>Tipe: {{ selectedRonde?.bidding_tipe_ronde_nama || '—' }}</span>
-          <span>Jendela: {{ dt(selectedRonde?.bidding_ronde_mulai) }} – {{ dt(selectedRonde?.bidding_ronde_selesai) }}</span>
-        </div>
+          </div>
+          <div class="pl-search">
+            <i class="pi pi-search" aria-hidden="true"></i>
+            <input
+              v-model="keyword"
+              type="text"
+              placeholder="Cari label / paket…"
+              aria-label="Cari label atau paket"
+              @keydown="onSearchKeydown"
+            />
+            <button v-if="keyword" type="button" class="pl-search-clear" aria-label="Hapus kata kunci" @click="clearKeyword">
+              <i class="pi pi-times" aria-hidden="true"></i>
+            </button>
+          </div>
+        </section>
 
-        <Message v-if="isVendorRole" severity="info" class="mb-3" :closable="false">
-          Kirim penawaran pada ronde yang sedang berjalan. Harga disegel sampai panitia membuka submission.
-        </Message>
+        <section class="pl-table-card">
+          <div class="pl-table-scroll">
+            <DataTable
+              :value="rondeRows"
+              :loading="loading"
+              data-key="bidding_ronde_id"
+              lazy
+              class="pl-table"
+              scrollable
+              scroll-height="flex"
+            >
+              <template #empty>
+                <div class="pl-empty">
+                  <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                  <p>Belum ada data ronde bidding.</p>
+                </div>
+              </template>
+              <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+                <template #body="{ index }">
+                  <span class="pl-row-no">{{ rowNo(index) }}</span>
+                </template>
+              </Column>
+              <Column header="Label" style="min-width: 10rem">
+                <template #body="{ data }">
+                  <button type="button" class="pl-link" @click="openDetail(data)">
+                    {{ data.bidding_ronde_label || '—' }}
+                  </button>
+                  <span class="pl-sub">Urutan {{ data.bidding_ronde_urutan || '—' }}</span>
+                </template>
+              </Column>
+              <Column header="Paket" style="min-width: 15rem">
+                <template #body="{ data }">
+                  <div class="pl-paket-cell">
+                    <button type="button" class="pl-link" @click="openDetail(data)">
+                      {{ data.paket_judul || '—' }}
+                    </button>
+                    <span class="pl-sub">
+                      {{ data.paket_kode || '—' }}
+                      <template v-if="data.tahun_anggaran"> · {{ data.tahun_anggaran }}</template>
+                    </span>
+                  </div>
+                </template>
+              </Column>
+              <Column header="Tipe" style="min-width: 9rem">
+                <template #body="{ data }">
+                  {{ data.bidding_tipe_ronde_nama || data.bidding_tipe_ronde_kode || '—' }}
+                </template>
+              </Column>
+              <Column header="Status" style="min-width: 8rem">
+                <template #body="{ data }">
+                  <Tag
+                    :value="statusLabel(data.bidding_ronde_status)"
+                    :severity="statusSeverity[data.bidding_ronde_status] || 'secondary'"
+                  />
+                </template>
+              </Column>
+              <Column header="Jadwal" style="min-width: 14rem">
+                <template #body="{ data }">
+                  {{ tglRange(data.bidding_ronde_mulai, data.bidding_ronde_selesai) }}
+                </template>
+              </Column>
+              <Column header="Aksi" style="width: 8rem">
+                <template #body="{ data }">
+                  <div class="pl-actions">
+                    <button type="button" class="pl-icon-btn" aria-label="Lihat detail" @click="openDetail(data)">
+                      <i class="pi pi-eye" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      v-if="isVendorRole && data.bidding_ronde_status === 'ongoing' && can('bidding_submission_submit')"
+                      type="button"
+                      class="pl-icon-btn"
+                      aria-label="Kirim penawaran"
+                      @click="openSubmitForm(data)"
+                    >
+                      <i class="pi pi-send" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                </template>
+              </Column>
+            </DataTable>
+          </div>
+          <footer class="pl-pager">
+            <div class="pl-pager-left">
+              <span>Baris per halaman</span>
+              <Select v-model="limit" :options="rowsOptions" size="small" class="pl-pager-select" aria-label="Baris per halaman" @change="onRowsChange" />
+              <span>{{ rangeText }} dari <strong>{{ rondeTotal }}</strong> ronde</span>
+            </div>
+            <nav class="pl-pager-right" aria-label="Navigasi halaman">
+              <button type="button" class="pl-page-btn" :disabled="currentPage <= 1" aria-label="Halaman sebelumnya" @click="goPage(currentPage - 1)">
+                <i class="pi pi-angle-left" aria-hidden="true"></i>
+              </button>
+              <button
+                v-for="p in pageNumbers"
+                :key="p"
+                type="button"
+                class="pl-page-btn"
+                :class="{ 'pl-page-btn--on': p === currentPage }"
+                :aria-current="p === currentPage ? 'page' : undefined"
+                @click="goPage(p)"
+              >
+                {{ p }}
+              </button>
+              <button type="button" class="pl-page-btn" :disabled="currentPage >= pageCount" aria-label="Halaman berikutnya" @click="goPage(currentPage + 1)">
+                <i class="pi pi-angle-right" aria-hidden="true"></i>
+              </button>
+            </nav>
+          </footer>
+        </section>
+      </template>
+    </div>
 
-        <h3 class="eb-section-title">Ronde pada tahap</h3>
-        <AppTable
-          :items="tahapRondeRows"
-          :loading="detailLoading"
-          data-key="bidding_ronde_id"
-          :fill-viewport="false"
-          class="mb-3"
-        >
-          <Column field="bidding_ronde_urutan" header="#" style="width: 3rem" />
-          <Column field="bidding_ronde_label" header="Label" />
-          <Column header="Status">
-            <template #body="{ data }">
+    <!-- ── DETAIL ── -->
+    <div v-if="viewMode === 'detail'" class="pl-page">
+      <nav class="pl-crumbs" aria-label="Breadcrumb">
+        <i class="pi pi-home" aria-hidden="true"></i>
+        <template v-if="breadcrumbGroup">
+          <i class="pi pi-angle-right" aria-hidden="true"></i>
+          <span>{{ breadcrumbGroup }}</span>
+        </template>
+        <span class="pl-crumbs-sep">/</span>
+        <button type="button" class="pl-crumb-link" @click="backToList">{{ breadcrumbCurrent }}</button>
+        <span class="pl-crumbs-sep">/</span>
+        <strong>Detail</strong>
+      </nav>
+
+      <section class="pl-d-card pl-d-hero">
+        <div class="pl-d-hero-main">
+          <span class="pl-d-hero-icon" aria-hidden="true"><i class="pi pi-bolt"></i></span>
+          <div class="min-w-0">
+            <h1 class="pl-d-title">{{ selectedRonde?.bidding_ronde_label || 'Detail ronde' }}</h1>
+            <p class="pl-d-kode">{{ detailPaketDesc }}</p>
+            <div class="pl-d-sub flex align-items-center gap-2 flex-wrap">
               <Tag
-                :value="statusLabel(data.bidding_ronde_status)"
-                :severity="statusSeverity[data.bidding_ronde_status] || 'secondary'"
+                :value="statusLabel(selectedRonde?.bidding_ronde_status)"
+                :severity="statusSeverity[selectedRonde?.bidding_ronde_status] || 'secondary'"
               />
-            </template>
-          </Column>
-          <Column header="Flag">
-            <template #body="{ data }">
-              <span v-if="data.bidding_ronde_wajib_dokumen">Dok </span>
-              <span v-if="data.bidding_ronde_wajib_harga">Harga </span>
-              <span v-if="data.bidding_ronde_ceiling_otomatis">Ceiling </span>
-              <span v-if="data.bidding_ronde_wajib_perbaikan_harga">Perbaikan</span>
-              <span v-if="!data.bidding_ronde_wajib_dokumen && !data.bidding_ronde_wajib_harga">—</span>
-            </template>
-          </Column>
-          <Column header="Aksi" style="min-width: 12rem">
-            <template #body="{ data }">
-              <div class="eb-actions-row">
-                <Button
-                  v-if="!isVendorRole && data.bidding_ronde_status === 'draft' && can('bidding_ronde_konfigurasi')"
-                  icon="pi pi-pencil"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Ubah"
-                  @click="openEditRonde(data)"
-                />
-                <Button
-                  v-if="!isVendorRole && data.bidding_ronde_status === 'draft' && can('bidding_ronde_buka')"
-                  icon="pi pi-play"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Buka"
-                  @click="bukaRonde(data)"
-                />
-                <Button
-                  v-if="!isVendorRole && data.bidding_ronde_status === 'ongoing' && can('bidding_ronde_tutup')"
-                  icon="pi pi-stop"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Tutup"
-                  @click="tutupRonde(data)"
-                />
-                <Button
-                  v-if="!isVendorRole && can('bidding_ronde_peserta_filter') && data.bidding_ronde_status !== 'closed'"
-                  icon="pi pi-users"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Peserta"
-                  @click="openPesertaForm(data)"
-                />
-                <Button
-                  v-if="isVendorRole && data.bidding_ronde_status === 'ongoing' && can('bidding_submission_submit')"
-                  icon="pi pi-send"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Submit"
-                  @click="openSubmitForm(data)"
-                />
-                <Button
-                  icon="pi pi-eye"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Pilih"
-                  @click="selectedRonde = data; loadSubmissions()"
-                />
-              </div>
-            </template>
-          </Column>
-        </AppTable>
+              <span>{{ selectedRonde?.bidding_tipe_ronde_nama || '—' }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="pl-d-hero-side">
+          <div class="pl-d-actions">
+            <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="backToList" />
+            <Button
+              v-if="can('bidding_ronde_konfigurasi') && !isVendorRole"
+              label="Tambah ronde"
+              icon="pi pi-plus"
+              size="small"
+              @click="openCreateRonde"
+            />
+          </div>
+        </div>
+      </section>
 
-        <div class="eb-toolbar mb-2" style="justify-content: space-between">
+      <p class="pl-sub" style="margin: 0">
+        Jendela: {{ tglRange(selectedRonde?.bidding_ronde_mulai, selectedRonde?.bidding_ronde_selesai) }}
+      </p>
+
+      <Message v-if="isVendorRole" severity="info" :closable="false">
+        Kirim penawaran pada ronde yang sedang berjalan. Harga disegel sampai panitia membuka submission.
+      </Message>
+
+      <section class="pl-table-card">
+        <h3 class="eb-section-title" style="padding: 0.75rem 1rem 0; margin: 0">Ronde pada tahap</h3>
+        <div class="pl-table-scroll">
+          <DataTable :value="tahapRondeRows" :loading="detailLoading" data-key="bidding_ronde_id" class="pl-table" scrollable>
+            <Column field="bidding_ronde_urutan" header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center" />
+            <Column field="bidding_ronde_label" header="Label" />
+            <Column header="Status">
+              <template #body="{ data }">
+                <Tag
+                  :value="statusLabel(data.bidding_ronde_status)"
+                  :severity="statusSeverity[data.bidding_ronde_status] || 'secondary'"
+                />
+              </template>
+            </Column>
+            <Column header="Flag">
+              <template #body="{ data }">
+                <span v-if="data.bidding_ronde_wajib_dokumen">Dok </span>
+                <span v-if="data.bidding_ronde_wajib_harga">Harga </span>
+                <span v-if="data.bidding_ronde_ceiling_otomatis">Ceiling </span>
+                <span v-if="data.bidding_ronde_wajib_perbaikan_harga">Perbaikan</span>
+                <span v-if="!data.bidding_ronde_wajib_dokumen && !data.bidding_ronde_wajib_harga">—</span>
+              </template>
+            </Column>
+            <Column header="Aksi" style="min-width: 12rem">
+              <template #body="{ data }">
+                <div class="pl-actions">
+                  <button
+                    v-if="!isVendorRole && data.bidding_ronde_status === 'draft' && can('bidding_ronde_konfigurasi')"
+                    type="button"
+                    class="pl-icon-btn"
+                    aria-label="Ubah"
+                    @click="openEditRonde(data)"
+                  >
+                    <i class="pi pi-pencil" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    v-if="!isVendorRole && data.bidding_ronde_status === 'draft' && can('bidding_ronde_buka')"
+                    type="button"
+                    class="pl-icon-btn"
+                    aria-label="Buka"
+                    @click="bukaRonde(data)"
+                  >
+                    <i class="pi pi-play" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    v-if="!isVendorRole && data.bidding_ronde_status === 'ongoing' && can('bidding_ronde_tutup')"
+                    type="button"
+                    class="pl-icon-btn"
+                    aria-label="Tutup"
+                    @click="tutupRonde(data)"
+                  >
+                    <i class="pi pi-stop" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    v-if="!isVendorRole && can('bidding_ronde_peserta_filter') && data.bidding_ronde_status !== 'closed'"
+                    type="button"
+                    class="pl-icon-btn"
+                    aria-label="Peserta"
+                    @click="openPesertaForm(data)"
+                  >
+                    <i class="pi pi-users" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    v-if="isVendorRole && data.bidding_ronde_status === 'ongoing' && can('bidding_submission_submit')"
+                    type="button"
+                    class="pl-icon-btn"
+                    aria-label="Submit"
+                    @click="openSubmitForm(data)"
+                  >
+                    <i class="pi pi-send" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="pl-icon-btn"
+                    aria-label="Pilih"
+                    @click="selectedRonde = data; loadSubmissions()"
+                  >
+                    <i class="pi pi-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </template>
+            </Column>
+          </DataTable>
+        </div>
+      </section>
+
+      <section class="pl-table-card">
+        <div class="flex align-items-center justify-content-between" style="padding: 0.75rem 1rem 0">
           <h3 class="eb-section-title" style="margin: 0">Submission</h3>
           <Button
             v-if="!isVendorRole && selectedRonde?.bidding_ronde_status === 'closed' && can('bidding_submission_buka')"
@@ -1014,31 +1213,39 @@ onMounted(boot);
             @click="unsealSubmissions"
           />
         </div>
-        <AppTable :items="submissionRows" :fill-viewport="false">
-          <template #empty><span class="eb-muted">Belum ada submission.</span></template>
-          <Column field="vendor_nama" header="Penyedia">
-            <template #body="{ data }">{{ data.vendor_nama || data.vendor_id || '—' }}</template>
-          </Column>
-          <Column header="Harga">
-            <template #body="{ data }">
-              {{ data.bidding_submission_disegel && !isVendorRole ? '••••' : money(data.bidding_submission_harga) }}
+        <div class="pl-table-scroll">
+          <DataTable :value="submissionRows" data-key="bidding_submission_id" class="pl-table" scrollable>
+            <template #empty>
+              <div class="pl-empty">
+                <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                <p>Belum ada submission.</p>
+              </div>
             </template>
-          </Column>
-          <Column header="TKDN">
-            <template #body="{ data }">
-              {{ data.bidding_submission_disegel && !isVendorRole ? '••••' : (data.bidding_submission_tkdn ?? '—') }}
-            </template>
-          </Column>
-          <Column header="Disegel">
-            <template #body="{ data }">
-              <Tag :value="data.bidding_submission_disegel ? 'Ya' : 'Tidak'" :severity="data.bidding_submission_disegel ? 'warn' : 'success'" />
-            </template>
-          </Column>
-          <Column header="Dikirim">
-            <template #body="{ data }">{{ dt(data.bidding_submission_dikirim_pada) }}</template>
-          </Column>
-        </AppTable>
-    </EprocDomainCard>
+            <Column field="vendor_nama" header="Penyedia">
+              <template #body="{ data }">{{ data.vendor_nama || data.vendor_id || '—' }}</template>
+            </Column>
+            <Column header="Harga">
+              <template #body="{ data }">
+                {{ data.bidding_submission_disegel && !isVendorRole ? '••••' : money(data.bidding_submission_harga) }}
+              </template>
+            </Column>
+            <Column header="TKDN">
+              <template #body="{ data }">
+                {{ data.bidding_submission_disegel && !isVendorRole ? '••••' : (data.bidding_submission_tkdn ?? '—') }}
+              </template>
+            </Column>
+            <Column header="Disegel">
+              <template #body="{ data }">
+                <Tag :value="data.bidding_submission_disegel ? 'Ya' : 'Tidak'" :severity="data.bidding_submission_disegel ? 'warn' : 'success'" />
+              </template>
+            </Column>
+            <Column header="Dikirim">
+              <template #body="{ data }">{{ dt(data.bidding_submission_dikirim_pada) }}</template>
+            </Column>
+          </DataTable>
+        </div>
+      </section>
+    </div>
 
     <!-- Modal konfigurasi ronde -->
     <AppModalDialog

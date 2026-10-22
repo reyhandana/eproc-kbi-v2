@@ -2,28 +2,31 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Implemented |
+| Status | Deprecated (UI dialihkan) |
 | Plan | `docs/requirement/flow-pengadaan.md` (Tahap 5 — Paket) |
-| Requirement | Alur pengadaan: Procurement Request disetujui → Paket Pengadaan |
+| Requirement | Alur pengadaan: data paket dibentuk di Paket Pengadaan |
 
 ## Tujuan Modul
 
-Form bentuk/ubah **Paket Pengadaan** sebagai tab penuh (rule 26), dibuka dari modul `paket` lewat `usePaketEdit` (`openPaketCreate({ proc_req_ids })`, `openPaketEdit(row)`). Tidak tampil di menu (`onmenu=0`, `onview=panel`).
+Modul form lama untuk katalog tender. **Pembentukan / ubah data pengadaan** kini hanya lewat **`procurement-request` → `procurement-paket-edit`**.
 
-## Flow
+`usePaketEdit` dari katalog `paket*` membuka **`procurement-request`** (toast petunjuk). API `paket_insert` / `paket_update` menolak mutasi dengan pesan yang sama.
 
-1. **Bentuk**: daftar paket → dialog pilih Procurement Request disetujui (metode harus sama) → form. Tab **Informasi** (judul, deskripsi, penanggung jawab) dan **Sumber & Item** terbuka; tab lain terkunci sampai draft pertama tersimpan (isiannya disalin otomatis dari ProcReq).
-2. **Ubah** (hanya paket `draft`): semua tab terbuka — Sumber & Item (harga/spesifikasi item), Klasifikasi (jenis, kategori, kontrak, profil evaluasi, KBLI, TKDN; metode terkunci), Anggaran (pagu, sumber/kode), Jadwal (rentang + jadwal tahap), Persyaratan & Dokumen, Tim & Penyedia.
-3. **Simpan Draft** (tetap di form) / **Simpan & Lanjutkan** (tutup tab, buka detail, `fw:paket-saved`). Aturan kelengkapan di `form-rules.ts` (dites); server memvalidasi ulang.
+Modul tetap terdaftar (`onmenu=0`) agar RBAC/history tidak putus; jangan dipakai sebagai entry form baru.
+
+## Flow (legacy — tidak aktif)
+
+1. Bentuk dari dialog pilih ProcReq → form tab — **diganti** alur di `procurement-paket-edit`.
+2. Ubah draft — **diganti** `procurement-paket-edit`.
 
 ## Daftar option/action
 
-`data_list`, `paket_get`, `paket_insert`, `paket_update`, picklist: `paket_proc_req_picklist`, `paket_metode_picklist`, `paket_evaluasi_metode_picklist`, `paket_jenis_pengadaan_picklist`, `paket_jenis_kontrak_picklist`, `paket_kbli_picklist`, `paket_vendor_picklist`, `paket_user_picklist`, `paket_organisasi_picklist`, `paket_tahap_default`, `paket_persyaratan_default`. Grup: `developer`, `tim-pengadaan`.
+Masih terdaftar: `data_list`, `paket_get`, `paket_insert`, `paket_update`, picklist terkait. Insert/update di service melempar validasi (arahkan ke procurement-request).
 
 ## Dependensi Helper `_shared`
 
-`eprocPaketService.ts`, `eprocPaketHelpers.ts`, `eprocMdHelpers.ts` (`unwrapList`).
+`eprocPaketService.ts`, `eprocPaketHelpers.ts`.
 
 ## Bukan Tanggung Jawab Modul Ini
 
-Daftar, detail, umumkan, batalkan, tender ulang, ruang kerja tahap — modul `paket`. Unggah berkas nyata (dokumen berupa tautan/path).
+Daftar katalog, detail, umumkan, batalkan, tender ulang, ruang kerja tahap — modul `paket` / `paket-tender*`. Form data — `procurement-paket-edit`.

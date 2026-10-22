@@ -13,6 +13,9 @@ export const AANWIJZING_MSG = {
     METODE_INVALID: 'Metode aanwijzing tidak dikenal.',
     STATUS_INVALID: 'Status tidak dikenal.',
     SELESAI: 'Aanwijzing sudah selesai, data tidak dapat diubah lagi.',
+    DIBATALKAN: 'Aanwijzing sudah dibatalkan, data tidak dapat diubah. Buat aanwijzing baru bila perlu.',
+    BATAL_ALASAN: 'Alasan pembatalan wajib diisi.',
+    BATAL_TIDAK_AKTIF: 'Hanya aanwijzing yang masih dijadwalkan atau berlangsung yang dapat dibatalkan.',
     OWN_ONLY: 'Anda hanya dapat mengelola data penyedia Anda sendiri.',
     VENDOR_REQUIRED: 'Pilih penyedia.',
     VENDOR_INACTIVE: 'Penyedia belum aktif.',
@@ -24,12 +27,18 @@ export const AANWIJZING_MSG = {
     BERKAS_NOT_FOUND: 'Berkas tidak ditemukan.',
     BERKAS_NAMA: 'Nama berkas wajib diisi.',
     BERKAS_INVALID: 'Berkas tidak valid. Unggah ulang berkas Anda.',
+    LINK_REQUIRED: 'Tautan meet wajib diisi untuk aanwijzing online.',
+    LINK_INVALID: 'Tautan meet tidak valid. Gunakan URL yang diawali http:// atau https://.',
+    LOKASI_REQUIRED: 'Alamat / lokasi wajib diisi untuk aanwijzing onsite.',
+    MAP_URL_INVALID: 'Tautan peta tidak valid. Gunakan URL Google Maps yang diawali http:// atau https://.',
 } as const;
 
 /** Metode pelaksanaan yang diizinkan. */
 export const AANWIJZING_METODE = ['offline', 'online', 'hybrid'] as const;
-/** Status pelaksanaan aanwijzing. */
-export const AANWIJZING_STATUS = ['dijadwalkan', 'berlangsung', 'selesai'] as const;
+/** Status pelaksanaan aanwijzing (dibatalkan = riwayat, boleh buat baru). */
+export const AANWIJZING_STATUS = ['dijadwalkan', 'berlangsung', 'selesai', 'dibatalkan'] as const;
+/** Status yang masih aktif (maks. satu per tahap). */
+export const AANWIJZING_STATUS_AKTIF = ['dijadwalkan', 'berlangsung'] as const;
 /** Status verifikasi kehadiran penyedia. */
 export const PRESENSI_STATUS = ['menunggu', 'hadir', 'tidak_hadir', 'ditolak'] as const;
 /** Jenis berkas aanwijzing. */
@@ -135,8 +144,60 @@ export function parseStatusFilter(value: unknown): (typeof AANWIJZING_FILTER_STA
     return v as (typeof AANWIJZING_FILTER_STATUS)[number];
 }
 
-/** Jadwal boleh dibuat/diubah: paket sudah diumumkan dan aanwijzing belum selesai. */
+/** Apakah status meeting masih aktif (bukan riwayat). */
+export function isAanwijzingAktif(status: unknown): boolean {
+    return (AANWIJZING_STATUS_AKTIF as readonly string[]).includes(String(status ?? ''));
+}
+
+/**
+ * Jadwal boleh dibuat/diubah: paket sudah diumumkan.
+ * Meeting selesai → tidak diubah (buat baru setelah batal); dibatalkan/ kosong → boleh buat baru.
+ */
 export function canSetupAanwijzing(paketStatus: unknown, aanwijzingStatus: unknown): boolean {
-    const aktif = ['published', 'berjalan', 'evaluasi'].includes(String(paketStatus ?? ''));
-    return aktif && String(aanwijzingStatus ?? '') !== 'selesai';
+    const paketOk = ['published', 'berjalan', 'evaluasi'].includes(String(paketStatus ?? ''));
+    if (!paketOk) return false;
+    return String(aanwijzingStatus ?? '') !== 'selesai';
+}
+
+/** URL http(s) opsional; kosong → null; format salah → galat. */
+export function optHttpUrl(value: unknown, invalidMessage: string, max = 2000): string | null {
+    const s = optText(value, max);
+    if (s === null) return null;
+    if (!/^https?:\/\//i.test(s)) {
+        throw errValidate(invalidMessage);
+    }
+    return s;
+}
+
+/**
+ * Normalisasi akses per metode: online → link; offline → lokasi (+ map URL opsional); hybrid → tanpa link/map wajib.
+ */
+export function normalizeAanwijzingAkses(
+    metode: (typeof AANWIJZING_METODE)[number],
+    input: { lokasi?: unknown; link?: unknown; map_url?: unknown },
+): { lokasi: string | null; link: string | null; map_url: string | null } {
+    if (metode === 'online') {
+        const link = needText(input.link, AANWIJZING_MSG.LINK_REQUIRED);
+        if (!/^https?:\/\//i.test(link)) {
+            throw errValidate(AANWIJZING_MSG.LINK_INVALID);
+        }
+        return {
+            lokasi: optText(input.lokasi, 255),
+            link: link.slice(0, 2000),
+            map_url: null,
+        };
+    }
+    if (metode === 'offline') {
+        return {
+            lokasi: needText(input.lokasi, AANWIJZING_MSG.LOKASI_REQUIRED).slice(0, 255),
+            link: null,
+            map_url: optHttpUrl(input.map_url, AANWIJZING_MSG.MAP_URL_INVALID),
+        };
+    }
+    // hybrid (E-Aanwijzing): akses di modul process
+    return {
+        lokasi: optText(input.lokasi, 255),
+        link: null,
+        map_url: null,
+    };
 }

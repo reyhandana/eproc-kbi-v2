@@ -79,8 +79,8 @@ const tahapan = computed(() => proses.value?.tahapan ?? []);
 const kpi = computed(() => proses.value?.kpi ?? {});
 /** Baris tahap terpilih. */
 const activeTahap = computed(() => tahapan.value.find((t) => t.paket_tahap_id === activeId.value) ?? null);
-/** Tombol Umumkan: paket draft + hak akses. */
-const canPublish = computed(() => paket.value.paket_status === 'draft' && can('paket_publish'));
+/** Tombol Umumkan: disetujui (atau draft legacy) + hak akses. */
+const canPublish = computed(() => ['disetujui', 'draft'].includes(String(paket.value.paket_status ?? '')) && can('paket_publish'));
 
 // ============================================================
 // HELPERS

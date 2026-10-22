@@ -27,7 +27,6 @@ import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import emptyTableImg from '@/assets/fw-empty-table.png';
 import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './tender.css';
 
@@ -692,9 +691,9 @@ onMounted(() => {
               </template>
               <template #empty>
                 <div class="et-empty">
-                  <img :src="emptyTableImg" alt="" />
-                  <span>Belum ada paket terbit.</span>
-                </div>
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                      <p>Belum ada paket terbit.</p>
+                    </div>
               </template>
               <Column field="paket_judul" header="Judul" />
               <Column header="Metode">
@@ -761,9 +760,9 @@ onMounted(() => {
               </template>
               <template #empty>
                 <div class="et-empty">
-                  <img :src="emptyTableImg" alt="" />
-                  <span>Belum ada partisipasi.</span>
-                </div>
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                      <p>Belum ada partisipasi.</p>
+                    </div>
               </template>
               <Column field="paket_judul" header="Paket" />
               <Column v-if="!isVendorRole" field="vendor_nama" header="Penyedia" />
@@ -1009,8 +1008,9 @@ onMounted(() => {
               <AppTable :items="bcRows" data-key="beauty_contest_id" :fill-viewport="false">
                 <template #empty>
                   <div class="et-empty">
-                    <span>Tidak ada data beauty contest.</span>
-                  </div>
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                      <p>Tidak ada data beauty contest.</p>
+                    </div>
                 </template>
                 <Column field="vendor_nama" header="Penyedia" />
                 <Column header="Jadwal">

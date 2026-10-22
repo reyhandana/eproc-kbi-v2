@@ -15,8 +15,15 @@ import { useStageAanwijzingProcess } from '@/composables/useStageAanwijzingProce
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
-import { METODE_HINT, METODE_LABEL, STATUS_LABEL, checklistFor } from '../../../_shared/eprocAanwijzingStageConfig.js';
+import {
+  METODE_HINT,
+  METODE_LABEL,
+  STATUS_LABEL,
+  evaluateCloseChecklist,
+} from '../../../_shared/eprocAanwijzingStageConfig.js';
 import TahapAktualDialog from '../TahapAktualDialog.vue';
+import TahapTutupDialog from '../TahapTutupDialog.vue';
+import { useTahapLifecycle } from '../useTahapLifecycle.js';
 
 const props = defineProps({
   /** Baris tahap aktif. */
@@ -43,11 +50,6 @@ const modulesStore = useModulesStore();
 const ringkas = ref(null);
 const loading = ref(false);
 const loadError = ref('');
-const busy = ref(false);
-/** Dialog tanggal aktual buka/tutup. */
-const showAktual = ref(false);
-/** Mode dialog aktual. */
-const aktualMode = ref('buka');
 /** Dialog batalkan meeting aktif. */
 const showBatal = ref(false);
 /** Alasan pembatalan (wajib). */
@@ -66,7 +68,6 @@ const berkas = computed(() => ringkas.value?.berkas ?? {});
 const tahapStatus = computed(() => String(ringkas.value?.tahap?.status || props.tahap?.status || 'pending'));
 const metode = computed(() => aw.value?.metode || null);
 const metodeLabel = computed(() => (metode.value ? METODE_LABEL[metode.value] || metode.value : '—'));
-const checklistItems = computed(() => checklistFor(metode.value));
 
 const canOpenBtn = computed(() => aksi.value.can_open && can('tahap_buka'));
 const canCloseBtn = computed(() => aksi.value.can_close && can('tahap_tutup'));
@@ -79,17 +80,6 @@ const setupBtnLabel = computed(() => {
   if (riwayat.value.length) return 'Buat Aanwijzing Baru';
   return 'Atur Setup';
 });
-
-/** Kosong — tahap sequential; tidak tutup otomatis saat buka. */
-const tutupOtomatisNames = computed(() => []);
-/** Tahap pending berikutnya yang akan dibuka saat tutup. */
-const nextPending = computed(() => {
-  const list = props.tahapList || [];
-  const idx = list.findIndex((t) => t.paket_tahap_id === props.tahap?.paket_tahap_id);
-  if (idx < 0) return null;
-  return list.slice(idx + 1).find((t) => t.status === 'pending') || null;
-});
-const bukaBerikutnyaNama = computed(() => nextPending.value?.tahap_nama || '');
 
 /** Tanggal singkat. */
 function tgl(v, fmt = 'DM3Y_JAM') {
@@ -119,6 +109,31 @@ async function loadRingkas() {
     loading.value = false;
   }
 }
+
+// Lifecycle buka/tutup bersama semua tahap (tutup otomatis membuka tahap berikutnya).
+const {
+  busy,
+  showAktual,
+  showTutup,
+  tahapNomor,
+  tahapTotal,
+  bukaBerikutnyaNama,
+  onBuka,
+  onTutup,
+  onAktualConfirm,
+  onTutupConfirm,
+} = useTahapLifecycle({
+  moduleId: MODULE_ID,
+  getPaket: () => props.paket,
+  getTahap: () => props.tahap,
+  getTahapList: () => props.tahapList,
+  sendKode: true,
+  reload: loadRingkas,
+  onChanged: () => emit('changed'),
+});
+
+/** Checklist tutup tahap (item wajib vs disarankan). */
+const closeChecklist = computed(() => evaluateCloseChecklist(ringkas.value || {}));
 
 /** Buka form setup (aktif) atau buat baru setelah batal. */
 function openSetup() {
@@ -184,75 +199,6 @@ function openListModule() {
   );
 }
 
-/** Buka dialog tanggal aktual pembukaan. */
-function onBuka() {
-  aktualMode.value = 'buka';
-  showAktual.value = true;
-}
-
-/** Buka dialog tanggal aktual penutupan. */
-function onTutup() {
-  if (!aw.value?.mulai) {
-    toast.warning('Jadwal aanwijzing belum diatur.');
-    return;
-  }
-  const soft = (aksi.value.close_blockers || []).filter((b) => !String(b).includes('Jadwal'));
-  if (soft.length) toast.warning(soft.join(' '));
-  aktualMode.value = 'tutup';
-  showAktual.value = true;
-}
-
-/** Konfirmasi dialog: simpan tanggal aktual lalu buka/tutup (+ buka tahap berikutnya bila tutup). */
-async function onAktualConfirm(iso) {
-  busy.value = true;
-  try {
-    if (aktualMode.value === 'buka') {
-      const res = await module(MODULE_ID, 'tahap', 'buka', {
-        paket_id: props.paket?.paket_id,
-        paket_tahap_id: props.tahap?.paket_tahap_id,
-        tahap_kode: 'aanwijzing',
-        dibuka_pada: iso,
-      });
-      toast.success(res?.message || 'Tahap Aanwijzing dibuka.');
-    } else {
-      const res = await module(MODULE_ID, 'tahap', 'tutup', {
-        paket_id: props.paket?.paket_id,
-        paket_tahap_id: props.tahap?.paket_tahap_id,
-        tahap_kode: 'aanwijzing',
-        ditutup_pada: iso,
-      });
-      let msg = res?.message || 'Tahap Aanwijzing ditutup.';
-      const next = nextPending.value;
-      if (next?.paket_tahap_id) {
-        try {
-          const openRes = await module(MODULE_ID, 'tahap', 'buka', {
-            paket_id: props.paket?.paket_id,
-            paket_tahap_id: next.paket_tahap_id,
-            dibuka_pada: iso,
-          });
-          msg = `${msg} ${openRes?.message || `Tahap ${next.tahap_nama} dibuka.`}`;
-        } catch (eNext) {
-          toast.warning(
-            `Tahap ditutup, tetapi «${next.tahap_nama}» belum bisa dibuka: ${formatUserFacingError(eNext)}`,
-          );
-          showAktual.value = false;
-          emit('changed');
-          await loadRingkas();
-          return;
-        }
-      }
-      toast.success(msg);
-    }
-    showAktual.value = false;
-    emit('changed');
-    await loadRingkas();
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  } finally {
-    busy.value = false;
-  }
-}
-
 /** Muat ulang setelah setup form menyimpan. */
 function onSavedEvent(ev) {
   const d = ev?.detail || {};
@@ -300,7 +246,7 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
         </div>
         <div class="pp-pg-info-actions">
           <Button v-if="canOpenBtn" label="Buka Tahap" icon="pi pi-play" size="small" :loading="busy" @click="onBuka" />
-          <Button v-if="canCloseBtn" label="Tutup Tahap" icon="pi pi-check" size="small" severity="success" :loading="busy" @click="onTutup" />
+          <Button v-if="canCloseBtn" label="Tutup Tahap" icon="pi pi-check" size="small" severity="success" :loading="busy" @click="onTutup(aksi.close_blockers || [])" />
         </div>
       </section>
 
@@ -487,46 +433,34 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
         </article>
       </section>
 
-      <div class="pp-pg-info-grid">
-        <section class="pp-pg-info-card">
-          <h4>Yang perlu disiapkan</h4>
-          <ul>
-            <li>Jadwal mulai/selesai dan metode pelaksanaan</li>
-            <li v-if="metode === 'offline'">Alamat lokasi onsite</li>
-            <li v-else-if="metode === 'online'">Tautan meet (isi di lokasi)</li>
-            <li v-else-if="metode === 'hybrid'">Akses ruang e-aanwijzing (modul room menyusul)</li>
-            <li v-else>Lokasi atau tautan sesuai metode</li>
-            <li>Pencatatan &amp; verifikasi kehadiran</li>
-            <li>Berita acara dan materi pendukung</li>
-          </ul>
-        </section>
-        <section class="pp-pg-info-card">
-          <h4>Checklist tahap</h4>
-          <ol class="pp-pg-info-check">
-            <li v-for="it in checklistItems" :key="it.id">
-              <strong>{{ it.label }}</strong>
-              <span>{{ it.hint }}</span>
-            </li>
-          </ol>
-        </section>
-      </div>
-
       <p class="pp-pg-info-note">
         Setup lewat kartu di atas (modal). Kehadiran, forum, dan berita acara dikelola di modul
-        <strong>Aanwijzing</strong>. Modul tambahan (kehadiran / room / BA) dapat dipisah nanti.
+        <strong>Aanwijzing</strong>. Checklist tahap dicek saat <strong>Tutup Tahap</strong>.
       </p>
     </template>
 
     <TahapAktualDialog
       v-model:visible="showAktual"
-      :mode="aktualMode"
+      mode="buka"
       tahap-nama="Aanwijzing"
       :jadwal-mulai="tahap?.mulai"
       :jadwal-selesai="tahap?.selesai"
-      :tutup-otomatis="tutupOtomatisNames"
-      :buka-berikutnya="bukaBerikutnyaNama"
       :loading="busy"
       @confirm="onAktualConfirm"
+    />
+
+    <TahapTutupDialog
+      v-model:visible="showTutup"
+      title="Aanwijzing"
+      icon="pi pi-comments"
+      :checklist="closeChecklist"
+      :info="`Metode: ${metodeLabel}`"
+      footer-note="Periksa BA bila wajib"
+      :tahap-nomor="tahapNomor"
+      :tahap-total="tahapTotal"
+      :buka-berikutnya="bukaBerikutnyaNama"
+      :loading="busy"
+      @confirm="onTutupConfirm"
     />
 
     <AppModalDialog

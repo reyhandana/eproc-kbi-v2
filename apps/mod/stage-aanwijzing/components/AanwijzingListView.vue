@@ -11,6 +11,7 @@ import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
+import { useProcurementProcess } from '@/composables/useProcurementProcess';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
@@ -109,14 +110,44 @@ const pageNumbers = computed(() => {
 });
 /** Rentang baris yang tampil: "1–5". */
 const rangeText = computed(() => (total.value === 0 ? '0' : `${first.value + 1}–${Math.min(first.value + limit.value, total.value)}`));
+
+/** Nomor urut baris (lintas halaman). */
+function rowNo(index) {
+  return first.value + index + 1;
+}
+
+/** Format tanggal singkat (DM3Y); kosong/invalid → em dash. */
+function tgl(v, fmt = 'DM3Y') {
+  if (v == null || v === '') return '—';
+  const s = formatDate(v, fmt);
+  if (!s || s === 'invalid date') return '—';
+  return s;
+}
+
+/** Rentang dua tanggal. */
+function tglRange(a, b, fmt = 'DM3Y') {
+  const x = tgl(a, fmt);
+  const y = tgl(b, fmt);
+  if (x === '—' && y === '—') return '—';
+  if (x === '—') return y;
+  if (y === '—') return x;
+  return `${x} – ${y}`;
+}
+
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+
+// Buka kertas kerja pengadaan paket dari baris daftar.
+const { openProcurementProcess } = useProcurementProcess(props.moduleId);
 
 /** Item menu kebab untuk baris aktif. */
 const rowMenuItems = computed(() => {
   const r = menuRow.value;
   if (!r) return [];
   const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
+  if (r.paket_id) {
+    items.push({ label: 'Buka kertas kerja', icon: 'pi pi-play-circle', command: () => openProcurementProcess(r) });
+  }
   if (canUpdate.value && canSetupRow(r.paket_status, r.aanwijzing_status)) {
     items.push({ label: r.aanwijzing_id ? 'Ubah jadwal' : 'Atur jadwal', icon: 'pi pi-calendar-plus', command: () => emit('edit', r) });
   }
@@ -128,12 +159,12 @@ const rowMenuItems = computed(() => {
 // ============================================================
 /** Waktu pelaksanaan "15 Okt 2026 09.00" atau strip. */
 function waktuText(row) {
-  return row.aanwijzing_mulai ? formatDate(row.aanwijzing_mulai, 'DM3Y') : '—';
+  return tgl(row.aanwijzing_mulai);
 }
 
 /** Jam mulai (HH.mm) atau kosong. */
 function jamText(row) {
-  return row.aanwijzing_mulai ? formatDate(row.aanwijzing_mulai, 'JAM') : '';
+  const s = tgl(row.aanwijzing_mulai, 'JAM'); return s === '—' ? '' : s;
 }
 
 /** Parameter filter yang dikirim ke server. */
@@ -235,7 +266,7 @@ async function exportCsv() {
         r.paket_kode,
         r.paket_judul,
         r.aanwijzing_nomor,
-        r.aanwijzing_mulai ? String(r.aanwijzing_mulai).slice(0, 16).replace('T', ' ') : '',
+        ((r.aanwijzing_mulai && tgl(r.aanwijzing_mulai, 'DM3Y_JAM') !== '—') ? tgl(r.aanwijzing_mulai, 'DM3Y_JAM') : ''),
         METODE_LABEL[r.aanwijzing_metode] || '',
         r.aanwijzing_lokasi,
         r.jumlah_hadir,
@@ -351,25 +382,35 @@ defineExpose({ reload: loadRows });
     <!-- ── Tabel ── -->
     <section class="pl-table-card">
       <div class="pl-table-scroll">
-        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable
-          scroll-height="flex"
-          @sort="onSort"
-      >
+        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable scroll-height="flex" @sort="onSort">
           <template #empty>
-            <div class="pl-empty">{{ isPenyedia ? 'Belum ada aanwijzing untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap aanwijzing untuk filter ini.' }}</div>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>{{ isPenyedia ? 'Belum ada aanwijzing untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap aanwijzing untuk filter ini.' }}</p>
+            </div>
           </template>
+          <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+            <template #body="{ index }">
+              <span class="pl-row-no">{{ rowNo(index) }}</span>
+            </template>
+          </Column>
           <Column field="paket" header="Paket" sortable style="min-width: 15rem">
             <template #body="{ data }">
-              <button type="button" class="pl-link" @click="emit('view', data)">
-                <RefHighlightText :text="data.paket_judul" :keyword="appliedKeyword" />
-              </button>
-              <span class="pl-sub"><RefHighlightText :text="data.paket_kode || ''" :keyword="appliedKeyword" /><template v-if="data.tahun_anggaran"> • {{ data.tahun_anggaran }}</template></span>
+              <div class="pl-paket-cell">
+                <button type="button" class="pl-link" @click="emit('view', data)">
+                  <RefHighlightText :text="data.paket_judul || '—'" :keyword="appliedKeyword" />
+                </button>
+                <span class="pl-sub">
+                  <RefHighlightText :text="data.paket_kode || '—'" :keyword="appliedKeyword" />
+                  <template v-if="data.tahun_anggaran"> · {{ data.tahun_anggaran }}</template>
+                </span>
+              </div>
             </template>
           </Column>
           <Column field="jadwal" header="Jadwal" sortable style="min-width: 12rem">
             <template #body="{ data }">
-              {{ waktuText(data) }}<span v-if="jamText(data)"> • {{ jamText(data) }}</span>
-              <span class="pl-sub">{{ METODE_LABEL[data.aanwijzing_metode] || '—' }}<template v-if="data.aanwijzing_lokasi"> • <RefHighlightText :text="data.aanwijzing_lokasi" :keyword="appliedKeyword" /></template></span>
+              {{ waktuText(data) }}<span v-if="jamText(data)"> · {{ jamText(data) }}</span>
+              <span class="pl-sub">{{ METODE_LABEL[data.aanwijzing_metode] || '—' }}<template v-if="data.aanwijzing_lokasi"> · <RefHighlightText :text="data.aanwijzing_lokasi" :keyword="appliedKeyword" /></template></span>
             </template>
           </Column>
           <Column header="Peserta" style="min-width: 10rem">

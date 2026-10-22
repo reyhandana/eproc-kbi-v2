@@ -11,6 +11,7 @@ import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
+import { useProcurementProcess } from '@/composables/useProcurementProcess';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
@@ -114,14 +115,44 @@ const pageNumbers = computed(() => {
 });
 /** Rentang baris yang tampil: "1–5". */
 const rangeText = computed(() => (total.value === 0 ? '0' : `${first.value + 1}–${Math.min(first.value + limit.value, total.value)}`));
+
+/** Nomor urut baris (lintas halaman). */
+function rowNo(index) {
+  return first.value + index + 1;
+}
+
+/** Format tanggal singkat (DM3Y); kosong/invalid → em dash. */
+function tgl(v, fmt = 'DM3Y') {
+  if (v == null || v === '') return '—';
+  const s = formatDate(v, fmt);
+  if (!s || s === 'invalid date') return '—';
+  return s;
+}
+
+/** Rentang dua tanggal. */
+function tglRange(a, b, fmt = 'DM3Y') {
+  const x = tgl(a, fmt);
+  const y = tgl(b, fmt);
+  if (x === '—' && y === '—') return '—';
+  if (x === '—') return y;
+  if (y === '—') return x;
+  return `${x} – ${y}`;
+}
+
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+
+// Buka kertas kerja pengadaan paket dari baris daftar.
+const { openProcurementProcess } = useProcurementProcess(props.moduleId);
 
 /** Item menu kebab untuk baris aktif. */
 const rowMenuItems = computed(() => {
   const r = menuRow.value;
   if (!r) return [];
   const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
+  if (r.paket_id) {
+    items.push({ label: 'Buka kertas kerja', icon: 'pi pi-play-circle', command: () => openProcurementProcess(r) });
+  }
   if (aksiTersedia(r)) {
     items.push({ label: aksiLabel.value, icon: isPenyedia.value ? 'pi pi-hammer' : 'pi pi-cog', command: () => emit('edit', r) });
   }
@@ -138,10 +169,7 @@ function aksiTersedia(row) {
 
 /** Rentang waktu lelang atau strip. */
 function rentangText(row) {
-  const a = row.lelang_mulai ? formatDate(row.lelang_mulai, 'DM3Y') : '';
-  const b = row.lelang_selesai_aktual ? formatDate(row.lelang_selesai_aktual, 'DM3Y') : '';
-  if (a && b) return `${a} – ${b}`;
-  return a || b || '—';
+  return tglRange(row.lelang_mulai, row.lelang_selesai_aktual);
 }
 
 /** Parameter filter yang dikirim ke server. */
@@ -244,8 +272,8 @@ async function exportCsv() {
         r.paket_judul,
         FORMAT_LABEL[r.lelang_format] || '',
         r.lelang_harga_pembuka,
-        r.lelang_mulai ? String(r.lelang_mulai).slice(0, 16).replace('T', ' ') : '',
-        r.lelang_selesai_aktual ? String(r.lelang_selesai_aktual).slice(0, 16).replace('T', ' ') : '',
+        ((r.lelang_mulai && tgl(r.lelang_mulai, 'DM3Y_JAM') !== '—') ? tgl(r.lelang_mulai, 'DM3Y_JAM') : ''),
+        ((r.lelang_selesai_aktual && tgl(r.lelang_selesai_aktual, 'DM3Y_JAM') !== '—') ? tgl(r.lelang_selesai_aktual, 'DM3Y_JAM') : ''),
         r.jumlah_bid,
         r.harga_terendah ?? '',
         LIST_STATUS[listStatusKey(r.lelang_status)].label,
@@ -358,26 +386,36 @@ defineExpose({ reload: loadRows });
     <!-- ── Tabel ── -->
     <section class="pl-table-card">
       <div class="pl-table-scroll">
-        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable
-          scroll-height="flex"
-          @sort="onSort"
-      >
+        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable scroll-height="flex" @sort="onSort">
           <template #empty>
-            <div class="pl-empty">{{ isPenyedia ? 'Belum ada lelang untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap reverse auction untuk filter ini.' }}</div>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>{{ isPenyedia ? 'Belum ada lelang untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap reverse auction untuk filter ini.' }}</p>
+            </div>
           </template>
+          <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+            <template #body="{ index }">
+              <span class="pl-row-no">{{ rowNo(index) }}</span>
+            </template>
+          </Column>
           <Column field="paket" header="Paket" sortable style="min-width: 15rem">
             <template #body="{ data }">
-              <button type="button" class="pl-link" @click="emit('view', data)">
-                <RefHighlightText :text="data.paket_judul" :keyword="appliedKeyword" />
-              </button>
-              <span class="pl-sub"><RefHighlightText :text="data.paket_kode || ''" :keyword="appliedKeyword" /><template v-if="data.tahun_anggaran"> • {{ data.tahun_anggaran }}</template></span>
+              <div class="pl-paket-cell">
+                <button type="button" class="pl-link" @click="emit('view', data)">
+                  <RefHighlightText :text="data.paket_judul || '—'" :keyword="appliedKeyword" />
+                </button>
+                <span class="pl-sub">
+                  <RefHighlightText :text="data.paket_kode || '—'" :keyword="appliedKeyword" />
+                  <template v-if="data.tahun_anggaran"> · {{ data.tahun_anggaran }}</template>
+                </span>
+              </div>
             </template>
           </Column>
           <Column field="mulai" header="Lelang" sortable style="min-width: 14rem">
             <template #body="{ data }">
               <template v-if="data.lelang_id">
                 {{ FORMAT_LABEL[data.lelang_format] || data.lelang_format }}
-                <span class="pl-sub">Pembuka {{ formatRupiah(Number(data.lelang_harga_pembuka)) }} • {{ rentangText(data) }}</span>
+                <span class="pl-sub">Pembuka {{ formatRupiah(Number(data.lelang_harga_pembuka)) }} · {{ rentangText(data) }}</span>
               </template>
               <template v-else>—</template>
             </template>
@@ -386,7 +424,7 @@ defineExpose({ reload: loadRows });
             <template #body="{ data }">
               <template v-if="isPenyedia">{{ data.saya_rank ? `Peringkat ${data.saya_rank}` : 'Belum ada bid' }}</template>
               <template v-else-if="data.lelang_id">
-                <strong>{{ data.jumlah_penawar }}</strong> penawar • {{ data.jumlah_bid }} bid
+                <strong>{{ data.jumlah_penawar }}</strong> penawar · {{ data.jumlah_bid }} bid
                 <span v-if="data.harga_terendah != null" class="pl-sub">Terendah {{ formatRupiah(Number(data.harga_terendah)) }}</span>
               </template>
               <template v-else>—</template>

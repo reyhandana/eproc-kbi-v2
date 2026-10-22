@@ -4,20 +4,16 @@
 // ============================================================
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
-import ProgressSpinner from 'primevue/progressspinner';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { usePaketEdit } from '@/composables/usePaketEdit';
+import { useProcReqView } from '@/composables/useProcReqView';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
-import { unwrapList } from '../_shared/eprocMdHelpers.ts';
-import PaketDetailView from './components/PaketDetailView.vue';
 import PaketListView from './components/PaketListView.vue';
-import PaketWorkspace from './components/PaketWorkspace.vue';
 import ProsesView from './components/ProsesView.vue';
 import './paket.css';
 
@@ -35,13 +31,14 @@ const props = defineProps({
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'paket';
 
-// Dispatcher API + toast + konfirmasi + formatter + pembuka tab form
+// Dispatcher API + toast + konfirmasi + formatter; edit dialihkan ke procurement-request; detail dibuka di procurement-paket-view
 const { module } = useApi();
 const toast = useToast();
 const { confirm } = useSwal();
-const { formatUserFacingError, formatRupiah } = useUtils();
+const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
-const { openPaketCreate, openPaketEdit } = usePaketEdit(MODULE_ID);
+const { openPaketEdit } = usePaketEdit(MODULE_ID);
+const { openProcReqView } = useProcReqView(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -80,17 +77,13 @@ const breadcrumbCurrent = computed(() => {
 // ============================================================
 // STATE
 // ============================================================
-/** Layar aktif: list | detail | proses. */
+/** Layar aktif: list | proses (detail dibuka sebagai tab procurement-paket-view). */
 const currentView = ref('list');
-/** Hasil paket_get aktif. */
-const detail = ref(null);
 /** Paket + tahap awal untuk layar proses. */
 const prosesPaketId = ref('');
 const prosesTahap = ref('');
 /** Error muat halaman (AppPageAlert). */
 const pageError = ref('');
-/** Spinner muat detail. */
-const bootLoading = ref(false);
 /** Ref list agar bisa reload tanpa remount. */
 const listRef = ref(null);
 /** Sedang menjalankan aksi. */
@@ -100,34 +93,13 @@ const showCancel = ref(false);
 const showRetender = ref(false);
 const alasan = ref('');
 const actionRow = ref(null);
-/** Dialog "Bentuk Paket": ProcReq disetujui + yang dipilih. */
-const showPick = ref(false);
-const pickLoading = ref(false);
-const pickRows = ref([]);
-const pickedIds = ref([]);
-
-// ============================================================
-// COMPUTED
-// ============================================================
-/** Metode ProcReq pertama yang dipilih — pilihan lain wajib metode sama. */
-const pickedMetode = computed(() => {
-  const first = pickRows.value.find((r) => pickedIds.value.includes(r.proc_req_id));
-  return first ? first.metode_id : null;
-});
 
 // ============================================================
 // NAVIGASI
 // ============================================================
-/** Muat detail paket (termasuk data ProcReq sumber, riwayat, aktivitas). */
-async function loadDetail(id) {
-  const res = await module(MODULE_ID, 'paket', 'get', { paket_id: id });
-  detail.value = res?.result?.result ?? res?.result ?? res;
-}
-
 /** Tampilkan list; muat ulang bila diminta. */
 async function goList(opts = {}) {
   currentView.value = 'list';
-  detail.value = null;
   pageError.value = '';
   if (opts.refresh) await listRef.value?.reload?.();
 }
@@ -147,58 +119,20 @@ async function backFromProses() {
   await goList({ refresh: true });
 }
 
-/** Buka detail satu paket. */
-async function goDetail(row) {
-  bootLoading.value = true;
-  pageError.value = '';
-  try {
-    await loadDetail(row.paket_id);
-    currentView.value = 'detail';
-  } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    bootLoading.value = false;
-  }
+/** Buka detail satu paket sebagai tab baru modul procurement-paket-view (paket_id = proc_req_id). */
+function goDetail(row) {
+  const id = String(row?.paket_id ?? '').trim();
+  if (!id) return;
+  openProcReqView({
+    proc_req_id: id,
+    proc_req_judul: row?.paket_judul,
+    proc_req_nomor: row?.paket_kode,
+  });
 }
 
-/** Segarkan layar aktif setelah aksi (detail dimuat ulang atau daftar). */
-async function refreshAfter(row) {
-  if (currentView.value === 'detail') await loadDetail(row.paket_id);
-  else await listRef.value?.reload?.();
-}
-
-// ============================================================
-// BENTUK PAKET
-// ============================================================
-/** Buka dialog pilih Procurement Request disetujui. */
-async function openPick() {
-  pickedIds.value = [];
-  showPick.value = true;
-  pickLoading.value = true;
-  try {
-    const res = await module(MODULE_ID, 'paket', 'proc_req_picklist', {});
-    pickRows.value = unwrapList(res.result);
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-    showPick.value = false;
-  } finally {
-    pickLoading.value = false;
-  }
-}
-
-/** ProcReq tidak bisa dipilih bila metodenya berbeda dari pilihan pertama. */
-function pickDisabled(r) {
-  return pickedMetode.value != null && r.metode_id !== pickedMetode.value && !pickedIds.value.includes(r.proc_req_id);
-}
-
-/** Lanjut ke form paket dengan ProcReq terpilih. */
-function continuePick() {
-  if (!pickedIds.value.length) {
-    toast.warning('Pilih minimal satu Procurement Request.');
-    return;
-  }
-  openPaketCreate({ proc_req_ids: [...pickedIds.value] });
-  showPick.value = false;
+/** Muat ulang daftar setelah aksi. */
+async function refreshAfter() {
+  await listRef.value?.reload?.();
 }
 
 // ============================================================
@@ -212,7 +146,7 @@ async function handlePublish(row) {
   try {
     const res = await module(MODULE_ID, 'paket', 'publish', { paket_id: row.paket_id });
     toast.success(res.message || 'Paket diumumkan.');
-    await refreshAfter(row);
+    await refreshAfter();
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -243,7 +177,7 @@ async function submitCancel() {
     const res = await module(MODULE_ID, 'paket', 'cancel', { paket_id: row.paket_id, alasan: alasan.value });
     toast.success(res.message || 'Paket dibatalkan.');
     showCancel.value = false;
-    await refreshAfter(row);
+    await refreshAfter();
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -262,7 +196,7 @@ async function submitRetender() {
     showRetender.value = false;
     const baru = res.result?.result ?? res.result;
     await listRef.value?.reload?.();
-    if (baru?.paket_id) await goDetail({ paket_id: baru.paket_id });
+    if (baru?.paket_id) goDetail({ paket_id: baru.paket_id });
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -273,21 +207,15 @@ async function submitRetender() {
 /** Muat ulang setelah form menyimpan; buka detail bila diminta ("Simpan & Lanjutkan"). */
 async function onPaketSaved(ev) {
   const id = ev?.detail?.paket_id;
-  if (ev?.detail?.open_detail && id) {
-    await goDetail({ paket_id: id });
-    await listRef.value?.reload?.();
-  } else if (currentView.value === 'detail' && id) {
-    await loadDetail(id);
-  } else {
-    await listRef.value?.reload?.();
-  }
+  if (ev?.detail?.open_detail && id) goDetail({ paket_id: id });
+  await listRef.value?.reload?.();
 }
 
 // ============================================================
 // LIFECYCLE
 // ============================================================
-/** Buka detail/proses dari payload tab (modul paket-tender dll.). */
-async function applyPayload(p) {
+/** Buka proses / tender ulang / detail dari payload tab (modul paket-tender dll.). */
+function applyPayload(p) {
   const id = String(p?.paket_id ?? '').trim();
   if (!id) return;
   const view = String(p?.view ?? 'detail').trim();
@@ -295,13 +223,17 @@ async function applyPayload(p) {
     goProses({ paket_id: id }, { tahap: p?.tahap });
     return;
   }
-  await goDetail({ paket_id: id });
+  if (view === 'retender') {
+    openRetender({ paket_id: id, paket_judul: p?.paket_judul });
+    return;
+  }
+  goDetail({ paket_id: id, paket_judul: p?.paket_judul, paket_kode: p?.paket_kode });
 }
 
 watch(
   () => props.payload,
   (p) => {
-    void applyPayload(p);
+    applyPayload(p);
   },
   { immediate: true, deep: true },
 );
@@ -313,7 +245,6 @@ onUnmounted(() => window.removeEventListener('fw:paket-saved', onPaketSaved));
 <template>
   <div class="module-paket">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
-    <div v-if="bootLoading" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 
     <PaketListView
       v-show="currentView === 'list'"
@@ -323,7 +254,6 @@ onUnmounted(() => window.removeEventListener('fw:paket-saved', onPaketSaved));
       :module-subtitle="moduleSubtitle"
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
-      @add="openPick"
       @view="goDetail"
       @edit="openPaketEdit"
       @proses="goProses"
@@ -342,43 +272,6 @@ onUnmounted(() => window.removeEventListener('fw:paket-saved', onPaketSaved));
       :breadcrumb-current="breadcrumbCurrent"
       @back="backFromProses"
     />
-    <PaketDetailView
-      v-if="currentView === 'detail' && detail && !bootLoading"
-      :module-id="MODULE_ID"
-      :breadcrumb-group="breadcrumbGroup"
-      :breadcrumb-current="breadcrumbCurrent"
-      :row="detail"
-      :busy="saving"
-      @back="goList({ refresh: true })"
-      @edit="openPaketEdit(detail)"
-      @publish="handlePublish(detail)"
-      @cancel="openCancel(detail)"
-      @retender="openRetender(detail)"
-      @open-paket="goDetail"
-    >
-      <template #workspace>
-        <PaketWorkspace :module-id="MODULE_ID" :detail="detail" @refresh="loadDetail(detail.paket_id)" @open-proses="goProses(detail)" />
-      </template>
-    </PaketDetailView>
-
-    <!-- ── Dialog pilih Procurement Request ── -->
-    <AppModalDialog v-model:visible="showPick" variant="primary" icon="pi pi-box" title="Bentuk Paket Pengadaan" subtitle="Pilih Procurement Request yang sudah disetujui (metode pengadaan harus sama)" size="form" maximizable>
-      <div v-if="pickLoading" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
-      <p v-else-if="!pickRows.length" class="ap-timeline-empty">Belum ada Procurement Request yang disetujui dan siap dijadikan paket.</p>
-      <div v-else class="pk-pick-list">
-        <label v-for="r in pickRows" :key="r.proc_req_id" class="pk-pick-item" :class="{ 'pk-pick-item--off': pickDisabled(r) }">
-          <Checkbox v-model="pickedIds" :value="r.proc_req_id" :disabled="pickDisabled(r)" :input-id="`pk-pick-${r.proc_req_id}`" />
-          <span>
-            <strong>{{ r.proc_req_judul }}</strong>
-            <small>{{ r.proc_req_nomor }} • {{ r.metode_nama || 'Metode belum diisi' }} • {{ r.unit_nama || 'Unit belum diisi' }} • {{ r.jumlah_item }} item • HPS {{ formatRupiah(Number(r.hps ?? 0)) }}</small>
-          </span>
-        </label>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showPick = false" />
-        <Button label="Lanjutkan" icon="pi pi-arrow-right" icon-pos="right" :disabled="!pickedIds.length" @click="continuePick" />
-      </template>
-    </AppModalDialog>
 
     <!-- ── Dialog pembatalan ── -->
     <AppModalDialog v-model:visible="showCancel" variant="danger" icon="pi pi-ban" title="Batalkan Paket" subtitle="Procurement Request sumber dikembalikan agar dapat dijadikan paket lain" size="md">

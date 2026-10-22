@@ -271,7 +271,7 @@ function edit(section) {
           </div>
           <div class="pl-table-scroll">
             <DataTable :value="dokNib" data-key="vendor_dokumen_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada NIB.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada NIB.</p></div></template>
               <Column field="vendor_dokumen_nomor" header="Nomor NIB" />
               <Column field="vendor_dokumen_pemberi" header="Pemberi Izin" />
               <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
@@ -291,7 +291,7 @@ function edit(section) {
           </div>
           <div class="pl-table-scroll">
             <DataTable :value="dokIzin" data-key="vendor_dokumen_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada izin.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada izin.</p></div></template>
               <Column field="vendor_dokumen_jenis" header="Jenis" />
               <Column field="vendor_dokumen_nomor" header="Nomor" />
               <Column header="Berlaku s.d."><template #body="{ data }">{{ tgl(data.vendor_dokumen_berlaku_sampai) }}</template></Column>
@@ -308,7 +308,7 @@ function edit(section) {
           </div>
           <div class="pl-table-scroll">
             <DataTable :value="dokAkta" data-key="vendor_dokumen_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada akta.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada akta.</p></div></template>
               <Column field="vendor_dokumen_jenis" header="Jenis" />
               <Column field="vendor_dokumen_nomor" header="Nomor" />
               <Column field="vendor_dokumen_pemberi" header="Notaris" />
@@ -326,7 +326,7 @@ function edit(section) {
           </div>
           <div class="pl-table-scroll">
             <DataTable :value="row.pengurus ?? []" data-key="vendor_pengurus_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada data manajerial.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada data manajerial.</p></div></template>
               <Column field="nama" header="Nama" />
               <Column field="jabatan" header="Jabatan" />
               <Column field="jenis_kepemilikan" header="Kepemilikan" />
@@ -344,7 +344,7 @@ function edit(section) {
           </div>
           <div class="pl-table-scroll">
             <DataTable :value="row.bank ?? []" data-key="vendor_bank_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada rekening.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada rekening.</p></div></template>
               <Column field="nama_bank" header="Bank" />
               <Column field="nomor_rekening" header="Nomor Rekening" />
               <Column field="pemilik" header="Pemilik" />
@@ -361,7 +361,7 @@ function edit(section) {
           </div>
           <div class="pl-table-scroll">
             <DataTable :value="row.pengalaman ?? []" data-key="vendor_pengalaman_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada pengalaman.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada pengalaman.</p></div></template>
               <Column field="nama_kontrak" header="Kontrak" />
               <Column field="instansi" header="Instansi" />
               <Column field="tahun_selesai" header="Tahun" />

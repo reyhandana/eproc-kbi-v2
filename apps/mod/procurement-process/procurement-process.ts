@@ -1,0 +1,68 @@
+import type { Knex } from 'knex';
+import type { EprocCtx } from '../_shared/eprocTenant.js';
+import { aanwijzingBatal } from '../_shared/eprocAanwijzingService.js';
+import { aanwijzingRingkas } from './stages/aanwijzing.js';
+import { pengumumanRingkas } from './stages/pengumuman.js';
+import {
+    dataList,
+    prosesGet,
+    tahapBuka,
+    tahapKatalog,
+    tahapRingkas,
+    tahapSisip,
+    tahapSkip,
+    tahapTutup,
+    tahapUnskip,
+} from './process-service.js';
+
+/** Context dispatcher modul. */
+type Ctx = {
+    moduleId: string;
+    userId: string;
+    user: EprocCtx['user'];
+    authorize: (moduleId: string, actionId: string) => Promise<void>;
+};
+
+/** Handler kertas kerja pengadaan. */
+export async function handle(
+    knex: Knex,
+    ctx: Ctx,
+    option: string,
+    action: string,
+    params: Record<string, unknown> = {},
+): Promise<unknown> {
+    const key = `${option}_${action}`;
+    await ctx.authorize(ctx.moduleId, key);
+
+    switch (key) {
+        case 'data_list':
+            return dataList();
+        case 'proses_get':
+            return prosesGet(knex, ctx, params);
+        case 'pengumuman_ringkas':
+            return pengumumanRingkas(knex, ctx, params);
+        case 'aanwijzing_ringkas':
+            return aanwijzingRingkas(knex, ctx, params);
+        case 'aanwijzing_batal':
+            return aanwijzingBatal(knex, ctx, params);
+        case 'tahap_ringkas':
+            return tahapRingkas(knex, ctx, params);
+        case 'tahap_buka':
+            return tahapBuka(knex, ctx, params);
+        case 'tahap_tutup':
+            return tahapTutup(knex, ctx, params);
+        case 'tahap_skip':
+            return tahapSkip(knex, ctx, params);
+        case 'tahap_unskip':
+            return tahapUnskip(knex, ctx, params);
+        case 'tahap_sisip':
+            return tahapSisip(knex, ctx, params);
+        case 'tahap_katalog':
+            return tahapKatalog(knex, ctx, params);
+        default:
+            throw new Error(`ERR_ACTION_404: ${key}`);
+    }
+}
+
+/** Ekspor default selaras FwNodeModule. */
+export default { handle };

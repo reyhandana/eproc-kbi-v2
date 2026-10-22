@@ -26,7 +26,6 @@ import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import emptyTableImg from '@/assets/fw-empty-table.png';
 import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './prakondisi.css';
 
@@ -614,9 +613,9 @@ onMounted(() => {
               </template>
               <template #empty>
                 <div class="prk-empty">
-                  <img :src="emptyTableImg" alt="" />
-                  <span>Belum ada data izin prinsip.</span>
-                </div>
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                      <p>Belum ada data izin prinsip.</p>
+                    </div>
               </template>
               <Column field="prinsip_judul" header="Judul">
                 <template #body="{ data }">
@@ -705,9 +704,9 @@ onMounted(() => {
               </template>
               <template #empty>
                 <div class="prk-empty">
-                  <img :src="emptyTableImg" alt="" />
-                  <span>Belum ada data persetujuan anggaran.</span>
-                </div>
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                      <p>Belum ada data persetujuan anggaran.</p>
+                    </div>
               </template>
               <Column field="anggaran_judul" header="Judul">
                 <template #body="{ data }">

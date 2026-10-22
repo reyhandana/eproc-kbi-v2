@@ -1,0 +1,408 @@
+/* Token modul stage-aanwijzing-edit (default: modal shell) */
+.module-stage-aanwijzing-edit {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #3b66d1));
+  --drc-primary-soft: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, #f4f7fa));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, 0.7rem);
+  --drc-shadow: 0 1px 3px color-mix(in srgb, var(--fw-text, #0f172a) 6%, transparent);
+  --drc-success: var(--p-green-500, #28c76f);
+  --drc-warn: var(--p-orange-500, #ff9f43);
+  --drc-danger: var(--p-red-500, #ea5455);
+  max-height: min(78vh, 40rem);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  font-size: var(--fw-font-size-md, 0.875rem);
+  color: var(--drc-text);
+}
+.module-stage-aanwijzing-edit--modal {
+  max-height: min(78vh, 42rem);
+}
+.module-stage-aanwijzing-edit .sae-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.15rem 0.1rem 0.35rem;
+}
+.module-stage-aanwijzing-edit .sae-page > * { flex: 0 0 auto; }
+.module-stage-aanwijzing-edit .sae-modal-sub {
+  margin: 0 0 0.15rem;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+.module-stage-aanwijzing-edit .sae-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+}
+.module-stage-aanwijzing-edit .sae-crumbs {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem;
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em; color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-edit .sae-title { margin: 0.25rem 0 0; font-size: 1.25rem; font-weight: 700; }
+.module-stage-aanwijzing-edit .sae-sub { margin: 0.2rem 0 0; color: var(--drc-text-muted); font-size: 0.85rem; }
+.module-stage-aanwijzing-edit .sae-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.module-stage-aanwijzing-edit .sae-loading,
+.module-stage-aanwijzing-edit .sae-notfound {
+  display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+  padding: 2.5rem 1rem; color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-edit .sae-body {
+  padding: 0.75rem 0.9rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+}
+.module-stage-aanwijzing-edit .sae-foot {
+  display: flex; justify-content: flex-end; gap: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+}
+
+/* ── Form tahap Pengumuman (stage-pengumuman-edit) ── */
+.module-stage-aanwijzing-edit .pp-pg {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-card {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--drc-border);
+  border-radius: calc(var(--drc-radius) - 0.05rem);
+  background: var(--drc-surface);
+}
+
+.module-stage-aanwijzing-edit .pp-pg-card--soft {
+  background: color-mix(in srgb, var(--drc-page-bg) 60%, var(--drc-surface));
+}
+
+.module-stage-aanwijzing-edit .pp-pg-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-card-head h3 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-card-head h3 .pi {
+  color: var(--drc-primary);
+  font-size: 0.95rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-muted {
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+
+.module-stage-aanwijzing-edit .pp-pg-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--drc-text-muted) 12%, transparent);
+  color: var(--drc-text-muted);
+}
+
+.module-stage-aanwijzing-edit .pp-pg-pill--accent {
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+}
+
+
+/* Form grid */
+.module-stage-aanwijzing-edit .pp-pg-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem 0.85rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-field--full {
+  grid-column: 1 / -1;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-field > span {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-field em {
+  color: var(--drc-danger);
+  font-style: normal;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-field .w-full,
+.module-stage-aanwijzing-edit .pp-pg-add .w-full {
+  width: 100%;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-msg {
+  margin-bottom: 0.65rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-docs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-docs li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px dashed var(--drc-border);
+  border-radius: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--drc-text-muted);
+}
+
+.module-stage-aanwijzing-edit .pp-pg-docs .pi {
+  color: var(--drc-primary);
+}
+
+.module-stage-aanwijzing-edit .pp-pg-docs em {
+  color: var(--drc-danger);
+  font-style: normal;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-banner {
+  margin: 0.65rem 0 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--drc-warn) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--drc-warn) 28%, transparent);
+  font-size: 0.8rem;
+  color: #9a3412;
+}
+
+/* Meta jadwal */
+.module-stage-aanwijzing-edit .pp-pg-meta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-meta dt {
+  font-size: 0.72rem;
+  color: var(--drc-text-muted);
+}
+
+.module-stage-aanwijzing-edit .pp-pg-meta dd {
+  margin: 0.1rem 0 0;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+/* Vendor undangan */
+.module-stage-aanwijzing-edit .pp-pg-vendors {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-vendors-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-add {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto auto;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.5rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-table th,
+.module-stage-aanwijzing-edit .pp-pg-table td {
+  padding: 0.5rem 0.65rem;
+  text-align: left;
+  border-bottom: 1px solid var(--drc-border);
+  vertical-align: middle;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-table th {
+  background: color-mix(in srgb, var(--drc-page-bg) 70%, transparent);
+  font-size: 0.72rem;
+  color: var(--drc-text-muted);
+  font-weight: 700;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-empty {
+  text-align: center;
+  color: var(--drc-text-muted);
+  padding: 1rem !important;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-badge {
+  display: inline-flex;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--drc-text-muted) 12%, transparent);
+  color: var(--drc-text-muted);
+  white-space: nowrap;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-badge--menunggu {
+  background: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  color: #c2410c;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-badge--bersedia {
+  background: color-mix(in srgb, var(--drc-success) 16%, transparent);
+  color: #15803d;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-badge--menolak {
+  background: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  color: var(--drc-danger);
+}
+
+.module-stage-aanwijzing-edit .pp-pg-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.5rem;
+  line-height: 1.15;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-stats strong {
+  font-size: 1.15rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-stats span {
+  font-size: 0.7rem;
+  color: var(--drc-text-muted);
+}
+
+.module-stage-aanwijzing-edit .pp-pg-vendors-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.module-stage-aanwijzing-edit .pp-pg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .module-stage-aanwijzing-edit .pp-pg-form,
+  .module-stage-aanwijzing-edit .pp-pg-docs,
+  .module-stage-aanwijzing-edit .pp-pg-meta,
+  .module-stage-aanwijzing-edit .pp-pg-stats,
+  .module-stage-aanwijzing-edit .pp-pg-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+.module-stage-aanwijzing-edit .sae-bahan {
+  margin-top: 0.75rem;
+}
+.module-stage-aanwijzing-edit .sae-bahan-list {
+  list-style: none;
+  margin: 0.65rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.module-stage-aanwijzing-edit .sae-bahan-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.45rem;
+  font-size: 0.85rem;
+}
+.module-stage-aanwijzing-edit .sae-bahan-empty {
+  margin: 0.5rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.82rem;
+}

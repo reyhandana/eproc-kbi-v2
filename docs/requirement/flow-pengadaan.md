@@ -83,40 +83,34 @@ Aturan:
 - Revisi mengembalikan PR ke pengaju; setelah diajukan ulang, approval dimulai lagi dari level 1 (atau sesuai konvensi project yang sudah ada).
 - Semua aksi tercatat di log approval (siapa, kapan, level, aksi, catatan).
 
-### Tahap 3 — Pembentukan Procurement Request (Bagian Pengadaan)
+### Tahap 3 — Pembentukan Paket Pengadaan dari PR (Bagian Pengadaan)
 
-Bagian pengadaan membentuk ProcReq dari RUP dan/atau PR yang sudah disetujui. Tiga pola:
+Bagian pengadaan membentuk **Paket** (`paket`) langsung dari RUP dan/atau PR yang sudah disetujui (modul `procurement-request` / `procurement-paket-edit`). Entitas ProcReq terpisah **digabung** ke `paket` (2026-10).
+
+Tiga pola:
 
 | Pola | Keterangan |
 |------|------------|
-| **A. RUP langsung** | 1 RUP → langsung dibuat Procurement Request. |
-| **B. Konsolidasi** | Banyak PR yang disetujui (Unit A, B, C) → digabung menjadi **1** ProcReq. |
-| **C. Pemecahan** | 1 PR yang disetujui (Unit X) → dipecah menjadi **beberapa** ProcReq. |
+| **A. RUP / PR langsung** | 1 sumber → 1 paket. |
+| **B. Konsolidasi** | Banyak PR yang disetujui → digabung menjadi **1** paket. |
+| **C. Pemecahan** | 1 PR yang disetujui → dipecah menjadi **beberapa** paket. |
 
-**Relasi PR ↔ ProcReq bersifat many-to-many.**
-- Satu ProcReq bisa berasal dari satu atau beberapa PR.
-- Satu PR bisa menghasilkan satu atau beberapa ProcReq.
+**Relasi PR ↔ paket** many-to-many di **level item** lewat `paket_item_source` (qty alokasi).
 
 Aturan konsolidasi/pemecahan:
 - Hanya PR berstatus *Disetujui* yang bisa dipilih.
-- Relasi dilakukan **di level item** (baris barang/jasa), menyimpan qty & nilai yang dialokasikan, agar pemecahan tepat.
 - Validasi: total qty yang dialokasikan dari sebuah item PR **tidak boleh melebihi** qty item PR tersebut.
-- Status PR: `Disetujui` → `Diproses Sebagian` (sebagian qty sudah dialokasikan) → `Diproses Penuh`.
 
-### Tahap 4 — Approval Procurement Request (Bagian Pengadaan)
+### Tahap 4 — Approval paket (kepala / pejabat pengadaan)
 
-1. **Pengajuan ProcReq** — diajukan oleh staf bagian pengadaan.
-2. **Review Bagian Pengadaan** — pemeriksaan kelengkapan dan kesesuaian.
-3. **Persetujuan ProcReq** — disetujui oleh pejabat bagian pengadaan.
-4. **ProcReq Disetujui** — diproses menjadi Paket Pengadaan.
+1. **Pengajuan** — staf pengadaan mengajukan paket (`draft` → `pending`).
+2. **Review & keputusan** — setujui / tolak / kembalikan.
+3. **Disetujui** — status `disetujui`, siap diumumkan.
 
-Aksi dan logging sama dengan Tahap 2 (setujui / tolak / kembalikan + catatan).
+### Tahap 5 — Umumkan & jalankan paket
 
-### Tahap 5 — Paket Pengadaan
-
-- Dibuat dari ProcReq yang telah disetujui.
-- Berisi: rincian pengadaan, spesifikasi, nilai (HPS/pagu), metode pengadaan, jadwal.
-- **Satu paket dapat berasal dari satu atau beberapa ProcReq** (relasi paket ↔ ProcReq many-to-many; bila project hanya butuh 1 paket per ProcReq, cukup one-to-many — konfirmasi dulu).
+- Dari `disetujui` → **`published`** (`paket_publish`), lalu tahap proses (`berjalan` → `evaluasi` → `selesai`).
+- Status gabungan: `draft` → `pending` → `disetujui` → `published` → … (+ `dikembalikan` / `ditolak` / `dibatalkan` / `tender_ulang`).
 
 ### Tahap 6–10 — Eksekusi Paket
 

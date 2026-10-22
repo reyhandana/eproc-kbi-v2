@@ -21,16 +21,50 @@ export const PAKET_PR_MSG = {
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
 } as const;
 
-/** Status paket (selaras CHECK `chk_paket_status`). */
-export const PAKET_STATUS_ALL = [
-    'draft',
-    'published',
-    'berjalan',
-    'evaluasi',
-    'selesai',
-    'dibatalkan',
-    'tender_ulang',
-] as const;
+/**
+ * Status paket digabung (approval + tender) — selaras CHECK `chk_paket_status`.
+ * `status_nomor`: urutan alur; katalog "Semua Pengadaan"/Tender hanya menampilkan ≥ published (6).
+ */
+export const PAKET_STATUS_NOMOR = {
+    draft: 1,
+    dikembalikan: 2,
+    pending: 3,
+    ditolak: 4,
+    disetujui: 5,
+    published: 6,
+    berjalan: 7,
+    evaluasi: 8,
+    selesai: 9,
+    /** Pasca-publish / terminal katalog (tetap tampil di list tender). */
+    dibatalkan: 10,
+    tender_ulang: 11,
+} as const;
+
+export type PaketStatusKode = keyof typeof PAKET_STATUS_NOMOR;
+
+/** Ambang katalog modul `paket` / `paket-*` metode: published ke atas. */
+export const PAKET_STATUS_NOMOR_KATALOG_MIN = PAKET_STATUS_NOMOR.published;
+
+/** Semua kode status yang dikenal. */
+export const PAKET_STATUS_ALL = Object.keys(PAKET_STATUS_NOMOR) as PaketStatusKode[];
+
+/** Nomor urut status; tidak dikenal → 0. */
+export function paketStatusNomor(status: unknown): number {
+    const key = String(status ?? '').trim() as PaketStatusKode;
+    return PAKET_STATUS_NOMOR[key] ?? 0;
+}
+
+/** Daftar kode status dengan nomor ≥ min (default: published). */
+export function paketStatusesAtLeast(minNomor: number = PAKET_STATUS_NOMOR_KATALOG_MIN): string[] {
+    return (Object.entries(PAKET_STATUS_NOMOR) as [PaketStatusKode, number][])
+        .filter(([, n]) => n >= minNomor)
+        .map(([k]) => k);
+}
+
+/** Termasuk di katalog Semua Pengadaan / Tender / dll.? */
+export function isPaketStatusKatalog(status: unknown): boolean {
+    return paketStatusNomor(status) >= PAKET_STATUS_NOMOR_KATALOG_MIN;
+}
 
 /** Paket {kode}: PKT-{tahun}-{urut 4 digit}, mis. PKT-2026-0007. */
 export function formatPaketKode(tahun: number, urut: number): string {
@@ -73,7 +107,7 @@ export function canEditPaket(status: unknown): boolean {
 
 /** Boleh dibatalkan (belum kontrak; belum selesai/dibatalkan/tender ulang). */
 export function canCancelPaket(status: unknown): boolean {
-    return ['draft', 'published', 'berjalan', 'evaluasi'].includes(String(status ?? ''));
+    return ['draft', 'disetujui', 'published', 'berjalan', 'evaluasi'].includes(String(status ?? ''));
 }
 
 /** Boleh tender ulang. */

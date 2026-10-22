@@ -21,6 +21,7 @@ import {
 } from './eprocRequestApproval.js';
 import { loadFlags } from './eprocFlags.js';
 import { alokasiStatus, PROC_REQ_STATUS_LEPAS_ALOKASI } from './eprocProcReqHelpers.js';
+import { loadRequestPaketAktivitas } from './eprocProcReqApproval.js';
 import { listMdItemPicklist } from './eprocMdItemService.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import { getStrukturUserContext, listOrganisasiPicklist, STR_TABLE } from './eprocStruktur.js';
@@ -976,22 +977,34 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
 
     // Riwayat persetujuan + aktivitas (audit request digabung keputusan approver nyata).
     const approval = await loadRequestApprovalTimeline(knex, tenantId, requestId);
-    const aktivitas = mergeAktivitas(
+    const aktivitasPr = mergeAktivitas(
         await loadRequestAktivitas(knex, tenantId, requestId),
         approvalStepsToAktivitas(approval.steps),
+        50,
+    ).map((a) => ({ ...a, fase: 'pr' }));
+    // Perjalanan berlanjut ke paket (dibentuk → disetujui → diumumkan → tahap saat ini), selaras procurement-paket-view.
+    const aktivitas = mergeAktivitas(
+        aktivitasPr,
+        await loadRequestPaketAktivitas(knex, tenantId, requestId),
+        50,
     );
-    // Keterkaitan dengan Procurement Request (alokasi qty di level item) + status turunan PR.
+    // Keterkaitan dengan paket pengadaan (alokasi qty di paket_item_source).
     let procReq: Record<string, unknown>[] = [];
     let alokasi = 'belum';
-    if (await knex.schema.hasTable('proc_req_item_source')) {
-        procReq = (await knex('proc_req_item_source as s')
-            .join('proc_req_item as i', 'i.proc_req_item_id', 's.proc_req_item_id')
-            .join('proc_req as p', 'p.proc_req_id', 'i.proc_req_id')
+    if (await knex.schema.hasTable('paket_item_source')) {
+        procReq = (await knex('paket_item_source as s')
+            .join('paket_item as i', 'i.paket_item_id', 's.paket_item_id')
+            .join('paket as p', 'p.paket_id', 'i.paket_id')
             .join('request_lingkup_item as li', 'li.request_lingkup_item_id', 's.request_lingkup_item_id')
             .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
             .where({ 'l.request_id': requestId, 'p.tenant_id': tenantId })
-            .groupBy('p.proc_req_id', 'p.proc_req_nomor', 'p.proc_req_judul', 'p.proc_req_status')
-            .select('p.proc_req_id', 'p.proc_req_nomor', 'p.proc_req_judul', 'p.proc_req_status')
+            .groupBy('p.paket_id', 'p.paket_kode', 'p.paket_judul', 'p.paket_status')
+            .select(
+                knex.raw('p.paket_id AS proc_req_id'),
+                knex.raw('p.paket_kode AS proc_req_nomor'),
+                knex.raw('p.paket_judul AS proc_req_judul'),
+                knex.raw('p.paket_status AS proc_req_status'),
+            )
             .sum({ qty: 's.qty_alokasi' })) as Record<string, unknown>[];
         const aktif = procReq
             .filter((r) => !PROC_REQ_STATUS_LEPAS_ALOKASI.includes(String(r.proc_req_status)))

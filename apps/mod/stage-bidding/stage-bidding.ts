@@ -320,6 +320,8 @@ const RONDE_LIST_COLS = [
     'bt.bidding_tipe_ronde_nama',
     'pt.paket_id',
     'p.paket_judul',
+    'p.paket_kode',
+    'p.tahun_anggaran',
 ] as const;
 
 /** Ringkasan + list ronde (filter paket_tahap / paket). */
@@ -364,6 +366,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     q = applyKeywordIlike(q, keyword, [
         'br.bidding_ronde_label',
         'p.paket_judul',
+        'p.paket_kode',
         'bt.bidding_tipe_ronde_nama',
     ]);
 
@@ -987,7 +990,7 @@ async function biddingPaketTahapPicklist(knex: Knex, ctx: Ctx, params: Record<st
     if (paketId) {
         q = q.andWhere({ 'pt.paket_id': paketId });
     }
-    q = applyKeywordIlike(q, keyword, ['p.paket_judul', 't.tahap_nama']);
+    q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'p.paket_kode', 't.tahap_nama']);
 
     return q
         .orderBy('p.paket_judul', 'asc')
@@ -1001,6 +1004,8 @@ async function biddingPaketTahapPicklist(knex: Knex, ctx: Ctx, params: Record<st
             't.tahap_kode',
             't.tahap_nama',
             'p.paket_judul',
+            'p.paket_kode',
+            'p.tahun_anggaran',
         );
 }
 

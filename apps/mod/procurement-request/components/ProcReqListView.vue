@@ -20,9 +20,11 @@ import RefStatusTag from './RefStatusTag.vue';
 import {
   canCancelStatus,
   canDeleteStatus,
+  canEditPublishedStatus,
   canEditStatus,
+  canPublishStatus,
   canSubmitStatus,
-  polaLabel,
+  isPublishScheduled,
   POLA_LABEL,
   STATUS_ORDER,
   statusLabel,
@@ -43,7 +45,7 @@ const props = defineProps({
   /** Label breadcrumb terakhir. */
   breadcrumbCurrent: { type: String, default: '' },
 });
-const emit = defineEmits(['add', 'view', 'edit', 'submit', 'delete', 'cancel', 'error']);
+const emit = defineEmits(['add', 'view', 'edit', 'submit', 'publish', 'delete', 'cancel', 'error']);
 
 // ============================================================
 // COMPOSABLES
@@ -51,7 +53,8 @@ const emit = defineEmits(['add', 'view', 'edit', 'submit', 'delete', 'cancel', '
 // Dispatcher API + RBAC modul ini & form + toast + formatter
 const { module } = useApi();
 const { can } = useRbac(props.moduleId);
-const { can: canEntry } = useRbac('procurement-request-edit');
+/** Izin form ubah (modul procurement-paket-edit). */
+const { can: canEntry } = useRbac('procurement-paket-edit');
 const toast = useToast();
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 /** Toggle kartu ringkasan — default tersembunyi. */
@@ -99,9 +102,20 @@ const exporting = ref(false);
 /** Izin tombol. */
 const canInsert = computed(() => canEntry('proc_req_insert'));
 const canUpdate = computed(() => canEntry('proc_req_update'));
+/** Superadmin: ubah paket yang sudah diumumkan. */
+const canUpdatePublished = computed(() => canEntry('proc_req_update_published'));
 const canSubmit = computed(() => can('proc_req_submit'));
+const canPublish = computed(() => can('proc_req_publish'));
 const canDelete = computed(() => can('proc_req_delete'));
 const canCancel = computed(() => can('proc_req_cancel'));
+
+/** Tombol ubah tampil untuk user atau superadmin (published). */
+function showEditFor(row) {
+  const st = row?.proc_req_status;
+  if (canUpdate.value && canEditStatus(st)) return true;
+  if (canUpdatePublished.value && canEditPublishedStatus(st)) return true;
+  return false;
+}
 
 /** Opsi Select dengan pilihan "Semua". */
 const tahunSelect = computed(() => [
@@ -150,8 +164,18 @@ const rowMenuItems = computed(() => {
   const r = menuRow.value;
   if (!r) return [];
   const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
+  if (showEditFor(r)) {
+    items.push({ label: 'Ubah', icon: 'pi pi-pencil', command: () => emit('edit', r) });
+  }
   if (canSubmit.value && canSubmitStatus(r.proc_req_status)) {
     items.push({ label: 'Ajukan persetujuan', icon: 'pi pi-send', command: () => emit('submit', r) });
+  }
+  if (canPublish.value && canPublishStatus(r.proc_req_status)) {
+    items.push({
+      label: isPublishScheduled(r) ? 'Ubah jadwal pengumuman' : 'Umumkan paket',
+      icon: 'pi pi-megaphone',
+      command: () => emit('publish', r),
+    });
   }
   if (canCancel.value && canCancelStatus(r.proc_req_status)) {
     items.push({ label: 'Batalkan', icon: 'pi pi-ban', command: () => emit('cancel', r) });
@@ -184,9 +208,18 @@ function compactRupiah(v) {
   return formatRupiah(n);
 }
 
-/** Sumber ringkas: nomor PR atau kode paket RUP. */
+/** Daftar sumber (nomor PR + kode RUP); API mengirim tiap kelompok sebagai teks dipisah koma. */
+function sumberList(row) {
+  return [row.sumber_pr, row.sumber_rup]
+    .filter(Boolean)
+    .flatMap((v) => String(v).split(','))
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
+/** Sumber ringkas satu baris (untuk ekspor CSV). */
 function sumberText(row) {
-  return [row.sumber_pr, row.sumber_rup].filter(Boolean).join(' • ') || '—';
+  return sumberList(row).join(' • ') || '—';
 }
 
 /** Parameter filter yang dikirim ke server. */
@@ -286,12 +319,11 @@ async function exportCsv() {
     const res = await module(props.moduleId, 'proc_req', 'list', { page: 1, limit: 1000, ...filterParams() });
     const data = unwrapList(res.result);
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['Nomor', 'Judul', 'Pola', 'Metode', 'Sumber', 'Tanggal', 'HPS', 'Status'];
+    const head = ['Nomor', 'Judul', 'Metode', 'Sumber', 'Tanggal', 'HPS', 'Status'];
     const lines = data.map((r) =>
       [
         r.proc_req_nomor,
         r.proc_req_judul,
-        polaLabel(r.proc_req_pola),
         r.metode_nama,
         sumberText(r),
         r.created_at ? String(r.created_at).slice(0, 10) : '',
@@ -449,7 +481,10 @@ defineExpose({ reload: loadRows });
           @sort="onSort"
       >
           <template #empty>
-            <div class="pl-empty">Belum ada Procurement Request untuk filter ini.</div>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>Belum ada Procurement Request untuk filter ini.</p>
+            </div>
           </template>
           <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />
           <Column field="judul" header="Procurement Request" sortable style="min-width: 15rem">
@@ -462,21 +497,18 @@ defineExpose({ reload: loadRows });
               </span>
             </template>
           </Column>
-          <Column field="pola" header="Pola" sortable style="min-width: 9rem">
-            <template #body="{ data }">
-              {{ polaLabel(data.proc_req_pola) }}
-              <span class="pl-sub">{{ data.jumlah_item }} item</span>
-            </template>
-          </Column>
           <Column field="metode" header="Metode" sortable style="min-width: 10rem">
             <template #body="{ data }">
               {{ data.metode_nama || '—' }}
-              <span class="pl-sub">{{ data.unit_nama || '' }}</span>
+              <span class="pl-sub">{{ [data.unit_nama, `${data.jumlah_item ?? 0} item`].filter(Boolean).join(' • ') }}</span>
             </template>
           </Column>
           <Column header="Sumber" style="min-width: 11rem">
             <template #body="{ data }">
-              <span class="pl-clip">{{ sumberText(data) }}</span>
+              <ul v-if="sumberList(data).length > 1" class="pl-src-list">
+                <li v-for="src in sumberList(data)" :key="src">{{ src }}</li>
+              </ul>
+              <span v-else class="pl-clip">{{ sumberList(data)[0] || '—' }}</span>
             </template>
           </Column>
           <Column field="tanggal" header="Tanggal" sortable style="min-width: 8rem">
@@ -486,7 +518,12 @@ defineExpose({ reload: loadRows });
             <template #body="{ data }"><strong>{{ money(data.hps) }}</strong></template>
           </Column>
           <Column field="status" header="Status" sortable style="min-width: 10rem">
-            <template #body="{ data }"><RefStatusTag :status="data.proc_req_status" /></template>
+            <template #body="{ data }">
+              <div class="pl-status-cell">
+                <RefStatusTag :status="data.proc_req_status" />
+                <span v-if="isPublishScheduled(data)" class="pl-sub">Terjadwal {{ formatDate(data.tgl_publish, 'DM3Y') }} {{ formatDate(data.tgl_publish, 'JAM') }}</span>
+              </div>
+            </template>
           </Column>
           <Column header="Aksi" style="width: 9rem">
             <template #body="{ data }">
@@ -495,10 +532,10 @@ defineExpose({ reload: loadRows });
                   <i class="pi pi-eye" aria-hidden="true"></i>
                 </button>
                 <button
-                  v-if="canUpdate && canEditStatus(data.proc_req_status)"
+                  v-if="showEditFor(data)"
                   type="button"
                   class="pl-icon-btn"
-                  aria-label="Ubah Procurement Request"
+                  aria-label="Ubah paket pengadaan"
                   @click="emit('edit', data)"
                 >
                   <i class="pi pi-pencil" aria-hidden="true"></i>

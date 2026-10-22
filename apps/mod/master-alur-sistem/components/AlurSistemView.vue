@@ -583,7 +583,10 @@ defineExpose({ reload: loadRows });
               @row-click="(e) => selectAlur(e.data)"
             >
               <template #empty>
-                <div class="mas-empty">Belum ada alur. Tambahkan alur baru untuk mulai mengatur langkahnya.</div>
+                <div class="mas-empty">
+                  <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                  <p>Belum ada alur. Tambahkan alur baru untuk mulai mengatur langkahnya.</p>
+                </div>
               </template>
               <Column header="Alur">
                 <template #body="{ data }">
@@ -685,7 +688,10 @@ defineExpose({ reload: loadRows });
               </div>
             </div>
 
-            <div v-if="!selectedAlur" class="mas-empty">Pilih salah satu alur di sebelah kiri untuk melihat langkahnya.</div>
+            <div v-if="!selectedAlur" class="mas-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>Pilih salah satu alur di sebelah kiri untuk melihat langkahnya.</p>
+            </div>
             <DataTable
               v-else
               :value="visibleLevels"
@@ -697,7 +703,10 @@ defineExpose({ reload: loadRows });
               class="p-datatable-sm"
             >
               <template #empty>
-                <div class="mas-empty">Alur ini belum punya langkah.</div>
+                <div class="mas-empty">
+                  <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                  <p>Alur ini belum punya langkah.</p>
+                </div>
               </template>
               <Column header="" style="width: 5rem">
                 <template #body="{ index }">

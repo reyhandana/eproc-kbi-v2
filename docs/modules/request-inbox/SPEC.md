@@ -17,9 +17,9 @@ Modul ini **bukan** form PR unit (`request` / `request-edit`) dan **bukan** daft
 ## Flow
 
 1. PR unit berstatus `disetujui` muncul di inbox (filter server: hanya `request_status = disetujui`).
-2. Tim pengadaan membuka detail → review spesifikasi, item, lampiran (baca tabel domain `request*`).
-3. **Tandai siap dikonsolidasi** (`inbox_mark_ready`) mengisi `request_reviewed_at` / `request_reviewed_by`.
-4. PR siap dapat dipilih (checkbox); aksi **Buat Draft Requisition** membuka `procurement-request-edit` dengan `request_ids` + pola `pr_langsung` (1 PR) atau `konsolidasi` (≥2 PR).
+2. Klik judul / ikon mata membuka modul **`request-view`** (tab baru) untuk review spesifikasi, item, lampiran.
+3. **Tandai siap dikonsolidasi** (`inbox_mark_ready`) dari daftar (ikon centang pada status `menunggu_review`) mengisi `request_reviewed_at` / `request_reviewed_by`.
+4. PR siap dapat dipilih (checkbox) atau tombol **Buat Paket** per baris; membuka `procurement-request-edit` dengan objek PR penuh (`request_seed`) + pola `pr_langsung` / `konsolidasi`. Form menempatkan objek itu di Select dan memilihnya langsung.
 5. Setelah item dialokasikan ke ProcReq aktif, status inbox turunan menjadi **Diproses** (hitung dari `proc_req_item_source`, bukan ubah `request_status`).
 
 ### Status inbox (turunan UI)
@@ -68,8 +68,8 @@ Hanya baris `siap_dikonsolidasi` yang boleh dicentang untuk konsolidasi.
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `request` / `request-view` | baca PR disetujui | Knex di handler inbox; detail cepat boleh buka tab `request-view` |
-| `procurement-request-edit` | buka form draft | `modulesStore.openModule` + payload `request_ids` / `pola` (bukan `module('…')` API) |
+| `request` / `request-view` | baca PR disetujui; buka detail | Knex di handler inbox; UI buka tab `request-view` via `useRequestView` |
+| `procurement-request-edit` | buka form draft | `modulesStore.openModule` + payload `request_seed` / `pola` (bukan `module('…')` API) |
 
 Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue untuk data bisnis.
 

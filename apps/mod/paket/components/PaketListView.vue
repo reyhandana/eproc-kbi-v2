@@ -16,8 +16,9 @@ import { useUtils } from '@/composables/useUtils';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 import RefHighlightText from './RefHighlightText.vue';
+import ProgressDonut from './ProgressDonut.vue';
 import RefStatusTag from './RefStatusTag.vue';
-import { canCancelStatus, canEditStatus, canPublishStatus, canRetenderStatus, STATUS_ORDER, statusLabel } from './paketStatus.js';
+import { canCancelStatus, canEditStatus, canPublishStatus, canRetenderStatus, STATUS_ORDER_KATALOG, statusLabel } from './paketStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -96,8 +97,7 @@ const exporting = ref(false);
 // ============================================================
 // COMPUTED
 // ============================================================
-/** Izin tombol. */
-const canInsert = computed(() => canEntry('paket_insert'));
+/** Izin tombol (insert/ubah data hanya di procurement-request). */
 const canUpdate = computed(() => canEntry('paket_update'));
 const canPublish = computed(() => can('paket_publish'));
 const canCancel = computed(() => can('paket_cancel'));
@@ -119,7 +119,7 @@ const pengumumanSelect = [
 ];
 const statusSelect = computed(() => [
   { label: 'Semua Status', value: '' },
-  ...STATUS_ORDER.map((s) => ({ label: statusLabel(s), value: s })),
+  ...STATUS_ORDER_KATALOG.map((s) => ({ label: statusLabel(s), value: s })),
 ]);
 
 /** Kartu ringkasan. */
@@ -384,7 +384,7 @@ defineExpose({ reload: loadRows });
         </Button>
         <Menu ref="exportMenuRef" :model="exportItems" popup />
         <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
-        <Button v-if="canInsert" label="Bentuk Paket" icon="pi pi-plus" icon-pos="left" size="small" class="pl-add" @click="emit('add')" />
+        <!-- Bentuk/ubah data pengadaan hanya di modul procurement-request -->
       </div>
     </header>
 
@@ -482,7 +482,10 @@ defineExpose({ reload: loadRows });
           @sort="onSort"
       >
           <template #empty>
-            <div class="pl-empty">Belum ada paket pengadaan untuk filter ini.</div>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>Belum ada paket pengadaan untuk filter ini.</p>
+            </div>
           </template>
           <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />
           <Column field="judul" header="Paket" sortable style="min-width: 15rem">
@@ -513,6 +516,11 @@ defineExpose({ reload: loadRows });
           </Column>
           <Column header="Tahap Aktif" style="min-width: 9rem">
             <template #body="{ data }">{{ data.tahap_aktif || '—' }}</template>
+          </Column>
+          <Column header="Progress" style="width: 6rem">
+            <template #body="{ data }">
+              <ProgressDonut :done="Number(data.tahap_selesai ?? 0)" :total="Number(data.tahap_total ?? 0)" />
+            </template>
           </Column>
           <Column field="status" header="Status" sortable style="min-width: 10rem">
             <template #body="{ data }"><RefStatusTag :status="data.paket_status" /></template>

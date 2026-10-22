@@ -116,7 +116,8 @@ function progressPct() {
         />
         <Button
           v-if="showDraft"
-          label="Buat Draft Requisition →"
+          label="Buat Paket"
+          icon="pi pi-box"
           size="small"
           @click="emit('create-draft', [detail])"
         />
@@ -127,7 +128,7 @@ function progressPct() {
       PR ini menunggu review pengadaan. Periksa spesifikasi dan item, lalu tandai siap dikonsolidasi.
     </Message>
     <Message v-else-if="inboxStatus === 'siap_dikonsolidasi'" severity="success" :closable="false" class="ri-msg">
-      PR siap digabung ke Procurement Request. Gunakan tombol buat draft atau pilih beberapa PR di daftar.
+      PR siap digabung ke paket pengadaan. Gunakan tombol Buat Paket atau pilih beberapa PR di daftar.
     </Message>
     <Message v-else-if="inboxStatus === 'diproses'" severity="info" :closable="false" class="ri-msg">
       Sebagian atau seluruh item sudah dialokasikan ke permintaan pengadaan.
@@ -152,7 +153,7 @@ function progressPct() {
         <h2 class="ri-card-title"><i class="pi pi-box" aria-hidden="true"></i> Rincian Kebutuhan</h2>
         <DataTable :value="items" data-key="request_lingkup_item_id" class="pl-table" size="small">
           <template #empty>
-            <div class="pl-empty">Belum ada item pada PR ini.</div>
+            <div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada item pada PR ini.</p></div>
           </template>
           <Column header="Lingkup" style="min-width: 8rem">
             <template #body="{ data }">{{ data.request_lingkup_nama || '—' }}</template>

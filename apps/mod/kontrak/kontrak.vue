@@ -28,7 +28,6 @@ import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import emptyTableImg from '@/assets/fw-empty-table.png';
 import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import KontrakSayaView from './components/KontrakSayaView.vue';
 import './kontrak.css';
@@ -796,9 +795,9 @@ onMounted(boot);
               </template>
               <template #empty>
                 <div class="ek-empty">
-                  <img :src="emptyTableImg" alt="" width="96" height="96" />
-                  <p>Belum ada kontrak.</p>
-                </div>
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                      <p>Belum ada kontrak.</p>
+                    </div>
               </template>
               <Column field="paket_judul" header="Paket" />
               <Column field="vendor_nama" header="Vendor" />
@@ -1212,7 +1211,7 @@ onMounted(boot);
               </Tabs>
             </template>
             <div v-else class="ek-empty">
-              <img :src="emptyTableImg" alt="" width="96" height="96" />
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
               <p>Pilih kontrak di daftar untuk melihat detail dan alur penutupan.</p>
             </div>
           </div>

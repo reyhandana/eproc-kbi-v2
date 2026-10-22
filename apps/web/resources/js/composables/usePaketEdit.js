@@ -1,47 +1,36 @@
 import { useModulesStore } from '@/stores/modules';
+import { useToast } from '@/composables/useToast';
 
 /**
- * Buka modul form paket pengadaan (`paket-edit`) sebagai panel/tab — bentuk dari Procurement Request atau ubah.
+ * Entry form data paket untuk katalog `paket*` — dialihkan ke modul Paket Pengadaan.
+ * Pembentukan/ubah data hanya di `procurement-request` → `procurement-paket-edit`.
  *
- * @param {string} [fromModuleId] Modul sumber — dikirim di payload (konteks pemanggil).
- * @returns {{
- *   openPaketEdit: (row: { paket_id?: unknown, paket_judul?: unknown }) => void,
- *   openPaketCreate: (opts?: { proc_req_ids?: string[], title?: string }) => void,
- * }}
+ * @param {string} [fromModuleId]
  */
 export function usePaketEdit(fromModuleId) {
     const modulesStore = useModulesStore();
-    /** Modul yang membuka form. */
+    const toast = useToast();
     const sourceModuleId = String(fromModuleId ?? '').trim();
 
-    /** Ubah paket draft (tab baru per paket). */
-    function openPaketEdit(row) {
-        const paketId = String(row?.paket_id ?? '').trim();
-        if (!paketId) return;
-        const nama = String(row?.paket_judul ?? '').trim() || 'Ubah Paket Pengadaan';
+    /** Buka daftar Paket Pengadaan (bukan form paket-edit). */
+    function goProcurementRequest() {
+        toast.info('Bentuk atau ubah data pengadaan lewat menu Paket Pengadaan.');
         modulesStore.openModule(
-            { module_id: 'paket-edit', name: nama, icon: 'pi pi-pencil' },
+            { module_id: 'procurement-request', name: 'Paket Pengadaan', icon: 'pi pi-box' },
             false,
-            {
-                mode: 'edit',
-                paket_id: paketId,
-                title: 'Ubah Paket Pengadaan',
-                ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
-            },
-            true,
+            sourceModuleId ? { from_module_id: sourceModuleId } : {},
+            false,
         );
     }
 
-    /** Bentuk paket baru dari Procurement Request terpilih. */
-    function openPaketCreate(opts = {}) {
-        const title = String(opts.title ?? '').trim() || 'Bentuk Paket Pengadaan';
-        const procReqIds = Array.isArray(opts.proc_req_ids) ? opts.proc_req_ids.filter(Boolean) : [];
-        modulesStore.openModule(
-            { module_id: 'paket-edit', name: title, icon: 'pi pi-plus' },
-            false,
-            { mode: 'create', title, proc_req_ids: procReqIds, ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}) },
-            true,
-        );
+    /** @deprecated Dialihkan ke procurement-request. */
+    function openPaketEdit(_row) {
+        goProcurementRequest();
+    }
+
+    /** @deprecated Dialihkan ke procurement-request. */
+    function openPaketCreate(_opts = {}) {
+        goProcurementRequest();
     }
 
     return { openPaketEdit, openPaketCreate };

@@ -8,15 +8,15 @@
 
 ## Tujuan Modul
 
-Form **Buat / Ubah Paket Pengadaan** sebagai tab penuh (rule 26), dibuka dari `procurement-request` lewat `useProcReqEdit`. Tidak tampil di menu (`onmenu=0`, `onview=panel`). UI wizard 4 langkah: **Konsolidasi Item PR → Informasi Paket → Tim Pengadaan → Review & Simpan**. Pola pembentukan (`pr_langsung` / `konsolidasi`) mengikuti mode sumber yang dipilih.
+Form **Buat / Ubah Paket Pengadaan** sebagai tab penuh (rule 26), dibuka dari `procurement-request` lewat `useProcReqEdit`. Tidak tampil di menu (`onmenu=0`, `onview=panel`). UI wizard 4 langkah: **Konsolidasi Item PR → Informasi Paket → Tim Pengadaan → Dokumen & Simpan**. Pola pembentukan (`pr_langsung` / `konsolidasi`) mengikuti mode sumber yang dipilih.
 
 ## Flow
 
-1. Tombol **Buat Paket** membuka form; payload `{ mode }` (ubah: `proc_req_id`). Opsional `request_ids` dari PR Masuk untuk pra-muat item.
+1. Tombol **Buat Paket** membuka form; payload `{ mode }` (ubah: `proc_req_id`). Dari PR Masuk: `request_seed` (objek PR lengkap) + `request_ids` — Select langsung menampilkan dan memilih PR tersebut, pool item terisi, sisa dicentang.
 2. **Langkah 1 — Konsolidasi:** pilih mode **satu PR** atau **konsolidasi beberapa PR**, pilih PR(-PR), lalu centang item dari daftar gabungan (qty editable ≤ sisa).
 3. **Langkah 2 — Informasi Paket:** identitas paket (nama* dari PR pertama, kategori*, prioritas*, metode* kartu, sumber dana*, …) plus **jadwal tahapan**, **persyaratan**, **dokumen pengadaan** (dialog besar + pratinjau; hak akses: Internal Pengadaan / Unit Pengusul / Vendor / Dipublish), dan **penyedia diundang** (tabel detail).
 4. **Langkah 3 — Tim Pengadaan:** tabel anggota (PIC utama ditandai); tambah lewat dialog dari **user** atau **pembuat paket**.
-5. **Langkah 4 — Review:** ringkasan siap simpan (termasuk hitungan tahap / persyaratan / dokumen / penyedia).
+5. **Langkah 4 — Dokumen & Simpan:** pratinjau **dokumen paket pengadaan** (identitas, PR sumber, item, jadwal, persyaratan, dokumen, penyedia, tim + area tanda tangan). Tombol **Cetak** (`window.print`); unduh PDF menyusul.
 6. **Simpan Draft** (tetap di form) / **Simpan & Lanjutkan** (tutup tab → buka detail via `fw:proc-req-saved`). Validasi `form-rules.ts`; server memvalidasi ulang.
 
 ## Daftar option/action

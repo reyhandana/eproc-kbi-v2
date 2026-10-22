@@ -286,7 +286,7 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
           <h3 class="vd-sub">NIB &amp; KBLI</h3>
           <div class="pl-table-scroll">
             <DataTable :value="dokNib" data-key="vendor_dokumen_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada NIB.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada NIB.</p></div></template>
               <Column field="vendor_dokumen_nomor" header="Nomor NIB" />
               <Column field="vendor_dokumen_pemberi" header="Pemberi Izin" />
               <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
@@ -302,7 +302,7 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
           <h3 class="vd-sub">Izin &amp; Dokumen Lainnya</h3>
           <div class="pl-table-scroll">
             <DataTable :value="dokIzin" data-key="vendor_dokumen_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada izin.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada izin.</p></div></template>
               <Column field="vendor_dokumen_jenis" header="Jenis" />
               <Column field="vendor_dokumen_nomor" header="Nomor" />
               <Column header="Berlaku s.d."><template #body="{ data }">{{ tgl(data.vendor_dokumen_berlaku_sampai) }}</template></Column>
@@ -318,7 +318,7 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
             <h3 class="vd-sub">Akta</h3>
             <div class="pl-table-scroll">
               <DataTable :value="dokAkta" data-key="vendor_dokumen_id" size="small">
-                <template #empty><div class="pl-empty">Belum ada akta.</div></template>
+                <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada akta.</p></div></template>
                 <Column field="vendor_dokumen_jenis" header="Jenis" />
                 <Column field="vendor_dokumen_nomor" header="Nomor" />
                 <Column field="vendor_dokumen_pemberi" header="Notaris" />
@@ -338,7 +338,7 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
           <h2 class="pl-d-card-title"><i class="pi pi-sitemap" aria-hidden="true"></i>Manajerial</h2>
           <div class="pl-table-scroll">
             <DataTable :value="pengurus" data-key="vendor_pengurus_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada data manajerial.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada data manajerial.</p></div></template>
               <Column field="nama" header="Nama" />
               <Column field="jabatan" header="Jabatan" />
               <Column field="jenis_kepemilikan" header="Kepemilikan" />
@@ -357,7 +357,7 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
           <h2 class="pl-d-card-title"><i class="pi pi-credit-card" aria-hidden="true"></i>Pembayaran</h2>
           <div class="pl-table-scroll">
             <DataTable :value="bank" data-key="vendor_bank_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada rekening{{ d.vendor_rekening_bank ? ` (tercatat: ${d.vendor_rekening_bank})` : '' }}.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada rekening{{ d.vendor_rekening_bank ? ` (tercatat: ${d.vendor_rekening_bank})` : '' }}.</p></div></template>
               <Column field="nama_bank" header="Bank" />
               <Column field="nomor_rekening" header="Nomor Rekening" />
               <Column field="pemilik" header="Pemilik" />
@@ -370,7 +370,7 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
           <h2 class="pl-d-card-title"><i class="pi pi-briefcase" aria-hidden="true"></i>Pengalaman</h2>
           <div class="pl-table-scroll">
             <DataTable :value="pengalaman" data-key="vendor_pengalaman_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada pengalaman.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada pengalaman.</p></div></template>
               <Column field="nama_kontrak" header="Kontrak" />
               <Column field="instansi" header="Instansi" />
               <Column field="tahun_selesai" header="Tahun" />

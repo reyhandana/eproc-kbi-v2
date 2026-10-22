@@ -320,3 +320,37 @@ html[data-theme='dark'] .module-master-alur-sistem .drc-hl-match {
   font-size: 0.75rem;
   color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
 }
+
+/* Empty state — ikon lingkaran abu */
+.module-master-alur-sistem .mas-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-master-alur-sistem .pl-empty-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--p-surface-200, var(--drc-surface-2, #e2e8f0));
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-master-alur-sistem .pl-empty-ico .pi {
+  font-size: 1.5rem;
+}
+
+.module-master-alur-sistem .mas-empty p {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}

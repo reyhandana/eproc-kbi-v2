@@ -177,7 +177,12 @@ defineExpose({ reload: loadRows });
           scroll-height="flex"
           @sort="onSort"
       >
-          <template #empty><div class="pl-empty">Belum ada pengumuman paket tender yang sesuai dengan bidang usaha Anda.</div></template>
+          <template #empty>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>Belum ada pengumuman paket tender yang sesuai dengan bidang usaha Anda.</p>
+            </div>
+          </template>
           <Column field="judul" header="Pengumuman" sortable style="min-width: 17rem">
             <template #body="{ data }">
               <button type="button" class="pl-link" @click="emit('view', data)"><RefHighlightText :text="data.judul" :keyword="appliedKeyword" /></button>

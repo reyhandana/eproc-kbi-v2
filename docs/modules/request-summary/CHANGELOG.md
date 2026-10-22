@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-22 — tombol Detail PR
+
+### Added
+- Kolom **Aksi** dengan tombol mata untuk membuka detail PR di `request-view`.
+
 ## 2026-10-21 — v0.1.4
 
 ### Fixed

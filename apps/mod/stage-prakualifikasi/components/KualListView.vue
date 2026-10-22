@@ -11,6 +11,7 @@ import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
+import { useProcurementProcess } from '@/composables/useProcurementProcess';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
@@ -113,14 +114,44 @@ const pageNumbers = computed(() => {
 });
 /** Rentang baris yang tampil: "1–5". */
 const rangeText = computed(() => (total.value === 0 ? '0' : `${first.value + 1}–${Math.min(first.value + limit.value, total.value)}`));
+
+/** Nomor urut baris (lintas halaman). */
+function rowNo(index) {
+  return first.value + index + 1;
+}
+
+/** Format tanggal singkat (DM3Y); kosong/invalid → em dash. */
+function tgl(v, fmt = 'DM3Y') {
+  if (v == null || v === '') return '—';
+  const s = formatDate(v, fmt);
+  if (!s || s === 'invalid date') return '—';
+  return s;
+}
+
+/** Rentang dua tanggal. */
+function tglRange(a, b, fmt = 'DM3Y') {
+  const x = tgl(a, fmt);
+  const y = tgl(b, fmt);
+  if (x === '—' && y === '—') return '—';
+  if (x === '—') return y;
+  if (y === '—') return x;
+  return `${x} – ${y}`;
+}
+
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+
+// Buka kertas kerja pengadaan paket dari baris daftar.
+const { openProcurementProcess } = useProcurementProcess(props.moduleId);
 
 /** Item menu kebab untuk baris aktif. */
 const rowMenuItems = computed(() => {
   const r = menuRow.value;
   if (!r) return [];
   const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
+  if (r.paket_id) {
+    items.push({ label: 'Buka kertas kerja', icon: 'pi pi-play-circle', command: () => openProcurementProcess(r) });
+  }
   if (aksiTersedia(r)) {
     items.push({ label: aksiLabel.value, icon: isPenyedia.value ? 'pi pi-upload' : 'pi pi-cog', command: () => emit('edit', r) });
   }
@@ -137,10 +168,7 @@ function aksiTersedia(row) {
 
 /** Rentang waktu penilaian atau strip. */
 function rentangText(row) {
-  const a = row.kualifikasi_mulai ? formatDate(row.kualifikasi_mulai, 'DM3Y') : '';
-  const b = row.kualifikasi_selesai ? formatDate(row.kualifikasi_selesai, 'DM3Y') : '';
-  if (a && b) return `${a} – ${b}`;
-  return a || b || '—';
+  return tglRange(row.kualifikasi_mulai, row.kualifikasi_selesai);
 }
 
 /** Parameter filter yang dikirim ke server. */
@@ -243,8 +271,8 @@ async function exportCsv() {
         r.paket_judul,
         r.kualifikasi_nomor,
         r.kualifikasi_passing_grade,
-        r.kualifikasi_mulai ? String(r.kualifikasi_mulai).slice(0, 10) : '',
-        r.kualifikasi_selesai ? String(r.kualifikasi_selesai).slice(0, 10) : '',
+        ((r.kualifikasi_mulai && tgl(r.kualifikasi_mulai) !== '—') ? tgl(r.kualifikasi_mulai) : ''),
+        ((r.kualifikasi_selesai && tgl(r.kualifikasi_selesai) !== '—') ? tgl(r.kualifikasi_selesai) : ''),
         r.jumlah_lolos,
         r.jumlah_gugur,
         r.jumlah_menunggu,
@@ -358,26 +386,36 @@ defineExpose({ reload: loadRows });
     <!-- ── Tabel ── -->
     <section class="pl-table-card">
       <div class="pl-table-scroll">
-        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable
-          scroll-height="flex"
-          @sort="onSort"
-      >
+        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable scroll-height="flex" @sort="onSort">
           <template #empty>
-            <div class="pl-empty">{{ isPenyedia ? 'Belum ada penilaian kualifikasi untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap kualifikasi untuk filter ini.' }}</div>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>{{ isPenyedia ? 'Belum ada penilaian kualifikasi untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap kualifikasi untuk filter ini.' }}</p>
+            </div>
           </template>
+          <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+            <template #body="{ index }">
+              <span class="pl-row-no">{{ rowNo(index) }}</span>
+            </template>
+          </Column>
           <Column field="paket" header="Paket" sortable style="min-width: 15rem">
             <template #body="{ data }">
-              <button type="button" class="pl-link" @click="emit('view', data)">
-                <RefHighlightText :text="data.paket_judul" :keyword="appliedKeyword" />
-              </button>
-              <span class="pl-sub"><RefHighlightText :text="data.paket_kode || ''" :keyword="appliedKeyword" /><template v-if="data.tahun_anggaran"> • {{ data.tahun_anggaran }}</template></span>
+              <div class="pl-paket-cell">
+                <button type="button" class="pl-link" @click="emit('view', data)">
+                  <RefHighlightText :text="data.paket_judul || '—'" :keyword="appliedKeyword" />
+                </button>
+                <span class="pl-sub">
+                  <RefHighlightText :text="data.paket_kode || '—'" :keyword="appliedKeyword" />
+                  <template v-if="data.tahun_anggaran"> · {{ data.tahun_anggaran }}</template>
+                </span>
+              </div>
             </template>
           </Column>
           <Column field="mulai" header="Penilaian" sortable style="min-width: 13rem">
             <template #body="{ data }">
               <template v-if="data.kualifikasi_id">
                 {{ data.kualifikasi_nomor }}
-                <span class="pl-sub">Ambang lulus {{ Number(data.kualifikasi_passing_grade) }} • {{ rentangText(data) }}</span>
+                <span class="pl-sub">Ambang lulus {{ Number(data.kualifikasi_passing_grade) }} · {{ rentangText(data) }}</span>
               </template>
               <template v-else>—</template>
             </template>
@@ -389,7 +427,7 @@ defineExpose({ reload: loadRows });
                 <template v-else>Belum diputuskan</template>
               </template>
               <template v-else-if="data.kualifikasi_id">
-                <strong>{{ data.jumlah_lolos }}</strong> lolos • <strong>{{ data.jumlah_gugur }}</strong> tidak lolos
+                <strong>{{ data.jumlah_lolos }}</strong> lolos · <strong>{{ data.jumlah_gugur }}</strong> tidak lolos
                 <span v-if="data.jumlah_menunggu > 0" class="pl-sub">{{ data.jumlah_menunggu }} menunggu keputusan</span>
               </template>
               <template v-else>—</template>

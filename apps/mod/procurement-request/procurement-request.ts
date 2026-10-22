@@ -5,6 +5,7 @@ import {
     procReqDelete,
     procReqGet,
     procReqList,
+    procReqPublish,
     procReqSubmit,
     type Ctx,
 } from '../_shared/eprocProcReqService.js';
@@ -33,6 +34,8 @@ export async function handle(
             return procReqDelete(knex, ctx, params);
         case 'proc_req_cancel':
             return procReqCancel(knex, ctx, params);
+        case 'proc_req_publish':
+            return procReqPublish(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

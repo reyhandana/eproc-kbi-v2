@@ -1,0 +1,1249 @@
+/* Kertas Kerja Pengadaan — token + fallback dark/light */
+
+.module-procurement-process {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #3b66d1));
+  --drc-primary-soft: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, #f4f7fa));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, 0.7rem);
+  --drc-shadow: 0 1px 3px color-mix(in srgb, var(--fw-text, #0f172a) 6%, transparent);
+  --drc-success: var(--p-green-500, #28c76f);
+  --drc-warn: var(--p-orange-500, #ff9f43);
+  --drc-danger: var(--p-red-500, #ea5455);
+  --drc-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--drc-font);
+  color: var(--drc-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-procurement-process .pp-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.9rem 0.9rem;
+  background: var(--drc-page-bg);
+}
+
+.module-procurement-process .pp-page > * {
+  flex: 0 0 auto;
+}
+
+.module-procurement-process .pp-loading {
+  display: grid;
+  place-items: center;
+  padding: 3rem 0;
+}
+
+.module-procurement-process .pp-notfound {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 3rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-notfound .pi {
+  font-size: 2.2rem;
+  opacity: 0.55;
+}
+
+.module-procurement-process .pp-notfound p {
+  margin: 0;
+}
+
+.module-procurement-process .pp-notfound-link {
+  color: var(--drc-primary);
+  font-weight: 600;
+}
+
+/* ── Header ── */
+.module-procurement-process .pp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.module-procurement-process .pp-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--drc-text-muted);
+  margin-bottom: 0.15rem;
+}
+
+.module-procurement-process .pp-crumbs .pi {
+  font-size: 0.65rem;
+  opacity: 0.7;
+}
+
+.module-procurement-process .pp-crumbs strong {
+  color: var(--drc-text);
+  font-weight: 700;
+}
+
+.module-procurement-process .pp-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.65rem;
+}
+
+.module-procurement-process .pp-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.module-procurement-process .pp-kode {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Pil progres tahapan di baris judul */
+.module-procurement-process .pp-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--drc-text-muted);
+  border: 1px solid var(--drc-border);
+  background: var(--drc-surface);
+}
+
+/* ── Kartu ── */
+.module-procurement-process .pp-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+  padding: 0.35rem 0.5rem;
+}
+
+/* ── Timeline horizontal ── */
+.module-procurement-process .pp-timeline {
+  position: relative; /* offsetParent untuk hitung posisi tengah */
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  padding-bottom: 0.1rem;
+}
+
+.module-procurement-process .pp-timeline-empty {
+  padding: 1rem;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-step {
+  --pp-dot: 1.7rem;
+  --pp-tone: var(--drc-text-muted);
+  flex: 1 0 11rem;
+  min-width: 11rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.3rem 0.4rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: calc(var(--drc-radius) - 0.1rem);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.module-procurement-process .pp-step:hover {
+  background: color-mix(in srgb, var(--drc-primary) 5%, transparent);
+}
+
+.module-procurement-process .pp-step:focus-visible {
+  outline: 2px solid var(--drc-primary);
+  outline-offset: 1px;
+}
+
+.module-procurement-process .pp-step--on {
+  background: var(--drc-primary-soft);
+  border-color: color-mix(in srgb, var(--drc-primary) 45%, transparent);
+}
+
+.module-procurement-process .pp-step--closed {
+  --pp-tone: var(--drc-success);
+}
+
+.module-procurement-process .pp-step--ongoing {
+  --pp-tone: var(--drc-primary);
+}
+
+.module-procurement-process .pp-step--skipped {
+  --pp-tone: var(--drc-warn);
+}
+
+/* Rel: garis kiri + lingkaran + garis kanan; garis kiri/kanan memenuhi lebar sel */
+.module-procurement-process .pp-step-rail {
+  /* Melebar menembus padding + border 1px tombol agar garis tidak putus di tepi tahap aktif */
+  width: calc(100% + 0.8rem + 2px);
+  margin-inline: calc(-0.4rem - 1px);
+  display: flex;
+  align-items: center;
+}
+
+.module-procurement-process .pp-step-line {
+  flex: 1;
+  height: 3px;
+  background: var(--pp-line, var(--drc-border));
+}
+
+/* Tahap aktif: latar lavender membuat garis abu pucat nyaris tak terlihat → pertegas */
+.module-procurement-process .pp-step--on {
+  --pp-line: color-mix(in srgb, var(--drc-primary) 35%, var(--drc-border));
+}
+
+.module-procurement-process .pp-step:first-child .pp-step-line--before,
+.module-procurement-process .pp-step:last-child .pp-step-line--after {
+  background: transparent;
+}
+
+/* Garis kiri berwarna bila tahap sebelumnya sudah dilalui; garis kanan bila tahap ini dilalui */
+.module-procurement-process .pp-step--line-done .pp-step-line--before {
+  background: var(--drc-success);
+}
+
+.module-procurement-process .pp-step--closed .pp-step-line--after,
+.module-procurement-process .pp-step--skipped .pp-step-line--after {
+  background: var(--drc-success);
+}
+
+.module-procurement-process .pp-step:last-child .pp-step-line--after {
+  background: transparent;
+}
+
+.module-procurement-process .pp-step-dot {
+  flex: 0 0 auto;
+  min-width: var(--pp-dot);
+  height: var(--pp-dot);
+  padding-inline: 0.6rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--pp-tone);
+  background: var(--drc-surface);
+  border: 2px solid var(--pp-tone);
+}
+
+.module-procurement-process .pp-step--closed .pp-step-dot,
+.module-procurement-process .pp-step--ongoing .pp-step-dot,
+.module-procurement-process .pp-step--skipped .pp-step-dot {
+  color: #fff;
+  background: var(--pp-tone);
+}
+
+.module-procurement-process .pp-step--ongoing .pp-step-dot {
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--drc-primary) 50%, transparent);
+  animation: pp-pulse 1.8s ease-out infinite;
+}
+
+@keyframes pp-pulse {
+  70% {
+    box-shadow: 0 0 0 0.5rem transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .module-procurement-process .pp-step--ongoing .pp-step-dot {
+    animation: none;
+  }
+}
+
+.module-procurement-process .pp-step-name {
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+  max-width: 100%;
+  padding-inline: 0.25rem;
+  overflow-wrap: anywhere;
+  /* Maksimal 2 baris; sisanya dipotong dengan elipsis */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.module-procurement-process .pp-step-status {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--pp-tone);
+}
+
+/* ── Kertas kerja tahap ── */
+.module-procurement-process .pp-work {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+  padding: 0.7rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.module-procurement-process .pp-work-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-work-empty .pi {
+  font-size: 1.8rem;
+  opacity: 0.55;
+}
+
+.module-procurement-process .pp-work-empty p {
+  margin: 0;
+}
+
+.module-procurement-process .pp-work-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.module-procurement-process .pp-work-no {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-work-title h2 {
+  margin: 0.1rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.module-procurement-process .pp-work-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.module-procurement-process .pp-work-info {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--drc-border);
+  border-radius: calc(var(--drc-radius) - 0.1rem);
+  background: color-mix(in srgb, var(--drc-page-bg) 55%, var(--drc-surface));
+}
+
+@media (max-width: 760px) {
+  .module-procurement-process .pp-work-info {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.module-procurement-process .pp-work-info-wide {
+  grid-column: 1 / -1;
+}
+
+.module-procurement-process .pp-work-info dt {
+  font-size: 0.72rem;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-work-info dd {
+  margin: 0.1rem 0 0;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.module-procurement-process .pp-work-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 1.3rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+  border: 2px dashed var(--drc-border);
+  border-radius: var(--drc-radius);
+}
+
+.module-procurement-process .pp-work-form .pi {
+  font-size: 1.8rem;
+  opacity: 0.55;
+}
+
+.module-procurement-process .pp-work-form strong {
+  color: var(--drc-text);
+}
+
+.module-procurement-process .pp-work-form p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.module-procurement-process .pp-work-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* ── Pil status (selaras RefStatusTag) ── */
+.module-procurement-process .drc-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.7rem 0.28rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.module-procurement-process .drc-status-tag--warn {
+  background: color-mix(in srgb, var(--drc-warn) 18%, transparent);
+  color: #c2410c;
+}
+
+.module-procurement-process .drc-status-tag--active {
+  background: color-mix(in srgb, var(--drc-success) 16%, transparent);
+  color: #15803d;
+}
+
+.module-procurement-process .drc-status-tag--danger {
+  background: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  color: var(--drc-danger);
+}
+
+.module-procurement-process .drc-status-tag--info {
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+}
+
+.module-procurement-process .drc-status-tag--inactive {
+  background: color-mix(in srgb, var(--drc-text-muted) 14%, transparent);
+  color: var(--drc-text-muted);
+}
+
+/* ── Dialog Ringkasan Pengadaan (teleport keluar root → gaya global) ── */
+.pp-rs-dialog .pp-rs {
+  --rs-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --rs-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --rs-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --rs-primary: var(--p-primary-color, var(--fw-accent, #3b66d1));
+  --rs-surface: var(--fw-bg2, var(--p-content-background, #fff));
+  --rs-soft: color-mix(in srgb, var(--rs-primary) 8%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  color: var(--rs-text);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.pp-rs-dialog .pp-rs-empty {
+  padding: 1.75rem 1rem;
+  text-align: center;
+  color: var(--rs-muted);
+}
+
+.pp-rs-dialog .pp-rs-muted {
+  color: var(--rs-muted);
+}
+
+.pp-rs-dialog .pp-rs-eyebrow {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rs-muted);
+}
+
+/* Hero posisi tahap */
+.pp-rs-dialog .pp-rs-hero {
+  padding: 0.85rem 1rem;
+  border-radius: 0.65rem;
+  background: var(--rs-soft);
+  border: 1px solid color-mix(in srgb, var(--rs-primary) 22%, transparent);
+}
+
+.pp-rs-dialog .pp-rs-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pp-rs-dialog .pp-rs-hero-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.pp-rs-dialog .pp-rs-hero-title {
+  margin: 0.2rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.pp-rs-dialog .pp-rs-hero-sub,
+.pp-rs-dialog .pp-rs-hero-next {
+  margin: 0.35rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--rs-muted);
+}
+
+.pp-rs-dialog .pp-rs-hero-sub i {
+  font-size: 0.78rem;
+}
+
+.pp-rs-dialog .pp-rs-hero-pct {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+}
+
+.pp-rs-dialog .pp-rs-hero-pct strong {
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--rs-primary);
+}
+
+.pp-rs-dialog .pp-rs-hero-pct span {
+  font-size: 0.68rem;
+  color: var(--rs-muted);
+}
+
+.pp-rs-dialog .pp-rs-bar {
+  margin-top: 0.7rem;
+  height: 0.35rem;
+}
+
+.pp-rs-dialog .pp-rs-bar .p-progressbar-value {
+  background: var(--rs-primary);
+}
+
+.pp-rs-dialog .pp-rs-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-style: normal;
+}
+
+.pp-rs-dialog .pp-rs-chip--ok {
+  color: var(--p-green-700, #15803d);
+  background: color-mix(in srgb, var(--p-green-500, #22c55e) 16%, transparent);
+}
+
+.pp-rs-dialog .pp-rs-chip--warn {
+  color: var(--p-orange-700, #c2410c);
+  background: color-mix(in srgb, var(--p-orange-500, #f97316) 16%, transparent);
+}
+
+.pp-rs-dialog .pp-rs-chip--danger {
+  color: var(--p-red-700, #b91c1c);
+  background: color-mix(in srgb, var(--p-red-500, #ef4444) 14%, transparent);
+}
+
+/* Perhatian */
+.pp-rs-dialog .pp-rs-attn {
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--p-orange-500, #f97316) 28%, transparent);
+  background: color-mix(in srgb, var(--p-orange-500, #f97316) 7%, transparent);
+}
+
+.pp-rs-dialog .pp-rs-attn-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--p-orange-700, #c2410c);
+}
+
+.pp-rs-dialog .pp-rs-attn ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+}
+
+.pp-rs-dialog .pp-rs-attn-li--danger {
+  color: var(--p-red-700, #b91c1c);
+  font-weight: 600;
+}
+
+/* KPI strip — satu baris, tanpa kartu bertumpuk */
+.pp-rs-dialog .pp-rs-kpi {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--rs-border);
+  border-radius: 0.65rem;
+  overflow: hidden;
+  background: var(--rs-surface);
+}
+
+.pp-rs-dialog .pp-rs-kpi-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.7rem 0.8rem;
+  min-width: 0;
+}
+
+.pp-rs-dialog .pp-rs-kpi-item + .pp-rs-kpi-item {
+  border-left: 1px solid var(--rs-border);
+}
+
+.pp-rs-dialog .pp-rs-kpi-item strong {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.pp-rs-dialog .pp-rs-kpi-item .pp-rs-muted {
+  font-size: 0.7rem;
+}
+
+/* Body: blok berjarak, tanpa border kartu berulang */
+.pp-rs-dialog .pp-rs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.pp-rs-dialog .pp-rs-block-title {
+  margin: 0 0 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rs-muted);
+}
+
+.pp-rs-dialog .pp-rs-dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1.25rem;
+  row-gap: 0.45rem;
+}
+
+.pp-rs-dialog .pp-rs-dl > div {
+  display: grid;
+  grid-template-columns: 7.2rem minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.pp-rs-dialog .pp-rs-dl dt {
+  color: var(--rs-muted);
+  font-size: 0.8rem;
+}
+
+.pp-rs-dialog .pp-rs-dl dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pp-rs-dialog .pp-rs-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pp-rs-dialog .pp-rs-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--rs-border);
+}
+
+.pp-rs-dialog .pp-rs-items li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.pp-rs-dialog .pp-rs-item-name {
+  font-weight: 600;
+  min-width: 0;
+}
+
+.pp-rs-dialog .pp-rs-more {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  color: var(--rs-muted);
+}
+
+.pp-rs-dialog .pp-rs-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pp-rs-dialog .pp-rs-people li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.pp-rs-dialog .pp-rs-av {
+  flex: 0 0 auto;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--rs-primary);
+  background: var(--rs-soft);
+}
+
+.pp-rs-dialog .pp-rs-person {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.pp-rs-dialog .pp-rs-person strong {
+  font-size: 0.85rem;
+}
+
+.pp-rs-dialog .pp-rs-person .pp-rs-muted {
+  font-size: 0.72rem;
+}
+
+.pp-rs-dialog .pp-rs-note {
+  margin: 0;
+  color: var(--rs-text);
+  white-space: pre-wrap;
+}
+
+.pp-rs-dialog .pp-rs-note + .pp-rs-note {
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px dashed var(--rs-border);
+}
+
+@media (max-width: 560px) {
+  .pp-rs-dialog .pp-rs-kpi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pp-rs-dialog .pp-rs-kpi-item:nth-child(2n + 1) {
+    border-left: 0;
+  }
+
+  .pp-rs-dialog .pp-rs-kpi-item:nth-child(n + 3) {
+    border-top: 1px solid var(--rs-border);
+  }
+
+  .pp-rs-dialog .pp-rs-dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Ringkasan informatif tahap Pengumuman ── */
+.module-procurement-process .pp-pg-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.module-procurement-process .pp-pg-info-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: calc(var(--drc-radius) - 0.05rem);
+  border: 1px solid color-mix(in srgb, var(--drc-primary) 28%, transparent);
+  background: var(--drc-primary-soft);
+}
+
+.module-procurement-process .pp-pg-info-eyebrow {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-pg-info-hero h3 {
+  margin: 0.2rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.module-procurement-process .pp-pg-info-hero p {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-pg-info-muted {
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-pg-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.module-procurement-process .pp-pg-info-card {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--drc-border);
+  border-radius: calc(var(--drc-radius) - 0.05rem);
+  background: color-mix(in srgb, var(--drc-page-bg) 55%, var(--drc-surface));
+}
+
+.module-procurement-process .pp-pg-info-card h4 {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-pg-info-card ul,
+.module-procurement-process .pp-pg-info-check {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.module-procurement-process .pp-pg-info-check li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+}
+
+.module-procurement-process .pp-pg-info-check span {
+  font-size: 0.78rem;
+  color: var(--drc-text-muted);
+  font-weight: 400;
+}
+
+.module-procurement-process .pp-pg-info-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--drc-text-muted);
+}
+
+@media (max-width: 760px) {
+  .module-procurement-process .pp-pg-info-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-procurement-process .pp-pg-info-hero--live {
+  border-color: color-mix(in srgb, var(--drc-success) 40%, transparent);
+  background: color-mix(in srgb, var(--drc-success) 10%, transparent);
+}
+
+.module-procurement-process .pp-pg-info-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.module-procurement-process .pp-pg-info-loading {
+  display: flex;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.module-procurement-process .pp-pg-info-kpi {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.65rem;
+  overflow: hidden;
+  background: var(--drc-surface);
+}
+
+.module-procurement-process .pp-pg-info-kpi article {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.7rem 0.8rem;
+  min-width: 0;
+}
+
+.module-procurement-process .pp-pg-info-kpi article + article {
+  border-left: 1px solid var(--drc-border);
+}
+
+.module-procurement-process .pp-pg-info-kpi strong {
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.module-procurement-process .pp-pg-setup-card {
+  background: var(--drc-surface);
+  border-color: color-mix(in srgb, var(--drc-primary) 22%, var(--drc-border));
+}
+
+.module-procurement-process .pp-pg-setup-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+  margin-bottom: 0.65rem;
+}
+
+.module-procurement-process .pp-pg-setup-dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 1rem;
+}
+
+.module-procurement-process .pp-pg-setup-dl dt {
+  font-size: 0.72rem;
+  color: var(--drc-text-muted);
+  font-weight: 600;
+}
+
+.module-procurement-process .pp-pg-setup-dl dd {
+  margin: 0.12rem 0 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.module-procurement-process .pp-pg-setup-dl-wide {
+  grid-column: 1 / -1;
+}
+
+.module-procurement-process .pp-pg-info-card-head i {
+  color: var(--drc-primary);
+  margin-right: 0.25rem;
+}
+
+@media (max-width: 760px) {
+  .module-procurement-process .pp-pg-setup-dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-procurement-process .pp-pg-info-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.module-procurement-process .pp-pg-info-card-head h4 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-pg-info-empty {
+  padding: 0.75rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-procurement-process .pp-pg-info-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.module-procurement-process .pp-pg-info-table th,
+.module-procurement-process .pp-pg-info-table td {
+  padding: 0.45rem 0.55rem;
+  text-align: left;
+  border-bottom: 1px solid var(--drc-border);
+}
+
+.module-procurement-process .pp-pg-info-table th {
+  font-size: 0.7rem;
+  color: var(--drc-text-muted);
+  font-weight: 700;
+}
+
+.module-procurement-process .pp-pg-info-badge {
+  display: inline-flex;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--drc-text-muted) 12%, transparent);
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-pg-bahan-mini {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.module-procurement-process .pp-pg-riwayat-card {
+  margin-top: 0.75rem;
+}
+
+.module-procurement-process .pp-pg-riwayat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.module-procurement-process .pp-pg-riwayat-item {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--drc-border, var(--fw-border, var(--p-content-border-color)));
+  border-radius: 0.55rem;
+  background: var(--drc-surface-muted, var(--p-surface-50, transparent));
+}
+
+.module-procurement-process .pp-pg-riwayat-meta {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, var(--p-text-muted-color)));
+}
+
+.module-procurement-process .pp-pg-riwayat-batal {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: var(--p-red-600, #b91c1c);
+}
+
+.module-procurement-process .pp-pg-batal-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.module-procurement-process .pp-pg-batal-label span {
+  color: var(--p-red-500, #ef4444);
+}
+
+.module-procurement-process .pp-pg-info-badge--danger {
+  background: color-mix(in srgb, var(--p-red-500, #ef4444) 16%, transparent);
+  color: var(--p-red-700, #b91c1c);
+}
+
+.module-procurement-process .pp-pg-info-badge--ok {
+  background: color-mix(in srgb, var(--drc-success) 16%, transparent);
+  color: #15803d;
+}
+
+@media (max-width: 900px) {
+  .module-procurement-process .pp-pg-info-kpi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .module-procurement-process .pp-pg-info-kpi article:nth-child(2n + 1) {
+    border-left: 0;
+  }
+  .module-procurement-process .pp-pg-info-kpi article:nth-child(n + 3) {
+    border-top: 1px solid var(--drc-border);
+  }
+}
+
+/* ── Panel berbasis ringkasan (StagePanel) ── */
+.module-procurement-process .pp-st-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.65rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.module-procurement-process .pp-st-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.module-procurement-process .pp-st-card-head h4 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.module-procurement-process .pp-st-table-scroll {
+  overflow-x: auto;
+}
+
+.module-procurement-process .pp-st-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.module-procurement-process .pp-st-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--p-text-muted-color, var(--fw-text-muted, #64748b));
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--drc-border);
+  white-space: nowrap;
+}
+
+.module-procurement-process .pp-st-table td {
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--drc-border) 60%, transparent);
+  vertical-align: middle;
+}
+
+.module-procurement-process .pp-st-table .pp-st-right { text-align: right; }
+.module-procurement-process .pp-st-table .pp-st-center { text-align: center; }
+
+.module-procurement-process .pp-st-pill {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--p-text-muted-color, #64748b) 14%, transparent);
+  color: var(--p-text-muted-color, #475569);
+}
+.module-procurement-process .pp-st-pill--success { background: color-mix(in srgb, #16a34a 16%, transparent); color: #15803d; }
+.module-procurement-process .pp-st-pill--warn { background: color-mix(in srgb, #f59e0b 20%, transparent); color: #b45309; }
+.module-procurement-process .pp-st-pill--danger { background: color-mix(in srgb, #dc2626 16%, transparent); color: #b91c1c; }
+.module-procurement-process .pp-st-pill--info { background: color-mix(in srgb, #2563eb 15%, transparent); color: #1d4ed8; }
+
+.module-procurement-process .pp-st-tone--success { color: #15803d; }
+.module-procurement-process .pp-st-tone--warn { color: #b45309; }
+.module-procurement-process .pp-st-tone--danger { color: #b91c1c; }
+
+.module-procurement-process .pp-st-empty { margin: 0.25rem 0 0; }
+
+.module-procurement-process .pp-st-check {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.module-procurement-process .pp-st-check li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  font-size: 0.85rem;
+}
+
+.module-procurement-process .pp-st-check li > i { margin-top: 0.15rem; color: var(--p-text-muted-color, #94a3b8); }
+.module-procurement-process .pp-st-check--done > i { color: #16a34a !important; }
+.module-procurement-process .pp-st-check small { display: block; font-size: 0.75rem; color: var(--p-text-muted-color, #64748b); }
+.module-procurement-process .pp-st-soft { font-size: 0.72rem; margin-left: 0.3rem; color: var(--p-text-muted-color, #64748b); }
+
+.module-procurement-process .pp-st-aktual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  font-size: 0.8rem;
+  color: var(--p-text-muted-color, var(--fw-text-muted, #64748b));
+}

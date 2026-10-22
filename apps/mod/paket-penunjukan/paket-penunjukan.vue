@@ -5,6 +5,7 @@
 import { computed, ref } from 'vue';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { usePaketEdit } from '@/composables/usePaketEdit';
+import { useProcReqView } from '@/composables/useProcReqView';
 import { useAuthStore } from '@/stores/auth';
 import { useModulesStore } from '@/stores/modules';
 import EprocPaketListView from '../_shared/eproc-paket/EprocPaketListView.vue';
@@ -25,6 +26,7 @@ const LOCKED_METODE_KODE = PAKET_METODE_KODE.penunjukan;
 const auth = useAuthStore();
 const modulesStore = useModulesStore();
 const { openPaketCreate, openPaketEdit } = usePaketEdit(MODULE_ID);
+const { openProcReqView } = useProcReqView(MODULE_ID);
 
 // ============================================================
 // HEADER (fw_modules)
@@ -71,16 +73,20 @@ const pageError = ref('');
 // ============================================================
 // HANDLERS
 // ============================================================
-/** Buka detail di modul Semua Pengadaan (paket) — tahap/proses hidup di sana. */
+/** Detail → tab procurement-paket-view; proses / tender ulang → modul Semua Pengadaan (paket). */
 function openInPaket(row, view = 'detail') {
   const id = String(row?.paket_id ?? '').trim();
   if (!id) return;
+  if (view === 'detail') {
+    openProcReqView({ proc_req_id: id, proc_req_judul: row?.paket_judul, proc_req_nomor: row?.paket_kode });
+    return;
+  }
   const mod = findAuthModuleById(auth.modules, 'paket') || {
     module_id: 'paket',
     name: 'Semua Pengadaan',
     icon: 'ti ti-package',
   };
-  void modulesStore.openModule(mod, false, { paket_id: id, view }, true);
+  void modulesStore.openModule(mod, false, { paket_id: id, view, paket_judul: row?.paket_judul }, true);
 }
 
 /** Bentuk paket baru (form paket-edit). */
@@ -111,7 +117,7 @@ function onEdit(row) {
       @proses="(row) => openInPaket(row, 'proses')"
       @publish="(row) => openInPaket(row, 'detail')"
       @cancel="(row) => openInPaket(row, 'detail')"
-      @retender="(row) => openInPaket(row, 'detail')"
+      @retender="(row) => openInPaket(row, 'retender')"
       @error="(msg) => (pageError = msg)"
     />
   </div>

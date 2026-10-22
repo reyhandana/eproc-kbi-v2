@@ -853,6 +853,15 @@ html[data-theme='dark'] .module-procurement-request .drc-hl-match {
   white-space: nowrap;
 }
 
+.module-procurement-request .pl-src-list {
+  margin: 0;
+  padding-left: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  font-size: 0.8rem;
+}
+
 .module-procurement-request .pl-actions {
   display: flex;
   align-items: center;
@@ -970,6 +979,52 @@ html[data-theme='dark'] .module-procurement-request .drc-hl-match {
   font-weight: 600;
 }
 
+.pr-publish-judul {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.pr-publish-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pr-publish-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--p-content-border-color, var(--fw-border, #e2e8f0));
+  border-radius: 0.55rem;
+  cursor: pointer;
+}
+
+.pr-publish-mode span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.pr-publish-mode strong {
+  font-size: 0.88rem;
+}
+
+.pr-publish-mode small {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--p-text-muted-color, var(--fw-text-muted, #64748b));
+}
+
+.pr-publish-at {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
 /* Teks bantu kedua di bawah judul sel + keadaan kosong (dari plan.css) */
 .module-procurement-request .pl-sub {
   display: block;
@@ -983,4 +1038,43 @@ html[data-theme='dark'] .module-procurement-request .drc-hl-match {
   padding: 2rem 1rem;
   text-align: center;
   color: var(--drc-text-muted);
+}
+
+/* Empty state daftar — ikon lingkaran abu + teks tengah */
+.module-procurement-request .pl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-procurement-request .pl-empty-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--p-surface-200, var(--drc-surface-2, #e2e8f0));
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-procurement-request .pl-empty-ico .pi {
+  font-size: 1.5rem;
+}
+
+.module-procurement-request .pl-empty p {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.module-procurement-request .pl-table .p-datatable-tbody > tr.p-datatable-emptymessage > td,
+.module-procurement-request .pl-table .p-datatable-emptymessage td {
+  text-align: center !important;
 }

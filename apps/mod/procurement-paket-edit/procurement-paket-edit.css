@@ -1,0 +1,1016 @@
+/* Form Buat Paket — wizard 3 langkah (bp-*), token --drc-* */
+
+.module-procurement-paket-edit {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+  color: var(--drc-text);
+  position: absolute;
+  inset: 0;
+  left: calc(-1 * var(--fw-content-padding, 1rem));
+  right: calc(-1 * var(--fw-content-padding, 1rem));
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+.module-procurement-paket-edit .bp-head {
+  flex: 0 0 auto;
+  background: var(--drc-surface);
+  border-bottom: 1px solid var(--drc-border);
+  padding-block: 0.75rem 0.85rem;
+  padding-inline: calc(var(--fw-content-padding, 1rem) + 0.5rem);
+}
+
+.module-procurement-paket-edit .bp-crumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-paket-edit .bp-crumb .pi {
+  font-size: 0.65rem;
+  opacity: 0.7;
+}
+
+.module-procurement-paket-edit .bp-crumb strong {
+  color: var(--drc-primary);
+  font-weight: 700;
+}
+
+.module-procurement-paket-edit .bp-head-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.module-procurement-paket-edit .bp-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.module-procurement-paket-edit .bp-subtitle {
+  margin: 0.2rem 0 0;
+  max-width: 40rem;
+  color: var(--drc-text-muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.module-procurement-paket-edit .bp-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* ── Body ── */
+.module-procurement-paket-edit .bp-body {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-block: 0.75rem 1.25rem;
+  padding-inline: calc(var(--fw-content-padding, 1rem) + 0.5rem);
+  background: var(--drc-page-bg);
+}
+
+.module-procurement-paket-edit .bp-body > * {
+  flex: 0 0 auto;
+}
+
+.module-procurement-paket-edit .bp-loading {
+  display: flex;
+  justify-content: center;
+  padding: 2rem;
+}
+
+/* ── Stepper ── */
+.module-procurement-paket-edit .bp-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.75rem;
+}
+
+.module-procurement-paket-edit .bp-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 10rem;
+  min-width: 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 0.55rem;
+  background: transparent;
+  color: var(--drc-text-muted);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.module-procurement-paket-edit .bp-step:hover {
+  background: color-mix(in srgb, var(--drc-primary) 6%, transparent);
+}
+
+.module-procurement-paket-edit .bp-step--on {
+  border-color: color-mix(in srgb, var(--drc-primary) 35%, var(--drc-border));
+  background: color-mix(in srgb, var(--drc-primary) 10%, var(--drc-surface));
+  color: var(--drc-primary);
+  font-weight: 700;
+}
+
+.module-procurement-paket-edit .bp-step--done {
+  color: var(--drc-text);
+}
+
+.module-procurement-paket-edit .bp-step-num {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--drc-border);
+  background: var(--drc-surface);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* Langkah 1 — layout 3 kolom persis mockup: judul | mode+PR | tip */
+.module-procurement-paket-edit .bp-card--sumber {
+  padding: 0;
+  overflow: hidden;
+}
+
+.module-procurement-paket-edit .bp-sumber-layout {
+  display: grid;
+  grid-template-columns: minmax(11rem, 0.9fr) minmax(0, 1.6fr) minmax(11rem, 0.85fr);
+  align-items: stretch;
+  min-height: 14rem;
+}
+
+.module-procurement-paket-edit .bp-sumber-side {
+  padding: 1.15rem 1.15rem 1.25rem;
+  border-right: 1px solid var(--drc-border);
+}
+
+.module-procurement-paket-edit .bp-sumber-mini {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.85rem;
+}
+
+.module-procurement-paket-edit .bp-sumber-mini-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--drc-primary) 14%, var(--drc-surface));
+  color: var(--drc-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.module-procurement-paket-edit .bp-sumber-mini-track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  min-width: 3.5rem;
+  max-width: 7.5rem;
+  height: 0.45rem;
+  position: relative;
+}
+
+.module-procurement-paket-edit .bp-sumber-mini-track::before {
+  content: '';
+  position: absolute;
+  left: 0.15rem;
+  right: 0.15rem;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--drc-border);
+  border-radius: 1px;
+  z-index: 0;
+}
+
+.module-procurement-paket-edit .bp-sumber-mini-dot {
+  position: relative;
+  z-index: 1;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #cbd5e1;
+  flex-shrink: 0;
+}
+
+.module-procurement-paket-edit .bp-sumber-mini-dot--on {
+  background: var(--drc-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--drc-primary) 18%, transparent);
+}
+
+.module-procurement-paket-edit .bp-sumber-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--drc-text);
+}
+
+.module-procurement-paket-edit .bp-sumber-desc {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-paket-edit .bp-sumber-main {
+  padding: 1.15rem 1.15rem 1.25rem;
+  min-width: 0;
+}
+
+.module-procurement-paket-edit .bp-sumber-label {
+  margin: 0 0 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--drc-text);
+}
+
+.module-procurement-paket-edit .bp-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.module-procurement-paket-edit .bp-metode-field {
+  margin-bottom: 1rem;
+}
+
+.module-procurement-paket-edit .bp-metode-grid {
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+}
+
+.module-procurement-paket-edit .bp-mode-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem 0.65rem;
+  width: 100%;
+  padding: 0.85rem 0.85rem 0.9rem;
+  border: 1.5px solid var(--drc-border);
+  border-radius: 0.7rem;
+  background: var(--drc-surface);
+  color: var(--drc-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.module-procurement-paket-edit .bp-mode-card:hover:not(:disabled):not(.bp-mode-card--on) {
+  border-color: color-mix(in srgb, var(--drc-primary) 40%, var(--drc-border));
+}
+
+.module-procurement-paket-edit .bp-mode-card:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.module-procurement-paket-edit .bp-mode-card--on {
+  border-color: var(--drc-primary);
+  background: color-mix(in srgb, var(--drc-primary) 9%, #ffffff);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--drc-primary) 18%, transparent);
+}
+
+.module-procurement-paket-edit .bp-mode-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--drc-border) 55%, var(--drc-surface));
+  color: var(--drc-text-muted);
+  flex-shrink: 0;
+}
+
+.module-procurement-paket-edit .bp-mode-card--on .bp-mode-icon {
+  background: color-mix(in srgb, var(--drc-primary) 14%, #ffffff);
+  color: var(--drc-primary);
+}
+
+.module-procurement-paket-edit .bp-mode-icon .pi {
+  font-size: 0.95rem;
+}
+
+.module-procurement-paket-edit .bp-mode-body {
+  min-width: 0;
+}
+
+.module-procurement-paket-edit .bp-mode-body strong {
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.module-procurement-paket-edit .bp-mode-radio {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  border: 2px solid #cbd5e1;
+  background: #fff;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.module-procurement-paket-edit .bp-mode-card--on .bp-mode-radio {
+  border-color: var(--drc-primary);
+  background:
+    radial-gradient(circle at center, #fff 0 0.22rem, var(--drc-primary) 0.24rem 100%);
+}
+
+.module-procurement-paket-edit .bp-sumber-pr {
+  margin-top: 1rem;
+  max-width: none;
+  width: 100%;
+}
+
+.module-procurement-paket-edit .bp-sumber-pr-table {
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--drc-border);
+}
+
+.module-procurement-paket-edit .bp-sumber-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1.15rem 1.1rem 1.25rem;
+  background: color-mix(in srgb, var(--drc-primary) 5%, #f1f5f9);
+  border-left: 1px solid var(--drc-border);
+  color: var(--drc-text);
+}
+
+.module-procurement-paket-edit .bp-sumber-tip > .pi {
+  font-size: 1.05rem;
+  color: var(--drc-primary);
+}
+
+.module-procurement-paket-edit .bp-sumber-tip strong {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.module-procurement-paket-edit .bp-sumber-tip p {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--drc-text-muted);
+}
+
+@media (max-width: 960px) {
+  .module-procurement-paket-edit .bp-sumber-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .module-procurement-paket-edit .bp-sumber-side {
+    border-right: none;
+    border-bottom: 1px solid var(--drc-border);
+  }
+  .module-procurement-paket-edit .bp-sumber-tip {
+    border-left: none;
+    border-top: 1px solid var(--drc-border);
+  }
+  .module-procurement-paket-edit .bp-mode-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .module-procurement-paket-edit .bp-sumber-pr {
+    max-width: none;
+  }
+}
+
+.module-procurement-paket-edit .bp-step--on .bp-step-num {
+  border-color: var(--drc-primary);
+  background: var(--drc-primary);
+  color: #fff;
+}
+
+.module-procurement-paket-edit .bp-step--done .bp-step-num {
+  border-color: var(--drc-primary);
+  color: var(--drc-primary);
+}
+
+.module-procurement-paket-edit .bp-step-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Layout penuh (tanpa sidebar ringkasan/kelengkapan) ── */
+.module-procurement-paket-edit .bp-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.module-procurement-paket-edit .bp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.module-procurement-paket-edit .bp-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.75rem;
+  padding: 0.9rem 1rem;
+}
+
+/* Kartu item PR: full width */
+.module-procurement-paket-edit .bp-card--full {
+  width: 100%;
+  min-width: 0;
+}
+
+.module-procurement-paket-edit .bp-card--full .bp-table-scroll {
+  width: 100%;
+}
+
+.module-procurement-paket-edit .bp-card--full .p-datatable {
+  width: 100%;
+}
+
+.module-procurement-paket-edit .bp-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.module-procurement-paket-edit .bp-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.module-procurement-paket-edit .bp-card-title .pi {
+  color: var(--drc-primary);
+}
+
+.module-procurement-paket-edit .bp-card-sub {
+  margin: 0.2rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-procurement-paket-edit .bp-fields {
+  display: grid;
+  gap: 0.75rem 1rem;
+}
+
+.module-procurement-paket-edit .bp-fields--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.module-procurement-paket-edit .bp-span-2 {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .module-procurement-paket-edit .bp-fields--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .module-procurement-paket-edit .bp-span-2 {
+    grid-column: auto;
+  }
+}
+
+.module-procurement-paket-edit .bp-field label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.module-procurement-paket-edit .bp-req {
+  color: var(--drc-danger);
+}
+
+.module-procurement-paket-edit .bp-hint {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+}
+
+.module-procurement-paket-edit .bp-sub {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--drc-text-muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.module-procurement-paket-edit .bp-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.module-procurement-paket-edit .bp-pill--ok {
+  background: var(--drc-success-soft);
+  color: #15803d;
+}
+
+.module-procurement-paket-edit .bp-catalog-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem 9rem auto;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+@media (max-width: 720px) {
+  .module-procurement-paket-edit .bp-catalog-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-procurement-paket-edit .bp-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.module-procurement-paket-edit .bp-search > .pi {
+  position: absolute;
+  left: 0.65rem;
+  z-index: 1;
+  color: var(--drc-text-muted);
+  pointer-events: none;
+}
+
+.module-procurement-paket-edit .bp-search .p-inputtext {
+  padding-left: 2rem;
+}
+
+.module-procurement-paket-edit .bp-info-msg {
+  margin-bottom: 0.65rem;
+}
+
+.module-procurement-paket-edit .bp-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.module-procurement-paket-edit .bp-empty {
+  padding: 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-paket-edit .bp-sisa {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--drc-success-soft);
+  color: #15803d;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.module-procurement-paket-edit .bp-total {
+  margin: 0.65rem 0 0;
+  text-align: right;
+}
+
+.module-procurement-paket-edit .bp-invalid-input :deep(.p-inputnumber-input),
+.module-procurement-paket-edit .bp-invalid-input.p-inputnumber :deep(input) {
+  color: var(--drc-danger);
+  font-weight: 600;
+}
+
+.module-procurement-paket-edit .bp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.module-procurement-paket-edit .bp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--drc-primary);
+  text-decoration: none;
+}
+
+/* ── Dokumen paket (langkah Review) ── */
+.module-procurement-paket-edit .bp-doc-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.module-procurement-paket-edit .bp-doc-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  background: var(--drc-surface);
+}
+
+.module-procurement-paket-edit .bp-doc-toolbar-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.module-procurement-paket-edit .bp-doc-toolbar-text strong {
+  font-size: 0.9rem;
+}
+
+.module-procurement-paket-edit .bp-doc-toolbar-text span {
+  font-size: 0.78rem;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-paket-edit .bp-doc {
+  background: #fff;
+  color: #0f172a;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.5rem;
+  padding: 1.25rem 1.35rem 1.5rem;
+  box-shadow: 0 1px 2px color-mix(in srgb, #0f172a 6%, transparent);
+}
+
+.module-procurement-paket-edit .bp-doc-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14rem;
+  gap: 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 2px solid #0f172a;
+  margin-bottom: 1rem;
+}
+
+.module-procurement-paket-edit .bp-doc-org {
+  margin: 0 0 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.module-procurement-paket-edit .bp-doc-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.module-procurement-paket-edit .bp-doc-sub {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  color: #475569;
+  white-space: pre-wrap;
+}
+
+.module-procurement-paket-edit .bp-doc-meta-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.module-procurement-paket-edit .bp-doc-side-dl {
+  margin: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  text-align: right;
+}
+
+.module-procurement-paket-edit .bp-doc-side-dl dt {
+  font-size: 0.68rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.module-procurement-paket-edit .bp-doc-side-dl dd {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.module-procurement-paket-edit .bp-doc-section {
+  margin-bottom: 1.1rem;
+}
+
+.module-procurement-paket-edit .bp-doc-h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 0.3rem;
+}
+
+.module-procurement-paket-edit .bp-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 1rem;
+  margin: 0;
+}
+
+.module-procurement-paket-edit .bp-doc-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.module-procurement-paket-edit .bp-doc-grid dt {
+  font-size: 0.7rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.module-procurement-paket-edit .bp-doc-grid dd {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.module-procurement-paket-edit .bp-doc-money {
+  color: #0f766e;
+}
+
+.module-procurement-paket-edit .bp-doc-list,
+.module-procurement-paket-edit .bp-doc-ol {
+  margin: 0;
+  padding-left: 1.15rem;
+  font-size: 0.85rem;
+}
+
+.module-procurement-paket-edit .bp-doc-list li,
+.module-procurement-paket-edit .bp-doc-ol li {
+  margin-bottom: 0.35rem;
+}
+
+.module-procurement-paket-edit .bp-doc-spec {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: #64748b;
+  margin-top: 0.1rem;
+}
+
+.module-procurement-paket-edit .bp-doc-muted {
+  font-weight: 400;
+  color: #64748b;
+  font-size: 0.8rem;
+}
+
+.module-procurement-paket-edit .bp-doc-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.module-procurement-paket-edit .bp-doc-empty,
+.module-procurement-paket-edit .bp-doc-empty-cell {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #94a3b8;
+  font-style: italic;
+  text-align: center;
+  padding: 0.65rem;
+}
+
+.module-procurement-paket-edit .bp-doc-table-wrap {
+  overflow-x: auto;
+}
+
+.module-procurement-paket-edit .bp-doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.module-procurement-paket-edit .bp-doc-table th,
+.module-procurement-paket-edit .bp-doc-table td {
+  border: 1px solid #e2e8f0;
+  padding: 0.4rem 0.5rem;
+  vertical-align: top;
+}
+
+.module-procurement-paket-edit .bp-doc-table th {
+  background: #f8fafc;
+  font-weight: 700;
+  text-align: left;
+}
+
+.module-procurement-paket-edit .bp-doc-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.module-procurement-paket-edit .bp-doc-table tfoot td {
+  background: #f8fafc;
+}
+
+.module-procurement-paket-edit .bp-doc-sign {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+  margin-top: 1.75rem;
+  padding-top: 0.5rem;
+}
+
+.module-procurement-paket-edit .bp-doc-sign-box {
+  text-align: center;
+  font-size: 0.82rem;
+}
+
+.module-procurement-paket-edit .bp-doc-sign-box > p {
+  margin: 0;
+  color: #475569;
+}
+
+.module-procurement-paket-edit .bp-doc-sign-line {
+  height: 3.5rem;
+  border-bottom: 1px solid #94a3b8;
+  margin: 0.35rem 1.5rem 0.5rem;
+}
+
+.module-procurement-paket-edit .bp-doc-sign-name {
+  font-weight: 700 !important;
+  color: #0f172a !important;
+}
+
+@media (max-width: 720px) {
+  .module-procurement-paket-edit .bp-doc-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .module-procurement-paket-edit .bp-doc-meta-side {
+    align-items: flex-start;
+  }
+
+  .module-procurement-paket-edit .bp-doc-side-dl {
+    text-align: left;
+  }
+
+  .module-procurement-paket-edit .bp-doc-grid,
+  .module-procurement-paket-edit .bp-doc-sign {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Cetak: hanya dokumen; shell wizard disembunyikan */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #bp-doc-print-root,
+  #bp-doc-print-root * {
+    visibility: visible !important;
+  }
+
+  #bp-doc-print-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .module-procurement-paket-edit .no-print,
+  .module-procurement-paket-edit .bp-head,
+  .module-procurement-paket-edit .bp-footer,
+  .module-procurement-paket-edit .bp-steps {
+    display: none !important;
+  }
+}
+
+/* ── Footer ── */
+.module-procurement-paket-edit .bp-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.6rem;
+  padding-inline: calc(var(--fw-content-padding, 1rem) + 0.5rem);
+  background: var(--drc-surface);
+  border-top: 1px solid var(--drc-border);
+}
+
+.module-procurement-paket-edit .bp-footer-spacer {
+  flex: 1;
+}
+
+/* Status tag (RefStatusTag lokal) */
+.module-procurement-paket-edit .drc-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem 0.22rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.module-procurement-paket-edit .drc-status-tag--active { background: var(--drc-success-soft); color: #15803d; }
+.module-procurement-paket-edit .drc-status-tag--warn { background: var(--drc-warn-soft); color: #b45309; }
+.module-procurement-paket-edit .drc-status-tag--danger { background: var(--drc-danger-soft); color: #b91c1c; }
+.module-procurement-paket-edit .drc-status-tag--info { background: var(--drc-info-soft); color: #1d4ed8; }
+.module-procurement-paket-edit .drc-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+
+/* Dialog item (teleport) — tetap pe-dialog bila dipakai komponen anak */
+.pe-dialog .pe-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; }
+.pe-dialog .pe-field label { display: block; margin-bottom: 0.3rem; font-size: 0.8rem; font-weight: 600; }
+.pe-dialog .pe-span-2 { grid-column: span 2; }
+.pe-dialog .pld-req { color: #ef4444; }
+@media (max-width: 640px) {
+  .pe-dialog .pe-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .pe-dialog .pe-span-2 { grid-column: auto; }
+}
+.pe-select-footer { padding: 0.25rem 0.5rem; border-top: 1px solid var(--p-content-border-color, #e2e8f0); }

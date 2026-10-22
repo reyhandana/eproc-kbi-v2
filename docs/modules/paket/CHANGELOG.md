@@ -1,5 +1,47 @@
 # Changelog: paket
 
+## 2026-10-22 — kolom Progress (donut) di daftar
+
+### Added
+- Kolom **Progress** di daftar Semua Pengadaan: donut persen tahap selesai/dilewati dari total tahap (`ProgressDonut.vue`, SVG tanpa dependensi; tooltip "n dari m tahap selesai"; "—" bila paket belum punya tahapan).
+- Daftar paket (`paketList`) mengembalikan `tahap_total` dan `tahap_selesai`.
+
+## 2026-10-22 — detail dibuka di procurement-paket-view
+
+### Changed
+- Klik **Lihat detail** / judul paket di daftar membuka tab baru `procurement-paket-view` (`paket_id` = `proc_req_id`), bukan layar detail di modul ini. Berlaku juga untuk "Simpan & Lanjutkan" dan paket tender ulang baru.
+- `paket-tender` / `paket-tender-terbatas` / `paket-penunjukan`: detail langsung ke `procurement-paket-view`; tender ulang membuka `paket` dengan `view: 'retender'` (dialog alasan).
+- Payload `view: 'detail'` ke modul `paket` meneruskan ke `procurement-paket-view`.
+
+### Removed
+- `PaketDetailView.vue` dan `PaketWorkspace.vue` (layar detail + ruang kerja tahap di dalam detail). Layar **Detail proses** (`ProsesView`) tetap ada.
+
+## 2026-10-22 — query setelah drop proc_req*
+
+### Fixed
+- Daftar/detail paket tidak lagi query `paket_proc_req` / `proc_req*` (sudah di-drop); sumber PR lewat `paket_item_source` → `request_lingkup*`.
+- Retender menyalin anak lewat `paket_item` + `paket_item_source` (bukan junction usang).
+- Label detail: **Sumber Purchase Request**.
+
+## 2026-10-22 — edit data hanya di procurement-request
+
+### Changed
+- Tombol **Bentuk Paket** / **Ubah** di katalog `paket*` dihapus/diblokir; pembentukan & ubah data lewat **Paket Pengadaan** (`procurement-request` → `procurement-paket-edit`).
+- `usePaketEdit` dan `paket_update` mengalihkan/menolak dengan pesan yang sama.
+
+## 2026-10-22 — katalog hanya published+ + status_nomor
+
+### Changed
+- Daftar modul `paket` / `paket-tender` / dll. hanya status **`status_nomor` ≥ 6** (`published` … `tender_ulang`); draft–disetujui tetap di `procurement-request`.
+- Konstanta `PAKET_STATUS_NOMOR` / `STATUS_NOMOR` (draft=1 … published=6 …).
+
+## 2026-10-22 — merge ProcReq + status publish dari disetujui
+
+### Changed
+- Status `paket_status` digabung dengan fase approval (`pending`, `disetujui`, …); **publish** dari `disetujui` (draft legacy masih diterima).
+- Pembentukan dari ProcReq terpisah dinonaktifkan — pakai `procurement-paket-edit` + `paket_item_source`.
+- Migrasi data: skrip `221` (wipe paket* lalu isi dari proc_req*); drop `proc_req*` di `223` (konfirmasi terpisah).
+
 ## 2026-10-21 — buka dari modul metode
 
 ### Changed

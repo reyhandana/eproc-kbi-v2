@@ -3,15 +3,14 @@
 // IMPORTS
 // ============================================================
 import { computed, ref } from 'vue';
-import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useProcReqEdit } from '@/composables/useProcReqEdit';
+import { useRequestView } from '@/composables/useRequestView';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
-import InboxDetailView from './components/InboxDetailView.vue';
 import InboxListView from './components/InboxListView.vue';
 import './request-inbox.css';
 
@@ -21,14 +20,15 @@ import './request-inbox.css';
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'request-inbox';
 
-// Dispatcher API + RBAC + toast + formatter + buka form ProcReq
+// Dispatcher API + RBAC + toast + formatter + buka detail PR / form ProcReq
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
-const { can: canProcEdit } = useRbac('procurement-request-edit');
+const { can: canProcEdit } = useRbac('procurement-paket-edit');
 const toast = useToast();
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const { openProcReqCreate } = useProcReqEdit(MODULE_ID);
+const { openRequestView } = useRequestView(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -67,84 +67,55 @@ const breadcrumbCurrent = computed(() => {
 // ============================================================
 // LOCAL STATE
 // ============================================================
-/** Layar aktif: list | detail. */
-const currentView = ref('list');
-/** Detail inbox aktif. */
-const detail = ref(null);
 /** Error muat halaman. */
 const pageError = ref('');
-/** Spinner muat detail. */
-const bootLoading = ref(false);
-/** Sedang menandai siap. */
-const marking = ref(false);
 /** Ref list untuk reload. */
 const listRef = ref(null);
 
 // ============================================================
-// NAVIGASI
+// HANDLERS
 // ============================================================
-/** Muat detail satu PR. */
-async function loadDetail(requestId) {
-  const res = await module(MODULE_ID, 'inbox', 'get', { request_id: requestId });
-  detail.value = res?.result ?? res;
+/** Buka detail PR di modul request-view (tab baru). */
+function handleView(row) {
+  openRequestView(row);
 }
 
-/** Kembali ke list. */
-async function goList() {
-  currentView.value = 'list';
-  detail.value = null;
-  pageError.value = '';
-  await listRef.value?.reload?.();
-}
-
-/** Buka detail PR. */
-async function goDetail(row) {
-  bootLoading.value = true;
-  pageError.value = '';
-  try {
-    await loadDetail(row.request_id);
-    currentView.value = 'detail';
-  } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    bootLoading.value = false;
+/** Tandai siap dikonsolidasi dari daftar, lalu muat ulang. */
+async function handleMarkReady(row) {
+  const id = String(row?.request_id ?? '').trim();
+  if (!id) return;
+  if (!can('inbox_mark_ready')) {
+    toast.error('Anda tidak memiliki akses untuk menandai PR siap dikonsolidasi.');
+    return;
   }
-}
-
-/** Tandai siap dikonsolidasi lalu muat ulang detail. */
-async function handleMarkReady() {
-  if (!detail.value?.request_id) return;
-  marking.value = true;
   pageError.value = '';
   try {
-    const res = await module(MODULE_ID, 'inbox', 'mark_ready', { request_id: detail.value.request_id });
+    const res = await module(MODULE_ID, 'inbox', 'mark_ready', { request_id: id });
     toast.success(res.message || 'Ditandai siap dikonsolidasi.');
-    await loadDetail(detail.value.request_id);
+    await listRef.value?.reload?.();
   } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    marking.value = false;
+    toast.error(formatUserFacingError(e));
   }
 }
 
 /**
- * Buka form ProcReq dengan PR terpilih.
- * @param {Array<{ request_id?: string }>} rows
+ * Buka form ProcReq — bawa objek PR penuh agar Select langsung terisi.
+ * @param {Array<Record<string, unknown>>} rows
  */
 function handleCreateDraft(rows) {
-  const ids = (rows ?? []).map((r) => String(r.request_id ?? '').trim()).filter(Boolean);
-  if (!ids.length) {
+  const list = (Array.isArray(rows) ? rows : []).filter((r) => String(r?.request_id ?? '').trim());
+  if (!list.length) {
     toast.info('Pilih minimal satu PR yang siap dikonsolidasi.');
     return;
   }
   if (!canProcEdit('proc_req_insert') && !canProcEdit('data_list')) {
-    toast.error('Anda tidak memiliki akses untuk membuat Procurement Request.');
+    toast.error('Anda tidak memiliki akses untuk membuat paket pengadaan.');
     return;
   }
   openProcReqCreate({
-    pola: ids.length > 1 ? 'konsolidasi' : 'pr_langsung',
-    request_ids: ids,
-    title: ids.length > 1 ? 'Buat Draft Requisition (Konsolidasi)' : 'Buat Draft Requisition',
+    pola: list.length > 1 ? 'konsolidasi' : 'pr_langsung',
+    request_seed: list,
+    title: list.length > 1 ? 'Buat Paket (Konsolidasi)' : 'Buat Paket Pengadaan',
   });
 }
 </script>
@@ -152,32 +123,20 @@ function handleCreateDraft(rows) {
 <template>
   <div class="module-request-inbox">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
-    <div v-if="bootLoading" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 
     <InboxListView
-      v-show="currentView === 'list'"
       ref="listRef"
       :module-id="MODULE_ID"
       :module-title="moduleTitle"
       :module-subtitle="moduleSubtitle"
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
-      @view="goDetail"
-      @create-draft="handleCreateDraft"
-      @error="(m) => (pageError = m)"
-    />
-
-    <InboxDetailView
-      v-if="currentView === 'detail' && detail && !bootLoading"
-      :detail="detail"
-      :breadcrumb-group="breadcrumbGroup"
-      :breadcrumb-current="breadcrumbCurrent"
-      :marking="marking"
-      :can-mark="can('inbox_mark_ready')"
       :can-create-draft="canProcEdit('proc_req_insert') || canProcEdit('data_list')"
-      @back="goList"
+      :can-mark="can('inbox_mark_ready')"
+      @view="handleView"
       @mark-ready="handleMarkReady"
       @create-draft="handleCreateDraft"
+      @error="(m) => (pageError = m)"
     />
   </div>
 </template>

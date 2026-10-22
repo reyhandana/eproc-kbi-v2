@@ -808,3 +808,83 @@ html[data-theme='dark'] .module-stage-prakualifikasi .drc-hl-match {
 @media (prefers-color-scheme: dark) {
   .module-stage-prakualifikasi .aw-bubble--a { background: #1e3a8a; color: #dbeafe; }
 }
+
+/* Nomor baris tabel */
+.module-stage-prakualifikasi .pl-row-no {
+  font-variant-numeric: tabular-nums;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+  font-size: 0.8rem;
+}
+
+/* Empty state daftar — ikon lingkaran abu + teks tengah */
+.module-stage-prakualifikasi .pl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-stage-prakualifikasi .pl-empty-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--p-surface-200, var(--drc-surface-2, #e2e8f0));
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-stage-prakualifikasi .pl-empty-ico .pi {
+  font-size: 1.5rem;
+}
+
+.module-stage-prakualifikasi .pl-empty p {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.module-stage-prakualifikasi .pl-table .p-datatable-tbody > tr.p-datatable-emptymessage > td,
+.module-stage-prakualifikasi .pl-table .p-datatable-emptymessage td {
+  text-align: center !important;
+}
+
+/* Sel paket: judul + kode bertumpuk */
+.module-stage-prakualifikasi .pl-paket-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.12rem;
+  min-width: 0;
+  max-width: 22rem;
+}
+
+.module-stage-prakualifikasi .pl-paket-cell .pl-link {
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.module-stage-prakualifikasi .pl-paket-cell .pl-sub {
+  display: block;
+  margin-top: 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-stage-prakualifikasi .pl-paket-title {
+  display: block;
+  font-weight: 600;
+  font-size: 0.88rem;
+  line-height: 1.35;
+  color: var(--drc-text, var(--p-text-color, #0f172a));
+}

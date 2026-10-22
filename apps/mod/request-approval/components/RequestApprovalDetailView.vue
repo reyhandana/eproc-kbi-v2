@@ -328,7 +328,7 @@ defineExpose({ closeDialog });
             <p class="rv-rincian-head">Rincian kebutuhan</p>
             <div class="pl-table-scroll">
               <DataTable :value="row.items || []" data-key="request_lingkup_item_id" size="small">
-                <template #empty><div class="pl-empty">Belum ada rincian.</div></template>
+                <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada rincian.</p></div></template>
                 <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
                 <Column field="request_lingkup_item_nama" header="Barang/Jasa" />
                 <Column field="request_lingkup_item_spesifikasi" header="Spesifikasi" />

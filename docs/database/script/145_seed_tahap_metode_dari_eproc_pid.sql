@@ -60,40 +60,44 @@ BEGIN
     -- 4) Pemetaan metode-tahap: (metode, tahap, urutan, wajib, tampil vendor).
     EXECUTE format($q$
         WITH peta(metode_kode, tahap_kode, urutan, wajib, vendor) AS (VALUES
+            -- undangan digabung ke pengumuman (lihat skrip 233)
             ('tender-terbatas','pengumuman',1,true,false),
-            ('tender-terbatas','undangan',2,true,false),
-            ('tender-terbatas','aanwijzing',3,true,true),
-            ('tender-terbatas','beauty_contest',4,false,true),
-            ('tender-terbatas','penawaran_harga',5,true,true),
-            ('tender-terbatas','evaluasi_teknis',6,true,false),
-            ('tender-terbatas','klarifikasi_negosiasi',7,true,true),
-            ('tender-terbatas','penetapan_pemenang',8,true,true),
-            ('tender-terbatas','masa_sanggah',9,false,true),
-            ('tender-terbatas','po_spk',10,false,true),
-            ('tender-terbatas','kontrak',11,false,true),
+            ('tender-terbatas','aanwijzing',2,true,true),
+            ('tender-terbatas','beauty_contest',3,false,true),
+            ('tender-terbatas','penawaran_harga',4,true,true),
+            ('tender-terbatas','evaluasi_teknis',5,true,false),
+            ('tender-terbatas','klarifikasi_negosiasi',6,true,true),
+            ('tender-terbatas','penetapan_pemenang',7,true,true),
+            ('tender-terbatas','masa_sanggah',8,false,true),
+            ('tender-terbatas','po_spk',9,false,true),
+            ('tender-terbatas','kontrak',10,false,true),
 
             ('pengadaan-langsung','penawaran_harga',1,false,true),
             ('pengadaan-langsung','klarifikasi_negosiasi',2,false,true),
             ('pengadaan-langsung','po_spk',3,false,true),
             ('pengadaan-langsung','kontrak',4,false,true),
 
-            ('penunjukan-langsung','aanwijzing',1,false,true),
-            ('penunjukan-langsung','penawaran_harga',2,false,true),
-            ('penunjukan-langsung','klarifikasi_negosiasi',3,true,true),
-            ('penunjukan-langsung','po_spk',4,true,true),
-            ('penunjukan-langsung','kontrak',5,true,true),
+            -- pengumuman di depan (undangan digabung; selaras skrip 233/240)
+            ('penunjukan-langsung','pengumuman',1,true,false),
+            ('penunjukan-langsung','aanwijzing',2,false,true),
+            ('penunjukan-langsung','penawaran_harga',3,false,true),
+            ('penunjukan-langsung','klarifikasi_negosiasi',4,true,true),
+            ('penunjukan-langsung','po_spk',5,true,true),
+            ('penunjukan-langsung','kontrak',6,true,true),
 
-            ('penunjukan-langsung-mitra-bisnis','aanwijzing',1,true,true),
-            ('penunjukan-langsung-mitra-bisnis','penawaran_harga',2,true,true),
-            ('penunjukan-langsung-mitra-bisnis','klarifikasi_negosiasi',3,true,true),
-            ('penunjukan-langsung-mitra-bisnis','po_spk',4,true,true),
-            ('penunjukan-langsung-mitra-bisnis','kontrak',5,true,true),
+            ('penunjukan-langsung-mitra-bisnis','pengumuman',1,true,false),
+            ('penunjukan-langsung-mitra-bisnis','aanwijzing',2,true,true),
+            ('penunjukan-langsung-mitra-bisnis','penawaran_harga',3,true,true),
+            ('penunjukan-langsung-mitra-bisnis','klarifikasi_negosiasi',4,true,true),
+            ('penunjukan-langsung-mitra-bisnis','po_spk',5,true,true),
+            ('penunjukan-langsung-mitra-bisnis','kontrak',6,true,true),
 
-            ('kerjasama-langsung','aanwijzing',1,true,true),
-            ('kerjasama-langsung','penawaran_harga',2,false,true),
-            ('kerjasama-langsung','klarifikasi_negosiasi',3,false,true),
-            ('kerjasama-langsung','po_spk',4,true,true),
-            ('kerjasama-langsung','kontrak',5,true,true)
+            ('kerjasama-langsung','pengumuman',1,true,false),
+            ('kerjasama-langsung','aanwijzing',2,true,true),
+            ('kerjasama-langsung','penawaran_harga',3,false,true),
+            ('kerjasama-langsung','klarifikasi_negosiasi',4,false,true),
+            ('kerjasama-langsung','po_spk',5,true,true),
+            ('kerjasama-langsung','kontrak',6,true,true)
         )
         INSERT INTO %1$I.md_metode_tahap
             (tenant_id, metode_id, tahap_id, metode_tahap_urutan, metode_tahap_wajib, metode_tahap_tampil_vendor, metode_tahap_default)

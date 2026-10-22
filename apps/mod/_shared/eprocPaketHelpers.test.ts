@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    isPaketStatusKatalog,
+    paketStatusNomor,
+    paketStatusesAtLeast,
+    PAKET_STATUS_NOMOR,
     assertPaketCancellable,
     assertPaketEditable,
     assertPaketRetenderable,
@@ -42,7 +46,7 @@ describe('matriks aksi per status', () => {
         for (const s of ['published', 'berjalan', 'selesai']) assert.throws(() => assertPaketEditable(s));
     });
     it('batal: sebelum kontrak dan belum selesai', () => {
-        for (const s of ['draft', 'published', 'berjalan', 'evaluasi']) assert.equal(canCancelPaket(s), true);
+        for (const s of ['draft', 'disetujui', 'published', 'berjalan', 'evaluasi']) assert.equal(canCancelPaket(s), true);
         for (const s of ['selesai', 'dibatalkan', 'tender_ulang']) assert.equal(canCancelPaket(s), false);
         assert.doesNotThrow(() => assertPaketCancellable('berjalan', false));
         assert.throws(() => assertPaketCancellable('berjalan', true));
@@ -81,5 +85,19 @@ describe('penggabungan ProcReq', () => {
         );
         assert.deepEqual(rows.map((r) => [r.tahap_id, r.urutan]), [['t1', 1], ['t2', 2]]);
         assert.deepEqual(buildPaketTahapRows([], [{ tahap_id: 'd1', urutan: 3 }]).map((r) => r.tahap_id), ['d1']);
+    });
+});
+
+describe('status_nomor katalog', () => {
+    it('draft < published; katalog = published ke atas', () => {
+        assert.equal(paketStatusNomor('draft'), 1);
+        assert.equal(paketStatusNomor('published'), 6);
+        assert.equal(isPaketStatusKatalog('draft'), false);
+        assert.equal(isPaketStatusKatalog('disetujui'), false);
+        assert.equal(isPaketStatusKatalog('published'), true);
+        assert.equal(isPaketStatusKatalog('berjalan'), true);
+        assert.ok(paketStatusesAtLeast().includes('published'));
+        assert.ok(!paketStatusesAtLeast().includes('draft'));
+        assert.equal(PAKET_STATUS_NOMOR.published, 6);
     });
 });

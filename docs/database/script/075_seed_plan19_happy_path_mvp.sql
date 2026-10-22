@@ -497,7 +497,7 @@ BEGIN
             kontrak_versi_id, tenant_id, kontrak_id, kontrak_versi_nomor, kontrak_versi_tipe,
             kontrak_versi_url, created_by, created_at
         )
-        VALUES ('a19e0071-0000-4000-8000-000000000001', %L, %L, 1, 'draft', '/seed/kontrak-mvp.pdf', %L, NOW())
+        VALUES ('a19e0071-0000-4000-8000-000000000001', %L, %L, 1, 'draft', '/storage/seed/lorem-ipsum.pdf', %L, NOW())
         ON CONFLICT (kontrak_id, kontrak_versi_nomor) DO NOTHING
         $sql$,
         v_schema, v_tenant, v_kontrak, v_actor
@@ -525,7 +525,7 @@ BEGIN
             created_by, created_at
         )
         VALUES (
-            'a19e0073-0000-4000-8000-000000000001', %L, %L, '/seed/agreement-mvp.pdf', CURRENT_DATE - 3, %L, NOW()
+            'a19e0073-0000-4000-8000-000000000001', %L, %L, '/storage/seed/lorem-ipsum.pdf', CURRENT_DATE - 3, %L, NOW()
         )
         ON CONFLICT (kontrak_id) DO NOTHING
         $sql$,
@@ -539,7 +539,7 @@ BEGIN
             bast_status, bast_pemeriksa_user_id, created_by, approved_by, created_at
         )
         VALUES (
-            'a19e0074-0000-4000-8000-000000000001', %L, %L, '/seed/bast-mvp.pdf', NOW() - INTERVAL '1 day',
+            'a19e0074-0000-4000-8000-000000000001', %L, %L, '/storage/seed/lorem-ipsum.pdf', NOW() - INTERVAL '1 day',
             'approved', %L, %L, %L, NOW()
         )
         ON CONFLICT (bast_id) DO UPDATE

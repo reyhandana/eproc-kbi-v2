@@ -6,29 +6,38 @@ import {
     assertProcReqCancellable,
     assertProcReqDeletable,
     assertProcReqEditable,
+    assertProcReqPublishable,
     assertProcReqSubmittable,
     canTransition,
     formatProcReqNomor,
     missingForSubmit,
     parsePola,
+    parsePublishMode,
     resolveProcReqSort,
     sisaQty,
     validateSumberByPola,
 } from './eprocProcReqHelpers.js';
 
 describe('status & transisi', () => {
-    it('edit/ajukan hanya draft & dikembalikan; hapus + ditolak; batal hanya disetujui', () => {
-        for (const s of ['draft', 'dikembalikan']) {
+    it('edit user: draft/revisi/disetujui; published terkunci; ajukan/hapus/batal', () => {
+        for (const s of ['draft', 'dikembalikan', 'disetujui']) {
             assert.doesNotThrow(() => assertProcReqEditable(s));
+        }
+        for (const s of ['draft', 'dikembalikan']) {
             assert.doesNotThrow(() => assertProcReqSubmittable(s));
         }
-        for (const s of ['pending', 'disetujui', 'ditolak', 'dibatalkan', 'menjadi_paket']) {
+        for (const s of ['pending', 'ditolak', 'dibatalkan', 'published', 'berjalan']) {
             assert.throws(() => assertProcReqEditable(s));
         }
         assert.doesNotThrow(() => assertProcReqDeletable('ditolak'));
         assert.throws(() => assertProcReqDeletable('disetujui'));
         assert.doesNotThrow(() => assertProcReqCancellable('disetujui'));
         assert.throws(() => assertProcReqCancellable('pending'));
+        assert.doesNotThrow(() => assertProcReqPublishable('disetujui'));
+        assert.throws(() => assertProcReqPublishable('draft'));
+        assert.equal(parsePublishMode('langsung'), 'langsung');
+        assert.equal(parsePublishMode('terjadwal'), 'terjadwal');
+        assert.throws(() => parsePublishMode('besok'));
     });
     it('matriks transisi', () => {
         assert.equal(canTransition('draft', 'pending'), true);
@@ -38,8 +47,9 @@ describe('status & transisi', () => {
         assert.equal(canTransition('disetujui', 'dibatalkan'), true);
         assert.equal(canTransition('draft', 'disetujui'), false);
         assert.equal(canTransition('ditolak', 'pending'), false);
-        assert.equal(canTransition('menjadi_paket', 'dibatalkan'), false);
-        assert.equal(canTransition('menjadi_paket', 'disetujui'), true);
+        assert.equal(canTransition('disetujui', 'published'), true);
+        assert.equal(canTransition('published', 'berjalan'), true);
+        assert.equal(canTransition('draft', 'published'), false);
     });
 });
 
@@ -49,7 +59,7 @@ describe('nomor, pola, sort', () => {
         assert.equal(parsePola('KONSOLIDASI'), 'konsolidasi');
         assert.equal(parsePola('rup_langsung'), 'pr_langsung');
         assert.throws(() => parsePola('lain'));
-        assert.deepEqual(resolveProcReqSort('hps', 'desc', true), { column: 'p.hps', dir: 'desc' });
+        assert.deepEqual(resolveProcReqSort('hps', 'desc', true), { column: 'p.paket_hps', dir: 'desc' });
         assert.equal(resolveProcReqSort('hps; drop', 'asc', true), null);
         assert.equal(resolveProcReqSort('metode', 'asc', false), null);
     });

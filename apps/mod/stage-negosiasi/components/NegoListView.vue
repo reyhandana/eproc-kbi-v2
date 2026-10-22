@@ -11,6 +11,7 @@ import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
+import { useProcurementProcess } from '@/composables/useProcurementProcess';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
@@ -112,14 +113,44 @@ const pageNumbers = computed(() => {
 });
 /** Rentang baris yang tampil: "1–5". */
 const rangeText = computed(() => (total.value === 0 ? '0' : `${first.value + 1}–${Math.min(first.value + limit.value, total.value)}`));
+
+/** Nomor urut baris (lintas halaman). */
+function rowNo(index) {
+  return first.value + index + 1;
+}
+
+/** Format tanggal singkat (DM3Y); kosong/invalid → em dash. */
+function tgl(v, fmt = 'DM3Y') {
+  if (v == null || v === '') return '—';
+  const s = formatDate(v, fmt);
+  if (!s || s === 'invalid date') return '—';
+  return s;
+}
+
+/** Rentang dua tanggal. */
+function tglRange(a, b, fmt = 'DM3Y') {
+  const x = tgl(a, fmt);
+  const y = tgl(b, fmt);
+  if (x === '—' && y === '—') return '—';
+  if (x === '—') return y;
+  if (y === '—') return x;
+  return `${x} – ${y}`;
+}
+
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+
+// Buka kertas kerja pengadaan paket dari baris daftar.
+const { openProcurementProcess } = useProcurementProcess(props.moduleId);
 
 /** Item menu kebab untuk baris aktif. */
 const rowMenuItems = computed(() => {
   const r = menuRow.value;
   if (!r) return [];
   const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
+  if (r.paket_id) {
+    items.push({ label: 'Buka kertas kerja', icon: 'pi pi-play-circle', command: () => openProcurementProcess(r) });
+  }
   if (aksiTersedia(r)) {
     items.push({ label: aksiLabel, icon: 'pi pi-comments', command: () => emit('edit', r) });
   }
@@ -337,25 +368,35 @@ defineExpose({ reload: loadRows });
     <!-- ── Tabel ── -->
     <section class="pl-table-card">
       <div class="pl-table-scroll">
-        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable
-          scroll-height="flex"
-          @sort="onSort"
-      >
+        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable scroll-height="flex" @sort="onSort">
           <template #empty>
-            <div class="pl-empty">Belum ada paket pada tahap klarifikasi/negosiasi untuk filter ini.</div>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>Belum ada paket pada tahap klarifikasi/negosiasi untuk filter ini.</p>
+            </div>
           </template>
+          <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+            <template #body="{ index }">
+              <span class="pl-row-no">{{ rowNo(index) }}</span>
+            </template>
+          </Column>
           <Column field="paket" header="Paket" sortable style="min-width: 15rem">
             <template #body="{ data }">
-              <button type="button" class="pl-link" @click="emit('view', data)">
-                <RefHighlightText :text="data.paket_judul" :keyword="appliedKeyword" />
-              </button>
-              <span class="pl-sub"><RefHighlightText :text="data.paket_kode || ''" :keyword="appliedKeyword" /><template v-if="data.tahun_anggaran"> • {{ data.tahun_anggaran }}</template></span>
+              <div class="pl-paket-cell">
+                <button type="button" class="pl-link" @click="emit('view', data)">
+                  <RefHighlightText :text="data.paket_judul || '—'" :keyword="appliedKeyword" />
+                </button>
+                <span class="pl-sub">
+                  <RefHighlightText :text="data.paket_kode || '—'" :keyword="appliedKeyword" />
+                  <template v-if="data.tahun_anggaran"> · {{ data.tahun_anggaran }}</template>
+                </span>
+              </div>
             </template>
           </Column>
           <Column header="Negosiasi" style="min-width: 13rem">
             <template #body="{ data }">
               <strong>{{ data.jumlah_penyedia }}</strong> penyedia
-              <span class="pl-sub"><template v-if="data.ronde_terakhir">Ronde terakhir {{ data.ronde_terakhir }} • </template>{{ data.ba_disetujui }} BA disetujui</span>
+              <span class="pl-sub"><template v-if="data.ronde_terakhir">Ronde terakhir {{ data.ronde_terakhir }} · </template>{{ data.ba_disetujui }} BA disetujui</span>
             </template>
           </Column>
           <Column field="status" header="Status" style="min-width: 10rem">

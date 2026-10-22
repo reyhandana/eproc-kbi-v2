@@ -445,3 +445,42 @@ html[data-theme='dark'] .module-request .drc-hl-match {
   text-align: center;
   color: var(--drc-text-muted);
 }
+
+/* Empty state daftar — ikon lingkaran abu + teks tengah */
+.module-request .pl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-request .pl-empty-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--p-surface-200, var(--drc-surface-2, #e2e8f0));
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-request .pl-empty-ico .pi {
+  font-size: 1.5rem;
+}
+
+.module-request .pl-empty p {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.module-request .pl-table .p-datatable-tbody > tr.p-datatable-emptymessage > td,
+.module-request .pl-table .p-datatable-emptymessage td {
+  text-align: center !important;
+}

@@ -1,5 +1,10 @@
 # Changelog: paket-tender-terbatas
 
+## 2026-10-22 — kolom Progress (donut) di daftar
+
+### Added
+- Kolom **Progress** di daftar: donut persen tahap selesai/dilewati dari total tahap (komponen daftar bersama `_shared/eproc-paket`, selaras modul `paket`).
+
 ## 2026-10-21 — ikon menu
 
 ### Fixed

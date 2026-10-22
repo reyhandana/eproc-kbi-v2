@@ -11,6 +11,7 @@ import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
+import { useProcurementProcess } from '@/composables/useProcurementProcess';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
@@ -112,14 +113,44 @@ const pageNumbers = computed(() => {
 });
 /** Rentang baris yang tampil: "1–5". */
 const rangeText = computed(() => (total.value === 0 ? '0' : `${first.value + 1}–${Math.min(first.value + limit.value, total.value)}`));
+
+/** Nomor urut baris (lintas halaman). */
+function rowNo(index) {
+  return first.value + index + 1;
+}
+
+/** Format tanggal singkat (DM3Y); kosong/invalid → em dash. */
+function tgl(v, fmt = 'DM3Y') {
+  if (v == null || v === '') return '—';
+  const s = formatDate(v, fmt);
+  if (!s || s === 'invalid date') return '—';
+  return s;
+}
+
+/** Rentang dua tanggal. */
+function tglRange(a, b, fmt = 'DM3Y') {
+  const x = tgl(a, fmt);
+  const y = tgl(b, fmt);
+  if (x === '—' && y === '—') return '—';
+  if (x === '—') return y;
+  if (y === '—') return x;
+  return `${x} – ${y}`;
+}
+
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+
+// Buka kertas kerja pengadaan paket dari baris daftar.
+const { openProcurementProcess } = useProcurementProcess(props.moduleId);
 
 /** Item menu kebab untuk baris aktif. */
 const rowMenuItems = computed(() => {
   const r = menuRow.value;
   if (!r) return [];
   const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
+  if (r.paket_id) {
+    items.push({ label: 'Buka kertas kerja', icon: 'pi pi-play-circle', command: () => openProcurementProcess(r) });
+  }
   if (canAksi.value && bisaCatat(r.paket_tahap_status)) {
     items.push({ label: aksiLabel.value, icon: 'pi pi-megaphone', command: () => emit('edit', r) });
   }
@@ -131,10 +162,10 @@ const rowMenuItems = computed(() => {
 // ============================================================
 /** Rentang masa sanggah "15 Okt 2026 – 20 Okt 2026" (sebagian bila baru dibuka) atau strip. */
 function masaText(row) {
-  const a = row.paket_tahap_dibuka_pada ? formatDate(row.paket_tahap_dibuka_pada, 'DM3Y') : '';
-  const b = row.paket_tahap_ditutup_pada ? formatDate(row.paket_tahap_ditutup_pada, 'DM3Y') : '';
-  if (a && b) return `${a} – ${b}`;
-  if (a) return `Dibuka ${a}`;
+  const a = tgl(row.paket_tahap_dibuka_pada);
+  const b = tgl(row.paket_tahap_ditutup_pada);
+  if (a !== '—' && b !== '—') return `${a} – ${b}`;
+  if (a !== '—') return `Dibuka ${a}`;
   return '—';
 }
 
@@ -238,8 +269,8 @@ async function exportCsv() {
         r.paket_kode,
         r.paket_judul,
         MASA_STATUS[r.paket_tahap_status]?.label || r.paket_tahap_status,
-        r.paket_tahap_dibuka_pada ? String(r.paket_tahap_dibuka_pada).slice(0, 10) : '',
-        r.paket_tahap_ditutup_pada ? String(r.paket_tahap_ditutup_pada).slice(0, 10) : '',
+        ((r.paket_tahap_dibuka_pada && tgl(r.paket_tahap_dibuka_pada) !== '—') ? tgl(r.paket_tahap_dibuka_pada) : ''),
+        ((r.paket_tahap_ditutup_pada && tgl(r.paket_tahap_ditutup_pada) !== '—') ? tgl(r.paket_tahap_ditutup_pada) : ''),
         r.jumlah_sanggah,
         r.jumlah_terbuka,
       ]
@@ -351,19 +382,29 @@ defineExpose({ reload: loadRows });
     <!-- ── Tabel ── -->
     <section class="pl-table-card">
       <div class="pl-table-scroll">
-        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable
-          scroll-height="flex"
-          @sort="onSort"
-      >
+        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable scroll-height="flex" @sort="onSort">
           <template #empty>
-            <div class="pl-empty">{{ isPenyedia ? 'Belum ada masa sanggah untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap masa sanggah untuk filter ini.' }}</div>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>{{ isPenyedia ? 'Belum ada masa sanggah untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap masa sanggah untuk filter ini.' }}</p>
+            </div>
           </template>
+          <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+            <template #body="{ index }">
+              <span class="pl-row-no">{{ rowNo(index) }}</span>
+            </template>
+          </Column>
           <Column field="paket" header="Paket" sortable style="min-width: 15rem">
             <template #body="{ data }">
-              <button type="button" class="pl-link" @click="emit('view', data)">
-                <RefHighlightText :text="data.paket_judul" :keyword="appliedKeyword" />
-              </button>
-              <span class="pl-sub"><RefHighlightText :text="data.paket_kode || ''" :keyword="appliedKeyword" /><template v-if="data.tahun_anggaran"> • {{ data.tahun_anggaran }}</template></span>
+              <div class="pl-paket-cell">
+                <button type="button" class="pl-link" @click="emit('view', data)">
+                  <RefHighlightText :text="data.paket_judul || '—'" :keyword="appliedKeyword" />
+                </button>
+                <span class="pl-sub">
+                  <RefHighlightText :text="data.paket_kode || '—'" :keyword="appliedKeyword" />
+                  <template v-if="data.tahun_anggaran"> · {{ data.tahun_anggaran }}</template>
+                </span>
+              </div>
             </template>
           </Column>
           <Column field="dibuka" header="Masa Sanggah" sortable style="min-width: 12rem">

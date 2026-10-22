@@ -15,7 +15,7 @@
 --       S5 Masa sanggah berjalan                — hasil evaluasi, negosiasi, penetapan pemenang (Alfa), sanggah (Gamma)
 --       S6 PO/SPK berjalan                      — kontrak + PO/SPK + dokumen SPK (pemenang Gamma)
 --   • Keikutsertaan penyedia (apply: Alfa, Gamma, Epsilon; undangan: Beta pada S3) lengkap dengan persyaratan + pakta
--- Idempoten: skenario dilewati bila paket "Paket Uji S{n} –" sudah ada. Berkas memakai tautan contoh /storage/dummy/*.
+-- Idempoten: skenario dilewati bila paket "Paket Uji S{n} –" sudah ada. Berkas memakai tautan contoh /storage/seed/lorem-ipsum.pdf.
 -- Eksekusi (setelah konfirmasi, rule 23):
 --   ./script/run-pg-sql.sh docs/database/script/168_seed_dummy_alur_pengadaan.sql
 -- =============================================================================
@@ -170,7 +170,7 @@ BEGIN
         INSERT INTO paket_dokumen (tenant_id, paket_id, paket_dokumen_jenis, paket_dokumen_versi, paket_dokumen_nama, paket_dokumen_rahasia, paket_dokumen_publik, created_by)
         VALUES (v_tenant, v_paket, 'hps', 1, 'HPS ' || v_it.request_lingkup_item_nama, true, false, v_actor);
         INSERT INTO paket_dokumen (tenant_id, paket_id, paket_dokumen_jenis, paket_dokumen_versi, paket_dokumen_url, paket_dokumen_nama, paket_dokumen_label, paket_dokumen_publik, paket_dokumen_rahasia, paket_pengumuman_id, created_by)
-        VALUES (v_tenant, v_paket, 'lainnya', 2, '/storage/dummy/lampiran-pengumuman.pdf', 'Syarat dan Ketentuan Umum', 'Lampiran pengumuman', true, false, v_peng, v_actor);
+        VALUES (v_tenant, v_paket, 'lainnya', 2, '/storage/seed/lorem-ipsum.pdf', 'Syarat dan Ketentuan Umum', 'Lampiran pengumuman', true, false, v_peng, v_actor);
 
         -- Keikutsertaan penyedia: apply (+ undangan Beta pada S3) lengkap dengan persyaratan dan pakta.
         v_vendors := CASE sc.no WHEN 1 THEN ARRAY[]::uuid[] WHEN 2 THEN ARRAY[v_alfa, v_gamma] ELSE ARRAY[v_alfa, v_gamma, v_epsilon] END;
@@ -208,10 +208,10 @@ BEGIN
                 CASE WHEN sc.no = 2 THEN now() - interval '1 hour' ELSE v_t0 + interval '7 days' END, 'online', 'https://meet.dummy.test/aanwijzing-s' || sc.no,
                 'Panitia Pengadaan', '0812-0000-1111', 'Data uji', CASE WHEN sc.no = 2 THEN 'berlangsung' ELSE 'selesai' END, v_actor, v_actor);
             INSERT INTO aanwijzing_berkas (tenant_id, aanwijzing_id, aanwijzing_berkas_jenis, aanwijzing_berkas_nama, aanwijzing_berkas_url, created_by, updated_by)
-            VALUES (v_tenant, v_aanw, 'materi', 'Materi Penjelasan Pekerjaan', '/storage/dummy/materi-aanwijzing.pdf', v_actor, v_actor);
+            VALUES (v_tenant, v_aanw, 'materi', 'Materi Penjelasan Pekerjaan', '/storage/seed/lorem-ipsum.pdf', v_actor, v_actor);
             IF sc.no > 2 THEN
                 INSERT INTO aanwijzing_berkas (tenant_id, aanwijzing_id, aanwijzing_berkas_jenis, aanwijzing_berkas_nama, aanwijzing_berkas_url, created_by, updated_by)
-                VALUES (v_tenant, v_aanw, 'berita_acara', 'Berita Acara Aanwijzing', '/storage/dummy/ba-aanwijzing.pdf', v_actor, v_actor);
+                VALUES (v_tenant, v_aanw, 'berita_acara', 'Berita Acara Aanwijzing', '/storage/seed/lorem-ipsum.pdf', v_actor, v_actor);
             END IF;
             INSERT INTO aanwijzing_presensi (tenant_id, aanwijzing_id, vendor_id, aanwijzing_presensi_hadir, aanwijzing_presensi_waktu, aanwijzing_presensi_keterangan,
                 aanwijzing_presensi_status, aanwijzing_presensi_diverifikasi_oleh, aanwijzing_presensi_diverifikasi_pada, created_by, updated_by)
@@ -245,7 +245,7 @@ BEGIN
                 VALUES (v_sub, v_tenant, v_ronde, v_vend, v_hps, 40, sc.no = 3, v_t0 + interval '12 days', v_actor, v_actor);
                 INSERT INTO bidding_submission_dokumen (tenant_id, bidding_submission_id, bidding_submission_dokumen_jenis, bidding_submission_dokumen_url, verifikasi_status, verifikasi_alasan,
                     verifikasi_oleh, verifikasi_pada, created_by, updated_by)
-                VALUES (v_tenant, v_sub, 'sph', '/storage/dummy/sph-' || substr(v_vend::text, 35) || '.pdf',
+                VALUES (v_tenant, v_sub, 'sph', '/storage/seed/lorem-ipsum.pdf',
                         CASE WHEN sc.no = 3 AND v_vend = v_gamma THEN 'ditolak' WHEN sc.no = 3 AND v_vend = v_alfa THEN 'terverifikasi' WHEN sc.no > 3 THEN 'terverifikasi' ELSE 'menunggu' END,
                         CASE WHEN sc.no = 3 AND v_vend = v_gamma THEN 'Surat penawaran belum ditandatangani.' END,
                         CASE WHEN sc.no > 3 OR v_vend IN (v_alfa, v_gamma) THEN v_actor END, CASE WHEN sc.no > 3 OR v_vend IN (v_alfa, v_gamma) THEN now() END, v_actor, v_actor);
@@ -309,7 +309,7 @@ BEGIN
             INSERT INTO sanggah (sanggah_id, tenant_id, paket_id, vendor_id, sanggah_alasan, sanggah_status, created_by, updated_by)
             VALUES (v_sg, v_tenant, v_paket, v_gamma, 'Penilaian pengalaman pekerjaan sejenis dinilai belum memperhitungkan seluruh referensi yang kami lampirkan.', 'diajukan', v_actor, v_actor);
             INSERT INTO sanggah_dokumen (tenant_id, sanggah_id, dokumen_jenis, dokumen_nama, dokumen_nomor, dokumen_url, created_by)
-            VALUES (v_tenant, v_sg, 'Bukti Pendukung', 'Daftar Referensi Pekerjaan', 'REF-001', '/storage/dummy/sanggah-referensi.pdf', v_actor);
+            VALUES (v_tenant, v_sg, 'Bukti Pendukung', 'Daftar Referensi Pekerjaan', 'REF-001', '/storage/seed/lorem-ipsum.pdf', v_actor);
         END IF;
 
         -- ── Kontrak + PO/SPK (S6, pemenang Gamma) ──
@@ -323,7 +323,7 @@ BEGIN
                                      jsonb_build_object('nama', 'Pelunasan', 'persen', 70, 'nominal', round(paket_hps * 0.985 * 0.92 * 0.7, 2), 'keterangan', 'Setelah serah terima')),
                    'draft', v_actor, v_actor FROM paket WHERE paket_id = v_paket;
             INSERT INTO kontrak_versi (tenant_id, kontrak_id, kontrak_versi_nomor, kontrak_versi_tipe, kontrak_versi_url, kontrak_versi_nama, kontrak_versi_ket, created_by)
-            VALUES (v_tenant, v_kon, 1, 'draft', '/storage/dummy/draft-spk.pdf', 'Draf SPK', 'Draf awal untuk ditinjau penyedia', v_actor);
+            VALUES (v_tenant, v_kon, 1, 'draft', '/storage/seed/lorem-ipsum.pdf', 'Draf SPK', 'Draf awal untuk ditinjau penyedia', v_actor);
         END IF;
 
         RAISE NOTICE '168: skenario S% (%) → paket % dibuat.', sc.no, sc.progress, v_kode;

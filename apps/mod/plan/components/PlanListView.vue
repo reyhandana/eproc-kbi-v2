@@ -459,8 +459,11 @@ defineExpose({ reload: loadRows });
         @sort="onSort"
       >
         <template #empty>
-          <div class="pl-empty">Belum ada paket RUP untuk filter ini.</div>
-        </template>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>Belum ada paket RUP untuk filter ini.</p>
+            </div>
+          </template>
         <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />
         <Column field="nama" header="Paket" sortable style="min-width: 14rem">
           <template #body="{ data }">

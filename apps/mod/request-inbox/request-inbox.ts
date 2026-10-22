@@ -90,7 +90,8 @@ async function loadAlokasiMap(
         map.set(id, { qty: 0, total: Number(row.t ?? 0), status: 'belum' });
     }
 
-    if (!(await knex.schema.hasTable('proc_req_item_source'))) {
+    // Alokasi qty kini di paket_item_source (tabel proc_req* sudah di-drop).
+    if (!(await knex.schema.hasTable('paket_item_source'))) {
         for (const [id, v] of map) {
             v.status = alokasiStatus(v.total, 0);
             map.set(id, v);
@@ -98,14 +99,14 @@ async function loadAlokasiMap(
         return map;
     }
 
-    const allocated = (await knex('proc_req_item_source as s')
-        .join('proc_req_item as i', 'i.proc_req_item_id', 's.proc_req_item_id')
-        .join('proc_req as p', 'p.proc_req_id', 'i.proc_req_id')
+    const allocated = (await knex('paket_item_source as s')
+        .join('paket_item as i', 'i.paket_item_id', 's.paket_item_id')
+        .join('paket as p', 'p.paket_id', 'i.paket_id')
         .join('request_lingkup_item as li', 'li.request_lingkup_item_id', 's.request_lingkup_item_id')
         .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
         .where({ 'p.tenant_id': tenantId })
         .whereIn('l.request_id', requestIds)
-        .whereNotIn('p.proc_req_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI])
+        .whereNotIn('p.paket_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI])
         .groupBy('l.request_id')
         .select('l.request_id')
         .sum({ q: 's.qty_alokasi' })) as Record<string, unknown>[];
@@ -388,13 +389,13 @@ async function inboxGet(knex: Knex, ctx: Ctx, params: Params) {
 
         const itemIds = itemRows.map((r) => String(r.request_lingkup_item_id));
         const qtyByItem = new Map<string, number>();
-        if (itemIds.length && (await knex.schema.hasTable('proc_req_item_source'))) {
-            const alloc = (await knex('proc_req_item_source as s')
-                .join('proc_req_item as i', 'i.proc_req_item_id', 's.proc_req_item_id')
-                .join('proc_req as p', 'p.proc_req_id', 'i.proc_req_id')
+        if (itemIds.length && (await knex.schema.hasTable('paket_item_source'))) {
+            const alloc = (await knex('paket_item_source as s')
+                .join('paket_item as i', 'i.paket_item_id', 's.paket_item_id')
+                .join('paket as p', 'p.paket_id', 'i.paket_id')
                 .whereIn('s.request_lingkup_item_id', itemIds)
                 .where({ 'p.tenant_id': tenantId })
-                .whereNotIn('p.proc_req_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI])
+                .whereNotIn('p.paket_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI])
                 .groupBy('s.request_lingkup_item_id')
                 .select('s.request_lingkup_item_id')
                 .sum({ q: 's.qty_alokasi' })) as Record<string, unknown>[];

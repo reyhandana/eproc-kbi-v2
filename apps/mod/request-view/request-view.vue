@@ -19,6 +19,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
+import ActivityTimeline from './components/ActivityTimeline.vue';
 import ApprovalFlowStepper from './components/ApprovalFlowStepper.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
 import { canDeleteStatus, canEditStatus, canSubmitStatus } from './components/requestStatus.js';
@@ -37,6 +38,8 @@ const props = defineProps({
 // ============================================================
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'request-view';
+/** Modul daftar tujuan tombol kembali (tab Purchase Request). */
+const LIST_MODULE_ID = 'request';
 
 // Dispatcher API + RBAC view/edit + toast + konfirmasi + formatter + store tab
 const { module } = useApi();
@@ -156,7 +159,7 @@ const prioritasLabel = computed(() => {
   return map[prioritasKey.value] || raw || '—';
 });
 
-/** Aktivitas terakhir. */
+/** Riwayat perjalanan PR → paket sampai tahap saat ini. */
 const aktivitas = computed(() => detail.value?.aktivitas ?? []);
 /** Ada peringatan revisi/penolakan + catatan approver terakhir. */
 const catatanApprover = computed(() => {
@@ -217,10 +220,11 @@ function toggleMenu(event) {
   menuRef.value?.toggle(event);
 }
 
-/** Tutup tab detail ini (kembali ke daftar). */
-function goBack() {
+/** Tutup tab detail ini lalu aktifkan modul daftar Purchase Request (navigasi tab, bukan panggilan API). */
+async function goBack() {
   const tabId = modulesStore.activeTab;
   if (tabId) modulesStore.closeTab(tabId);
+  await modulesStore.openModule(LIST_MODULE_ID);
 }
 
 /** Cetak halaman detail. */
@@ -326,9 +330,12 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
       <div v-if="loading && !detail" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 
-      <div v-if="showNotFound" class="pl-d-empty">
-        <i class="pi pi-search" aria-hidden="true"></i>
-        <p>Request tidak ditemukan. Buka dari daftar request.</p>
+      <div v-if="showNotFound" class="rv-notfound">
+        <i class="pi pi-file-edit" aria-hidden="true"></i>
+        <p>
+          Belum ada request yang dipilih. Buka dari
+          <a href="#" class="rv-notfound-link" @click.prevent="goBack">daftar Purchase Request</a>.
+        </p>
       </div>
 
       <template v-else-if="detail">
@@ -338,7 +345,7 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
             <h1 class="rv-page-title">Detail Purchase Request</h1>
           </div>
           <div class="rv-page-actions">
-            <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="goBack" />
+            <Button label="Purchase Request" icon="pi pi-arrow-left" severity="secondary" outlined size="small" aria-label="Kembali ke daftar Purchase Request" @click="goBack" />
             <Button label="Cetak" icon="pi pi-print" size="small" class="rv-btn-primary" @click="printDetail" />
             <Button v-if="showEdit" label="Ubah" icon="pi pi-pencil" outlined size="small" @click="openRequestEdit(detail)" />
             <Button
@@ -624,19 +631,7 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
 
             <section class="pl-d-card">
               <h2 class="pl-d-card-title"><i class="pi pi-history" aria-hidden="true"></i>Riwayat Aktivitas</h2>
-              <p v-if="!aktivitas.length" class="rv-flow-empty">Belum ada aktivitas.</p>
-              <ul v-else class="rv-activity">
-                <li v-for="(a, i) in aktivitas" :key="i" class="rv-activity-item">
-                  <span class="rv-activity-dot" :class="`rv-activity-dot--${a.nada}`" aria-hidden="true">
-                    <i :class="a.ikon || 'pi pi-circle'" />
-                  </span>
-                  <div class="rv-activity-main">
-                    <strong>{{ a.judul }}</strong>
-                    <span>{{ a.aktor_nama || 'Sistem' }}</span>
-                  </div>
-                  <time class="rv-activity-time">{{ formatDate(a.waktu, 'DMY_JAM') }}</time>
-                </li>
-              </ul>
+              <ActivityTimeline :items="aktivitas" />
             </section>
           </div>
         </div>

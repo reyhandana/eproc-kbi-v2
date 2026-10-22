@@ -23,7 +23,7 @@ Plug-and-play tahap = sub-handler di `apps/mod/_shared/paketStages/` yang di-res
 - **Batalkan** (`paket_cancel`, alasan wajib; dari draft/published/berjalan/evaluasi, tidak boleh bila sudah ada kontrak): paket `dibatalkan`, ProcReq dilepas kembali `disetujui`, penyedia diundang diberi tahu (gagal-diam).
 - **Tender ulang** (`paket_retender`): paket baru `draft` (`paket_parent_id`, `paket_tender_ke + 1`) berisi data yang sama; ProcReq dipindah; paket lama `tender_ulang`.
 - **Daftar** (`paket_list`): tab per metode + jumlah, 4 kartu (total, HPS, berjalan, draft), filter tahun/unit/status/pengumuman/kata kunci, urut server (whitelist), `summary` (status_counts, metode_counts, total_hps, opsi).
-- **Detail** (`paket_get`): hero + informasi + ProcReq sumber + item + jadwal + persyaratan + dokumen + riwayat status + tim/penyedia + riwayat tender (induk/turunan) + aktivitas; bagian **Proses Pengadaan** = ruang kerja tahap lama (`PaketWorkspace.vue`, Stage Engine tidak berubah).
+- **Detail**: dibuka di tab `procurement-paket-view` (aksi `paket_get` tetap tersedia di handler). Layar detail + `PaketWorkspace` di modul ini sudah dihapus; tahap pengadaan lewat **Detail proses** (`ProsesView`).
 - **Penyedia diundang**: `tender_undangan` kini juga membaca `paket_vendor` selain `request_vendor`.
 - DDL: `docs/database/script/143_alter_paket_proc_req.sql`; registrasi/RBAC: `144_insert_paket_edit_module.sql` (juga memperbaiki RBAC `stage_masa_sanggah_*`).
 - Action baru: `paket_update`, `paket_cancel`, `paket_retender`, `paket_proc_req_picklist`. Event UI: `fw:paket-saved`.

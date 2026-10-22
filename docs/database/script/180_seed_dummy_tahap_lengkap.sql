@@ -17,7 +17,7 @@
 --        T6 Tender                   — selesai penuh: evaluasi, negosiasi, penetapan, kontrak pola B (PO/SPK, agreement, kick off, BAST disetujui)
 --        T7 Pengadaan Langsung       — SPH 1 penyedia, negosiasi, kontrak jalur Legal (handoff dikembalikan)
 --   2. Melengkapi S1–S6: rincian harga penawaran (penawaran_rincian)
--- Idempoten: skenario dilewati bila paket "Paket Uji T{n} –" sudah ada; master/akun dicek per kunci. Berkas memakai tautan contoh /storage/dummy/*.
+-- Idempoten: skenario dilewati bila paket "Paket Uji T{n} –" sudah ada; master/akun dicek per kunci. Berkas memakai tautan contoh /storage/seed/lorem-ipsum.pdf.
 -- Eksekusi (setelah konfirmasi, rule 23):
 --   ./script/run-pg-sql.sh docs/database/script/180_seed_dummy_tahap_lengkap.sql
 -- =============================================================================
@@ -270,10 +270,10 @@ BEGIN
                 v_t0 + interval '7 days', v_t0 + interval '7 days 3 hours', v_t0 + interval '7 days', 'online', 'https://meet.dummy.test/aanwijzing-t' || sc.no,
                 'Panitia Pengadaan', '0812-0000-1111', 'Data uji', CASE WHEN v_done THEN 'selesai' ELSE 'berlangsung' END, v_actor, v_actor);
             INSERT INTO aanwijzing_berkas (tenant_id, aanwijzing_id, aanwijzing_berkas_jenis, aanwijzing_berkas_nama, aanwijzing_berkas_url, created_by, updated_by)
-            VALUES (v_tenant, v_aanw, 'materi', 'Materi Penjelasan Pekerjaan', '/storage/dummy/materi-aanwijzing.pdf', v_actor, v_actor);
+            VALUES (v_tenant, v_aanw, 'materi', 'Materi Penjelasan Pekerjaan', '/storage/seed/lorem-ipsum.pdf', v_actor, v_actor);
             IF v_done THEN
                 INSERT INTO aanwijzing_berkas (tenant_id, aanwijzing_id, aanwijzing_berkas_jenis, aanwijzing_berkas_nama, aanwijzing_berkas_url, created_by, updated_by)
-                VALUES (v_tenant, v_aanw, 'berita_acara', 'Berita Acara Aanwijzing', '/storage/dummy/ba-aanwijzing.pdf', v_actor, v_actor);
+                VALUES (v_tenant, v_aanw, 'berita_acara', 'Berita Acara Aanwijzing', '/storage/seed/lorem-ipsum.pdf', v_actor, v_actor);
             END IF;
             INSERT INTO aanwijzing_presensi (tenant_id, aanwijzing_id, vendor_id, aanwijzing_presensi_hadir, aanwijzing_presensi_waktu, aanwijzing_presensi_keterangan,
                 aanwijzing_presensi_status, aanwijzing_presensi_diverifikasi_oleh, aanwijzing_presensi_diverifikasi_pada, created_by, updated_by)
@@ -295,7 +295,7 @@ BEGIN
             VALUES (v_sesi, v_tenant, v_pt, 'BC-2026-10T' || lpad(sc.no::text, 2, '0'), 'Presentasi penyedia ' || v_first, now() - interval '1 hour', now() + interval '4 hours', 'online',
                 'https://meet.dummy.test/beauty-t' || sc.no, 'Panitia Pengadaan', '0812-0000-1111', 'Data uji', 'berlangsung', v_actor, v_actor);
             INSERT INTO beauty_contest_berkas (tenant_id, beauty_contest_sesi_id, berkas_jenis, berkas_nama, berkas_url, created_by, updated_by)
-            VALUES (v_tenant, v_sesi, 'materi', 'Tata Tertib Presentasi', '/storage/dummy/tata-tertib-bc.pdf', v_actor, v_actor);
+            VALUES (v_tenant, v_sesi, 'materi', 'Tata Tertib Presentasi', '/storage/seed/lorem-ipsum.pdf', v_actor, v_actor);
             INSERT INTO beauty_contest (tenant_id, paket_tahap_id, vendor_id, beauty_contest_jadwal, beauty_contest_skor, beauty_contest_catatan, beauty_contest_presensi_waktu,
                 beauty_contest_presensi_keterangan, beauty_contest_presensi_status, beauty_contest_diverifikasi_oleh, beauty_contest_diverifikasi_pada, created_by, updated_by)
             SELECT v_tenant, v_pt, x.vid, now() - interval '1 hour' + (x.urut * interval '30 minutes'), x.skor, x.catatan,
@@ -332,8 +332,8 @@ BEGIN
                       FROM md_kriteria_evaluasi c JOIN md_tahap t ON t.tahap_id = c.tahap_id WHERE c.tenant_id = v_tenant AND t.tahap_kode = v_kodes[k];
                 END IF;
                 INSERT INTO kualifikasi_dokumen (tenant_id, kualifikasi_id, vendor_id, kualifikasi_dokumen_jenis, kualifikasi_dokumen_nama, kualifikasi_dokumen_url, created_by, updated_by)
-                VALUES (v_tenant, v_kual, r.vid, 'administrasi', 'Dokumen Kualifikasi Administrasi', '/storage/dummy/kualifikasi-adm-' || r.urut || '.pdf', v_actor, v_actor),
-                       (v_tenant, v_kual, r.vid, 'teknis', 'Dokumen Kualifikasi Teknis', '/storage/dummy/kualifikasi-teknis-' || r.urut || '.pdf', v_actor, v_actor);
+                VALUES (v_tenant, v_kual, r.vid, 'administrasi', 'Dokumen Kualifikasi Administrasi', '/storage/seed/lorem-ipsum.pdf', v_actor, v_actor),
+                       (v_tenant, v_kual, r.vid, 'teknis', 'Dokumen Kualifikasi Teknis', '/storage/seed/lorem-ipsum.pdf', v_actor, v_actor);
             END LOOP;
         END LOOP;
 
@@ -367,7 +367,7 @@ BEGIN
                       FROM paket_item pi WHERE pi.paket_id = v_paket;
                     INSERT INTO bidding_submission_dokumen (tenant_id, bidding_submission_id, bidding_submission_dokumen_jenis, bidding_submission_dokumen_url, verifikasi_status, verifikasi_alasan,
                         verifikasi_oleh, verifikasi_pada, created_by, updated_by)
-                    VALUES (v_tenant, v_sub, 'sph', '/storage/dummy/sph-' || substr(r.vid::text, 35) || '-r' || rn || '.pdf',
+                    VALUES (v_tenant, v_sub, 'sph', '/storage/seed/lorem-ipsum.pdf',
                             CASE WHEN v_now AND r.vid = v_gamma THEN 'ditolak' WHEN v_now AND r.vid = v_alfa THEN 'terverifikasi' WHEN v_now THEN 'menunggu' ELSE 'terverifikasi' END,
                             CASE WHEN v_now AND r.vid = v_gamma THEN 'Surat penawaran belum ditandatangani.' END,
                             CASE WHEN NOT v_now OR r.vid IN (v_alfa, v_gamma) THEN v_actor END, CASE WHEN NOT v_now OR r.vid IN (v_alfa, v_gamma) THEN now() END, v_actor, v_actor);
@@ -454,7 +454,7 @@ BEGIN
                     'KTR/2026/10T' || lpad(sc.no::text, 2, '0'), v_nilai, current_date - 30, current_date + 60,
                     CASE WHEN sc.varian = 'selesai' THEN 'selesai' ELSE 'berjalan' END, v_actor, v_actor);
             INSERT INTO kontrak_versi (tenant_id, kontrak_id, kontrak_versi_nomor, kontrak_versi_tipe, kontrak_versi_url, kontrak_versi_nama, kontrak_versi_ket, created_by)
-            VALUES (v_tenant, v_kon, 1, 'draft', '/storage/dummy/draft-kontrak-t' || sc.no || '.pdf', 'Draf Kontrak', 'Draf awal untuk ditinjau penyedia', v_actor);
+            VALUES (v_tenant, v_kon, 1, 'draft', '/storage/seed/lorem-ipsum.pdf', 'Draf Kontrak', 'Draf awal untuk ditinjau penyedia', v_actor);
             INSERT INTO po_spk (tenant_id, kontrak_id, po_spk_nominal, po_spk_ruang_lingkup, po_spk_termin, po_spk_status, created_by, updated_by)
             VALUES (v_tenant, v_kon, v_nilai, 'Pengadaan ' || v_first || ' sesuai KAK',
                     jsonb_build_array(jsonb_build_object('nama', 'Uang muka', 'persen', 30, 'nominal', round(v_nilai * 0.3, 2), 'keterangan', 'Setelah SPK terbit'),
@@ -462,13 +462,13 @@ BEGIN
                     CASE WHEN sc.varian = 'selesai' THEN 'selesai' ELSE 'issued' END, v_actor, v_actor);
             IF sc.varian = 'selesai' THEN
                 INSERT INTO kontrak_versi (tenant_id, kontrak_id, kontrak_versi_nomor, kontrak_versi_tipe, kontrak_versi_url, kontrak_versi_nama, kontrak_versi_ket, created_by)
-                VALUES (v_tenant, v_kon, 2, 'revisi', '/storage/dummy/final-kontrak-t' || sc.no || '.pdf', 'Kontrak Final', 'Setelah revisi dan tanda tangan', v_actor);
+                VALUES (v_tenant, v_kon, 2, 'revisi', '/storage/seed/lorem-ipsum.pdf', 'Kontrak Final', 'Setelah revisi dan tanda tangan', v_actor);
                 INSERT INTO agreement (tenant_id, kontrak_id, agreement_url, agreement_tanggal_tanda_tangan, created_by, updated_by)
-                VALUES (v_tenant, v_kon, '/storage/dummy/agreement-t' || sc.no || '.pdf', current_date - 28, v_actor, v_actor);
+                VALUES (v_tenant, v_kon, '/storage/seed/lorem-ipsum.pdf', current_date - 28, v_actor, v_actor);
                 INSERT INTO kick_off (tenant_id, kontrak_id, kick_off_jadwal, kick_off_notulen_url, created_by, updated_by)
-                VALUES (v_tenant, v_kon, now() - interval '25 days', '/storage/dummy/notulen-kickoff-t' || sc.no || '.pdf', v_actor, v_actor);
+                VALUES (v_tenant, v_kon, now() - interval '25 days', '/storage/seed/lorem-ipsum.pdf', v_actor, v_actor);
                 INSERT INTO bast (tenant_id, kontrak_id, bast_dokumen_url, bast_dikirim_pada, bast_status, bast_pemeriksa_user_id, created_by, updated_by, approved_by)
-                VALUES (v_tenant, v_kon, '/storage/dummy/bast-t' || sc.no || '.pdf', now() - interval '3 days', 'approved', v_pbast, v_actor, v_pbast, v_pbast);
+                VALUES (v_tenant, v_kon, '/storage/seed/lorem-ipsum.pdf', now() - interval '3 days', 'approved', v_pbast, v_actor, v_pbast, v_pbast);
             ELSE
                 INSERT INTO kontrak_legal (tenant_id, kontrak_id, kontrak_legal_tanggal, kontrak_legal_status, kontrak_legal_alasan_kembali, created_by, updated_by)
                 VALUES (v_tenant, v_kon, current_date - 2, 'dikembalikan', 'Pasal sanksi keterlambatan belum sesuai kebijakan; mohon disesuaikan lalu kirim ulang.', v_legal, v_legal);

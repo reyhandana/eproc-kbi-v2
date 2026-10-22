@@ -281,7 +281,10 @@ onMounted(async () => {
         </Column>
 
         <template #empty>
-          Tidak ada data untuk filter ini.
+          <div class="pl-empty">
+            <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+            <p>Tidak ada data untuk filter ini.</p>
+          </div>
         </template>
         <template #footer>
           <span class="text-sm" style="color: var(--lap-muted)">

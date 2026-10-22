@@ -4,17 +4,19 @@
 // ============================================================
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import Button from 'primevue/button';
-import ProgressSpinner from 'primevue/progressspinner';
+import DatePicker from 'primevue/datepicker';
+import RadioButton from 'primevue/radiobutton';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useProcReqEdit } from '@/composables/useProcReqEdit';
+import { useProcReqView } from '@/composables/useProcReqView';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
-import ProcReqDetailView from './components/ProcReqDetailView.vue';
 import ProcReqListView from './components/ProcReqListView.vue';
+import { isPublishScheduled } from './components/procReqStatus.js';
 import './procurement-request.css';
 
 // ============================================================
@@ -23,13 +25,14 @@ import './procurement-request.css';
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'procurement-request';
 
-// Dispatcher API + toast + konfirmasi + formatter + pembuka tab form
+// Dispatcher API + toast + konfirmasi + formatter + pembuka tab form/detail
 const { module } = useApi();
 const toast = useToast();
 const { confirm, confirmDelete } = useSwal();
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const { openProcReqCreate, openProcReqEdit } = useProcReqEdit(MODULE_ID);
+const { openProcReqView } = useProcReqView(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -68,14 +71,8 @@ const breadcrumbCurrent = computed(() => {
 // ============================================================
 // STATE
 // ============================================================
-/** Layar aktif: list | detail. */
-const currentView = ref('list');
-/** Bundel proc_req_get aktif. */
-const detail = ref(null);
 /** Error muat halaman (AppPageAlert). */
 const pageError = ref('');
-/** Spinner muat detail. */
-const bootLoading = ref(false);
 /** Ref list agar bisa reload tanpa remount. */
 const listRef = ref(null);
 /** Sedang menjalankan aksi. */
@@ -84,60 +81,31 @@ const saving = ref(false);
 const showCancel = ref(false);
 const cancelAlasan = ref('');
 const cancelRow = ref(null);
-
-// ============================================================
-// NAVIGASI
-// ============================================================
-/** Muat detail ProcReq (termasuk timeline approval). */
-async function loadDetail(id) {
-  const res = await module(MODULE_ID, 'proc_req', 'get', { proc_req_id: id });
-  detail.value = res?.result?.result ?? res?.result ?? res;
-}
-
-/** Tampilkan list; muat ulang bila diminta. */
-async function goList(opts = {}) {
-  currentView.value = 'list';
-  detail.value = null;
-  pageError.value = '';
-  if (opts.refresh) await listRef.value?.reload?.();
-}
-
-/** Buka detail satu ProcReq. */
-async function goDetail(row) {
-  bootLoading.value = true;
-  pageError.value = '';
-  try {
-    await loadDetail(row.proc_req_id);
-    currentView.value = 'detail';
-  } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    bootLoading.value = false;
-  }
-}
+/** Dialog pengumuman: langsung atau terjadwal. */
+const showPublish = ref(false);
+/** Baris sasaran pengumuman. */
+const publishRow = ref(null);
+/** Mode: langsung | terjadwal. */
+const publishMode = ref('langsung');
+/** Waktu pengumuman (Date) bila mode terjadwal. */
+const publishAt = ref(null);
 
 // ============================================================
 // AKSI
 // ============================================================
-/** Segarkan layar aktif setelah aksi (detail dimuat ulang atau daftar). */
-async function refreshAfter(row) {
-  if (currentView.value === 'detail') await loadDetail(row.proc_req_id);
-  else await listRef.value?.reload?.();
-}
-
 /** Ajukan persetujuan setelah konfirmasi. */
 async function handleSubmit(row) {
   const ok = await confirm(
     'Ajukan untuk persetujuan?',
-    `Procurement Request "${row.proc_req_judul}" akan dikirim ke approver dan tidak dapat diubah sampai ada keputusan.`,
+    `Paket "${row.proc_req_judul}" akan dikirim ke approver dan tidak dapat diubah sampai ada keputusan.`,
     'Ya, ajukan',
   );
   if (!ok) return;
   saving.value = true;
   try {
     const res = await module(MODULE_ID, 'proc_req', 'submit', { proc_req_id: row.proc_req_id });
-    toast.success(res.message || 'Procurement Request diajukan.');
-    await refreshAfter(row);
+    toast.success(res.message || 'Paket diajukan.');
+    await listRef.value?.reload?.();
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -147,12 +115,12 @@ async function handleSubmit(row) {
 
 /** Hapus ProcReq setelah konfirmasi. */
 async function handleDelete(row) {
-  const ok = await confirmDelete('Hapus Procurement Request?', `"${row.proc_req_judul}" akan dihapus.`);
+  const ok = await confirmDelete('Hapus paket?', `"${row.proc_req_judul}" akan dihapus.`);
   if (!ok) return;
   try {
     const res = await module(MODULE_ID, 'proc_req', 'delete', { proc_req_id: row.proc_req_id });
-    toast.success(res.message || 'Procurement Request dihapus.');
-    await goList({ refresh: true });
+    toast.success(res.message || 'Paket dihapus.');
+    await listRef.value?.reload?.();
   } catch (e) {
     toast.error(formatUserFacingError(e));
   }
@@ -165,16 +133,37 @@ function openCancel(row) {
   showCancel.value = true;
 }
 
-/** Kirim pembatalan beserta alasan. */
-async function submitCancel() {
-  const row = cancelRow.value;
+/** Buka dialog umumkan (langsung / terjadwal). */
+function openPublish(row) {
+  publishRow.value = row;
+  publishMode.value = 'langsung';
+  publishAt.value = isPublishScheduled(row) && row.tgl_publish ? new Date(row.tgl_publish) : null;
+  showPublish.value = true;
+}
+
+/** Kirim pengumuman menurut mode yang dipilih. */
+async function submitPublish() {
+  const row = publishRow.value;
   if (!row) return;
+  if (publishMode.value === 'terjadwal' && !publishAt.value) {
+    toast.warning('Pilih tanggal dan waktu pengumuman.');
+    return;
+  }
   saving.value = true;
   try {
-    const res = await module(MODULE_ID, 'proc_req', 'cancel', { proc_req_id: row.proc_req_id, alasan: cancelAlasan.value });
-    toast.success(res.message || 'Procurement Request dibatalkan.');
-    showCancel.value = false;
-    await refreshAfter(row);
+    const payload = {
+      proc_req_id: row.proc_req_id,
+      mode: publishMode.value,
+    };
+    if (publishMode.value === 'terjadwal') {
+      payload.tgl_publish = publishAt.value instanceof Date
+        ? publishAt.value.toISOString()
+        : publishAt.value;
+    }
+    const res = await module(MODULE_ID, 'proc_req', 'publish', payload);
+    toast.success(res.message || (publishMode.value === 'langsung' ? 'Paket diumumkan.' : 'Pengumuman dijadwalkan.'));
+    showPublish.value = false;
+    await listRef.value?.reload?.();
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -182,16 +171,36 @@ async function submitCancel() {
   }
 }
 
-/** Muat ulang setelah form menyimpan; buka detail bila diminta ("Simpan & Lanjutkan"). */
+/** Kirim pembatalan beserta alasan. */
+async function submitCancel() {
+  const row = cancelRow.value;
+  if (!row) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'proc_req', 'cancel', {
+      proc_req_id: row.proc_req_id,
+      alasan: cancelAlasan.value,
+    });
+    toast.success(res.message || 'Paket dibatalkan.');
+    showCancel.value = false;
+    await listRef.value?.reload?.();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Muat ulang daftar; buka detail di tab view bila diminta ("Simpan & Lanjutkan"). */
 async function onProcReqSaved(ev) {
   const id = ev?.detail?.proc_req_id;
+  await listRef.value?.reload?.();
   if (ev?.detail?.open_detail && id) {
-    await goDetail({ proc_req_id: id });
-    await listRef.value?.reload?.();
-  } else if (currentView.value === 'detail' && id) {
-    await loadDetail(id);
-  } else {
-    await listRef.value?.reload?.();
+    openProcReqView({
+      proc_req_id: id,
+      proc_req_judul: ev.detail.proc_req_judul,
+      proc_req_nomor: ev.detail.proc_req_nomor,
+    });
   }
 }
 
@@ -205,10 +214,8 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
 <template>
   <div class="module-procurement-request">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
-    <div v-if="bootLoading" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 
     <ProcReqListView
-      v-show="currentView === 'list'"
       ref="listRef"
       :module-id="MODULE_ID"
       :module-title="moduleTitle"
@@ -216,29 +223,75 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
       @add="() => openProcReqCreate()"
-      @view="goDetail"
+      @view="(row) => openProcReqView(row)"
       @edit="openProcReqEdit"
       @submit="handleSubmit"
+      @publish="openPublish"
       @delete="handleDelete"
       @cancel="openCancel"
       @error="(msg) => (pageError = msg)"
     />
-    <ProcReqDetailView
-      v-if="currentView === 'detail' && detail && !bootLoading"
-      :module-id="MODULE_ID"
-      :breadcrumb-group="breadcrumbGroup"
-      :breadcrumb-current="breadcrumbCurrent"
-      :row="detail"
-      :busy="saving"
-      @back="goList({ refresh: true })"
-      @edit="openProcReqEdit(detail)"
-      @submit="handleSubmit(detail)"
-      @delete="handleDelete(detail)"
-      @cancel="openCancel(detail)"
-    />
 
-    <!-- ── Dialog pembatalan ── -->
-    <AppModalDialog v-model:visible="showCancel" variant="danger" icon="pi pi-ban" title="Batalkan Procurement Request" subtitle="Jumlah yang dialokasikan akan dikembalikan ke sumbernya" size="md">
+    <AppModalDialog
+      v-model:visible="showPublish"
+      variant="primary"
+      icon="pi pi-megaphone"
+      title="Umumkan paket"
+      subtitle="Pilih pengumuman langsung atau jadwalkan waktu tayang"
+      size="md"
+    >
+      <div class="pr-form pr-publish">
+        <p class="pr-publish-judul">{{ publishRow?.proc_req_judul || '—' }}</p>
+        <div class="pr-publish-modes">
+          <label class="pr-publish-mode">
+            <RadioButton v-model="publishMode" input-id="pr-pub-langsung" value="langsung" />
+            <span>
+              <strong>Langsung</strong>
+              <small>Status menjadi Diumumkan sekarang; masuk katalog tender.</small>
+            </span>
+          </label>
+          <label class="pr-publish-mode">
+            <RadioButton v-model="publishMode" input-id="pr-pub-jadwal" value="terjadwal" />
+            <span>
+              <strong>Terjadwal</strong>
+              <small>Tetap Disetujui sampai waktu yang dipilih; naik otomatis setelahnya.</small>
+            </span>
+          </label>
+        </div>
+        <div v-if="publishMode === 'terjadwal'" class="pr-publish-at">
+          <label for="pr-tgl-publish">Tanggal &amp; waktu pengumuman <span class="pld-req">*</span></label>
+          <DatePicker
+            id="pr-tgl-publish"
+            v-model="publishAt"
+            show-time
+            hour-format="24"
+            date-format="dd MM yy"
+            show-icon
+            size="small"
+            class="w-full"
+            :min-date="new Date()"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Batal" severity="secondary" outlined @click="showPublish = false" />
+        <Button
+          :label="publishMode === 'langsung' ? 'Umumkan sekarang' : 'Simpan jadwal'"
+          icon="pi pi-megaphone"
+          :loading="saving"
+          @click="submitPublish"
+        />
+      </template>
+    </AppModalDialog>
+
+    <AppModalDialog
+      v-model:visible="showCancel"
+      variant="danger"
+      icon="pi pi-ban"
+      title="Batalkan paket"
+      subtitle="Jumlah yang dialokasikan akan dikembalikan ke sumbernya"
+      size="md"
+    >
       <div class="pr-form">
         <label for="pr-alasan">Alasan pembatalan <span class="pld-req">*</span></label>
         <Textarea id="pr-alasan" v-model="cancelAlasan" rows="3" class="w-full" />

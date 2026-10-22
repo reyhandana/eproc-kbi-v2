@@ -1,5 +1,11 @@
 import type { Knex } from 'knex';
-import { approvalStepsToAktivitas, loadApprovalTimeline, mergeAktivitas, type AktivitasItem } from './eprocApprovalView.js';
+import {
+    approvalStepsToAktivitas,
+    loadApprovalTimeline,
+    loadRequestAktivitas,
+    mergeAktivitas,
+    type AktivitasItem,
+} from './eprocApprovalView.js';
 import { PROC_REQ_TIPE_DOKUMEN } from './eprocProcReqHelpers.js';
 import type { EprocCtx } from './eprocTenant.js';
 
@@ -79,26 +85,29 @@ export async function syncProcReqApproval(
         }
 
         const patch: Record<string, unknown> = {
-            proc_req_status: decision.next,
+            paket_status: decision.next,
             updated_by: approver,
             updated_at: trx.fn.now(),
         };
         if (decision.setApprovedBy) {
             patch.approved_by = approver;
         }
-        await trx('proc_req').where({ proc_req_id: row.proc_req_id, tenant_id: tenantId }).update(patch);
-        if (await trx.schema.hasTable('proc_req_status_history')) {
-            await trx('proc_req_status_history').insert({
+        const paketId = String(row.proc_req_id ?? row.paket_id);
+        await trx('paket').where({ paket_id: paketId, tenant_id: tenantId }).update(patch);
+        if (await trx.schema.hasTable('paket_status_history')) {
+            await trx('paket_status_history').insert({
                 tenant_id: tenantId,
-                proc_req_id: row.proc_req_id,
-                status_dari: String(row.proc_req_status),
+                paket_id: paketId,
+                status_dari: String(row.proc_req_status ?? row.paket_status),
                 status_ke: decision.next,
                 user_id: approver,
             });
         }
         return {
             ...row,
+            proc_req_id: paketId,
             proc_req_status: decision.next,
+            paket_status: decision.next,
             approved_by: decision.setApprovedBy ? approver : row.approved_by,
         };
     });
@@ -145,7 +154,160 @@ export async function loadProcReqAktivitas(
             aksi: String(r.audit_log_aksi ?? ''),
             aktor_nama: r.aktor_nama ? String(r.aktor_nama) : null,
             waktu: r.audit_log_waktu,
+            fase: 'paket' as const,
         }));
     }
-    return mergeAktivitas(audit, approvalStepsToAktivitas(steps));
+    return mergeAktivitas(audit, approvalStepsToAktivitas(steps).map((a) => ({ ...a, fase: 'paket' as const })));
+}
+
+/**
+ * Riwayat perjalanan lengkap: aktivitas Purchase Request sumber + paket (ProcReq),
+ * diurut waktu terbaru, untuk tab Riwayat di detail paket.
+ */
+export async function loadProcReqJourneyAktivitas(
+    knex: Knex,
+    tenantId: string,
+    procReqId: string,
+    requestIds: string[],
+    steps: Parameters<typeof approvalStepsToAktivitas>[0] = [],
+    requestLabels: Map<string, string> = new Map(),
+): Promise<(AktivitasItem & { fase?: string; sumber_label?: string })[]> {
+    const paket = await loadProcReqAktivitas(knex, tenantId, procReqId, steps);
+    const dariPr: (AktivitasItem & { fase?: string; sumber_label?: string })[] = [];
+    const ids = [...new Set((requestIds ?? []).map((x) => String(x ?? '').trim()).filter(Boolean))];
+    for (const requestId of ids) {
+        const label = requestLabels.get(requestId) || 'PR';
+        const acts = await loadRequestAktivitas(knex, tenantId, requestId);
+        for (const a of acts) {
+            dariPr.push({
+                ...a,
+                fase: 'pr',
+                sumber_label: label,
+                judul: `${label}: ${a.judul}`,
+            });
+        }
+    }
+    return mergeAktivitas(dariPr, paket, 50) as (AktivitasItem & { fase?: string; sumber_label?: string })[];
+}
+
+/** Aktivitas turunan untuk riwayat lintas fase (PR → paket → tahap berjalan). */
+export type JourneyAktivitas = AktivitasItem & { fase?: string; sumber_label?: string };
+
+/** Status paket pasca-persetujuan yang dicatat sebagai langkah perjalanan (draft/pending/disetujui sudah dari audit + approval). */
+const PAKET_STATUS_PERJALANAN: Record<string, Pick<AktivitasItem, 'judul' | 'ikon' | 'nada'>> = {
+    published: { judul: 'Paket diumumkan', ikon: 'pi pi-megaphone', nada: 'success' },
+    berjalan: { judul: 'Pengadaan berjalan', ikon: 'pi pi-play', nada: 'info' },
+    evaluasi: { judul: 'Masuk evaluasi', ikon: 'pi pi-search', nada: 'info' },
+    selesai: { judul: 'Pengadaan selesai', ikon: 'pi pi-check-circle', nada: 'success' },
+    dibatalkan: { judul: 'Paket dibatalkan', ikon: 'pi pi-ban', nada: 'danger' },
+    tender_ulang: { judul: 'Tender ulang', ikon: 'pi pi-refresh', nada: 'warn' },
+};
+
+/** Judul aksi audit paket yang ikut perjalanan (aksi lain — ubah data, lampiran — diabaikan agar ringkas). */
+const AUDIT_PAKET_PERJALANAN: Record<string, Pick<AktivitasItem, 'judul' | 'ikon' | 'nada'>> = {
+    insert: { judul: 'Paket pengadaan dibentuk', ikon: 'pi pi-box', nada: 'info' },
+    submit: { judul: 'Paket diajukan untuk persetujuan', ikon: 'pi pi-send', nada: 'warn' },
+    cancel: { judul: 'Paket dibatalkan', ikon: 'pi pi-ban', nada: 'danger' },
+    publish_schedule: { judul: 'Pengumuman paket dijadwalkan', ikon: 'pi pi-clock', nada: 'info' },
+};
+
+/**
+ * Riwayat fase paket untuk satu Purchase Request: setiap paket yang memuat alokasi PR ini —
+ * dibentuk, diajukan, keputusan approver, diumumkan, hingga tahap yang sedang/ sudah berjalan.
+ */
+export async function loadRequestPaketAktivitas(knex: Knex, tenantId: string, requestId: string): Promise<JourneyAktivitas[]> {
+    if (!(await knex.schema.hasTable('paket_item_source'))) return [];
+    // Paket yang memuat alokasi dari PR ini (satu PR bisa terbagi ke beberapa paket).
+    const pakets = (await knex('paket_item_source as s')
+        .join('paket_item as i', 'i.paket_item_id', 's.paket_item_id')
+        .join('paket as p', 'p.paket_id', 'i.paket_id')
+        .join('request_lingkup_item as li', 'li.request_lingkup_item_id', 's.request_lingkup_item_id')
+        .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
+        .where({ 'l.request_id': requestId, 'p.tenant_id': tenantId })
+        .distinct('p.paket_id', 'p.paket_kode')) as { paket_id: string; paket_kode: string | null }[];
+
+    const out: JourneyAktivitas[] = [];
+    const hasAudit = await knex.schema.hasTable('audit_log');
+    const hasHistory = await knex.schema.hasTable('paket_status_history');
+    const hasTahap = await knex.schema.hasTable('paket_tahap');
+
+    for (const pk of pakets) {
+        const paketId = String(pk.paket_id);
+        const label = String(pk.paket_kode ?? '').trim() || 'Paket';
+        /** Tambah satu baris perjalanan fase paket dengan label kode paket. */
+        const push = (a: Omit<JourneyAktivitas, 'fase' | 'sumber_label'>) =>
+            out.push({ ...a, fase: 'paket', sumber_label: label, judul: `${label}: ${a.judul}` });
+
+        // Audit paket (entitas lama `proc_req` + `paket`): pembentukan, pengajuan, jadwal publish, batal.
+        if (hasAudit) {
+            const rows = (await knex('audit_log as a')
+                .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
+                .where({ 'a.tenant_id': tenantId, 'a.audit_log_id_entitas': paketId })
+                .whereIn('a.audit_log_tipe_entitas', ['proc_req', 'paket'])
+                .whereIn('a.audit_log_aksi', Object.keys(AUDIT_PAKET_PERJALANAN))
+                .select('a.audit_log_aksi', 'a.audit_log_waktu', 'u.nama as aktor_nama')) as Record<string, unknown>[];
+            for (const r of rows) {
+                const aksi = String(r.audit_log_aksi);
+                push({
+                    ...AUDIT_PAKET_PERJALANAN[aksi],
+                    aksi,
+                    aktor_nama: r.aktor_nama ? String(r.aktor_nama) : null,
+                    waktu: r.audit_log_waktu,
+                });
+            }
+        }
+
+        // Keputusan approver paket (aktor + waktu nyata dari tugas approval).
+        const approval = await loadProcReqApprovalTimeline(knex, tenantId, paketId);
+        for (const a of approvalStepsToAktivitas(approval.steps)) push(a);
+
+        // Status pasca-persetujuan (diumumkan, berjalan, selesai, dst.) dari riwayat status.
+        if (hasHistory) {
+            const rows = (await knex('paket_status_history as h')
+                .leftJoin('fw_users as u', 'u.user_id', 'h.user_id')
+                .where({ 'h.tenant_id': tenantId, 'h.paket_id': paketId })
+                .whereIn('h.status_ke', Object.keys(PAKET_STATUS_PERJALANAN))
+                .select('h.status_ke', 'h.created_at', 'u.nama as aktor_nama')) as Record<string, unknown>[];
+            for (const r of rows) {
+                const ke = String(r.status_ke);
+                push({
+                    ...PAKET_STATUS_PERJALANAN[ke],
+                    aksi: ke,
+                    aktor_nama: r.aktor_nama ? String(r.aktor_nama) : null,
+                    waktu: r.created_at,
+                });
+            }
+        }
+
+        // Tahap pengadaan: sedang berjalan atau sudah ditutup (tahap menunggu tidak dicatat).
+        if (hasTahap) {
+            const rows = (await knex('paket_tahap as t')
+                .leftJoin('md_tahap as mt', 'mt.tahap_id', 't.tahap_id')
+                .where({ 't.tenant_id': tenantId, 't.paket_id': paketId })
+                .whereIn('t.paket_tahap_status', ['ongoing', 'closed'])
+                .orderBy('t.paket_tahap_urutan', 'asc')
+                .select(
+                    't.paket_tahap_status',
+                    't.paket_tahap_dibuka_pada',
+                    't.paket_tahap_ditutup_pada',
+                    't.paket_tahap_mulai',
+                    'mt.tahap_nama',
+                )) as Record<string, unknown>[];
+            for (const r of rows) {
+                const nama = String(r.tahap_nama ?? 'Tahap');
+                const tutup = String(r.paket_tahap_status) === 'closed';
+                const waktu = tutup ? r.paket_tahap_ditutup_pada : (r.paket_tahap_dibuka_pada ?? r.paket_tahap_mulai);
+                if (!waktu) continue;
+                push({
+                    judul: tutup ? `Tahap ${nama} selesai` : `Tahap ${nama} sedang berjalan`,
+                    ikon: tutup ? 'pi pi-check' : 'pi pi-spinner',
+                    nada: tutup ? 'success' : 'info',
+                    aksi: tutup ? 'tahap_closed' : 'tahap_ongoing',
+                    aktor_nama: null,
+                    waktu,
+                });
+            }
+        }
+    }
+    return out;
 }

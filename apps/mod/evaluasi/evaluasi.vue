@@ -23,7 +23,6 @@ import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import emptyTableImg from '@/assets/fw-empty-table.png';
 import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import './evaluasi.css';
 
@@ -723,7 +722,7 @@ onMounted(boot);
                 >
                   <template #empty>
                     <div class="ee-empty">
-                      <img :src="emptyTableImg" alt="" width="96" height="96" />
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
                       <p>Belum ada skor manual untuk paket ini.</p>
                     </div>
                   </template>
@@ -753,7 +752,7 @@ onMounted(boot);
                 >
                   <template #empty>
                     <div class="ee-empty">
-                      <img :src="emptyTableImg" alt="" width="96" height="96" />
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
                       <p>Belum ada hasil. Jalankan Hitung hasil setelah skor siap.</p>
                     </div>
                   </template>
@@ -790,6 +789,7 @@ onMounted(boot);
                 >
                   <template #empty>
                     <div class="ee-empty">
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
                       <p>Belum ada ronde negosiasi.</p>
                     </div>
                   </template>
@@ -857,6 +857,7 @@ onMounted(boot);
                 >
                   <template #empty>
                     <div class="ee-empty">
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
                       <p>Belum ada penilaian MPV.</p>
                     </div>
                   </template>
@@ -904,6 +905,7 @@ onMounted(boot);
                 >
                   <template #empty>
                     <div class="ee-empty">
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
                       <p>Belum ada penilaian FPPMKL.</p>
                     </div>
                   </template>
@@ -954,6 +956,7 @@ onMounted(boot);
                 >
                   <template #empty>
                     <div class="ee-empty">
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
                       <p>Belum ada sanggah untuk paket ini.</p>
                     </div>
                   </template>
@@ -995,7 +998,7 @@ onMounted(boot);
         </template>
 
         <div v-else class="ee-empty">
-          <img :src="emptyTableImg" alt="" width="120" height="120" />
+          <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
           <p>Pilih paket untuk mulai evaluasi.</p>
         </div>
     </EprocDomainCard>

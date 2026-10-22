@@ -20,7 +20,7 @@ Bukan pengganti `request-inbox` (antrian review PR) maupun form PR unit.
 2. Setiap baris = satu `request_lingkup_item` + header PR + lingkup + jenis kontrak.
 3. **Hanya PR `request_status = disetujui`.**
 4. Filter: tahun, unit, jenis kontrak (lumpsum / non-lumpsum), kata kunci.
-5. Klik nomor/judul PR dapat membuka detail di modul `request-view` (tab).
+5. Klik nomor/judul PR atau tombol **Detail** (kolom Aksi) membuka detail di modul `request-view` (tab).
 6. Ekspor CSV sesuai filter aktif (UI).
 
 ## Aktor

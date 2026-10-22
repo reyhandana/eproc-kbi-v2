@@ -362,7 +362,12 @@ onMounted(loadRows);
               scrollable
               scroll-height="flex"
       >
-              <template #empty><div class="pl-empty">Belum ada kontrak atau SPK untuk Anda.</div></template>
+              <template #empty>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>Belum ada kontrak atau SPK untuk Anda.</p>
+            </div>
+          </template>
               <Column header="Paket" style="min-width: 15rem">
                 <template #body="{ data }">
                   <button type="button" class="pl-link" @click="bukaDetail(data)">{{ data.paket_judul }}</button>

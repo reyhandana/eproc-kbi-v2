@@ -13,7 +13,14 @@ import { useUtils } from '@/composables/useUtils';
 import ApprovalTimeline from './ApprovalTimeline.vue';
 import RefStatusTag from './RefStatusTag.vue';
 import UserAvatar from './UserAvatar.vue';
-import { canCancelStatus, canDeleteStatus, canEditStatus, canSubmitStatus, polaLabel } from './procReqStatus.js';
+import {
+  canCancelStatus,
+  canDeleteStatus,
+  canEditPublishedStatus,
+  canEditStatus,
+  canSubmitStatus,
+  polaLabel,
+} from './procReqStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -37,7 +44,8 @@ const emit = defineEmits(['back', 'edit', 'submit', 'cancel', 'delete']);
 // ============================================================
 // RBAC modul ini + form entry, formatter tampilan
 const { can } = useRbac(props.moduleId);
-const { can: canEntry } = useRbac('procurement-request-edit');
+/** Izin form ubah (modul procurement-paket-edit). */
+const { can: canEntry } = useRbac('procurement-paket-edit');
 const { formatDate, formatRupiah } = useUtils();
 
 // ============================================================
@@ -51,8 +59,13 @@ const menuRef = ref(null);
 // ============================================================
 /** Status ProcReq saat ini. */
 const status = computed(() => String(props.row.proc_req_status ?? ''));
-/** Tombol Ubah hanya untuk draft/revisi dan akun dengan hak entry. */
-const showEdit = computed(() => canEntry('proc_req_update') && canEditStatus(status.value));
+/** Tombol Ubah: user (draft/revisi/disetujui) atau superadmin pasca-publish. */
+const showEdit = computed(() => {
+  const st = status.value;
+  if (canEntry('proc_req_update') && canEditStatus(st)) return true;
+  if (canEntry('proc_req_update_published') && canEditPublishedStatus(st)) return true;
+  return false;
+});
 
 /** Aksi menu Proses Lanjutan menurut status + hak akses. */
 const menuItems = computed(() => {
@@ -271,7 +284,7 @@ function toggleMenu(event) {
           <h2 class="pl-d-card-title"><i class="pi pi-list" aria-hidden="true"></i>Sumber &amp; Item</h2>
           <div class="pl-table-scroll">
             <DataTable :value="items" data-key="proc_req_item_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada item.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada item.</p></div></template>
               <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
               <Column header="Item">
                 <template #body="{ data }">
@@ -298,7 +311,7 @@ function toggleMenu(event) {
           <h3 class="pr-sub">Jadwal Tahapan</h3>
           <div class="pl-table-scroll">
             <DataTable :value="tahap" data-key="proc_req_tahap_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada jadwal tahapan.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada jadwal tahapan.</p></div></template>
               <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
               <Column field="tahap_nama" header="Tahap" style="min-width: 10rem" />
               <Column header="Mulai" style="width: 8rem"><template #body="{ data }">{{ tgl(data.mulai) }}</template></Column>
@@ -313,7 +326,7 @@ function toggleMenu(event) {
           <h2 class="pl-d-card-title"><i class="pi pi-check-square" aria-hidden="true"></i>Persyaratan</h2>
           <div class="pl-table-scroll">
             <DataTable :value="persyaratan" data-key="proc_req_persyaratan_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada persyaratan.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada persyaratan.</p></div></template>
               <Column header="Dipakai" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.dipilih) }}</template></Column>
               <Column field="nama" header="Persyaratan" style="min-width: 12rem" />
               <Column header="Wajib" style="width: 5rem"><template #body="{ data }">{{ ynFlag(data.wajib) }}</template></Column>
@@ -326,7 +339,7 @@ function toggleMenu(event) {
           <h2 class="pl-d-card-title"><i class="pi pi-paperclip" aria-hidden="true"></i>Dokumen Pengadaan</h2>
           <div class="pl-table-scroll">
             <DataTable :value="dokumen" data-key="proc_req_dokumen_id" size="small">
-              <template #empty><div class="pl-empty">Belum ada dokumen pengadaan.</div></template>
+              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada dokumen pengadaan.</p></div></template>
               <Column field="jenis" header="Jenis" style="min-width: 8rem" />
               <Column header="Nomor" style="min-width: 7rem"><template #body="{ data }">{{ dash(data.nomor) }}</template></Column>
               <Column header="Nama" style="min-width: 9rem"><template #body="{ data }">{{ dash(data.nama) }}</template></Column>

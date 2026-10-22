@@ -4,6 +4,8 @@
 
 ### Changed
 - `module_id` diganti menjadi `stage-bidding` (label menu tidak berubah).
+- Daftar ronde: kolom Paket bertumpuk (judul + kode/tahun), jadwal memakai format `DM3Y_JAM`, empty state ikon lingkaran; API list/picklist ikut mengembalikan `paket_kode` + `tahun_anggaran`.
+- Layout disamakan dengan stage lain: `pl-page` (breadcrumb dari `fw_modules`, judul, KPI toggle, filter, `DataTable`, paginasi bernomor); detail pakai hero + kartu tabel; shell `EprocDomainCard` / `AppTable` dihapus dari list.
 
 ## 2026-10-12
 

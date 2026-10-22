@@ -2,6 +2,17 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-22 — langkah Review = model dokumen pengadaan
+
+### Changed
+- Langkah terakhir diganti **Dokumen & Simpan**: pratinjau dokumen paket (identitas, item, jadwal, persyaratan, dokumen, penyedia, tim, tanda tangan) lewat `ProcReqDokumenPreview.vue`.
+- Tombol **Cetak** (print browser); layout `@media print` siap untuk PDF nanti.
+
+## 2026-10-22 — auto-pilih PR dari request-inbox
+
+### Fixed
+- Membuka **Buat Paket** dari PR Masuk: objek PR penuh di-set ke Select secara sync lewat pending memory (+ session/payload), sebelum picklist async; nilai Select di-reassert setelah spinner.
+
 ## 2026-10-22 — dialog dokumen: preview + hak akses bertingkat
 
 ### Changed

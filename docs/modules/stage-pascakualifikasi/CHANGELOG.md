@@ -1,5 +1,20 @@
 # Changelog: stage-pascakualifikasi
 
+## 2026-10-22 — tautan ke kertas kerja
+
+### Added
+- Aksi kebab **Buka kertas kerja** pada daftar (membuka `procurement-process` untuk paket baris). Modul tetap menerima `payload.paket_tahap_id` dari panel kertas kerja.
+
+
+## 2026-10-22 — nomor baris daftar
+
+### Added
+- Kolom **No** (nomor urut lintas halaman) pada daftar tahap.
+
+### Changed
+- Rapikan atribut `DataTable` / pemisah teks sekunder (·).
+
+
 ## 2026-10-22
 
 ### Changed

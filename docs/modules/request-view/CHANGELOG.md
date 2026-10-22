@@ -2,6 +2,21 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-22 — keadaan kosong + kembali ke daftar
+
+### Changed
+- Tab dibuka tanpa request (mis. dari menu) kini menampilkan keadaan kosong sederhana: ikon + satu kalimat dengan tautan ke **daftar Purchase Request** (tanpa tombol).
+- Tombol **Purchase Request** (ex-Kembali) menutup tab detail lalu mengaktifkan modul daftar `request`; berlaku juga setelah hapus.
+
+## 2026-10-22 — riwayat sampai tahap paket saat ini
+
+### Changed
+- Riwayat Aktivitas jadi timeline perjalanan (lama → baru, badge fase **PR** / **Paket**) seperti `procurement-paket-view`, menyambung dari PR sampai tahap paket saat ini: paket dibentuk, diajukan, keputusan approver, diumumkan/berjalan/selesai, serta tahap pengadaan yang sedang berjalan atau sudah ditutup.
+- `request_get.aktivitas` memuat hingga 50 baris dan menambah `fase` / `sumber_label` (helper `loadRequestPaketAktivitas` di `_shared/eprocProcReqApproval.ts`; sumber paket lewat `paket_item_source`).
+
+### Added
+- Komponen lokal `ActivityTimeline.vue` + gaya `rv-act-*`.
+
 ## 2026-10-21 — tanpa breadcrumb
 
 ### Removed

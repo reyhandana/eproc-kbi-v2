@@ -404,7 +404,10 @@ defineExpose({ reload: loadRows });
           @sort="onSort"
       >
           <template #empty>
-            <div class="pl-empty">Belum ada baris kebutuhan untuk filter ini.</div>
+            <div class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+              <p>Belum ada baris kebutuhan untuk filter ini.</p>
+            </div>
           </template>
           <Column header="No" style="width: 3rem">
             <template #body="{ index }">
@@ -457,6 +460,21 @@ defineExpose({ reload: loadRows });
           </Column>
           <Column field="unit" header="Unit" sortable style="min-width: 8rem">
             <template #body="{ data }">{{ data.unit_nama || '—' }}</template>
+          </Column>
+          <Column header="Aksi" style="width: 4.5rem">
+            <template #body="{ data }">
+              <div class="pl-actions">
+                <button
+                  type="button"
+                  class="pl-icon-btn"
+                  aria-label="Lihat detail PR"
+                  title="Detail PR"
+                  @click="emit('view-pr', data)"
+                >
+                  <i class="pi pi-eye" aria-hidden="true"></i>
+                </button>
+              </div>
+            </template>
           </Column>
         </DataTable>
       </div>

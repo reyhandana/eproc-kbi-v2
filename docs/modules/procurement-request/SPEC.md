@@ -8,9 +8,11 @@
 
 ## Tujuan Modul
 
-Daftar dan detail **Procurement Request (ProcReq)** — dokumen permintaan pengadaan yang dibentuk **tim pengadaan** dari Purchase Request (PR) yang sudah disetujui, sebelum menjadi Paket. Terletak di antara `request` (PR) dan `paket`. Catatan: istilah "Procurement Request" di dokumen lama sering menyebut paket; sejak modul ini, ProcReq adalah lapisan tersendiri (spesifikasi `docs/requirement/flow-pengadaan.md`).
+Daftar **Paket Pengadaan (ProcReq)** — dokumen permintaan pengadaan yang dibentuk **tim pengadaan** dari Purchase Request (PR) yang sudah disetujui, sebelum menjadi Paket. Terletak di antara `request` (PR) dan `paket`.
 
-**Menu:** section **Procurement** (`010;Procurement`), urutan sebelum Paket Pengadaan (skrip `204`). Form tambah/ubah ada di modul `procurement-request-edit`; inbox persetujuan di `procurement-request-approval` (saat ini disembunyikan dari sidebar — `onmenu=0`). Logika di `_shared/eprocProcReqService.ts`.
+**Detail** dibuka di modul terpisah `procurement-paket-view` (tab multi-instance) lewat `useProcReqView`. Form tambah/ubah di `procurement-request-edit`; inbox persetujuan di `procurement-request-approval` (`onmenu=0`). Logika di `_shared/eprocProcReqService.ts`.
+
+**Menu:** section **Procurement** (`010;Procurement`), urutan sebelum Paket (skrip `204`).
 
 ## Flow
 
@@ -27,7 +29,12 @@ Relasi ProcReq ↔ PR many-to-many di **level item** (`proc_req_item_source.qty_
 Alokasi aktif = jumlah alokasi pada ProcReq berstatus selain `ditolak`/`dibatalkan`. PR ditampilkan "diproses sebagian/penuh" dari hitungan ini (tabel `request` tidak diubah); `request_get` memuat `proc_req[]` + `alokasi_status`.
 
 ### Status / state
-`draft` → `pending` (ajukan) → `disetujui` / `ditolak` / `dikembalikan` (→ `pending` lagi) ; `disetujui` → `dibatalkan` (alasan wajib) atau `menjadi_paket` (tahap berikutnya). Setiap transisi dicatat di `proc_req_status_history`. Edit/ajukan hanya `draft`/`dikembalikan`; hapus `draft`/`dikembalikan`/`ditolak`.
+`draft` → `pending` (ajukan) → `disetujui` / `ditolak` / `dikembalikan` (→ `pending` lagi) ; `disetujui` → `published` (umumkan) atau `dibatalkan` (alasan wajib). Setiap transisi dicatat di `paket_status_history`. Edit user: `draft` / `dikembalikan` / `disetujui`; ajukan hanya `draft`/`dikembalikan`; hapus `draft`/`dikembalikan`/`ditolak`. Status **published+** hanya diubah superadmin (`proc_req_update_published` di modul form).
+
+### Pengumuman (`proc_req_publish`)
+Dari status **Disetujui**, tim pengadaan memilih:
+1. **Langsung** — status → `published`, `paket_tanggal_publish` = sekarang; paket masuk katalog tender.
+2. **Terjadwal** — status tetap `disetujui`; simpan `paket_tanggal_publish` masa depan. Saat `list`/`get` setelah waktu tiba, status dinaikkan otomatis ke `published` (lazy, tanpa job terpisah).
 
 ### Pengajuan & approval
 `proc_req_submit` memeriksa kelengkapan (judul, metode, ≥1 item, HPS > 0, jadwal bila ada penyedia diundang), memvalidasi ulang alokasi, lalu `startApproval` (tipe dokumen `procurement_request`, nilai = HPS → alur master dipilih menurut instansi dan rentang nilai). Status disinkronkan lazy dari instance approval.
@@ -52,12 +59,13 @@ Ditulis: `proc_req`, `proc_req_item`, `proc_req_item_source`, `proc_req_tahap`, 
 | `proc_req_list` | Daftar (filter tahun/pola/metode/status/kata kunci, urut server, `summary`) | 0 |
 | `proc_req_get` | Detail + item/sumber + anak + timeline + aktivitas | 0 |
 | `proc_req_submit` | Ajukan persetujuan | 1 |
+| `proc_req_publish` | Umumkan paket (mode `langsung` / `terjadwal` + `tgl_publish`) | 1 |
 | `proc_req_delete` | Hapus | 1 |
 | `proc_req_cancel` | Batalkan ProcReq disetujui | 1 |
 
 ## Event
 
-Window event `fw:proc-req-saved` (dari form) memuat ulang daftar/detail.
+Window event `fw:proc-req-saved` (dari form) memuat ulang daftar; bila `open_detail` → buka `procurement-paket-view`.
 
 ## Dependensi Helper `_shared`
 
@@ -65,7 +73,7 @@ Window event `fw:proc-req-saved` (dari form) memuat ulang daftar/detail.
 
 ## Bukan Tanggung Jawab Modul Ini
 
-Pembentukan Paket dari ProcReq (`paket_proc_req`), tahap 6–10 (proses, kontrak, pelaksanaan, penerimaan, pembayaran), unggah berkas nyata, notifikasi email.
+Profil detail UI — `procurement-paket-view`. Pembentukan Paket dari ProcReq (`paket_proc_req`), tahap 6–10, unggah berkas nyata, notifikasi email.
 
 ## Catatan: menjadi paket (2026-10-01)
 
