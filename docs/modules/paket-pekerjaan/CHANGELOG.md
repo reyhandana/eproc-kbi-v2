@@ -1,5 +1,10 @@
 # Changelog: paket-pekerjaan
 
+## 2026-10-22
+
+### Changed
+- Menu dipindah dari section Procurement ke section sendiri "Vendor" (kode 015, di bawah Inventory) — skrip `254_menu_paket-pekerjaan_section_vendor.sql`. Hak akses tidak berubah.
+
 ## 2026-10-12 (2)
 
 ### Fixed

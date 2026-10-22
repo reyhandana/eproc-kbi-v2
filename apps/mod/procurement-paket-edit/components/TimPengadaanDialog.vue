@@ -1,9 +1,9 @@
 <script setup>
 /**
  * Dialog tambah anggota Tim Pengadaan (dari user atau dari pembuat paket).
+ * Jabatan: Ketua (maks. 1 di tim) atau Anggota.
  */
 import { computed, reactive, ref, watch } from 'vue';
-import Checkbox from 'primevue/checkbox';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
@@ -16,8 +16,8 @@ const props = defineProps({
   pembuat: { type: Object, default: null },
   /** User_id yang sudah ada di tim (cegah duplikat). */
   existingIds: { type: Array, default: () => [] },
-  /** True bila belum ada PIC utama di tabel. */
-  perluPicUtama: { type: Boolean, default: true },
+  /** True bila belum ada Ketua di tabel — default jabatan = ketua. */
+  perluKetua: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['update:visible', 'save', 'cari-user']);
@@ -28,11 +28,17 @@ const SUMBER_OPTS = [
   { label: 'Dari Pembuat', value: 'pembuat' },
 ];
 
+/** Opsi jabatan di tim. */
+const JABATAN_OPTS = [
+  { label: 'Ketua', value: 'ketua' },
+  { label: 'Anggota', value: 'anggota' },
+];
+
 /** Draf isian dialog. */
 const draft = reactive({
   sumber: 'user',
   user_id: null,
-  pic_utama: false,
+  jabatan: 'anggota',
 });
 /** Galat validasi di dalam dialog. */
 const error = ref('');
@@ -43,7 +49,7 @@ watch(
     if (!v) return;
     draft.sumber = 'user';
     draft.user_id = null;
-    draft.pic_utama = Boolean(props.perluPicUtama);
+    draft.jabatan = props.perluKetua ? 'ketua' : 'anggota';
     error.value = '';
   },
 );
@@ -64,6 +70,9 @@ const valid = computed(() => {
   return Boolean(draft.user_id);
 });
 
+/** Label jabatan untuk ringkasan. */
+const jabatanLabel = computed(() => (draft.jabatan === 'ketua' ? 'Ketua' : 'Anggota'));
+
 /** Baris ringkasan AppFormDialog. */
 const summaryRows = computed(() => {
   const siapa =
@@ -72,8 +81,8 @@ const summaryRows = computed(() => {
       : selectedUser.value?.label || '—';
   return [
     { icon: 'pi pi-users', label: 'Sumber', value: draft.sumber === 'pembuat' ? 'Pembuat paket' : 'User' },
-    { icon: 'pi pi-user', label: 'Anggota', value: siapa },
-    { icon: 'pi pi-star', label: 'PIC utama', value: draft.pic_utama ? 'Ya' : 'Tidak' },
+    { icon: 'pi pi-user', label: 'Orang', value: siapa },
+    { icon: 'pi pi-id-card', label: 'Jabatan', value: jabatanLabel.value },
   ];
 });
 
@@ -110,7 +119,7 @@ function onSave() {
     nama,
     username,
     sumber: draft.sumber,
-    pic_utama: Boolean(draft.pic_utama),
+    jabatan: draft.jabatan === 'ketua' ? 'ketua' : 'anggota',
   });
 }
 </script>
@@ -171,9 +180,19 @@ function onSave() {
           <Message v-else severity="warn" :closable="false">Data pembuat tidak tersedia pada sesi ini.</Message>
         </div>
 
-        <div class="afd-field afd-span-2 afd-check-row">
-          <Checkbox v-model="draft.pic_utama" binary input-id="tpd-pic" />
-          <label for="tpd-pic">Jadikan PIC utama</label>
+        <div class="afd-field afd-span-2">
+          <label>Jabatan <span class="afd-req">*</span></label>
+          <SelectButton
+            v-model="draft.jabatan"
+            :options="JABATAN_OPTS"
+            option-label="label"
+            option-value="value"
+            :allow-empty="false"
+            size="small"
+          />
+          <small v-if="!perluKetua && draft.jabatan === 'ketua'" class="tpd-hint">
+            Tim sudah punya Ketua — menyimpan akan mengganti Ketua lama menjadi Anggota.
+          </small>
         </div>
       </div>
     </section>
@@ -185,14 +204,10 @@ function onSave() {
   opacity: 0.75;
   font-weight: 400;
 }
-.afd-check-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.afd-check-row label {
-  margin: 0;
-  font-weight: 500;
-  cursor: pointer;
+.tpd-hint {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--p-text-muted-color, #64748b);
+  font-size: 0.8rem;
 }
 </style>

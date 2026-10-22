@@ -16,6 +16,15 @@ export const AANWIJZING_MSG = {
     DIBATALKAN: 'Aanwijzing sudah dibatalkan, data tidak dapat diubah. Buat aanwijzing baru bila perlu.',
     BATAL_ALASAN: 'Alasan pembatalan wajib diisi.',
     BATAL_TIDAK_AKTIF: 'Hanya aanwijzing yang masih dijadwalkan atau berlangsung yang dapat dibatalkan.',
+    BATAL_SUDAH_MULAI: 'Aanwijzing yang sudah dimulai tidak dapat dibatalkan.',
+    TUTUP_SESI_BELUM_SELESAI: 'Sesi aanwijzing belum selesai. Tutup sesi (E-Aanwijzing) atau tunggu jadwal selesai sebelum menutup tahap.',
+    UBAH_SUDAH_MULAI: 'Aanwijzing yang sudah dimulai tidak dapat diubah setupnya.',
+    SESI_BELUM_DIBUKA: 'Sesi E-Aanwijzing belum dibuka. Forum dapat dipakai setelah sesi dibuka.',
+    SESI_DITUTUP: 'Sesi E-Aanwijzing sudah ditutup. Forum dapat dipakai lagi setelah sesi dibuka kembali.',
+    SESI_SUDAH_DIBUKA: 'Sesi E-Aanwijzing sudah dibuka.',
+    SESI_BUKA_TIDAK_VALID: 'Sesi tidak dapat diubah karena aanwijzing sudah selesai atau dibatalkan.',
+    SESI_TUTUP_BELUM_DIBUKA: 'Sesi E-Aanwijzing belum dibuka sehingga belum dapat ditutup.',
+    SESI_SUDAH_DITUTUP: 'Sesi E-Aanwijzing sudah ditutup.',
     OWN_ONLY: 'Anda hanya dapat mengelola data penyedia Anda sendiri.',
     VENDOR_REQUIRED: 'Pilih penyedia.',
     VENDOR_INACTIVE: 'Penyedia belum aktif.',
@@ -147,6 +156,84 @@ export function parseStatusFilter(value: unknown): (typeof AANWIJZING_FILTER_STA
 /** Apakah status meeting masih aktif (bukan riwayat). */
 export function isAanwijzingAktif(status: unknown): boolean {
     return (AANWIJZING_STATUS_AKTIF as readonly string[]).includes(String(status ?? ''));
+}
+
+/**
+ * Status aanwijzing untuk tampilan riwayat: bila tahap sudah ditutup, meeting yang masih berstatus aktif
+ * (dijadwalkan/berlangsung) dianggap selesai — tahapnya sudah usai.
+ */
+export function statusRiwayatTampil(aanwijzingStatus: unknown, tahapStatus: unknown): string | null {
+    const st = aanwijzingStatus ? String(aanwijzingStatus) : null;
+    if (st && String(tahapStatus ?? '') === 'closed' && isAanwijzingAktif(st)) return 'selesai';
+    return st;
+}
+
+/** Status sesi E-Aanwijzing turunan dari kolom jejak sesi terakhir: belum dibuka → dibuka ⇄ ditutup (dapat berulang). */
+export type SesiAanwijzing = 'belum' | 'dibuka' | 'ditutup';
+
+/** Status sesi dari baris aanwijzing (aanwijzing_sesi_dibuka_pada / aanwijzing_sesi_ditutup_pada). */
+export function sesiStatusOf(meeting: Record<string, unknown>): SesiAanwijzing {
+    if (meeting.aanwijzing_sesi_ditutup_pada) return 'ditutup';
+    if (meeting.aanwijzing_sesi_dibuka_pada) return 'dibuka';
+    return 'belum';
+}
+
+/** Aanwijzing sudah dimulai: sesi pernah dibuka atau status sudah berlangsung. */
+export function isAanwijzingDimulai(meeting: Record<string, unknown>): boolean {
+    return sesiStatusOf(meeting) !== 'belum' || String(meeting.aanwijzing_status ?? '') === 'berlangsung';
+}
+
+/** Pembatalan hanya untuk aanwijzing aktif yang belum dimulai; selain itu galat pengguna. */
+export function assertBolehDibatalkan(meeting: Record<string, unknown>): void {
+    if (!isAanwijzingAktif(meeting.aanwijzing_status)) throw errValidate(AANWIJZING_MSG.BATAL_TIDAK_AKTIF);
+    if (isAanwijzingDimulai(meeting)) throw errValidate(AANWIJZING_MSG.BATAL_SUDAH_MULAI);
+}
+
+/** Ubah setup hanya untuk aanwijzing aktif yang belum dimulai; selain itu galat pengguna. */
+export function assertBolehDiubah(meeting: Record<string, unknown>): void {
+    if (!isAanwijzingAktif(meeting.aanwijzing_status)) throw errValidate(AANWIJZING_MSG.DIBATALKAN);
+    if (isAanwijzingDimulai(meeting)) throw errValidate(AANWIJZING_MSG.UBAH_SUDAH_MULAI);
+}
+
+/**
+ * Sesi aanwijzing sudah selesai (syarat membuat berita acara): E-Aanwijzing = sesi ditutup;
+ * tatap muka/daring = status selesai atau waktu akhir jadwal (cadangan: waktu mulai) sudah lewat.
+ * Meeting dibatalkan tidak pernah dianggap selesai.
+ */
+export function isSesiSelesai(meeting: Record<string, unknown>, now: Date = new Date()): boolean {
+    const st = String(meeting.aanwijzing_status ?? '');
+    if (st === 'dibatalkan') return false;
+    if (st === 'selesai') return true;
+    if (String(meeting.aanwijzing_metode ?? '') === 'hybrid') return sesiStatusOf(meeting) === 'ditutup';
+    const akhir = meeting.aanwijzing_selesai ?? meeting.aanwijzing_mulai;
+    if (!akhir) return false;
+    const t = new Date(akhir as string | number | Date).getTime();
+    return Number.isFinite(t) && t <= now.getTime();
+}
+
+/** Forum ruang E-Aanwijzing hanya terbuka saat sesi dibuka dan belum ditutup; selain itu galat pengguna. */
+export function assertSesiForumTerbuka(meeting: Record<string, unknown>): void {
+    const st = String(meeting.aanwijzing_status ?? '');
+    if (st === 'dibatalkan') throw errValidate(AANWIJZING_MSG.DIBATALKAN);
+    if (st === 'selesai') throw errValidate(AANWIJZING_MSG.SELESAI);
+    const sesi = sesiStatusOf(meeting);
+    if (sesi === 'ditutup') throw errValidate(AANWIJZING_MSG.SESI_DITUTUP);
+    if (sesi === 'belum') throw errValidate(AANWIJZING_MSG.SESI_BELUM_DIBUKA);
+}
+
+/** Sesi boleh dibuka: meeting aktif dan sesi belum dibuka (pertama kali atau buka ulang setelah ditutup). */
+export function assertSesiBolehDibuka(meeting: Record<string, unknown>): void {
+    if (!isAanwijzingAktif(meeting.aanwijzing_status)) throw errValidate(AANWIJZING_MSG.SESI_BUKA_TIDAK_VALID);
+    const sesi = sesiStatusOf(meeting);
+    if (sesi === 'dibuka') throw errValidate(AANWIJZING_MSG.SESI_SUDAH_DIBUKA);
+}
+
+/** Sesi boleh ditutup: meeting aktif dan sesi sedang dibuka. */
+export function assertSesiBolehDitutup(meeting: Record<string, unknown>): void {
+    if (!isAanwijzingAktif(meeting.aanwijzing_status)) throw errValidate(AANWIJZING_MSG.SESI_BUKA_TIDAK_VALID);
+    const sesi = sesiStatusOf(meeting);
+    if (sesi === 'belum') throw errValidate(AANWIJZING_MSG.SESI_TUTUP_BELUM_DIBUKA);
+    if (sesi === 'ditutup') throw errValidate(AANWIJZING_MSG.SESI_SUDAH_DITUTUP);
 }
 
 /**

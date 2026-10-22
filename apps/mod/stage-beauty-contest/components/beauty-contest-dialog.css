@@ -1,9 +1,0 @@
-/* Gaya konten dialog aanwijzing (ter-teleport di luar root modul). */
-.afd__main {
-  --sd-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
-  --sd-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
-}
-.afd__main .drc-status-tag { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.22rem 0.65rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
-.afd__main .pl-d-dl { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 0.55rem 1rem; margin: 0; font-size: 0.85rem; }
-.afd__main .pl-d-dl dt { color: var(--sd-muted); }
-.afd__main .pl-d-dl dd { margin: 0; }

@@ -26,5 +26,6 @@ test('foldStatusCounts: status null/tak dikenal dihitung belum', () => {
         dijadwalkan: 0,
         berlangsung: 0,
         selesai: 1,
+        dibatalkan: 0,
     });
 });

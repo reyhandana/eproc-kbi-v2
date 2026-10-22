@@ -1,0 +1,233 @@
+/* Token modul stage-beauty-contest-edit (modal) */
+.module-stage-beauty-contest-edit {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #3b66d1));
+  --drc-primary-soft: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, #f4f7fa));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, 0.7rem);
+  --drc-shadow: 0 1px 3px color-mix(in srgb, var(--fw-text, #0f172a) 6%, transparent);
+  --drc-success: var(--p-green-500, #28c76f);
+  --drc-warn: var(--p-orange-500, #ff9f43);
+  --drc-danger: var(--p-red-500, #ea5455);
+  max-height: min(78vh, 40rem);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  font-size: var(--fw-font-size-md, 0.875rem);
+  color: var(--drc-text);
+}
+
+.module-stage-beauty-contest-edit--modal {
+  max-height: min(78vh, 42rem);
+}
+
+.module-stage-beauty-contest-edit .sbe-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.15rem 0.1rem 0.35rem;
+}
+
+.module-stage-beauty-contest-edit .sbe-page > * { flex: 0 0 auto; }
+
+.module-stage-beauty-contest-edit .sbe-modal-sub {
+  margin: 0 0 0.15rem;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-stage-beauty-contest-edit .sbe-loading,
+.module-stage-beauty-contest-edit .sbe-notfound {
+  display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+  padding: 2.5rem 1rem; color: var(--drc-text-muted);
+}
+
+.module-stage-beauty-contest-edit .sbe-body {
+  padding: 0.75rem 0.9rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+}
+
+.module-stage-beauty-contest-edit .sbe-foot {
+  display: flex; justify-content: flex-end; gap: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+}
+
+/* ── Form tahap Pengumuman (stage-pengumuman-edit) ── */
+.module-stage-beauty-contest-edit .pp-pg {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.module-stage-beauty-contest-edit .pp-pg-muted {
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* Form grid */
+.module-stage-beauty-contest-edit .pp-pg-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem 0.85rem;
+}
+
+.module-stage-beauty-contest-edit .pp-pg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.module-stage-beauty-contest-edit .pp-pg-field--full {
+  grid-column: 1 / -1;
+}
+
+.module-stage-beauty-contest-edit .pp-pg-field > span {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.module-stage-beauty-contest-edit .pp-pg-field em {
+  color: var(--drc-danger);
+  font-style: normal;
+}
+
+.module-stage-beauty-contest-edit .pp-pg-msg {
+  margin-bottom: 0.65rem;
+}
+
+@media (max-width: 760px) {
+  .module-stage-beauty-contest-edit .pp-pg-form { grid-template-columns: minmax(0, 1fr); }
+}
+
+.module-stage-beauty-contest-edit .sbe-bahan {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--drc-border);
+}
+
+/* Judul bagian datar (tanpa kartu di dalam kartu) */
+.module-stage-beauty-contest-edit .sbe-section-head {
+  margin-bottom: 0.65rem;
+}
+
+.module-stage-beauty-contest-edit .sbe-section-head h3 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.module-stage-beauty-contest-edit .sbe-section-head h3 .pi {
+  color: var(--drc-primary);
+  font-size: 0.95rem;
+}
+
+/* Kotak pilihan metode pelaksanaan */
+.module-stage-beauty-contest-edit .sbe-metode {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.module-stage-beauty-contest-edit .sbe-metode-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.75rem 0.5rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.55rem;
+  background: var(--drc-surface);
+  color: var(--drc-text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+
+.module-stage-beauty-contest-edit .sbe-metode-box .pi {
+  font-size: 1.25rem;
+}
+
+.module-stage-beauty-contest-edit .sbe-metode-box:hover {
+  border-color: var(--drc-primary);
+}
+
+.module-stage-beauty-contest-edit .sbe-metode-box:focus-visible {
+  outline: 2px solid var(--drc-primary);
+  outline-offset: 2px;
+}
+
+.module-stage-beauty-contest-edit .sbe-metode-box.is-active {
+  border-color: var(--drc-primary);
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+}
+
+@media (max-width: 480px) {
+  .module-stage-beauty-contest-edit .sbe-metode { grid-template-columns: minmax(0, 1fr); }
+}
+
+.module-stage-beauty-contest-edit .sbe-bahan-list {
+  list-style: none;
+  margin: 0.65rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.module-stage-beauty-contest-edit .sbe-bahan-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.45rem;
+  font-size: 0.85rem;
+}
+
+/* Dropzone bawaan PrimeVue FileUpload */
+.module-stage-beauty-contest-edit .sbe-upload-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.75rem 0.5rem;
+  color: var(--drc-text-muted);
+  text-align: center;
+}
+
+.module-stage-beauty-contest-edit .sbe-upload-empty .pi {
+  font-size: 1.6rem;
+}
+
+.module-stage-beauty-contest-edit .sbe-upload-empty p {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.module-stage-beauty-contest-edit .sbe-upload-empty small {
+  font-size: 0.75rem;
+}

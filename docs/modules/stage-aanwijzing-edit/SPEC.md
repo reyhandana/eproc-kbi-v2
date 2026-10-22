@@ -11,7 +11,7 @@ Daftar seluruh sesi, kehadiran, forum, dan berita acara tetap di modul `aanwijzi
 1. PIC membuka Proses Pengadaan → tahap Aanwijzing (ringkasan informatif).
 2. Klik **Setup Aanwijzing** → modal `stage-aanwijzing-edit` (`openModule(..., asModal=true)`, ukuran form).
 3. Vue memanggil `aanwijzing_get` → header paket + tahap + meeting (bila ada).
-4. Isi form → **Simpan** → `aanwijzing_save` (upsert) → modal ditutup.
+4. Isi form (bahan boleh dipilih langsung) → **Simpan** → `aanwijzing_save` (upsert) → bahan antrean diunggah → modal ditutup.
 5. Event window `fw:aanwijzing-saved` agar kertas kerja memuat ulang ringkasan.
 
 ## Aktor
@@ -26,7 +26,7 @@ Daftar seluruh sesi, kehadiran, forum, dan berita acara tetap di modul `aanwijzi
 
 | Peran | Tabel |
 |-------|--------|
-| Dibaca | `paket`, `paket_tahap`, `md_tahap`, `md_metode`, `aanwijzing` |
+| Dibaca | `paket`, `paket_tahap`, `md_tahap`, `md_metode`, `aanwijzing`, `paket_tim` + `fw_users` (pilihan PIC = tim pengadaan) |
 | Ditulis | `aanwijzing` (via `eprocAanwijzingService.aanwijzingUpsert`) |
 
 ## Hubungan Modul

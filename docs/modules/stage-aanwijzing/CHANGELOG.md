@@ -1,5 +1,14 @@
 # Changelog: stage-aanwijzing
 
+## 2026-10-22 — tampilan detail dihapus
+
+### Removed
+- Tampilan detail aanwijzing (tab Detail, Daftar Hadir, Forum, Finalisasi, Berkas) beserta dialog turunannya (form jadwal, presensi, verifikasi, finalisasi, berkas) dan CSS/helper pendukung.
+- Action `aanwijzing_get/upsert/batal/presensi_set/presensi_verifikasi/tanya_insert/jawab/finalisasi_set/berkas_upload/berkas_delete` dari handler modul (layanan `_shared` tetap dipakai modul lain). Skrip pencabutan RBAC: `252_stage_aanwijzing_hapus_action_detail.sql`.
+
+### Changed
+- Judul paket / ikon mata membuka kertas kerja; aksi jadwal membuka dialog `stage-aanwijzing-edit`; daftar dimuat ulang setelah simpan. Modul tidak lagi membaca `payload.paket_tahap_id`.
+
 ## 2026-10-22 — tautan ke kertas kerja
 
 ### Added

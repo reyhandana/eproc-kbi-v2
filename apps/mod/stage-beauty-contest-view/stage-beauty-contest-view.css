@@ -1,0 +1,302 @@
+/* Token modul stage-beauty-contest-view (tampil di shell modal) */
+.module-stage-beauty-contest-view {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #3b66d1));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-surface-muted: var(--p-surface-50, rgba(148, 163, 184, 0.08));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, 0.7rem);
+  --drc-danger: var(--p-red-500, #ea5455);
+  height: min(82vh, 52rem);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  font-size: var(--fw-font-size-md, 0.875rem);
+  color: var(--drc-text);
+}
+.module-stage-beauty-contest-view .sbv-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.15rem 0.1rem 0.35rem;
+}
+.module-stage-beauty-contest-view .sbv-page > * {
+  flex: 0 0 auto;
+}
+.module-stage-beauty-contest-view .sbv-sub {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+.module-stage-beauty-contest-view .sbv-loading,
+.module-stage-beauty-contest-view .sbv-empty-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1rem;
+  color: var(--drc-text-muted);
+}
+/* Dua kolom: data sesi (kiri, scroll sendiri) + pratinjau dokumen (kanan, setinggi dialog). */
+.module-stage-beauty-contest-view .sbv-page > .sbv-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 0.75rem;
+}
+.module-stage-beauty-contest-view .sbv-left {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding-right: 0.15rem;
+}
+.module-stage-beauty-contest-view .sbv-left > * {
+  flex: 0 0 auto;
+}
+.module-stage-beauty-contest-view .sbv-right {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  background: var(--drc-surface);
+  overflow: hidden;
+}
+.module-stage-beauty-contest-view .sbv-preview-head {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid var(--drc-border);
+}
+.module-stage-beauty-contest-view .sbv-preview-head h4 {
+  margin: 0;
+}
+.module-stage-beauty-contest-view .sbv-preview-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+.module-stage-beauty-contest-view .sbv-preview-actions a {
+  text-decoration: none;
+}
+.module-stage-beauty-contest-view .sbv-preview-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: var(--drc-surface-muted);
+}
+.module-stage-beauty-contest-view .sbv-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+}
+@media (max-width: 900px) {
+  .module-stage-beauty-contest-view {
+    height: auto;
+    max-height: 85vh;
+  }
+  .module-stage-beauty-contest-view .sbv-page {
+    overflow-y: auto;
+  }
+  .module-stage-beauty-contest-view .sbv-page > .sbv-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .module-stage-beauty-contest-view .sbv-left {
+    overflow: visible;
+  }
+  .module-stage-beauty-contest-view .sbv-preview-frame {
+    height: 28rem;
+  }
+}
+.module-stage-beauty-contest-view .sbv-card {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  background: var(--drc-surface);
+  min-width: 0;
+}
+.module-stage-beauty-contest-view .sbv-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.55rem;
+  font-size: 0.92rem;
+}
+.module-stage-beauty-contest-view .sbv-card h4 .pi {
+  color: var(--drc-primary);
+}
+.module-stage-beauty-contest-view .sbv-count {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--drc-text-muted);
+}
+.module-stage-beauty-contest-view .sbv-unduh {
+  margin-left: auto;
+  text-decoration: none;
+}
+.module-stage-beauty-contest-view .sbv-dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 0.9rem;
+  margin: 0;
+}
+.module-stage-beauty-contest-view .sbv-dl dt {
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-beauty-contest-view .sbv-dl dd {
+  margin: 0.1rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.module-stage-beauty-contest-view .sbv-wide {
+  grid-column: 1 / -1;
+}
+.module-stage-beauty-contest-view .sbv-danger dd {
+  color: var(--p-red-600, #b91c1c);
+}
+.module-stage-beauty-contest-view .sbv-subtitle {
+  margin: 0.8rem 0 0.35rem;
+  font-size: 0.82rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-beauty-contest-view .sbv-sesi {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.module-stage-beauty-contest-view .sbv-sesi li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.5rem;
+  background: var(--drc-surface-muted);
+}
+.module-stage-beauty-contest-view .sbv-sesi small {
+  color: var(--drc-text-muted);
+}
+.module-stage-beauty-contest-view .sbv-table-wrap {
+  overflow-x: auto;
+}
+.module-stage-beauty-contest-view .sbv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.module-stage-beauty-contest-view .sbv-table th,
+.module-stage-beauty-contest-view .sbv-table td {
+  padding: 0.4rem 0.55rem;
+  border-bottom: 1px solid var(--drc-border);
+  text-align: left;
+  vertical-align: top;
+}
+.module-stage-beauty-contest-view .sbv-table th {
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+  font-weight: 600;
+}
+.module-stage-beauty-contest-view .sbv-c {
+  text-align: center !important;
+}
+.module-stage-beauty-contest-view .sbv-muted {
+  margin: 0;
+  color: var(--drc-text-muted);
+}
+.module-stage-beauty-contest-view .sbv-foot {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+}
+.module-stage-beauty-contest-view .sbv-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.55rem 0.1rem 0;
+  border-top: 1px solid var(--drc-border);
+}
+
+/* Pratinjau berita acara: kertas putih, teks gelap (tetap terbaca di tema gelap). */
+.module-stage-beauty-contest-view .sbv-paper {
+  padding: 1.4rem 1.6rem;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.4rem;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.module-stage-beauty-contest-view .sbv-paper-title {
+  margin: 0;
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.module-stage-beauty-contest-view .sbv-paper-nomor {
+  margin: 0.15rem 0 1rem;
+  text-align: center;
+}
+.module-stage-beauty-contest-view .sbv-paper h6 {
+  margin: 0.9rem 0 0.35rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+.module-stage-beauty-contest-view .sbv-paper-p {
+  margin: 0 0 0.5rem;
+  text-align: justify;
+}
+.module-stage-beauty-contest-view .sbv-paper-indent {
+  text-indent: 2rem;
+}
+.module-stage-beauty-contest-view .sbv-paper-muted {
+  font-style: italic;
+  color: #4b5563;
+}
+.module-stage-beauty-contest-view .sbv-paper-pre {
+  white-space: pre-wrap;
+}
+.module-stage-beauty-contest-view .sbv-paper-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.5rem;
+  font-size: 0.86rem;
+}
+.module-stage-beauty-contest-view .sbv-paper-table th,
+.module-stage-beauty-contest-view .sbv-paper-table td {
+  border: 1px solid #111827;
+  padding: 0.3rem 0.45rem;
+  vertical-align: top;
+  text-align: left;
+}
+.module-stage-beauty-contest-view .sbv-paper-table th {
+  text-align: center;
+  font-weight: 700;
+}
+.module-stage-beauty-contest-view .sbv-paper-table .sbv-c {
+  text-align: center;
+}
+.module-stage-beauty-contest-view .sbv-ttd {
+  height: 2.6rem;
+}

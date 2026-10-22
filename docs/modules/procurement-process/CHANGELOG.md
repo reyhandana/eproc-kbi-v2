@@ -1,5 +1,65 @@
 # CHANGELOG: procurement-process
 
+## 2026-10-23 — tutup tahap Aanwijzing butuh sesi selesai
+
+### Changed
+- Tombol **Tutup Tahap** Aanwijzing hanya aktif bila sesi sudah selesai (E-Aanwijzing: sesi ditutup; tatap muka/daring: status selesai atau jadwal terlewat). `validateClose` menolak di server dengan pesan ramah; hambatan juga tampil sebagai peringatan di kartu tahap.
+
+## 2026-10-23 — buka kertas kerja langsung di tab tahap
+
+### Added
+- Payload `select_tahap_id`: kertas kerja membuka tab tahap tersebut saat pertama dimuat (sekali pakai, tidak menimpa navigasi user). `useProcurementProcess` mengisinya dari `paket_tahap_id` baris daftar, sehingga link/ikon play di daftar modul tahap (Pengumuman, Aanwijzing, Prakualifikasi, dll.) membuka tab tahap modul itu.
+
+## 2026-10-23 — aksi tahap Aanwijzing menurut status sesi
+
+### Changed
+- **Ubah Setup** dan **Batalkan** hanya tampil sebelum sesi berlangsung (`aksi.can_ubah`, `aksi.can_batal`).
+- Tombol **Berita Acara** diganti **Buat BA** (jadi **Ubah BA** bila sudah ada); hanya tampil setelah sesi selesai (`aksi.can_buat_ba`).
+
+## 2026-10-23 — daftar penyedia di kartu Sesi Aktif (Beauty Contest)
+
+### Changed
+- Kartu **Sesi Aktif** langsung menampilkan semua penyedia peserta: yang sudah punya sesi tampil lengkap (Ruang Kerja / Ubah / Berita Acara / Batalkan), yang belum punya sesi aktif tampil dengan tombol **Jadwalkan Sesi** (penyedia terpilih otomatis di form). Tombol "Tambah Sesi Penyedia" di header dihapus.
+
+## 2026-10-23 — tahap Beauty Contest per penyedia
+
+### Added
+- Aksi `beauty_contest_ringkas` (sesi aktif banyak, riwayat, penyedia belum bersesi, checklist, aksi) dan `beauty_contest_batal` (hanya sesi `dijadwalkan`, alasan wajib) pada kertas kerja.
+- Panel `BeautyContestStage.vue` ditulis ulang: kartu **Sesi Aktif** per penyedia (Ruang Kerja / Ubah / Berita Acara / Batalkan), **Tambah Sesi Penyedia**, **Riwayat Beauty Contest** dengan tombol Lihat, checklist tutup tahap (sesi, verifikasi kehadiran, skor).
+- Skrip RBAC `257_beauty_contest_modul_per_vendor.sql` (aksi baru procurement-process).
+
+## 2026-10-23 — kembali ke tahap sebelumnya
+
+### Added
+- Aksi `tahap_kembali` + menu **Kembali ke tahap sebelumnya…** di titik tiga bersama Sisipkan tahap (hanya di tab tahap aktif): menghapus seluruh data tahap aktif, mengembalikannya ke *Belum dimulai*, dan membuka ulang tahap selesai terdekat sebelumnya. Dialog konfirmasi `TahapKembaliDialog.vue` (peringatan + centang persetujuan + alasan opsional).
+- `stages/reset.ts` (daftar data yang dihapus per tahap / per kode tahap) dan jejak audit `paket_tahap.kembali`.
+- Skrip RBAC `255_procurement-process_tahap_kembali_action.sql` (developer + tim-pengadaan).
+
+## 2026-10-22 — riwayat Aanwijzing terlaksana tampil lengkap
+
+### Fixed
+- Tombol Lihat / Buka Detail (dan Berita Acara, Ubah) tidak muncul: `canModule` di `useRbac` hanya memeriksa daftar modul tingkat atas, padahal boot mengirim pohon menu; kini menelusuri `children`.
+
+### Changed
+- Kartu Riwayat Aanwijzing berstatus *Selesai* kini lengkap (jadwal, tautan/lokasi + peta, PIC, kehadiran, keterangan, catatan, bahan) dengan tombol **Lihat** di kanan atas kartu (sama seperti riwayat *Dibatalkan* yang tetap ringkas).
+- `aanwijzing_ringkas`: item `riwayat` menambah `keterangan`, `pic_wa`, `catatan`, `kehadiran`, `berita_acara`, `bahan`.
+
+## 2026-10-22 — tahap Aanwijzing ditutup → riwayat + detail sesi
+
+### Changed
+- Tab tahap Aanwijzing: setelah tahap ditutup kartu **Setup Aanwijzing** dan catatan setup disembunyikan; semua meeting masuk **Riwayat Aanwijzing** (status aktif ditampilkan *Selesai*); tombol "Buat Aanwijzing Baru" tidak muncul.
+
+### Added
+- Tombol **Lihat** pada item riwayat → modal `stage-aanwijzing-view` (detail sesi).
+
+## 2026-10-22 — tombol Berita Acara di tahap Aanwijzing
+
+### Changed
+- Tahap Aanwijzing: tombol **Buka Modul** dihapus; **Batalkan** hanya tampil/berlaku selama aanwijzing belum dimulai (sesi belum dibuka, status belum berlangsung) — dijaga juga di server (`aanwijzing_batal`).
+
+### Added
+- Kartu Setup Aanwijzing: tombol **Berita Acara** (semua metode) membuka dialog penyusunan berita acara (modul `stage-aanwijzing-ba`).
+
 ## 2026-10-22 — kertas kerja semua tahap
 
 ### Added

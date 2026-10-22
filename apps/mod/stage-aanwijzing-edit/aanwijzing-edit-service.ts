@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { AANWIJZING_STATUS_AKTIF, assertBolehDiubah } from '../_shared/eprocAanwijzingHelpers.js';
 import { aanwijzingGet, aanwijzingUpsert } from '../_shared/eprocAanwijzingService.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import type { TahapCtx } from '../_shared/eprocTahapContext.js';
@@ -61,6 +62,17 @@ export async function aanwijzingFormGet(knex: Knex, ctx: EprocCtx, params: Recor
     }
     if (!tahapRow) throw errValidate(SAE_MSG.TAHAP_NOT_FOUND);
 
+    // Tim pengadaan paket (peran 'pengadaan') sebagai pilihan PIC.
+    const timRows = (await knex('paket_tim as t')
+        .leftJoin('fw_users as u', 'u.user_id', 't.user_id')
+        .where({ 't.paket_id': paketId, 't.peran': 'pengadaan' })
+        .orderBy('u.nama', 'asc')
+        .select('t.user_id', 'u.nama', 'u.username')) as Record<string, unknown>[];
+    const timPengadaan = timRows.map((r) => ({
+        user_id: String(r.user_id),
+        nama: String(r.nama || r.username || r.user_id),
+    }));
+
     const tahapId = String(tahapRow.paket_tahap_id);
     // Detail meeting lewat layanan domain (null jika belum di-setup).
     const detail = (await aanwijzingGet(knex, ctx as TahapCtx, { paket_tahap_id: tahapId })) as {
@@ -117,6 +129,7 @@ export async function aanwijzingFormGet(knex: Knex, ctx: EprocCtx, params: Recor
                   catatan: aw.aanwijzing_catatan ?? null,
               }
             : { ada: false },
+        tim_pengadaan: timPengadaan,
         bahan,
         riwayat: Array.isArray(detail?.riwayat) ? detail.riwayat : [],
     };
@@ -126,6 +139,12 @@ export async function aanwijzingFormGet(knex: Knex, ctx: EprocCtx, params: Recor
 export async function aanwijzingFormSave(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!tahapId || !UUID_RE.test(tahapId)) throw errValidate(SAE_MSG.TAHAP_NOT_FOUND);
+    // Setup hanya boleh diubah sebelum sesi dimulai (meeting aktif yang sudah berjalan ditolak).
+    const aktif = (await knex('aanwijzing')
+        .where({ paket_tahap_id: tahapId, tenant_id: resolveTenantId(ctx) })
+        .whereIn('aanwijzing_status', [...AANWIJZING_STATUS_AKTIF])
+        .first()) as Record<string, unknown> | undefined;
+    if (aktif) assertBolehDiubah(aktif);
     return aanwijzingUpsert(knex, ctx as TahapCtx, {
         paket_tahap_id: tahapId,
         aanwijzing_mulai: params.aanwijzing_mulai,
@@ -138,6 +157,6 @@ export async function aanwijzingFormSave(knex: Knex, ctx: EprocCtx, params: Reco
         aanwijzing_pic_wa: params.aanwijzing_pic_wa,
         aanwijzing_keterangan: params.aanwijzing_keterangan,
         aanwijzing_catatan: params.aanwijzing_catatan,
-        aanwijzing_status: params.aanwijzing_status ?? 'dijadwalkan',
+        // Status tidak diatur dari form: meeting baru = dijadwalkan, meeting lama tetap.
     });
 }

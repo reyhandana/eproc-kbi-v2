@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { AANWIJZING_MSG, isAanwijzingDimulai, isSesiSelesai, statusRiwayatTampil } from '../../_shared/eprocAanwijzingHelpers.js';
 import { resolveTenantId, type EprocCtx } from '../../_shared/eprocTenant.js';
 import { errValidate } from '../../_shared/fwUserFacingErrors.js';
 import { PAKET_AKTIF, PROCESS_MSG, UUID_RE, collectOpenBlockers, fetchTahap, safe } from '../stage-common.js';
@@ -44,6 +45,8 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
                     'aanwijzing_pic',
                     'aanwijzing_pic_wa',
                     'aanwijzing_status',
+                    'aanwijzing_sesi_dibuka_pada',
+                    'aanwijzing_sesi_ditutup_pada',
                     'aanwijzing_catatan',
                     'dibatalkan_pada',
                     'dibatalkan_alasan',
@@ -52,13 +55,50 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
         [],
     );
     const aktifSet = new Set(['dijadwalkan', 'berlangsung']);
-    const aw = semua.find((r) => aktifSet.has(String(r.aanwijzing_status ?? '')));
-    const riwayat = semua
-        .filter((r) => !aktifSet.has(String(r.aanwijzing_status ?? '')))
-        .map((r) => ({
+    // Tahap ditutup → tidak ada meeting aktif: kartu setup hilang dan semua meeting masuk riwayat.
+    const tahapDitutup = tahapStatus === 'closed';
+    const aw = tahapDitutup ? undefined : semua.find((r) => aktifSet.has(String(r.aanwijzing_status ?? '')));
+    const riwayatRows = semua.filter((r) => tahapDitutup || !aktifSet.has(String(r.aanwijzing_status ?? '')));
+
+    // Kartu riwayat «terlaksana» ditampilkan lengkap: ambil kehadiran + berkas semua meeting riwayat sekali jalan.
+    const riwayatIds = riwayatRows.map((r) => String(r.aanwijzing_id));
+    const riwayatPresensi = riwayatIds.length
+        ? await safe(
+              () =>
+                  knex('aanwijzing_presensi')
+                      .where({ tenant_id: tenantId })
+                      .whereIn('aanwijzing_id', riwayatIds)
+                      .select('aanwijzing_id', 'aanwijzing_presensi_status') as Promise<Record<string, unknown>[]>,
+              [],
+          )
+        : [];
+    const riwayatBerkas = riwayatIds.length
+        ? await safe(
+              () =>
+                  knex('aanwijzing_berkas')
+                      .where({ tenant_id: tenantId })
+                      .whereIn('aanwijzing_id', riwayatIds)
+                      .orderBy('created_at', 'asc')
+                      .select(
+                          'aanwijzing_id',
+                          'aanwijzing_berkas_id',
+                          'aanwijzing_berkas_jenis',
+                          'aanwijzing_berkas_nama',
+                          'aanwijzing_berkas_url',
+                      ) as Promise<Record<string, unknown>[]>,
+              [],
+          )
+        : [];
+
+    const riwayat = riwayatRows.map((r) => {
+        const rid = String(r.aanwijzing_id);
+        const presc = riwayatPresensi.filter((p) => String(p.aanwijzing_id) === rid);
+        const berk = riwayatBerkas.filter((b) => String(b.aanwijzing_id) === rid);
+        return {
             ada: true,
-            aanwijzing_id: String(r.aanwijzing_id),
+            aanwijzing_id: rid,
             nomor: r.aanwijzing_nomor ?? null,
+            keterangan: r.aanwijzing_keterangan ?? null,
             mulai: r.aanwijzing_mulai ?? null,
             selesai: r.aanwijzing_selesai ?? null,
             metode: r.aanwijzing_metode ? String(r.aanwijzing_metode) : null,
@@ -66,11 +106,27 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
             link: r.aanwijzing_link ?? null,
             map_url: r.aanwijzing_map_url ?? null,
             pic: r.aanwijzing_pic ?? null,
-            status: r.aanwijzing_status ? String(r.aanwijzing_status) : null,
+            pic_wa: r.aanwijzing_pic_wa ?? null,
+            status: statusRiwayatTampil(r.aanwijzing_status, tahapStatus),
+            catatan: r.aanwijzing_catatan ?? null,
             dibatalkan_pada: r.dibatalkan_pada ?? null,
             dibatalkan_alasan: r.dibatalkan_alasan ?? null,
             created_at: r.created_at ?? null,
-        }));
+            kehadiran: {
+                total: presc.length,
+                hadir: presc.filter((p) => p.aanwijzing_presensi_status === 'hadir').length,
+                menunggu: presc.filter((p) => p.aanwijzing_presensi_status === 'menunggu').length,
+            },
+            berita_acara: berk.filter((b) => b.aanwijzing_berkas_jenis === 'berita_acara').length,
+            bahan: berk
+                .filter((b) => b.aanwijzing_berkas_jenis === 'materi')
+                .map((b) => ({
+                    aanwijzing_berkas_id: String(b.aanwijzing_berkas_id),
+                    nama: String(b.aanwijzing_berkas_nama ?? 'Bahan'),
+                    url: String(b.aanwijzing_berkas_url ?? ''),
+                })),
+        };
+    });
 
     let kehadiran = { total: 0, hadir: 0, menunggu: 0, tidak_hadir: 0, ditolak: 0 };
     let berkas = { total: 0, berita_acara: 0 };
@@ -124,6 +180,7 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
     const closeBlockers: string[] = [];
     const closeSaran: string[] = [];
     if (!aw || !aw.aanwijzing_mulai) closeBlockers.push('Jadwal aanwijzing belum diatur.');
+    else if (!isSesiSelesai(aw)) closeBlockers.push(AANWIJZING_MSG.TUTUP_SESI_BELUM_SELESAI);
     if (aw && berkas.berita_acara === 0) closeSaran.push('Berita acara belum diunggah (disarankan sebelum menutup tahap).');
 
     const openBlockers =
@@ -172,9 +229,14 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
         berkas,
         aksi: {
             can_open: paketAktif && tahapStatus === 'pending' && openBlockers.length === 0,
-            can_close: paketAktif && tahapStatus === 'ongoing' && !!aw?.aanwijzing_mulai,
-            can_batal: paketAktif && !!aw?.aanwijzing_id,
-            can_buat_baru: paketAktif && !aw,
+            // Tutup tahap: jadwal ada dan sesi sudah selesai.
+            can_close: paketAktif && tahapStatus === 'ongoing' && !!aw?.aanwijzing_mulai && isSesiSelesai(aw),
+            // Pembatalan hanya sebelum aanwijzing dimulai (sesi belum dibuka, status belum berlangsung).
+            can_batal: paketAktif && !!aw?.aanwijzing_id && !isAanwijzingDimulai(aw),
+            // Ubah setup & batal hanya sebelum sesi berlangsung; berita acara hanya setelah sesi selesai.
+            can_ubah: paketAktif && !!aw?.aanwijzing_id && !isAanwijzingDimulai(aw),
+            can_buat_ba: paketAktif && !!aw?.aanwijzing_id && isSesiSelesai(aw),
+            can_buat_baru: paketAktif && !aw && !tahapDitutup,
             can_buka_process: paketAktif && metode === 'hybrid' && !!aw?.aanwijzing_id,
             open_blockers: openBlockers,
             close_blockers: closeBlockers,
@@ -184,7 +246,7 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
     };
 }
 
-/** Handler tahap Aanwijzing untuk registry kertas kerja: jadwal harus sudah diatur sebelum tutup. */
+/** Handler tahap Aanwijzing untuk registry kertas kerja: jadwal diatur dan sesi selesai sebelum tutup. */
 export const aanwijzingStage: StageHandler = {
     kode: 'aanwijzing',
     async validateClose(knex, tenantId, _paketId, tahapId) {
@@ -192,11 +254,22 @@ export const aanwijzingStage: StageHandler = {
             () =>
                 knex('aanwijzing')
                     .where({ paket_tahap_id: tahapId, tenant_id: tenantId })
-                    .first('aanwijzing_mulai', 'aanwijzing_status') as Promise<Record<string, unknown> | undefined>,
+                    .whereNot('aanwijzing_status', 'dibatalkan')
+                    .orderBy('created_at', 'desc')
+                    .first(
+                        'aanwijzing_mulai',
+                        'aanwijzing_selesai',
+                        'aanwijzing_metode',
+                        'aanwijzing_status',
+                        'aanwijzing_sesi_dibuka_pada',
+                        'aanwijzing_sesi_ditutup_pada',
+                    ) as Promise<Record<string, unknown> | undefined>,
             undefined,
         );
         if (!aw || !aw.aanwijzing_mulai) {
             throw errValidate('Jadwal aanwijzing belum diatur. Lengkapi lewat Setup Aanwijzing.');
         }
+        // Sesi harus sudah selesai sebelum tahap boleh ditutup.
+        if (!isSesiSelesai(aw)) throw errValidate(AANWIJZING_MSG.TUTUP_SESI_BELUM_SELESAI);
     },
 };

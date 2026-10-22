@@ -1,0 +1,203 @@
+/* Token modul stage-beauty-contest-process */
+.module-stage-beauty-contest-process {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #3b66d1));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, #f4f7fa));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, 0.7rem);
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--drc-page-bg);
+  font-size: var(--fw-font-size-md, 0.875rem);
+  color: var(--drc-text);
+}
+.module-stage-beauty-contest-process .sbp-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+.module-stage-beauty-contest-process .sbp-page > * {
+  flex: 0 0 auto;
+}
+.module-stage-beauty-contest-process .sbp-loading,
+.module-stage-beauty-contest-process .sbp-empty-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-beauty-contest-process .sbp-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+}
+.module-stage-beauty-contest-process .sbp-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--drc-text-muted);
+}
+.module-stage-beauty-contest-process .sbp-hero h2 {
+  margin: 0.2rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.module-stage-beauty-contest-process .sbp-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.module-stage-beauty-contest-process .sbp-muted {
+  color: var(--drc-text-muted);
+  font-size: 0.82rem;
+}
+.module-stage-beauty-contest-process .sbp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+@media (max-width: 900px) {
+  .module-stage-beauty-contest-process .sbp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.module-stage-beauty-contest-process .sbp-panel {
+  padding: 0.75rem 0.9rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+}
+.module-stage-beauty-contest-process .sbp-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+.module-stage-beauty-contest-process .sbp-panel-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.module-stage-beauty-contest-process .sbp-empty {
+  margin: 0;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+.module-stage-beauty-contest-process .sbp-bahan-list,
+.module-stage-beauty-contest-process .sbp-peserta-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.module-stage-beauty-contest-process .sbp-bahan-list li,
+.module-stage-beauty-contest-process .sbp-peserta-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.45rem;
+  font-size: 0.85rem;
+}
+.module-stage-beauty-contest-process .sbp-pill {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+  color: var(--drc-primary);
+}
+/* Jejak waktu sesi (buka/tutup) */
+.module-stage-beauty-contest-process .sbp-page > .sbp-cols--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.module-stage-beauty-contest-process .sbp-ba-info {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+}
+.module-stage-beauty-contest-process .sbp-ba-info > i {
+  font-size: 1.3rem;
+  color: var(--drc-primary);
+}
+.module-stage-beauty-contest-process .sbp-ba-info > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.module-stage-beauty-contest-process .sbp-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem 0.85rem;
+}
+.module-stage-beauty-contest-process .sbp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.module-stage-beauty-contest-process .sbp-field--full {
+  grid-column: 1 / -1;
+}
+.module-stage-beauty-contest-process .sbp-dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+.module-stage-beauty-contest-process .sbp-dl dt {
+  font-size: 0.72rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-beauty-contest-process .sbp-dl dd {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.module-stage-beauty-contest-process .sbp-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+.module-stage-beauty-contest-process .sbp-danger {
+  color: var(--p-red-500, #dc2626);
+}
+@media (max-width: 760px) {
+  .module-stage-beauty-contest-process .sbp-form,
+  .module-stage-beauty-contest-process .sbp-dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+

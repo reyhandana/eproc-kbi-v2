@@ -6,6 +6,10 @@
 | Plan | `docs/plans/20-modul-tahap-terpisah.md` (gelombang A, tahap kedua; pola sama dengan `aanwijzing`) |
 | Requirement | FSD-4.2 (tahap Beauty Contest) |
 
+> **Pembaruan 2026-10-23 — sesi per penyedia.** Satu sesi = satu penyedia; banyak sesi aktif per tahap (maks. 1 aktif per penyedia), sesi selesai/dibatalkan jadi riwayat (skrip `256`). Daftar di modul ini = **satu baris per sesi** (`beauty_contest_sesi_id`). Layar detail dan dialog jadwal/skor/verifikasi/berkas **dihapus** dari modul ini: panitia memakai `stage-beauty-contest-edit` (setup), `-process` (ruang kerja), `-ba` (berita acara .docx), `-view` (detail riwayat); penyedia tetap mengirim kehadiran dari daftar ini. Bagian Flow/Tabel di bawah yang menyebut "detail per `paket_tahap_id`" kini berlaku per sesi.
+
+> **Bahan paparan (2026-10-23):** pada sesi **E-Beauty Contest** (metode `hybrid`) yang masih aktif, penyedia mengunggah/menghapus bahan paparan sendiri dari daftar ini (ikon *Bahan paparan*; action `beauty_contest_berkas_upload` jenis `paparan` + `beauty_contest_berkas_delete`, skrip `258`). Guard di server: sesi milik sendiri, metode `hybrid`, status dijadwalkan/berlangsung.
+
 ## Tujuan Modul
 Menu sendiri untuk tahap **Beauty Contest**: daftar sesi per paket dengan kolom aksi, lalu detail untuk menjadwalkan sesi presentasi, memverifikasi kehadiran penyedia, mengisi penilaian, dan mengelola berita acara. Satu modul melayani **panitia** (`tim-pengadaan`) dan **penyedia** (`vendor`, own-data).
 

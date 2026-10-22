@@ -17,6 +17,7 @@ export type ProcReqFormValues = {
     pagu?: unknown;
     hps?: unknown;
     sumber_anggaran?: unknown;
+    /** User_id Ketua tim pengadaan (satu orang). */
     pic_user_id?: unknown;
     tahap_count?: unknown;
     persyaratan_count?: unknown;
@@ -31,7 +32,7 @@ export type ProcReqFormSection = {
     fields: { key: keyof ProcReqFormValues; label: string }[];
 };
 
-/** Bagian form per langkah wizard (konsolidasi → informasi → PIC → review). */
+/** Bagian form per langkah wizard (konsolidasi → informasi → tim → review). */
 export const PROC_REQ_FORM_SECTIONS: readonly ProcReqFormSection[] = [
     {
         key: 'konsolidasi',
@@ -60,7 +61,7 @@ export const PROC_REQ_FORM_SECTIONS: readonly ProcReqFormSection[] = [
     {
         key: 'pic',
         title: 'Tim Pengadaan',
-        fields: [{ key: 'pic_user_id', label: 'PIC utama' }],
+        fields: [{ key: 'pic_user_id', label: 'Ketua' }],
     },
     {
         key: 'review',

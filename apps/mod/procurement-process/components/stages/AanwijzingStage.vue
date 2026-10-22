@@ -10,11 +10,12 @@ import ProgressSpinner from 'primevue/progressspinner';
 import Textarea from 'primevue/textarea';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
+import { useStageAanwijzingBa } from '@/composables/useStageAanwijzingBa';
 import { useStageAanwijzingEdit } from '@/composables/useStageAanwijzingEdit';
 import { useStageAanwijzingProcess } from '@/composables/useStageAanwijzingProcess';
+import { useStageAanwijzingView } from '@/composables/useStageAanwijzingView';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import { useModulesStore } from '@/stores/modules';
 import {
   METODE_HINT,
   METODE_LABEL,
@@ -39,12 +40,13 @@ const emit = defineEmits(['changed']);
 const MODULE_ID = 'procurement-process';
 
 const { module } = useApi();
-const { can } = useRbac(MODULE_ID);
+const { can, canModule } = useRbac(MODULE_ID);
 const { openStageAanwijzingEdit } = useStageAanwijzingEdit(MODULE_ID);
 const { openStageAanwijzingProcess } = useStageAanwijzingProcess(MODULE_ID);
+const { openStageAanwijzingBa } = useStageAanwijzingBa(MODULE_ID);
+const { openStageAanwijzingView } = useStageAanwijzingView(MODULE_ID);
 const toast = useToast();
 const { formatDate, formatUserFacingError } = useUtils();
-const modulesStore = useModulesStore();
 
 /** Hasil aanwijzing_ringkas. */
 const ringkas = ref(null);
@@ -67,10 +69,23 @@ const kehadiran = computed(() => ringkas.value?.kehadiran ?? {});
 const berkas = computed(() => ringkas.value?.berkas ?? {});
 const tahapStatus = computed(() => String(ringkas.value?.tahap?.status || props.tahap?.status || 'pending'));
 const metode = computed(() => aw.value?.metode || null);
+/** Tahap sudah ditutup: kartu setup hilang, sesi hanya tampil di riwayat. */
+const tahapDitutup = computed(() => tahapStatus.value === 'closed');
 const metodeLabel = computed(() => (metode.value ? METODE_LABEL[metode.value] || metode.value : '—'));
+
+/** Hambatan tutup yang ditampilkan sebagai peringatan; «jadwal belum diatur» sudah terlihat di kartu Setup. */
+const closeBlockersTampil = computed(() =>
+  (aksi.value.close_blockers || []).filter((b) => !String(b).startsWith('Jadwal aanwijzing belum diatur')),
+);
 
 const canOpenBtn = computed(() => aksi.value.can_open && can('tahap_buka'));
 const canCloseBtn = computed(() => aksi.value.can_close && can('tahap_tutup'));
+/** Ubah setup hanya sebelum sesi berlangsung. */
+const canUbahBtn = computed(() => !!aksi.value.can_ubah);
+/** Berita acara hanya setelah sesi selesai. */
+const canBuatBaBtn = computed(() => !!aksi.value.can_buat_ba && canModule('stage-aanwijzing-ba'));
+/** Label tombol berita acara: buat, atau ubah bila sudah ada. */
+const baBtnLabel = computed(() => ((berkas.value.berita_acara || 0) > 0 ? 'Ubah BA' : 'Buat BA'));
 const canBatalBtn = computed(() => aksi.value.can_batal && can('aanwijzing_batal'));
 const canBuatBaruBtn = computed(() => aksi.value.can_buat_baru && aksi.value.paket_aktif);
 const canBukaProcess = computed(() => aksi.value.can_buka_process || (metode.value === 'hybrid' && !!aw.value?.ada));
@@ -155,6 +170,33 @@ function openProcess() {
   });
 }
 
+/** Buka dialog berita acara aanwijzing (modul stage-aanwijzing-ba; semua metode). */
+function openBeritaAcara() {
+  openStageAanwijzingBa({
+    aanwijzing_id: aw.value?.aanwijzing_id,
+    paket_id: props.paket?.paket_id,
+    paket_tahap_id: props.tahap?.paket_tahap_id,
+    paket_kode: props.paket?.paket_kode,
+    paket_judul: props.paket?.paket_judul,
+  });
+}
+
+/** Riwayat yang terlaksana (selesai) ditampilkan lengkap; yang dibatalkan tetap ringkas. */
+function riwayatLengkap(r) {
+  return r?.status === 'selesai';
+}
+
+/** Buka detail sesi (modal stage-aanwijzing-view) dari item riwayat. */
+function openRiwayatView(r) {
+  openStageAanwijzingView({
+    aanwijzing_id: r?.aanwijzing_id,
+    paket_id: props.paket?.paket_id,
+    paket_tahap_id: props.tahap?.paket_tahap_id,
+    paket_kode: props.paket?.paket_kode,
+    paket_judul: props.paket?.paket_judul,
+  });
+}
+
 /** Buka dialog batalkan meeting aktif. */
 function onBatalOpen() {
   batalAlasan.value = '';
@@ -188,17 +230,6 @@ async function onBatalConfirm() {
   }
 }
 
-/** Buka modul daftar/detail aanwijzing. */
-function openListModule() {
-  const tahapId = props.tahap?.paket_tahap_id;
-  void modulesStore.openModule(
-    { module_id: 'stage-aanwijzing', name: 'Aanwijzing', icon: 'pi pi-comments' },
-    false,
-    tahapId ? { paket_tahap_id: tahapId } : {},
-    true,
-  );
-}
-
 /** Muat ulang setelah setup form menyimpan. */
 function onSavedEvent(ev) {
   const d = ev?.detail || {};
@@ -229,6 +260,7 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
           <span class="pp-pg-info-eyebrow">Aanwijzing · {{ metodeLabel }} · Tahap {{ tahapStatus }}</span>
           <h3>
             <template v-if="aw?.ada">{{ STATUS_LABEL[aw.status] || aw.status || 'Terjadwal' }}</template>
+            <template v-else-if="tahapDitutup">Tahap Aanwijzing telah ditutup</template>
             <template v-else-if="riwayat.length">Tidak ada aanwijzing aktif</template>
             <template v-else>Belum ada jadwal aanwijzing</template>
           </h3>
@@ -236,6 +268,9 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
             <template v-if="aw?.ada">
               <strong>{{ aw.nomor || 'Tanpa nomor' }}</strong>
               <span> · {{ tgl(aw.mulai) }} – {{ tgl(aw.selesai) }}</span>
+            </template>
+            <template v-else-if="tahapDitutup">
+              Sesi aanwijzing tersimpan di <strong>Riwayat Aanwijzing</strong>; buka detailnya lewat tombol Lihat.
             </template>
             <template v-else-if="riwayat.length">
               Ada {{ riwayat.length }} riwayat. Buat jadwal pengganti lewat <strong>Buat Aanwijzing Baru</strong>.
@@ -256,17 +291,17 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
       <Message v-else-if="aksi.open_blockers?.length && tahapStatus === 'pending'" severity="warn" :closable="false">
         {{ aksi.open_blockers.join(' ') }}
       </Message>
-      <Message v-else-if="aksi.close_blockers?.length && tahapStatus === 'ongoing'" severity="warn" :closable="false">
-        {{ aksi.close_blockers.join(' ') }}
+      <Message v-else-if="closeBlockersTampil.length && tahapStatus === 'ongoing'" severity="warn" :closable="false">
+        {{ closeBlockersTampil.join(' ') }}
       </Message>
 
       <!-- Kartu setup aanwijzing (hasil form stage-aanwijzing-edit) -->
-      <section class="pp-pg-info-card pp-pg-setup-card" aria-label="Setup aanwijzing">
+      <section v-if="!tahapDitutup" class="pp-pg-info-card pp-pg-setup-card" aria-label="Setup aanwijzing">
         <header class="pp-pg-info-card-head">
           <h4><i class="pi pi-calendar" aria-hidden="true"></i> Setup Aanwijzing</h4>
           <div class="pp-pg-info-actions">
             <Button
-              v-if="aw?.ada || canBuatBaruBtn"
+              v-if="(aw?.ada && canUbahBtn) || canBuatBaruBtn"
               :label="setupBtnLabel"
               :icon="aw?.ada ? 'pi pi-pencil' : 'pi pi-plus'"
               size="small"
@@ -281,6 +316,15 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
               @click="openProcess"
             />
             <Button
+              v-if="canBuatBaBtn"
+              :label="baBtnLabel"
+              icon="pi pi-file-edit"
+              size="small"
+              severity="success"
+              outlined
+              @click="openBeritaAcara"
+            />
+            <Button
               v-if="canBatalBtn"
               label="Batalkan"
               icon="pi pi-times"
@@ -289,15 +333,6 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
               outlined
               :loading="busy"
               @click="onBatalOpen"
-            />
-            <Button
-              v-if="aw?.ada"
-              label="Buka Modul"
-              icon="pi pi-external-link"
-              size="small"
-              severity="secondary"
-              text
-              @click="openListModule"
             />
           </div>
         </header>
@@ -372,7 +407,7 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
         </div>
 
         <div v-else class="pp-pg-info-empty">
-          <i class="pi pi-inbox" aria-hidden="true"></i>
+          <span class="pp-pg-info-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
           <p v-if="riwayat.length">
             Tidak ada aanwijzing aktif. Riwayat sebelumnya tersimpan — buat aanwijzing baru bila jadwal diganti.
           </p>
@@ -397,15 +432,93 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
               </span>
               <span v-if="r.metode" class="pp-pg-info-badge">{{ METODE_LABEL[r.metode] || r.metode }}</span>
               <span v-if="r.nomor" class="pp-pg-info-muted">{{ r.nomor }}</span>
+              <Button
+                v-if="canModule('stage-aanwijzing-view')"
+                class="pp-pg-riwayat-view"
+                label="Lihat"
+                icon="pi pi-eye"
+                size="small"
+                severity="secondary"
+                outlined
+                :aria-label="`Lihat detail sesi aanwijzing ${r.nomor || ''}`"
+                @click="openRiwayatView(r)"
+              />
             </div>
-            <p class="pp-pg-riwayat-meta">
-              {{ tgl(r.mulai) }} – {{ tgl(r.selesai) }}
-              <template v-if="r.lokasi"> · {{ r.lokasi }}</template>
-            </p>
-            <p v-if="r.status === 'dibatalkan'" class="pp-pg-riwayat-batal">
-              Dibatalkan {{ tgl(r.dibatalkan_pada) }}
-              <template v-if="r.dibatalkan_alasan"> — {{ r.dibatalkan_alasan }}</template>
-            </p>
+
+            <!-- Terlaksana: data lengkap seperti kartu setup, tombol buka detail di bawah -->
+            <template v-if="riwayatLengkap(r)">
+              <dl class="pp-pg-setup-dl">
+                <div>
+                  <dt>Jadwal acara</dt>
+                  <dd>{{ tgl(r.mulai) }} – {{ tgl(r.selesai) }}</dd>
+                </div>
+                <div v-if="r.metode === 'online'">
+                  <dt>Tautan meet</dt>
+                  <dd>
+                    <a v-if="r.link" :href="r.link" target="_blank" rel="noopener">{{ r.link }}</a>
+                    <span v-else>—</span>
+                  </dd>
+                </div>
+                <template v-else-if="r.metode === 'offline'">
+                  <div>
+                    <dt>Lokasi</dt>
+                    <dd>{{ r.lokasi || '—' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Peta</dt>
+                    <dd>
+                      <a v-if="r.map_url" :href="r.map_url" target="_blank" rel="noopener">Buka di Maps</a>
+                      <span v-else>—</span>
+                    </dd>
+                  </div>
+                </template>
+                <div v-else-if="r.metode === 'hybrid'">
+                  <dt>Akses</dt>
+                  <dd>Ruang E-Aanwijzing</dd>
+                </div>
+                <div>
+                  <dt>PIC</dt>
+                  <dd>{{ r.pic || '—' }}<template v-if="r.pic_wa"> · {{ r.pic_wa }}</template></dd>
+                </div>
+                <div>
+                  <dt>Kehadiran</dt>
+                  <dd>
+                    {{ r.kehadiran?.hadir || 0 }} / {{ r.kehadiran?.total || 0 }} hadir
+                    <template v-if="r.berita_acara"> · {{ r.berita_acara }} berita acara</template>
+                  </dd>
+                </div>
+                <div v-if="r.keterangan" class="pp-pg-setup-dl-wide">
+                  <dt>Keterangan</dt>
+                  <dd>{{ r.keterangan }}</dd>
+                </div>
+                <div v-if="r.catatan" class="pp-pg-setup-dl-wide">
+                  <dt>Catatan</dt>
+                  <dd>{{ r.catatan }}</dd>
+                </div>
+                <div v-if="r.bahan?.length" class="pp-pg-setup-dl-wide">
+                  <dt>Bahan ({{ r.bahan.length }})</dt>
+                  <dd>
+                    <ul class="pp-pg-bahan-mini">
+                      <li v-for="b in r.bahan" :key="b.aanwijzing_berkas_id">
+                        <a v-if="b.url" :href="b.url" target="_blank" rel="noopener">{{ b.nama }}</a>
+                        <span v-else>{{ b.nama }}</span>
+                      </li>
+                    </ul>
+                  </dd>
+                </div>
+              </dl>
+            </template>
+
+            <template v-else>
+              <p class="pp-pg-riwayat-meta">
+                {{ tgl(r.mulai) }} – {{ tgl(r.selesai) }}
+                <template v-if="r.lokasi"> · {{ r.lokasi }}</template>
+              </p>
+              <p v-if="r.status === 'dibatalkan'" class="pp-pg-riwayat-batal">
+                Dibatalkan {{ tgl(r.dibatalkan_pada) }}
+                <template v-if="r.dibatalkan_alasan"> — {{ r.dibatalkan_alasan }}</template>
+              </p>
+            </template>
           </li>
         </ul>
       </section>
@@ -433,7 +546,7 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
         </article>
       </section>
 
-      <p class="pp-pg-info-note">
+      <p v-if="!tahapDitutup" class="pp-pg-info-note">
         Setup lewat kartu di atas (modal). Kehadiran, forum, dan berita acara dikelola di modul
         <strong>Aanwijzing</strong>. Checklist tahap dicek saat <strong>Tutup Tahap</strong>.
       </p>

@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
@@ -12,6 +12,7 @@ import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
 import { useProcurementProcess } from '@/composables/useProcurementProcess';
+import { useStageAanwijzingEdit } from '@/composables/useStageAanwijzingEdit';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
@@ -37,14 +38,14 @@ const props = defineProps({
   /** Paket yang difilter otomatis saat dibuka dari detail paket (opsional). */
   paketId: { type: String, default: '' },
 });
-const emit = defineEmits(['view', 'edit', 'error']);
+const emit = defineEmits(['error']);
 
 // ============================================================
 // COMPOSABLES
 // ============================================================
 // Dispatcher API + RBAC + toast + formatter
 const { module } = useApi();
-const { can } = useRbac(props.moduleId);
+const { can, canModule } = useRbac(props.moduleId);
 const toast = useToast();
 const { formatUserFacingError, formatDate } = useUtils();
 /** Toggle kartu ringkasan — default tersembunyi. */
@@ -84,7 +85,7 @@ const exporting = ref(false);
 // COMPUTED
 // ============================================================
 /** Izin tombol. */
-const canUpdate = computed(() => can('aanwijzing_upsert'));
+const canUpdate = computed(() => canModule('stage-aanwijzing-edit'));
 /** Penyedia: halaman hanya menampilkan aanwijzing paket yang diikuti. */
 const isPenyedia = computed(() => peran.value === 'penyedia');
 
@@ -137,19 +138,30 @@ function tglRange(a, b, fmt = 'DM3Y') {
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
 
-// Buka kertas kerja pengadaan paket dari baris daftar.
+// Buka kertas kerja pengadaan paket dan form setup jadwal (dialog) dari baris daftar.
 const { openProcurementProcess } = useProcurementProcess(props.moduleId);
+const { openStageAanwijzingEdit } = useStageAanwijzingEdit(props.moduleId);
+
+/** Buka form setup jadwal aanwijzing untuk baris. */
+function openSetup(r) {
+  openStageAanwijzingEdit({
+    paket_id: r.paket_id,
+    paket_tahap_id: r.paket_tahap_id,
+    paket_kode: r.paket_kode,
+    paket_judul: r.paket_judul,
+  });
+}
 
 /** Item menu kebab untuk baris aktif. */
 const rowMenuItems = computed(() => {
   const r = menuRow.value;
   if (!r) return [];
-  const items = [{ label: 'Lihat detail', icon: 'pi pi-eye', command: () => emit('view', r) }];
+  const items = [];
   if (r.paket_id) {
     items.push({ label: 'Buka kertas kerja', icon: 'pi pi-play-circle', command: () => openProcurementProcess(r) });
   }
   if (canUpdate.value && canSetupRow(r.paket_status, r.aanwijzing_status)) {
-    items.push({ label: r.aanwijzing_id ? 'Ubah jadwal' : 'Atur jadwal', icon: 'pi pi-calendar-plus', command: () => emit('edit', r) });
+    items.push({ label: r.aanwijzing_id ? 'Ubah jadwal' : 'Atur jadwal', icon: 'pi pi-calendar-plus', command: () => openSetup(r) });
   }
   return items;
 });
@@ -295,7 +307,15 @@ async function exportCsv() {
 // ============================================================
 // LIFECYCLE
 // ============================================================
-onMounted(loadRows);
+/** Muat ulang setelah form setup jadwal menyimpan. */
+function onSetupSaved() {
+  void loadRows();
+}
+onMounted(() => {
+  void loadRows();
+  window.addEventListener('fw:aanwijzing-saved', onSetupSaved);
+});
+onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSetupSaved));
 
 defineExpose({ reload: loadRows });
 </script>
@@ -397,7 +417,7 @@ defineExpose({ reload: loadRows });
           <Column field="paket" header="Paket" sortable style="min-width: 15rem">
             <template #body="{ data }">
               <div class="pl-paket-cell">
-                <button type="button" class="pl-link" @click="emit('view', data)">
+                <button type="button" class="pl-link" @click="openProcurementProcess(data)">
                   <RefHighlightText :text="data.paket_judul || '—'" :keyword="appliedKeyword" />
                 </button>
                 <span class="pl-sub">
@@ -428,10 +448,10 @@ defineExpose({ reload: loadRows });
           <Column header="Aksi" style="width: 9rem">
             <template #body="{ data }">
               <div class="pl-actions">
-                <button type="button" class="pl-icon-btn" aria-label="Lihat detail aanwijzing" @click="emit('view', data)">
+                <button type="button" class="pl-icon-btn" aria-label="Buka kertas kerja aanwijzing" @click="openProcurementProcess(data)">
                   <i class="pi pi-eye" aria-hidden="true"></i>
                 </button>
-                <button v-if="canUpdate && canSetupRow(data.paket_status, data.aanwijzing_status)" type="button" class="pl-icon-btn" :aria-label="data.aanwijzing_id ? 'Ubah jadwal aanwijzing' : 'Atur jadwal aanwijzing'" @click="emit('edit', data)">
+                <button v-if="canUpdate && canSetupRow(data.paket_status, data.aanwijzing_status)" type="button" class="pl-icon-btn" :aria-label="data.aanwijzing_id ? 'Ubah jadwal aanwijzing' : 'Atur jadwal aanwijzing'" @click="openSetup(data)">
                   <i class="pi pi-pencil" aria-hidden="true"></i>
                 </button>
                 <button type="button" class="pl-icon-btn" aria-label="Aksi lainnya" aria-haspopup="true" @click="openRowMenu($event, data)">

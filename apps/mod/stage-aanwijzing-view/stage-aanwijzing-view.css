@@ -1,0 +1,302 @@
+/* Token modul stage-aanwijzing-view (tampil di shell modal) */
+.module-stage-aanwijzing-view {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #3b66d1));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-surface-muted: var(--p-surface-50, rgba(148, 163, 184, 0.08));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, 0.7rem);
+  --drc-danger: var(--p-red-500, #ea5455);
+  height: min(82vh, 52rem);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  font-size: var(--fw-font-size-md, 0.875rem);
+  color: var(--drc-text);
+}
+.module-stage-aanwijzing-view .sav-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.15rem 0.1rem 0.35rem;
+}
+.module-stage-aanwijzing-view .sav-page > * {
+  flex: 0 0 auto;
+}
+.module-stage-aanwijzing-view .sav-sub {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+.module-stage-aanwijzing-view .sav-loading,
+.module-stage-aanwijzing-view .sav-empty-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1rem;
+  color: var(--drc-text-muted);
+}
+/* Dua kolom: data sesi (kiri, scroll sendiri) + pratinjau dokumen (kanan, setinggi dialog). */
+.module-stage-aanwijzing-view .sav-page > .sav-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 0.75rem;
+}
+.module-stage-aanwijzing-view .sav-left {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding-right: 0.15rem;
+}
+.module-stage-aanwijzing-view .sav-left > * {
+  flex: 0 0 auto;
+}
+.module-stage-aanwijzing-view .sav-right {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  background: var(--drc-surface);
+  overflow: hidden;
+}
+.module-stage-aanwijzing-view .sav-preview-head {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid var(--drc-border);
+}
+.module-stage-aanwijzing-view .sav-preview-head h4 {
+  margin: 0;
+}
+.module-stage-aanwijzing-view .sav-preview-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+.module-stage-aanwijzing-view .sav-preview-actions a {
+  text-decoration: none;
+}
+.module-stage-aanwijzing-view .sav-preview-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: var(--drc-surface-muted);
+}
+.module-stage-aanwijzing-view .sav-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+}
+@media (max-width: 900px) {
+  .module-stage-aanwijzing-view {
+    height: auto;
+    max-height: 85vh;
+  }
+  .module-stage-aanwijzing-view .sav-page {
+    overflow-y: auto;
+  }
+  .module-stage-aanwijzing-view .sav-page > .sav-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .module-stage-aanwijzing-view .sav-left {
+    overflow: visible;
+  }
+  .module-stage-aanwijzing-view .sav-preview-frame {
+    height: 28rem;
+  }
+}
+.module-stage-aanwijzing-view .sav-card {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  background: var(--drc-surface);
+  min-width: 0;
+}
+.module-stage-aanwijzing-view .sav-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.55rem;
+  font-size: 0.92rem;
+}
+.module-stage-aanwijzing-view .sav-card h4 .pi {
+  color: var(--drc-primary);
+}
+.module-stage-aanwijzing-view .sav-count {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-view .sav-unduh {
+  margin-left: auto;
+  text-decoration: none;
+}
+.module-stage-aanwijzing-view .sav-dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 0.9rem;
+  margin: 0;
+}
+.module-stage-aanwijzing-view .sav-dl dt {
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-view .sav-dl dd {
+  margin: 0.1rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.module-stage-aanwijzing-view .sav-wide {
+  grid-column: 1 / -1;
+}
+.module-stage-aanwijzing-view .sav-danger dd {
+  color: var(--p-red-600, #b91c1c);
+}
+.module-stage-aanwijzing-view .sav-subtitle {
+  margin: 0.8rem 0 0.35rem;
+  font-size: 0.82rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-view .sav-sesi {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.module-stage-aanwijzing-view .sav-sesi li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.5rem;
+  background: var(--drc-surface-muted);
+}
+.module-stage-aanwijzing-view .sav-sesi small {
+  color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-view .sav-table-wrap {
+  overflow-x: auto;
+}
+.module-stage-aanwijzing-view .sav-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.module-stage-aanwijzing-view .sav-table th,
+.module-stage-aanwijzing-view .sav-table td {
+  padding: 0.4rem 0.55rem;
+  border-bottom: 1px solid var(--drc-border);
+  text-align: left;
+  vertical-align: top;
+}
+.module-stage-aanwijzing-view .sav-table th {
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+  font-weight: 600;
+}
+.module-stage-aanwijzing-view .sav-c {
+  text-align: center !important;
+}
+.module-stage-aanwijzing-view .sav-muted {
+  margin: 0;
+  color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-view .sav-foot {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+}
+.module-stage-aanwijzing-view .sav-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.55rem 0.1rem 0;
+  border-top: 1px solid var(--drc-border);
+}
+
+/* Pratinjau berita acara: kertas putih, teks gelap (tetap terbaca di tema gelap). */
+.module-stage-aanwijzing-view .sav-paper {
+  padding: 1.4rem 1.6rem;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.4rem;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.module-stage-aanwijzing-view .sav-paper-title {
+  margin: 0;
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.module-stage-aanwijzing-view .sav-paper-nomor {
+  margin: 0.15rem 0 1rem;
+  text-align: center;
+}
+.module-stage-aanwijzing-view .sav-paper h6 {
+  margin: 0.9rem 0 0.35rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+.module-stage-aanwijzing-view .sav-paper-p {
+  margin: 0 0 0.5rem;
+  text-align: justify;
+}
+.module-stage-aanwijzing-view .sav-paper-indent {
+  text-indent: 2rem;
+}
+.module-stage-aanwijzing-view .sav-paper-muted {
+  font-style: italic;
+  color: #4b5563;
+}
+.module-stage-aanwijzing-view .sav-paper-pre {
+  white-space: pre-wrap;
+}
+.module-stage-aanwijzing-view .sav-paper-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.5rem;
+  font-size: 0.86rem;
+}
+.module-stage-aanwijzing-view .sav-paper-table th,
+.module-stage-aanwijzing-view .sav-paper-table td {
+  border: 1px solid #111827;
+  padding: 0.3rem 0.45rem;
+  vertical-align: top;
+  text-align: left;
+}
+.module-stage-aanwijzing-view .sav-paper-table th {
+  text-align: center;
+  font-weight: 700;
+}
+.module-stage-aanwijzing-view .sav-paper-table .sav-c {
+  text-align: center;
+}
+.module-stage-aanwijzing-view .sav-ttd {
+  height: 2.6rem;
+}

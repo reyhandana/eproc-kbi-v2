@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import { writeAudit } from '../_shared/eprocAudit.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
@@ -17,6 +18,7 @@ import {
 } from './stage-common.js';
 import { blockersOf, saranOf } from './stages/checklist.js';
 import { getStageHandler } from './stages/registry.js';
+import { hapusDataTahap } from './stages/reset.js';
 
 export { PROCESS_MSG };
 
@@ -430,6 +432,104 @@ export async function tahapTutup(knex: Knex, ctx: EprocCtx, params: Record<strin
             ditutup_pada: ditutupPada.toISOString(),
         },
         message: `Tahap ${nama} ditutup.`,
+    };
+}
+
+/**
+ * Kembali ke tahap sebelumnya: hapus seluruh data tahap aktif, kembalikan statusnya ke menunggu,
+ * lalu buka ulang tahap sebelumnya yang sudah selesai (data tahap sebelumnya dipertahankan).
+ * Hanya dari tahap aktif (berjalan, atau menunggu yang pertama); tahap yang dilewati tidak ikut dibuka.
+ */
+export async function tahapKembali(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
+    const tenantId = resolveTenantId(ctx);
+    const paketId = String(params.paket_id ?? '').trim();
+    const tahapId = String(params.paket_tahap_id ?? '').trim();
+    /** Alasan opsional untuk jejak audit. */
+    const alasan = String(params.alasan ?? '').trim().slice(0, 2000);
+    if (!UUID_RE.test(paketId) || !UUID_RE.test(tahapId)) throw errValidate(PROCESS_MSG.TAHAP_REQUIRED);
+
+    const { paket, tahap, kode } = await fetchTahap(knex, tenantId, paketId, tahapId, null);
+    if (!PAKET_AKTIF.has(String(paket.paket_status))) throw errValidate(PROCESS_MSG.PAKET_TIDAK_AKTIF);
+    const status = String(tahap.paket_tahap_status);
+    if (status !== 'ongoing' && status !== 'pending') throw errValidate(PROCESS_MSG.TAHAP_KEMBALI_STATUS);
+
+    const urutan = Number(tahap.paket_tahap_urutan ?? 0);
+    // Tahap aktif: tidak ada tahap lain berjalan dan semua tahap sebelumnya sudah selesai/dilewati (untuk tahap menunggu).
+    const blockers = await collectOpenBlockers(knex, paketId, tahapId, urutan);
+    if (status === 'pending' && blockers.length) throw errValidate(PROCESS_MSG.TAHAP_KEMBALI_BUKAN_AKTIF);
+    if (status === 'ongoing' && (await knex('paket_tahap').where({ paket_id: paketId, paket_tahap_status: 'ongoing' }).whereNot('paket_tahap_id', tahapId).first('paket_tahap_id'))) {
+        throw errValidate(PROCESS_MSG.TAHAP_KEMBALI_BUKAN_AKTIF);
+    }
+    // Tahap setelahnya harus belum disentuh (urutan wajib berjalan maju).
+    const lanjut = await knex('paket_tahap')
+        .where({ paket_id: paketId })
+        .where('paket_tahap_urutan', '>', urutan)
+        .whereIn('paket_tahap_status', ['ongoing', 'closed'])
+        .first('paket_tahap_id');
+    if (lanjut) throw errValidate(PROCESS_MSG.TAHAP_KEMBALI_LANJUT);
+
+    // Tahap sebelumnya = tahap selesai terdekat sebelum tahap aktif (tahap dilewati tidak dibuka ulang).
+    const prev = (await knex('paket_tahap as t')
+        .leftJoin(`${MD_TABLE.tahap} as mt`, 'mt.tahap_id', 't.tahap_id')
+        .where('t.paket_id', paketId)
+        .where('t.paket_tahap_urutan', '<', urutan)
+        .where('t.paket_tahap_status', 'closed')
+        .orderBy('t.paket_tahap_urutan', 'desc')
+        .first('t.paket_tahap_id', 't.paket_tahap_status', 't.paket_tahap_ditutup_pada', 't.paket_tahap_keterangan', 'mt.tahap_nama', 'mt.tahap_kode')) as
+        | Record<string, unknown>
+        | undefined;
+    if (!prev) throw errValidate(PROCESS_MSG.TAHAP_KEMBALI_TIDAK_ADA);
+
+    const namaIni = String(tahap.tahap_nama ?? kode ?? 'tahap');
+    const namaPrev = String(prev.tahap_nama ?? prev.tahap_kode ?? 'tahap sebelumnya');
+    let dihapus: Record<string, number> = {};
+
+    await knex.transaction(async (trx) => {
+        // 1) Hapus semua data tahap aktif.
+        dihapus = await hapusDataTahap(trx, { tenantId, paketId, tahapId, kode });
+
+        const stamp = trx.fn.now();
+        // 2) Tahap aktif kembali menunggu (aktual dibersihkan; jadwal rencana tetap).
+        await trx('paket_tahap').where({ paket_tahap_id: tahapId }).update({
+            paket_tahap_status: 'pending',
+            paket_tahap_dibuka_pada: null,
+            paket_tahap_ditutup_pada: null,
+            paket_tahap_keterangan: null,
+            updated_by: ctx.userId,
+            updated_at: stamp,
+        });
+        // 3) Tahap sebelumnya dibuka ulang (waktu buka aktual asli dipertahankan).
+        await trx('paket_tahap').where({ paket_tahap_id: String(prev.paket_tahap_id) }).update({
+            paket_tahap_status: 'ongoing',
+            paket_tahap_ditutup_pada: null,
+            paket_tahap_keterangan: null,
+            updated_by: ctx.userId,
+            updated_at: stamp,
+        });
+        // 4) Jejak audit (tabel audit opsional di lingkungan lama).
+        if (await trx.schema.hasTable('audit_log')) {
+            await writeAudit(trx, {
+                tenantId,
+                entity: 'paket_tahap',
+                id: tahapId,
+                action: 'kembali',
+                before: { tahap: namaIni, status, tahap_sebelumnya: namaPrev, tahap_sebelumnya_status: 'closed' },
+                after: { tahap_status: 'pending', tahap_sebelumnya_status: 'ongoing', data_dihapus: dihapus, alasan: alasan || null },
+                userId: ctx.userId,
+            });
+        }
+    });
+
+    return {
+        result: {
+            ok: true,
+            paket_tahap_id: String(prev.paket_tahap_id),
+            status: 'ongoing',
+            tahap_kode: prev.tahap_kode ? String(prev.tahap_kode) : null,
+            tahap_dikosongkan_id: tahapId,
+            data_dihapus: dihapus,
+        },
+        message: `Kembali ke tahap ${namaPrev}. Data tahap ${namaIni} dihapus dan tahap ${namaPrev} dibuka ulang.`,
     };
 }
 

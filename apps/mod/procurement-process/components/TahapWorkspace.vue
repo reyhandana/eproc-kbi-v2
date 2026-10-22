@@ -22,6 +22,7 @@ import MasaSanggahStage from './stages/MasaSanggahStage.vue';
 import KontrakStage from './stages/KontrakStage.vue';
 import GenericStage from './stages/GenericStage.vue';
 import PengumumanStage from './stages/PengumumanStage.vue';
+import TahapKembaliDialog from './TahapKembaliDialog.vue';
 import TahapSisipDialog from './TahapSisipDialog.vue';
 import TahapSkipDialog from './TahapSkipDialog.vue';
 
@@ -55,6 +56,8 @@ const busy = ref(false);
 const showSkip = ref(false);
 /** Dialog sisip. */
 const showSisip = ref(false);
+/** Dialog kembali ke tahap sebelumnya. */
+const showKembali = ref(false);
 /** Katalog tahap untuk dialog sisip. */
 const katalog = ref([]);
 /** Menu aksi tahap (popup). */
@@ -101,6 +104,32 @@ const canSkip = computed(
 const canUnskip = computed(() => props.tahap?.status === 'skipped' && can('tahap_unskip'));
 const canSisip = computed(() => can('tahap_sisip') && can('tahap_katalog'));
 
+/** Id tahap aktif paket: yang sedang berjalan, atau yang menunggu pertama (sama aturan dengan server). */
+const tahapAktifId = computed(() => {
+  const list = props.tahapList || [];
+  const aktif = list.find((t) => t.status === 'ongoing') ?? list.find((t) => t.status === 'pending');
+  return aktif?.paket_tahap_id || '';
+});
+
+/** Tahap selesai terdekat sebelum tahap terpilih (yang akan dibuka ulang); tahap dilewati tidak dihitung. */
+const prevClosed = computed(() => {
+  const list = props.tahapList || [];
+  const idx = list.findIndex((t) => t.paket_tahap_id === props.tahap?.paket_tahap_id);
+  if (idx <= 0) return null;
+  return [...list.slice(0, idx)].reverse().find((t) => t.status === 'closed') || null;
+});
+
+/** Kembali ke tahap sebelumnya: hanya di tab tahap aktif (berjalan/menunggu), ada tahap selesai sebelumnya, paket aktif. */
+const canKembali = computed(
+  () =>
+    !!props.tahap &&
+    props.tahap.paket_tahap_id === tahapAktifId.value &&
+    (props.tahap.status === 'ongoing' || props.tahap.status === 'pending') &&
+    !!prevClosed.value &&
+    props.paket?.paket_aktif !== false &&
+    can('tahap_kembali'),
+);
+
 /** Item menu aksi kelola tahap. */
 const aksiItems = computed(() => {
   const items = [];
@@ -125,6 +154,18 @@ const aksiItems = computed(() => {
       label: 'Batalkan lewati',
       icon: 'pi pi-replay',
       command: () => void onUnskip(),
+    });
+  }
+  // Aksi merusak (hapus data tahap aktif) — dipisah garis dan diberi nada merah.
+  if (canKembali.value) {
+    if (items.length) items.push({ separator: true });
+    items.push({
+      label: 'Kembali ke tahap sebelumnya…',
+      icon: 'pi pi-history',
+      class: 'pp-menu-danger',
+      command: () => {
+        showKembali.value = true;
+      },
     });
   }
   return items;
@@ -205,6 +246,30 @@ async function onUnskip() {
     });
     toast.success(res?.message || 'Lewati dibatalkan.');
     emit('changed', { select_tahap_id: tahapId });
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** Konfirmasi kembali ke tahap sebelumnya: server menghapus data tahap aktif lalu membuka ulang tahap sebelumnya. */
+async function onKembaliConfirm(alasan) {
+  const paketId = String(props.paket?.paket_id || '').trim();
+  const tahapId = String(props.tahap?.paket_tahap_id || '').trim();
+  const prevId = prevClosed.value?.paket_tahap_id;
+  if (!paketId || !tahapId || !prevId) return;
+  busy.value = true;
+  try {
+    const res = await module(MODULE_ID, 'tahap', 'kembali', {
+      paket_id: paketId,
+      paket_tahap_id: tahapId,
+      alasan: alasan || undefined,
+    });
+    toast.success(res?.message || 'Kembali ke tahap sebelumnya.');
+    showKembali.value = false;
+    // Pindah ke tahap yang dibuka ulang.
+    emit('changed', { select_tahap_id: prevId });
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -313,6 +378,13 @@ async function onSisipConfirm(payload) {
       :tahap-nama="tahap?.tahap_nama || ''"
       :loading="busy"
       @confirm="onSkipConfirm"
+    />
+    <TahapKembaliDialog
+      v-model:visible="showKembali"
+      :tahap-nama="tahap?.tahap_nama || ''"
+      :prev-nama="prevClosed?.tahap_nama || ''"
+      :loading="busy"
+      @confirm="onKembaliConfirm"
     />
     <TahapSisipDialog
       v-model:visible="showSisip"

@@ -12,7 +12,8 @@ export function useProcurementProcess(fromModuleId) {
     const sourceModuleId = String(fromModuleId ?? '').trim();
 
     /**
-     * @param {unknown} row Baris paket (`proc_req_id` / `paket_id`) atau string UUID.
+     * @param {unknown} row Baris paket (`proc_req_id` / `paket_id`) atau string UUID. Bila baris membawa
+     *   `paket_tahap_id` (daftar modul tahap), kertas kerja langsung membuka tab tahap itu.
      */
     function openProcurementProcess(row) {
         const o = row && typeof row === 'object' ? /** @type {Record<string, unknown>} */ (row) : {};
@@ -22,6 +23,8 @@ export function useProcurementProcess(fromModuleId) {
         if (!id) return;
         const judul = String(o.proc_req_judul ?? o.paket_judul ?? '').trim() || 'Kertas Kerja Pengadaan';
         const nomor = String(o.proc_req_nomor ?? o.paket_kode ?? '').trim();
+        /** Tahap yang ingin dibuka langsung di kertas kerja (opsional). */
+        const tahapId = String(o.select_tahap_id ?? o.paket_tahap_id ?? '').trim();
 
         void modulesStore.openModule(
             {
@@ -36,6 +39,7 @@ export function useProcurementProcess(fromModuleId) {
                 proc_req_id: id,
                 paket_judul: judul,
                 paket_kode: nomor || null,
+                ...(tahapId ? { select_tahap_id: tahapId } : {}),
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
             true,

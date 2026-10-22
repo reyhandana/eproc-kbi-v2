@@ -104,8 +104,7 @@
   font-size: 0.85rem;
 }
 .module-stage-aanwijzing-process .sap-bahan-list,
-.module-stage-aanwijzing-process .sap-peserta-list,
-.module-stage-aanwijzing-process .sap-forum-list {
+.module-stage-aanwijzing-process .sap-peserta-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -133,33 +132,365 @@
   background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
   color: var(--drc-primary);
 }
-.module-stage-aanwijzing-process .sap-tanya-box {
+/* Jejak waktu sesi (buka/tutup) */
+.module-stage-aanwijzing-process .sap-sesi-log {
+  list-style: none;
+  margin: 0;
+  padding: 0.55rem 0.8rem;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  margin-bottom: 0.75rem;
-}
-.module-stage-aanwijzing-process .sap-forum-list li {
-  padding: 0.65rem 0.7rem;
+  gap: 0.3rem;
+  background: var(--drc-surface);
   border: 1px solid var(--drc-border);
-  border-radius: 0.5rem;
+  border-radius: var(--drc-radius);
+  font-size: 0.82rem;
+  color: var(--drc-text-muted);
 }
-.module-stage-aanwijzing-process .sap-forum-q p,
-.module-stage-aanwijzing-process .sap-forum-a p {
-  margin: 0.25rem 0 0;
-  white-space: pre-wrap;
-}
-.module-stage-aanwijzing-process .sap-forum-a,
-.module-stage-aanwijzing-process .sap-forum-reply {
-  margin-top: 0.45rem;
-}
-.module-stage-aanwijzing-process .sap-forum-reply {
-  display: flex;
-  flex-direction: column;
+.module-stage-aanwijzing-process .sap-sesi-log li {
+  display: inline-flex;
+  align-items: center;
   gap: 0.35rem;
 }
-.module-stage-aanwijzing-process .sap-live-hint {
-  margin: 0;
+.module-stage-aanwijzing-process .sap-sesi-log .pi {
+  color: var(--drc-primary);
+}
+.module-stage-aanwijzing-process .sap-sesi-log .sap-durasi {
+  font-variant-numeric: tabular-nums;
+  color: var(--drc-primary);
+}
+.module-stage-aanwijzing-process .sap-sesi-log strong {
+  color: var(--drc-text);
+}
+
+/* ── Layout 2 kolom: info (kiri) + chat (kanan) ── */
+.module-stage-aanwijzing-process .sap-page > .sap-cols {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
+  gap: 0.75rem;
+  align-items: stretch;
+}
+.module-stage-aanwijzing-process .sap-col {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.module-stage-aanwijzing-process .sap-col > * {
+  flex: 0 0 auto;
+}
+/* Kolom kiri scroll sendiri bila bahan/peserta panjang */
+.module-stage-aanwijzing-process .sap-col--info {
+  overflow-y: auto;
+}
+/* Kolom kanan: kotak chat mengisi tinggi kolom */
+.module-stage-aanwijzing-process .sap-col--chat > .sap-panel--forum {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ── Riwayat sesi (buka/tutup berulang) ── */
+.module-stage-aanwijzing-process .sap-sesi-durasi {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.82rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-process .sap-sesi-durasi .pi {
+  color: var(--drc-primary);
+}
+.module-stage-aanwijzing-process .sap-durasi {
+  font-variant-numeric: tabular-nums;
+  color: var(--drc-primary);
+}
+.module-stage-aanwijzing-process .sap-riwayat-scroll {
+  overflow-x: auto;
+}
+.module-stage-aanwijzing-process .sap-riwayat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.module-stage-aanwijzing-process .sap-riwayat-table th,
+.module-stage-aanwijzing-process .sap-riwayat-table td {
+  padding: 0.35rem 0.45rem;
+  text-align: left;
+  border-bottom: 1px solid var(--drc-border);
+  vertical-align: top;
+}
+.module-stage-aanwijzing-process .sap-riwayat-table th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-process .sap-riwayat-table small {
+  color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-process .sap-riwayat-table tr.is-open td {
+  background: color-mix(in srgb, #22c55e 8%, transparent);
+}
+
+/* ── Indikator online ── */
+.module-stage-aanwijzing-process .sap-dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.3rem;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.module-stage-aanwijzing-process .sap-dot--on {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 25%, transparent);
+}
+.module-stage-aanwijzing-process .sap-dot--off {
+  background: color-mix(in srgb, var(--drc-text-muted) 45%, transparent);
+}
+.module-stage-aanwijzing-process .sap-peserta-nama {
+  display: inline-flex;
+  align-items: center;
+}
+.module-stage-aanwijzing-process .sap-online-panitia {
+  margin: 0 0 0.5rem;
   font-size: 0.8rem;
   color: var(--drc-text-muted);
+}
+
+/* ── Chat gaya WhatsApp ── */
+.module-stage-aanwijzing-process .sap-panel--forum.sap-chat {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  --sap-bubble-mine: color-mix(in srgb, #22c55e 20%, var(--drc-surface));
+  --sap-bubble-other: var(--drc-surface);
+  --sap-chat-bg: color-mix(in srgb, var(--drc-text-muted) 9%, var(--drc-page-bg));
+}
+.module-stage-aanwijzing-process .sap-chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--drc-border);
+  background: var(--drc-surface);
+}
+.module-stage-aanwijzing-process .sap-chat-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.module-stage-aanwijzing-process .sap-chat-list {
+  flex: 1 1 auto;
+  min-height: 16rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.85rem 0.9rem;
+  background: var(--sap-chat-bg);
+}
+.module-stage-aanwijzing-process .sap-chat-chip {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  color: var(--drc-text-muted);
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+}
+.module-stage-aanwijzing-process .sap-chat-empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+.module-stage-aanwijzing-process .sap-chat-empty .pi {
+  font-size: 1.6rem;
+}
+/* Baris pesan: avatar + bubble; milik saya di kanan (urutan dibalik) */
+.module-stage-aanwijzing-process .sap-msg {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.45rem;
+  max-width: 100%;
+}
+.module-stage-aanwijzing-process .sap-msg--mine {
+  flex-direction: row-reverse;
+}
+.module-stage-aanwijzing-process .sap-avatar {
+  flex: 0 0 auto;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+}
+.module-stage-aanwijzing-process .sap-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.module-stage-aanwijzing-process .sap-bubble {
+  max-width: min(78%, 30rem);
+  padding: 0.4rem 0.65rem 0.3rem;
+  border-radius: 0.85rem;
+  background: var(--sap-bubble-other);
+  border: 1px solid var(--drc-border);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 5%);
+}
+.module-stage-aanwijzing-process .sap-msg--other .sap-bubble {
+  border-bottom-left-radius: 0.2rem;
+}
+.module-stage-aanwijzing-process .sap-msg--mine .sap-bubble {
+  background: var(--sap-bubble-mine);
+  border-color: color-mix(in srgb, #22c55e 35%, var(--drc-border));
+  border-bottom-right-radius: 0.2rem;
+}
+.module-stage-aanwijzing-process .sap-bubble-who {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--drc-primary);
+}
+.module-stage-aanwijzing-process .sap-bubble-tag {
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+}
+.module-stage-aanwijzing-process .sap-bubble-text {
+  margin: 0.15rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.module-stage-aanwijzing-process .sap-bubble-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.15rem;
+  font-size: 0.7rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-process .sap-bubble-wait {
+  margin-right: auto;
+  font-style: italic;
+}
+.module-stage-aanwijzing-process .sap-bubble-reply {
+  margin-right: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--drc-primary);
+}
+.module-stage-aanwijzing-process .sap-bubble-reply.is-on {
+  text-decoration: underline;
+}
+.module-stage-aanwijzing-process .sap-chat-foot {
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid var(--drc-border);
+  background: var(--drc-surface);
+}
+.module-stage-aanwijzing-process .sap-chat-lock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-aanwijzing-process .sap-chat-quote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+  padding: 0.3rem 0.4rem 0.3rem 0.65rem;
+  border-left: 3px solid var(--drc-primary);
+  border-radius: 0.4rem;
+  background: color-mix(in srgb, var(--drc-primary) 8%, transparent);
+  font-size: 0.78rem;
+}
+.module-stage-aanwijzing-process .sap-chat-quote > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.module-stage-aanwijzing-process .sap-chat-quote span {
+  color: var(--drc-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.module-stage-aanwijzing-process .sap-chat-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.module-stage-aanwijzing-process .sap-chat-textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 8rem;
+  border-radius: 1.1rem;
+  padding: 0.5rem 0.85rem;
+}
+@media (max-width: 900px) {
+  .module-stage-aanwijzing-process .sap-page > .sap-cols {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+  }
+  .module-stage-aanwijzing-process .sap-col--info {
+    overflow: visible;
+  }
+}
+
+/* ── Mode tanpa chat (offline/online): satu kolom penuh ── */
+.module-stage-aanwijzing-process .sap-page > .sap-cols--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.module-stage-aanwijzing-process .sap-ba-info {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+}
+.module-stage-aanwijzing-process .sap-ba-info > i {
+  font-size: 1.3rem;
+  color: var(--drc-primary);
+}
+.module-stage-aanwijzing-process .sap-ba-info > div {
+  flex: 1 1 auto;
+  min-width: 0;
 }

@@ -1,6 +1,5 @@
 import type { Knex } from 'knex';
-import { jawab, tanyaInsert } from '../_shared/eprocAanwijzingService.js';
-import { dataList, prosesGet } from './process-service.js';
+import { dataList, jawabDiRuang, pesanKirim, presencePing, prosesGet, sesiBuka, sesiTutup, tanyaDiRuang } from './process-service.js';
 
 /** Context dispatcher modul. */
 type Ctx = {
@@ -27,9 +26,17 @@ export async function handle(
         case 'proses_get':
             return prosesGet(knex, ctx, params);
         case 'aanwijzing_tanya_insert':
-            return tanyaInsert(knex, ctx, params);
+            return tanyaDiRuang(knex, ctx, params);
         case 'aanwijzing_jawab':
-            return jawab(knex, ctx, params);
+            return jawabDiRuang(knex, ctx, params);
+        case 'presence_ping':
+            return presencePing(knex, ctx, params);
+        case 'pesan_kirim':
+            return pesanKirim(knex, ctx, params);
+        case 'sesi_buka':
+            return sesiBuka(knex, ctx, params);
+        case 'sesi_tutup':
+            return sesiTutup(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

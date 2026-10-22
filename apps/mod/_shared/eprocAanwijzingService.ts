@@ -6,6 +6,7 @@ import {
     AANWIJZING_STATUS,
     AANWIJZING_STATUS_AKTIF,
     BERKAS_JENIS,
+    assertBolehDibatalkan,
     PRESENSI_STATUS,
     formatAanwijzingNomor,
     isAanwijzingAktif,
@@ -195,6 +196,7 @@ export async function aanwijzingGet(knex: Knex, ctx: AanwijzingCtx, params: Reco
         'tj.aanwijzing_pertanyaan',
         'tj.aanwijzing_jawaban',
         'tj.aanwijzing_dijawab_pada',
+        'tj.aanwijzing_dijawab_oleh',
         'tj.aanwijzing_final',
         'tj.aanwijzing_final_pertanyaan',
         'tj.aanwijzing_final_jawaban',
@@ -237,7 +239,14 @@ export async function aanwijzingUpsert(knex: Knex, ctx: AanwijzingCtx, params: R
     const mulai = parseWaktu(params.aanwijzing_mulai);
     const selesai = parseWaktu(params.aanwijzing_selesai);
     validateJadwal(mulai, selesai);
-    const statusIn = pickEnum(params.aanwijzing_status, AANWIJZING_STATUS, 'dijadwalkan', AANWIJZING_MSG.STATUS_INVALID);
+    // Meeting aktif saat ini (bila ada); statusnya dipertahankan ketika form tidak mengirim status.
+    const existing = await loadActiveMeeting(knex, tenantId, paketTahapId);
+    const statusIn = pickEnum(
+        params.aanwijzing_status ?? existing?.aanwijzing_status,
+        AANWIJZING_STATUS,
+        'dijadwalkan',
+        AANWIJZING_MSG.STATUS_INVALID,
+    );
     // Upsert hanya untuk status aktif — jangan set dibatalkan/selesai lewat form setup.
     const statusAktif = isAanwijzingAktif(statusIn) ? statusIn : 'dijadwalkan';
     const metode = pickEnum(params.aanwijzing_metode, AANWIJZING_METODE, 'offline', AANWIJZING_MSG.METODE_INVALID);
@@ -260,7 +269,6 @@ export async function aanwijzingUpsert(knex: Knex, ctx: AanwijzingCtx, params: R
         aanwijzing_catatan: optText(params.aanwijzing_catatan),
         aanwijzing_status: statusAktif,
     };
-    const existing = await loadActiveMeeting(knex, tenantId, paketTahapId);
     const now = knex.fn.now();
     if (existing) {
         const id = String(existing.aanwijzing_id);
@@ -305,9 +313,8 @@ export async function aanwijzingBatal(knex: Knex, ctx: AanwijzingCtx, params: Re
         meeting = await loadActiveMeeting(knex, tenantId, paketTahapId);
     }
     if (!meeting) throw errValidate(AANWIJZING_MSG.NOT_FOUND);
-    if (!isAanwijzingAktif(meeting.aanwijzing_status)) {
-        throw errValidate(AANWIJZING_MSG.BATAL_TIDAK_AKTIF);
-    }
+    // Hanya aktif & belum dimulai (sesi belum pernah dibuka, status belum berlangsung).
+    assertBolehDibatalkan(meeting);
     const id = String(meeting.aanwijzing_id);
     const now = knex.fn.now();
     const patch = {

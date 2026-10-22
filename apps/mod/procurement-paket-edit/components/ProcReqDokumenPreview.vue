@@ -44,7 +44,7 @@ const props = defineProps({
   tahun: { type: [String, Number], default: '' },
   /** Lokasi. */
   lokasi: { type: String, default: '' },
-  /** PIC utama. */
+  /** Nama Ketua tim (prop tetap picLabel untuk kompatibilitas). */
   picLabel: { type: String, default: '—' },
   /** Total HPS. */
   totalHps: { type: Number, default: 0 },
@@ -64,7 +64,7 @@ const props = defineProps({
   dokumen: { type: Array, default: () => [] },
   /** Penyedia [{ vendor_nama, … }]. */
   vendors: { type: Array, default: () => [] },
-  /** Tim [{ nama, pic_utama }]. */
+  /** Tim [{ nama, jabatan }]. */
   tim: { type: Array, default: () => [] },
 });
 
@@ -146,7 +146,7 @@ function qtyOf(it) {
           <div><dt>Lokasi</dt><dd>{{ lokasi || '—' }}</dd></div>
           <div><dt>Sumber anggaran</dt><dd>{{ sumberAnggaran || '—' }}</dd></div>
           <div><dt>Kode anggaran</dt><dd>{{ kodeAnggaran || '—' }}</dd></div>
-          <div><dt>PIC utama</dt><dd>{{ picLabel || '—' }}</dd></div>
+          <div><dt>Ketua tim</dt><dd>{{ picLabel || '—' }}</dd></div>
           <div><dt>Total HPS</dt><dd class="bp-doc-money">{{ formatRupiah(totalHps) }}</dd></div>
         </dl>
       </section>
@@ -266,7 +266,8 @@ function qtyOf(it) {
         <ul v-if="tim.length" class="bp-doc-list">
           <li v-for="(m, i) in tim" :key="m.user_id || i">
             <strong>{{ m.nama || m.username || m.user_id }}</strong>
-            <span v-if="m.pic_utama" class="bp-doc-badge">PIC utama</span>
+            <span v-if="m.jabatan === 'ketua'" class="bp-doc-badge">Ketua</span>
+            <span v-else class="bp-doc-muted"> · Anggota</span>
           </li>
         </ul>
         <p v-else class="bp-doc-empty">Belum ada anggota tim.</p>

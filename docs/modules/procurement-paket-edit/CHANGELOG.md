@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-23 — Tim Pengadaan: Ketua & Anggota
+
+### Changed
+- Tab Tim Pengadaan: hilangkan **PIC utama**; jabatan diganti **Ketua** (maks. 1) dan **Anggota**.
+- Dialog tambah anggota: pilih jabatan (SelectButton); menyimpan Ketua baru menurunkan Ketua lama menjadi Anggota.
+- Pratinjau dokumen & kelengkapan form memakai label Ketua.
+
 ## 2026-10-22 — edit published hanya superadmin
 
 ### Added

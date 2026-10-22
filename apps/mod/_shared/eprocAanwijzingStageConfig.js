@@ -32,7 +32,6 @@ export const STATUS_AKTIF = ['dijadwalkan', 'berlangsung'];
 export const METODE_HINT = {
   offline: 'Pelaksanaan di lokasi. Isi alamat dan tautan Google Maps.',
   online: 'Pelaksanaan daring. Isi tautan meet (Zoom/Meet/Teams).',
-  hybrid: 'E-Aanwijzing: peserta masuk ruang di modul Proses (bahan, forum, kehadiran).',
 };
 
 /**

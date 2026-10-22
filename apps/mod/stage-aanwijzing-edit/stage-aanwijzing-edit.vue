@@ -4,7 +4,7 @@
 // ============================================================
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
-import Message from 'primevue/message';
+import FileUpload from 'primevue/fileupload';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
@@ -45,6 +45,8 @@ const saving = ref(false);
 const uploading = ref(false);
 /** Pesan error halaman. */
 const pageError = ref('');
+/** Ref ke FileUpload PrimeVue (antrean berkas yang menunggu jadwal tersimpan ada di `files`). */
+const uploadRef = ref(null);
 /** Ref ke form anak. */
 const formRef = ref(null);
 
@@ -79,6 +81,8 @@ const tahap = computed(() => data.value?.tahap ?? null);
 const aanwijzing = computed(() => data.value?.aanwijzing ?? null);
 /** Daftar bahan (materi). */
 const bahan = computed(() => (Array.isArray(data.value?.bahan) ? data.value.bahan : []));
+/** Anggota tim pengadaan paket (pilihan PIC). */
+const timPengadaan = computed(() => (Array.isArray(data.value?.tim_pengadaan) ? data.value.tim_pengadaan : []));
 /** Meeting sudah punya PK → boleh unggah bahan. */
 const canUploadBahan = computed(() => !!aanwijzing.value?.aanwijzing_id);
 
@@ -110,13 +114,8 @@ async function loadData() {
   }
 }
 
-/** Tutup modal (atau tab bila dibuka non-modal). */
-function closeForm() {
-  window.dispatchEvent(
-    new CustomEvent('fw:aanwijzing-saved', {
-      detail: { paket_id: paketId.value, paket_tahap_id: tahap.value?.paket_tahap_id },
-    }),
-  );
+/** Tutup modal (atau tab bila dibuka non-modal) tanpa memancarkan event. */
+function dismissForm() {
   if (isModal.value) {
     modulesStore.closeModal();
     return;
@@ -125,7 +124,17 @@ function closeForm() {
   if (tabId) modulesStore.closeTab(tabId);
 }
 
-/** Simpan jadwal; tetap di form agar bisa unggah bahan. */
+/** Tombol Tutup: beri tahu kertas kerja (muat ulang) lalu tutup. */
+function closeForm() {
+  window.dispatchEvent(
+    new CustomEvent('fw:aanwijzing-saved', {
+      detail: { paket_id: paketId.value, paket_tahap_id: tahap.value?.paket_tahap_id },
+    }),
+  );
+  dismissForm();
+}
+
+/** Simpan jadwal + unggah bahan antrean, lalu tutup dialog. */
 async function onSave() {
   const payload = formRef.value?.toPayload?.();
   if (!payload?.paket_tahap_id) {
@@ -145,7 +154,6 @@ async function onSave() {
     return;
   }
   saving.value = true;
-  pageError.value = '';
   try {
     const res = await module(MODULE_ID, 'aanwijzing', 'save', payload);
     toast.success(res?.message || 'Jadwal aanwijzing disimpan.');
@@ -155,37 +163,75 @@ async function onSave() {
       }),
     );
     await loadData();
+    // Bahan yang dipilih sebelum jadwal tersimpan diunggah sekarang (jadwal sudah punya ID).
+    const bahanOk = await uploadBahanQueue([...(uploadRef.value?.files ?? [])]);
+    // Tutup dialog setelah jadwal + bahan tersimpan; bila unggah bahan gagal, tetap terbuka agar bisa diulang.
+    if (bahanOk) dismissForm();
   } catch (e) {
-    pageError.value = formatUserFacingError(e);
+    toast.error(formatUserFacingError(e));
   } finally {
     saving.value = false;
   }
 }
 
-/** Unggah bahan (jenis materi). */
-async function onBahanSelect(file) {
-  if (!file || !canUploadBahan.value) return;
+/** Unggah satu berkas bahan (jenis materi) ke meeting yang sudah tersimpan. */
+async function uploadBahanFile(file) {
+  await moduleWithFiles(
+    MODULE_ID,
+    'aanwijzing',
+    'berkas_upload',
+    {
+      aanwijzing_id: aanwijzing.value.aanwijzing_id,
+      jenis: 'materi',
+      nama: file.name,
+    },
+    { file },
+  );
+}
+
+/**
+ * Unggah berkas satu per satu ke meeting tersimpan. Yang berhasil dibuang dari daftar FileUpload,
+ * yang gagal tetap di daftar agar bisa dicoba lagi.
+ */
+async function uploadBahanQueue(files) {
+  if (!files.length) return true;
+  if (!canUploadBahan.value) return false;
   uploading.value = true;
-  pageError.value = '';
+  /** Berkas yang sudah sukses terunggah. */
+  const done = new Set();
+  /** True bila semua berkas antrean berhasil diunggah. */
+  let semuaOk = true;
   try {
-    await moduleWithFiles(
-      MODULE_ID,
-      'aanwijzing',
-      'berkas_upload',
-      {
-        aanwijzing_id: aanwijzing.value.aanwijzing_id,
-        jenis: 'materi',
-        nama: file.name,
-      },
-      { file },
-    );
-    toast.success('Bahan diunggah.');
-    await loadData();
+    for (const file of files) {
+      await uploadBahanFile(file);
+      done.add(file);
+    }
   } catch (e) {
-    pageError.value = formatUserFacingError(e);
+    semuaOk = false;
+    toast.error(formatUserFacingError(e));
   } finally {
+    const comp = uploadRef.value;
+    if (comp) comp.files = (comp.files ?? []).filter((f) => !done.has(f));
     uploading.value = false;
   }
+  if (done.size) {
+    toast.success(done.size === 1 ? 'Bahan diunggah.' : `${done.size} bahan diunggah.`);
+    await loadData();
+  }
+  return semuaOk;
+}
+
+/** Validasi bawaan FileUpload (ukuran/tipe) dipindah dari pesan inline ke toast. */
+function onBahanSelect() {
+  const comp = uploadRef.value;
+  if (!comp) return;
+  for (const msg of comp.messages ?? []) toast.warning(msg);
+  comp.messages = [];
+}
+
+/** Event `uploader` FileUpload (mode auto saat jadwal sudah ada). */
+function onBahanUploader(e) {
+  return uploadBahanQueue([...(e?.files ?? [])]);
 }
 
 /** Hapus bahan. */
@@ -229,44 +275,55 @@ watch(paketId, () => loadData());
         </p>
 
         <div class="sae-body">
-          <AanwijzingEditForm ref="formRef" :tahap="tahap" :paket="paket" :aanwijzing="aanwijzing" />
+          <AanwijzingEditForm ref="formRef" :tahap="tahap" :paket="paket" :aanwijzing="aanwijzing" :tim="timPengadaan" />
 
-          <section class="pp-pg-card sae-bahan" aria-label="Bahan aanwijzing">
-            <header class="pp-pg-card-head">
+          <section class="sae-bahan" aria-label="Bahan aanwijzing">
+            <div class="sae-section-head">
               <h3><i class="pi pi-folder-open" aria-hidden="true"></i> Bahan Aanwijzing</h3>
-            </header>
-            <Message v-if="!canUploadBahan" severity="warn" :closable="false">
-              Simpan jadwal dulu agar dapat mengunggah bahan. Bahan akan tampil di modul proses E-Aanwijzing.
-            </Message>
-            <template v-else>
-              <AppFileDropzone
-                :url="''"
-                :file-name="''"
-                :size="0"
-                :uploading="uploading"
-                accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
-                hint="PDF, Office, atau gambar · Maks. 10 MB — tampil di proses E-Aanwijzing"
-                @select="onBahanSelect"
-                @invalid="(m) => toast.warning(m)"
-              />
-              <ul v-if="bahan.length" class="sae-bahan-list">
-                <li v-for="b in bahan" :key="b.aanwijzing_berkas_id">
-                  <a v-if="b.url" :href="b.url" target="_blank" rel="noopener">{{ b.nama }}</a>
-                  <span v-else>{{ b.nama }}</span>
-                  <Button
-                    icon="pi pi-trash"
-                    severity="danger"
-                    text
-                    rounded
-                    size="small"
-                    aria-label="Hapus bahan"
-                    :disabled="uploading"
-                    @click="onBahanDelete(b)"
-                  />
-                </li>
-              </ul>
-              <p v-else class="sae-bahan-empty">Belum ada bahan. Unggah materi untuk peserta.</p>
-            </template>
+            </div>
+            <!-- Dropzone bawaan PrimeVue: auto-unggah bila jadwal sudah ada, kalau belum diunggah saat Simpan -->
+            <FileUpload
+              ref="uploadRef"
+              class="sae-upload"
+              mode="advanced"
+              name="file"
+              multiple
+              custom-upload
+              :auto="canUploadBahan"
+              :show-upload-button="false"
+              :show-cancel-button="false"
+              :disabled="uploading || saving"
+              :max-file-size="10 * 1024 * 1024"
+              invalid-file-size-message="{0}: ukuran berkas maksimal {1}."
+              choose-label="Pilih berkas"
+              accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
+              @select="onBahanSelect"
+              @uploader="onBahanUploader"
+            >
+              <template #empty>
+                <div class="sae-upload-empty">
+                  <i class="pi pi-cloud-upload" aria-hidden="true"></i>
+                  <p>Seret berkas ke sini untuk mengunggah</p>
+                  <small>PDF, Office, atau gambar · Maks. 10 MB — tampil di proses E-Aanwijzing</small>
+                </div>
+              </template>
+            </FileUpload>
+            <ul v-if="bahan.length" class="sae-bahan-list">
+              <li v-for="b in bahan" :key="b.aanwijzing_berkas_id">
+                <a v-if="b.url" :href="b.url" target="_blank" rel="noopener">{{ b.nama }}</a>
+                <span v-else>{{ b.nama }}</span>
+                <Button
+                  icon="pi pi-trash"
+                  severity="danger"
+                  text
+                  rounded
+                  size="small"
+                  aria-label="Hapus bahan"
+                  :disabled="uploading"
+                  @click="onBahanDelete(b)"
+                />
+              </li>
+            </ul>
           </section>
         </div>
 

@@ -2,20 +2,11 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useAuthStore } from '@/stores/auth';
-import BcDetailView from './components/BcDetailView.vue';
 import BcListView from './components/BcListView.vue';
 import './stage-beauty-contest.css';
-
-// ============================================================
-// PROPS
-// ============================================================
-/** Payload dari openModule (mis. dibuka dari detail paket: paket_tahap_id langsung membuka detail). */
-const props = defineProps({
-  payload: { type: Object, default: null },
-});
 
 // ============================================================
 // COMPOSABLES
@@ -60,46 +51,26 @@ const breadcrumbCurrent = computed(() => {
 // ============================================================
 // STATE
 // ============================================================
-/** Layar aktif: list | detail (dibuka langsung bila payload membawa paket_tahap_id). */
-const currentView = ref(props.payload?.paket_tahap_id ? 'detail' : 'list');
-/** paket_tahap_id yang sedang dibuka di detail. */
-const activeTahapId = ref(String(props.payload?.paket_tahap_id ?? ''));
-/** Buka dialog jadwal otomatis di detail (aksi "Atur jadwal" dari daftar). */
-const autoOpenJadwal = ref(false);
 /** Error muat halaman (AppPageAlert). */
 const pageError = ref('');
-/** Daftar perlu dimuat ulang setelah ada perubahan di detail. */
-const listDirty = ref(false);
-/** Ref daftar agar bisa reload tanpa remount. */
+/** Ref daftar agar bisa dimuat ulang saat modul turunan menyimpan. */
 const listRef = ref(null);
 
 // ============================================================
-// NAVIGASI
+// LIFECYCLE
 // ============================================================
-/** Buka detail satu beauty contest; `edit` = langsung buka dialog jadwal. */
-function goDetail(row, edit = false) {
-  activeTahapId.value = String(row.paket_tahap_id);
-  autoOpenJadwal.value = edit;
-  currentView.value = 'detail';
+/** Muat ulang daftar setelah setup/ruang kerja/berita acara menyimpan sesuatu. */
+function onSaved() {
+  void listRef.value?.reload?.();
 }
-
-/** Tab yang sudah terbuka menerima payload baru (mis. paket lain dari detail paket) → buka detail paket itu. */
-watch(
-  () => props.payload?.paket_tahap_id,
-  (id) => {
-    if (id) goDetail({ paket_tahap_id: id });
-  },
-);
-
-/** Kembali ke daftar (tetap mounted); muat ulang bila ada perubahan. */
-async function goList() {
-  currentView.value = 'list';
-  pageError.value = '';
-  if (listDirty.value) {
-    listDirty.value = false;
-    await listRef.value?.reload?.();
-  }
-}
+onMounted(() => {
+  window.addEventListener('fw:beauty-contest-saved', onSaved);
+  window.addEventListener('fw:beauty-contest-ba-saved', onSaved);
+});
+onUnmounted(() => {
+  window.removeEventListener('fw:beauty-contest-saved', onSaved);
+  window.removeEventListener('fw:beauty-contest-ba-saved', onSaved);
+});
 </script>
 
 <template>
@@ -107,27 +78,13 @@ async function goList() {
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
 
     <BcListView
-      v-show="currentView === 'list'"
       ref="listRef"
       :module-id="MODULE_ID"
       :module-title="moduleTitle"
       :module-subtitle="moduleSubtitle"
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
-      @view="(row) => goDetail(row)"
-      @edit="(row) => goDetail(row, true)"
       @error="(msg) => (pageError = msg)"
-    />
-    <BcDetailView
-      v-if="currentView === 'detail' && activeTahapId"
-      :key="activeTahapId"
-      :module-id="MODULE_ID"
-      :paket-tahap-id="activeTahapId"
-      :auto-open-jadwal="autoOpenJadwal"
-      :breadcrumb-group="breadcrumbGroup"
-      :breadcrumb-current="breadcrumbCurrent"
-      @back="goList"
-      @changed="listDirty = true"
     />
   </div>
 </template>

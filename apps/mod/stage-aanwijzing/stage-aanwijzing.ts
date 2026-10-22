@@ -1,21 +1,8 @@
 import type { Knex } from 'knex';
-import {
-    aanwijzingBatal,
-    aanwijzingGet,
-    aanwijzingList,
-    aanwijzingUpsert,
-    berkasDelete,
-    berkasUpload,
-    dataList,
-    finalisasiSet,
-    jawab,
-    presensiSet,
-    presensiVerifikasi,
-    tanyaInsert,
-} from '../_shared/eprocAanwijzingService.js';
+import { aanwijzingList, dataList } from '../_shared/eprocAanwijzingService.js';
 import type { TahapCtx } from '../_shared/eprocTahapContext.js';
 
-/** Handler modul aanwijzing: daftar per paket + jadwal, kehadiran, forum, finalisasi, berkas (panitia & penyedia). */
+/** Handler modul aanwijzing: daftar aanwijzing per paket (operasi lain di kertas kerja & ruang E-Aanwijzing). */
 export async function handle(
     knex: Knex,
     ctx: TahapCtx,
@@ -32,26 +19,6 @@ export async function handle(
             return dataList();
         case 'aanwijzing_list':
             return aanwijzingList(knex, ctx, params);
-        case 'aanwijzing_get':
-            return aanwijzingGet(knex, ctx, params);
-        case 'aanwijzing_upsert':
-            return aanwijzingUpsert(knex, ctx, params);
-        case 'aanwijzing_batal':
-            return aanwijzingBatal(knex, ctx, params);
-        case 'aanwijzing_presensi_set':
-            return presensiSet(knex, ctx, params);
-        case 'aanwijzing_presensi_verifikasi':
-            return presensiVerifikasi(knex, ctx, params);
-        case 'aanwijzing_tanya_insert':
-            return tanyaInsert(knex, ctx, params);
-        case 'aanwijzing_jawab':
-            return jawab(knex, ctx, params);
-        case 'aanwijzing_finalisasi_set':
-            return finalisasiSet(knex, ctx, params);
-        case 'aanwijzing_berkas_upload':
-            return berkasUpload(knex, ctx, params);
-        case 'aanwijzing_berkas_delete':
-            return berkasDelete(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

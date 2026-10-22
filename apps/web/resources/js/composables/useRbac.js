@@ -10,8 +10,14 @@ export function useRbac(moduleId) {
         return auth.permissions.includes(hash);
     }
 
+    /** Telusuri pohon modul boot (folder → anak) mencari module_id yang diizinkan. */
+    function hasModuleNode(nodes, mid) {
+        if (!Array.isArray(nodes)) return false;
+        return nodes.some((n) => n?.module_id === mid || hasModuleNode(n?.children, mid));
+    }
+
     function canModule(mid) {
-        return auth.modules.some((m) => m.module_id === mid);
+        return hasModuleNode(auth.modules, mid);
     }
 
     return { can, canModule };

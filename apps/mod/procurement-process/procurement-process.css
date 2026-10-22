@@ -1044,6 +1044,33 @@
   font-size: 0.85rem;
 }
 
+/* Keadaan kosong dengan ikon kotak dalam lingkaran abu (pola stage-pengumuman `pl-empty-ico`) */
+.module-procurement-process .pp-pg-info-empty:has(.pp-pg-info-empty-ico) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 1.25rem 0.75rem;
+}
+
+.module-procurement-process .pp-pg-info-empty-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--p-surface-200, var(--drc-surface-2, #e2e8f0));
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-procurement-process .pp-pg-info-empty-ico .pi {
+  font-size: 1.5rem;
+}
+
+.module-procurement-process .pp-pg-info-empty:has(.pp-pg-info-empty-ico) p {
+  margin: 0;
+}
+
 .module-procurement-process .pp-pg-info-table {
   width: 100%;
   border-collapse: collapse;
@@ -1086,7 +1113,7 @@
   margin-top: 0.75rem;
 }
 
-.module-procurement-process .pp-pg-riwayat-list {
+.module-procurement-process .pp-pg-info-card .pp-pg-riwayat-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1099,7 +1126,11 @@
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--drc-border, var(--fw-border, var(--p-content-border-color)));
   border-radius: 0.55rem;
-  background: var(--drc-surface-muted, var(--p-surface-50, transparent));
+  background: var(--drc-surface, var(--p-content-background, #ffffff));
+}
+
+.module-procurement-process .pp-pg-riwayat-view {
+  margin-left: auto;
 }
 
 .module-procurement-process .pp-pg-riwayat-meta {
@@ -1246,4 +1277,10 @@
   gap: 0.25rem 1.25rem;
   font-size: 0.8rem;
   color: var(--p-text-muted-color, var(--fw-text-muted, #64748b));
+}
+
+/* Menu popup kelola tahap (di-teleport ke body): aksi merusak bernada merah. */
+.p-menu-item.pp-menu-danger .p-menu-item-label,
+.p-menu-item.pp-menu-danger .p-menu-item-icon {
+  color: var(--p-red-600, #dc2626);
 }

@@ -1,13 +1,16 @@
 import type { Knex } from 'knex';
 import type { EprocCtx } from '../_shared/eprocTenant.js';
 import { aanwijzingBatal } from '../_shared/eprocAanwijzingService.js';
+import { sesiBatal as beautyContestBatal } from '../_shared/eprocBeautyContestService.js';
 import { aanwijzingRingkas } from './stages/aanwijzing.js';
+import { beautyContestRingkas } from './stages/beauty_contest.js';
 import { pengumumanRingkas } from './stages/pengumuman.js';
 import {
     dataList,
     prosesGet,
     tahapBuka,
     tahapKatalog,
+    tahapKembali,
     tahapRingkas,
     tahapSisip,
     tahapSkip,
@@ -45,6 +48,10 @@ export async function handle(
             return aanwijzingRingkas(knex, ctx, params);
         case 'aanwijzing_batal':
             return aanwijzingBatal(knex, ctx, params);
+        case 'beauty_contest_ringkas':
+            return beautyContestRingkas(knex, ctx, params);
+        case 'beauty_contest_batal':
+            return beautyContestBatal(knex, ctx, params);
         case 'tahap_ringkas':
             return tahapRingkas(knex, ctx, params);
         case 'tahap_buka':
@@ -55,6 +62,8 @@ export async function handle(
             return tahapSkip(knex, ctx, params);
         case 'tahap_unskip':
             return tahapUnskip(knex, ctx, params);
+        case 'tahap_kembali':
+            return tahapKembali(knex, ctx, params);
         case 'tahap_sisip':
             return tahapSisip(knex, ctx, params);
         case 'tahap_katalog':

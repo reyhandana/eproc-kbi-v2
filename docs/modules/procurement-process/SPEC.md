@@ -56,10 +56,13 @@ Status tahap dari `paket_tahap.paket_tahap_status`: `pending` | `ongoing` | `clo
 | `pengumuman_ringkas` | pengumuman | ringkas | Status tayang + undangan vendor + flag buka/tutup |
 | `aanwijzing_ringkas` | aanwijzing | ringkas | Jadwal aktif, `riwayat[]`, kehadiran/BA + flag buka/tutup/batal/buat baru |
 | `aanwijzing_batal` | aanwijzing | batal | Batalkan meeting aktif (alasan wajib) → status `dibatalkan` (riwayat); boleh buat baru |
+| `beauty_contest_ringkas` | beauty_contest | ringkas | `aktif[]` (banyak sesi, 1 per penyedia), `riwayat[]`, `peserta_belum[]`, ringkasan, checklist tutup tahap, flag aksi |
+| `beauty_contest_batal` | beauty_contest | batal | Batalkan satu sesi `dijadwalkan` (alasan wajib) → `dibatalkan` (riwayat); penyedia boleh dibuatkan sesi baru |
 | `tahap_buka` | tahap | buka | Buka tahap (pending→ongoing); wajib `dibuka_pada`; **sequential** — tahap sebelumnya harus `closed`/`skipped`; tidak ada ongoing lain |
 | `tahap_tutup` | tahap | tutup | Tutup tahap (ongoing→closed); wajib `ditutup_pada` (aktual); `catatan` opsional → `paket_tahap_keterangan`; syarat kelengkapan per kode (mis. pengumuman harus diterbitkan) |
 | `tahap_skip` | tahap | skip | Lewati tahap (`pending`→`skipped`); alasan wajib → `paket_tahap_keterangan`; tetap di timeline |
 | `tahap_unskip` | tahap | unskip | Batalkan lewati (`skipped`→`pending`) |
+| `tahap_kembali` | tahap | kembali | Kembali ke tahap sebelumnya: hapus **semua data tahap aktif** (transaksi), tahap aktif → `pending` (aktual dibersihkan), tahap `closed` terdekat sebelumnya → `ongoing` (data dipertahankan). Hanya dari tahap aktif (`ongoing`, atau `pending` pertama); ditolak bila tidak ada tahap selesai sebelumnya / ada tahap setelahnya yang sudah berjalan. `alasan` opsional → audit |
 | `tahap_sisip` | tahap | sisip | Sisip tahap dari `md_tahap` setelah posisi tertentu; renumber urutan; jadwal null; tolak duplikat `tahap_id` |
 | `tahap_katalog` | tahap | katalog | Picklist `md_tahap` + flag `sudah_dipakai` untuk dialog sisip |
 | `tahap_ringkas` | tahap | ringkas | Ringkasan generik satu tahap: info tahap + paket, `kpi[]`, `tabel`, `checklist[]` (keras/saran), `aksi` (can_open/can_close, open_blockers, close_blockers, close_saran). Data dari `StageHandler.evaluate` |
@@ -80,6 +83,15 @@ Aksi di header kertas kerja (`TahapWorkspace`, menu ⋮) — berlaku untuk **sem
 - **Sisipkan** — pilih dari katalog `md_tahap` yang belum ada di paket; posisi setelah tahap terpilih (atau di awal); insert `pending`, `wajib=false`; renumber `paket_tahap_urutan`.
 
 **Jadwal otomatis:** setelah skip / unskip / sisip, semua tahap `pending` disusun ulang berantai. Anchor = tanggal selesai tahap `closed`/`ongoing` terakhir; durasi per tahap = (selesai−mulai) lama bila ada, else `md_tahap.default_day` (min. 1). Tahap `ongoing`/`closed`/`skipped` tidak digeser. Skrip RBAC: `244_add_procurement-process_tahap_skip_sisip_actions.sql`.
+
+## Kembali ke tahap sebelumnya
+
+Menu **Kembali ke tahap sebelumnya…** (merah, di menu ⋮ Kelola tahap bersama Sisipkan/Lewati) hanya tampil di tab **tahap aktif** (berjalan / menunggu pertama), bila ada tahap selesai sebelumnya, paket aktif, dan hak `tahap_kembali`. Dialog konfirmasi mewajibkan centang persetujuan; alasan opsional.
+
+- **Yang dihapus (tahap aktif):** generik per `paket_tahap_id` — `aanwijzing`, `beauty_contest(_sesi)`, `bidding_ronde`, `penawaran_pemeriksaan`, `kualifikasi`, `lelang`, `paket_pengumuman` (anak tabel ikut cascade). Per kode tahap (data per paket): `evaluasi_teknis` → penilaian, skor, hasil evaluasi; `klarifikasi_negosiasi` → `negosiasi`; `penetapan_pemenang` → `penetapan`; `masa_sanggah` → `sanggah`; `po_spk` → `po_spk`; `kontrak` → `kontrak` + turunan + `tte_dokumen`. Sumber: `stages/reset.ts`.
+- **Tidak dihapus:** data tahap sebelumnya, undangan/penyedia paket (`tender_undangan`, `paket_vendor`), berkas fisik di penyimpanan (menjadi yatim), status paket.
+- **Tahap dilewati** di antara tidak dibuka ulang; jadwal rencana tidak digeser.
+- Jejak audit: entitas `paket_tahap`, aksi `kembali` (data dihapus per tabel + alasan). Skrip RBAC: `255_procurement-process_tahap_kembali_action.sql`.
 
 ## Ringkasan Pengadaan (dialog)
 
@@ -147,4 +159,5 @@ Belum ada.
 - `docs/database/script/232_add_procurement-process_pengumuman_actions.sql`
 - `docs/database/script/235_add_procurement-process_aanwijzing_actions.sql`
 - `docs/database/script/236_aanwijzing_batal_riwayat.sql`
+- `docs/database/script/256_beauty_contest_sesi_per_vendor.sql`, `257_beauty_contest_modul_per_vendor.sql` — tahap Beauty Contest per penyedia
 - `docs/database/script/239_reset_paket_tahap_status_sequential.sql`

@@ -1,5 +1,25 @@
 # Changelog: stage-beauty-contest
 
+## 2026-10-23 — metode E-Beauty Contest, bahan paparan, lampiran
+
+### Changed
+- Metode **Hybrid** diganti **E-Beauty Contest** (kode DB tetap `hybrid`, seperti E-Aanwijzing): berlangsung di sistem, tanpa lokasi/tautan meet.
+- "Bahan Beauty Contest" diganti **Lampiran** (jenis berkas `lampiran`; data lama `materi` tetap terbaca sebagai lampiran).
+
+### Added
+- Jenis berkas `paparan`: pada sesi E-Beauty Contest yang masih aktif, **penyedia mengunggah/menghapus bahan paparan** sendiri (daftar Beauty Contest → ikon *Bahan paparan*; dialog `BcPaparanDialog`); panitia melihatnya di ruang kerja (*Bahan Paparan Penyedia*) dan detail riwayat.
+- Skrip `258_beauty_contest_vendor_hapus_paparan.sql` (grup `vendor` boleh `beauty_contest_berkas_delete`; server membatasi ke paparan miliknya, E-Beauty Contest, sesi aktif).
+
+## 2026-10-23 — sesi per penyedia
+
+### Changed
+- Model baru: **satu sesi = satu penyedia**, banyak sesi aktif dalam satu tahap, riwayat dan pembatalan tetap tersimpan (skrip 256). Daftar kini satu baris per sesi (kolom Penyedia, Kehadiran/Skor; filter status termasuk *Dibatalkan*).
+- Panitia membuka setup/ruang kerja/berita acara/detail lewat modul `stage-beauty-contest-{edit,process,ba,view}`; penyedia tetap mengirim kehadiran dari daftar ini.
+- `sesiGet`/`sesiUpsert`/`presensiSet`/`presensiVerifikasi`/`skorSet` bekerja per `beauty_contest_sesi_id`.
+
+### Removed
+- Layar detail dan dialog jadwal/skor/verifikasi/berkas di modul ini (dipindah ke modul turunan di atas).
+
 ## 2026-10-22 — tautan ke kertas kerja
 
 ### Added

@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    assertBolehDibatalkan,
+    assertBolehDiubah,
+    isSesiSelesai,
+    isAanwijzingDimulai,
+    assertSesiBolehDibuka,
+    assertSesiBolehDitutup,
+    assertSesiForumTerbuka,
+    sesiStatusOf,
     canSetupAanwijzing,
     normalizeAanwijzingAkses,
     parseStatusFilter,
     resolveAanwijzingSort,
+    statusRiwayatTampil,
 } from './eprocAanwijzingHelpers.js';
 
 describe('resolveAanwijzingSort', () => {
@@ -35,6 +44,46 @@ describe('canSetupAanwijzing', () => {
     });
 });
 
+describe('sesi E-Aanwijzing', () => {
+    const t = new Date().toISOString();
+    const belum = { aanwijzing_status: 'dijadwalkan' };
+    const dibuka = { aanwijzing_status: 'berlangsung', aanwijzing_sesi_dibuka_pada: t };
+    const ditutup = { ...dibuka, aanwijzing_sesi_ditutup_pada: t };
+
+    it('status sesi turunan dari jejak waktu', () => {
+        assert.equal(sesiStatusOf(belum), 'belum');
+        assert.equal(sesiStatusOf(dibuka), 'dibuka');
+        assert.equal(sesiStatusOf(ditutup), 'ditutup');
+    });
+
+    it('forum hanya terbuka saat sesi dibuka', () => {
+        assert.throws(() => assertSesiForumTerbuka(belum));
+        assert.doesNotThrow(() => assertSesiForumTerbuka(dibuka));
+        assert.throws(() => assertSesiForumTerbuka(ditutup));
+        assert.throws(() => assertSesiForumTerbuka({ ...dibuka, aanwijzing_status: 'dibatalkan' }));
+    });
+
+    it('buka boleh berulang setelah ditutup; tutup hanya saat dibuka', () => {
+        assert.doesNotThrow(() => assertSesiBolehDibuka(belum));
+        assert.throws(() => assertSesiBolehDibuka(dibuka));
+        assert.doesNotThrow(() => assertSesiBolehDibuka(ditutup));
+        assert.throws(() => assertSesiBolehDibuka({ ...ditutup, aanwijzing_status: 'selesai' }));
+        assert.throws(() => assertSesiBolehDitutup(belum));
+        assert.doesNotThrow(() => assertSesiBolehDitutup(dibuka));
+        assert.throws(() => assertSesiBolehDitutup(ditutup));
+    });
+});
+
+describe('pembatalan aanwijzing', () => {
+    it('hanya boleh sebelum dimulai', () => {
+        assert.doesNotThrow(() => assertBolehDibatalkan({ aanwijzing_status: 'dijadwalkan' }));
+        assert.throws(() => assertBolehDibatalkan({ aanwijzing_status: 'berlangsung' }));
+        assert.throws(() => assertBolehDibatalkan({ aanwijzing_status: 'dijadwalkan', aanwijzing_sesi_dibuka_pada: '2026-10-22T01:00:00Z' }));
+        assert.throws(() => assertBolehDibatalkan({ aanwijzing_status: 'dibatalkan' }));
+        assert.equal(isAanwijzingDimulai({ aanwijzing_status: 'dijadwalkan' }), false);
+    });
+});
+
 describe('normalizeAanwijzingAkses', () => {
     it('online wajib link http(s); map dikosongkan', () => {
         assert.throws(() => normalizeAanwijzingAkses('online', { link: '' }));
@@ -62,5 +111,51 @@ describe('normalizeAanwijzingAkses', () => {
         assert.equal(ok.link, null);
         assert.equal(ok.map_url, null);
         assert.equal(ok.lokasi, null);
+    });
+});
+
+describe('statusRiwayatTampil', () => {
+    it('meeting aktif pada tahap ditutup tampil selesai', () => {
+        assert.equal(statusRiwayatTampil('berlangsung', 'closed'), 'selesai');
+        assert.equal(statusRiwayatTampil('dijadwalkan', 'closed'), 'selesai');
+    });
+
+    it('status lain tidak berubah', () => {
+        assert.equal(statusRiwayatTampil('dibatalkan', 'closed'), 'dibatalkan');
+        assert.equal(statusRiwayatTampil('selesai', 'closed'), 'selesai');
+        assert.equal(statusRiwayatTampil('berlangsung', 'ongoing'), 'berlangsung');
+        assert.equal(statusRiwayatTampil(null, 'closed'), null);
+    });
+});
+
+describe('assertBolehDiubah', () => {
+    it('hanya aktif dan belum dimulai', () => {
+        assert.doesNotThrow(() => assertBolehDiubah({ aanwijzing_status: 'dijadwalkan' }));
+        assert.throws(() => assertBolehDiubah({ aanwijzing_status: 'berlangsung' }));
+        assert.throws(() => assertBolehDiubah({ aanwijzing_status: 'dijadwalkan', aanwijzing_sesi_dibuka_pada: '2026-10-22T01:00:00Z' }));
+        assert.throws(() => assertBolehDiubah({ aanwijzing_status: 'dibatalkan' }));
+    });
+});
+
+describe('isSesiSelesai', () => {
+    const now = new Date('2026-10-22T12:00:00Z');
+
+    it('E-Aanwijzing: hanya setelah sesi ditutup', () => {
+        const base = { aanwijzing_metode: 'hybrid', aanwijzing_status: 'berlangsung', aanwijzing_selesai: '2026-10-01T00:00:00Z' };
+        assert.equal(isSesiSelesai(base, now), false);
+        assert.equal(isSesiSelesai({ ...base, aanwijzing_sesi_dibuka_pada: '2026-10-22T01:00:00Z' }, now), false);
+        assert.equal(isSesiSelesai({ ...base, aanwijzing_sesi_dibuka_pada: '2026-10-22T01:00:00Z', aanwijzing_sesi_ditutup_pada: '2026-10-22T02:00:00Z' }, now), true);
+    });
+
+    it('tatap muka/daring: status selesai atau waktu akhir terlewat', () => {
+        assert.equal(isSesiSelesai({ aanwijzing_metode: 'offline', aanwijzing_status: 'selesai' }, now), true);
+        assert.equal(isSesiSelesai({ aanwijzing_metode: 'online', aanwijzing_status: 'dijadwalkan', aanwijzing_selesai: '2026-10-22T10:00:00Z' }, now), true);
+        assert.equal(isSesiSelesai({ aanwijzing_metode: 'online', aanwijzing_status: 'dijadwalkan', aanwijzing_selesai: '2026-10-22T14:00:00Z' }, now), false);
+        assert.equal(isSesiSelesai({ aanwijzing_metode: 'offline', aanwijzing_status: 'dijadwalkan', aanwijzing_mulai: '2026-10-22T10:00:00Z' }, now), true);
+        assert.equal(isSesiSelesai({ aanwijzing_metode: 'offline', aanwijzing_status: 'dijadwalkan' }, now), false);
+    });
+
+    it('dibatalkan tidak pernah selesai', () => {
+        assert.equal(isSesiSelesai({ aanwijzing_metode: 'offline', aanwijzing_status: 'dibatalkan', aanwijzing_selesai: '2026-10-01T00:00:00Z' }, now), false);
     });
 });

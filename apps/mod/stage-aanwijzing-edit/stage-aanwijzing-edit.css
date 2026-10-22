@@ -381,7 +381,68 @@
 
 
 .module-stage-aanwijzing-edit .sae-bahan {
-  margin-top: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--drc-border);
+}
+
+/* Judul bagian datar (tanpa kartu di dalam kartu) */
+.module-stage-aanwijzing-edit .sae-section-head {
+  margin-bottom: 0.65rem;
+}
+.module-stage-aanwijzing-edit .sae-section-head h3 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.module-stage-aanwijzing-edit .sae-section-head h3 .pi {
+  color: var(--drc-primary);
+  font-size: 0.95rem;
+}
+
+/* Kotak pilihan metode pelaksanaan */
+.module-stage-aanwijzing-edit .sae-metode {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.module-stage-aanwijzing-edit .sae-metode-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.75rem 0.5rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.55rem;
+  background: var(--drc-surface);
+  color: var(--drc-text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.module-stage-aanwijzing-edit .sae-metode-box .pi {
+  font-size: 1.25rem;
+}
+.module-stage-aanwijzing-edit .sae-metode-box:hover {
+  border-color: var(--drc-primary);
+}
+.module-stage-aanwijzing-edit .sae-metode-box:focus-visible {
+  outline: 2px solid var(--drc-primary);
+  outline-offset: 2px;
+}
+.module-stage-aanwijzing-edit .sae-metode-box.is-active {
+  border-color: var(--drc-primary);
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+}
+@media (max-width: 480px) {
+  .module-stage-aanwijzing-edit .sae-metode { grid-template-columns: minmax(0, 1fr); }
 }
 .module-stage-aanwijzing-edit .sae-bahan-list {
   list-style: none;
@@ -401,8 +462,24 @@
   border-radius: 0.45rem;
   font-size: 0.85rem;
 }
-.module-stage-aanwijzing-edit .sae-bahan-empty {
-  margin: 0.5rem 0 0;
+/* Dropzone bawaan PrimeVue FileUpload */
+.module-stage-aanwijzing-edit .sae-upload-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.75rem 0.5rem;
   color: var(--drc-text-muted);
-  font-size: 0.82rem;
+  text-align: center;
+}
+.module-stage-aanwijzing-edit .sae-upload-empty .pi {
+  font-size: 1.6rem;
+}
+.module-stage-aanwijzing-edit .sae-upload-empty p {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.module-stage-aanwijzing-edit .sae-upload-empty small {
+  font-size: 0.75rem;
 }

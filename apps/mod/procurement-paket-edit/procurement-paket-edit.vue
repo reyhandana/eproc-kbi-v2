@@ -139,7 +139,7 @@ const items = ref([]);
 const tahap = ref([]);
 const persyaratan = ref([]);
 const dokumen = ref([]);
-/** Anggota tim pengadaan (tabel + PIC utama). */
+/** Anggota tim pengadaan (jabatan Ketua / Anggota). */
 const timRows = ref([]);
 /** Tim peran user (legacy / load); disimpan bersama payload. */
 const timUser = ref([]);
@@ -228,11 +228,11 @@ const lanjutLabel = computed(() => {
   if (activeStep.value === 'pic') return 'Dokumen Paket';
   return 'Simpan & Lanjutkan';
 });
-/** User_id PIC utama dari tabel tim. */
-const picUtamaId = computed(() => timRows.value.find((r) => r.pic_utama)?.user_id || null);
-/** Label PIC utama untuk ringkasan. */
-const picUtamaLabel = computed(() => {
-  const row = timRows.value.find((r) => r.pic_utama);
+/** User_id Ketua dari tabel tim. */
+const ketuaId = computed(() => timRows.value.find((r) => r.jabatan === 'ketua')?.user_id || null);
+/** Label Ketua untuk ringkasan / dokumen. */
+const ketuaLabel = computed(() => {
+  const row = timRows.value.find((r) => r.jabatan === 'ketua');
   return row?.nama || '—';
 });
 /** Id anggota yang sudah di tim (cegah duplikat di dialog). */
@@ -336,7 +336,7 @@ const selectedVendorRows = computed(() => {
 /** Nilai untuk aturan validasi (form-rules.ts). */
 const ruleValues = computed(() => ({
   ...form,
-  pic_user_id: picUtamaId.value,
+  pic_user_id: ketuaId.value,
   item_count: items.value.length,
   alokasi_valid: alokasiValid.value,
   hps: totalHps.value,
@@ -1110,9 +1110,10 @@ function simpanTimAnggota(payload) {
     toast.info('Pengguna sudah ada di tim.');
     return;
   }
-  const jadiUtama = Boolean(payload.pic_utama) || timRows.value.length === 0;
-  if (jadiUtama) {
-    for (const r of timRows.value) r.pic_utama = false;
+  // Ketua hanya satu: anggota pertama atau yang dipilih sebagai ketua.
+  const jadiKetua = payload.jabatan === 'ketua' || timRows.value.length === 0;
+  if (jadiKetua) {
+    for (const r of timRows.value) r.jabatan = 'anggota';
   }
   timRows.value.push({
     _key: newKey(),
@@ -1120,7 +1121,7 @@ function simpanTimAnggota(payload) {
     nama: payload.nama || uid,
     username: payload.username || '',
     sumber: payload.sumber === 'pembuat' ? 'pembuat' : 'user',
-    pic_utama: jadiUtama,
+    jabatan: jadiKetua ? 'ketua' : 'anggota',
   });
   if (!userOptions.value.some((o) => String(o.value) === uid)) {
     userOptions.value.push({ label: payload.nama || uid, value: uid });
@@ -1129,23 +1130,23 @@ function simpanTimAnggota(payload) {
   toast.success('Anggota tim ditambahkan.');
 }
 
-/** Jadikan baris sebagai PIC utama. */
-function setPicUtama(index) {
+/** Jadikan baris sebagai Ketua (satu-satunya). */
+function setKetua(index) {
   timRows.value.forEach((r, i) => {
-    r.pic_utama = i === index;
+    r.jabatan = i === index ? 'ketua' : 'anggota';
   });
 }
 
-/** Hapus anggota tim; jika PIC utama dihapus, angkat anggota pertama. */
+/** Hapus anggota tim; jika Ketua dihapus, angkat anggota pertama. */
 async function hapusTimAnggota(index) {
   const row = timRows.value[index];
   if (!row) return;
   const ok = await confirm('Hapus dari tim?', row.nama || row.user_id);
   if (!ok) return;
-  const wasUtama = Boolean(row.pic_utama);
+  const wasKetua = row.jabatan === 'ketua';
   timRows.value.splice(index, 1);
-  if (wasUtama && timRows.value.length) {
-    timRows.value[0].pic_utama = true;
+  if (wasKetua && timRows.value.length) {
+    timRows.value[0].jabatan = 'ketua';
   }
 }
 
@@ -1227,7 +1228,7 @@ async function applyBundle(b) {
     nama: t.nama || t.username || t.user_id,
     username: t.username || '',
     sumber: 'user',
-    pic_utama: idx === 0,
+    jabatan: idx === 0 ? 'ketua' : 'anggota',
   }));
   vendorIds.value = (b.vendors ?? []).map((v) => v.vendor_id);
   // Pembuat = created_by bila ada di opsi user / bundel.
@@ -1712,10 +1713,10 @@ function buildPayload() {
         url: d.url,
         publik: d.publik,
       })),
-    // PIC utama dikirim lebih dulu agar urutan load kembali menandainya.
+    // Ketua dikirim lebih dulu agar urutan load kembali menandainya.
     tim: [
       ...[...timRows.value]
-        .sort((a, b) => Number(b.pic_utama) - Number(a.pic_utama))
+        .sort((a, b) => Number(b.jabatan === 'ketua') - Number(a.jabatan === 'ketua'))
         .map((r) => ({ user_id: r.user_id, peran: 'pengadaan' })),
       ...timUser.value.map((u) => ({ user_id: u, peran: 'user' })),
     ],
@@ -2362,7 +2363,7 @@ onMounted(boot);
               <div class="bp-card-head">
                 <div>
                   <h2 class="bp-card-title">03 · Tim Pengadaan</h2>
-                  <p class="bp-card-sub">Tambahkan anggota tim; tandai satu orang sebagai PIC utama.</p>
+                  <p class="bp-card-sub">Tambahkan anggota tim dengan jabatan Ketua (hanya satu) atau Anggota.</p>
                 </div>
                 <Button
                   v-if="editable"
@@ -2395,23 +2396,23 @@ onMounted(boot);
                       />
                     </template>
                   </Column>
-                  <Column header="Peran" style="width: 9rem">
+                  <Column header="Jabatan" style="width: 9rem">
                     <template #body="{ data }">
-                      <Tag v-if="data.pic_utama" value="PIC utama" severity="success" rounded />
+                      <Tag v-if="data.jabatan === 'ketua'" value="Ketua" severity="success" rounded />
                       <span v-else class="bp-hint">Anggota</span>
                     </template>
                   </Column>
                   <Column v-if="editable" header="Aksi" style="width: 9rem">
                     <template #body="{ data, index }">
                       <Button
-                        v-if="!data.pic_utama"
+                        v-if="data.jabatan !== 'ketua'"
                         icon="pi pi-star"
                         text
                         rounded
                         size="small"
-                        aria-label="Jadikan PIC utama"
-                        title="Jadikan PIC utama"
-                        @click="setPicUtama(index)"
+                        aria-label="Jadikan Ketua"
+                        title="Jadikan Ketua"
+                        @click="setKetua(index)"
                       />
                       <Button
                         icon="pi pi-trash"
@@ -2448,7 +2449,7 @@ onMounted(boot);
               :unit-label="labelOf(organisasiOptions, form.organisasi_id)"
               :tahun="form.tahun_anggaran"
               :lokasi="form.lokasi"
-              :pic-label="picUtamaLabel"
+              :pic-label="ketuaLabel"
               :total-hps="totalHps"
               :format-date="formatDate"
               :format-rupiah="formatRupiah"
@@ -2560,7 +2561,7 @@ onMounted(boot);
       :user-options="userOptions"
       :pembuat="pembuatPaket"
       :existing-ids="timExistingIds"
-      :perlu-pic-utama="!picUtamaId"
+      :perlu-ketua="!ketuaId"
       @cari-user="searchUser"
       @save="simpanTimAnggota"
     />

@@ -80,6 +80,20 @@ function payloadPaketId(p) {
   return String(p.paket_id ?? p.proc_req_id ?? p.id ?? '').trim() || null;
 }
 
+/** Tahap yang diminta pemanggil (payload `select_tahap_id`); dipakai sekali agar tidak menimpa navigasi user. */
+let pendingTahapId = '';
+/** Nilai `select_tahap_id` terakhir yang sudah ditangkap dari payload (deteksi permintaan baru). */
+let seenTahapId = '';
+
+/** Tangkap `select_tahap_id` baru dari payload menjadi permintaan satu kali. */
+function captureRequestedTahap() {
+  const id = String(resolvePayload()?.select_tahap_id ?? '').trim();
+  if (id && id !== seenTahapId) {
+    seenTahapId = id;
+    pendingTahapId = id;
+  }
+}
+
 /** PK paket dari payload. */
 const paketId = computed(() => payloadPaketId(resolvePayload()));
 /** Header paket. */
@@ -112,14 +126,17 @@ async function loadData(opts = {}) {
     data.value = null;
     return;
   }
+  captureRequestedTahap();
   loading.value = true;
   pageError.value = '';
   try {
     const res = await module(MODULE_ID, 'proses', 'get', { paket_id: id });
     data.value = res?.result?.result ?? res?.result ?? res;
-    const prefer = opts?.select_tahap_id ? String(opts.select_tahap_id) : '';
+    const prefer = opts?.select_tahap_id ? String(opts.select_tahap_id) : pendingTahapId;
     const list = Array.isArray(data.value?.tahap) ? data.value.tahap : [];
     const ids = new Set(list.map((t) => t.paket_tahap_id));
+    // Permintaan tahap dari payload hanya berlaku sekali (setelah data termuat).
+    pendingTahapId = '';
     if (prefer && ids.has(prefer)) {
       activeTahapId.value = prefer;
     } else if (!ids.has(activeTahapId.value)) {

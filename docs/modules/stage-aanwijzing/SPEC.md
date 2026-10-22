@@ -7,52 +7,38 @@
 | Requirement | FSD-4.2 (tahap Aanwijzing), FSD-5.3 |
 
 ## Tujuan Modul
-Menu sendiri untuk tahap **Aanwijzing**: daftar aanwijzing per paket dengan kolom aksi, lalu detail untuk menjadwalkan acara, memverifikasi kehadiran penyedia, menjawab pertanyaan, memfinalisasi tanya jawab, dan mengelola berita acara/materi. Satu modul melayani **panitia** (`tim-pengadaan`) dan **penyedia** (`vendor`, own-data).
+Menu sendiri untuk tahap **Aanwijzing**: **daftar** aanwijzing per paket dengan kolom aksi. Tampilan detail dihapus (2026-10-22): pekerjaan tulis dilakukan di kertas kerja `procurement-process`, form setup `stage-aanwijzing-edit` (dialog), ruang `stage-aanwijzing-process`, dan berita acara `stage-aanwijzing-ba`.
 
 ## Aktor
 | `group_id` | Peran |
 |------------|-------|
-| `developer`, `tim-pengadaan` | Semua aksi (jadwal, verifikasi, jawab, finalisasi, berkas; kehadiran/pertanyaan atas nama penyedia) |
-| `vendor` | Own-data: hanya paket yang diikuti (`tender_undangan`); `data_list`, `list`, `get`, kirim kehadiran, tanya, unggah bukti kehadiran |
+| `developer`, `tim-pengadaan` | Melihat daftar; membuka kertas kerja; mengatur jadwal (bila punya akses `stage-aanwijzing-edit`) |
+| `vendor` | `data_list`, `aanwijzing_list` (own-data: paket yang diikuti, sudah dijadwalkan) |
 
 ## Flow
-1. **Daftar** (`aanwijzing_list`): satu baris = satu tahap `aanwijzing` pada paket yang sudah diumumkan (bukan draft/dibatalkan). Kartu ringkasan (belum dijadwalkan / dijadwalkan+berlangsung / selesai), filter tahun + status + cari (paket, kode, nomor BA, lokasi), urut server (whitelist), paginasi, export CSV. Penyedia hanya melihat paket yang ia ikuti dan sudah dijadwalkan.
-2. **Detail** (`aanwijzing_get` per `paket_tahap_id`): tab Detail, Daftar Hadir, Forum, Finalisasi, Berkas.
-3. Panitia: Atur/Ubah jadwal (boleh bila paket diumumkan dan aanwijzing belum selesai; nomor BA `AANW-{tahun}-{urut}` otomatis), verifikasi kehadiran (hadir/tidak hadir/ditolak + alasan), jawab, finalisasi butir, unggah/hapus berkas.
-4. Penyedia: kirim kehadiran + bukti (menunggu verifikasi), ajukan pertanyaan (terkunci saat aanwijzing `selesai`).
-5. Dibuka dari detail paket lewat tombol "Buka Aanwijzing" (tautan tahap, payload `paket_tahap_id` membuka detail langsung).
+1. **Daftar** (`aanwijzing_list`): satu baris = satu tahap `aanwijzing` pada paket yang sudah diumumkan (bukan draft/dibatalkan). Kartu ringkasan, filter tahun + status + cari (paket, kode, nomor BA, lokasi), urut server (whitelist), paginasi, export CSV. Penyedia hanya melihat paket yang ia ikuti dan sudah dijadwalkan.
+2. Judul paket / ikon mata / menu **Buka kertas kerja** → membuka `procurement-process` untuk paket.
+3. Ikon pensil / menu **Atur/Ubah jadwal** → dialog `stage-aanwijzing-edit` (aktif bila paket diumumkan dan aanwijzing belum selesai); daftar dimuat ulang lewat event `fw:aanwijzing-saved`.
 
-### Aturan server (bukan hanya UI)
-- RBAC per action; `vendor_id` penyedia selalu dari `vendor_user` (klien tidak bisa memakai vendor lain).
-- Penyedia hanya boleh membuka tahap paket yang diikutinya; unggah berkas penyedia hanya `untuk=bukti` dan disimpan di `/storage/vendor/{vendor_id}/`; `bukti_url` penyedia wajib di folder sendiri.
-- Tulis kehadiran/pertanyaan ditolak bila aanwijzing `selesai`. HPS dan data penyedia lain tidak pernah dikirim ke penyedia.
-- **Buka/tutup tahap tetap di modul `paket`** (state machine `paket_tahap`); modul ini tidak mengubah status tahap.
+### Aturan server
+- RBAC per action; `vendor_id` penyedia selalu dari `vendor_user`.
+- Buka/tutup tahap tetap di modul `paket` (state machine `paket_tahap`); modul ini hanya membaca.
 
 ## Tabel DB
 ### Ditulis
-`aanwijzing`, `aanwijzing_presensi`, `aanwijzing_tanya_jawab`, `aanwijzing_berkas`, `audit_log` (lewat `eprocAudit`).
-> Dualitas: tabel yang sama masih ditulis tahap Aanwijzing di modul `paket` (`stages/aanwijzing`) dan `tender` (aksi lama), serta dibaca `paket-pekerjaan`. Semuanya memakai `_shared/eprocAanwijzingService.ts`; jangan asumsikan hanya modul ini yang menulis.
+Tidak ada.
 ### Dibaca
-`paket`, `paket_tahap`, `md_tahap`, `tender_undangan`, `paket_vendor`, `vendor`, `vendor_detail`, `vendor_user`.
+`aanwijzing`, `aanwijzing_presensi`, `aanwijzing_tanya_jawab`, `paket`, `paket_tahap`, `md_tahap`, `tender_undangan`, `paket_vendor`, `vendor`, `vendor_user`.
+> Layanan `_shared/eprocAanwijzingService.ts` tetap dipakai modul lain (edit, process, ba, procurement-process, tahap di `paket`).
 
 ## Daftar option/action
 | action_id | Deskripsi | Group |
 |---|---|---|
 | `data_list` | Buka modul | developer, tim-pengadaan, vendor |
 | `aanwijzing_list` | Daftar + ringkasan | idem |
-| `aanwijzing_get` | Detail satu tahap | idem |
-| `aanwijzing_upsert` (log) | Jadwalkan/ubah meeting aktif; setelah batal → insert baru | developer, tim-pengadaan |
-| `aanwijzing_batal` (log) | Batalkan aktif (alasan wajib) → riwayat `dibatalkan` | developer, tim-pengadaan |
-| `aanwijzing_presensi_set` (log) | Kirim kehadiran | developer, tim-pengadaan, vendor |
-| `aanwijzing_presensi_verifikasi` (log) | Verifikasi | developer, tim-pengadaan |
-| `aanwijzing_tanya_insert` | Pertanyaan | developer, tim-pengadaan, vendor |
-| `aanwijzing_jawab` (log) | Jawaban | developer, tim-pengadaan |
-| `aanwijzing_finalisasi_set` (log) | Finalisasi | developer, tim-pengadaan |
-| `aanwijzing_berkas_upload` (log) | Berkas / bukti | developer, tim-pengadaan, vendor (bukti saja) |
-| `aanwijzing_berkas_delete` (log) | Hapus berkas | developer, tim-pengadaan |
 
-Registrasi + RBAC + tautan `md_tahap_module`: `docs/database/script/170_register_aanwijzing_module.sql`.
-Batal + multi-baris per tahap: `docs/database/script/236_aanwijzing_batal_riwayat.sql` (unique parsial aktif; kolom `dibatalkan_*`).
+Action detail lama (`aanwijzing_get/upsert/batal/presensi_*/tanya_insert/jawab/finalisasi_set/berkas_*`) dicabut dari modul ini: `docs/database/script/252_stage_aanwijzing_hapus_action_detail.sql` (hapus registrasi RBAC).
+Registrasi awal: `170_register_aanwijzing_module.sql`; rename id modul: `242_rename_procurement_stage_module_ids.sql`.
 
 ## Event/Notifikasi
 Verifikasi kehadiran dan jawaban → notifikasi ke PIC penyedia (non-kritis, `eprocNotify`, tautan modul `stage-aanwijzing`).
