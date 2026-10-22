@@ -4,17 +4,17 @@ import { buildModuleLinks, maskPenawaran, moduleLinkFor, summarizeTahapan } from
 
 describe('moduleLinkFor', () => {
     it('memetakan kode tahap ke modul proses', () => {
-        assert.equal(moduleLinkFor('aanwijzing')?.module_id, 'aanwijzing');
+        assert.equal(moduleLinkFor('aanwijzing')?.module_id, 'stage-aanwijzing');
         assert.equal(moduleLinkFor('undangan')?.module_id, 'tender');
-        assert.equal(moduleLinkFor('penawaran_harga')?.module_id, 'pemasukan-penawaran');
-        assert.equal(moduleLinkFor('beauty_contest')?.module_id, 'beauty-contest');
-        assert.equal(moduleLinkFor('e_bidding')?.module_id, 'bidding');
-        assert.equal(moduleLinkFor('reverse_auction')?.module_id, 'reverse-auction');
-        assert.equal(moduleLinkFor('evaluasi_teknis')?.module_id, 'evaluasi-teknis');
-        assert.equal(moduleLinkFor('klarifikasi_negosiasi')?.module_id, 'negosiasi');
-        assert.equal(moduleLinkFor('masa_sanggah')?.module_id, 'masa-sanggah');
-        assert.equal(moduleLinkFor('prakualifikasi')?.module_id, 'prakualifikasi');
-        assert.equal(moduleLinkFor('pascakualifikasi')?.module_id, 'pascakualifikasi');
+        assert.equal(moduleLinkFor('penawaran_harga')?.module_id, 'stage-pemasukan-penawaran');
+        assert.equal(moduleLinkFor('beauty_contest')?.module_id, 'stage-beauty-contest');
+        assert.equal(moduleLinkFor('e_bidding')?.module_id, 'stage-bidding');
+        assert.equal(moduleLinkFor('reverse_auction')?.module_id, 'stage-reverse-auction');
+        assert.equal(moduleLinkFor('evaluasi_teknis')?.module_id, 'stage-evaluasi-teknis');
+        assert.equal(moduleLinkFor('klarifikasi_negosiasi')?.module_id, 'stage-negosiasi');
+        assert.equal(moduleLinkFor('masa_sanggah')?.module_id, 'stage-masa-sanggah');
+        assert.equal(moduleLinkFor('prakualifikasi')?.module_id, 'stage-prakualifikasi');
+        assert.equal(moduleLinkFor('pascakualifikasi')?.module_id, 'stage-pascakualifikasi');
         assert.equal(moduleLinkFor('penetapan_pemenang')?.module_id, 'penetapan');
         assert.equal(moduleLinkFor('po_spk')?.module_id, 'kontrak');
         assert.equal(moduleLinkFor('kontrak')?.module_id, 'kontrak');
@@ -68,7 +68,7 @@ describe('buildModuleLinks / tautan dari md_tahap_module', () => {
         const links = { ...buildModuleLinks([{ tahap_kode: '', module_id: 'x', name: 'X', sort_order: 1 }, { tahap_kode: 'bast', module_id: 'kontrak-baru', name: 'Kontrak Baru', sort_order: 1 }]) };
         assert.equal(Object.keys(links).length, 1);
         assert.equal(moduleLinkFor('bast', links)?.module_id, 'kontrak-baru');
-        assert.equal(moduleLinkFor('aanwijzing')?.module_id, 'aanwijzing');
+        assert.equal(moduleLinkFor('aanwijzing')?.module_id, 'stage-aanwijzing');
         assert.equal(moduleLinkFor('xyz', links), null);
     });
 });
