@@ -21,7 +21,7 @@ const props = defineProps({
 // COMPOSABLES
 // ============================================================
 /** ID modul = folder / RBAC / dispatcher. */
-const MODULE_ID = 'negosiasi';
+const MODULE_ID = 'stage-negosiasi';
 const auth = useAuthStore();
 
 // ============================================================
@@ -100,7 +100,7 @@ async function goList() {
 </script>
 
 <template>
-  <div class="module-negosiasi">
+  <div class="module-stage-negosiasi">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
 
     <NegoListView

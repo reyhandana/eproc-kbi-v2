@@ -21,7 +21,7 @@ const props = defineProps({
 // COMPOSABLES
 // ============================================================
 /** ID modul = folder / RBAC / dispatcher. */
-const MODULE_ID = 'masa-sanggah';
+const MODULE_ID = 'stage-masa-sanggah';
 const auth = useAuthStore();
 
 // ============================================================
@@ -103,7 +103,7 @@ async function goList() {
 </script>
 
 <template>
-  <div class="module-masa-sanggah">
+  <div class="module-stage-masa-sanggah">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
 
     <MasaListView

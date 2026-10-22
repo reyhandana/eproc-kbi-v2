@@ -1,6 +1,6 @@
 /* Token visual modul bidding — KPI/form di dalam EprocDomainCard */
 
-.module-bidding {
+.module-stage-bidding {
   --eb-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
   --eb-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
   --eb-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
@@ -10,7 +10,7 @@
   color: var(--fw-text, var(--p-text-color, #0f172a));
 }
 
-.module-bidding .eb-toolbar {
+.module-stage-bidding .eb-toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 0.75rem;
@@ -18,19 +18,19 @@
   margin-bottom: 0.75rem;
 }
 
-.module-bidding .eb-toolbar .p-inputtext,
-.module-bidding .eb-toolbar .p-select {
+.module-stage-bidding .eb-toolbar .p-inputtext,
+.module-stage-bidding .eb-toolbar .p-select {
   min-width: 12rem;
 }
 
-.module-bidding .eb-kpi {
+.module-stage-bidding .eb-kpi {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
 
-.module-bidding .eb-kpi-item {
+.module-stage-bidding .eb-kpi-item {
   padding: 0.4rem 0.75rem;
   border: 1px solid var(--eb-border);
   border-radius: var(--eb-radius);
@@ -38,45 +38,45 @@
   font-size: 0.8rem;
 }
 
-.module-bidding .eb-kpi-item strong {
+.module-stage-bidding .eb-kpi-item strong {
   display: block;
   font-size: 1rem;
 }
 
-.module-bidding .eb-form-grid {
+.module-stage-bidding .eb-form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
   gap: 0.75rem 1rem;
 }
 
-.module-bidding .eb-field {
+.module-stage-bidding .eb-field {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
 }
 
-.module-bidding .eb-field label {
+.module-stage-bidding .eb-field label {
   font-size: 0.8rem;
   color: var(--eb-text-muted);
 }
 
-.module-bidding .eb-field-full {
+.module-stage-bidding .eb-field-full {
   grid-column: 1 / -1;
 }
 
-.module-bidding .eb-empty {
+.module-stage-bidding .eb-empty {
   text-align: center;
   padding: 2rem 1rem;
   color: var(--eb-text-muted);
 }
 
-.module-bidding .eb-empty img {
+.module-stage-bidding .eb-empty img {
   max-width: 8rem;
   opacity: 0.7;
   margin-bottom: 0.5rem;
 }
 
-.module-bidding .eb-detail-meta {
+.module-stage-bidding .eb-detail-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
@@ -85,25 +85,25 @@
   color: var(--eb-text-muted);
 }
 
-.module-bidding .eb-actions-row {
+.module-stage-bidding .eb-actions-row {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
 }
 
-.module-bidding .eb-section-title {
+.module-stage-bidding .eb-section-title {
   margin: 0 0 0.5rem;
   font-size: 0.95rem;
   font-weight: 650;
 }
 
-.module-bidding .eb-subtitle {
+.module-stage-bidding .eb-subtitle {
   margin: 0.2rem 0 0;
   color: var(--eb-text-muted);
   font-size: 0.8rem;
 }
 
-.module-bidding .eb-muted {
+.module-stage-bidding .eb-muted {
   color: var(--eb-text-muted);
   font-size: 0.8rem;
 }

@@ -21,7 +21,7 @@ const props = defineProps({
 // COMPOSABLES
 // ============================================================
 /** ID modul = folder / RBAC / dispatcher. */
-const MODULE_ID = 'pascakualifikasi';
+const MODULE_ID = 'stage-pascakualifikasi';
 const auth = useAuthStore();
 
 // ============================================================
@@ -103,7 +103,7 @@ async function goList() {
 </script>
 
 <template>
-  <div class="module-pascakualifikasi">
+  <div class="module-stage-pascakualifikasi">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
 
     <KualListView

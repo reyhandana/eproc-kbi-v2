@@ -116,7 +116,7 @@ async function notifySafe(
             jenis: 'info',
             judul: params.judul,
             pesan: params.pesan ?? null,
-            module_id: 'bidding',
+            module_id: 'stage-bidding',
             entity_type: params.entity_type ?? 'bidding_ronde',
             entity_id: params.entity_id ?? null,
         });

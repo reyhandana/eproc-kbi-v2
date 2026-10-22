@@ -21,7 +21,7 @@ const props = defineProps({
 // COMPOSABLES
 // ============================================================
 /** ID modul = folder / RBAC / dispatcher. */
-const MODULE_ID = 'evaluasi-teknis';
+const MODULE_ID = 'stage-evaluasi-teknis';
 const auth = useAuthStore();
 
 // ============================================================
@@ -100,7 +100,7 @@ async function goList() {
 </script>
 
 <template>
-  <div class="module-evaluasi-teknis">
+  <div class="module-stage-evaluasi-teknis">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
 
     <PnlListView

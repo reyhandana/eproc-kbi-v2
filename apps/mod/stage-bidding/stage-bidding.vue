@@ -29,7 +29,7 @@ import './bidding.css';
 // COMPOSABLES
 // ============================================================
 /** ID modul = folder / RBAC / dispatcher. */
-const MODULE_ID = 'bidding';
+const MODULE_ID = 'stage-bidding';
 
 // Dispatcher API + RBAC + toast + formatter
 const { module } = useApi();
@@ -623,7 +623,7 @@ onMounted(boot);
 </script>
 
 <template>
-  <div class="module-bidding fw-dialog-host">
+  <div class="module-stage-bidding fw-dialog-host">
     <AppPageAlert v-if="pageError" :message="pageError" class="mb-2" />
 
     <!-- LIST -->
