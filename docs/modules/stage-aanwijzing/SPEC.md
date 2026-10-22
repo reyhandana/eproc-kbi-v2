@@ -41,7 +41,8 @@ Menu sendiri untuk tahap **Aanwijzing**: daftar aanwijzing per paket dengan kolo
 | `data_list` | Buka modul | developer, tim-pengadaan, vendor |
 | `aanwijzing_list` | Daftar + ringkasan | idem |
 | `aanwijzing_get` | Detail satu tahap | idem |
-| `aanwijzing_upsert` (log) | Jadwalkan/ubah | developer, tim-pengadaan |
+| `aanwijzing_upsert` (log) | Jadwalkan/ubah meeting aktif; setelah batal → insert baru | developer, tim-pengadaan |
+| `aanwijzing_batal` (log) | Batalkan aktif (alasan wajib) → riwayat `dibatalkan` | developer, tim-pengadaan |
 | `aanwijzing_presensi_set` (log) | Kirim kehadiran | developer, tim-pengadaan, vendor |
 | `aanwijzing_presensi_verifikasi` (log) | Verifikasi | developer, tim-pengadaan |
 | `aanwijzing_tanya_insert` | Pertanyaan | developer, tim-pengadaan, vendor |
@@ -51,6 +52,7 @@ Menu sendiri untuk tahap **Aanwijzing**: daftar aanwijzing per paket dengan kolo
 | `aanwijzing_berkas_delete` (log) | Hapus berkas | developer, tim-pengadaan |
 
 Registrasi + RBAC + tautan `md_tahap_module`: `docs/database/script/170_register_aanwijzing_module.sql`.
+Batal + multi-baris per tahap: `docs/database/script/236_aanwijzing_batal_riwayat.sql` (unique parsial aktif; kolom `dibatalkan_*`).
 
 ## Event/Notifikasi
 Verifikasi kehadiran dan jawaban → notifikasi ke PIC penyedia (non-kritis, `eprocNotify`, tautan modul `aanwijzing`).

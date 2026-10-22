@@ -1,5 +1,15 @@
 # Changelog: aanwijzing
 
+## 2026-10-22 — batal + riwayat
+
+### Added
+- `aanwijzing_batal`: batalkan meeting aktif (alasan wajib); status `dibatalkan` + kolom jejak.
+- Banyak baris per tahap: unique parsial hanya satu aktif; `get`/`list` mengutamakan aktif + `riwayat[]`.
+
+### Changed
+- `aanwijzing_upsert` setelah batal membuat baris baru.
+- Skrip `236_aanwijzing_batal_riwayat.sql`.
+
 ## 2026-10-14
 
 ### Added

@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import {
+    aanwijzingBatal,
     aanwijzingGet,
     aanwijzingList,
     aanwijzingUpsert,
@@ -35,6 +36,8 @@ export async function handle(
             return aanwijzingGet(knex, ctx, params);
         case 'aanwijzing_upsert':
             return aanwijzingUpsert(knex, ctx, params);
+        case 'aanwijzing_batal':
+            return aanwijzingBatal(knex, ctx, params);
         case 'aanwijzing_presensi_set':
             return presensiSet(knex, ctx, params);
         case 'aanwijzing_presensi_verifikasi':
