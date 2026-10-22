@@ -47,7 +47,7 @@ export type PnwCtx = AanwijzingCtx;
 
 /** Notifikasi non-kritis ke penyedia; tautan membuka modul pemasukan-penawaran. */
 async function notifyVendor(knex: Knex, vendorId: string, judul: string, pesan: string, entityId: string): Promise<void> {
-    await notifyVendorUser(knex, { vendorId, moduleId: 'pemasukan-penawaran', entityType: 'penawaran', entityId, judul, pesan });
+    await notifyVendorUser(knex, { vendorId, moduleId: 'stage-pemasukan-penawaran', entityType: 'penawaran', entityId, judul, pesan });
 }
 
 /** vendor_id penyedia pemanggil (galat bila akun belum terhubung ke penyedia). */
@@ -456,7 +456,7 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
         }
         await audit(trx, ctx, tenantId, 'bidding_submission', submissionId, 'submit_vendor', null, { bidding_ronde_id: rondeId, vendor_id: own, jumlah_dokumen: dokumen.length, jumlah_rincian: rincian.length });
     });
-    await notifyPaketPic(knex, { paketId: tahap.paket_id, fallbackUserId: ctx.userId, moduleId: 'pemasukan-penawaran', entityType: 'penawaran', entityId: submissionId, judul: 'Penawaran SPH masuk', pesan: 'Ada penyedia yang mengirim atau memperbarui penawaran SPH.' });
+    await notifyPaketPic(knex, { paketId: tahap.paket_id, fallbackUserId: ctx.userId, moduleId: 'stage-pemasukan-penawaran', entityType: 'penawaran', entityId: submissionId, judul: 'Penawaran SPH masuk', pesan: 'Ada penyedia yang mengirim atau memperbarui penawaran SPH.' });
     return { result: { ok: true, bidding_submission_id: submissionId }, message: 'Penawaran terkirim.' };
 }
 

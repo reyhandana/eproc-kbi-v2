@@ -36,7 +36,7 @@ import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
 
 /** Notifikasi non-kritis ke penyedia; tautan membuka modul aanwijzing. */
 async function notifyVendor(knex: Knex, vendorId: string, judul: string, pesan: string, entityId: string): Promise<void> {
-    await notifyVendorUser(knex, { vendorId, moduleId: 'aanwijzing', entityType: 'aanwijzing', entityId, judul, pesan });
+    await notifyVendorUser(knex, { vendorId, moduleId: 'stage-aanwijzing', entityType: 'aanwijzing', entityId, judul, pesan });
 }
 
 /** Pastikan tabel domain ada. */

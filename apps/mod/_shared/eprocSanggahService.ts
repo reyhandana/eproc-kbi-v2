@@ -35,7 +35,7 @@ export type SgCtx = AanwijzingCtx;
 
 /** Notifikasi non-kritis ke penyedia; tautan membuka modul masa-sanggah. */
 async function notifyVendor(knex: Knex, vendorId: string, judul: string, pesan: string, entityId: string): Promise<void> {
-    await notifyVendorUser(knex, { vendorId, moduleId: 'masa-sanggah', entityType: 'sanggah', entityId, judul, pesan });
+    await notifyVendorUser(knex, { vendorId, moduleId: 'stage-masa-sanggah', entityType: 'sanggah', entityId, judul, pesan });
 }
 
 /** Pastikan tabel domain ada. */
@@ -332,7 +332,7 @@ export async function sanggahAjukan(knex: Knex, ctx: SgCtx, params: Record<strin
     const id = randomUUID();
     await knex('sanggah').insert({ sanggah_id: id, tenant_id: tenantId, paket_id: tahap.paket_id, vendor_id: own, sanggah_alasan: alasan, sanggah_status: 'diajukan', created_by: ctx.userId, updated_by: ctx.userId });
     await audit(knex, ctx, tenantId, 'sanggah', id, 'ajukan_vendor', null, { vendor_id: own });
-    await notifyPaketPic(knex, { paketId: tahap.paket_id, fallbackUserId: ctx.userId, moduleId: 'masa-sanggah', entityType: 'sanggah', entityId: id, judul: 'Sanggah diajukan', pesan: 'Ada penyedia yang mengajukan sanggah.' });
+    await notifyPaketPic(knex, { paketId: tahap.paket_id, fallbackUserId: ctx.userId, moduleId: 'stage-masa-sanggah', entityType: 'sanggah', entityId: id, judul: 'Sanggah diajukan', pesan: 'Ada penyedia yang mengajukan sanggah.' });
     return { result: { ok: true, sanggah_id: id }, message: 'Sanggah diajukan.' };
 }
 

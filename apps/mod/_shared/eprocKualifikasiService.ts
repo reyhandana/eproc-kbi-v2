@@ -67,9 +67,14 @@ async function assertStaff(knex: Knex, ctx: KualCtx): Promise<void> {
     }
 }
 
+/** module_id UI daftar kualifikasi (bukan tahap_kode). */
+function kualifikasiModuleId(kode: KualifikasiKode): string {
+    return `stage-${kode}`;
+}
+
 /** Notifikasi non-kritis ke penyedia; tautan membuka modul sesuai kode tahap. */
 async function notifyVendor(knex: Knex, kode: KualifikasiKode, vendorId: string, judul: string, pesan: string, entityId: string): Promise<void> {
-    await notifyVendorUser(knex, { vendorId, moduleId: kode, entityType: 'kualifikasi', entityId, judul, pesan });
+    await notifyVendorUser(knex, { vendorId, moduleId: kualifikasiModuleId(kode), entityType: 'kualifikasi', entityId, judul, pesan });
 }
 
 /** Tahap kualifikasi (menurut kode) milik tenant beserta ringkas paket. */
@@ -591,7 +596,7 @@ export async function dokumenUpload(knex: Knex, ctx: KualCtx, params: Record<str
         updated_by: ctx.userId,
     });
     await audit(knex, ctx, tenantId, 'kualifikasi_dokumen', id, 'upload_vendor', null, { vendor_id: own });
-    await notifyPaketPic(knex, { paketId: tahap.paket_id, fallbackUserId: ctx.userId, moduleId: kode, entityType: 'kualifikasi', entityId: id, judul: 'Dokumen kualifikasi masuk', pesan: 'Ada penyedia yang mengunggah dokumen kualifikasi.' });
+    await notifyPaketPic(knex, { paketId: tahap.paket_id, fallbackUserId: ctx.userId, moduleId: kualifikasiModuleId(kode), entityType: 'kualifikasi', entityId: id, judul: 'Dokumen kualifikasi masuk', pesan: 'Ada penyedia yang mengunggah dokumen kualifikasi.' });
     return { result: { ok: true, kualifikasi_dokumen_id: id, url }, message: 'Dokumen kualifikasi ditambahkan.' };
 }
 

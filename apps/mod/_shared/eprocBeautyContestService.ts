@@ -32,7 +32,7 @@ import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
 
 /** Notifikasi non-kritis ke penyedia; tautan membuka modul beauty-contest. */
 async function notifyVendor(knex: Knex, vendorId: string, judul: string, pesan: string, entityId: string): Promise<void> {
-    await notifyVendorUser(knex, { vendorId, moduleId: 'beauty-contest', entityType: 'beauty_contest', entityId, judul, pesan });
+    await notifyVendorUser(knex, { vendorId, moduleId: 'stage-beauty-contest', entityType: 'beauty_contest', entityId, judul, pesan });
 }
 
 /** Context dispatcher modul (sama dengan aanwijzing). */
