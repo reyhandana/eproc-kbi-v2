@@ -3,7 +3,8 @@
 -- Schema: DB_PG_SCHEMA (apps/api/.env). Idempoten.
 -- UPDATE fw_modules.module_id + module PascalCase.
 -- Prasyarat live DB: fw_group_has_actions → fw_actions sering tanpa ON UPDATE CASCADE
---   (gagal rename). Skrip ini memperbaiki constraint dulu, lalu rename.
+--   (gagal rename). Skrip ini DROP+ADD constraint dulu, lalu rename.
+--   ALTER TABLE butuh role pemilik tabel (bukan sekadar DB_USER app bila beda).
 -- Cascade setelah fix: fw_actions, fw_group_has_*, fw_user_has_*, md_tahap_module.
 -- name / menu tidak diubah. action_id tidak diubah.
 -- Setelah eksekusi: restart API, login ulang.
