@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { evaluateForm, validateForSave, validateItemPr } from './form-rules.js';
+import {
+    evaluateForm,
+    validateForSave,
+    validateItemPr,
+    validateStepInformasi,
+    validateStepKonsolidasi,
+} from './form-rules.js';
 
 /** Isian lengkap untuk uji. */
 const FULL = {
@@ -12,10 +18,12 @@ const FULL = {
     metode_id: 'm1',
     jenis_pengadaan_id: 'j1',
     kategori: 'Barang',
+    proc_req_prioritas: 'Sedang',
     jenis_kontrak: 'harga-satuan',
     pagu: 1000,
     hps: 900,
-    sumber_anggaran: 'CAPEX',
+    sumber_anggaran: 'RKAT 2026',
+    pic_user_id: 'u1',
     tahap_count: 3,
     persyaratan_count: 2,
     tim_count: 1,
@@ -26,7 +34,7 @@ describe('evaluateForm', () => {
     it('kosong → 0%, lengkap → 100%', () => {
         const kosong = evaluateForm({});
         assert.equal(kosong.percent, 0);
-        assert.equal(kosong.total, 16);
+        assert.equal(kosong.total, 15); // 2 + 1 + 7 + 5
         assert.ok(kosong.sections.every((s) => !s.complete));
         const penuh = evaluateForm(FULL);
         assert.equal(penuh.percent, 100);
@@ -35,24 +43,72 @@ describe('evaluateForm', () => {
     it('hitungan nol dan flag false dianggap kosong', () => {
         const r = evaluateForm({ ...FULL, item_count: 0, alokasi_valid: false, hps: 0 });
         assert.deepEqual(
-            r.sections.find((s) => s.key === 'informasi')?.missing,
-            ['Minimal satu item', 'Jumlah alokasi sesuai sisa'],
+            r.sections.find((s) => s.key === 'konsolidasi')?.missing,
+            ['Minimal satu item PR', 'Jumlah alokasi sesuai sisa'],
         );
-        assert.deepEqual(r.sections.find((s) => s.key === 'klasifikasi')?.missing?.includes('HPS (dari item)'), true);
+        assert.ok(r.sections.find((s) => s.key === 'review')?.missing?.includes('Estimasi HPS (dari item)'));
+    });
+});
+
+describe('validateStepInformasi', () => {
+    it('menolak field wajib kosong', () => {
+        assert.match(String(validateStepInformasi({})), /Nama paket/);
+        assert.match(String(validateStepInformasi({ proc_req_judul: 'A' })), /Kategori/);
+        assert.equal(
+            validateStepInformasi({
+                proc_req_judul: 'A',
+                kategori: 'Barang',
+                proc_req_prioritas: 'Sedang',
+                metode_id: 'm1',
+                sumber_anggaran: 'RKAT',
+            }),
+            null,
+        );
+    });
+});
+
+describe('validateStepKonsolidasi', () => {
+    it('wajib item + alokasi valid', () => {
+        assert.match(String(validateStepKonsolidasi({ item_count: 0 })), /item/);
+        assert.equal(validateStepKonsolidasi({ item_count: 1, alokasi_valid: true }), null);
     });
 });
 
 describe('validateForSave', () => {
-    it('draf: judul, minimal satu item, alokasi valid', () => {
-        assert.equal(validateForSave({ proc_req_judul: 'A', item_count: 1, alokasi_valid: true }, 'draft'), null);
-        assert.match(String(validateForSave({ proc_req_judul: ' ', item_count: 1, alokasi_valid: true }, 'draft')), /Judul/);
-        assert.match(String(validateForSave({ proc_req_judul: 'A', item_count: 0, alokasi_valid: true }, 'draft')), /item/);
-        assert.match(String(validateForSave({ proc_req_judul: 'A', item_count: 1, alokasi_valid: false }, 'draft')), /alokasi/);
+    it('draf: konsolidasi dulu lalu informasi', () => {
+        assert.equal(
+            validateForSave(
+                {
+                    proc_req_judul: 'A',
+                    kategori: 'Barang',
+                    proc_req_prioritas: 'Sedang',
+                    metode_id: 'm1',
+                    sumber_anggaran: 'RKAT',
+                    item_count: 1,
+                    alokasi_valid: true,
+                },
+                'draft',
+            ),
+            null,
+        );
+        assert.match(String(validateForSave({ proc_req_judul: 'A' }, 'draft')), /item/);
+        assert.match(
+            String(
+                validateForSave(
+                    {
+                        proc_req_judul: ' ',
+                        item_count: 1,
+                        alokasi_valid: true,
+                    },
+                    'draft',
+                ),
+            ),
+            /Nama paket/,
+        );
     });
-    it('lanjut: metode wajib dan HPS > 0', () => {
+    it('lanjut: HPS > 0', () => {
         assert.equal(validateForSave(FULL, 'lanjut'), null);
-        assert.match(String(validateForSave({ ...FULL, metode_id: '' }, 'lanjut')), /Metode/);
-        assert.match(String(validateForSave({ ...FULL, hps: 0 }, 'lanjut')), /HPS/);
+        assert.match(String(validateForSave({ ...FULL, hps: 0 }, 'lanjut')), /estimasi/i);
     });
 });
 
@@ -61,7 +117,6 @@ describe('validateItemPr', () => {
     it('item lengkap valid; sisa tak diketahui tidak membatasi', () => {
         assert.equal(validateItemPr(ok), null);
         assert.equal(validateItemPr({ ...ok, sources: [{ qty_alokasi: 9 }] }), null);
-        // Tanpa sumber: hanya nama/harga yang divalidasi.
         assert.equal(validateItemPr({ ...ok, sources: [] }), null);
     });
     it('menolak nama kosong, jumlah melebihi sisa, total nol, dan harga negatif', () => {

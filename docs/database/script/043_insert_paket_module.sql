@@ -54,7 +54,7 @@ BEGIN
         VALUES (
             'paket',
             'Paket',
-            'Paket & Tahap Pengadaan',
+            'Semua Pengadaan',
             'Pembentukan paket dari usulan disetujui, dokumen TOR/HPS, dan orkestrasi tahap (Stage Engine).',
             '010;E-Procurement;ti ti-building/',
             'ti ti-package',

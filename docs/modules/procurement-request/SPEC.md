@@ -10,7 +10,7 @@
 
 Daftar dan detail **Procurement Request (ProcReq)** — dokumen permintaan pengadaan yang dibentuk **tim pengadaan** dari Purchase Request (PR) yang sudah disetujui, sebelum menjadi Paket. Terletak di antara `request` (PR) dan `paket`. Catatan: istilah "Procurement Request" di dokumen lama sering menyebut paket; sejak modul ini, ProcReq adalah lapisan tersendiri (spesifikasi `docs/requirement/flow-pengadaan.md`).
 
-Form tambah/ubah ada di modul `procurement-request-edit`; inbox persetujuan di `procurement-request-approval`. Logika di `_shared/eprocProcReqService.ts`.
+**Menu:** section **Procurement** (`010;Procurement`), urutan sebelum Paket Pengadaan (skrip `204`). Form tambah/ubah ada di modul `procurement-request-edit`; inbox persetujuan di `procurement-request-approval` (saat ini disembunyikan dari sidebar — `onmenu=0`). Logika di `_shared/eprocProcReqService.ts`.
 
 ## Flow
 

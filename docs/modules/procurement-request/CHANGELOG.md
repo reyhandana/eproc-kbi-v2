@@ -1,5 +1,21 @@
 # Changelog: procurement-request
 
+## 2026-10-21 — tombol Buat Paket
+
+### Changed
+- Label tombol daftar: **Buat Paket** (sebelumnya Buat Procurement Request).
+- Menu pilihan pola (PR Langsung / Konsolidasi / Pemecahan) dihapus; tombol membuka wizard **Buat Paket Pengadaan** (`procurement-request-edit`).
+
+## 2026-10-21 — nama menu Paket Pengadaan
+
+### Changed
+- Label menu `fw_modules.name` → **Paket Pengadaan** (skrip `211`); `module_id` tetap `procurement-request`.
+
+## 2026-10-21 — menu ke section Procurement
+
+### Changed
+- Menu dipindah dari Pre Procurement ke section **Procurement** (sebelum Paket); skrip `204_menu_procurement_request_ke_procurement.sql`.
+
 ## 2026-10-19 — detail selaras form edit
 
 ### Changed

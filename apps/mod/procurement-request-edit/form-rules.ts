@@ -1,7 +1,7 @@
-/** Mode simpan form Procurement Request: draf (isian minimal) atau lanjutkan (siap diajukan di detail). */
+/** Mode simpan form Buat Paket: draf (isian minimal) atau lanjutkan (siap diajukan di detail). */
 export type ProcReqSaveMode = 'draft' | 'lanjut';
 
-/** Nilai form yang dievaluasi kelengkapannya (hitungan baris dihitung oleh form). */
+/** Nilai form yang dievaluasi kelengkapannya. */
 export type ProcReqFormValues = {
     proc_req_judul?: unknown;
     tahun_anggaran?: unknown;
@@ -12,53 +12,64 @@ export type ProcReqFormValues = {
     metode_id?: unknown;
     jenis_pengadaan_id?: unknown;
     kategori?: unknown;
+    proc_req_prioritas?: unknown;
     jenis_kontrak?: unknown;
     pagu?: unknown;
     hps?: unknown;
     sumber_anggaran?: unknown;
+    pic_user_id?: unknown;
     tahap_count?: unknown;
     persyaratan_count?: unknown;
     tim_count?: unknown;
     vendor_count?: unknown;
 };
 
-/** Satu bagian (tab) penilaian: kunci, judul, dan field wajibnya. */
+/** Satu bagian (langkah wizard) penilaian. */
 export type ProcReqFormSection = {
     key: string;
     title: string;
     fields: { key: keyof ProcReqFormValues; label: string }[];
 };
 
-/** Bagian form per tab untuk penilaian kelengkapan (jumlah field total = 16). */
+/** Bagian form per langkah wizard (konsolidasi → informasi → PIC → review). */
 export const PROC_REQ_FORM_SECTIONS: readonly ProcReqFormSection[] = [
     {
-        key: 'informasi',
-        title: 'Informasi & Sumber',
+        key: 'konsolidasi',
+        title: 'Konsolidasi Item PR',
         fields: [
-            { key: 'proc_req_judul', label: 'Judul' },
-            { key: 'tahun_anggaran', label: 'Tahun Anggaran' },
-            { key: 'organisasi_id', label: 'Unit' },
-            { key: 'item_count', label: 'Minimal satu item' },
+            { key: 'item_count', label: 'Minimal satu item PR' },
             { key: 'alokasi_valid', label: 'Jumlah alokasi sesuai sisa' },
         ],
     },
     {
-        key: 'klasifikasi',
-        title: 'Klasifikasi & Anggaran',
+        key: 'informasi',
+        title: 'Informasi Paket',
         fields: [
-            { key: 'metode_id', label: 'Metode Pengadaan' },
-            { key: 'jenis_pengadaan_id', label: 'Jenis Pengadaan' },
-            { key: 'kategori', label: 'Kategori' },
-            { key: 'jenis_kontrak', label: 'Jenis Kontrak' },
-            { key: 'pagu', label: 'Pagu' },
-            { key: 'hps', label: 'HPS (dari item)' },
-            { key: 'sumber_anggaran', label: 'Sumber Anggaran' },
-            { key: 'tim_count', label: 'Anggota tim' },
+            { key: 'proc_req_judul', label: 'Nama paket' },
+            { key: 'kategori', label: 'Kategori paket' },
+            { key: 'proc_req_prioritas', label: 'Prioritas' },
+            { key: 'metode_id', label: 'Metode pengadaan' },
+            { key: 'sumber_anggaran', label: 'Sumber dana / RKAT' },
+            { key: 'tahun_anggaran', label: 'Tahun anggaran' },
+            { key: 'organisasi_id', label: 'Unit kerja' },
+            { key: 'tahap_count', label: 'Jadwal tahapan' },
+            { key: 'persyaratan_count', label: 'Persyaratan' },
             { key: 'vendor_count', label: 'Penyedia diundang' },
         ],
     },
-    { key: 'jadwal', title: 'Jadwal Tahapan', fields: [{ key: 'tahap_count', label: 'Tahapan' }] },
-    { key: 'persyaratan', title: 'Persyaratan', fields: [{ key: 'persyaratan_count', label: 'Persyaratan' }] },
+    {
+        key: 'pic',
+        title: 'Tim Pengadaan',
+        fields: [{ key: 'pic_user_id', label: 'PIC utama' }],
+    },
+    {
+        key: 'review',
+        title: 'Review & Lanjutan',
+        fields: [
+            { key: 'jenis_pengadaan_id', label: 'Jenis pengadaan' },
+            { key: 'hps', label: 'Estimasi HPS (dari item)' },
+        ],
+    },
 ];
 
 /** Ringkasan kelengkapan satu bagian. */
@@ -85,7 +96,7 @@ function isFilled(key: keyof ProcReqFormValues, value: unknown): boolean {
     return String(value).trim() !== '';
 }
 
-/** Evaluasi kelengkapan per tab + persen total. */
+/** Evaluasi kelengkapan per langkah + persen total. */
 export function evaluateForm(values: ProcReqFormValues): {
     sections: ProcReqSectionStatus[];
     filled: number;
@@ -111,26 +122,48 @@ export function evaluateForm(values: ProcReqFormValues): {
     return { sections, filled, total, percent: total === 0 ? 0 : Math.round((filled / total) * 100) };
 }
 
-/** Validasi sebelum simpan; pesan untuk pengguna atau null bila lolos. */
-export function validateForSave(values: ProcReqFormValues, mode: ProcReqSaveMode): string | null {
+/** Validasi sebelum pindah dari langkah informasi. */
+export function validateStepInformasi(values: ProcReqFormValues): string | null {
     if (!isFilled('proc_req_judul', values.proc_req_judul)) {
-        return 'Judul Procurement Request wajib diisi.';
+        return 'Nama paket wajib diisi.';
     }
-    // Server menyimpan draf bersama item + sumbernya, jadi minimal satu item wajib ada sejak draf.
-    if (!isFilled('item_count', values.item_count)) {
-        return 'Tambahkan minimal satu item dari Purchase Request (tab Informasi & Sumber).';
+    if (!isFilled('kategori', values.kategori)) {
+        return 'Kategori paket wajib dipilih.';
     }
-    if (values.alokasi_valid !== true) {
-        return 'Jumlah alokasi harus lebih dari nol dan tidak melebihi sisa pada sumbernya.';
-    }
-    if (mode === 'draft') {
-        return null;
+    if (!isFilled('proc_req_prioritas', values.proc_req_prioritas)) {
+        return 'Prioritas wajib dipilih.';
     }
     if (!isFilled('metode_id', values.metode_id)) {
         return 'Metode pengadaan wajib dipilih.';
     }
+    if (!isFilled('sumber_anggaran', values.sumber_anggaran)) {
+        return 'Sumber dana / RKAT wajib diisi.';
+    }
+    return null;
+}
+
+/** Validasi sebelum pindah dari langkah konsolidasi. */
+export function validateStepKonsolidasi(values: ProcReqFormValues): string | null {
+    if (!isFilled('item_count', values.item_count)) {
+        return 'Pilih minimal satu item Purchase Request.';
+    }
+    if (values.alokasi_valid !== true) {
+        return 'Jumlah alokasi harus lebih dari nol dan tidak melebihi sisa pada sumbernya.';
+    }
+    return null;
+}
+
+/** Validasi sebelum simpan; pesan untuk pengguna atau null bila lolos. */
+export function validateForSave(values: ProcReqFormValues, mode: ProcReqSaveMode): string | null {
+    const step1 = validateStepKonsolidasi(values);
+    if (step1) return step1;
+    const step2 = validateStepInformasi(values);
+    if (step2) return step2;
+    if (mode === 'draft') {
+        return null;
+    }
     if (!isFilled('hps', values.hps)) {
-        return 'Total HPS harus lebih besar dari nol. Isi harga satuan pada item.';
+        return 'Total estimasi harus lebih besar dari nol. Pastikan harga satuan item terisi.';
     }
     return null;
 }

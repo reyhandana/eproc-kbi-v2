@@ -215,7 +215,7 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
       :module-subtitle="moduleSubtitle"
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
-      @add="(pola) => openProcReqCreate({ pola })"
+      @add="() => openProcReqCreate()"
       @view="goDetail"
       @edit="openProcReqEdit"
       @submit="handleSubmit"

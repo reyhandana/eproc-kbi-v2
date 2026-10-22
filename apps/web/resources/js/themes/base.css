@@ -431,3 +431,78 @@ mark.fw-search-highlight,
 .p-button.p-button-lg {
     font-size: var(--fw-button-lg-font-size, var(--p-button-lg-font-size, inherit));
 }
+
+/* Breadcrumb modul — disembunyikan di semua modul */
+nav[aria-label="Breadcrumb"],
+.pl-crumbs,
+.drc-breadcrumb,
+.drc-detail-breadcrumb {
+    display: none !important;
+}
+
+/* Subjudul modul (description fw_modules) — disembunyikan di semua modul */
+.pl-subtitle,
+.drc-page-subtitle {
+    display: none !important;
+}
+
+/* Judul halaman sejajar vertikal dengan tombol aksi di kanan */
+.pl-head {
+    align-items: center !important;
+}
+
+/*
+ * Tabel list plan-style — pola AppTable sipuka:
+ * 1) min-width:0 di rantai flex agar halaman tidak melebar ikut tabel
+ * 2) kartu tabel mengisi sisa tinggi; scroll X/Y di .p-datatable-table-container
+ */
+.pl-page {
+    min-width: 0 !important;
+    max-width: 100%;
+    padding-bottom: 0 !important;
+}
+
+.pl-page > .pl-table-card {
+    box-sizing: border-box;
+    flex: 1 1 auto !important;
+    min-height: 12rem !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.pl-table-scroll {
+    box-sizing: border-box;
+    flex: 1 1 auto;
+    min-height: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden !important;
+}
+
+.pl-table-scroll > .p-datatable {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.pl-table-scroll .p-datatable-table-container {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow: auto !important;
+}
+
+.pl-page .pl-pager {
+    flex-shrink: 0;
+}

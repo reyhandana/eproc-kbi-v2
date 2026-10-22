@@ -2,13 +2,13 @@ import { computed, ref } from 'vue';
 
 /**
  * Toggle kartu ringkasan (KPI) di daftar modul — default tersembunyi.
- * Tombol: "Show Summary" / "Hide Summary" di samping aksi Buat/Tambah.
+ * Tombol di header: ikon saja; pakai summaryToggleLabel untuk aria-label.
  */
 export function useListSummaryToggle() {
     /** Apakah kartu ringkasan ditampilkan. */
     const showSummary = ref(false);
 
-    /** Label tombol sesuai state. */
+    /** Teks aksesibilitas / tooltip sesuai state (tombol tanpa label visual). */
     const summaryToggleLabel = computed(() =>
         showSummary.value ? 'Hide Summary' : 'Show Summary',
     );

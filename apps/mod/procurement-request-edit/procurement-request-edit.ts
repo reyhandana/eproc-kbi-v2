@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
 import {
     dataList,
+    procReqAvailableItems,
     procReqGet,
     procReqItemPicklist,
     procReqDokumenDelete,
@@ -48,6 +49,8 @@ export async function handle(
             return procReqRequestPicklist(knex, ctx, params);
         case 'proc_req_request_items':
             return procReqRequestItems(knex, ctx, params);
+        case 'proc_req_available_items':
+            return procReqAvailableItems(knex, ctx, params);
         case 'proc_req_plan_item_picklist':
             return procReqPlanItemPicklist(knex, ctx, params);
         case 'proc_req_metode_picklist':

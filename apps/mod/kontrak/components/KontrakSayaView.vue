@@ -308,14 +308,15 @@ onMounted(loadRows);
           </div>
           <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
             <Button
-              :label="summaryToggleLabel"
               :icon="summaryToggleIcon"
               severity="secondary"
               outlined
               size="small"
+              :aria-label="summaryToggleLabel"
               :aria-pressed="showSummary"
               @click="toggleSummary"
             />
+            <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
           </div>
         </header>
 
@@ -347,13 +348,20 @@ onMounted(loadRows);
             <i class="pi pi-search" aria-hidden="true"></i>
             <input v-model="keyword" type="text" placeholder="Cari paket, kode paket, atau nomor kontrak..." aria-label="Cari kontrak" @keydown.enter="applyFilters" />
           </div>
-          <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
         </section>
 
         <section class="pl-table-card">
           <div class="pl-table-scroll">
             <div v-if="loadingDetail" class="pl-loading"><ProgressSpinner style="width: 1.75rem; height: 1.75rem" /></div>
-            <DataTable :value="rows" :loading="loading" data-key="kontrak_id" lazy class="pl-table">
+            <DataTable
+              :value="rows"
+              :loading="loading"
+              data-key="kontrak_id"
+              lazy
+              class="pl-table"
+              scrollable
+              scroll-height="flex"
+      >
               <template #empty><div class="pl-empty">Belum ada kontrak atau SPK untuk Anda.</div></template>
               <Column header="Paket" style="min-width: 15rem">
                 <template #body="{ data }">

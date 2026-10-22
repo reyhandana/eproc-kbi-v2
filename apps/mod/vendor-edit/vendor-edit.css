@@ -383,7 +383,10 @@ html[data-theme='dark'] .pld-doc-warn span {
 .module-vendor-edit .re-loading { display: flex; justify-content: center; padding: 2rem; }
 .module-vendor-edit .re-footer-spacer { flex: 1; }
 .module-vendor-edit .re-footer { align-items: center; }
-.module-vendor-edit .pl-table-scroll { overflow-x: auto; }
+.module-vendor-edit .pl-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%; overflow-x: auto; }
 
 /* Strip tab bernomor (gaya pil, mengikuti token RUP) */
 .module-vendor-edit .ve-tabs {

@@ -23,8 +23,6 @@ import {
   canEditStatus,
   canSubmitStatus,
   polaLabel,
-  POLA_DESC,
-  POLA_ICON,
   POLA_LABEL,
   STATUS_ORDER,
   statusLabel,
@@ -91,10 +89,9 @@ const selected = ref([]);
 /** Menu aksi lain (kebab) + baris aktifnya. */
 const rowMenuRef = ref(null);
 const menuRow = ref(null);
-/** Menu ekspor + status ekspor, dan menu pilihan pola untuk tombol Buat. */
+/** Menu ekspor + status ekspor. */
 const exportMenuRef = ref(null);
 const exporting = ref(false);
-const polaMenuRef = ref(null);
 
 // ============================================================
 // COMPUTED
@@ -147,14 +144,6 @@ const rangeText = computed(() => {
 });
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
-
-/** Item menu pilihan pola untuk tombol "Buat Procurement Request". */
-const polaItems = Object.keys(POLA_LABEL).map((pola) => ({
-  label: POLA_LABEL[pola],
-  icon: POLA_ICON[pola],
-  description: POLA_DESC[pola],
-  command: () => emit('add', pola),
-}));
 
 /** Item menu kebab untuk baris aktif. */
 const rowMenuItems = computed(() => {
@@ -290,11 +279,6 @@ function toggleExport(event) {
   exportMenuRef.value?.toggle(event);
 }
 
-/** Buka menu pilihan pola. */
-function togglePola(event) {
-  polaMenuRef.value?.toggle(event);
-}
-
 /** Ekspor CSV seluruh ProcReq sesuai filter aktif (maks. 1000 baris). */
 async function exportCsv() {
   exporting.value = true;
@@ -361,26 +345,24 @@ defineExpose({ reload: loadRows });
       </div>
       <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
         <Button
-          :label="summaryToggleLabel"
           :icon="summaryToggleIcon"
           severity="secondary"
           outlined
           size="small"
+          :aria-label="summaryToggleLabel"
           :aria-pressed="showSummary"
           @click="toggleSummary"
         />
-        <Button v-if="canInsert" label="Buat Procurement Request" icon="pi pi-plus" icon-pos="left" size="small" class="pl-add" aria-haspopup="true" @click="togglePola" />
-        <Menu v-if="canInsert" ref="polaMenuRef" :model="polaItems" popup>
-          <template #item="{ item, props: itemProps }">
-            <a class="flex align-items-center gap-2 p-2" v-bind="itemProps.action">
-              <i :class="item.icon" aria-hidden="true"></i>
-              <span class="flex flex-column">
-                <strong>{{ item.label }}</strong>
-                <small class="pl-sub">{{ item.description }}</small>
-              </span>
-            </a>
+        <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" aria-haspopup="true" @click="toggleExport">
+          <template #default>
+            <i class="pi pi-download" aria-hidden="true"></i>
+            <span>Export</span>
+            <i class="pi pi-angle-down" aria-hidden="true"></i>
           </template>
-        </Menu>
+        </Button>
+        <Menu ref="exportMenuRef" :model="exportItems" popup />
+        <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
+        <Button v-if="canInsert" label="Buat Paket" icon="pi pi-plus" icon-pos="left" size="small" class="pl-add" @click="emit('add')" />
       </div>
     </header>
 
@@ -447,15 +429,6 @@ defineExpose({ reload: loadRows });
           <i class="pi pi-times" aria-hidden="true"></i>
         </button>
       </div>
-      <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" aria-haspopup="true" @click="toggleExport">
-        <template #default>
-          <i class="pi pi-download" aria-hidden="true"></i>
-          <span>Export</span>
-          <i class="pi pi-angle-down" aria-hidden="true"></i>
-        </template>
-      </Button>
-      <Menu ref="exportMenuRef" :model="exportItems" popup />
-      <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
     </section>
 
     <!-- ── Tabel ── -->
@@ -471,8 +444,10 @@ defineExpose({ reload: loadRows });
           :sort-field="sortField"
           :sort-order="sortOrder"
           class="pl-table"
+          scrollable
+          scroll-height="flex"
           @sort="onSort"
-        >
+      >
           <template #empty>
             <div class="pl-empty">Belum ada Procurement Request untuk filter ini.</div>
           </template>

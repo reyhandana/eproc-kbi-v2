@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-21 — menu disembunyikan sementara
+
+### Changed
+- `onmenu=0` — menu **Approval Proc. Request** nonaktif dari sidebar; section dipindah ke Procurement bersama ProcReq (skrip `204`).
+
 ## 2026-10-01 — modul baru
 
 ### Added

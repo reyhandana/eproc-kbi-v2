@@ -13,13 +13,13 @@ import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
+import { useProcReqEdit } from '@/composables/useProcReqEdit';
 import { useRequestEdit } from '@/composables/useRequestEdit';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import { useAuthStore } from '@/stores/auth';
 import { useModulesStore } from '@/stores/modules';
-import ApprovalTimeline from './components/ApprovalTimeline.vue';
+import ApprovalFlowStepper from './components/ApprovalFlowStepper.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
 import { canDeleteStatus, canEditStatus, canSubmitStatus } from './components/requestStatus.js';
 import './request-view.css';
@@ -46,39 +46,9 @@ const toast = useToast();
 const { confirm, confirmDelete } = useSwal();
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 const { openRequestEdit } = useRequestEdit(MODULE_ID);
-const auth = useAuthStore();
+const { openProcReqCreate } = useProcReqEdit(MODULE_ID);
+const { can: canProcReq } = useRbac('procurement-request-edit');
 const modulesStore = useModulesStore();
-
-// ============================================================
-// HEADER MODUL (breadcrumb dari fw_modules modul daftar `request`)
-// ============================================================
-/** Cari node modul di pohon boot berdasarkan module_id. */
-function findAuthModuleById(nodes, moduleId) {
-  const id = String(moduleId ?? '').trim();
-  if (!id || !Array.isArray(nodes)) return null;
-  for (const n of nodes) {
-    if (!n || typeof n !== 'object') continue;
-    if (String(n.module_id ?? '') === id) return n;
-    const found = findAuthModuleById(n.children, moduleId);
-    if (found) return found;
-  }
-  return null;
-}
-
-/** Baris fw_modules modul daftar (untuk grup menu breadcrumb). */
-const listModule = computed(() => findAuthModuleById(auth.modules, 'request'));
-/** Grup menu untuk breadcrumb (segmen nama pada fw_modules.menu). */
-const breadcrumbGroup = computed(() => {
-  const head = String(listModule.value?.menu ?? '').split('/')[0];
-  const parts = head.split(';');
-  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
-});
-/** Label breadcrumb modul daftar: singkatan dalam kurung pada nama, atau nama utuh. */
-const breadcrumbCurrent = computed(() => {
-  const name = String(listModule.value?.name ?? '').trim() || 'Request';
-  const m = name.match(/\(([^)]+)\)\s*$/);
-  return m ? m[1] : name;
-});
 
 // ============================================================
 // STATE
@@ -111,6 +81,10 @@ const standaloneActive = computed(
 const showEdit = computed(() => standaloneActive.value && canEdit('request_update') && canEditStatus(status.value));
 /** Tampilkan "tidak ditemukan" bila tab dibuka tanpa id. */
 const showNotFound = computed(() => !loading.value && !requestId.value);
+/** Boleh buat Procurement Request setelah disetujui + hak form ProcReq. */
+const canBuatProcReq = computed(
+  () => status.value === 'disetujui' && canProcReq('proc_req_insert'),
+);
 
 /** Aksi menu Proses Lanjutan menurut status + hak akses. */
 const menuItems = computed(() => {
@@ -129,10 +103,6 @@ const menuItems = computed(() => {
   return items;
 });
 
-/** Jumlah dokumen pendukung. */
-const jumlahDokumen = computed(() => (detail.value?.dokumen ?? []).length);
-/** Jumlah ruang lingkup. */
-const jumlahLingkup = computed(() => (detail.value?.lingkup ?? []).length);
 /** Field pelaksanaan/anggaran tambahan (request_detail + fallback header). */
 const reqExtra = computed(() => {
   const r = detail.value;
@@ -141,24 +111,51 @@ const reqExtra = computed(() => {
   return {
     ...d,
     request_lokasi: d.request_lokasi ?? r.request_lokasi,
+    request_justifikasi: d.request_justifikasi ?? r.request_justifikasi,
   };
 });
-/** Kontrak lumpsum (satu lingkup + satu baris) bila jenis kontrak lumsum. */
-const isLumpsumView = computed(() => {
-  const s = String(reqExtra.value.request_jenis_kontrak ?? '').trim().toLowerCase();
-  return s === 'lumsum' || s === 'lumpsum';
+
+/** Baris daftar kebutuhan datar (gabungan semua lingkup). */
+const kebutuhanItems = computed(() => {
+  const rows = [];
+  for (const L of detail.value?.lingkup || []) {
+    for (const it of L.items || []) {
+      rows.push(it);
+    }
+  }
+  return rows;
 });
-/** Tahun request (tanggal pengajuan, fallback tanggal dibuat). */
-const tahun = computed(() => {
-  const t = detail.value?.request_tanggal || detail.value?.created_at;
-  const y = t ? new Date(t).getFullYear() : NaN;
-  return Number.isFinite(y) ? y : '';
+
+/** Total estimasi dari rincian kebutuhan. */
+const totalEstimasi = computed(() =>
+  kebutuhanItems.value.reduce((sum, it) => sum + Number(it.request_lingkup_item_subtotal || 0), 0),
+);
+
+/** Daftar calon vendor usulan. */
+const calonVendors = computed(() => detail.value?.vendors || []);
+/** Apakah unit punya calon vendor. */
+const punyaCalonVendor = computed(() => {
+  const flag = detail.value?.request_punya_calon_vendor;
+  if (flag === true || flag === 1 || flag === '1' || flag === 't') return true;
+  if (flag === false || flag === 0 || flag === '0' || flag === 'f') return false;
+  return calonVendors.value.length > 0;
 });
-/** Label status turunan PR terhadap Procurement Request. */
-const alokasiLabel = computed(() => {
-  const m = { belum: 'Belum diproses menjadi Procurement Request.', sebagian: 'Diproses sebagian menjadi Procurement Request.', penuh: 'Seluruh jumlah sudah diproses menjadi Procurement Request.' };
-  return m[detail.value?.alokasi_status] || m.belum;
+
+/** Label metode usulan. */
+const metodeLabel = computed(() => {
+  const m = detail.value?.metode;
+  return m?.metode_nama || detail.value?.metode_nama || null;
 });
+
+/** Prioritas mentah (normalisasi lowercase). */
+const prioritasKey = computed(() => String(detail.value?.request_prioritas ?? '').trim().toLowerCase());
+/** Label prioritas tampilan. */
+const prioritasLabel = computed(() => {
+  const map = { tinggi: 'Tinggi', sedang: 'Sedang', rendah: 'Rendah' };
+  const raw = String(detail.value?.request_prioritas ?? '').trim();
+  return map[prioritasKey.value] || raw || '—';
+});
+
 /** Aktivitas terakhir. */
 const aktivitas = computed(() => detail.value?.aktivitas ?? []);
 /** Ada peringatan revisi/penolakan + catatan approver terakhir. */
@@ -177,25 +174,42 @@ function money(v) {
   return v == null || v === '' ? '—' : formatRupiah(Number(v));
 }
 
-/** Tampilkan sumber anggaran apa adanya (teks bebas). */
-function formatSumberAnggaran(val) {
-  const s = String(val ?? '').trim();
-  return s || '—';
-}
-
+/** Teks kosong → em dash. */
 function dash(val) {
   const s = val == null ? '' : String(val).trim();
   return s || '—';
 }
 
-/** Tanggal panjang atau strip. */
+/** Tanggal pendek (mockup: 21 Okt 2026). */
 function tgl(v) {
-  return v ? formatDate(v, 'DMY') : '—';
+  return v ? formatDate(v, 'DM3Y') : '—';
 }
 
-/** Jumlah subtotal rincian satu lingkup. */
-function lingkupTotal(row) {
-  return (row?.items || []).reduce((sum, it) => sum + Number(it.request_lingkup_item_subtotal || 0), 0);
+/** Badge status calon vendor: urutan pertama = direkomendasikan. */
+function vendorBadge(index) {
+  return index === 0
+    ? { label: 'Direkomendasikan', severity: 'success' }
+    : { label: 'Alternatif', severity: 'info' };
+}
+
+/** Kelas ikon berkas menurut nama/jenis. */
+function fileIconClass(doc) {
+  const name = `${doc?.request_dokumen_nama || ''} ${doc?.request_dokumen_jenis || ''} ${doc?.request_dokumen_url || ''}`.toLowerCase();
+  if (name.includes('pdf')) return 'rv-file-icon--pdf';
+  if (name.includes('doc') || name.includes('word')) return 'rv-file-icon--doc';
+  if (name.includes('xls') || name.includes('sheet')) return 'rv-file-icon--xls';
+  if (name.includes('png') || name.includes('jpg') || name.includes('jpeg') || name.includes('image')) return 'rv-file-icon--img';
+  return 'rv-file-icon--other';
+}
+
+/** Ikon PrimeIcons untuk jenis berkas. */
+function filePiIcon(doc) {
+  const name = `${doc?.request_dokumen_nama || ''} ${doc?.request_dokumen_jenis || ''}`.toLowerCase();
+  if (name.includes('pdf')) return 'pi pi-file-pdf';
+  if (name.includes('doc')) return 'pi pi-file-word';
+  if (name.includes('xls')) return 'pi pi-file-excel';
+  if (name.includes('png') || name.includes('jpg') || name.includes('jpeg')) return 'pi pi-image';
+  return 'pi pi-file';
 }
 
 /** Buka menu Proses Lanjutan. */
@@ -207,6 +221,20 @@ function toggleMenu(event) {
 function goBack() {
   const tabId = modulesStore.activeTab;
   if (tabId) modulesStore.closeTab(tabId);
+}
+
+/** Cetak halaman detail. */
+function printDetail() {
+  window.print();
+}
+
+/** Buka form buat Procurement Request (setelah PR disetujui). */
+function buatProcReq() {
+  if (!canBuatProcReq.value) return;
+  openProcReqCreate({
+    pola: 'pr_langsung',
+    title: `ProcReq dari ${detail.value?.request_nomor || 'PR'}`,
+  });
 }
 
 // ============================================================
@@ -304,255 +332,331 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
       </div>
 
       <template v-else-if="detail">
-        <!-- ── Breadcrumb ── -->
-        <nav class="pl-crumbs" aria-label="Breadcrumb">
-          <span v-if="breadcrumbGroup">{{ breadcrumbGroup }}</span>
-          <i v-if="breadcrumbGroup" class="pi pi-angle-right" aria-hidden="true"></i>
-          <button type="button" class="pl-crumb-link" @click="goBack">{{ breadcrumbCurrent }}</button>
-          <i class="pi pi-angle-right" aria-hidden="true"></i>
-          <strong>Detail Request</strong>
-        </nav>
+        <!-- ── Page header ── -->
+        <header class="rv-page-head">
+          <div class="rv-page-head-text">
+            <h1 class="rv-page-title">Detail Purchase Request</h1>
+          </div>
+          <div class="rv-page-actions">
+            <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="goBack" />
+            <Button label="Cetak" icon="pi pi-print" size="small" class="rv-btn-primary" @click="printDetail" />
+            <Button v-if="showEdit" label="Ubah" icon="pi pi-pencil" outlined size="small" @click="openRequestEdit(detail)" />
+            <Button
+              v-if="menuItems.length"
+              label="Proses Lanjutan"
+              icon="pi pi-angle-down"
+              icon-pos="right"
+              size="small"
+              severity="secondary"
+              outlined
+              :loading="busy"
+              aria-haspopup="true"
+              @click="toggleMenu"
+            />
+            <Menu ref="menuRef" :model="menuItems" popup />
+          </div>
+        </header>
 
-        <!-- ── Hero ── -->
-        <section class="pl-d-card pl-d-hero">
-          <div class="pl-d-hero-main">
-            <span class="pl-d-hero-icon"><i class="pi pi-file-plus" aria-hidden="true"></i></span>
-            <div class="min-w-0">
-              <h1 class="pl-d-title">{{ detail.request_judul }}</h1>
-              <p v-if="detail.request_nomor" class="pl-d-kode">{{ detail.request_nomor }}</p>
-              <p class="pl-d-sub">
-                {{ detail.unit_nama || detail.unit_id || 'Unit belum diisi' }}<template v-if="tahun"><span aria-hidden="true"> • </span>Tahun {{ tahun }}</template>
-              </p>
-              <RefStatusTag :status="status" />
+        <!-- ── Meta strip (2 baris × 4 kolom) ── -->
+        <section class="pl-d-card rv-meta">
+          <div class="rv-meta-grid">
+            <div class="rv-meta-item">
+              <span class="rv-meta-icon rv-meta-icon--blue" aria-hidden="true"><i class="pi pi-hashtag" /></span>
+              <div class="rv-meta-text">
+                <span class="rv-meta-label">Nomor PR</span>
+                <strong class="rv-meta-value" :title="dash(detail.request_nomor)">{{ dash(detail.request_nomor) }}</strong>
+              </div>
+            </div>
+            <div class="rv-meta-item">
+              <span class="rv-meta-icon rv-meta-icon--amber" aria-hidden="true"><i class="pi pi-info-circle" /></span>
+              <div class="rv-meta-text">
+                <span class="rv-meta-label">Status</span>
+                <RefStatusTag :status="status" />
+              </div>
+            </div>
+            <div class="rv-meta-item">
+              <span class="rv-meta-icon rv-meta-icon--blue" aria-hidden="true"><i class="pi pi-calendar" /></span>
+              <div class="rv-meta-text">
+                <span class="rv-meta-label">Tanggal Request</span>
+                <strong class="rv-meta-value">{{ tgl(detail.request_tanggal) }}</strong>
+              </div>
+            </div>
+            <div class="rv-meta-item">
+              <span class="rv-meta-icon rv-meta-icon--purple" aria-hidden="true"><i class="pi pi-building" /></span>
+              <div class="rv-meta-text">
+                <span class="rv-meta-label">Unit</span>
+                <strong class="rv-meta-value" :title="dash(detail.unit_nama || detail.unit_id)">{{ dash(detail.unit_nama || detail.unit_id) }}</strong>
+              </div>
+            </div>
+            <div class="rv-meta-item">
+              <span class="rv-meta-icon rv-meta-icon--teal" aria-hidden="true"><i class="pi pi-user" /></span>
+              <div class="rv-meta-text">
+                <span class="rv-meta-label">Diminta Oleh</span>
+                <strong class="rv-meta-value" :title="dash(detail.pemohon_nama)">{{ dash(detail.pemohon_nama) }}</strong>
+              </div>
+            </div>
+            <div class="rv-meta-item">
+              <span class="rv-meta-icon" :class="prioritasKey === 'tinggi' ? 'rv-meta-icon--red' : 'rv-meta-icon--slate'" aria-hidden="true">
+                <i :class="prioritasKey === 'tinggi' ? 'pi pi-arrow-up' : 'pi pi-flag'" />
+              </span>
+              <div class="rv-meta-text">
+                <span class="rv-meta-label">Prioritas</span>
+                <strong class="rv-meta-value" :class="{ 'rv-prio--tinggi': prioritasKey === 'tinggi' }">{{ prioritasLabel }}</strong>
+              </div>
+            </div>
+            <div class="rv-meta-item">
+              <span class="rv-meta-icon rv-meta-icon--green" aria-hidden="true"><i class="pi pi-clock" /></span>
+              <div class="rv-meta-text">
+                <span class="rv-meta-label">Tanggal Dibutuhkan</span>
+                <strong class="rv-meta-value">{{ tgl(detail.request_tanggal_dibutuhkan) }}</strong>
+              </div>
             </div>
           </div>
-
-          <div class="pl-d-hero-side">
-            <div class="pl-d-actions">
-              <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="goBack" />
-              <Button v-if="showEdit" label="Ubah" icon="pi pi-pencil" outlined size="small" @click="openRequestEdit(detail)" />
-              <Button
-                v-if="menuItems.length"
-                label="Proses Lanjutan"
-                icon="pi pi-angle-down"
-                icon-pos="right"
-                size="small"
-                :loading="busy"
-                aria-haspopup="true"
-                @click="toggleMenu"
-              />
-              <Menu ref="menuRef" :model="menuItems" popup />
-            </div>
-            <div class="pl-d-stats">
-              <div class="pl-d-stat">
-                <span class="pl-d-stat-icon pl-d-tone--purple"><i class="pi pi-database" aria-hidden="true"></i></span>
-                <div><span class="pl-d-stat-label">Pagu</span><strong>{{ money(detail.request_pagu) }}</strong></div>
-              </div>
-              <div class="pl-d-stat">
-                <span class="pl-d-stat-icon pl-d-tone--blue"><i class="pi pi-list" aria-hidden="true"></i></span>
-                <div><span class="pl-d-stat-label">Lingkup</span><strong>{{ jumlahLingkup }}</strong></div>
-              </div>
-              <div class="pl-d-stat">
-                <span class="pl-d-stat-icon pl-d-tone--red"><i class="pi pi-paperclip" aria-hidden="true"></i></span>
-                <div><span class="pl-d-stat-label">Dokumen</span><strong>{{ jumlahDokumen }}</strong></div>
-              </div>
-            </div>
-          </div>
+          <p v-if="status === 'pending'" class="rv-meta-hint">
+            <span class="rv-meta-lamp rv-meta-lamp--amber" aria-hidden="true" />
+            Request sedang menunggu persetujuan dan tidak dapat diubah sampai ada keputusan.
+          </p>
         </section>
 
         <Message v-if="catatanApprover" severity="warn" :closable="false">
           {{ status === 'ditolak' ? 'Request ditolak.' : 'Request dikembalikan untuk revisi.' }} {{ catatanApprover }}
         </Message>
-        <Message v-else-if="status === 'pending'" severity="info" :closable="false">
-          Request sedang menunggu persetujuan dan tidak dapat diubah sampai ada keputusan.
-        </Message>
 
-        <div class="pl-d-grid">
-          <!-- ── Kolom kiri ── -->
-          <div class="pl-d-col">
-            <section class="pl-d-card">
-              <h2 class="pl-d-card-title"><i class="pi pi-file" aria-hidden="true"></i>Informasi Request</h2>
-              <div class="rv-fields rv-fields--2">
-                <div class="rv-field">
-                  <span class="rv-label">Nomor Request</span>
-                  <div class="rv-value">{{ dash(detail.request_nomor) }}</div>
-                </div>
-                <div class="rv-field">
-                  <span class="rv-label">Tanggal Pengajuan</span>
-                  <div class="rv-value rv-value--icon"><i class="pi pi-calendar" aria-hidden="true"></i>{{ tgl(detail.request_tanggal) }}</div>
-                </div>
-                <div class="rv-field">
-                  <span class="rv-label">Unit Pemohon</span>
-                  <div class="rv-value">{{ dash(detail.unit_nama || detail.unit_id) }}</div>
-                </div>
-                <div class="rv-field rv-span-2">
-                  <span class="rv-label">Nama Kegiatan</span>
-                  <div class="rv-value rv-value--strong">{{ dash(detail.request_judul) }}</div>
-                </div>
-                <div class="rv-field rv-span-2 rv-field--area">
-                  <span class="rv-label">Deskripsi</span>
-                  <div class="rv-value">{{ detail.request_deskripsi || '—' }}</div>
-                </div>
-                <div class="rv-field">
-                  <span class="rv-label">Kategori Kebutuhan</span>
-                  <div class="rv-value">{{ dash(detail.request_kategori || detail.jenis_pengadaan?.jenis_pengadaan_nama) }}</div>
-                </div>
-                <div class="rv-field">
-                  <span class="rv-label">Tanggal Dibutuhkan</span>
-                  <div class="rv-value rv-value--icon"><i class="pi pi-calendar" aria-hidden="true"></i>{{ tgl(detail.request_tanggal_dibutuhkan) }}</div>
-                </div>
-                <div class="rv-field">
-                  <span class="rv-label">Prioritas</span>
-                  <div class="rv-value">{{ dash(detail.request_prioritas) }}</div>
-                </div>
-                <div class="rv-field">
-                  <span class="rv-label">Lokasi Penggunaan</span>
-                  <div class="rv-value">{{ dash(reqExtra.request_lokasi) }}</div>
-                </div>
-                <div class="rv-field rv-span-2 rv-field--area">
-                  <span class="rv-label">Justifikasi / Alasan Permintaan</span>
-                  <div class="rv-value">{{ reqExtra.request_justifikasi || '—' }}</div>
-                </div>
+        <!-- ── Informasi Permintaan ── -->
+        <section class="pl-d-card">
+          <h2 class="pl-d-card-title"><i class="pi pi-info-circle" aria-hidden="true"></i>Informasi Permintaan</h2>
+          <div class="rv-info-grid">
+            <div class="rv-info-col">
+              <div class="rv-info-row">
+                <span class="rv-info-label">Unit Pemohon</span>
+                <span class="rv-info-value">{{ dash(detail.unit_nama || detail.unit_id) }}</span>
               </div>
-            </section>
-
-            <section class="pl-d-card">
-              <h2 class="pl-d-card-title"><i class="pi pi-wallet" aria-hidden="true"></i>Anggaran</h2>
-              <div class="rv-fields rv-fields--2">
-                <div class="rv-field">
-                  <span class="rv-label">Sumber Anggaran</span>
-                  <div class="rv-value">{{ formatSumberAnggaran(detail.request_sumber_anggaran) }}</div>
-                </div>
-                <div class="rv-field">
-                  <span class="rv-label">Pagu Anggaran</span>
-                  <div class="rv-value rv-value--money">{{ money(detail.request_pagu) }}</div>
-                </div>
+              <div class="rv-info-row">
+                <span class="rv-info-label">Pemohon</span>
+                <span class="rv-info-value">{{ dash(detail.pemohon_nama) }}</span>
               </div>
-            </section>
+              <div class="rv-info-row">
+                <span class="rv-info-label">Kategori</span>
+                <span class="rv-info-value">{{ dash(detail.request_kategori || detail.jenis_pengadaan?.jenis_pengadaan_nama) }}</span>
+              </div>
+              <div class="rv-info-row">
+                <span class="rv-info-label">Tujuan Pengadaan</span>
+                <span class="rv-info-value">{{ detail.request_deskripsi || detail.request_judul || '—' }}</span>
+              </div>
+              <div class="rv-info-row">
+                <span class="rv-info-label">Sumber Anggaran</span>
+                <span class="rv-info-value">{{ dash(detail.request_sumber_anggaran) }}</span>
+              </div>
+            </div>
+            <div class="rv-info-col">
+              <div class="rv-info-row">
+                <span class="rv-info-label">Justifikasi</span>
+                <span class="rv-info-value">{{ reqExtra.request_justifikasi || '—' }}</span>
+              </div>
+              <div class="rv-info-row">
+                <span class="rv-info-label">Lokasi Penggunaan</span>
+                <span class="rv-info-value">{{ dash(reqExtra.request_lokasi) }}</span>
+              </div>
+              <div class="rv-info-row">
+                <span class="rv-info-label">Metode Pengadaan</span>
+                <span class="rv-info-value">{{ dash(metodeLabel) }}</span>
+              </div>
+              <div class="rv-info-row">
+                <span class="rv-info-label">Calon Vendor</span>
+                <span class="rv-info-value">{{ punyaCalonVendor ? 'Ya' : 'Tidak' }}</span>
+              </div>
+              <div class="rv-info-row">
+                <span class="rv-info-label">Pagu Anggaran</span>
+                <span class="rv-info-value rv-info-value--money">{{ money(detail.request_pagu) }}</span>
+              </div>
+            </div>
+          </div>
+        </section>
 
+        <!-- ── Daftar Kebutuhan ── -->
+        <section class="pl-d-card">
+          <h2 class="pl-d-card-title"><i class="pi pi-list" aria-hidden="true"></i>Daftar Kebutuhan</h2>
+          <div class="pl-table-scroll">
+            <DataTable :value="kebutuhanItems" data-key="request_lingkup_item_id" size="small" class="rv-table">
+              <template #empty>
+                <div class="rv-empty">
+                  <i class="pi pi-inbox" aria-hidden="true"></i>
+                  <p>Belum ada daftar kebutuhan.</p>
+                </div>
+              </template>
+              <Column header="No" style="width: 3rem">
+                <template #body="{ index }">{{ index + 1 }}</template>
+              </Column>
+              <Column header="Nama Barang / Jasa" style="min-width: 12rem">
+                <template #body="{ data }">
+                  <strong>{{ dash(data.request_lingkup_item_nama) }}</strong>
+                </template>
+              </Column>
+              <Column header="Spesifikasi" style="min-width: 14rem">
+                <template #body="{ data }">
+                  <span class="rv-spec">{{ data.request_lingkup_item_spesifikasi || '—' }}</span>
+                </template>
+              </Column>
+              <Column header="Qty" style="width: 4.5rem">
+                <template #body="{ data }">
+                  <span class="pl-d-qty">{{ data.request_lingkup_item_qty ?? '—' }}</span>
+                </template>
+              </Column>
+              <Column field="request_lingkup_item_satuan" header="Satuan" style="width: 5.5rem" />
+              <Column header="Estimasi Harga" style="width: 9.5rem">
+                <template #body="{ data }">{{ money(data.request_lingkup_item_harga_satuan) }}</template>
+              </Column>
+              <Column header="Subtotal" style="width: 9.5rem">
+                <template #body="{ data }">
+                  <strong>{{ money(data.request_lingkup_item_subtotal) }}</strong>
+                </template>
+              </Column>
+            </DataTable>
+          </div>
+          <div v-if="kebutuhanItems.length" class="rv-total-bar">
+            <span class="rv-total-label">Total Estimasi</span>
+            <strong class="rv-total-value">{{ money(totalEstimasi) }}</strong>
+          </div>
+        </section>
+
+        <!-- ── Preferensi Pengadaan ── -->
+        <section class="pl-d-card">
+          <div class="rv-preferensi-head">
+            <h2 class="pl-d-card-title m-0"><i class="pi pi-building" aria-hidden="true"></i>Preferensi Pengadaan</h2>
+            <span class="rv-preferensi-badge">Opsional</span>
+          </div>
+          <p class="rv-preferensi-sub">
+            Usulan metode: <strong>{{ dash(metodeLabel) }}</strong>
+            <template v-if="!punyaCalonVendor"> · Unit tidak mengusulkan calon vendor.</template>
+          </p>
+          <div v-if="punyaCalonVendor" class="pl-table-scroll">
+            <DataTable :value="calonVendors" data-key="request_vendor_id" size="small" class="rv-table">
+              <template #empty>
+                <div class="rv-empty">
+                  <i class="pi pi-users" aria-hidden="true"></i>
+                  <p>Belum ada calon vendor yang diusulkan.</p>
+                </div>
+              </template>
+              <Column header="No" style="width: 3rem">
+                <template #body="{ index }">{{ index + 1 }}</template>
+              </Column>
+              <Column header="Vendor" style="min-width: 11rem">
+                <template #body="{ data }">
+                  <strong>{{ dash(data.request_vendor_nama || data.master_vendor_nama) }}</strong>
+                </template>
+              </Column>
+              <Column header="Status" style="width: 10rem">
+                <template #body="{ index }">
+                  <Tag
+                    :value="vendorBadge(index).label"
+                    :severity="vendorBadge(index).severity"
+                    rounded
+                    class="rv-vendor-tag"
+                  />
+                </template>
+              </Column>
+              <Column header="Estimasi Penawaran" style="width: 10rem">
+                <template #body="{ data }">{{ money(data.request_vendor_estimasi_harga) }}</template>
+              </Column>
+              <Column header="Alasan Rekomendasi" style="min-width: 14rem">
+                <template #body="{ data }">{{ data.request_vendor_alasan || '—' }}</template>
+              </Column>
+              <Column header="Lampiran" style="width: 11rem">
+                <template #body="{ data }">
+                  <a
+                    v-if="data.request_vendor_quotation_url"
+                    :href="data.request_vendor_quotation_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="rv-quot-link"
+                  >
+                    <i class="pi pi-paperclip" aria-hidden="true"></i>
+                    {{ data.request_vendor_quotation_nama || 'Quotation' }}
+                  </a>
+                  <span v-else class="pl-sub">—</span>
+                </template>
+              </Column>
+            </DataTable>
+          </div>
+        </section>
+
+        <!-- ── Bawah: Lampiran | Alur + Aktivitas ── -->
+        <div class="rv-bottom-grid">
+          <div class="rv-bottom-col">
             <section class="pl-d-card">
-              <h2 class="pl-d-card-title"><i class="pi pi-list" aria-hidden="true"></i>Lingkup &amp; Rincian</h2>
-              <Message v-if="isLumpsumView" severity="info" :closable="false" class="rv-lumpsum-msg">
-                Kontrak lumpsum: satu ruang lingkup dan satu baris kebutuhan.
-              </Message>
-              <p v-if="!(detail.lingkup || []).length" class="ap-timeline-empty">Belum ada ruang lingkup.</p>
-              <article v-for="(row, i) in detail.lingkup || []" :key="row.request_lingkup_id || i" class="pl-d-lingkup">
-                <p class="rv-lingkup-head">Ruang lingkup {{ i + 1 }}</p>
-                <div class="rv-fields rv-fields--2 rv-lingkup-meta">
-                  <div class="rv-field rv-span-2">
-                    <span class="rv-label">Nama ruang lingkup</span>
-                    <div class="rv-value">{{ dash(row.request_lingkup_nama) }}</div>
+              <h2 class="pl-d-card-title"><i class="pi pi-paperclip" aria-hidden="true"></i>Lampiran</h2>
+              <ul v-if="(detail.dokumen || []).length" class="rv-files">
+                <li v-for="doc in detail.dokumen" :key="doc.request_dokumen_id" class="rv-file">
+                  <span class="rv-file-icon" :class="fileIconClass(doc)" aria-hidden="true">
+                    <i :class="filePiIcon(doc)" />
+                  </span>
+                  <div class="rv-file-main min-w-0">
+                    <strong class="rv-file-name">{{ dash(doc.request_dokumen_nama || doc.request_dokumen_jenis) }}</strong>
+                    <span class="rv-file-meta">
+                      {{ dash(doc.request_dokumen_jenis) }}
+                      <template v-if="doc.request_dokumen_tanggal"> · {{ tgl(doc.request_dokumen_tanggal) }}</template>
+                    </span>
                   </div>
-                  <div class="rv-field rv-span-2 rv-field--area">
-                    <span class="rv-label">Uraian</span>
-                    <div class="rv-value">{{ row.request_lingkup_uraian || '—' }}</div>
-                  </div>
-                </div>
-                <p class="rv-rincian-head">Rincian kebutuhan</p>
-                <div class="pl-table-scroll">
-                  <DataTable :value="row.items || []" data-key="request_lingkup_item_id" size="small">
-                    <template #empty><div class="pl-empty">Belum ada rincian.</div></template>
-                    <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
-                    <Column field="request_lingkup_item_nama" header="Barang/Jasa" />
-                    <Column field="request_lingkup_item_spesifikasi" header="Spesifikasi" />
-                    <Column header="Jumlah" style="width: 5rem">
-                      <template #body="{ data }">
-                        <span class="pl-d-qty">{{ data.request_lingkup_item_qty ?? '—' }}</span>
-                      </template>
-                    </Column>
-                    <Column field="request_lingkup_item_satuan" header="Satuan" style="width: 5.5rem" />
-                    <Column header="Harga satuan" style="width: 9rem">
-                      <template #body="{ data }">{{ money(data.request_lingkup_item_harga_satuan) }}</template>
-                    </Column>
-                    <Column header="Subtotal" style="width: 8.5rem">
-                      <template #body="{ data }">{{ money(data.request_lingkup_item_subtotal) }}</template>
-                    </Column>
-                  </DataTable>
-                </div>
-                <p class="pl-d-lingkup-total">Subtotal: <strong>{{ money(lingkupTotal(row)) }}</strong></p>
-              </article>
-            </section>
-
-            <section v-if="(detail.proc_req || []).length" class="pl-d-card">
-              <h2 class="pl-d-card-title"><i class="pi pi-clipboard" aria-hidden="true"></i>Procurement Request</h2>
-              <p class="pl-sub">{{ alokasiLabel }}</p>
-              <ul class="pl-d-files">
-                <li v-for="p in detail.proc_req" :key="p.proc_req_id">
-                  <i class="pi pi-clipboard" aria-hidden="true"></i>
-                  <div class="min-w-0">
-                    <strong>{{ p.proc_req_nomor || 'Procurement Request' }}</strong>
-                    <span class="pl-sub">{{ p.proc_req_judul }} • {{ Number(p.qty) }} dialokasikan • {{ p.proc_req_status }}</span>
-                  </div>
+                  <a
+                    v-if="doc.request_dokumen_url"
+                    :href="doc.request_dokumen_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="rv-file-dl"
+                    aria-label="Unduh lampiran"
+                  >
+                    <i class="pi pi-download" aria-hidden="true"></i>
+                  </a>
                 </li>
               </ul>
-            </section>
-
-            <section class="pl-d-card">
-              <h2 class="pl-d-card-title"><i class="pi pi-paperclip" aria-hidden="true"></i>Dokumen Pendukung</h2>
-              <div class="pl-table-scroll">
-                <DataTable :value="detail.dokumen || []" data-key="request_dokumen_id" size="small">
-                  <template #empty>
-                    <div class="pl-d-empty rv-dokumen-empty">
-                      <i class="pi pi-folder-open" aria-hidden="true"></i>
-                      <p>Belum ada dokumen pendukung.</p>
-                    </div>
-                  </template>
-                  <Column field="request_dokumen_jenis" header="Jenis" style="min-width: 8rem" />
-                  <Column header="Nomor" style="min-width: 7rem">
-                    <template #body="{ data }">{{ dash(data.request_dokumen_nomor) }}</template>
-                  </Column>
-                  <Column header="Nama" style="min-width: 9rem">
-                    <template #body="{ data }">{{ dash(data.request_dokumen_nama) }}</template>
-                  </Column>
-                  <Column header="Tanggal" style="width: 7rem">
-                    <template #body="{ data }">{{ data.request_dokumen_tanggal ? tgl(data.request_dokumen_tanggal) : '—' }}</template>
-                  </Column>
-                  <Column header="Publik" style="width: 5.5rem">
-                    <template #body="{ data }">
-                      <Tag v-if="data.request_dokumen_publik" value="Ya" severity="success" />
-                      <span v-else class="pl-sub">Tidak</span>
-                    </template>
-                  </Column>
-                  <Column header="" style="width: 3.5rem">
-                    <template #body="{ data }">
-                      <a
-                        v-if="data.request_dokumen_url"
-                        :href="data.request_dokumen_url"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="pl-icon-btn"
-                        aria-label="Buka dokumen"
-                      ><i class="pi pi-external-link" aria-hidden="true"></i></a>
-                    </template>
-                  </Column>
-                </DataTable>
+              <div v-else class="rv-empty">
+                <i class="pi pi-folder-open" aria-hidden="true"></i>
+                <p>Belum ada lampiran.</p>
               </div>
             </section>
           </div>
 
-          <!-- ── Kolom kanan ── -->
-          <div class="pl-d-col">
+          <div class="rv-bottom-col">
             <section class="pl-d-card">
-              <h2 class="pl-d-card-title"><i class="pi pi-history" aria-hidden="true"></i>Riwayat Persetujuan</h2>
-              <ApprovalTimeline :approval="detail.approval" />
+              <h2 class="pl-d-card-title"><i class="pi pi-sitemap" aria-hidden="true"></i>Alur Persetujuan</h2>
+              <ApprovalFlowStepper :approval="detail.approval" />
             </section>
 
             <section class="pl-d-card">
-              <h2 class="pl-d-card-title"><i class="pi pi-list" aria-hidden="true"></i>Aktivitas Terakhir</h2>
-              <p v-if="!aktivitas.length" class="ap-timeline-empty">Belum ada aktivitas.</p>
-              <ul v-else class="pl-d-activity">
-                <li v-for="(a, i) in aktivitas" :key="i">
-                  <span class="pl-d-act-icon" :class="`pl-d-act--${a.nada}`"><i :class="a.ikon" aria-hidden="true"></i></span>
-                  <div class="pl-d-act-main">
+              <h2 class="pl-d-card-title"><i class="pi pi-history" aria-hidden="true"></i>Riwayat Aktivitas</h2>
+              <p v-if="!aktivitas.length" class="rv-flow-empty">Belum ada aktivitas.</p>
+              <ul v-else class="rv-activity">
+                <li v-for="(a, i) in aktivitas" :key="i" class="rv-activity-item">
+                  <span class="rv-activity-dot" :class="`rv-activity-dot--${a.nada}`" aria-hidden="true">
+                    <i :class="a.ikon || 'pi pi-circle'" />
+                  </span>
+                  <div class="rv-activity-main">
                     <strong>{{ a.judul }}</strong>
-                    <span>Oleh {{ a.aktor_nama || 'Sistem' }}</span>
+                    <span>{{ a.aktor_nama || 'Sistem' }}</span>
                   </div>
-                  <time class="pl-d-act-time">{{ formatDate(a.waktu, 'DMY_JAM') }}</time>
+                  <time class="rv-activity-time">{{ formatDate(a.waktu, 'DMY_JAM') }}</time>
                 </li>
               </ul>
             </section>
           </div>
         </div>
+
+        <!-- ── Footer aksi ProcReq ── -->
+        <footer class="rv-footer">
+          <Button
+            label="Buat Procurement Requisition"
+            icon="pi pi-plus"
+            size="small"
+            class="rv-btn-primary"
+            :disabled="!canBuatProcReq"
+            @click="buatProcReq"
+          />
+          <p class="rv-footer-hint">
+            <i class="pi pi-info-circle" aria-hidden="true"></i>
+            <template v-if="canBuatProcReq">Purchase Request sudah disetujui — klik tombol untuk membuat Procurement Request.</template>
+            <template v-else>Dapat dibuat setelah seluruh proses persetujuan selesai.</template>
+          </p>
+        </footer>
       </template>
     </div>
   </div>

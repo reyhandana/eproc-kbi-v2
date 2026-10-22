@@ -1,0 +1,1201 @@
+/* Token visual modul procurement-request — pola dev-ref-customer; dark via fallback --fw-* / --p-* */
+
+.eproc-paket-page {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--drc-primary) 12%, transparent));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --drc-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+  --drc-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--drc-font);
+  color: var(--drc-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  /* Rapat ke tepi .fw-content: batalkan padding horizontal container utama */
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.eproc-paket-page .drc-list-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+
+/* ── Badge status ── */
+.eproc-paket-page .drc-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem 0.22rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.eproc-paket-page .drc-status-tag .pi {
+  font-size: 0.95rem;
+}
+
+.eproc-paket-page .drc-status-tag--active { background: var(--drc-success-soft); color: #15803d; }
+.eproc-paket-page .drc-status-tag--warn { background: var(--drc-warn-soft); color: #b45309; }
+.eproc-paket-page .drc-status-tag--danger { background: var(--drc-danger-soft); color: #b91c1c; }
+.eproc-paket-page .drc-status-tag--info { background: var(--drc-info-soft); color: #1d4ed8; }
+.eproc-paket-page .drc-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+
+html.p-dark .eproc-paket-page .drc-status-tag--active,
+html[data-theme='dark'] .eproc-paket-page .drc-status-tag--active { color: #4ade80; }
+html.p-dark .eproc-paket-page .drc-status-tag--warn,
+html[data-theme='dark'] .eproc-paket-page .drc-status-tag--warn { color: #fbbf24; }
+html.p-dark .eproc-paket-page .drc-status-tag--danger,
+html[data-theme='dark'] .eproc-paket-page .drc-status-tag--danger { color: #f87171; }
+html.p-dark .eproc-paket-page .drc-status-tag--info,
+html[data-theme='dark'] .eproc-paket-page .drc-status-tag--info { color: #93c5fd; }
+html.p-dark .eproc-paket-page .drc-status-tag--inactive,
+html[data-theme='dark'] .eproc-paket-page .drc-status-tag--inactive { color: #cbd5e1; }
+
+.eproc-paket-page .drc-hl-match {
+  background: color-mix(in srgb, #fde047 55%, transparent);
+  border-radius: 0.15rem;
+  padding: 0 0.1rem;
+}
+
+html.p-dark .eproc-paket-page .drc-hl-match,
+html[data-theme='dark'] .eproc-paket-page .drc-hl-match {
+  background: color-mix(in srgb, #ca8a04 45%, transparent);
+}
+
+
+/* ── Detail paket (desain RUP) ── */
+.eproc-paket-page .pl-crumb-link {
+  border: 0;
+  background: transparent;
+  color: var(--drc-text-muted);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+
+.eproc-paket-page .pl-crumb-link:hover {
+  color: var(--drc-primary);
+}
+
+.eproc-paket-page .pl-d-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+  padding: 0.9rem 1.1rem;
+}
+
+.eproc-paket-page .pl-d-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  padding: 1rem 1.25rem;
+}
+
+.eproc-paket-page .pl-d-hero-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.eproc-paket-page .pl-d-hero-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--drc-info-soft);
+  color: #2563eb;
+  font-size: 1.4rem;
+}
+
+.eproc-paket-page .pl-d-title {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.eproc-paket-page .pl-d-kode {
+  margin: 0.15rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .pl-d-sub {
+  margin: 0.2rem 0 0.5rem;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .pl-d-hero-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex: 1 1 26rem;
+  min-width: 0;
+}
+
+.eproc-paket-page .pl-d-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.eproc-paket-page .pl-d-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .eproc-paket-page .pl-d-hero-side {
+    align-items: stretch;
+  }
+
+  .eproc-paket-page .pl-d-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.eproc-paket-page .pl-d-stat {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.6rem;
+  background: var(--drc-surface);
+}
+
+.eproc-paket-page .pl-d-stat-icon,
+.eproc-paket-page .pl-d-tile-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.6rem;
+  font-size: 1rem;
+}
+
+.eproc-paket-page .pl-d-stat-label {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.72rem;
+}
+
+.eproc-paket-page .pl-d-stat strong {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.eproc-paket-page .pl-d-tone--blue { background: var(--drc-info-soft); color: #2563eb; }
+.eproc-paket-page .pl-d-tone--red { background: var(--drc-danger-soft); color: #dc2626; }
+.eproc-paket-page .pl-d-tone--green { background: var(--drc-success-soft); color: #16a34a; }
+.eproc-paket-page .pl-d-tone--purple { background: color-mix(in srgb, #8b5cf6 14%, transparent); color: #7c3aed; }
+
+.eproc-paket-page .pl-d-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .eproc-paket-page .pl-d-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.eproc-paket-page .pl-d-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.eproc-paket-page .pl-d-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.eproc-paket-page .pl-d-card-title .pi {
+  color: var(--drc-primary);
+}
+
+.eproc-paket-page .pl-d-dl {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0.55rem 1rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .pl-d-dl dt {
+  color: var(--drc-text-muted);
+}
+
+.eproc-paket-page .pl-d-dl dd {
+  margin: 0;
+}
+
+.eproc-paket-page .pl-d-person,
+.eproc-paket-page .pl-d-date {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.eproc-paket-page .pl-d-date .pi {
+  color: var(--drc-text-muted);
+}
+
+.eproc-paket-page .pl-d-uraian {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--drc-border);
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .pl-d-uraian-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--drc-text-muted);
+}
+
+.eproc-paket-page .pl-d-uraian p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.eproc-paket-page .pl-d-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--drc-border);
+  border-radius: 0.6rem;
+  overflow: hidden;
+}
+
+@media (max-width: 720px) {
+  .eproc-paket-page .pl-d-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.eproc-paket-page .pl-d-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.7rem 0.9rem;
+}
+
+.eproc-paket-page .pl-d-tile + .pl-d-tile {
+  border-left: 1px solid var(--drc-border);
+}
+
+.eproc-paket-page .pl-d-tile-label {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.72rem;
+}
+
+.eproc-paket-page .pl-d-tile strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.eproc-paket-page .pl-d-tile-sub {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.72rem;
+}
+
+.eproc-paket-page .pl-d-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 1rem;
+  color: var(--drc-text-muted);
+  text-align: center;
+  font-size: 0.8rem;
+}
+
+.eproc-paket-page .pl-d-empty .pi {
+  font-size: 1.6rem;
+  opacity: 0.6;
+}
+
+.eproc-paket-page .pl-d-empty p {
+  margin: 0;
+  color: var(--drc-text);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .pl-d-activity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eproc-paket-page .pl-d-activity li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.eproc-paket-page .pl-d-act-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  font-size: 0.9rem;
+}
+
+.eproc-paket-page .pl-d-act--info { background: color-mix(in srgb, #8b5cf6 14%, transparent); color: #7c3aed; }
+.eproc-paket-page .pl-d-act--success { background: var(--drc-success-soft); color: #16a34a; }
+.eproc-paket-page .pl-d-act--danger { background: var(--drc-danger-soft); color: #dc2626; }
+.eproc-paket-page .pl-d-act--warn { background: var(--drc-warn-soft); color: #d97706; }
+
+.eproc-paket-page .pl-d-act-main {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .pl-d-act-main strong,
+.eproc-paket-page .pl-d-act-main span {
+  display: block;
+}
+
+.eproc-paket-page .pl-d-act-main span {
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+}
+
+.eproc-paket-page .pl-d-act-time {
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* Avatar inisial */
+.eproc-paket-page .pl-avatar {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  text-align: center;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.eproc-paket-page .pl-avatar--sm {
+  width: 1.6rem;
+  height: 1.6rem;
+  font-size: 0.65rem;
+}
+
+.eproc-paket-page .pl-avatar--md {
+  width: 2.3rem;
+  height: 2.3rem;
+  font-size: 0.75rem;
+}
+
+/* ── Timeline persetujuan ── */
+.eproc-paket-page .ap-timeline-alur {
+  margin: 0 0 0.6rem;
+  font-size: 0.78rem;
+  color: var(--drc-text-muted);
+}
+
+.eproc-paket-page .ap-timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.eproc-paket-page .ap-timeline-item {
+  position: relative;
+  display: flex;
+  gap: 0.8rem;
+  padding-bottom: 1rem;
+}
+
+.eproc-paket-page .ap-timeline-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 0.8rem;
+  top: 1.7rem;
+  bottom: 0;
+  width: 2px;
+  background: var(--drc-border);
+}
+
+.eproc-paket-page .ap-dot {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, #64748b 22%, transparent);
+  color: #64748b;
+  font-size: 0.7rem;
+}
+
+.eproc-paket-page .ap-dot--active { background: #16a34a; color: #fff; }
+.eproc-paket-page .ap-dot--warn { background: #f59e0b; color: #fff; }
+.eproc-paket-page .ap-dot--danger { background: #ef4444; color: #fff; }
+
+.eproc-paket-page .ap-timeline-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.eproc-paket-page .ap-timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .ap-timeline-who {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.eproc-paket-page .ap-timeline-who > div > span {
+  display: block;
+}
+
+.eproc-paket-page .ap-timeline-meta {
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+  margin-top: 0.1rem;
+}
+
+.eproc-paket-page .ap-timeline-note {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, #64748b 10%, transparent);
+  font-size: 0.8rem;
+}
+
+
+/* ── Tambahan khas detail request ── */
+.eproc-paket-page .pl-loading {
+  display: flex;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.eproc-paket-page .pl-sub {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.78rem;
+}
+
+.eproc-paket-page .pl-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.eproc-paket-page .pl-empty {
+  padding: 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}
+
+.eproc-paket-page .pl-d-lingkup {
+  border: 1px solid var(--drc-border);
+  border-radius: 0.6rem;
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.eproc-paket-page .pl-d-lingkup h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+.eproc-paket-page .pl-d-lingkup-total {
+  margin: 0.5rem 0 0;
+  text-align: right;
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .pl-d-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.eproc-paket-page .pl-d-files li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.55rem;
+}
+
+.eproc-paket-page .pl-d-files li > div {
+  flex: 1;
+}
+
+/* ── Halaman daftar (desain RUP) ── */
+.eproc-paket-page .pl-page {
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 1rem;
+  background: var(--drc-page-bg);
+}
+
+/* Anak jangan menyusut: halaman yang lebih tinggi dari layar harus bisa di-scroll. */
+.eproc-paket-page .pl-page > * {
+  flex: 0 0 auto;
+}
+
+.eproc-paket-page .pl-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.eproc-paket-page .pl-crumbs strong {
+  color: var(--drc-text);
+}
+
+.eproc-paket-page .pl-crumbs-sep {
+  opacity: 0.6;
+}
+
+.eproc-paket-page .pl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.eproc-paket-page .pl-title {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.eproc-paket-page .pl-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .pl-add {
+  font-weight: 600;
+}
+
+.eproc-paket-page .pl-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 1100px) {
+  .eproc-paket-page .pl-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .eproc-paket-page .pl-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.eproc-paket-page .pl-kpi {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.75rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+}
+
+.eproc-paket-page .pl-kpi-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.7rem;
+  font-size: 1.1rem;
+}
+
+.eproc-paket-page .pl-kpi-icon--blue { background: var(--drc-info-soft); color: #2563eb; }
+.eproc-paket-page .pl-kpi-icon--green { background: var(--drc-success-soft); color: #16a34a; }
+.eproc-paket-page .pl-kpi-icon--orange { background: var(--drc-warn-soft); color: #d97706; }
+
+.eproc-paket-page .pl-kpi-label {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.eproc-paket-page .pl-kpi-value {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 1.3rem;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+.eproc-paket-page .pl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+}
+
+.eproc-paket-page .pl-filter {
+  flex: 0 1 9.5rem;
+  min-width: 7.5rem;
+}
+
+.eproc-paket-page .pl-filter label {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+}
+
+.eproc-paket-page .pl-search {
+  position: relative;
+  flex: 1 1 12rem;
+  min-width: 10rem;
+}
+
+.eproc-paket-page .pl-search .pi-search {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.eproc-paket-page .pl-search input {
+  width: 100%;
+  height: 2.1rem;
+  padding: 0 2rem 0 2rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.5rem;
+  background: var(--drc-surface);
+  color: var(--drc-text);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .pl-search input:focus {
+  outline: 2px solid var(--drc-primary-soft);
+  border-color: var(--drc-primary);
+}
+
+.eproc-paket-page .pl-search-clear {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--drc-text-muted);
+  cursor: pointer;
+}
+
+.eproc-paket-page .pl-export {
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.eproc-paket-page .pl-table-card {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+  overflow: hidden;
+}
+
+/* Tabel lebih lebar dari kartu → scroll horizontal di dalam kartu. */
+.eproc-paket-page .pl-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.eproc-paket-page .pl-table {
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .pl-table .p-datatable-column-header-content {
+  font-weight: 700;
+}
+
+.eproc-paket-page .pl-table .p-datatable-thead > tr > th {
+  padding: 0.6rem 0.7rem;
+}
+
+.eproc-paket-page .pl-table .p-datatable-tbody > tr > td {
+  padding: 0.6rem 0.7rem;
+  vertical-align: middle;
+}
+
+.eproc-paket-page .pl-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--drc-primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.eproc-paket-page .pl-link:hover {
+  text-decoration: underline;
+}
+
+.eproc-paket-page .pl-clip {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eproc-paket-page .pl-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.eproc-paket-page .pl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--drc-text-muted);
+  cursor: pointer;
+}
+
+.eproc-paket-page .pl-icon-btn:hover {
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+}
+
+.eproc-paket-page .pl-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--drc-border);
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.eproc-paket-page .pl-pager-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.eproc-paket-page .pl-pager-left strong {
+  color: var(--drc-text);
+}
+
+.eproc-paket-page .pl-pager-select {
+  min-width: 4.5rem;
+}
+
+.eproc-paket-page .pl-pager-right {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.eproc-paket-page .pl-page-btn {
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--drc-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.eproc-paket-page .pl-page-btn:first-child,
+.eproc-paket-page .pl-page-btn:last-child {
+  border-color: var(--drc-border);
+}
+
+.eproc-paket-page .pl-page-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.eproc-paket-page .pl-page-btn--on {
+  background: var(--drc-primary);
+  border-color: var(--drc-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.p-menu .pl-menu-danger .p-menu-item-label,
+.p-menu .pl-menu-danger .p-menu-item-icon {
+  color: var(--p-red-500, #ef4444);
+}
+
+
+/* ── Tambahan khas detail/daftar penyedia ── */
+.eproc-paket-page .pk-sub {
+  margin: 0.75rem 0 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.eproc-paket-page .pl-head-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Isi dialog aksi (di-teleport keluar root modul → gaya global .pk-form) */
+.pk-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.pk-form label {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* Teks bantu kedua di bawah judul sel + keadaan kosong (dari plan.css) */
+.eproc-paket-page .pl-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.eproc-paket-page .pl-empty,
+.eproc-paket-page .ap-timeline-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}
+
+/* ── Ruang kerja tahap (workspace lama) ── */
+/* Token visual modul paket — chrome Card + AppTable */
+
+.eproc-paket-page {
+  --ep-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --ep-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --ep-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --ep-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --ep-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --ep-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --ep-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --ep-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --ep-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--ep-font);
+  color: var(--ep-text);
+  background: transparent;
+  min-width: 0;
+}
+
+.eproc-paket-page .ep-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.eproc-paket-page .ep-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--ep-text-muted);
+  font-size: 0.8rem;
+}
+
+.eproc-paket-page .ep-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--ep-text-muted);
+}
+
+.eproc-paket-page .ep-empty img {
+  width: 8rem;
+  opacity: 0.85;
+}
+
+.eproc-paket-page .ep-workspace {
+  display: grid;
+  grid-template-columns: minmax(14rem, 22rem) 1fr;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  .eproc-paket-page .ep-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.eproc-paket-page .ep-timeline,
+.eproc-paket-page .ep-panel {
+  background: var(--ep-surface);
+  border: 1px solid var(--ep-border);
+  border-radius: var(--ep-radius);
+  padding: 0.75rem;
+}
+
+.eproc-paket-page .ep-timeline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 0.4rem;
+  border-bottom: 1px solid var(--ep-border);
+  cursor: pointer;
+}
+
+.eproc-paket-page .ep-timeline-item:last-child {
+  border-bottom: none;
+}
+
+.eproc-paket-page .ep-timeline-item.is-active {
+  background: color-mix(in srgb, var(--ep-primary) 8%, transparent);
+  border-radius: 0.35rem;
+}
+
+.eproc-paket-page .ep-timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.eproc-paket-page .ep-timeline-name {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.eproc-paket-page .ep-timeline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.eproc-paket-page .ep-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.eproc-paket-page .ep-meta-label {
+  display: block;
+  color: var(--ep-text-muted);
+  font-size: 0.75rem;
+}
+
+.eproc-paket-page .ep-meta-value {
+  font-weight: 550;
+}
+
+.eproc-paket-page .ep-form-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.eproc-paket-page .ep-form-field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.eproc-paket-page .ep-stage-stub-title {
+  margin: 0;
+  font-weight: 650;
+}
+
+.eproc-paket-page .ep-stage-stub-meta {
+  margin: 0.35rem 0;
+  color: var(--ep-text-muted);
+  font-size: 0.8rem;
+}
+
+.eproc-paket-page .ep-stage-stub-note {
+  margin: 0.5rem 0 0;
+  color: var(--ep-text-muted);
+}
+
+.eproc-paket-page .ep-stage-stub-summary {
+  margin-top: 0.75rem;
+  padding: 0.5rem;
+  background: var(--ep-page-bg);
+  border-radius: 0.35rem;
+  font-size: 0.75rem;
+  overflow: auto;
+}
+
+/* ── Strip tab per metode (gaya KegiatanEntry) ── */
+.eproc-paket-page .pk-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--drc-border);
+  padding-bottom: 0;
+}
+.eproc-paket-page .pk-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.85rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--drc-text-muted);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.eproc-paket-page .pk-tab:hover { color: var(--drc-text); }
+.eproc-paket-page .pk-tab--on {
+  color: var(--drc-primary);
+  border-bottom-color: var(--drc-primary);
+}
+.eproc-paket-page .pk-tab-count {
+  min-width: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+/* ── Isi dialog aksi (di-teleport keluar root modul → gaya global) ── */
+.pk-pick-list { display: flex; flex-direction: column; gap: 0.4rem; max-height: 22rem; overflow-y: auto; }
+.pk-pick-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+.pk-pick-item--off { opacity: 0.5; cursor: not-allowed; }
+.pk-pick-item strong { display: block; }
+.pk-pick-item small { color: var(--fw-text-muted, var(--p-text-muted-color, #64748b)); }
+
+.eproc-paket-page .pk-ws-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.eproc-paket-page .pk-ws-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+/* Tanda wajib di dialog aksi (di-teleport keluar root modul) */
+.pk-form .pld-req { color: #ef4444; }

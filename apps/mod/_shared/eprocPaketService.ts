@@ -17,6 +17,7 @@ import {
     resolvePaketJudul,
     resolvePaketSort,
 } from './eprocPaketHelpers.js';
+import { resolveMetodeIdByKode } from './eprocPaketScope.js';
 import { alokasiStatus, assertTransition } from './eprocProcReqHelpers.js';
 import { computeItemSubtotal, parseOptionalDate, parseOptionalUuid, requireText, requireUuid, roundMoney2 } from './eprocRequestHelpers.js';
 import { requestJenisKontrakPicklist, requestJenisPengadaanPicklist, requestMetodePicklist, requestOrganisasiPicklist, requestVendorPicklist } from './eprocRequestService.js';
@@ -668,7 +669,12 @@ export async function paketListPage(knex: Knex, ctx: Ctx, params: Params) {
     const keyword = String(params.keyword ?? params.q ?? '').trim();
     const status = String(params.status ?? params.paket_status ?? '').trim();
     const tahunRaw = String(params.tahun ?? '').trim();
-    const metodeRaw = String(params.metode_id ?? '').trim();
+    let metodeRaw = String(params.metode_id ?? '').trim();
+    /** Kunci metode by kode (modul scoped) — menimpa metode_id dari klien. */
+    const metodeKodeLock = String(params.metode_kode ?? '').trim();
+    if (metodeKodeLock) {
+        metodeRaw = await resolveMetodeIdByKode(knex, tenantId, metodeKodeLock);
+    }
     const unitRaw = String(params.organisasi_id ?? '').trim();
     const pengumuman = String(params.pengumuman ?? '').trim();
     const hasKode = await knex.schema.hasColumn('paket', 'paket_kode');
@@ -689,12 +695,15 @@ export async function paketListPage(knex: Knex, ctx: Ctx, params: Params) {
     if (pengumuman === 'belum') q = q.whereNull('d.paket_tanggal_publish');
     q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'm.metode_nama', 'm.metode_kode', ...(hasKode ? ['p.paket_kode'] : [])]);
 
+    // Bila metode dikunci (modul scoped), batasi query sejak awal agar ringkasan status ikut terfilter.
+    if (metodeRaw !== '' && metodeKodeLock) q = q.andWhere('p.metode_id', requireUuid(metodeRaw));
+
     // Tab metode (jumlah dengan semua filter kecuali metode), kartu status (semua filter kecuali status).
     const metodeCountsRaw = (await q.clone().clearSelect().clearOrder().groupBy('p.metode_id').select('p.metode_id').count({ c: '*' })) as Record<string, unknown>[];
     const metodeCounts: Record<string, number> = {};
     for (const r of metodeCountsRaw) metodeCounts[String(r.metode_id)] = countNum(r);
 
-    if (metodeRaw !== '') q = q.andWhere('p.metode_id', requireUuid(metodeRaw));
+    if (metodeRaw !== '' && !metodeKodeLock) q = q.andWhere('p.metode_id', requireUuid(metodeRaw));
     const countsRaw = (await q.clone().clearSelect().clearOrder().groupBy('p.paket_status').select('p.paket_status').count({ c: '*' })) as Record<string, unknown>[];
     const statusCounts: Record<string, number> = {};
     for (const r of countsRaw) statusCounts[String(r.paket_status)] = countNum(r);

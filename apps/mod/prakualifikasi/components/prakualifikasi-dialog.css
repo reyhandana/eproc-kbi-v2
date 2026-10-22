@@ -21,7 +21,10 @@
 .sph-dlg .pd-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 .sph-dlg .pd-table th, .sph-dlg .pd-table td { padding: 0.45rem 0.5rem; text-align: left; border-bottom: 1px solid var(--sd-border); vertical-align: middle; }
 .sph-dlg .pd-table th { font-size: 0.75rem; color: var(--sd-muted); font-weight: 600; }
-.sph-dlg .pl-table-scroll { overflow-x: auto; }
+.sph-dlg .pl-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%; overflow-x: auto; }
 .sph-dlg .pl-loading { display: flex; justify-content: center; padding: 1.5rem; }
 .sph-dlg .drc-status-tag, .afd__main .drc-status-tag {
   display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.22rem 0.65rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap;

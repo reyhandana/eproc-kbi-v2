@@ -140,14 +140,15 @@ defineExpose({ reload: loadRows });
     <!-- ── Kartu ringkasan ── -->
     <div class="pl-head-actions flex flex-wrap align-items-center gap-2" style="justify-content:flex-end;display:flex;margin-bottom:0.5rem">
         <Button
-          :label="summaryToggleLabel"
           :icon="summaryToggleIcon"
           severity="secondary"
           outlined
           size="small"
+          :aria-label="summaryToggleLabel"
           :aria-pressed="showSummary"
           @click="toggleSummary"
         />
+        <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
     </div>
     <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan paket saya">
       <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-briefcase" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Total Paket</span><strong class="pl-kpi-value">{{ summary.total }}</strong></div></article>
@@ -167,13 +168,15 @@ defineExpose({ reload: loadRows });
         <input v-model="keyword" type="text" placeholder="Cari judul atau metode..." aria-label="Cari paket yang saya ikuti" @keydown="onSearchKeydown" />
         <button v-if="keyword" type="button" class="pl-search-clear" aria-label="Hapus kata kunci" @click="clearKeyword"><i class="pi pi-times" aria-hidden="true"></i></button>
       </div>
-      <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
     </section>
 
     <!-- ── Tabel ── -->
     <section class="pl-table-card">
       <div class="pl-table-scroll">
-        <DataTable :value="rows" :loading="loading" data-key="paket_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" @sort="onSort">
+        <DataTable :value="rows" :loading="loading" data-key="paket_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable
+          scroll-height="flex"
+          @sort="onSort"
+      >
           <template #empty><div class="pl-empty">Anda belum mengikuti atau diundang pada paket mana pun.</div></template>
           <Column field="judul" header="Paket" sortable style="min-width: 16rem">
             <template #body="{ data }">

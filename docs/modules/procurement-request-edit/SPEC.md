@@ -4,22 +4,28 @@
 |-------|-------|
 | Status | Implemented |
 | Plan | `docs/requirement/flow-pengadaan.md` (Tahap 3–4) |
-| Requirement | Alur pengadaan: PR → Procurement Request → Paket |
+| Requirement | Alur pengadaan: PR → Paket Pengadaan (ProcReq) → Paket |
 
 ## Tujuan Modul
 
-Form tambah/ubah Procurement Request sebagai **tab penuh** (rule 26), dibuka dari modul `procurement-request` lewat `useProcReqEdit` (`openProcReqCreate({ pola })`, `openProcReqEdit(row)`). Tidak tampil di menu (`onmenu=0`, `onview=panel`). Konsep isian mengikuti `KegiatanAdd` eproc-pid (kegiatan, dokumen, jadwal tahapan, persyaratan, undang vendor, rincian HPS), ditambah tiga pola dan alokasi dari PR.
+Form **Buat / Ubah Paket Pengadaan** sebagai tab penuh (rule 26), dibuka dari `procurement-request` lewat `useProcReqEdit`. Tidak tampil di menu (`onmenu=0`, `onview=panel`). UI wizard 4 langkah: **Konsolidasi Item PR → Informasi Paket → Tim Pengadaan → Review & Simpan**. Pola pembentukan (`pr_langsung` / `konsolidasi`) mengikuti mode sumber yang dipilih.
 
 ## Flow
 
-1. Tombol "Buat Procurement Request" memilih pola; payload `{ mode, pola }` (ubah: `proc_req_id`).
-2. Tab (4): **Informasi & Sumber** (judul, unit, tahun + PR langsung: pilih satu PR dan muat semua item; konsolidasi/pemecahan: dialog "Tambah dari Purchase Request") → **Klasifikasi & Anggaran** (metode, jenis, kategori, kontrak, KBLI, TKDN, pagu/HPS, tim & penyedia) → **Jadwal Tahapan** → **Persyaratan & Dokumen**.
-3. **Simpan Draft** (tetap di form) memerlukan judul + ≥ 1 item dengan alokasi valid. **Simpan & Lanjutkan** + metode dan HPS > 0 → tutup tab → buka detail (`fw:proc-req-saved`).
-4. Seluruh isi disimpan sekaligus dalam satu transaksi (anak diganti utuh). Aturan kelengkapan/validasi di `form-rules.ts` (dites); server memvalidasi ulang.
+1. Tombol **Buat Paket** membuka form; payload `{ mode }` (ubah: `proc_req_id`). Opsional `request_ids` dari PR Masuk untuk pra-muat item.
+2. **Langkah 1 — Konsolidasi:** pilih mode **satu PR** atau **konsolidasi beberapa PR**, pilih PR(-PR), lalu centang item dari daftar gabungan (qty editable ≤ sisa).
+3. **Langkah 2 — Informasi Paket:** identitas paket (nama* dari PR pertama, kategori*, prioritas*, metode* kartu, sumber dana*, …) plus **jadwal tahapan**, **persyaratan**, **dokumen pengadaan** (dialog besar + pratinjau; hak akses: Internal Pengadaan / Unit Pengusul / Vendor / Dipublish), dan **penyedia diundang** (tabel detail).
+4. **Langkah 3 — Tim Pengadaan:** tabel anggota (PIC utama ditandai); tambah lewat dialog dari **user** atau **pembuat paket**.
+5. **Langkah 4 — Review:** ringkasan siap simpan (termasuk hitungan tahap / persyaratan / dokumen / penyedia).
+6. **Simpan Draft** (tetap di form) / **Simpan & Lanjutkan** (tutup tab → buka detail via `fw:proc-req-saved`). Validasi `form-rules.ts`; server memvalidasi ulang.
 
 ## Daftar option/action
 
-`data_list`, `proc_req_get`, `proc_req_insert`, `proc_req_update`, picklist: `proc_req_request_picklist`, `proc_req_request_items`, `proc_req_plan_item_picklist`, `proc_req_metode_picklist`, `proc_req_jenis_pengadaan_picklist`, `proc_req_jenis_kontrak_picklist`, `proc_req_kbli_picklist`, `proc_req_vendor_picklist`, `proc_req_user_picklist`, `proc_req_organisasi_picklist`, `proc_req_tahap_default`, `proc_req_persyaratan_default`. Grup: `developer`, `tim-pengadaan`.
+`data_list`, `proc_req_get`, `proc_req_insert`, `proc_req_update`, `proc_req_available_items`, picklist: `proc_req_request_picklist`, `proc_req_request_items`, `proc_req_plan_item_picklist`, `proc_req_metode_picklist`, `proc_req_jenis_pengadaan_picklist`, `proc_req_jenis_kontrak_picklist`, `proc_req_kbli_picklist`, `proc_req_vendor_picklist`, `proc_req_user_picklist`, `proc_req_organisasi_picklist`, `proc_req_tahap_default`, `proc_req_persyaratan_default`, `proc_req_file_upload`, `proc_req_dokumen_*`, `data_item_*`. Grup: `developer`, `tim-pengadaan`.
+
+## Skema terkait
+
+- Kolom opsional `proc_req.proc_req_prioritas` (`Rendah` | `Sedang` | `Tinggi`) — skrip `215_alter_proc_req_prioritas_available_items.sql`.
 
 ## Event
 
@@ -27,14 +33,8 @@ Form tambah/ubah Procurement Request sebagai **tab penuh** (rule 26), dibuka dar
 
 ## Dependensi Helper `_shared`
 
-`eprocProcReqService.ts`, `eprocProcReqHelpers.ts`, `eprocMdHelpers.ts` (`unwrapList`).
+`eprocProcReqService.ts` (`procReqAvailableItems`, insert/update), `eprocProcReqHelpers.ts`, `eprocMdHelpers.ts` (`unwrapList`), `eprocKategoriOptions.ts`.
 
 ## Bukan Tanggung Jawab Modul Ini
 
-Daftar, detail, pengajuan, hapus, pembatalan — modul `procurement-request`. Dokumen pengadaan: unggah berkas (`proc_req_file_upload` + `proc_req_dokumen_*`) setelah draft tersimpan, selaras Purchase Request.
-
-## Tambah master item dari form
-Action `data_item_insert` (log=1) menambah baris `md_item` tenant sesi dan mengembalikan baris dalam bentuk picklist. Validasi: kode/nama/satuan wajib, harga ≥ 0; kode bentrok → pesan ramah. Modul lain tidak dipanggil (isolasi modul).
-
-## Input item lewat dialog
-Tabel item hanya tampilan: ikon Ubah membuka dialog item (`ItemPrDialog`, AppFormDialog) untuk nama, spesifikasi, satuan, harga, dan jumlah per sumber (maks. sisa). Validasi `validateItemPr`. Item berasal dari PR (tidak ditambah manual). Record lama bersumber RUP hanya dibaca (form non-editable).
+Daftar, detail, pengajuan, hapus, pembatalan — modul `procurement-request`. Navigasi ke PR Masuk (`request-inbox`) hanya membuka tab, bukan proxy API.

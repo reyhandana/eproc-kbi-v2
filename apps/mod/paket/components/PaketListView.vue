@@ -33,6 +33,11 @@ const props = defineProps({
   breadcrumbGroup: { type: String, default: '' },
   /** Label breadcrumb terakhir. */
   breadcrumbCurrent: { type: String, default: '' },
+  /**
+   * Kunci metode (`md_metode.metode_kode`) — sembunyikan tab metode dan
+   * selalu kirim `metode_kode` ke server (modul paket-tender dll.).
+   */
+  lockedMetodeKode: { type: String, default: '' },
 });
 const emit = defineEmits(['add', 'view', 'proses', 'edit', 'publish', 'cancel', 'retender', 'error']);
 
@@ -192,15 +197,21 @@ function periodeText(row) {
 
 /** Parameter filter yang dikirim ke server. */
 function filterParams() {
+  const locked = String(props.lockedMetodeKode ?? '').trim();
   return {
     tahun: filterTahun.value || undefined,
     organisasi_id: filterUnit.value || undefined,
     pengumuman: filterPengumuman.value || undefined,
-    metode_id: filterMetode.value || undefined,
+    /** Tanpa kunci: filter tab metode; dengan kunci: server pakai metode_kode. */
+    metode_id: locked ? undefined : filterMetode.value || undefined,
+    metode_kode: locked || undefined,
     status: filterStatus.value || undefined,
     keyword: appliedKeyword.value || undefined,
   };
 }
+
+/** Apakah tab metode disembunyikan (modul scoped). */
+const metodeLocked = computed(() => Boolean(String(props.lockedMetodeKode ?? '').trim()));
 
 // ============================================================
 // HANDLERS
@@ -356,20 +367,29 @@ defineExpose({ reload: loadRows });
       </div>
       <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
         <Button
-          :label="summaryToggleLabel"
           :icon="summaryToggleIcon"
           severity="secondary"
           outlined
           size="small"
+          :aria-label="summaryToggleLabel"
           :aria-pressed="showSummary"
           @click="toggleSummary"
         />
+        <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" aria-haspopup="true" @click="toggleExport">
+          <template #default>
+            <i class="pi pi-download" aria-hidden="true"></i>
+            <span>Export</span>
+            <i class="pi pi-angle-down" aria-hidden="true"></i>
+          </template>
+        </Button>
+        <Menu ref="exportMenuRef" :model="exportItems" popup />
+        <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
         <Button v-if="canInsert" label="Bentuk Paket" icon="pi pi-plus" icon-pos="left" size="small" class="pl-add" @click="emit('add')" />
       </div>
     </header>
 
-    <!-- ── Tab per metode pengadaan ── -->
-    <nav class="pk-tabs" aria-label="Metode pengadaan">
+    <!-- ── Tab per metode pengadaan (disembunyikan bila modul scoped) ── -->
+    <nav v-if="!metodeLocked" class="pk-tabs" aria-label="Metode pengadaan">
       <button type="button" class="pk-tab" :class="{ 'pk-tab--on': filterMetode === '' }" @click="pickMetode('')">
         Semua <span class="pk-tab-count">{{ jumlahSemuaMetode }}</span>
       </button>
@@ -442,15 +462,6 @@ defineExpose({ reload: loadRows });
           <i class="pi pi-times" aria-hidden="true"></i>
         </button>
       </div>
-      <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" aria-haspopup="true" @click="toggleExport">
-        <template #default>
-          <i class="pi pi-download" aria-hidden="true"></i>
-          <span>Export</span>
-          <i class="pi pi-angle-down" aria-hidden="true"></i>
-        </template>
-      </Button>
-      <Menu ref="exportMenuRef" :model="exportItems" popup />
-      <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
     </section>
 
     <!-- ── Tabel ── -->
@@ -466,8 +477,10 @@ defineExpose({ reload: loadRows });
           :sort-field="sortField"
           :sort-order="sortOrder"
           class="pl-table"
+          scrollable
+          scroll-height="flex"
           @sort="onSort"
-        >
+      >
           <template #empty>
             <div class="pl-empty">Belum ada paket pengadaan untuk filter ini.</div>
           </template>

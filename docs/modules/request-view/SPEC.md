@@ -8,20 +8,20 @@
 
 ## Tujuan Modul
 
-Profil **baca** request pengadaan (hero + KPI + tab). Tidak tampil di menu (`onmenu=0`); dibuka sebagai tab multi-instance dari daftar `request` lewat `openRequestView` (`payload.request_id`). Tanpa id → pesan “tidak ditemukan”.
+Profil **baca** Purchase Request (detail satu tab). Tidak tampil di menu (`onmenu=0`); dibuka sebagai tab multi-instance dari daftar `request` lewat `openRequestView` (`payload.request_id`). Tanpa id → pesan “tidak ditemukan”.
 
-Mutasi form tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`request_submit`) **menghapus** request (draft / dikembalikan / ditolak), dan membuka form `request-edit` bila status masih dapat diubah. Tampilan mengikuti standar UI (rule 25): hero + kartu angka, Informasi Request, Lingkup & Rincian, Dokumen, Riwayat Persetujuan, Aktivitas Terakhir. Detail dan form tetap modul/tab terpisah (dibuka dari daftar dan detail RUP).
+Mutasi form tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`request_submit`), **menghapus** request (draft / dikembalikan / ditolak), membuka form `request-edit` bila status masih dapat diubah, dan **mencetak** halaman. Layout mengikuti mockup detail PR: header + meta strip, Informasi Permintaan, Daftar Kebutuhan, Preferensi Pengadaan, Lampiran, Alur Persetujuan (stepper), Riwayat Aktivitas, footer Buat Procurement Requisition (aktif setelah disetujui). Form keputusan approver **bukan** tanggung jawab modul ini (`request-approval`).
 
 ## Flow
 
 1. Daftar `request` memanggil `openRequestView({ request_id, request_judul })`.
-2. Handler `request_get` (plus sync approval) mengisi hero, KPI, dan tab Ringkasan (identitas & anggaran termasuk RUP; metode boleh kosong) / Lingkup (kartu + rincian) / Lampiran.
-3. Tombol Ubah → `useRequestEdit` (wizard panel/tab).
-4. Tombol Ajukan → `request_submit` lalu event `fw:request-saved`.
+2. Handler `request_get` (plus sync approval) mengisi meta, informasi, kebutuhan (flat dari `lingkup`), calon vendor, lampiran, alur, dan aktivitas.
+3. Tombol Ubah → `useRequestEdit` (panel/tab).
+4. Proses Lanjutan → Ajukan (`request_submit`) / Hapus → event `fw:request-saved`.
 
 ### Status / state
 
-Baca semua status. Edit/ajukan hanya `draft` / `dikembalikan`.
+Baca semua status. Edit/ajukan hanya `draft` / `dikembalikan`. Label `pending` = Menunggu Persetujuan.
 
 ## Aktor
 

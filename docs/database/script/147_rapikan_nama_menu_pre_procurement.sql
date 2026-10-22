@@ -24,7 +24,7 @@ BEGIN
             ('request-approval',             'Approval PR',           131),
             ('procurement-request',          'Procurement Request',   134),
             ('procurement-request-approval', 'Approval Proc. Request',135),
-            ('paket',                        'Paket Pengadaan',        14)
+            ('paket',                        'Semua Pengadaan',        14)
         ) AS v(module_id, nama, urut)
         WHERE m.module_id = v.module_id
     $q$, v_schema);

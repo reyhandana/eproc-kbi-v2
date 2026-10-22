@@ -2,6 +2,21 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-21 — tanpa breadcrumb
+
+### Removed
+- Breadcrumb di header detail (selaras kebijakan global di `themes/base.css`).
+
+## 2026-10-21 — layout detail mockup ProcurePro
+
+### Changed
+- Detail PR mengikuti mockup: header (judul + Kembali/Cetak), meta strip (nomor, status, tanggal, unit, pemohon, prioritas, tanggal dibutuhkan), Informasi Permintaan dua kolom, Daftar Kebutuhan datar + total estimasi, Preferensi Pengadaan (calon vendor + badge Direkomendasikan/Alternatif), Lampiran berkas, Alur Persetujuan stepper horizontal, Riwayat Aktivitas, footer Buat Procurement Requisition.
+- Status `pending` dilabeli **Menunggu Persetujuan**.
+- `request_get` menambah `pemohon_nama` dari `fw_users`.
+
+### Removed
+- Hero KPI lama (Pagu/Lingkup/Dokumen) dan kartu Lingkup multi-ruang terpisah diganti daftar kebutuhan datar.
+
 ## 2026-10-21 — sumber anggaran teks bebas
 
 ### Changed

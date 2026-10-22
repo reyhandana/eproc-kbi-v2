@@ -10,6 +10,8 @@
 
 Inbox persetujuan Procurement Request untuk approver (pola `request-approval`/`plan-approval`): daftar tugas milik user dan keputusan setuju / tolak / kembalikan. Alur berasal dari master alur sistem dengan flag `procurement_request` (seed dummy `140`).
 
+**Menu:** sementara **tidak tampil di sidebar** (`onmenu=0`, skrip `204`); section tetap **Procurement** agar mudah diaktifkan lagi nanti.
+
 ## Flow
 
 1. `approval_list`: tugas milik user (default Menunggu Anda), filter Tahun/Unit/Metode/Status, urut server, `summary`.

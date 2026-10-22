@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import ProgressSpinner from 'primevue/progressspinner';
@@ -20,6 +20,14 @@ import PaketListView from './components/PaketListView.vue';
 import PaketWorkspace from './components/PaketWorkspace.vue';
 import ProsesView from './components/ProsesView.vue';
 import './paket.css';
+
+// ============================================================
+// PROPS
+// ============================================================
+const props = defineProps({
+  /** Payload tab (dari modul scoped: paket_id + view). */
+  payload: { type: Object, default: null },
+});
 
 // ============================================================
 // COMPOSABLES
@@ -278,6 +286,26 @@ async function onPaketSaved(ev) {
 // ============================================================
 // LIFECYCLE
 // ============================================================
+/** Buka detail/proses dari payload tab (modul paket-tender dll.). */
+async function applyPayload(p) {
+  const id = String(p?.paket_id ?? '').trim();
+  if (!id) return;
+  const view = String(p?.view ?? 'detail').trim();
+  if (view === 'proses') {
+    goProses({ paket_id: id }, { tahap: p?.tahap });
+    return;
+  }
+  await goDetail({ paket_id: id });
+}
+
+watch(
+  () => props.payload,
+  (p) => {
+    void applyPayload(p);
+  },
+  { immediate: true, deep: true },
+);
+
 onMounted(() => window.addEventListener('fw:paket-saved', onPaketSaved));
 onUnmounted(() => window.removeEventListener('fw:paket-saved', onPaketSaved));
 </script>

@@ -2,7 +2,7 @@
 export const STATUS_LABEL = {
   draft: 'Draft',
   dikirim: 'Dikirim',
-  pending: 'Proses Persetujuan',
+  pending: 'Menunggu Persetujuan',
   disetujui: 'Disetujui',
   ditolak: 'Ditolak',
   dikembalikan: 'Revisi',

@@ -692,6 +692,7 @@ html[data-theme='dark'] .module-procurement-request-approval .drc-hl-match {
 
 /* ── Halaman daftar (desain RUP) ── */
 .module-procurement-request-approval .pl-page {
+  min-width: 0;
   flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;
@@ -699,7 +700,7 @@ html[data-theme='dark'] .module-procurement-request-approval .drc-hl-match {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0.75rem 1rem 1.25rem;
+  padding: 0 1rem;
   background: var(--drc-page-bg);
 }
 
@@ -881,6 +882,9 @@ html[data-theme='dark'] .module-procurement-request-approval .drc-hl-match {
 }
 
 .module-procurement-request-approval .pl-table-card {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
   background: var(--drc-surface);
   border: 1px solid var(--drc-border);
   border-radius: 0.7rem;
@@ -890,6 +894,9 @@ html[data-theme='dark'] .module-procurement-request-approval .drc-hl-match {
 
 /* Tabel lebih lebar dari kartu → scroll horizontal di dalam kartu. */
 .module-procurement-request-approval .pl-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
   overflow-x: auto;
 }
 

@@ -1,5 +1,15 @@
 # Changelog: paket
 
+## 2026-10-21 — buka dari modul metode
+
+### Changed
+- Menerima `payload.paket_id` (+ `view`) dari modul `paket-tender` / `paket-tender-terbatas` / `paket-penunjukan` untuk membuka detail/proses.
+
+## 2026-10-21 — nama menu Semua Pengadaan
+
+### Changed
+- Label menu `fw_modules.name` → **Semua Pengadaan** (skrip `211`); `module_id` tetap `paket`.
+
 ## 2026-10-14 (2)
 
 ### Changed

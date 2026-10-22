@@ -39,7 +39,7 @@ BEGIN
         INSERT INTO %I.fw_modules
             (module_id, module, name, description, menu, icon, active, onmenu, onview, sort_order, slug, created_at, updated_at)
         VALUES
-            ('procurement-request', 'ProcurementRequest', 'Procurement Request',
+            ('procurement-request', 'ProcurementRequest', 'Paket Pengadaan',
              'Bentuk dan kelola permintaan pengadaan dari RUP atau Purchase Request yang disetujui.',
              %L, 'ti ti-clipboard', 1, 1, 'tabpanel', 134, md5(random()::text || clock_timestamp()::text), NOW(), NOW()),
             ('procurement-request-approval', 'ProcurementRequestApproval', 'Persetujuan Procurement Request',

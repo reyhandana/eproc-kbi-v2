@@ -964,6 +964,16 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
         unitNama = org?.organisasi_nama ? String(org.organisasi_nama) : null;
     }
 
+    // Nama pemohon (pembuat request) untuk meta strip detail.
+    let pemohonNama: string | null = null;
+    const createdBy = String(row.created_by ?? '').trim();
+    if (createdBy && (await knex.schema.hasTable('fw_users'))) {
+        const user = (await knex('fw_users').where({ user_id: createdBy }).first('nama')) as
+            | { nama?: unknown }
+            | undefined;
+        pemohonNama = user?.nama ? String(user.nama) : null;
+    }
+
     // Riwayat persetujuan + aktivitas (audit request digabung keputusan approver nyata).
     const approval = await loadRequestApprovalTimeline(knex, tenantId, requestId);
     const aktivitas = mergeAktivitas(
@@ -998,6 +1008,7 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
         proc_req: procReq,
         alokasi_status: alokasi,
         unit_nama: unitNama,
+        pemohon_nama: pemohonNama,
         approval,
         aktivitas,
         detail: detail ?? null,

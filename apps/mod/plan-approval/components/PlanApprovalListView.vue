@@ -295,14 +295,23 @@ defineExpose({ reload: loadRows });
     
       <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
         <Button
-          :label="summaryToggleLabel"
           :icon="summaryToggleIcon"
           severity="secondary"
           outlined
           size="small"
+          :aria-label="summaryToggleLabel"
           :aria-pressed="showSummary"
           @click="toggleSummary"
         />
+        <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" aria-haspopup="true" @click="toggleExport">
+          <template #default>
+            <i class="pi pi-download" aria-hidden="true"></i>
+            <span>Export</span>
+            <i class="pi pi-angle-down" aria-hidden="true"></i>
+          </template>
+        </Button>
+        <Menu ref="exportMenuRef" :model="exportItems" popup />
+        <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
       </div>
     </header>
 
@@ -369,15 +378,6 @@ defineExpose({ reload: loadRows });
           <i class="pi pi-times" aria-hidden="true"></i>
         </button>
       </div>
-      <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" aria-haspopup="true" @click="toggleExport">
-        <template #default>
-          <i class="pi pi-download" aria-hidden="true"></i>
-          <span>Export</span>
-          <i class="pi pi-angle-down" aria-hidden="true"></i>
-        </template>
-      </Button>
-      <Menu ref="exportMenuRef" :model="exportItems" popup />
-      <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
     </section>
 
     <!-- ── Tabel ── -->
@@ -393,8 +393,10 @@ defineExpose({ reload: loadRows });
           :sort-field="sortField"
           :sort-order="sortOrder"
           class="pl-table"
+          scrollable
+          scroll-height="flex"
           @sort="onSort"
-        >
+      >
           <template #empty>
             <div class="pl-empty">
               {{ filterStatus === 'menunggu' ? 'Tidak ada paket yang menunggu persetujuan Anda.' : 'Tidak ada data untuk filter ini.' }}

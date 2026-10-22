@@ -287,14 +287,21 @@ defineExpose({ reload: loadRows });
     
       <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
         <Button
-          :label="summaryToggleLabel"
           :icon="summaryToggleIcon"
           severity="secondary"
           outlined
           size="small"
+          :aria-label="summaryToggleLabel"
           :aria-pressed="showSummary"
           @click="toggleSummary"
         />
+        <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" @click="exportCsv">
+          <template #default>
+            <i class="pi pi-download" aria-hidden="true"></i>
+            <span>Export CSV</span>
+          </template>
+        </Button>
+        <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
       </div>
     </header>
 
@@ -335,19 +342,15 @@ defineExpose({ reload: loadRows });
           <i class="pi pi-times" aria-hidden="true"></i>
         </button>
       </div>
-      <Button severity="secondary" outlined size="small" class="pl-export" :loading="exporting" @click="exportCsv">
-        <template #default>
-          <i class="pi pi-download" aria-hidden="true"></i>
-          <span>Export CSV</span>
-        </template>
-      </Button>
-      <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
     </section>
 
     <!-- ── Tabel ── -->
     <section class="pl-table-card">
       <div class="pl-table-scroll">
-        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" @sort="onSort">
+        <DataTable :value="rows" :loading="loading" data-key="paket_tahap_id" lazy removable-sort :sort-field="sortField" :sort-order="sortOrder" class="pl-table" scrollable
+          scroll-height="flex"
+          @sort="onSort"
+      >
           <template #empty>
             <div class="pl-empty">{{ isPenyedia ? 'Belum ada pemasukan penawaran untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap pemasukan penawaran untuk filter ini.' }}</div>
           </template>
