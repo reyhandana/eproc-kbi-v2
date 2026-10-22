@@ -7,7 +7,7 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useAuthStore } from '@/stores/auth';
 import PenawaranDetailView from './components/PenawaranDetailView.vue';
 import PenawaranListView from './components/PenawaranListView.vue';
-import './pemasukan-penawaran.css';
+import './stage-pemasukan-penawaran.css';
 
 // ============================================================
 // PROPS

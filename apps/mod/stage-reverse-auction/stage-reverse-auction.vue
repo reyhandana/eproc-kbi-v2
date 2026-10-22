@@ -7,7 +7,7 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useAuthStore } from '@/stores/auth';
 import LelangDetailView from './components/LelangDetailView.vue';
 import LelangListView from './components/LelangListView.vue';
-import './reverse-auction.css';
+import './stage-reverse-auction.css';
 
 // ============================================================
 // PROPS

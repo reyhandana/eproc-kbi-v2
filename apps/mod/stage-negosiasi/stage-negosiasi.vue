@@ -7,7 +7,7 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useAuthStore } from '@/stores/auth';
 import NegoDetailView from './components/NegoDetailView.vue';
 import NegoListView from './components/NegoListView.vue';
-import './negosiasi.css';
+import './stage-negosiasi.css';
 
 // ============================================================
 // PROPS

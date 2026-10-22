@@ -23,7 +23,7 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import emptyTableImg from '@/assets/fw-empty-table.png';
 import EprocDomainCard from '../_shared/EprocDomainCard.vue';
-import './bidding.css';
+import './stage-bidding.css';
 
 // ============================================================
 // COMPOSABLES

@@ -7,7 +7,7 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useAuthStore } from '@/stores/auth';
 import KualDetailView from './components/KualDetailView.vue';
 import KualListView from './components/KualListView.vue';
-import './prakualifikasi.css';
+import './stage-prakualifikasi.css';
 
 // ============================================================
 // PROPS

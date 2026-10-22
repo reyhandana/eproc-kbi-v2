@@ -7,7 +7,7 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useAuthStore } from '@/stores/auth';
 import PnlDetailView from './components/PnlDetailView.vue';
 import PnlListView from './components/PnlListView.vue';
-import './evaluasi-teknis.css';
+import './stage-evaluasi-teknis.css';
 
 // ============================================================
 // PROPS

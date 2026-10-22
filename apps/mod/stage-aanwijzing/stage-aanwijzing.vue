@@ -7,7 +7,7 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useAuthStore } from '@/stores/auth';
 import AanwijzingDetailView from './components/AanwijzingDetailView.vue';
 import AanwijzingListView from './components/AanwijzingListView.vue';
-import './aanwijzing.css';
+import './stage-aanwijzing.css';
 
 // ============================================================
 // PROPS

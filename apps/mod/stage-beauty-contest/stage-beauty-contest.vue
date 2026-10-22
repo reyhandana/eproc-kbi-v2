@@ -7,7 +7,7 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useAuthStore } from '@/stores/auth';
 import BcDetailView from './components/BcDetailView.vue';
 import BcListView from './components/BcListView.vue';
-import './beauty-contest.css';
+import './stage-beauty-contest.css';
 
 // ============================================================
 // PROPS

@@ -7,7 +7,7 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useAuthStore } from '@/stores/auth';
 import MasaDetailView from './components/MasaDetailView.vue';
 import MasaListView from './components/MasaListView.vue';
-import './masa-sanggah.css';
+import './stage-masa-sanggah.css';
 
 // ============================================================
 // PROPS
