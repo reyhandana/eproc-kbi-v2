@@ -1,4 +1,4 @@
-# SPEC: reverse-auction
+# SPEC: stage-reverse-auction
 
 | Field | Nilai |
 |-------|-------|
@@ -33,7 +33,7 @@ Menu sendiri untuk tahap **Reverse Auction** (`tahap_kode = reverse_auction`): d
 ## Tabel DB
 ### Ditulis
 `lelang`, `lelang_bid`, `audit_log`.
-> Dualitas: aksi lelang juga ada di modul `bidding` (tidak diubah) dan tahap di `paket`. Logika modul ini: `_shared/eprocLelangService.ts` + `eprocLelangHelpers.ts` (salinan aturan murni dari `bidding/helpers.ts`, dengan tes).
+> Dualitas: aksi lelang juga ada di modul `stage-bidding` (tidak diubah) dan tahap di `paket`. Logika modul ini: `_shared/eprocLelangService.ts` + `eprocLelangHelpers.ts` (salinan aturan murni dari `bidding/helpers.ts`, dengan tes).
 ### Dibaca
 `paket`, `paket_tahap`, `md_tahap`, `tender_undangan`, `evaluasi_hasil`, `vendor`, `vendor_user`.
 

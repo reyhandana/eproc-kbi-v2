@@ -1,4 +1,4 @@
-# SPEC: aanwijzing
+# SPEC: stage-aanwijzing
 
 | Field | Nilai |
 |-------|-------|
@@ -55,7 +55,7 @@ Registrasi + RBAC + tautan `md_tahap_module`: `docs/database/script/170_register
 Batal + multi-baris per tahap: `docs/database/script/236_aanwijzing_batal_riwayat.sql` (unique parsial aktif; kolom `dibatalkan_*`).
 
 ## Event/Notifikasi
-Verifikasi kehadiran dan jawaban → notifikasi ke PIC penyedia (non-kritis, `eprocNotify`, tautan modul `aanwijzing`).
+Verifikasi kehadiran dan jawaban → notifikasi ke PIC penyedia (non-kritis, `eprocNotify`, tautan modul `stage-aanwijzing`).
 
 ## Dependensi Helper `_shared`
 `eprocAanwijzingService`, `eprocAanwijzingHelpers` (+tes), `eprocTahapContext` (+tes: tenant, aktor penyedia, own-data, audit, notifikasi), `fwModuleHelpers`, `vendorFileStorage`, `eprocMdHelpers` (`unwrapList`).

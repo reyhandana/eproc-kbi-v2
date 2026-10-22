@@ -1,4 +1,9 @@
-# Changelog: masa-sanggah
+# Changelog: stage-masa-sanggah
+
+## 2026-10-22
+
+### Changed
+- `module_id` diganti menjadi `stage-masa-sanggah` (label menu tidak berubah).
 
 ## 2026-10-14
 
@@ -9,7 +14,7 @@
 ### Changed
 - Logika masa sanggah dipindah dari `paket/stages/masa_sanggah/{service,helpers}.ts` ke `_shared/eprocSanggahService.ts` / `eprocSanggahHelpers.ts` (file lama kini re-export). `sanggahGet`/`sanggahDokumen*` kini mengenali aktor penyedia (own-data); perilaku panitia tidak berubah. Pengajuan sanggah penyedia memakai layanan yang sama.
 - Tautan "Buka Masa Sanggah" di panel tahap detail paket (sebelumnya mengarah ke modul `evaluasi`).
-- Notifikasi pengajuan sanggah ke PIC paket kini membuka modul `masa-sanggah`.
+- Notifikasi pengajuan sanggah ke PIC paket kini membuka modul `stage-masa-sanggah`.
 
 ### Fixed
 - (kosong)

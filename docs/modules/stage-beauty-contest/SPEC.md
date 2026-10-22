@@ -1,4 +1,4 @@
-# SPEC: beauty-contest
+# SPEC: stage-beauty-contest
 
 | Field | Nilai |
 |-------|-------|
@@ -50,7 +50,7 @@ Menu sendiri untuk tahap **Beauty Contest**: daftar sesi per paket dengan kolom 
 Registrasi + RBAC + tautan `md_tahap_module`: `docs/database/script/171_register_beauty_contest_module.sql`.
 
 ## Event/Notifikasi
-Verifikasi kehadiran → notifikasi ke PIC penyedia (non-kritis, tautan modul `beauty-contest`).
+Verifikasi kehadiran → notifikasi ke PIC penyedia (non-kritis, tautan modul `stage-beauty-contest`).
 
 ## Dependensi Helper `_shared`
 `eprocBeautyContestService`, `eprocBeautyContestHelpers` (+tes), `eprocAanwijzingHelpers` (enum metode/presensi/berkas, parser waktu), `eprocTahapContext`, `fwModuleHelpers`, `vendorFileStorage`, `eprocMdHelpers`.

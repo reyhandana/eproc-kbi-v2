@@ -1,4 +1,9 @@
-# Changelog: pemasukan-penawaran
+# Changelog: stage-pemasukan-penawaran
+
+## 2026-10-22
+
+### Changed
+- `module_id` diganti menjadi `stage-pemasukan-penawaran` (label menu tidak berubah).
 
 ## 2026-10-14 (rincian harga penyedia)
 
@@ -14,8 +19,8 @@
 
 ### Changed
 - Logika SPH panitia dipindah dari `paket/stages/penawaran_harga/{service,helpers}.ts` ke `_shared/eprocPenawaranService.ts` / `eprocPenawaranHelpers.ts` (file lama re-export). Layanan kini juga melayani penyedia (daftar, detail, kirim penawaran, unggah dokumen) dengan validasi yang sama seperti sisi penyedia lama.
-- Tautan "Buka Pemasukan Penawaran" di panel tahap detail paket (sebelumnya ke modul `bidding`).
-- Notifikasi penawaran masuk membuka modul `pemasukan-penawaran`.
+- Tautan "Buka Pemasukan Penawaran" di panel tahap detail paket (sebelumnya ke modul `stage-bidding`).
+- Notifikasi penawaran masuk membuka modul `stage-pemasukan-penawaran`.
 
 ### Fixed
 - (kosong)

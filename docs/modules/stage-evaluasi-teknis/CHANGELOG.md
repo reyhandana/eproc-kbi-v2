@@ -1,4 +1,9 @@
-# Changelog: evaluasi-teknis
+# Changelog: stage-evaluasi-teknis
+
+## 2026-10-22
+
+### Changed
+- `module_id` diganti menjadi `stage-evaluasi-teknis` (label menu tidak berubah).
 
 ## 2026-10-14
 

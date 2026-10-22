@@ -1,4 +1,4 @@
-# SPEC: masa-sanggah
+# SPEC: stage-masa-sanggah
 
 | Field | Nilai |
 |-------|-------|
@@ -51,7 +51,7 @@ Menu sendiri untuk tahap **Masa Sanggah**: daftar masa sanggah per paket (status
 Registrasi + RBAC + tautan `md_tahap_module`: `docs/database/script/172_register_masa_sanggah_module.sql`.
 
 ## Event/Notifikasi
-Sanggah diajukan penyedia → notifikasi ke PIC paket; keputusan diterima/ditolak → notifikasi ke penyedia (non-kritis, tautan modul `masa-sanggah`).
+Sanggah diajukan penyedia → notifikasi ke PIC paket; keputusan diterima/ditolak → notifikasi ke penyedia (non-kritis, tautan modul `stage-masa-sanggah`).
 
 ## Dependensi Helper `_shared`
 `eprocSanggahService`, `eprocSanggahHelpers` (+tes), `eprocTahapContext`, `fwModuleHelpers`, `vendorFileStorage`, `eprocMdHelpers`.

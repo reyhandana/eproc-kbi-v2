@@ -1,4 +1,4 @@
-# SPEC: evaluasi-teknis
+# SPEC: stage-evaluasi-teknis
 
 | Field | Nilai |
 |-------|-------|

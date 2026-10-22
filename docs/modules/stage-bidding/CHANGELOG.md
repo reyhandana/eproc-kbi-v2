@@ -1,4 +1,9 @@
-# Changelog: bidding
+# Changelog: stage-bidding
+
+## 2026-10-22
+
+### Changed
+- `module_id` diganti menjadi `stage-bidding` (label menu tidak berubah).
 
 ## 2026-10-12
 
@@ -30,7 +35,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Added
 
-- Handler `apps/mod/bidding/bidding.ts` — `data_list`, `bidding_ronde_*`, `bidding_submission_*`, picklist; validasi submit (peserta included, jendela waktu, ceiling, perbaikan harga, wajib dokumen/harga, sealed); stub `lelang_*` → "Lelang belum aktif (Fase 3)".
+- Handler `apps/mod/stage-bidding/stage-bidding.ts` — `data_list`, `bidding_ronde_*`, `bidding_submission_*`, picklist; validasi submit (peserta included, jendela waktu, ceiling, perbaikan harga, wajib dokumen/harga, sealed); stub `lelang_*` → "Lelang belum aktif (Fase 3)".
 - UI `bidding.vue` + CSS — panitia (konfigurasi/buka/tutup/filter peserta/unseal) + vendor (submit sealed).
 - Helpers + tes: `helpers.ts` / `helpers.test.ts` (`resolveVendorId` lokal, ceiling/perbaikan, jendela waktu).
 - Stage hook di `_shared/paketStages/bidding/` — `validateCanClose` semua ronde `closed` (query Knex, tanpa impor handler bidding).

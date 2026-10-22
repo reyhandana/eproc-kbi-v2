@@ -1,4 +1,4 @@
-# SPEC: pascakualifikasi
+# SPEC: stage-pascakualifikasi
 
 | Field | Nilai |
 |-------|-------|
@@ -53,7 +53,7 @@ Menu sendiri untuk tahap **Pascakualifikasi** (`tahap_kode = pascakualifikasi`):
 Registrasi + RBAC + tautan `md_tahap_module`: `docs/database/script/175_register_kualifikasi_modules.sql`.
 
 ## Event/Notifikasi
-Dokumen diunggah penyedia → notifikasi ke PIC paket; keputusan → notifikasi ke penyedia (non-kritis, tautan modul `pascakualifikasi`).
+Dokumen diunggah penyedia → notifikasi ke PIC paket; keputusan → notifikasi ke penyedia (non-kritis, tautan modul `stage-pascakualifikasi`).
 
 ## Dependensi Helper `_shared`
 `eprocKualifikasiService`, `eprocKualifikasiHelpers` (+tes), `eprocTahapContext`, `eprocAanwijzingHelpers` (parser teks), `fwModuleHelpers`, `vendorFileStorage`, `eprocMdHelpers`.

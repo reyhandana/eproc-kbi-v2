@@ -1,4 +1,9 @@
-# Changelog: pascakualifikasi
+# Changelog: stage-pascakualifikasi
+
+## 2026-10-22
+
+### Changed
+- `module_id` diganti menjadi `stage-pascakualifikasi` (label menu tidak berubah).
 
 ## 2026-10-14
 

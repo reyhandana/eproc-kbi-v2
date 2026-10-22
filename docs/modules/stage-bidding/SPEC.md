@@ -1,4 +1,4 @@
-# SPEC: bidding
+# SPEC: stage-bidding
 
 | Field | Nilai |
 |-------|-------|
@@ -101,7 +101,7 @@ Jumlah dan label ronde bebas. Tiga contoh konfigurasi Tim Pengadaan:
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `paket` | baca `paket_tahap`; Stage hook Task 2 | Knex + file `stages/bidding/*` di paket — **bukan** panggil handler paket dari Vue bidding |
+| `paket` | baca `paket_tahap`; Stage hook Task 2 | Knex + file `stages/bidding/*` di paket — **bukan** panggil handler paket dari Vue stage-bidding |
 | `master-data` | baca `bidding_tipe_ronde` | Knex / picklist lokal |
 | `tender` | baca undangan (kandidat) | Knex — bukan submission harga |
 | `vendor` | baca `vendor_user` | Own-data |
@@ -120,7 +120,7 @@ Tidak boleh: impor `{module_id}.ts` lain, `module('modul-lain', …)` dari Vue.
 
 | action_id | option | action | Deskripsi | Group | log |
 |-----------|--------|--------|-----------|-------|-----|
-| `data_list` | `data` | `list` | Akses modul bidding | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
+| `data_list` | `data` | `list` | Akses modul stage-bidding | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
 | `bidding_ronde_list` | `bidding_ronde` | `list` | Daftar ronde per tahap/paket | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
 | `bidding_ronde_konfigurasi` | `bidding_ronde` | `konfigurasi` | Buat/ubah ronde draft | `developer`, `tim-pengadaan` | 1 |
 | `bidding_ronde_buka` | `bidding_ronde` | `buka` | Buka ronde → ongoing | `developer`, `tim-pengadaan` | 1 |

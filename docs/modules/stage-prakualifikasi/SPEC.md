@@ -1,4 +1,4 @@
-# SPEC: prakualifikasi
+# SPEC: stage-prakualifikasi
 
 | Field | Nilai |
 |-------|-------|
@@ -53,7 +53,7 @@ Menu sendiri untuk tahap **Prakualifikasi** (`tahap_kode = prakualifikasi`): men
 Registrasi + RBAC + tautan `md_tahap_module`: `docs/database/script/175_register_kualifikasi_modules.sql`.
 
 ## Event/Notifikasi
-Dokumen diunggah penyedia → notifikasi ke PIC paket; keputusan → notifikasi ke penyedia (non-kritis, tautan modul `prakualifikasi`).
+Dokumen diunggah penyedia → notifikasi ke PIC paket; keputusan → notifikasi ke penyedia (non-kritis, tautan modul `stage-prakualifikasi`).
 
 ## Dependensi Helper `_shared`
 `eprocKualifikasiService`, `eprocKualifikasiHelpers` (+tes), `eprocTahapContext`, `eprocAanwijzingHelpers` (parser teks), `fwModuleHelpers`, `vendorFileStorage`, `eprocMdHelpers`.

@@ -1,4 +1,4 @@
-# SPEC: negosiasi
+# SPEC: stage-negosiasi
 
 | Field | Nilai |
 |-------|-------|

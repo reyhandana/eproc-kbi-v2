@@ -1,4 +1,4 @@
-# SPEC: pemasukan-penawaran
+# SPEC: stage-pemasukan-penawaran
 
 | Field | Nilai |
 |-------|-------|
@@ -31,7 +31,7 @@ Menu sendiri untuk tahap **Pemasukan Surat Penawaran Harga (SPH)** (`tahap_kode 
 ## Tabel DB
 ### Ditulis
 `bidding_submission`, `bidding_submission_dokumen`, `penawaran_pemeriksaan`, `penawaran_rincian`, `audit_log`.
-> Dualitas: tabel `bidding_*` dimiliki modul `bidding`; tahap SPH di `paket` dan `paket-pekerjaan` juga menulisnya. Logika bersama: `_shared/eprocPenawaranService.ts`.
+> Dualitas: tabel `bidding_*` dimiliki modul `stage-bidding`; tahap SPH di `paket` dan `paket-pekerjaan` juga menulisnya. Logika bersama: `_shared/eprocPenawaranService.ts`.
 ### Dibaca
 `paket`, `paket_tahap`, `paket_item`, `md_tahap`, `bidding_ronde`, `bidding_ronde_peserta`, `tender_undangan`, `paket_vendor`, `vendor`, `vendor_detail`, `vendor_user`.
 
@@ -54,7 +54,7 @@ Menu sendiri untuk tahap **Pemasukan Surat Penawaran Harga (SPH)** (`tahap_kode 
 Registrasi + RBAC + tautan `md_tahap_module`: `docs/database/script/173_register_pemasukan_penawaran_module.sql`.
 
 ## Event/Notifikasi
-Penawaran masuk/diperbarui → notifikasi ke PIC paket; keputusan pemeriksaan → notifikasi ke penyedia (non-kritis, tautan modul `pemasukan-penawaran`).
+Penawaran masuk/diperbarui → notifikasi ke PIC paket; keputusan pemeriksaan → notifikasi ke penyedia (non-kritis, tautan modul `stage-pemasukan-penawaran`).
 
 ## Dependensi Helper `_shared`
 `eprocPenawaranService`, `eprocPenawaranHelpers` (+tes), `eprocBiddingRules`, `eprocAanwijzingHelpers` (parser teks/enum), `eprocTahapContext`, `fwModuleHelpers`, `vendorFileStorage`, `eprocMdHelpers`.
