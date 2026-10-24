@@ -1108,8 +1108,17 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
 }
 
 /**
- * Catat atau perbarui pembayaran dari keuangan.
- * Kunci unik adalah organisasi + ID transaksi eksternal. ID yang sama tidak boleh pindah tagihan.
+ * Catat atau perbarui pembayaran dari keuangan (`payment_sync`).
+ *
+ * Kontrak payload integrasi (POST `/api/m/contract-payment/payment/sync`, body `data`):
+ * - `payment_request_id` (wajib, UUID) — tagihan yang sudah `approved`
+ * - `external_transaction_id` (wajib, string ≤128) — ID unik di ERP/keuangan per tenant
+ * - `paid_amount` (wajib, number) — alias legacy: `payment_transaction_nilai`
+ * - `paid_at` (opsional, ISO-8601 / timestamp) — alias: `payment_transaction_dibayar_pada`
+ * - `status` (opsional) — `pending` | `processing` | `paid` | `failed` | `reversed`; alias: `payment_transaction_status`
+ *
+ * Respons sukses: `{ ok: true, payment_transaction_id, status }`. Upsert by `(tenant_id, external_transaction_id)`;
+ * ID eksternal yang sudah terikat tagihan lain → ditolak. Detail: `docs/modules/contract-payment/SPEC.md` §Integrasi keuangan.
  */
 export async function paymentSync(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);

@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Kontrak integrasi keuangan
+
+### Added
+
+- SPEC §Integrasi keuangan: format payload `payment_sync` untuk sistem ERP/keuangan.
+
+### Changed
+
+- JSDoc `paymentSync` di `eprocContractPaymentService` selaras SPEC.
+
 ## 2026-10-24 — Syarat termin mengunci persetujuan
 
 ### Added

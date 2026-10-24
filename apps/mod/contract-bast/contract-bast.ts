@@ -4,6 +4,7 @@ import {
     bastGet,
     bastList,
     bastSubmit,
+    bastHandoffInventory,
     findingList,
     findingUpsert,
     handoverInspect,
@@ -50,6 +51,8 @@ export async function handle(
             return bastDecide(knex, ctx, { ...params, decision: 'approve' });
         case 'bast_reject':
             return bastDecide(knex, ctx, { ...params, decision: 'reject' });
+        case 'bast_handoff_inventory':
+            return bastHandoffInventory(knex, ctx, params);
         case 'handover_submit':
             return handoverSubmit(knex, ctx, params);
         case 'handover_inspect':

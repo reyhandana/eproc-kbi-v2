@@ -103,6 +103,9 @@ Tidak boleh: impor handler modul lain, `module('modul-lain')` dari Vue.
 | `handover_submit` | `handover` | `submit` | Ajukan serah terima | `developer`, `tim-pengadaan`, `vendor` | 0 |
 | `handover_inspect` | `handover` | `inspect` | Jadwalkan, mulai, atau catat hasil | `developer`, `pemeriksa-bast`, `pengawas-teknis` | 1 |
 | `finding_upsert` | `finding` | `upsert` | Catat atau perbarui temuan | `developer`, `pengawas-teknis` | 0 |
+| `bast_handoff_inventory` | `bast` | `handoff_inventory` | Hook serah ke gudang/inventory (stub) | `developer`, `tim-pengadaan`, `pemeriksa-bast` | 0 |
+
+`bast_handoff_inventory` menerima `bast_id`. Bila `inventory_enabled` tenant off → `{ ok: true, skipped: true }`. Bila on, masih stub (`skipped: true`, `stub: true`) sampai integrasi modul `inventory` tersedia.
 
 ## Event / Notifikasi
 
@@ -129,3 +132,4 @@ Tidak boleh: impor handler modul lain, `module('modul-lain')` dari Vue.
 - Milestone, progres, termin, tagihan
 - Garansi dan evaluasi vendor
 - Mengubah invoice menjadi lunas saat BAST disahkan
+- Mutasi stok, kartu aset, atau penerimaan barang di modul `inventory` (hanya hook `bast_handoff_inventory`; implementasi penuh di fase integrasi)

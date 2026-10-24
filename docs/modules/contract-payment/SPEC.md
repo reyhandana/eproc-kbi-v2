@@ -110,6 +110,36 @@ Tidak boleh: impor handler modul lain, `module('modul-lain')` dari Vue.
 
 `payment_sync` menerima `payment_request_id`, `external_transaction_id`, `paid_amount`, `paid_at`, `status`. Tagihan harus sudah disetujui.
 
+## Integrasi keuangan (`payment_sync`)
+
+Sistem keuangan/ERP memanggil dispatcher FW-Integra (Bearer JWT grup `keu` atau `developer`). Payload bisnis di field `data` request standar (`_t`, `_r`, `_v`).
+
+| Field | Wajib | Tipe | Keterangan |
+|-------|-------|------|------------|
+| `payment_request_id` | ya | UUID | Tagihan (`payment_request`) berstatus `approved` |
+| `external_transaction_id` | ya | string (≤128) | ID transaksi unik per organisasi di sistem keuangan |
+| `paid_amount` | ya | number | Nominal transaksi; alias kolom: `payment_transaction_nilai` |
+| `paid_at` | tidak | datetime ISO | Waktu pembayaran; alias: `payment_transaction_dibayar_pada` |
+| `status` | tidak | enum | `pending`, `processing`, `paid`, `failed`, `reversed` — alias: `payment_transaction_status` |
+
+**Perilaku:** upsert pada `payment_transaction` dengan kunci `(tenant_id, external_transaction_id)`. Pemanggilan ulang dengan ID yang sama memperbarui baris yang sama. ID eksternal yang sudah terikat `payment_request_id` lain ditolak. Total baris berstatus `paid` pada tagihan yang sama tidak boleh melebihi `payment_request_disetujui`. Termin terkait dihitung ulang setelah sinkron.
+
+**Respons sukses (`result`):** `{ "ok": true, "payment_transaction_id": "<uuid>", "status": "<enum>" }`.
+
+**Contoh `data` (plain):**
+
+```json
+{
+  "payment_request_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "external_transaction_id": "ERP-2026-INV-0042",
+  "paid_amount": 150000000,
+  "paid_at": "2026-10-24T10:30:00+07:00",
+  "status": "paid"
+}
+```
+
+Implementasi: `eprocContractPaymentService.paymentSync`. Bukan API buku besar — hanya pencatatan referensi pembayaran untuk kontrak.
+
 ## Event / Notifikasi
 
 | Peristiwa | Kanal | Penerima |
@@ -129,6 +159,6 @@ Kegagalan kirim notifikasi tidak membatalkan simpan.
 
 ## Bukan Tanggung Jawab Modul Ini
 
-- Buku besar, pajak, atau pencairan di sistem keuangan
+- Buku besar, pajak, workflow approval, atau pencairan di sistem keuangan (modul ini hanya menerima `payment_sync` sebagai catatan referensi)
 - Mengubah nilai berjalan kontrak (addendum)
 - Menerbitkan BAST atau mengesahkan progres

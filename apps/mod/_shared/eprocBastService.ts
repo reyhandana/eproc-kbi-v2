@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
+import { loadFlags } from './eprocFlags.js';
 import { startApproval } from './eprocApproval.js';
 import { canVendorAccessContract } from './eprocContractHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
@@ -1482,4 +1483,22 @@ async function readHandoverBundle(
             .orderBy('created_at', 'desc')
         : [];
     return bundle;
+}
+
+/**
+ * Hook serah BAST ke modul inventory/gudang (stub fase 2.4).
+ * Integrasi nyata menyusul; saat flag tenant off atau belum diimplementasi → no-op aman.
+ */
+export async function bastHandoffInventory(
+    knex: Knex,
+    ctx: BastActorCtx,
+    params: Record<string, unknown>,
+): Promise<{ ok: true; skipped: true; stub?: true }> {
+    const tenantId = tenantOf(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    requireBastUuid(params.bast_id, BAST_MSG.NOT_FOUND);
+    if (!flags.inventory_enabled) {
+        return { ok: true, skipped: true };
+    }
+    return { ok: true, skipped: true, stub: true };
 }

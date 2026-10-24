@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Hook inventory (stub)
+
+### Added
+
+- Action `bast_handoff_inventory` (handler stub; registrasi RBAC di skrip `287`).
+- SPEC: payload `bast_id`, respons skip, batas tanggung jawab vs modul `inventory`.
+
 ## 2026-10-24 — Verifikasi Fase 1
 
 ### Added
