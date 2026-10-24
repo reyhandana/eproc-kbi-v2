@@ -354,6 +354,60 @@ async function notifyUsers(
     }
 }
 
+/** Tanggal tersimpan menjadi YYYY-MM-DD (string atau Date lokal). */
+function milestoneDayKey(value: unknown): string {
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+        const month = String(value.getMonth() + 1).padStart(2, '0');
+        const day = String(value.getDate()).padStart(2, '0');
+        return `${value.getFullYear()}-${month}-${day}`;
+    }
+    const text = String(value ?? '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : '';
+}
+
+/** Tenggat hari ini, tujuh hari ke depan, atau sudah lewat. Kosong bila masih jauh. */
+function milestoneDueFlag(iso: string | null): 'soon' | 'late' | null {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const due = Date.parse(`${iso}T00:00:00Z`);
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const diff = Math.round((due - today) / 86_400_000);
+    if (!Number.isFinite(diff)) return null;
+    if (diff < 0) return 'late';
+    if (diff <= 7) return 'soon';
+    return null;
+}
+
+/** Ingatkan PIC, pengawas, dan penyedia saat tenggat milestone dekat atau terlewat. */
+async function notifyMilestoneWindow(
+    knex: Knex,
+    ctx: ProgressCtx,
+    jatuhTempo: string | null,
+    judul: string,
+    entityId: string,
+    contract: Record<string, unknown>,
+    milestonePic: string | null,
+    hasPic: boolean,
+): Promise<void> {
+    const flag = milestoneDueFlag(jatuhTempo);
+    if (!flag) return;
+    const penerima = [
+        ...(await pengawasIds(knex)),
+        ...(await vendorUserIds(knex, String(contract.vendor_id ?? ''))),
+    ];
+    if (hasPic) penerima.push(String(contract.pic_user_id ?? ''));
+    if (milestonePic) penerima.push(milestonePic);
+    const when = flag === 'late' ? 'sudah melewati tenggat' : 'mendekati tenggat (7 hari)';
+    await notifyUsers(
+        knex,
+        penerima,
+        ctx.userId,
+        flag === 'late' ? 'Milestone terlambat' : 'Milestone mendekati tenggat',
+        `Milestone ${judul} ${when}.`,
+        entityId,
+    );
+}
+
 /** Anggota grup pengawas teknis. */
 async function pengawasIds(knex: Knex): Promise<string[]> {
     if (!(await knex.schema.hasTable('fw_group_has_users'))) return [];
@@ -621,7 +675,7 @@ export async function milestoneUpsert(knex: Knex, ctx: ProgressCtx, params: Reco
                     .returning('contract_milestone_id')) as unknown;
                 const id = insertedId(inserted, 'contract_milestone_id');
                 await audit(trx, ctx, tenantId, 'contract_milestone', id, 'upsert', null, { judul, bobot, aktif });
-                return id;
+                return { id, dueChanged: Boolean(jatuhTempo) };
             }
 
             const existing = (await trx('contract_milestone')
@@ -647,9 +701,22 @@ export async function milestoneUpsert(knex: Knex, ctx: ProgressCtx, params: Reco
                 updated_at: trx.fn.now(),
             });
             await audit(trx, ctx, tenantId, 'contract_milestone', milestoneId, 'upsert', existing, { judul, bobot, aktif });
-            return milestoneId;
+            const previousDue = milestoneDayKey(existing.contract_milestone_jatuh_tempo);
+            return { id: milestoneId, dueChanged: previousDue !== (jatuhTempo ?? '') };
         });
-        return { result: { ok: true, contract_milestone_id: savedId }, message: 'Milestone berhasil disimpan.' };
+        if (savedId.dueChanged) {
+            await notifyMilestoneWindow(
+                knex,
+                ctx,
+                jatuhTempo,
+                judul,
+                savedId.id,
+                contract,
+                picUserId,
+                columns.pic,
+            );
+        }
+        return { result: { ok: true, contract_milestone_id: savedId.id }, message: 'Milestone berhasil disimpan.' };
     } catch (err) {
         reraise(err);
     }

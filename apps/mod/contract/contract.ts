@@ -4,6 +4,8 @@ import {
     contractGet,
     contractList,
     contractUnitPicklist,
+    documentList,
+    documentUpsert,
     contractUpdateMeta,
     contractVendorPicklist,
     dataList,
@@ -36,6 +38,10 @@ export async function handle(
             return contractVendorPicklist(knex, ctx, params);
         case 'contract_unit_picklist':
             return contractUnitPicklist(knex, ctx, params);
+        case 'document_list':
+            return documentList(knex, ctx, params);
+        case 'document_upsert':
+            return documentUpsert(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

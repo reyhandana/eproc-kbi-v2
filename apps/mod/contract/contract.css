@@ -505,6 +505,23 @@ html[data-theme='dark'] .module-contract .drc-status-tag--danger { color: #f8717
   font-size: 0.75rem;
 }
 
+.module-contract .ct-doc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.module-contract .ct-activity-filter {
+  max-width: 16rem;
+  margin-top: 0.75rem;
+}
+
+.module-contract .ct-req,
+.ct-dialog .ct-req {
+  color: var(--drc-danger, var(--p-red-500, #dc2626));
+}
+
 .module-contract .ct-docs,
 .module-contract .ct-activity {
   list-style: none;

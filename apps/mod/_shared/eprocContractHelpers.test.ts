@@ -7,6 +7,7 @@ import {
     canVendorAccessContract,
     describeContractAktivitas,
     mapLegacyContractStatus,
+    parseContractDocumentInput,
     parseContractMetaPatch,
     resolveContractSort,
 } from './eprocContractHelpers.js';
@@ -129,6 +130,48 @@ describe('describeContractAktivitas', () => {
         assert.equal(describeContractAktivitas('activate').judul, 'Kontrak diaktifkan');
         assert.equal(describeContractAktivitas('update_meta').ikon, 'pi pi-pencil');
         assert.equal(describeContractAktivitas('lain').judul, 'Aktivitas kontrak');
+    });
+
+    it('mengelompokkan jejak anak kontrak untuk filter riwayat', () => {
+        const progres = describeContractAktivitas('submit', 'progress_report');
+        assert.equal(progres.judul, 'Laporan progres diajukan');
+        assert.equal(progres.jenis, 'progres');
+        const dokumen = describeContractAktivitas('upsert', 'contract_document');
+        assert.equal(dokumen.jenis, 'dokumen');
+        const bast = describeContractAktivitas('approve', 'bast');
+        assert.equal(bast.jenis, 'bast');
+        assert.equal(bast.nada, 'success');
+    });
+});
+
+describe('parseContractDocumentInput', () => {
+    it('menerima tautan, jenis, dan versi', () => {
+        const parsed = parseContractDocumentInput({
+            contract_document_tipe: 'BAST',
+            contract_document_nama: 'BAST parsial',
+            contract_document_url: 'https://berkas.example/bast.pdf',
+            contract_document_versi: 2,
+            contract_document_final: true,
+        });
+        assert.equal(parsed.tipe, 'bast');
+        assert.equal(parsed.nama, 'BAST parsial');
+        assert.equal(parsed.versi, 2);
+        assert.equal(parsed.final, true);
+    });
+
+    it('mengosongkan versi bila tidak diisi agar server menghitung nomor berikutnya', () => {
+        const parsed = parseContractDocumentInput({
+            tipe: 'lampiran',
+            url: 'http://berkas.example/a.pdf',
+        });
+        assert.equal(parsed.versi, null);
+        assert.equal(parsed.final, false);
+    });
+
+    it('menolak jenis atau tautan yang tidak sah', () => {
+        assert.throws(() => parseContractDocumentInput({ tipe: 'rahasia', url: 'https://x' }), /ERR_VALIDATE_422/);
+        assert.throws(() => parseContractDocumentInput({ tipe: 'lain', url: 'berkas.pdf' }), /ERR_VALIDATE_422/);
+        assert.throws(() => parseContractDocumentInput({ tipe: 'lain', url: 'https://x', versi: 0 }), /ERR_VALIDATE_422/);
     });
 });
 

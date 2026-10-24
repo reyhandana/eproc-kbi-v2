@@ -71,6 +71,28 @@ export const PAYMENT_METHOD_LABEL = {
   manual: 'Manual',
 };
 
+/** Label jenis dokumen (selaras CONTRACT_DOCUMENT_TYPES di helper). */
+export const DOCUMENT_TYPE_LABEL = {
+  kontrak: 'Kontrak',
+  spk: 'SPK / PO',
+  berita_acara: 'Berita acara',
+  progres: 'Progres',
+  invoice: 'Tagihan',
+  bast: 'BAST',
+  lampiran: 'Lampiran',
+  lain: 'Lainnya',
+};
+
+/** Pilihan filter tab riwayat. */
+export const ACTIVITY_KIND_LABEL = {
+  semua: 'Semua aktivitas',
+  kontrak: 'Kontrak',
+  dokumen: 'Dokumen',
+  progres: 'Progres',
+  pembayaran: 'Pembayaran',
+  bast: 'Pemeriksaan & BAST',
+};
+
 /** Label status (fallback ke nilai mentah). */
 export function statusLabel(status) {
   return STATUS_LABEL[status] || status || '—';
@@ -89,4 +111,9 @@ export function progressMethodLabel(value) {
 /** Label metode pembayaran. */
 export function paymentMethodLabel(value) {
   return PAYMENT_METHOD_LABEL[value] || value || '—';
+}
+
+/** Label jenis dokumen untuk daftar. */
+export function documentTypeLabel(value) {
+  return DOCUMENT_TYPE_LABEL[value] || value || 'Dokumen';
 }

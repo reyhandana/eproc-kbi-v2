@@ -8,6 +8,7 @@ import {
     canUpdateContractMetaStatus,
     describeContractAktivitas,
     mapLegacyContractStatus,
+    parseContractDocumentInput,
     parseContractMetaPatch,
     resolveContractSort,
     type ContractSortJoin,
@@ -334,13 +335,30 @@ export async function contractList(knex: Knex, ctx: Ctx, params: Record<string, 
     };
 }
 
+/** Tabel anak yang jejak audit-nya ikut tab riwayat kontrak ini. */
+const AUDIT_RELATIONS: { table: string; idCol: string; entity: string }[] = [
+    { table: 'contract_document', idCol: 'contract_document_id', entity: 'contract_document' },
+    { table: 'contract_milestone', idCol: 'contract_milestone_id', entity: 'contract_milestone' },
+    { table: 'progress_report', idCol: 'progress_report_id', entity: 'progress_report' },
+    { table: 'progress_verification', idCol: 'progress_verification_id', entity: 'progress_verification' },
+    { table: 'contract_payment_term', idCol: 'contract_payment_term_id', entity: 'contract_payment_term' },
+    { table: 'payment_term_requirement', idCol: 'payment_term_requirement_id', entity: 'payment_term_requirement' },
+    { table: 'payment_request', idCol: 'payment_request_id', entity: 'payment_request' },
+    { table: 'payment_transaction', idCol: 'payment_transaction_id', entity: 'payment_transaction' },
+    { table: 'handover_request', idCol: 'handover_request_id', entity: 'handover_request' },
+    { table: 'handover_inspection', idCol: 'handover_inspection_id', entity: 'handover_inspection' },
+    { table: 'inspection_finding', idCol: 'inspection_finding_id', entity: 'inspection_finding' },
+    { table: 'bast', idCol: 'bast_id', entity: 'bast' },
+];
+
 /** Dokumen pendukung kontrak (boleh kosong bila tabel belum ada). */
 async function loadDokumen(knex: Knex, tenantId: string, contractId: string): Promise<Record<string, unknown>[]> {
     if (!(await knex.schema.hasTable('contract_document'))) return [];
     return (await knex('contract_document')
         .where({ tenant_id: tenantId, contract_id: contractId })
-        .orderBy('created_at', 'desc')
-        .limit(50)
+        .orderBy('contract_document_tipe', 'asc')
+        .orderBy('contract_document_versi', 'desc')
+        .limit(100)
         .select(
             'contract_document_id',
             'contract_document_tipe',
@@ -352,22 +370,53 @@ async function loadDokumen(knex: Knex, tenantId: string, contractId: string): Pr
         )) as Record<string, unknown>[];
 }
 
-/** Aktivitas terakhir dari jejak audit header. */
+/** ID yang dikembalikan insert Postgres. */
+function insertedId(rows: unknown, key: string): string {
+    const first = Array.isArray(rows) ? rows[0] : rows;
+    if (first && typeof first === 'object') return String((first as Record<string, unknown>)[key] ?? '');
+    return String(first ?? '');
+}
+
+/** Nomor versi berikutnya untuk jenis yang sama pada kontrak ini. */
+async function nextDocumentVersion(knex: Knex, tenantId: string, contractId: string, tipe: string): Promise<number> {
+    const row = (await knex('contract_document')
+        .where({ tenant_id: tenantId, contract_id: contractId, contract_document_tipe: tipe })
+        .max({ v: 'contract_document_versi' })
+        .first()) as { v?: unknown } | undefined;
+    const current = Number(row?.v ?? 0);
+    return Number.isFinite(current) && current > 0 ? current + 1 : 1;
+}
+
+/** Jejak audit header plus entitas anak yang milik kontrak yang sama. */
 async function loadAktivitas(knex: Knex, tenantId: string, contractId: string): Promise<Record<string, unknown>[]> {
     if (!(await knex.schema.hasTable('audit_log'))) return [];
+    const clauses = ['(a.audit_log_tipe_entitas = ? AND a.audit_log_id_entitas = ?)'];
+    const bindings: unknown[] = ['contract', contractId];
+    for (const rel of AUDIT_RELATIONS) {
+        if (!(await knex.schema.hasTable(rel.table))) continue;
+        if (!(await knex.schema.hasColumn(rel.table, 'contract_id'))) continue;
+        if (!(await knex.schema.hasColumn(rel.table, rel.idCol))) continue;
+        clauses.push(
+            `(a.audit_log_tipe_entitas = ? AND a.audit_log_id_entitas IN (SELECT ${rel.idCol} FROM ${rel.table} WHERE tenant_id = ? AND contract_id = ?))`,
+        );
+        bindings.push(rel.entity, tenantId, contractId);
+    }
     const rows = (await knex('audit_log as a')
         .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
-        .where({
-            'a.tenant_id': tenantId,
-            'a.audit_log_tipe_entitas': 'contract',
-            'a.audit_log_id_entitas': contractId,
-        })
+        .where('a.tenant_id', tenantId)
+        .whereRaw(clauses.join(' OR '), bindings)
         .orderBy('a.audit_log_waktu', 'desc')
-        .limit(10)
-        .select('a.audit_log_aksi', 'a.audit_log_waktu', 'u.nama as aktor_nama')) as Record<string, unknown>[];
+        .limit(50)
+        .select(
+            'a.audit_log_aksi',
+            'a.audit_log_tipe_entitas',
+            'a.audit_log_waktu',
+            'u.nama as aktor_nama',
+        )) as Record<string, unknown>[];
     return rows.map((row) => ({
-        ...describeContractAktivitas(row.audit_log_aksi),
+        ...describeContractAktivitas(row.audit_log_aksi, row.audit_log_tipe_entitas),
         aksi: String(row.audit_log_aksi ?? ''),
+        entitas: String(row.audit_log_tipe_entitas ?? ''),
         aktor_nama: row.aktor_nama ? String(row.aktor_nama) : null,
         waktu: row.audit_log_waktu,
     }));
@@ -544,6 +593,109 @@ export async function contractUpdateMeta(knex: Knex, ctx: Ctx, params: Record<st
     });
 
     return { result: { ok: true, contract_id: contractId }, message: 'Data kontrak disimpan.' };
+}
+
+/** Daftar meta dokumen satu kontrak dalam lingkup aktor. */
+export async function documentList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertContractTable(knex);
+    const tenantId = tenantOf(ctx as TahapCtx);
+    const scope = await resolveScope(knex, ctx);
+    const columns = await loadColumns(knex);
+    const contractId = requireUuid(params.contract_id, CONTRACT_MSG.NOT_FOUND);
+    await fetchScopedContract(knex, tenantId, contractId, scope, columns.pic);
+    return loadDokumen(knex, tenantId, contractId);
+}
+
+/** Catat atau perbarui meta dokumen (tautan, jenis, versi). Dokumen final terkunci. */
+export async function documentUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertContractTable(knex);
+    if (!(await knex.schema.hasTable('contract_document'))) throw errValidate(CONTRACT_MSG.DOC_UNAVAILABLE);
+    const tenantId = tenantOf(ctx as TahapCtx);
+    const scope = await resolveScope(knex, ctx);
+    const columns = await loadColumns(knex);
+    const contractId = requireUuid(params.contract_id, CONTRACT_MSG.NOT_FOUND);
+    const input = parseContractDocumentInput(params);
+    if (scope.kind === 'vendor' && input.final) throw errRbac(CONTRACT_MSG.DOC_FINAL_STAFF);
+    const documentId = params.contract_document_id == null || String(params.contract_document_id).trim() === ''
+        ? ''
+        : requireUuid(params.contract_document_id, CONTRACT_MSG.DOC_NOT_FOUND);
+
+    const savedId = await knex.transaction(async (trx) => {
+        await fetchScopedContract(trx, tenantId, contractId, scope, columns.pic);
+        const versi = input.versi ?? await nextDocumentVersion(trx, tenantId, contractId, input.tipe);
+        if (!documentId) {
+            const inserted = (await trx('contract_document')
+                .insert({
+                    tenant_id: tenantId,
+                    contract_id: contractId,
+                    contract_document_tipe: input.tipe,
+                    contract_document_nama: input.nama,
+                    contract_document_url: input.url,
+                    contract_document_versi: versi,
+                    contract_document_final: input.final,
+                    uploaded_by: ctx.userId,
+                    created_by: ctx.userId,
+                    updated_by: ctx.userId,
+                })
+                .returning('contract_document_id')) as unknown;
+            const id = insertedId(inserted, 'contract_document_id');
+            if (await trx.schema.hasTable('audit_log')) {
+                await writeAudit(trx, {
+                    tenantId,
+                    entity: 'contract_document',
+                    id,
+                    action: 'upsert',
+                    before: null,
+                    after: { contract_id: contractId, ...input, versi },
+                    userId: ctx.userId,
+                });
+            }
+            return id;
+        }
+
+        const existing = (await trx('contract_document')
+            .where({ tenant_id: tenantId, contract_id: contractId, contract_document_id: documentId })
+            .forUpdate()
+            .first()) as Record<string, unknown> | undefined;
+        if (!existing) throw errValidate(CONTRACT_MSG.DOC_NOT_FOUND);
+        if (existing.contract_document_final === true || existing.contract_document_final === 't') {
+            throw errValidate(CONTRACT_MSG.DOC_FINAL);
+        }
+        await trx('contract_document')
+            .where({ tenant_id: tenantId, contract_document_id: documentId })
+            .update({
+                contract_document_tipe: input.tipe,
+                contract_document_nama: input.nama,
+                contract_document_url: input.url,
+                contract_document_versi: versi,
+                contract_document_final: input.final,
+                updated_by: ctx.userId,
+                updated_at: trx.fn.now(),
+            });
+        if (await trx.schema.hasTable('audit_log')) {
+            await writeAudit(trx, {
+                tenantId,
+                entity: 'contract_document',
+                id: documentId,
+                action: 'upsert',
+                before: {
+                    tipe: existing.contract_document_tipe,
+                    nama: existing.contract_document_nama,
+                    url: existing.contract_document_url,
+                    versi: existing.contract_document_versi,
+                    final: existing.contract_document_final,
+                },
+                after: { contract_id: contractId, ...input, versi },
+                userId: ctx.userId,
+            });
+        }
+        return documentId;
+    });
+
+    return {
+        result: { ok: true, contract_id: contractId, contract_document_id: savedId },
+        message: 'Dokumen berhasil disimpan.',
+    };
 }
 
 /** Picklist penyedia aktif di tenant (filter daftar / dialog). */

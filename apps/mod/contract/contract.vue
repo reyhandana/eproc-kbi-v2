@@ -4,7 +4,9 @@
 // ============================================================
 import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
+import Checkbox from 'primevue/checkbox';
 import DatePicker from 'primevue/datepicker';
+import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
@@ -19,7 +21,7 @@ import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import ContractDetailView from './components/ContractDetailView.vue';
 import ContractListView from './components/ContractListView.vue';
-import { PAYMENT_METHOD_LABEL, PROGRESS_METHOD_LABEL, TYPE_LABEL } from './components/contractStatus.js';
+import { DOCUMENT_TYPE_LABEL, PAYMENT_METHOD_LABEL, PROGRESS_METHOD_LABEL, TYPE_LABEL } from './components/contractStatus.js';
 import './contract.css';
 
 // ============================================================
@@ -88,8 +90,12 @@ const vendorScope = ref(false);
 const saving = ref(false);
 /** Dialog ubah meta. */
 const showMeta = ref(false);
+/** Dialog meta dokumen. */
+const showDoc = ref(false);
 /** Galat di dalam dialog. */
 const metaError = ref('');
+/** Galat simpan dokumen. */
+const docError = ref('');
 /** Pilihan unit untuk dialog. */
 const unitOptions = ref([]);
 /** Isian dialog meta. */
@@ -108,11 +114,23 @@ const form = reactive({
   contract_pajak_catatan: '',
   unit_nama: '',
 });
+/** Isian meta dokumen (tautan, jenis, versi). */
+const docForm = reactive({
+  contract_id: '',
+  contract_document_id: '',
+  contract_document_tipe: '',
+  contract_document_nama: '',
+  contract_document_url: '',
+  contract_document_versi: null,
+  contract_document_final: false,
+});
 
 /** Opsi jenis / metode (nilai kanonik). */
 const typeOptions = Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label }));
 const progressOptions = Object.entries(PROGRESS_METHOD_LABEL).map(([value, label]) => ({ value, label }));
 const paymentOptions = Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => ({ value, label }));
+/** Pilihan jenis dokumen. */
+const documentTypeOptions = Object.entries(DOCUMENT_TYPE_LABEL).map(([value, label]) => ({ value, label }));
 
 /** Unit dialog: daftar master plus unit yang sedang terpasang. */
 const unitSelect = computed(() => {
@@ -258,6 +276,60 @@ async function saveMeta() {
   }
 }
 
+/** Buka dialog dokumen baru. */
+function openDocument() {
+  docForm.contract_id = String(detail.value?.contract_id ?? '');
+  docForm.contract_document_id = '';
+  docForm.contract_document_tipe = '';
+  docForm.contract_document_nama = '';
+  docForm.contract_document_url = '';
+  docForm.contract_document_versi = null;
+  docForm.contract_document_final = false;
+  docError.value = '';
+  showDoc.value = true;
+}
+
+/** Buka dialog ubah dokumen yang belum final. */
+function openDocumentEdit(doc) {
+  docForm.contract_id = String(detail.value?.contract_id ?? '');
+  docForm.contract_document_id = String(doc?.contract_document_id ?? '');
+  docForm.contract_document_tipe = doc?.contract_document_tipe ?? '';
+  docForm.contract_document_nama = doc?.contract_document_nama ?? '';
+  docForm.contract_document_url = doc?.contract_document_url ?? '';
+  docForm.contract_document_versi = doc?.contract_document_versi == null ? null : Number(doc.contract_document_versi);
+  docForm.contract_document_final = Boolean(doc?.contract_document_final);
+  docError.value = '';
+  showDoc.value = true;
+}
+
+/** Simpan meta dokumen lalu muat ulang detail. */
+async function saveDocument() {
+  if (!docForm.contract_document_tipe || !String(docForm.contract_document_url ?? '').trim()) {
+    docError.value = 'Jenis dan tautan dokumen wajib diisi.';
+    return;
+  }
+  saving.value = true;
+  docError.value = '';
+  try {
+    const res = await module(MODULE_ID, 'document', 'upsert', {
+      contract_id: docForm.contract_id,
+      contract_document_id: docForm.contract_document_id || undefined,
+      contract_document_tipe: docForm.contract_document_tipe,
+      contract_document_nama: docForm.contract_document_nama || null,
+      contract_document_url: String(docForm.contract_document_url).trim(),
+      contract_document_versi: docForm.contract_document_versi,
+      contract_document_final: vendorScope.value ? false : docForm.contract_document_final,
+    });
+    toast.success(res.message || 'Dokumen berhasil disimpan.');
+    showDoc.value = false;
+    await loadDetail(docForm.contract_id);
+  } catch (e) {
+    docError.value = formatUserFacingError(e);
+  } finally {
+    saving.value = false;
+  }
+}
+
 /** Aktifkan kontrak setelah konfirmasi. */
 async function handleActivate(row) {
   const nama = row?.contract_title || row?.contract_nomor || 'kontrak ini';
@@ -315,6 +387,8 @@ onMounted(() => {
       @back="goList()"
       @edit="openMeta(detail)"
       @activate="handleActivate(detail)"
+      @add-document="openDocument"
+      @edit-document="openDocumentEdit"
     />
 
     <AppModalDialog
@@ -376,6 +450,62 @@ onMounted(() => {
       <template #footer>
         <Button label="Batal" severity="secondary" outlined @click="showMeta = false" />
         <Button label="Simpan" icon="pi pi-check" :loading="saving" @click="saveMeta" />
+      </template>
+    </AppModalDialog>
+
+    <AppModalDialog
+      v-model:visible="showDoc"
+      variant="primary"
+      icon="pi pi-paperclip"
+      :title="docForm.contract_document_id ? 'Ubah dokumen' : 'Tambah dokumen'"
+      subtitle="Tautan berkas, jenis, dan nomor versi"
+      dialog-class="ct-dialog"
+      width="min(36rem, 96vw)"
+    >
+      <Message v-if="docError" severity="error" :closable="false" class="mb-3">{{ docError }}</Message>
+      <div class="grid grid-cols-1 gap-3">
+        <div>
+          <label class="ct-label" for="ct-doc-tipe">Jenis <span class="ct-req">*</span></label>
+          <Select
+            id="ct-doc-tipe"
+            v-model="docForm.contract_document_tipe"
+            :options="documentTypeOptions"
+            option-label="label"
+            option-value="value"
+            placeholder="Pilih jenis"
+            size="small"
+            class="w-full"
+          />
+        </div>
+        <div>
+          <label class="ct-label" for="ct-doc-nama">Nama</label>
+          <InputText id="ct-doc-nama" v-model="docForm.contract_document_nama" class="w-full" size="small" maxlength="255" />
+        </div>
+        <div>
+          <label class="ct-label" for="ct-doc-url">Tautan <span class="ct-req">*</span></label>
+          <InputText id="ct-doc-url" v-model="docForm.contract_document_url" class="w-full" size="small" placeholder="https://" />
+        </div>
+        <div>
+          <label class="ct-label" for="ct-doc-versi">Versi</label>
+          <InputNumber
+            id="ct-doc-versi"
+            v-model="docForm.contract_document_versi"
+            :min="1"
+            :max="999"
+            :use-grouping="false"
+            placeholder="Otomatis"
+            size="small"
+            class="w-full"
+          />
+        </div>
+        <div v-if="!vendorScope" class="flex items-center gap-2">
+          <Checkbox v-model="docForm.contract_document_final" binary input-id="ct-doc-final" />
+          <label for="ct-doc-final">Tandai sebagai dokumen final</label>
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Batal" severity="secondary" outlined @click="showDoc = false" />
+        <Button label="Simpan" icon="pi pi-check" :loading="saving" @click="saveDocument" />
       </template>
     </AppModalDialog>
   </div>

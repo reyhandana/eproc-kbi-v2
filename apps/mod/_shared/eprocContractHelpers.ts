@@ -28,6 +28,15 @@ export const CONTRACT_MSG = {
     PIC_LONG: 'Penanggung jawab tidak valid.',
     UNIT_INVALID: 'Unit tidak valid.',
     VENDOR_INVALID: 'Penyedia tidak valid.',
+    DOC_UNAVAILABLE: 'Dokumen kontrak belum dapat dicatat.',
+    DOC_NOT_FOUND: 'Dokumen tidak ditemukan.',
+    DOC_TYPE: 'Jenis dokumen tidak dikenal.',
+    DOC_URL: 'Tautan dokumen wajib diisi dan harus berupa alamat http atau https.',
+    DOC_URL_LONG: 'Tautan dokumen terlalu panjang.',
+    DOC_NAME_LONG: 'Nama dokumen terlalu panjang.',
+    DOC_VERSION: 'Nomor versi harus bilangan 1 sampai 999.',
+    DOC_FINAL: 'Dokumen yang sudah final tidak dapat diubah. Tambahkan versi baru.',
+    DOC_FINAL_STAFF: 'Hanya tim pelaksana yang dapat menandai dokumen sebagai final.',
 } as const;
 
 /** Status header yang dipakai modul pelaksanaan. */
@@ -185,6 +194,30 @@ export type ContractSortJoin = {
 /** Nada warna satu baris aktivitas. */
 export type ContractAktivitasNada = 'info' | 'success' | 'warn' | 'danger';
 
+/** Kelompok filter tab riwayat. */
+export type ContractAuditKind = 'kontrak' | 'dokumen' | 'progres' | 'pembayaran' | 'bast' | 'lain';
+
+/** Jenis dokumen pendukung yang boleh dicatat (meta tautan, bukan unggah berkas). */
+export const CONTRACT_DOCUMENT_TYPES = [
+    'kontrak',
+    'spk',
+    'berita_acara',
+    'progres',
+    'invoice',
+    'bast',
+    'lampiran',
+    'lain',
+] as const;
+
+/** Isian simpan meta dokumen. `versi` kosong berarti server mengisi nomor berikutnya. */
+export type ContractDocumentInput = {
+    tipe: string;
+    nama: string | null;
+    url: string;
+    versi: number | null;
+    final: boolean;
+};
+
 /** Status kanonik boleh diaktifkan. Pemanggil memetakan nilai lama lebih dulu. */
 export function canActivateContractStatus(status: string | null | undefined): boolean {
     return (CONTRACT_ACTIVATABLE_STATUSES as readonly string[]).includes(String(status ?? '').trim().toLowerCase());
@@ -323,11 +356,97 @@ export function resolveContractSort(
     return { column: CONTRACT_SORT_COLUMNS[key as keyof typeof CONTRACT_SORT_COLUMNS], dir };
 }
 
-/** Judul aktivitas header kontrak untuk panel riwayat. */
-export function describeContractAktivitas(aksi: unknown): { judul: string; ikon: string; nada: ContractAktivitasNada } {
+/** Kelompok riwayat per tipe entitas audit. */
+const AUDIT_KIND: Record<string, { jenis: ContractAuditKind; judul: string; ikon: string }> = {
+    contract: { jenis: 'kontrak', judul: 'Aktivitas kontrak', ikon: 'pi pi-circle' },
+    contract_document: { jenis: 'dokumen', judul: 'Aktivitas dokumen', ikon: 'pi pi-file' },
+    contract_milestone: { jenis: 'progres', judul: 'Aktivitas progres', ikon: 'pi pi-chart-line' },
+    progress_report: { jenis: 'progres', judul: 'Aktivitas progres', ikon: 'pi pi-chart-line' },
+    progress_verification: { jenis: 'progres', judul: 'Aktivitas progres', ikon: 'pi pi-chart-line' },
+    contract_payment_term: { jenis: 'pembayaran', judul: 'Aktivitas pembayaran', ikon: 'pi pi-wallet' },
+    payment_term_requirement: { jenis: 'pembayaran', judul: 'Aktivitas pembayaran', ikon: 'pi pi-wallet' },
+    payment_request: { jenis: 'pembayaran', judul: 'Aktivitas pembayaran', ikon: 'pi pi-wallet' },
+    payment_transaction: { jenis: 'pembayaran', judul: 'Aktivitas pembayaran', ikon: 'pi pi-wallet' },
+    bast: { jenis: 'bast', judul: 'Aktivitas pemeriksaan', ikon: 'pi pi-clipboard' },
+    handover_request: { jenis: 'bast', judul: 'Aktivitas pemeriksaan', ikon: 'pi pi-clipboard' },
+    handover_inspection: { jenis: 'bast', judul: 'Aktivitas pemeriksaan', ikon: 'pi pi-clipboard' },
+    inspection_finding: { jenis: 'bast', judul: 'Aktivitas pemeriksaan', ikon: 'pi pi-clipboard' },
+};
+
+/** Judul khusus aksi sensitif, kunci `entitas:aksi`. */
+const AUDIT_ACTION: Record<string, { judul: string; ikon: string; nada: ContractAktivitasNada }> = {
+    'contract:activate': { judul: 'Kontrak diaktifkan', ikon: 'pi pi-check-circle', nada: 'success' },
+    'contract:update_meta': { judul: 'Data kontrak diperbarui', ikon: 'pi pi-pencil', nada: 'info' },
+    'contract:insert': { judul: 'Kontrak dibuat', ikon: 'pi pi-plus', nada: 'info' },
+    'contract:reorder_weights': { judul: 'Bobot milestone disimpan', ikon: 'pi pi-percentage', nada: 'info' },
+    'contract_document:upsert': { judul: 'Dokumen dicatat', ikon: 'pi pi-paperclip', nada: 'info' },
+    'contract_milestone:upsert': { judul: 'Milestone disimpan', ikon: 'pi pi-flag', nada: 'info' },
+    'progress_report:submit': { judul: 'Laporan progres diajukan', ikon: 'pi pi-send', nada: 'info' },
+    'progress_report:verify': { judul: 'Laporan progres diverifikasi', ikon: 'pi pi-check', nada: 'success' },
+    'contract_payment_term:upsert': { judul: 'Termin disimpan', ikon: 'pi pi-wallet', nada: 'info' },
+    'payment_term_requirement:upsert': { judul: 'Syarat pencairan disimpan', ikon: 'pi pi-list', nada: 'info' },
+    'payment_request:submit': { judul: 'Tagihan diajukan', ikon: 'pi pi-send', nada: 'info' },
+    'payment_request:approve': { judul: 'Tagihan disetujui', ikon: 'pi pi-check-circle', nada: 'success' },
+    'payment_request:revision': { judul: 'Tagihan diminta diperbaiki', ikon: 'pi pi-replay', nada: 'warn' },
+    'payment_request:reject': { judul: 'Tagihan ditolak', ikon: 'pi pi-times-circle', nada: 'danger' },
+    'payment_request:cancel': { judul: 'Tagihan dibatalkan', ikon: 'pi pi-ban', nada: 'warn' },
+    'payment_transaction:sync': { judul: 'Pembayaran dicatat', ikon: 'pi pi-money-bill', nada: 'success' },
+    'bast:submit': { judul: 'BAST diajukan', ikon: 'pi pi-send', nada: 'info' },
+    'bast:approve': { judul: 'BAST disetujui', ikon: 'pi pi-check-circle', nada: 'success' },
+    'bast:reject': { judul: 'BAST ditolak', ikon: 'pi pi-times-circle', nada: 'danger' },
+    'handover_request:submit': { judul: 'Pemeriksaan diajukan', ikon: 'pi pi-send', nada: 'info' },
+    'handover_request:schedule': { judul: 'Pemeriksaan dijadwalkan', ikon: 'pi pi-calendar', nada: 'info' },
+    'handover_request:start': { judul: 'Pemeriksaan dimulai', ikon: 'pi pi-play', nada: 'info' },
+    'handover_request:outcome': { judul: 'Hasil pemeriksaan dicatat', ikon: 'pi pi-clipboard', nada: 'info' },
+    'inspection_finding:insert': { judul: 'Temuan dicatat', ikon: 'pi pi-exclamation-circle', nada: 'warn' },
+    'inspection_finding:update': { judul: 'Temuan diperbarui', ikon: 'pi pi-pencil', nada: 'info' },
+};
+
+/** Judul aktivitas untuk panel riwayat. `entity` kosong dianggap header kontrak. */
+export function describeContractAktivitas(
+    aksi: unknown,
+    entity?: unknown,
+): { judul: string; ikon: string; nada: ContractAktivitasNada; jenis: ContractAuditKind } {
     const action = String(aksi ?? '').trim();
-    if (action === 'activate') return { judul: 'Kontrak diaktifkan', ikon: 'pi pi-check-circle', nada: 'success' };
-    if (action === 'update_meta') return { judul: 'Data kontrak diperbarui', ikon: 'pi pi-pencil', nada: 'info' };
-    if (action === 'insert') return { judul: 'Kontrak dibuat', ikon: 'pi pi-plus', nada: 'info' };
-    return { judul: 'Aktivitas kontrak', ikon: 'pi pi-circle', nada: 'info' };
+    const ent = String(entity ?? '').trim() || 'contract';
+    const base = AUDIT_KIND[ent] ?? { jenis: 'lain' as const, judul: 'Aktivitas tercatat', ikon: 'pi pi-circle' };
+    const specific = AUDIT_ACTION[`${ent}:${action}`];
+    if (specific) return { ...specific, jenis: base.jenis };
+    return { judul: base.judul, ikon: base.ikon, nada: 'info', jenis: base.jenis };
+}
+
+/** Tautan http(s) untuk meta dokumen. */
+function documentUrl(value: unknown): string {
+    const text = String(value ?? '').trim();
+    if (!text || !/^https?:\/\//i.test(text)) throw errValidate(CONTRACT_MSG.DOC_URL);
+    if (text.length > 2000) throw errValidate(CONTRACT_MSG.DOC_URL_LONG);
+    return text;
+}
+
+/** Versi opsional; kosong berarti nomor berikutnya dihitung server. */
+function documentVersion(value: unknown): number | null {
+    if (value == null || String(value).trim() === '') return null;
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 999) throw errValidate(CONTRACT_MSG.DOC_VERSION);
+    return parsed;
+}
+
+/** Bendera final dari payload form. */
+function documentFinal(value: unknown): boolean {
+    return value === true || value === 1 || value === '1' || value === 'true';
+}
+
+/** Validasi meta dokumen (jenis, nama, tautan, versi, final) sebelum simpan. */
+export function parseContractDocumentInput(params: Record<string, unknown>): ContractDocumentInput {
+    const tipe = oneOf(params.contract_document_tipe ?? params.tipe, CONTRACT_DOCUMENT_TYPES, CONTRACT_MSG.DOC_TYPE);
+    if (!tipe) throw errValidate(CONTRACT_MSG.DOC_TYPE);
+    const namaRaw = blankToNull(params.contract_document_nama ?? params.nama);
+    if (namaRaw && namaRaw.length > 255) throw errValidate(CONTRACT_MSG.DOC_NAME_LONG);
+    return {
+        tipe,
+        nama: namaRaw,
+        url: documentUrl(params.contract_document_url ?? params.url),
+        versi: documentVersion(params.contract_document_versi ?? params.versi),
+        final: documentFinal(params.contract_document_final ?? params.final),
+    };
 }

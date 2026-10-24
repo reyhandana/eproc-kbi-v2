@@ -2,6 +2,28 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Dokumen, riwayat, dan deep-link hub
+
+### Added
+
+- Action `document_list` dan `document_upsert`: meta dokumen (jenis, nama, tautan http(s), versi, final) pada `contract_document`, dengan jejak audit. Dokumen final tidak dapat diubah.
+- Tab Dokumen: daftar plus dialog tambah/ubah. Tab Riwayat: agregat `audit_log` entitas kontrak dan anaknya, dengan filter jenis.
+- Skrip `docs/database/script/283_contract_document_actions.sql` (belum dieksekusi).
+- Notifikasi tenggat milestone (dekat 7 hari atau terlambat) saat milestone disimpan, bila tanggal jatuh tempo berubah.
+
+### Changed
+
+- Deep-link Progres, Termin & Pembayaran, dan Pemeriksaan & BAST memakai `ready: true` dan payload `contract_id`.
+- Mutasi sensitif progres, pembayaran, dan BAST sudah memanggil `writeAudit`; tidak diubah selain notifikasi tenggat.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — Deep-link progres
 
 ### Changed

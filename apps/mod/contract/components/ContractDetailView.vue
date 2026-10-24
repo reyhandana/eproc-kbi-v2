@@ -5,6 +5,7 @@
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import Menu from 'primevue/menu';
+import Select from 'primevue/select';
 import Tab from 'primevue/tab';
 import TabList from 'primevue/tablist';
 import TabPanel from 'primevue/tabpanel';
@@ -15,7 +16,7 @@ import { useRbac } from '@/composables/useRbac';
 import { useUtils } from '@/composables/useUtils';
 import { durationDays, relativeDays } from '../../_shared/eprocDetailRules.ts';
 import { canActivateContractStatus, canUpdateContractMetaStatus, mapLegacyContractStatus } from '../helpers.ts';
-import { STATUS_ICON, STATUS_TONE, paymentMethodLabel, progressMethodLabel, statusLabel, typeLabel } from './contractStatus.js';
+import { ACTIVITY_KIND_LABEL, STATUS_ICON, STATUS_TONE, documentTypeLabel, paymentMethodLabel, progressMethodLabel, statusLabel, typeLabel } from './contractStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -32,7 +33,7 @@ const props = defineProps({
   /** Sedang menjalankan aksi. */
   busy: { type: Boolean, default: false },
 });
-const emit = defineEmits(['back', 'edit', 'activate']);
+const emit = defineEmits(['back', 'edit', 'activate', 'add-document', 'edit-document']);
 
 // ============================================================
 // COMPOSABLES
@@ -49,6 +50,10 @@ const modulesStore = useModulesStore();
 const tab = ref('ringkasan');
 /** Menu Proses Lanjutan. */
 const menuRef = ref(null);
+/** Filter jenis pada tab riwayat. */
+const activityKind = ref('semua');
+/** Pilihan filter riwayat. */
+const activityKindOptions = Object.entries(ACTIVITY_KIND_LABEL).map(([value, label]) => ({ value, label }));
 
 /** Tab sibling: yang siap dibuka vs yang masih placeholder. */
 const siblingTabs = [
@@ -92,6 +97,13 @@ const selesaiRelatif = computed(() => relativeDays(props.row.contract_selesai));
 /** Dokumen dan aktivitas dari get. */
 const dokumen = computed(() => props.row.dokumen ?? []);
 const aktivitas = computed(() => props.row.aktivitas ?? []);
+/** Riwayat setelah filter jenis. */
+const aktivitasTampil = computed(() => {
+  if (activityKind.value === 'semua') return aktivitas.value;
+  return aktivitas.value.filter((item) => item.jenis === activityKind.value);
+});
+/** Boleh mencatat meta dokumen. */
+const canUploadDoc = computed(() => can('document_upsert'));
 /** Ringkasan penutupan pengadaan (baca saja). */
 const penutupan = computed(() => props.row.penutupan ?? {});
 /** Tahun dari tanggal mulai. */
@@ -121,6 +133,17 @@ function waktu(value) {
 /** Buka menu Proses Lanjutan. */
 function toggleMenu(event) {
   menuRef.value?.toggle(event);
+}
+
+/** Buka form meta dokumen baru. */
+function addDocument() {
+  emit('add-document');
+}
+
+/** Ubah meta dokumen yang belum final. */
+function editDocument(doc) {
+  if (doc?.contract_document_final) return;
+  emit('edit-document', doc);
 }
 
 /** Buka modul sibling dengan konteks kontrak ini. */
@@ -278,22 +301,49 @@ function openSibling(link) {
         </TabPanel>
 
         <TabPanel value="dokumen">
+          <div class="ct-doc-head">
+            <p class="ct-hint">Catat tautan berkas, jenis, dan versi. Dokumen yang sudah final tidak dapat diubah.</p>
+            <Button v-if="canUploadDoc" label="Tambah dokumen" icon="pi pi-plus" size="small" @click="addDocument" />
+          </div>
           <ul v-if="dokumen.length" class="ct-docs">
             <li v-for="doc in dokumen" :key="doc.contract_document_id">
               <i class="pi pi-file" aria-hidden="true"></i>
               <div>
-                <strong>{{ doc.contract_document_nama || doc.contract_document_tipe }}</strong>
-                <span>Versi {{ doc.contract_document_versi }}<template v-if="doc.contract_document_final"> · Final</template></span>
+                <strong>{{ doc.contract_document_nama || documentTypeLabel(doc.contract_document_tipe) }}</strong>
+                <span>
+                  {{ documentTypeLabel(doc.contract_document_tipe) }}
+                  · Versi {{ doc.contract_document_versi }}
+                  <template v-if="doc.contract_document_final"> · Final</template>
+                </span>
               </div>
               <a v-if="doc.contract_document_url" :href="doc.contract_document_url" target="_blank" rel="noopener">Lihat</a>
+              <Button
+                v-if="canUploadDoc && !doc.contract_document_final"
+                icon="pi pi-pencil"
+                severity="secondary"
+                text
+                rounded
+                size="small"
+                aria-label="Ubah dokumen"
+                @click="editDocument(doc)"
+              />
             </li>
           </ul>
           <p v-else class="ct-placeholder">Belum ada dokumen pendukung.</p>
         </TabPanel>
 
         <TabPanel value="riwayat">
-          <ul v-if="aktivitas.length" class="ct-activity">
-            <li v-for="(item, idx) in aktivitas" :key="idx">
+          <Select
+            v-model="activityKind"
+            :options="activityKindOptions"
+            option-label="label"
+            option-value="value"
+            size="small"
+            class="ct-activity-filter"
+            aria-label="Jenis aktivitas"
+          />
+          <ul v-if="aktivitasTampil.length" class="ct-activity">
+            <li v-for="(item, idx) in aktivitasTampil" :key="idx">
               <i :class="item.ikon" aria-hidden="true"></i>
               <div>
                 <strong>{{ item.judul }}</strong>
@@ -302,7 +352,7 @@ function openSibling(link) {
               <time>{{ waktu(item.waktu) }}</time>
             </li>
           </ul>
-          <p v-else class="ct-placeholder">Belum ada aktivitas tercatat.</p>
+          <p v-else class="ct-placeholder">Belum ada aktivitas tercatat untuk filter ini.</p>
         </TabPanel>
       </TabPanels>
     </Tabs>
