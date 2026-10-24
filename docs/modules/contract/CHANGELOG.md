@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Deep-link dashboard
+
+### Added
+
+- Tab kontrak membuka detail bila payload memuat `contract_id` dan `focus_at` (dari dashboard portofolio).
+
+### Changed
+
+- (kosong)
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — Tautan evaluasi
 
 ### Added

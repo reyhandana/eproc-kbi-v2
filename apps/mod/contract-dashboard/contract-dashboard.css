@@ -1,0 +1,272 @@
+/* Token dashboard portofolio kontrak — tanpa shell header/body/footer. */
+
+.module-contract-dashboard {
+  --cdd-primary: #2563eb;
+  --cdd-surface: var(--fw-bg2, var(--p-content-background, #ffffff));
+  --cdd-page-bg: var(--fw-bg, var(--p-surface-ground, #f4f7fb));
+  --cdd-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --cdd-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --cdd-border: var(--fw-border, var(--p-content-border-color, #e8eef5));
+  --cdd-info: #2563eb;
+  --cdd-info-soft: color-mix(in srgb, var(--cdd-info) 14%, transparent);
+  --cdd-success: #16a34a;
+  --cdd-success-soft: color-mix(in srgb, var(--cdd-success) 14%, transparent);
+  --cdd-warn: #d97706;
+  --cdd-warn-soft: color-mix(in srgb, var(--cdd-warn) 16%, transparent);
+  --cdd-danger: #dc2626;
+  --cdd-danger-soft: color-mix(in srgb, var(--cdd-danger) 14%, transparent);
+  --cdd-radius: 0.7rem;
+  --cdd-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --cdd-font: var(--fw-font-size-md, 0.875rem);
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--cdd-font);
+  color: var(--cdd-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-contract-dashboard .cdd-loading {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+
+.module-contract-dashboard .cdd-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.75rem 0.9rem 1.25rem;
+  background: var(--cdd-page-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.module-contract-dashboard .cdd-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.module-contract-dashboard .cdd-page-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.module-contract-dashboard .cdd-page-subtitle {
+  margin: 0.2rem 0 0;
+  max-width: 40rem;
+  color: var(--cdd-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-contract-dashboard .cdd-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.module-contract-dashboard .cdd-source-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.35rem;
+  border: 1px solid var(--cdd-border);
+  border-radius: 0.5rem;
+  background: var(--cdd-surface);
+}
+
+.module-contract-dashboard .cdd-source-switch-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--cdd-text-muted);
+}
+
+.module-contract-dashboard .cdd-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.module-contract-dashboard .cdd-kpi {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  text-align: left;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--cdd-radius);
+  border: 1px solid var(--cdd-border);
+  background: var(--cdd-surface);
+  box-shadow: var(--cdd-shadow);
+  color: inherit;
+  cursor: pointer;
+}
+
+.module-contract-dashboard .cdd-kpi:hover {
+  border-color: color-mix(in srgb, var(--cdd-primary) 45%, var(--cdd-border));
+}
+
+.module-contract-dashboard .cdd-kpi-icon {
+  width: 2.1rem;
+  height: 2.1rem;
+  display: grid;
+  place-items: center;
+  border-radius: 0.55rem;
+  margin-bottom: 0.15rem;
+}
+
+.module-contract-dashboard .cdd-tone-info .cdd-kpi-icon { background: var(--cdd-info-soft); color: var(--cdd-info); }
+.module-contract-dashboard .cdd-tone-success .cdd-kpi-icon { background: var(--cdd-success-soft); color: var(--cdd-success); }
+.module-contract-dashboard .cdd-tone-warn .cdd-kpi-icon { background: var(--cdd-warn-soft); color: var(--cdd-warn); }
+.module-contract-dashboard .cdd-tone-danger .cdd-kpi-icon { background: var(--cdd-danger-soft); color: var(--cdd-danger); }
+
+.module-contract-dashboard .cdd-kpi-label {
+  font-size: 0.75rem;
+  color: var(--cdd-text-muted);
+}
+
+.module-contract-dashboard .cdd-kpi-value {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.module-contract-dashboard .cdd-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.module-contract-dashboard .cdd-card {
+  background: var(--cdd-surface);
+  border: 1px solid var(--cdd-border);
+  border-radius: var(--cdd-radius);
+  box-shadow: var(--cdd-shadow);
+  padding: 0.85rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.module-contract-dashboard .cdd-card h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.module-contract-dashboard .cdd-note,
+.module-contract-dashboard .cdd-meta,
+.module-contract-dashboard .cdd-gap,
+.module-contract-dashboard .cdd-empty,
+.module-contract-dashboard .cdd-muted {
+  margin: 0;
+  color: var(--cdd-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-contract-dashboard .cdd-meter-row,
+.module-contract-dashboard .cdd-dl > div,
+.module-contract-dashboard .cdd-bars li,
+.module-contract-dashboard .cdd-scores li,
+.module-contract-dashboard .cdd-attention li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.module-contract-dashboard .cdd-dl {
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.module-contract-dashboard .cdd-dl dt {
+  color: var(--cdd-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-contract-dashboard .cdd-dl dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.module-contract-dashboard .cdd-track {
+  display: block;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cdd-text) 8%, transparent);
+  overflow: hidden;
+  flex: 1;
+}
+
+.module-contract-dashboard .cdd-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.module-contract-dashboard .cdd-fill-plan { background: var(--cdd-info); }
+.module-contract-dashboard .cdd-fill-actual { background: var(--cdd-success); }
+.module-contract-dashboard .cdd-fill-status { background: var(--cdd-primary); }
+
+.module-contract-dashboard .cdd-bars,
+.module-contract-dashboard .cdd-scores,
+.module-contract-dashboard .cdd-attention {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.module-contract-dashboard .cdd-attention-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--cdd-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.module-contract-dashboard .cdd-attention-main span {
+  color: var(--cdd-text);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 960px) {
+  .module-contract-dashboard .cdd-kpi-grid,
+  .module-contract-dashboard .cdd-split {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .module-contract-dashboard .cdd-kpi-grid,
+  .module-contract-dashboard .cdd-split {
+    grid-template-columns: 1fr;
+  }
+}

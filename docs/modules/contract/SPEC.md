@@ -18,6 +18,7 @@ Modul **`contract`** adalah hub pelaksanaan kontrak pasca penandatanganan: dafta
 3. Detail menampilkan hero, KPI, tab Ringkasan, deep-link sibling, addendum, dokumen (meta tautan), dan riwayat audit lintas entitas kontrak.
 4. Tim pengadaan mengaktifkan kontrak (`draft` atau `pending_approval` → `active`) dan mengubah meta header. Pengajuan progres, tagihan, dan BAST dilakukan di modul sibling. Meta dokumen (jenis, nama, tautan, versi, final) dicatat di tab Dokumen.
 5. Addendum diajukan dari tab Addendum pada kontrak `active` atau `suspended`. Pengajuan belum mengubah nilai. Persetujuan menggeser `current_value` sebesar delta dan, bila diisi, tanggal selesai serta jatuh tempo milestone/termin. `initial_value` dan baris `contract_version` tidak ditimpa. Progres, tagihan, pembayaran, dan BAST tidak dihapus. Penolakan hanya mengubah status addendum.
+6. Dashboard portofolio membuka detail kontrak ini lewat payload `contract_id` dan `focus_at`. Modul ini tidak memanggil API dashboard.
 
 ### Status / state
 
@@ -88,6 +89,7 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 | `contract-bast` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-warranty` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-vendor-eval` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
+| `contract-dashboard` | masuk | Tab ini menerima `contract_id` + `focus_at` lalu membuka detail |
 
 ## Method Luar yang Tersedia (Action Proxy)
 

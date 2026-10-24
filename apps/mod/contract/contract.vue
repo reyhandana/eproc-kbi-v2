@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import DatePicker from 'primevue/datepicker';
@@ -29,6 +29,11 @@ import './contract.css';
 // ============================================================
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'contract';
+
+/** Payload tab: contract_id + focus_at dari dashboard membuka detail. */
+const props = defineProps({
+  payload: { type: Object, default: null },
+});
 
 /** Dispatcher API + RBAC + konfirmasi + formatter. */
 const { module } = useApi();
@@ -456,6 +461,16 @@ async function handleActivate(row) {
 // ============================================================
 // LIFECYCLE
 // ============================================================
+/** Deep-link dashboard memakai focus_at agar kontrak yang sama bisa dibuka ulang. */
+watch(
+  () => props.payload?.focus_at,
+  () => {
+    const id = String(props.payload?.contract_id ?? '').trim();
+    if (id) void goDetail({ contract_id: id });
+  },
+  { immediate: true },
+);
+
 onMounted(() => {
   void loadBoot();
 });
