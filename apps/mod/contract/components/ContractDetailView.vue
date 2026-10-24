@@ -52,8 +52,8 @@ const menuRef = ref(null);
 
 /** Tab sibling: yang siap dibuka vs yang masih placeholder. */
 const siblingTabs = [
-  { value: 'progress', label: 'Progres', icon: 'pi pi-chart-line', moduleId: 'contract-progress', ready: true },
-  { value: 'payment', label: 'Termin & Pembayaran', icon: 'pi pi-wallet', moduleId: 'contract-payment', ready: true },
+  { value: 'progress', label: 'Progres', icon: 'pi pi-chart-line', moduleId: 'contract-progress', ready: false },
+  { value: 'payment', label: 'Termin & Pembayaran', icon: 'pi pi-wallet', moduleId: 'contract-payment', ready: false },
   { value: 'bast', label: 'Pemeriksaan & BAST', icon: 'pi pi-clipboard', moduleId: 'contract-bast', ready: true },
   { value: 'warranty', label: 'Garansi', icon: 'pi pi-shield', moduleId: '', ready: false },
   { value: 'eval', label: 'Evaluasi', icon: 'pi pi-star', moduleId: '', ready: false },

@@ -17,7 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Fixed
 
-- (kosong)
+- Deep-link tab Progres dan Termin & Pembayaran: `ready: false` sampai modul sibling ada (review Task 1.1).
 
 ### Removed
 

@@ -71,9 +71,9 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `kontrak` | baca header / PO / agreement | Tabel bersama; Vue tidak memanggil `module('kontrak')` |
-| `contract-progress` | sibling | `modulesStore.openModule` + `contract_id` |
-| `contract-payment` | sibling | idem |
-| `contract-bast` | sibling | idem |
+| `contract-progress` | sibling (belum ada modul) | Tab placeholder `ready: false` sampai modul terdaftar |
+| `contract-payment` | sibling (belum ada modul) | Tab placeholder `ready: false` sampai modul terdaftar |
+| `contract-bast` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true` bila modul terpasang) |
 | `contract-warranty`, `contract-vendor-eval` | belum ada | Tab placeholder tanpa tombol buka |
 
 ## Method Luar yang Tersedia (Action Proxy)
@@ -108,6 +108,10 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 - `eprocContractHelpers.ts` — status, sort whitelist, parse meta, bobot milestone
 - `eprocContractService.ts` — list, get, activate, update meta, picklist, lingkup vendor/PIC
 - `fwModuleHelpers` (`listResponse`), `eprocAudit`, `eprocTahapContext`, `eprocDetailRules`, `fwUserFacingErrors`
+
+## Deferred (fix pass Task 1.1)
+
+- Field **`pic_user_id`** di dialog ubah meta: API `contract_update_meta` dan `parseContractMetaPatch` sudah mendukung; UI belum (butuh picklist/search pengguna internal). PIC tetap tampil read-only di detail.
 
 ## Bukan Tanggung Jawab Modul Ini
 
