@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Verifikasi Fase 1
+
+### Added
+
+- (kosong)
+
+### Changed
+
+- Verifikasi bersama hub `contract`: tes `eprocContractPaymentHelpers` dan `form-rules` lulus. Checklist smoke (termin, tagihan, sinkron sekali, ID eksternal yang sama ditolak bila pindah tagihan) ada di `docs/modules/contract/CHANGELOG.md`. Belum dijalankan di UI karena belum ada baris kontrak.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — v0.1
 
 ### Added

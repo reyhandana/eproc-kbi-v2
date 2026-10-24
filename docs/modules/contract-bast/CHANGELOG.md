@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Verifikasi Fase 1
+
+### Added
+
+- (kosong)
+
+### Changed
+
+- Verifikasi bersama hub `contract`: tes `eprocBastHelpers` lulus (15). Checklist smoke (serah terima parsial → inspeksi diterima → BAST disetujui) ada di `docs/modules/contract/CHANGELOG.md`. Belum dijalankan di UI karena belum ada baris kontrak.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — v0.2
 
 ### Added

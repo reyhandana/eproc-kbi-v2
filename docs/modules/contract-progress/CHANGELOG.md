@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Verifikasi Fase 1
+
+### Added
+
+- (kosong)
+
+### Changed
+
+- Verifikasi bersama hub `contract`: tes `eprocContractProgressHelpers` dan `form-rules` lulus. Checklist smoke (milestone 60/40, ajukan, verifikasi diterima) ada di `docs/modules/contract/CHANGELOG.md`. Belum dijalankan di UI karena belum ada baris kontrak.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — v0.1
 
 ### Added

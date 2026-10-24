@@ -2,6 +2,34 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Verifikasi Fase 1
+
+### Added
+
+- (kosong)
+
+### Changed
+
+- Checklist smoke manual (belum dijalankan di UI: `eproc.contract` masih 0 baris, jadi tidak ada kontrak draf untuk diaktifkan). Tes unit helper lulus; tidak ada perbaikan kode. Laporan: `.superpowers/sdd/task-1.6-report.md`.
+- Jalur yang harus dicoba pengguna, berurutan, pada satu kontrak milik penyedia A:
+  1. **Aktifkan** — dari modul `kontrak` pastikan ada baris `draft` atau `pending_approval`, lalu di Pelaksanaan Kontrak pilih Proses Lanjutan → Aktifkan kontrak. Status menjadi aktif.
+  2. **Milestone** — tab Progres membuka `contract-progress`. Simpan dua milestone aktif (bobot 60 dan 40), lalu Simpan bobot. Jumlah selain 100% ditolak.
+  3. **Progres** — sebagai penyedia, Ajukan laporan pada milestone 60%. Sebagai pengawas, Simpan verifikasi dengan keputusan Diterima. Laporan yang sudah diputuskan tidak disunting di tempat; koreksi lewat Ajukan versi baru.
+  4. **Serah terima** — tab Pemeriksaan & BAST: Ajukan serah terima bertipe parsial, Jadwalkan → Mulai inspeksi → Catat hasil diterima (tanpa temuan blocker terbuka).
+  5. **BAST** — Ajukan BAST dari serah terima yang sudah diterima (lingkup parsial, jenis pelaksanaan), lalu Setujui. Dokumen yang disetujui terkunci. Persetujuan penutupan yang menandai kontrak selesai; persetujuan pelaksanaan tidak.
+  6. **Termin** — tab Termin & Pembayaran: Tambah termin yang jumlahnya tidak melebihi nilai berjalan kontrak.
+  7. **Tagihan** — Ajukan tagihan pada termin itu, lalu sebagai keuangan Simpan keputusan Setujui. Syarat yang belum terpenuhi (termasuk BAST) hanya menjadi catatan, belum mengunci persetujuan.
+  8. **Sinkron bayar** — pada tagihan disetujui, Simpan sinkron sekali dengan ID transaksi eksternal unik dan status lunas. Ulangi ID yang sama pada **tagihan lain** → ditolak (“sudah terhubung ke tagihan lain”). ID yang sama pada **tagihan yang sama** memperbarui baris (bukan ditolak).
+  9. **Own-data penyedia** — akun grup `vendor` tanpa grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) hanya melihat kontrak `vendor_id`-nya. Kontrak penyedia lain tidak muncul di daftar maupun detail. Akun itu tidak bisa mengaktifkan atau mengubah header.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — Dokumen, riwayat, dan deep-link hub
 
 ### Added
