@@ -1,0 +1,220 @@
+/* Token visual modul termin dan pembayaran */
+
+.module-contract-payment {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--drc-primary) 12%, transparent));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, var(--p-content-border-radius, 0.7rem));
+  --drc-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+  --drc-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--drc-font);
+  color: var(--drc-text);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-contract-payment .cpm-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1.25rem;
+}
+
+.module-contract-payment .cpm-page > * {
+  flex: 0 0 auto;
+}
+
+.module-contract-payment .cpm-crumbs,
+.module-contract-payment .cpm-sub,
+.module-contract-payment .cpm-stat-label,
+.module-contract-payment .cpm-muted {
+  color: var(--drc-text-muted);
+}
+
+.module-contract-payment .cpm-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.module-contract-payment .cpm-head,
+.module-contract-payment .cpm-filters,
+.module-contract-payment .cpm-foot,
+.module-contract-payment .cpm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.module-contract-payment .cpm-title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.module-contract-payment .cpm-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+}
+
+.module-contract-payment .cpm-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.module-contract-payment .cpm-stat,
+.module-contract-payment .cpm-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+}
+
+.module-contract-payment .cpm-stat {
+  padding: 0.85rem 1rem;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.module-contract-payment .cpm-stat-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.7rem;
+  display: grid;
+  place-items: center;
+}
+
+.module-contract-payment .cpm-stat-icon--info { background: var(--drc-info-soft); color: var(--drc-info); }
+.module-contract-payment .cpm-stat-icon--warn { background: var(--drc-warn-soft); color: var(--drc-warn); }
+.module-contract-payment .cpm-stat-icon--ok { background: var(--drc-success-soft); color: var(--drc-success); }
+.module-contract-payment .cpm-stat-icon--danger { background: var(--drc-danger-soft); color: var(--drc-danger); }
+
+.module-contract-payment .cpm-stat-value {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.module-contract-payment .cpm-card {
+  padding: 0.85rem 1rem;
+}
+
+.module-contract-payment .cpm-card h2 {
+  margin: 0 0 0.75rem;
+  font-size: 0.95rem;
+}
+
+.module-contract-payment .cpm-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 0.9fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.module-contract-payment .cpm-table-scroll {
+  overflow-x: auto;
+}
+
+.module-contract-payment .cpm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 8rem;
+}
+
+.module-contract-payment .cpm-grow {
+  flex: 1;
+}
+
+.module-contract-payment .cpm-field label,
+.cpm-dialog .cpm-field label {
+  font-size: 0.75rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+}
+
+.module-contract-payment .cpm-req,
+.cpm-dialog .cpm-req {
+  color: var(--drc-danger, #ef4444);
+}
+
+.module-contract-payment .cpm-grid,
+.cpm-dialog .cpm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.module-contract-payment .cpm-stack,
+.cpm-dialog .cpm-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.module-contract-payment .cpm-status-tag,
+.cpm-dialog .cpm-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.module-contract-payment .cpm-status-tag--active { background: var(--drc-success-soft); color: #15803d; }
+.module-contract-payment .cpm-status-tag--warn { background: var(--drc-warn-soft); color: #b45309; }
+.module-contract-payment .cpm-status-tag--danger { background: var(--drc-danger-soft); color: #b91c1c; }
+.module-contract-payment .cpm-status-tag--info { background: var(--drc-info-soft); color: #1d4ed8; }
+.module-contract-payment .cpm-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+
+html.p-dark .module-contract-payment .cpm-status-tag--active,
+html[data-theme='dark'] .module-contract-payment .cpm-status-tag--active { color: #4ade80; }
+html.p-dark .module-contract-payment .cpm-status-tag--warn,
+html[data-theme='dark'] .module-contract-payment .cpm-status-tag--warn { color: #fbbf24; }
+html.p-dark .module-contract-payment .cpm-status-tag--danger,
+html[data-theme='dark'] .module-contract-payment .cpm-status-tag--danger { color: #f87171; }
+html.p-dark .module-contract-payment .cpm-status-tag--info,
+html[data-theme='dark'] .module-contract-payment .cpm-status-tag--info { color: #93c5fd; }
+html.p-dark .module-contract-payment .cpm-status-tag--inactive,
+html[data-theme='dark'] .module-contract-payment .cpm-status-tag--inactive { color: #cbd5e1; }
+
+.module-contract-payment .cpm-pages {
+  display: flex;
+  gap: 0.25rem;
+}
+
+@media (max-width: 960px) {
+  .module-contract-payment .cpm-summary,
+  .module-contract-payment .cpm-work,
+  .module-contract-payment .cpm-grid,
+  .cpm-dialog .cpm-grid {
+    grid-template-columns: 1fr;
+  }
+}
