@@ -4,66 +4,56 @@
 
 import type { Knex } from 'knex';
 import {
-    getExecutiveDummy,
     getPendingApprovalDummy,
-    getProcurementDummy,
-    getUserDummy,
-    getVendorDummy,
+    getTenderListDummy,
+    getTenderOptionsDummy,
+    getTenderSummaryDummy,
 } from './dashboardDummy.js';
 import {
-    getExecutiveLive,
     getPendingApprovalLive,
-    getProcurementLive,
-    getUserLive,
-    getVendorLive,
+    getTenderListLive,
+    getTenderOptionsLive,
+    getTenderSummaryLive,
 } from './dashboardServiceLive.js';
 import { resolveDashboardDataSource } from './dashboardSource.js';
 
-/** Ringkasan procurement menurut sumber. */
-export async function loadProcurement(
+/** Ringkasan tender menurut sumber live atau demo. */
+export async function loadTenderSummary(
     knex: Knex,
     tenantId: string,
     userId: string,
     params: Record<string, unknown>,
 ) {
     const source = resolveDashboardDataSource(params);
-    if (source === 'dummy') return getProcurementDummy();
-    return getProcurementLive(knex, tenantId, userId);
+    if (source === 'dummy') return getTenderSummaryDummy(params);
+    return getTenderSummaryLive(knex, tenantId, userId, params);
 }
 
-/** Ringkasan vendor menurut sumber. */
-export async function loadVendor(
-    knex: Knex,
-    tenantId: string,
-    vendorId: string | null,
-    params: Record<string, unknown>,
-) {
-    const source = resolveDashboardDataSource(params);
-    if (source === 'dummy') return getVendorDummy(vendorId);
-    return getVendorLive(knex, tenantId, vendorId);
-}
+/** Alias kompatibilitas satu rilis untuk action dash.procurement. */
+export const loadProcurement = loadTenderSummary;
 
-/** Ringkasan user/PIC menurut sumber. */
-export async function loadUser(
+/** Daftar monitoring tender menurut sumber live atau demo. */
+export async function loadTenderList(
     knex: Knex,
     tenantId: string,
     userId: string,
     params: Record<string, unknown>,
 ) {
     const source = resolveDashboardDataSource(params);
-    if (source === 'dummy') return getUserDummy();
-    return getUserLive(knex, tenantId, userId);
+    if (source === 'dummy') return getTenderListDummy(params);
+    const result = await getTenderListLive(knex, tenantId, userId, params);
+    return { ...result, data_source: 'live' as const, is_dummy: false as const };
 }
 
-/** Ringkasan executive menurut sumber. */
-export async function loadExecutive(
+/** Opsi filter tender menurut sumber live atau demo. */
+export async function loadTenderOptions(
     knex: Knex,
     tenantId: string,
     params: Record<string, unknown>,
 ) {
     const source = resolveDashboardDataSource(params);
-    if (source === 'dummy') return getExecutiveDummy();
-    return getExecutiveLive(knex, tenantId);
+    if (source === 'dummy') return getTenderOptionsDummy();
+    return getTenderOptionsLive(knex, tenantId, params);
 }
 
 /** Pending approval menurut sumber. */

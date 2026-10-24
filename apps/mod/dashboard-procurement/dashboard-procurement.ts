@@ -6,17 +6,13 @@ import type { Knex } from 'knex';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
-    loadExecutive,
     loadPendingApproval,
     loadProcurement,
-    loadUser,
-    loadVendor,
+    loadTenderList,
+    loadTenderOptions,
+    loadTenderSummary,
 } from './dashboardService.js';
-import {
-    DASH_PROC_MSG,
-    isVendorGroupUser,
-    resolveOwnVendorId,
-} from './helpers.js';
+import { DASH_PROC_MSG } from './helpers.js';
 
 /** Context dispatcher modul. */
 type Ctx = {
@@ -33,47 +29,6 @@ function tenantOf(ctx: Ctx): string {
     } catch {
         throw errValidate(DASH_PROC_MSG.TENANT);
     }
-}
-
-/** Meta persona yang bisa diminta UI (hak dicek per action). */
-async function dataList(_knex: Knex, _ctx: Ctx) {
-    return {
-        module_id: 'dashboard-procurement',
-        personas: ['procurement', 'vendor', 'user', 'executive', 'pending_approval'],
-        note: 'Muat panel lewat action dash_* sesuai RBAC.',
-    };
-}
-
-/** KPI procurement. */
-async function dashProcurement(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    return loadProcurement(knex, tenantOf(ctx), ctx.userId, params);
-}
-
-/** KPI vendor — own-data wajib untuk group vendor. */
-async function dashVendor(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
-    const ownData = await isVendorGroupUser(knex, ctx.userId);
-    let vendorId: string | null = null;
-    if (ownData) {
-        vendorId = await resolveOwnVendorId(knex, ctx.userId);
-        if (!vendorId) {
-            throw errValidate(DASH_PROC_MSG.VENDOR_OWN);
-        }
-    } else {
-        const requested = params.vendor_id ? String(params.vendor_id) : '';
-        vendorId = requested || (await resolveOwnVendorId(knex, ctx.userId));
-    }
-    return loadVendor(knex, tenantId, vendorId, params);
-}
-
-/** KPI user/PIC. */
-async function dashUser(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    return loadUser(knex, tenantOf(ctx), ctx.userId, params);
-}
-
-/** KPI executive. */
-async function dashExecutive(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    return loadExecutive(knex, tenantOf(ctx), params);
 }
 
 /** Antrian pending approval. */
@@ -93,15 +48,13 @@ const dashboardProcurementModule = {
         try {
             switch (key) {
                 case 'data.list':
-                    return dataList(knex, ctx);
+                    return loadTenderOptions(knex, tenantOf(ctx), p);
+                case 'stats.summary':
+                    return loadTenderSummary(knex, tenantOf(ctx), ctx.userId, p);
                 case 'dash.procurement':
-                    return dashProcurement(knex, ctx, p);
-                case 'dash.vendor':
-                    return dashVendor(knex, ctx, p);
-                case 'dash.user':
-                    return dashUser(knex, ctx, p);
-                case 'dash.executive':
-                    return dashExecutive(knex, ctx, p);
+                    return loadProcurement(knex, tenantOf(ctx), ctx.userId, p);
+                case 'list.monitoring':
+                    return loadTenderList(knex, tenantOf(ctx), ctx.userId, p);
                 case 'dash.pending_approval':
                     return dashPendingApproval(knex, ctx, p);
                 default:

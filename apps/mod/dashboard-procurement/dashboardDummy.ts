@@ -1,54 +1,80 @@
-/**
- * Dataset demo dashboard-procurement (shape sama dengan live).
- */
+/** Dataset demo dashboard-procurement dengan bentuk yang sama seperti live. */
 
-/** Payload ringkas persona procurement. */
-export type ProcurementDash = {
-    kpi: {
-        paket_total: number;
-        paket_by_status: { status: string; count: number }[];
-        overdue_tahap: number;
-        nilai_berjalan: number;
-        pending_approval_count: number;
+import { listResponse } from '../_shared/fwModuleHelpers.js';
+import { insightTender, parseTenderFilter, type TenderFilter } from './helpers.js';
+
+/** Satu kartu metode tender. */
+export type TenderMethodCard = {
+    metode_id: string;
+    nama: string;
+    jumlah: number;
+};
+
+/** Satu seri chart label dan jumlah. */
+export type TenderChart = {
+    labels: string[];
+    series: number[];
+};
+
+/** Payload ringkasan portofolio tender. */
+export type TenderSummary = {
+    filter: TenderFilter;
+    tahun: number;
+    kartu_metode: TenderMethodCard[];
+    proses: {
+        sudah_publish: number;
+        belum_publish: number;
+        gagal: number;
+        berjalan: number;
     };
+    highlight: {
+        metode_teratas: string | null;
+        persen_metode: number | null;
+        tahap_teratas: string | null;
+        gagal: number;
+        belum_publish: number;
+        total_pagu: number;
+        total_hps: number;
+    };
+    charts: {
+        metode: TenderChart;
+        tahap: TenderChart;
+        status: TenderChart;
+        publish: TenderChart;
+        bulanan: TenderChart;
+    };
+    insight: string[];
     data_source: 'live' | 'dummy';
     is_dummy: boolean;
 };
 
-/** Payload persona vendor. */
-export type VendorDash = {
-    kpi: {
-        vendor_status: string | null;
-        verifikasi_label: string;
-        partisipasi_paket: number;
-        undangan_aktif: number;
-    };
-    own_vendor_id: string | null;
-    data_source: 'live' | 'dummy';
-    is_dummy: boolean;
+/** Baris tabel monitoring tender. */
+export type TenderListRow = {
+    paket_id: string;
+    paket_kode: string;
+    paket_judul: string;
+    organisasi_nama: string;
+    metode_nama: string;
+    paket_tanggal_mulai: string | null;
+    paket_tanggal_selesai: string | null;
+    paket_pagu: number;
+    paket_hps: number;
+    tahap_nama: string;
+    paket_status: string;
+    pic_user_id: string;
+    pic_nama: string;
+    sudah_publish: boolean;
 };
 
-/** Payload persona user/PIC. */
-export type UserDash = {
-    kpi: {
-        paket_sebagai_pic: number;
-        tahap_ongoing: number;
-        pending_approval_count: number;
-    };
-    data_source: 'live' | 'dummy';
-    is_dummy: boolean;
-};
-
-/** Payload persona executive. */
-export type ExecutiveDash = {
-    kpi: {
-        paket_berjalan: number;
-        paket_selesai: number;
-        nilai_hps_berjalan: number;
-        nilai_kontrak: number;
-        request_aktif: number;
-        vendor_active: number;
-    };
+/** Opsi filter dashboard tender. */
+export type TenderOptions = {
+    tahun_options: number[];
+    organisasi: { organisasi_id: string; organisasi_nama: string }[];
+    metode: { metode_id: string; metode_nama: string }[];
+    jenis_pengadaan: { jenis_pengadaan_id: string; jenis_pengadaan_nama: string }[];
+    tahap: { tahap_id: string; tahap_nama: string }[];
+    status: string[];
+    pic: { user_id: string; nama: string }[];
     data_source: 'live' | 'dummy';
     is_dummy: boolean;
 };
@@ -73,65 +99,114 @@ export type PendingApprovalDash = {
     is_dummy: boolean;
 };
 
-/** Demo procurement. */
-export function getProcurementDummy(): ProcurementDash {
+/** Ringkasan tender demo mengikuti filter pengguna. */
+export function getTenderSummaryDummy(params: Record<string, unknown>): TenderSummary {
+    const filter = parseTenderFilter(params, 'demo-user', 2026);
+    const kartuMetode = [
+        { metode_id: '', nama: 'Semua', jumlah: 24 },
+        { metode_id: 'metode-demo-1', nama: 'Tender Umum', jumlah: 11 },
+        { metode_id: 'metode-demo-2', nama: 'Tender Cepat', jumlah: 8 },
+        { metode_id: 'metode-demo-3', nama: 'Pengadaan Langsung', jumlah: 5 },
+    ];
+    const proses = { sudah_publish: 17, belum_publish: 7, gagal: 3, berjalan: 14 };
+    const highlight = {
+        metode_teratas: 'Tender Umum',
+        persen_metode: 45.8,
+        tahap_teratas: 'Evaluasi',
+        gagal: proses.gagal,
+        belum_publish: proses.belum_publish,
+        total_pagu: 18_750_000_000,
+        total_hps: 17_920_000_000,
+    };
     return {
-        kpi: {
-            paket_total: 12,
-            paket_by_status: [
-                { status: 'draft', count: 2 },
-                { status: 'berjalan', count: 5 },
-                { status: 'evaluasi', count: 3 },
-                { status: 'selesai', count: 2 },
-            ],
-            overdue_tahap: 1,
-            nilai_berjalan: 1_250_000_000,
-            pending_approval_count: 4,
+        filter,
+        tahun: filter.tahun,
+        kartu_metode: kartuMetode,
+        proses,
+        highlight,
+        charts: {
+            metode: { labels: kartuMetode.slice(1).map((row) => row.nama), series: kartuMetode.slice(1).map((row) => row.jumlah) },
+            tahap: { labels: ['Evaluasi', 'Penawaran', 'Aanwijzing'], series: [8, 5, 3] },
+            status: { labels: ['Draft', 'Published', 'Berjalan', 'Evaluasi', 'Selesai', 'Gagal/Diulang'], series: [3, 4, 6, 4, 4, 3] },
+            publish: { labels: ['Sudah publish', 'Belum publish'], series: [proses.sudah_publish, proses.belum_publish] },
+            bulanan: { labels: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'], series: [1, 2, 1, 3, 2, 4, 2, 1, 3, 2, 2, 1] },
         },
+        insight: insightTender({
+            metodeTeratas: highlight.metode_teratas,
+            persenMetode: highlight.persen_metode,
+            tahapTeratas: highlight.tahap_teratas,
+            gagal: highlight.gagal,
+            belumPublish: highlight.belum_publish,
+        }),
         data_source: 'dummy',
         is_dummy: true,
     };
 }
 
-/** Demo vendor. */
-export function getVendorDummy(ownVendorId: string | null): VendorDash {
-    return {
-        kpi: {
-            vendor_status: 'active',
-            verifikasi_label: 'Terverifikasi (demo)',
-            partisipasi_paket: 3,
-            undangan_aktif: 1,
+/** Daftar tender demo berhalaman dengan metadata sumber. */
+export function getTenderListDummy(params: Record<string, unknown>) {
+    const rows: TenderListRow[] = [
+        {
+            paket_id: 'paket-demo-1',
+            paket_kode: 'PKT-2026-0012',
+            paket_judul: 'Pengadaan perangkat jaringan',
+            organisasi_nama: 'Bagian Teknologi Informasi',
+            metode_nama: 'Tender Umum',
+            paket_tanggal_mulai: '2026-10-01T00:00:00.000Z',
+            paket_tanggal_selesai: '2026-11-15T00:00:00.000Z',
+            paket_pagu: 1_250_000_000,
+            paket_hps: 1_180_000_000,
+            tahap_nama: 'Evaluasi',
+            paket_status: 'evaluasi',
+            pic_user_id: 'demo-user',
+            pic_nama: 'Siti Pengadaan',
+            sudah_publish: true,
         },
-        own_vendor_id: ownVendorId,
-        data_source: 'dummy',
-        is_dummy: true,
-    };
+        {
+            paket_id: 'paket-demo-2',
+            paket_kode: 'PKT-2026-0013',
+            paket_judul: 'Jasa pemeliharaan gedung',
+            organisasi_nama: 'Bagian Umum',
+            metode_nama: 'Tender Cepat',
+            paket_tanggal_mulai: '2026-10-12T00:00:00.000Z',
+            paket_tanggal_selesai: '2026-12-01T00:00:00.000Z',
+            paket_pagu: 780_000_000,
+            paket_hps: 750_000_000,
+            tahap_nama: 'Penawaran',
+            paket_status: 'published',
+            pic_user_id: 'demo-user-2',
+            pic_nama: 'Budi Pengadaan',
+            sudah_publish: true,
+        },
+    ];
+    const page = Math.max(Number(params.page ?? 1) || 1, 1);
+    const limit = Math.min(Math.max(Number(params.limit ?? 10) || 10, 1), 100);
+    return { ...listResponse(rows, rows.length, page, limit), data_source: 'dummy' as const, is_dummy: true as const };
 }
 
-/** Demo user/PIC. */
-export function getUserDummy(): UserDash {
+/** Opsi filter tender demo. */
+export function getTenderOptionsDummy(): TenderOptions {
     return {
-        kpi: {
-            paket_sebagai_pic: 4,
-            tahap_ongoing: 2,
-            pending_approval_count: 2,
-        },
-        data_source: 'dummy',
-        is_dummy: true,
-    };
-}
-
-/** Demo executive. */
-export function getExecutiveDummy(): ExecutiveDash {
-    return {
-        kpi: {
-            paket_berjalan: 5,
-            paket_selesai: 8,
-            nilai_hps_berjalan: 2_100_000_000,
-            nilai_kontrak: 1_800_000_000,
-            request_aktif: 6,
-            vendor_active: 42,
-        },
+        tahun_options: [2026, 2025],
+        organisasi: [
+            { organisasi_id: 'org-demo-1', organisasi_nama: 'Bagian Teknologi Informasi' },
+            { organisasi_id: 'org-demo-2', organisasi_nama: 'Bagian Umum' },
+        ],
+        metode: [
+            { metode_id: 'metode-demo-1', metode_nama: 'Tender Umum' },
+            { metode_id: 'metode-demo-2', metode_nama: 'Tender Cepat' },
+            { metode_id: 'metode-demo-3', metode_nama: 'Pengadaan Langsung' },
+        ],
+        jenis_pengadaan: [{ jenis_pengadaan_id: 'jenis-demo-1', jenis_pengadaan_nama: 'Barang' }],
+        tahap: [
+            { tahap_id: 'tahap-demo-1', tahap_nama: 'Penawaran' },
+            { tahap_id: 'tahap-demo-2', tahap_nama: 'Evaluasi' },
+        ],
+        status: ['draft', 'published', 'berjalan', 'evaluasi', 'selesai', 'dibatalkan', 'tender_ulang'],
+        pic: [
+            { user_id: 'demo-user', nama: 'Siti Pengadaan' },
+            { user_id: 'demo-user-2', nama: 'Budi Pengadaan' },
+        ],
         data_source: 'dummy',
         is_dummy: true,
     };
