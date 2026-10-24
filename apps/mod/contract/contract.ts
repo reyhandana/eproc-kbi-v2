@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { amendmentApprove, amendmentList, amendmentSubmit } from '../_shared/eprocContractAmendmentService.js';
 import {
     contractActivate,
     contractGet,
@@ -42,6 +43,12 @@ export async function handle(
             return documentList(knex, ctx, params);
         case 'document_upsert':
             return documentUpsert(knex, ctx, params);
+        case 'amendment_list':
+            return amendmentList(knex, ctx, params);
+        case 'amendment_submit':
+            return amendmentSubmit(knex, ctx, params);
+        case 'amendment_approve':
+            return amendmentApprove(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

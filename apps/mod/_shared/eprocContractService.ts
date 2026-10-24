@@ -338,6 +338,7 @@ export async function contractList(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Tabel anak yang jejak audit-nya ikut tab riwayat kontrak ini. */
 const AUDIT_RELATIONS: { table: string; idCol: string; entity: string }[] = [
     { table: 'contract_document', idCol: 'contract_document_id', entity: 'contract_document' },
+    { table: 'contract_amendment', idCol: 'contract_amendment_id', entity: 'contract_amendment' },
     { table: 'contract_milestone', idCol: 'contract_milestone_id', entity: 'contract_milestone' },
     { table: 'progress_report', idCol: 'progress_report_id', entity: 'progress_report' },
     { table: 'progress_verification', idCol: 'progress_verification_id', entity: 'progress_verification' },

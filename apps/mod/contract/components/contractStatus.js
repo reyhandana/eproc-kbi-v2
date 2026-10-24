@@ -91,6 +91,15 @@ export const ACTIVITY_KIND_LABEL = {
   progres: 'Progres',
   pembayaran: 'Pembayaran',
   bast: 'Pemeriksaan & BAST',
+  addendum: 'Addendum',
+};
+
+/** Label status addendum. */
+export const AMENDMENT_STATUS_LABEL = {
+  draft: 'Draf',
+  submitted: 'Menunggu persetujuan',
+  approved: 'Disetujui',
+  rejected: 'Ditolak',
 };
 
 /** Label status (fallback ke nilai mentah). */
@@ -116,4 +125,9 @@ export function paymentMethodLabel(value) {
 /** Label jenis dokumen untuk daftar. */
 export function documentTypeLabel(value) {
   return DOCUMENT_TYPE_LABEL[value] || value || 'Dokumen';
+}
+
+/** Label status addendum. */
+export function amendmentStatusLabel(value) {
+  return AMENDMENT_STATUS_LABEL[value] || value || '—';
 }

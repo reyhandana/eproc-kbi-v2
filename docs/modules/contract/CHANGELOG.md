@@ -2,6 +2,26 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Addendum
+
+### Added
+
+- Tabel `contract_amendment` dan action `amendment_list`, `amendment_submit`, `amendment_approve` pada modul `contract`. Skrip `docs/database/script/284_contract_amendment.sql` (belum dieksekusi).
+- Tab Addendum: ajukan perubahan nilai dan tanggal selesai; setujui atau tolak. Persetujuan menggeser `current_value` dan jatuh tempo milestone/termin yang disebut. `initial_value` tetap. Riwayat progres, tagihan, pembayaran, BAST, dan `contract_version` tidak dihapus.
+- Aturan murni `applyApprovedAmendment`: delta positif menaikkan nilai berjalan dan mengembalikan array histori yang sama.
+
+### Changed
+
+- (kosong)
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — Verifikasi Fase 1
 
 ### Added

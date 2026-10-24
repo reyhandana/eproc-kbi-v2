@@ -195,7 +195,7 @@ export type ContractSortJoin = {
 export type ContractAktivitasNada = 'info' | 'success' | 'warn' | 'danger';
 
 /** Kelompok filter tab riwayat. */
-export type ContractAuditKind = 'kontrak' | 'dokumen' | 'progres' | 'pembayaran' | 'bast' | 'lain';
+export type ContractAuditKind = 'kontrak' | 'dokumen' | 'progres' | 'pembayaran' | 'bast' | 'addendum' | 'lain';
 
 /** Jenis dokumen pendukung yang boleh dicatat (meta tautan, bukan unggah berkas). */
 export const CONTRACT_DOCUMENT_TYPES = [
@@ -360,6 +360,7 @@ export function resolveContractSort(
 const AUDIT_KIND: Record<string, { jenis: ContractAuditKind; judul: string; ikon: string }> = {
     contract: { jenis: 'kontrak', judul: 'Aktivitas kontrak', ikon: 'pi pi-circle' },
     contract_document: { jenis: 'dokumen', judul: 'Aktivitas dokumen', ikon: 'pi pi-file' },
+    contract_amendment: { jenis: 'addendum', judul: 'Aktivitas addendum', ikon: 'pi pi-file-edit' },
     contract_milestone: { jenis: 'progres', judul: 'Aktivitas progres', ikon: 'pi pi-chart-line' },
     progress_report: { jenis: 'progres', judul: 'Aktivitas progres', ikon: 'pi pi-chart-line' },
     progress_verification: { jenis: 'progres', judul: 'Aktivitas progres', ikon: 'pi pi-chart-line' },
@@ -376,6 +377,10 @@ const AUDIT_KIND: Record<string, { jenis: ContractAuditKind; judul: string; ikon
 /** Judul khusus aksi sensitif, kunci `entitas:aksi`. */
 const AUDIT_ACTION: Record<string, { judul: string; ikon: string; nada: ContractAktivitasNada }> = {
     'contract:activate': { judul: 'Kontrak diaktifkan', ikon: 'pi pi-check-circle', nada: 'success' },
+    'contract:amend': { judul: 'Nilai berjalan diubah lewat addendum', ikon: 'pi pi-file-edit', nada: 'success' },
+    'contract_amendment:submit': { judul: 'Addendum diajukan', ikon: 'pi pi-send', nada: 'info' },
+    'contract_amendment:approve': { judul: 'Addendum disetujui', ikon: 'pi pi-check-circle', nada: 'success' },
+    'contract_amendment:reject': { judul: 'Addendum ditolak', ikon: 'pi pi-times-circle', nada: 'danger' },
     'contract:update_meta': { judul: 'Data kontrak diperbarui', ikon: 'pi pi-pencil', nada: 'info' },
     'contract:insert': { judul: 'Kontrak dibuat', ikon: 'pi pi-plus', nada: 'info' },
     'contract:reorder_weights': { judul: 'Bobot milestone disimpan', ikon: 'pi pi-percentage', nada: 'info' },

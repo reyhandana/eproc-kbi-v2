@@ -35,7 +35,7 @@ const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
-const { formatUserFacingError } = useUtils();
+const { formatUserFacingError, formatRupiah } = useUtils();
 const auth = useAuthStore();
 
 // ============================================================
@@ -92,10 +92,14 @@ const saving = ref(false);
 const showMeta = ref(false);
 /** Dialog meta dokumen. */
 const showDoc = ref(false);
+/** Dialog ajukan addendum. */
+const showAmd = ref(false);
 /** Galat di dalam dialog. */
 const metaError = ref('');
 /** Galat simpan dokumen. */
 const docError = ref('');
+/** Galat simpan addendum. */
+const amdError = ref('');
 /** Pilihan unit untuk dialog. */
 const unitOptions = ref([]);
 /** Isian dialog meta. */
@@ -123,6 +127,14 @@ const docForm = reactive({
   contract_document_url: '',
   contract_document_versi: null,
   contract_document_final: false,
+});
+/** Isian ajuan addendum. Delta 0 berarti hanya mengubah tanggal. */
+const amdForm = reactive({
+  alasan: '',
+  efektif: null,
+  delta: null,
+  url: '',
+  selesai: null,
 });
 
 /** Opsi jenis / metode (nilai kanonik). */
@@ -155,6 +167,11 @@ function parseIsoDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
   const [year, month, day] = text.split('-').map(Number);
   return new Date(year, month - 1, day);
+}
+
+/** Rupiah ringkas untuk pratinjau dialog. */
+function moneyText(value) {
+  return value == null || value === '' || Number.isNaN(Number(value)) ? '—' : formatRupiah(Number(value));
 }
 
 /** Date picker menjadi YYYY-MM-DD. */
@@ -207,10 +224,19 @@ async function loadBoot() {
   }
 }
 
-/** Muat detail satu kontrak. */
+/** Muat detail satu kontrak, plus daftar addendum bila diizinkan. */
 async function loadDetail(id) {
   const res = await module(MODULE_ID, 'contract', 'get', { contract_id: id });
-  detail.value = res?.result ?? null;
+  const row = res?.result ?? null;
+  if (row && can('amendment_list')) {
+    try {
+      const listed = await module(MODULE_ID, 'amendment', 'list', { contract_id: id });
+      row.addendum = unwrapList(listed.result);
+    } catch {
+      row.addendum = [];
+    }
+  }
+  detail.value = row;
 }
 
 /** Kembali ke daftar; muat ulang bila ada perubahan. */
@@ -271,6 +297,84 @@ async function saveMeta() {
     else await goList({ refresh: true });
   } catch (e) {
     metaError.value = formatUserFacingError(e);
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Pratinjau nilai berjalan bila addendum ini disetujui. */
+const previewNilai = computed(() => {
+  const base = Number(detail.value?.current_value ?? detail.value?.contract_nilai ?? 0);
+  const delta = Number(amdForm.delta ?? 0);
+  if (!Number.isFinite(base) || !Number.isFinite(delta)) return null;
+  return base + delta;
+});
+
+/** Buka dialog ajuan addendum. */
+function openAmendment() {
+  amdForm.alasan = '';
+  amdForm.efektif = null;
+  amdForm.delta = null;
+  amdForm.url = '';
+  amdForm.selesai = null;
+  amdError.value = '';
+  showAmd.value = true;
+}
+
+/** Ajukan addendum lalu muat ulang detail. Nilai berjalan belum berubah. */
+async function saveAmendment() {
+  if (!detail.value?.contract_id) return;
+  if (!String(amdForm.alasan ?? '').trim() || !amdForm.efektif || amdForm.delta == null) {
+    amdError.value = 'Alasan, tanggal efektif, dan perubahan nilai wajib diisi. Isi 0 bila hanya mengubah tanggal.';
+    return;
+  }
+  saving.value = true;
+  amdError.value = '';
+  try {
+    const res = await module(MODULE_ID, 'amendment', 'submit', {
+      contract_id: detail.value.contract_id,
+      reason: String(amdForm.alasan).trim(),
+      effective_date: toIsoDate(amdForm.efektif),
+      value_delta: amdForm.delta,
+      document_url: String(amdForm.url ?? '').trim() || null,
+      end_date: toIsoDate(amdForm.selesai),
+    });
+    toast.success(res.message || 'Addendum diajukan.');
+    showAmd.value = false;
+    listDirty.value = true;
+    await loadDetail(detail.value.contract_id);
+  } catch (e) {
+    amdError.value = formatUserFacingError(e);
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Setujui atau tolak addendum yang menunggu. */
+async function decideAmendment(item, keputusan) {
+  if (!detail.value?.contract_id || !item?.contract_amendment_id) return;
+  /** Setujui mengubah nilai berjalan; tolak hanya menutup ajuan. */
+  const setuju = keputusan === 'approve';
+  const ok = await confirm(
+    setuju ? 'Setujui addendum?' : 'Tolak addendum?',
+    setuju
+      ? 'Nilai berjalan akan berubah. Nilai awal serta riwayat pembayaran dan progres tetap tersimpan.'
+      : 'Addendum ini tidak mengubah nilai kontrak.',
+    setuju ? 'Ya, setujui' : 'Ya, tolak',
+  );
+  if (!ok) return;
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'amendment', 'approve', {
+      contract_id: detail.value.contract_id,
+      contract_amendment_id: item.contract_amendment_id,
+      keputusan,
+    });
+    toast.success(res.message || (setuju ? 'Addendum disetujui.' : 'Addendum ditolak.'));
+    listDirty.value = true;
+    await loadDetail(detail.value.contract_id);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
   } finally {
     saving.value = false;
   }
@@ -389,6 +493,8 @@ onMounted(() => {
       @activate="handleActivate(detail)"
       @add-document="openDocument"
       @edit-document="openDocumentEdit"
+      @add-amendment="openAmendment"
+      @decide-amendment="decideAmendment"
     />
 
     <AppModalDialog
@@ -506,6 +612,57 @@ onMounted(() => {
       <template #footer>
         <Button label="Batal" severity="secondary" outlined @click="showDoc = false" />
         <Button label="Simpan" icon="pi pi-check" :loading="saving" @click="saveDocument" />
+      </template>
+    </AppModalDialog>
+
+    <AppModalDialog
+      v-model:visible="showAmd"
+      variant="primary"
+      icon="pi pi-file-edit"
+      title="Ajukan addendum"
+      subtitle="Perubahan nilai atau tanggal. Persetujuan hanya menggeser nilai berjalan."
+      dialog-class="ct-dialog"
+      width="min(36rem, 96vw)"
+    >
+      <Message v-if="amdError" severity="error" :closable="false" class="mb-3">{{ amdError }}</Message>
+      <Message severity="info" :closable="false" class="mb-3">
+        Nilai awal tetap {{ moneyText(detail?.initial_value ?? detail?.contract_nilai) }}.
+        Bila disetujui, nilai berjalan menjadi {{ moneyText(previewNilai) }}.
+      </Message>
+      <div class="grid grid-cols-1 gap-3">
+        <div>
+          <label class="ct-label" for="ct-amd-alasan">Alasan <span class="ct-req">*</span></label>
+          <Textarea id="ct-amd-alasan" v-model="amdForm.alasan" rows="3" class="w-full" auto-resize maxlength="4000" />
+        </div>
+        <div>
+          <label class="ct-label" for="ct-amd-efektif">Tanggal efektif <span class="ct-req">*</span></label>
+          <DatePicker id="ct-amd-efektif" v-model="amdForm.efektif" date-format="dd MM yy" show-icon size="small" class="w-full" />
+        </div>
+        <div>
+          <label class="ct-label" for="ct-amd-delta">Perubahan nilai (Rp) <span class="ct-req">*</span></label>
+          <InputNumber
+            id="ct-amd-delta"
+            v-model="amdForm.delta"
+            mode="decimal"
+            locale="id-ID"
+            :min-fraction-digits="0"
+            :max-fraction-digits="2"
+            size="small"
+            class="w-full"
+          />
+        </div>
+        <div>
+          <label class="ct-label" for="ct-amd-url">Tautan dokumen</label>
+          <InputText id="ct-amd-url" v-model="amdForm.url" class="w-full" size="small" placeholder="https://" />
+        </div>
+        <div>
+          <label class="ct-label" for="ct-amd-selesai">Tanggal selesai baru</label>
+          <DatePicker id="ct-amd-selesai" v-model="amdForm.selesai" date-format="dd MM yy" show-icon size="small" class="w-full" />
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Batal" severity="secondary" outlined @click="showAmd = false" />
+        <Button label="Ajukan" icon="pi pi-send" :loading="saving" @click="saveAmendment" />
       </template>
     </AppModalDialog>
   </div>

@@ -15,8 +15,9 @@ Modul **`contract`** adalah hub pelaksanaan kontrak pasca penandatanganan: dafta
 
 1. Header kontrak sudah ada (dibuat dari penutupan `kontrak`, atau status masih `draft` / `pending_approval`).
 2. Pengguna membuka **`contract`**. Daftar memfilter tenant; penyedia hanya melihat kontraknya (`vendor_user`); PIC murni (`contract-owner` tanpa grup luas) hanya kontrak dengan `pic_user_id` dirinya.
-3. Detail menampilkan hero, KPI, tab Ringkasan, deep-link sibling, dokumen (meta tautan), dan riwayat audit lintas entitas kontrak.
+3. Detail menampilkan hero, KPI, tab Ringkasan, deep-link sibling, addendum, dokumen (meta tautan), dan riwayat audit lintas entitas kontrak.
 4. Tim pengadaan mengaktifkan kontrak (`draft` atau `pending_approval` → `active`) dan mengubah meta header. Pengajuan progres, tagihan, dan BAST dilakukan di modul sibling. Meta dokumen (jenis, nama, tautan, versi, final) dicatat di tab Dokumen.
+5. Addendum diajukan dari tab Addendum pada kontrak `active` atau `suspended`. Pengajuan belum mengubah nilai. Persetujuan menggeser `current_value` sebesar delta dan, bila diisi, tanggal selesai serta jatuh tempo milestone/termin. `initial_value` dan baris `contract_version` tidak ditimpa. Progres, tagihan, pembayaran, dan BAST tidak dihapus. Penolakan hanya mengubah status addendum.
 
 ### Status / state
 
@@ -32,10 +33,10 @@ Yang boleh diaktifkan: `draft`, `pending_approval`. Yang boleh diubah metanya: `
 |------------|-------------------|
 | `developer` | Semua action |
 | `tim-pengadaan` | Semua action (setup, aktifkan, ubah meta, monitor) |
-| `contract-owner` | Baca + ubah meta kontrak yang menjadi PIC-nya + picklist |
-| `vendor` | Baca own-data (`vendor_user` → `vendor_id`) + catat meta dokumen non-final |
-| `executive` | Baca portofolio + picklist filter + daftar dokumen |
-| `keu` | Baca portofolio + picklist filter + daftar dokumen |
+| `contract-owner` | Baca + ubah meta kontrak yang menjadi PIC-nya + picklist + ajukan addendum |
+| `vendor` | Baca own-data (`vendor_user` → `vendor_id`) + catat meta dokumen non-final + lihat addendum |
+| `executive` | Baca portofolio + picklist filter + daftar dokumen + daftar addendum |
+| `keu` | Baca portofolio + picklist filter + daftar dokumen + daftar addendum |
 
 Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kontrak tenant. `contract-owner` yang juga anggota grup luas tidak dipersempit ke PIC.
 
@@ -45,6 +46,7 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 - Design Fase 1: hub list/detail + deep-link sibling
 - KPI progres dan pembayaran di `contract_get` masih angka ringkas (0 bila agregat sibling belum dihitung di hub)
 - Dokumen: meta tautan `contract_document` (bukan unggah berkas biner)
+- Addendum §11: baseline `initial_value` tetap; `current_value` berubah saat addendum disetujui
 - Riwayat: jejak `audit_log` header `contract` plus entitas anak milik `contract_id` yang sama
 
 ## Tabel DB
@@ -53,9 +55,11 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 
 | Tabel | Fungsi |
 |-------|--------|
-| `contract` | `contract_activate` mengubah `contract_status` menjadi `active`; `contract_update_meta` mengubah judul, jenis, unit, PIC, metode, periode, garansi, mata uang, catatan pajak |
+| `contract` | `contract_activate` mengubah status menjadi `active`; `contract_update_meta` mengubah meta header. Saat addendum disetujui: `current_value` bergeser dan `contract_selesai` bila tanggal selesai baru diisi. `initial_value` tidak ditulis |
 | `contract_document` | `document_upsert` menambah atau mengubah meta (jenis, nama, tautan, versi, final). Baris final tidak diubah |
-| `audit_log` | Jejak `activate`, `update_meta` (entitas `contract`) dan `upsert` (entitas `contract_document`) |
+| `contract_amendment` | `amendment_submit` menambah baris `submitted`. `amendment_approve` mengubah status menjadi `approved` atau `rejected` dan mencatat dampak |
+| `contract_milestone`, `contract_payment_term` | Hanya `jatuh_tempo` baris yang disebut di jadwal addendum. Baris tidak ditambah atau dihapus |
+| `audit_log` | Jejak `activate`, `update_meta`, `amend` (entitas `contract`), `upsert` (entitas `contract_document`), serta `submit` / `approve` / `reject` (entitas `contract_amendment`) |
 
 ### Dibaca
 
@@ -66,6 +70,8 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 | `organisasi` | master organisasi | Nama unit + picklist |
 | `fw_users`, `fw_group_has_users` | framework | Nama PIC, lingkup grup |
 | `contract_document` | dokumen pelaksanaan | Tab dokumen |
+| `contract_amendment` | addendum pelaksanaan | Tab Addendum |
+| `contract_version` | versi dokumen `kontrak` | Tidak diubah saat addendum disetujui; tetap terbaca |
 | `contract_milestone`, `progress_report`, `progress_verification` | `contract-progress` | Agregat riwayat |
 | `contract_payment_term`, `payment_term_requirement`, `payment_request`, `payment_transaction` | `contract-payment` | Agregat riwayat |
 | `bast`, `handover_request`, `handover_inspection`, `inspection_finding` | `contract-bast` | Agregat riwayat |
@@ -101,6 +107,9 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 | `contract_unit_picklist` | `contract` | `unit_picklist` | Pilihan unit | staf (bukan `vendor`) | 0 |
 | `document_list` | `document` | `list` | Daftar meta dokumen | semua grup modul | 0 |
 | `document_upsert` | `document` | `upsert` | Catat/ubah meta dokumen | `developer`, `tim-pengadaan`, `contract-owner`, `vendor` | 1 |
+| `amendment_list` | `amendment` | `list` | Daftar addendum | semua grup modul | 0 |
+| `amendment_submit` | `amendment` | `submit` | Ajukan addendum | `developer`, `tim-pengadaan`, `contract-owner` | 1 |
+| `amendment_approve` | `amendment` | `approve` | Setujui atau tolak addendum | `developer`, `tim-pengadaan` | 1 |
 
 `contract_list` mengembalikan `listResponse` plus `summary.status_counts` dan `summary.total_nilai`. Hitungan status dan total nilai mengikuti filter lain, **tidak** filter status.
 
@@ -108,7 +117,7 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 
 | Peristiwa | Kanal | Penerima |
 |-----------|-------|----------|
-| Aktivasi / ubah meta / dokumen | `audit_log` | pembaca tab Riwayat |
+| Aktivasi / ubah meta / dokumen / addendum | `audit_log` | pembaca tab Riwayat |
 | Tenggat milestone dekat atau lewat | `eprocNotify` saat simpan milestone | PIC, pengawas teknis, penyedia |
 | Laporan progres diajukan | `eprocNotify` di `contract-progress` | pengawas + PIC |
 | Verifikasi minta revisi | `eprocNotify` di `contract-progress` | pengaju + akun penyedia |
@@ -120,6 +129,8 @@ Pengingat terjadwal (bukan saat simpan) dan peristiwa Fase 2 (garansi, evaluasi)
 ## Dependensi Helper `_shared`
 
 - `eprocContractHelpers.ts` — status, sort whitelist, parse meta, parse dokumen, judul riwayat, bobot milestone
+- `eprocContractAmendmentHelpers.ts` — delta nilai, baseline, jadwal terdampak, histori tidak dihapus
+- `eprocContractAmendmentService.ts` — daftar, ajukan, setujui/tolak addendum
 - `eprocContractService.ts` — list, get, activate, update meta, dokumen, riwayat agregat, picklist, lingkup vendor/PIC
 - `fwModuleHelpers` (`listResponse`), `eprocAudit`, `eprocTahapContext`, `eprocDetailRules`, `fwUserFacingErrors`
 

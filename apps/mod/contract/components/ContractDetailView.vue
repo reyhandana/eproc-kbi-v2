@@ -16,7 +16,7 @@ import { useRbac } from '@/composables/useRbac';
 import { useUtils } from '@/composables/useUtils';
 import { durationDays, relativeDays } from '../../_shared/eprocDetailRules.ts';
 import { canActivateContractStatus, canUpdateContractMetaStatus, mapLegacyContractStatus } from '../helpers.ts';
-import { ACTIVITY_KIND_LABEL, STATUS_ICON, STATUS_TONE, documentTypeLabel, paymentMethodLabel, progressMethodLabel, statusLabel, typeLabel } from './contractStatus.js';
+import { ACTIVITY_KIND_LABEL, STATUS_ICON, STATUS_TONE, amendmentStatusLabel, documentTypeLabel, paymentMethodLabel, progressMethodLabel, statusLabel, typeLabel } from './contractStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -33,7 +33,7 @@ const props = defineProps({
   /** Sedang menjalankan aksi. */
   busy: { type: Boolean, default: false },
 });
-const emit = defineEmits(['back', 'edit', 'activate', 'add-document', 'edit-document']);
+const emit = defineEmits(['back', 'edit', 'activate', 'add-document', 'edit-document', 'add-amendment', 'decide-amendment']);
 
 // ============================================================
 // COMPOSABLES
@@ -104,6 +104,14 @@ const aktivitasTampil = computed(() => {
 });
 /** Boleh mencatat meta dokumen. */
 const canUploadDoc = computed(() => can('document_upsert'));
+/** Nilai awal tetap baseline meski nilai berjalan berubah. */
+const nilaiAwal = computed(() => props.row.initial_value ?? props.row.contract_nilai);
+/** Addendum pada kontrak ini. */
+const addendum = computed(() => props.row.addendum ?? []);
+/** Ajukan hanya pada kontrak berjalan dan bila berhak. */
+const canSubmitAmd = computed(() => can('amendment_submit') && (status.value === 'active' || status.value === 'suspended'));
+/** Putuskan addendum yang masih menunggu. */
+const canApproveAmd = computed(() => can('amendment_approve'));
 /** Ringkasan penutupan pengadaan (baca saja). */
 const penutupan = computed(() => props.row.penutupan ?? {});
 /** Tahun dari tanggal mulai. */
@@ -144,6 +152,16 @@ function addDocument() {
 function editDocument(doc) {
   if (doc?.contract_document_final) return;
   emit('edit-document', doc);
+}
+
+/** Buka form ajuan addendum. */
+function addAmendment() {
+  emit('add-amendment');
+}
+
+/** Setujui atau tolak addendum yang menunggu. */
+function decideAmendment(item, keputusan) {
+  emit('decide-amendment', item, keputusan);
 }
 
 /** Buka modul sibling dengan konteks kontrak ini. */
@@ -235,6 +253,7 @@ function openSibling(link) {
         <Tab v-for="link in siblingTabs" :key="link.value" :value="link.value">
           <span class="ct-tab"><i :class="link.icon" aria-hidden="true"></i>{{ link.label }}</span>
         </Tab>
+        <Tab value="addendum"><span class="ct-tab"><i class="pi pi-file-edit" aria-hidden="true"></i>Addendum</span></Tab>
         <Tab value="dokumen"><span class="ct-tab"><i class="pi pi-paperclip" aria-hidden="true"></i>Dokumen</span></Tab>
         <Tab value="riwayat"><span class="ct-tab"><i class="pi pi-history" aria-hidden="true"></i>Riwayat</span></Tab>
       </TabList>
@@ -298,6 +317,49 @@ function openSibling(link) {
             <p v-else>Bagian {{ link.label.toLowerCase() }} belum tersedia pada tahap ini.</p>
             <Button v-if="link.ready" :label="`Buka ${link.label}`" icon="pi pi-external-link" size="small" @click="openSibling(link)" />
           </div>
+        </TabPanel>
+
+        <TabPanel value="addendum">
+          <div class="ct-doc-head">
+            <p class="ct-hint">Nilai awal tetap menjadi baseline. Persetujuan mengubah nilai berjalan dan tanggal yang diajukan. Riwayat progres, pembayaran, dan BAST tidak dihapus.</p>
+            <Button v-if="canSubmitAmd" label="Ajukan addendum" icon="pi pi-plus" size="small" @click="addAmendment" />
+          </div>
+          <dl class="ct-dl">
+            <dt>Nilai awal</dt><dd>{{ money(nilaiAwal) }}</dd>
+            <dt>Nilai berjalan</dt><dd>{{ money(nilaiBerjalan) }}</dd>
+          </dl>
+          <ul v-if="addendum.length" class="ct-docs">
+            <li v-for="item in addendum" :key="item.contract_amendment_id">
+              <i class="pi pi-file-edit" aria-hidden="true"></i>
+              <div>
+                <strong>{{ item.contract_amendment_nomor }}</strong>
+                <span>
+                  {{ amendmentStatusLabel(item.contract_amendment_status) }}
+                  · {{ tgl(item.contract_amendment_efektif) }}
+                  · {{ money(item.contract_amendment_delta) }}
+                </span>
+                <span>{{ item.contract_amendment_alasan }}</span>
+              </div>
+              <a v-if="item.contract_amendment_url" :href="item.contract_amendment_url" target="_blank" rel="noopener">Lihat</a>
+              <Button
+                v-if="canApproveAmd && item.contract_amendment_status === 'submitted'"
+                label="Setujui"
+                size="small"
+                :loading="busy"
+                @click="decideAmendment(item, 'approve')"
+              />
+              <Button
+                v-if="canApproveAmd && item.contract_amendment_status === 'submitted'"
+                label="Tolak"
+                severity="danger"
+                outlined
+                size="small"
+                :loading="busy"
+                @click="decideAmendment(item, 'reject')"
+              />
+            </li>
+          </ul>
+          <p v-else class="ct-placeholder">Belum ada addendum.</p>
         </TabPanel>
 
         <TabPanel value="dokumen">
