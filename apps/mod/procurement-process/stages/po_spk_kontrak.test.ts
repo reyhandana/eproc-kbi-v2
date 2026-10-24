@@ -5,7 +5,7 @@ import { evaluateKontrak, evaluatePoSpk, kontrakChecklist, kontrakResmi, poSpkCh
 
 /** Masukan dasar kontrak berjalan tanpa PO/SPK/TTE. */
 const base = (over: Partial<KontrakInput> = {}): KontrakInput => ({
-    kontrak: { status: 'berjalan', pola: 'po_spk_agreement_bast', nomor: 'K-1', nilai: 1000, vendor_nama: 'PT A' },
+    kontrak: { status: 'active', pola: 'po_spk_agreement_bast', nomor: 'K-1', nilai: 1000, vendor_nama: 'PT A' },
     poSpk: null,
     versi: 0,
     tteSigned: false,
@@ -30,9 +30,9 @@ test('kontrak: belum TTE memblokir; TTE lolos', () => {
 
 test('kontrak: SPK sederhana yang ditutup dianggap resmi, pola lain tidak', () => {
     const k = base().kontrak!;
-    assert.equal(kontrakResmi(base({ kontrak: { ...k, pola: 'simple_spk', status: 'selesai' } })), true);
-    assert.equal(kontrakResmi(base({ kontrak: { ...k, pola: 'simple_spk', status: 'berjalan' } })), false);
-    assert.equal(kontrakResmi(base({ kontrak: { ...k, status: 'selesai' } })), false);
+    assert.equal(kontrakResmi(base({ kontrak: { ...k, pola: 'simple_spk', status: 'completed' } })), true);
+    assert.equal(kontrakResmi(base({ kontrak: { ...k, pola: 'simple_spk', status: 'active' } })), false);
+    assert.equal(kontrakResmi(base({ kontrak: { ...k, status: 'completed' } })), false);
 });
 
 test('ringkasan kedua mode memuat 4 kartu', () => {

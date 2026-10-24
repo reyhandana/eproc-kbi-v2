@@ -39,7 +39,7 @@ export function resolvePola(raw: unknown): (typeof KONTRAK_POLA)[number] {
 
 /** Kontrak masih dapat diubah (belum selesai/dibatalkan). */
 export function bisaDiubah(statusKontrak: unknown): boolean {
-    return !['selesai', 'dibatalkan'].includes(String(statusKontrak ?? 'draft'));
+    return !['completed', 'cancelled'].includes(String(statusKontrak ?? 'draft'));
 }
 
 /** Apakah salah satu grup pengguna boleh mengubah termin. */
@@ -79,16 +79,16 @@ function opt(v: unknown, max: number): string | null {
 }
 
 /** Data kontrak hasil normalisasi. */
-export type DataKontrak = { kontrak_nomor: string | null; kontrak_nilai: number | null; kontrak_mulai: string | null; kontrak_selesai: string | null };
+export type DataKontrak = { contract_nomor: string | null; contract_nilai: number | null; contract_mulai: string | null; contract_selesai: string | null };
 
 /** Validasi data kontrak: nilai ≥ 0, tanggal valid, selesai tidak lebih awal dari mulai. */
 export function parseKontrakData(p: Record<string, unknown>): DataKontrak {
-    const mulai = tgl(p.kontrak_mulai);
-    const selesai = tgl(p.kontrak_selesai);
+    const mulai = tgl(p.contract_mulai);
+    const selesai = tgl(p.contract_selesai);
     if (mulai && selesai && selesai < mulai) {
         throw errValidate(SPK_MSG.TANGGAL_URUTAN);
     }
-    return { kontrak_nomor: opt(p.kontrak_nomor, 100), kontrak_nilai: num(p.kontrak_nilai), kontrak_mulai: mulai, kontrak_selesai: selesai };
+    return { contract_nomor: opt(p.contract_nomor, 100), contract_nilai: num(p.contract_nilai), contract_mulai: mulai, contract_selesai: selesai };
 }
 
 /** Termin pembayaran ternormalisasi. */

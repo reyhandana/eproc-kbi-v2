@@ -14,7 +14,7 @@ export type SpkCtx = AanwijzingCtx;
 
 /** Pastikan tabel domain ada. */
 async function assertTables(knex: Knex): Promise<void> {
-    for (const t of ['kontrak', 'kontrak_versi', 'po_spk', 'penetapan', 'paket_tahap']) {
+    for (const t of ['contract', 'contract_version', 'po_spk', 'penetapan', 'paket_tahap']) {
         if (!(await knex.schema.hasTable(t))) {
             throw errValidate(SPK_MSG.NOT_AVAILABLE);
         }
@@ -53,7 +53,7 @@ async function groupIds(knex: Knex, userId: string): Promise<string[]> {
 
 /** Kontrak paket (null bila belum ada). */
 async function loadKontrak(knex: Knex, tenantId: string, paketId: string): Promise<Record<string, unknown> | null> {
-    return ((await knex('kontrak').where({ paket_id: paketId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined) ?? null;
+    return ((await knex('contract').where({ paket_id: paketId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined) ?? null;
 }
 
 /** Kontrak wajib ada dan masih dapat diubah. */
@@ -61,7 +61,7 @@ function assertEditable(k: Record<string, unknown> | null): Record<string, unkno
     if (!k) {
         throw errValidate(SPK_MSG.KONTRAK_BELUM);
     }
-    if (!bisaDiubah(k.kontrak_status)) {
+    if (!bisaDiubah(k.contract_status)) {
         throw errValidate(SPK_MSG.KONTRAK_TERKUNCI);
     }
     return k;
@@ -84,11 +84,11 @@ export async function spkGet(knex: Knex, ctx: SpkCtx, params: Record<string, unk
     if (kontrak) {
         const v = (await knex('vendor').where({ vendor_id: kontrak.vendor_id }).first('vendor_nama')) as { vendor_nama?: string } | undefined;
         vendorNama = v?.vendor_nama ?? vendorNama;
-        po = ((await knex('po_spk').where({ kontrak_id: kontrak.kontrak_id }).first()) as Record<string, unknown> | undefined) ?? null;
-        dokumen = await knex('kontrak_versi')
-            .where({ kontrak_id: kontrak.kontrak_id, tenant_id: tenantId })
-            .orderBy('kontrak_versi_nomor', 'asc')
-            .select('kontrak_versi_id', 'kontrak_versi_nomor', 'kontrak_versi_tipe', 'kontrak_versi_url', 'kontrak_versi_nama', 'kontrak_versi_ket', 'created_at');
+        po = ((await knex('po_spk').where({ contract_id: kontrak.contract_id }).first()) as Record<string, unknown> | undefined) ?? null;
+        dokumen = await knex('contract_version')
+            .where({ contract_id: kontrak.contract_id, tenant_id: tenantId })
+            .orderBy('contract_version_nomor', 'asc')
+            .select('contract_version_id', 'contract_version_nomor', 'contract_version_tipe', 'contract_version_url', 'contract_version_nama', 'contract_version_ket', 'created_at');
     }
     const termin = po ? terminDariDb(po.po_spk_termin) : [];
     const nominalPo = po && po.po_spk_nominal !== null ? Number(po.po_spk_nominal) : null;
@@ -98,7 +98,7 @@ export async function spkGet(knex: Knex, ctx: SpkCtx, params: Record<string, unk
         penetapan: pen ? { status: pen.penetapan_status, vendor_nama: pen.vendor_nama } : null,
         bisa_buat: !kontrak && pen?.penetapan_status === 'ditetapkan',
         kontrak: kontrak
-            ? { kontrak_id: kontrak.kontrak_id, vendor_nama: vendorNama, nomor: kontrak.kontrak_nomor, nilai: kontrak.kontrak_nilai, mulai: kontrak.kontrak_mulai, selesai: kontrak.kontrak_selesai, status: kontrak.kontrak_status, pola: kontrak.kontrak_pola_penutupan, terkunci: !bisaDiubah(kontrak.kontrak_status) }
+            ? { contract_id: kontrak.contract_id, vendor_nama: vendorNama, nomor: kontrak.contract_nomor, nilai: kontrak.contract_nilai, mulai: kontrak.contract_mulai, selesai: kontrak.contract_selesai, status: kontrak.contract_status, pola: kontrak.contract_pola_penutupan, terkunci: !bisaDiubah(kontrak.contract_status) }
             : null,
         po_spk: po ? { po_spk_id: po.po_spk_id, nominal: po.po_spk_nominal, status: po.po_spk_status, ruang_lingkup: po.po_spk_ruang_lingkup } : null,
         termin,
@@ -125,27 +125,27 @@ export async function spkKontrakBuat(knex: Knex, ctx: SpkCtx, params: Record<str
     const flags = await loadFlags(knex, tenantId);
     const pola = resolvePola(flags.contract_closure_pattern);
     const id = randomUUID();
-    await knex('kontrak').insert({
-        kontrak_id: id,
+    await knex('contract').insert({
+        contract_id: id,
         tenant_id: tenantId,
         paket_id: tahap.paket_id,
         vendor_id: pen.vendor_id_pemenang,
-        kontrak_pola_penutupan: pola,
-        kontrak_nomor: data.kontrak_nomor,
-        kontrak_nilai: data.kontrak_nilai ?? (tahap.paket_hps === null ? null : Number(tahap.paket_hps)),
-        kontrak_mulai: data.kontrak_mulai,
-        kontrak_selesai: data.kontrak_selesai,
-        kontrak_status: 'draft',
+        contract_pola_penutupan: pola,
+        contract_nomor: data.contract_nomor,
+        contract_nilai: data.contract_nilai ?? (tahap.paket_hps === null ? null : Number(tahap.paket_hps)),
+        contract_mulai: data.contract_mulai,
+        contract_selesai: data.contract_selesai,
+        contract_status: 'draft',
         created_by: ctx.userId,
         updated_by: ctx.userId,
     });
-    await audit(knex, ctx, tenantId, 'kontrak', id, 'insert', null, { paket_id: tahap.paket_id, vendor_id: pen.vendor_id_pemenang, kontrak_pola_penutupan: pola });
+    await audit(knex, ctx, tenantId, 'kontrak', id, 'insert', null, { paket_id: tahap.paket_id, vendor_id: pen.vendor_id_pemenang, contract_pola_penutupan: pola });
     try {
         await eprocNotify(knex, { user_id: ctx.userId, jenis: 'info', judul: 'Kontrak dibuat', pesan: 'Kontrak baru dibuat dari penetapan pemenang.', module_id: 'paket', entity_type: 'kontrak', entity_id: id });
     } catch {
         /* notifikasi bukan jalur kritis */
     }
-    return { result: { ok: true, kontrak_id: id, kontrak_pola_penutupan: pola }, message: 'Kontrak dibuat.' };
+    return { result: { ok: true, contract_id: id, contract_pola_penutupan: pola }, message: 'Kontrak dibuat.' };
 }
 
 /** Ubah nomor, nilai, dan tanggal kontrak (selama belum selesai/dibatalkan). */
@@ -156,9 +156,9 @@ export async function spkKontrakUbah(knex: Knex, ctx: SpkCtx, params: Record<str
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SPK_MSG.REQUIRED));
     const k = assertEditable(await loadKontrak(knex, tenantId, tahap.paket_id));
     const data = parseKontrakData(params);
-    await knex('kontrak').where({ kontrak_id: k.kontrak_id }).update({ ...data, updated_by: ctx.userId, updated_at: knex.fn.now() });
-    await audit(knex, ctx, tenantId, 'kontrak', String(k.kontrak_id), 'update', k, data);
-    return { result: { ok: true, kontrak_id: k.kontrak_id }, message: 'Data kontrak disimpan.' };
+    await knex('contract').where({ contract_id: k.contract_id }).update({ ...data, updated_by: ctx.userId, updated_at: knex.fn.now() });
+    await audit(knex, ctx, tenantId, 'kontrak', String(k.contract_id), 'update', k, data);
+    return { result: { ok: true, contract_id: k.contract_id }, message: 'Data kontrak disimpan.' };
 }
 
 /** Simpan PO/SPK (+ termin bila pengguna berhak); kontrak draft naik ke berjalan. */
@@ -178,7 +178,7 @@ export async function spkSimpan(knex: Knex, ctx: SpkCtx, params: Record<string, 
         termin = parseTermin(params.po_spk_termin);
         cekTerminNominal(termin, data.po_spk_nominal);
     }
-    const existing = (await knex('po_spk').where({ kontrak_id: k.kontrak_id }).first('po_spk_id')) as { po_spk_id: string } | undefined;
+    const existing = (await knex('po_spk').where({ contract_id: k.contract_id }).first('po_spk_id')) as { po_spk_id: string } | undefined;
     const values = { ...data, ...(termin !== undefined ? { po_spk_termin: termin.length ? JSON.stringify(termin) : null } : {}), updated_by: ctx.userId, updated_at: knex.fn.now() };
     let id: string;
     await knex.transaction(async (trx) => {
@@ -187,12 +187,12 @@ export async function spkSimpan(knex: Knex, ctx: SpkCtx, params: Record<string, 
             await trx('po_spk').where({ po_spk_id: id }).update(values);
         } else {
             id = randomUUID();
-            await trx('po_spk').insert({ po_spk_id: id, tenant_id: tenantId, kontrak_id: k.kontrak_id, ...values, created_by: ctx.userId });
+            await trx('po_spk').insert({ po_spk_id: id, tenant_id: tenantId, contract_id: k.contract_id, ...values, created_by: ctx.userId });
         }
-        await trx('kontrak').where({ kontrak_id: k.kontrak_id, kontrak_status: 'draft' }).update({ kontrak_status: 'berjalan', updated_by: ctx.userId, updated_at: knex.fn.now() });
+        await trx('contract').where({ contract_id: k.contract_id, contract_status: 'draft' }).update({ contract_status: 'active', updated_by: ctx.userId, updated_at: knex.fn.now() });
     });
     await audit(knex, ctx, tenantId, 'po_spk', id!, existing ? 'update' : 'insert', null, { nominal: data.po_spk_nominal, status: data.po_spk_status, termin: termin?.length ?? null });
-    return { result: { ok: true, po_spk_id: id!, kontrak_id: k.kontrak_id }, message: existing ? 'PO/SPK diperbarui.' : 'PO/SPK disimpan.' };
+    return { result: { ok: true, po_spk_id: id!, contract_id: k.contract_id }, message: existing ? 'PO/SPK diperbarui.' : 'PO/SPK disimpan.' };
 }
 
 /** Unggah dokumen SPK sebagai versi kontrak baru (nomor otomatis). */
@@ -204,24 +204,24 @@ export async function spkDokumenUpload(knex: Knex, ctx: SpkCtx, params: Record<s
     const k = assertEditable(await loadKontrak(knex, tenantId, tahap.paket_id));
     const data = parseDokumenSpk(params);
     const info = validateVendorUpload('lampiran', params.file_name, params.file);
-    const url = await saveVendorFile(`spk_${String(k.kontrak_id)}`, info.purpose, info.ext, params.file as Buffer);
-    const max = (await knex('kontrak_versi').where({ kontrak_id: k.kontrak_id }).max('kontrak_versi_nomor as m').first()) as { m?: number | string | null };
+    const url = await saveVendorFile(`spk_${String(k.contract_id)}`, info.purpose, info.ext, params.file as Buffer);
+    const max = (await knex('contract_version').where({ contract_id: k.contract_id }).max('contract_version_nomor as m').first()) as { m?: number | string | null };
     const nomor = Number(max?.m ?? 0) + 1;
     const id = randomUUID();
-    await knex('kontrak_versi').insert({
-        kontrak_versi_id: id,
+    await knex('contract_version').insert({
+        contract_version_id: id,
         tenant_id: tenantId,
-        kontrak_id: k.kontrak_id,
-        kontrak_versi_nomor: nomor,
-        kontrak_versi_tipe: data.tipe,
-        kontrak_versi_url: url,
-        kontrak_versi_nama: data.nama ?? (String(params.file_name ?? '').trim() || null),
-        kontrak_versi_ket: data.ket,
+        contract_id: k.contract_id,
+        contract_version_nomor: nomor,
+        contract_version_tipe: data.tipe,
+        contract_version_url: url,
+        contract_version_nama: data.nama ?? (String(params.file_name ?? '').trim() || null),
+        contract_version_ket: data.ket,
         created_by: ctx.userId,
         updated_by: ctx.userId,
     });
-    await audit(knex, ctx, tenantId, 'kontrak_versi', id, 'versi_add', null, { kontrak_id: k.kontrak_id, nomor, tipe: data.tipe });
-    return { result: { ok: true, kontrak_versi_id: id, nomor, url }, message: 'Dokumen SPK ditambahkan.' };
+    await audit(knex, ctx, tenantId, 'kontrak_versi', id, 'versi_add', null, { contract_id: k.contract_id, nomor, tipe: data.tipe });
+    return { result: { ok: true, contract_version_id: id, nomor, url }, message: 'Dokumen SPK ditambahkan.' };
 }
 
 /** Hapus dokumen SPK (selama kontrak belum selesai/dibatalkan). */
@@ -231,7 +231,7 @@ export async function spkDokumenDelete(knex: Knex, ctx: SpkCtx, params: Record<s
     const tenantId = tenantOf(ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SPK_MSG.REQUIRED));
     const k = assertEditable(await loadKontrak(knex, tenantId, tahap.paket_id));
-    const n = await knex('kontrak_versi').where({ kontrak_versi_id: requireUuid(params.kontrak_versi_id, SPK_MSG.REQUIRED), kontrak_id: k.kontrak_id }).del();
+    const n = await knex('contract_version').where({ contract_version_id: requireUuid(params.contract_version_id, SPK_MSG.REQUIRED), contract_id: k.contract_id }).del();
     if (!n) {
         throw errValidate(SPK_MSG.VERSI_NOT_FOUND);
     }

@@ -421,7 +421,7 @@ export async function sanggahPutuskan(knex: Knex, ctx: SgCtx, params: Record<str
         if (k.batalkan_penetapan && (await trx.schema.hasTable('penetapan'))) {
             const pen = (await trx('penetapan').where({ paket_id: tahap.paket_id, tenant_id: tenantId, penetapan_status: 'ditetapkan' }).first('penetapan_id')) as { penetapan_id: string } | undefined;
             if (pen) {
-                if ((await trx.schema.hasTable('kontrak')) && (await trx('kontrak').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).whereNot({ kontrak_status: 'dibatalkan' }).first('kontrak_id'))) {
+                if ((await trx.schema.hasTable('contract')) && (await trx('contract').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).whereNot({ contract_status: 'cancelled' }).first('contract_id'))) {
                     throw errValidate(SGH_MSG.SUDAH_ADA_KONTRAK);
                 }
                 await trx('penetapan').where({ penetapan_id: pen.penetapan_id }).update({

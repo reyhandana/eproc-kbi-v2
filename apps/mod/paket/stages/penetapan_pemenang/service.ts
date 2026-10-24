@@ -212,7 +212,7 @@ export async function penetapanBatal(knex: Knex, ctx: PtpCtx, params: Record<str
         throw errValidate(PTP_MSG.BELUM_DITETAPKAN);
     }
     const alasan = parseBatal(params);
-    if ((await knex.schema.hasTable('kontrak')) && (await knex('kontrak').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).whereNot({ kontrak_status: 'dibatalkan' }).first('kontrak_id'))) {
+    if ((await knex.schema.hasTable('contract')) && (await knex('contract').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).whereNot({ contract_status: 'cancelled' }).first('contract_id'))) {
         throw errValidate(PTP_MSG.SUDAH_ADA_KONTRAK);
     }
     const id = String(pen.penetapan_id);

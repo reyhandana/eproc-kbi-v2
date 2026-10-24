@@ -60,7 +60,7 @@ const summary = computed(() => [
 /** Kirim data ke induk; tanggal dikirim sebagai tanggal lokal (tanpa pergeseran zona). */
 function save() {
   const ymd = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '');
-  emit('save', { kontrak_nomor: nomorF.value, kontrak_nilai: nilaiF.value, kontrak_mulai: ymd(mulaiF.value), kontrak_selesai: ymd(selesaiF.value) });
+  emit('save', { contract_nomor: nomorF.value, contract_nilai: nilaiF.value, contract_mulai: ymd(mulaiF.value), contract_selesai: ymd(selesaiF.value) });
 }
 </script>
 

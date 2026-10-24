@@ -30,27 +30,27 @@ export async function hasilPenetapan(c: VendorStageContext) {
 
 /** Kontrak dan PO/SPK milik penyedia pemenang (null bila bukan pemenang / belum ada). */
 export async function kontrakSaya(c: VendorStageContext) {
-    if (!(await c.knex.schema.hasTable('kontrak'))) {
+    if (!(await c.knex.schema.hasTable('contract'))) {
         return null;
     }
-    const k = (await c.knex('kontrak')
+    const k = (await c.knex('contract')
         .where({ paket_id: c.paketId, tenant_id: c.tenantId, vendor_id: c.vendorId })
-        .first('kontrak_id', 'kontrak_nomor', 'kontrak_nilai', 'kontrak_mulai', 'kontrak_selesai', 'kontrak_status')) as Record<string, unknown> | undefined;
+        .first('contract_id', 'contract_nomor', 'contract_nilai', 'contract_mulai', 'contract_selesai', 'contract_status')) as Record<string, unknown> | undefined;
     if (!k) {
         return null;
     }
     const po = (await c.knex.schema.hasTable('po_spk'))
-        ? ((await c.knex('po_spk').where({ kontrak_id: k.kontrak_id, tenant_id: c.tenantId }).first('po_spk_status', 'po_spk_ruang_lingkup')) as Record<string, unknown> | undefined)
+        ? ((await c.knex('po_spk').where({ contract_id: k.contract_id, tenant_id: c.tenantId }).first('po_spk_status', 'po_spk_ruang_lingkup')) as Record<string, unknown> | undefined)
         : undefined;
-    const dokumen = (await c.knex.schema.hasTable('kontrak_versi'))
-        ? await c.knex('kontrak_versi').where({ kontrak_id: k.kontrak_id, tenant_id: c.tenantId }).orderBy('kontrak_versi_nomor', 'asc').select('kontrak_versi_nomor as versi', 'kontrak_versi_tipe as tipe', 'kontrak_versi_nama as nama', 'kontrak_versi_url as url')
+    const dokumen = (await c.knex.schema.hasTable('contract_version'))
+        ? await c.knex('contract_version').where({ contract_id: k.contract_id, tenant_id: c.tenantId }).orderBy('contract_version_nomor', 'asc').select('contract_version_nomor as versi', 'contract_version_tipe as tipe', 'contract_version_nama as nama', 'contract_version_url as url')
         : [];
     return {
-        nomor: k.kontrak_nomor,
-        nilai: k.kontrak_nilai,
-        mulai: k.kontrak_mulai,
-        selesai: k.kontrak_selesai,
-        status: k.kontrak_status,
+        nomor: k.contract_nomor,
+        nilai: k.contract_nilai,
+        mulai: k.contract_mulai,
+        selesai: k.contract_selesai,
+        status: k.contract_status,
         po_spk: po ? { status: po.po_spk_status, ruang_lingkup: po.po_spk_ruang_lingkup } : null,
         dokumen,
     };

@@ -181,17 +181,17 @@ async function lapMetodeJenis(knex: Knex, tenantId: string, from: string, to: st
 
 /** Rekap kontrak per status. */
 async function lapKontrak(knex: Knex, tenantId: string, from: string, to: string) {
-    if (!(await knex.schema.hasTable('kontrak'))) {
+    if (!(await knex.schema.hasTable('contract'))) {
         return { period: { from, to }, columns: ['status', 'jumlah', 'total_nilai'], rows: [] };
     }
-    let q = knex('kontrak').where({ tenant_id: tenantId });
+    let q = knex('contract').where({ tenant_id: tenantId });
     q = applyCreatedRange(q, from, to);
     const rows = (await q
-        .select('kontrak_status as status')
+        .select('contract_status as status')
         .count('* as jumlah')
-        .sum({ total_nilai: 'kontrak_nilai' })
-        .groupBy('kontrak_status')
-        .orderBy('kontrak_status')) as Record<string, unknown>[];
+        .sum({ total_nilai: 'contract_nilai' })
+        .groupBy('contract_status')
+        .orderBy('contract_status')) as Record<string, unknown>[];
     return {
         period: { from, to },
         columns: ['status', 'jumlah', 'total_nilai'],

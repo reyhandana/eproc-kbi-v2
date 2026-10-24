@@ -174,9 +174,9 @@ async function unggahDokumen({ file, tipe, nama, ket }) {
 
 /** Hapus dokumen setelah konfirmasi. */
 async function hapusDokumen(d) {
-  const ok = await confirm('Hapus dokumen?', d.kontrak_versi_nama || `Versi ${d.kontrak_versi_nomor}`, 'Ya, hapus');
+  const ok = await confirm('Hapus dokumen?', d.contract_version_nama || `Versi ${d.contract_version_nomor}`, 'Ya, hapus');
   if (!ok) return;
-  await run('dokumen_delete', { kontrak_versi_id: d.kontrak_versi_id }, null);
+  await run('dokumen_delete', { contract_version_id: d.contract_version_id }, null);
 }
 
 // ============================================================
@@ -261,12 +261,12 @@ defineExpose({ reload: load });
         <table v-else class="pd-table">
           <thead><tr><th>Versi</th><th>Tipe</th><th>Nama</th><th>Diunggah</th><th></th></tr></thead>
           <tbody>
-            <tr v-for="d in dokumen" :key="d.kontrak_versi_id">
-              <td>{{ d.kontrak_versi_nomor }}</td>
-              <td>{{ TIPE_LABEL[d.kontrak_versi_tipe] || d.kontrak_versi_tipe }}</td>
-              <td><a v-if="d.kontrak_versi_url" :href="d.kontrak_versi_url" target="_blank" rel="noopener">{{ d.kontrak_versi_nama || 'Lihat berkas' }}</a><template v-else>{{ dash(d.kontrak_versi_nama) }}</template><div v-if="d.kontrak_versi_ket" class="pd-empty">{{ d.kontrak_versi_ket }}</div></td>
+            <tr v-for="d in dokumen" :key="d.contract_version_id">
+              <td>{{ d.contract_version_nomor }}</td>
+              <td>{{ TIPE_LABEL[d.contract_version_tipe] || d.contract_version_tipe }}</td>
+              <td><a v-if="d.contract_version_url" :href="d.contract_version_url" target="_blank" rel="noopener">{{ d.contract_version_nama || 'Lihat berkas' }}</a><template v-else>{{ dash(d.contract_version_nama) }}</template><div v-if="d.contract_version_ket" class="pd-empty">{{ d.contract_version_ket }}</div></td>
               <td>{{ tgl(d.created_at) }}</td>
-              <td class="aw-row-actions"><Button v-if="bisaUbah && can('spk_dokumen_delete')" icon="pi pi-trash" text rounded size="small" severity="danger" :aria-label="`Hapus dokumen versi ${d.kontrak_versi_nomor}`" @click="hapusDokumen(d)" /></td>
+              <td class="aw-row-actions"><Button v-if="bisaUbah && can('spk_dokumen_delete')" icon="pi pi-trash" text rounded size="small" severity="danger" :aria-label="`Hapus dokumen versi ${d.contract_version_nomor}`" @click="hapusDokumen(d)" /></td>
             </tr>
           </tbody>
         </table>

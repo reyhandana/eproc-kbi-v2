@@ -30,7 +30,7 @@ export const poSpkTerbit = (i: KontrakInput) => !!i.poSpk && ['issued', 'aktif',
 /** Kontrak dianggap resmi: sudah ditandatangani, atau pola SPK sederhana yang sudah ditutup. */
 export function kontrakResmi(i: KontrakInput): boolean {
     if (!i.kontrak) return false;
-    return i.tteSigned || (i.kontrak.pola === 'simple_spk' && i.kontrak.status === 'selesai');
+    return i.tteSigned || (i.kontrak.pola === 'simple_spk' && i.kontrak.status === 'completed');
 }
 
 /** Checklist tutup tahap PO/SPK. */
@@ -95,8 +95,8 @@ export async function loadKontrakInput(c: StageContext): Promise<KontrakInput> {
         async () =>
             (
                 await knex.raw(
-                    `SELECT k.kontrak_id, k.kontrak_status, k.kontrak_pola_penutupan, k.kontrak_nomor, k.kontrak_nilai, v.vendor_nama
-                       FROM kontrak k JOIN vendor v ON v.vendor_id = k.vendor_id
+                    `SELECT k.contract_id, k.contract_status, k.contract_pola_penutupan, k.contract_nomor, k.contract_nilai, v.vendor_nama
+                       FROM contract k JOIN vendor v ON v.vendor_id = k.vendor_id
                       WHERE k.paket_id = ? AND k.tenant_id = ? ORDER BY k.created_at DESC LIMIT 1`,
                     [paketId, tenantId],
                 )
@@ -104,13 +104,13 @@ export async function loadKontrakInput(c: StageContext): Promise<KontrakInput> {
         undefined,
     );
     if (!k) return { kontrak: null, poSpk: null, versi: 0, tteSigned: false };
-    const kid = String(k.kontrak_id);
+    const kid = String(k.contract_id);
     const po = await safe(
-        () => knex('po_spk').where({ kontrak_id: kid }).orderBy('created_at', 'desc').first('po_spk_status', 'po_spk_nominal') as Promise<Record<string, unknown> | undefined>,
+        () => knex('po_spk').where({ contract_id: kid }).orderBy('created_at', 'desc').first('po_spk_status', 'po_spk_nominal') as Promise<Record<string, unknown> | undefined>,
         undefined,
     );
     const versi = await safe(
-        async () => Number(((await knex('kontrak_versi').where({ kontrak_id: kid }).count({ c: '*' }).first()) as { c?: string | number } | undefined)?.c ?? 0),
+        async () => Number(((await knex('contract_version').where({ contract_id: kid }).count({ c: '*' }).first()) as { c?: string | number } | undefined)?.c ?? 0),
         0,
     );
     const tte = await safe(
@@ -119,10 +119,10 @@ export async function loadKontrakInput(c: StageContext): Promise<KontrakInput> {
     );
     return {
         kontrak: {
-            status: String(k.kontrak_status ?? 'draft'),
-            pola: String(k.kontrak_pola_penutupan ?? ''),
-            nomor: k.kontrak_nomor ? String(k.kontrak_nomor) : null,
-            nilai: k.kontrak_nilai == null ? null : Number(k.kontrak_nilai),
+            status: String(k.contract_status ?? 'draft'),
+            pola: String(k.contract_pola_penutupan ?? ''),
+            nomor: k.contract_nomor ? String(k.contract_nomor) : null,
+            nilai: k.contract_nilai == null ? null : Number(k.contract_nilai),
             vendor_nama: String(k.vendor_nama ?? ''),
         },
         poSpk: po ? { status: String(po.po_spk_status ?? 'draft'), nominal: po.po_spk_nominal == null ? null : Number(po.po_spk_nominal) } : null,

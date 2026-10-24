@@ -255,11 +255,11 @@ export async function getDashboardVendorSummaryLive(
     // Kontrak berjalan + total nilai.
     let kontrakBerjalan = 0;
     let kontrakNilai = 0;
-    if (await knex.schema.hasTable('kontrak')) {
-        const row = (await knex('kontrak')
-            .where({ tenant_id: tenantId, vendor_id: vendorId, kontrak_status: 'berjalan' })
+    if (await knex.schema.hasTable('contract')) {
+        const row = (await knex('contract')
+            .where({ tenant_id: tenantId, vendor_id: vendorId, contract_status: 'active' })
             .count('* as c')
-            .sum('kontrak_nilai as nilai')
+            .sum('contract_nilai as nilai')
             .first()) as Record<string, unknown> | undefined;
         kontrakBerjalan = num(row);
         kontrakNilai = num(row, 'nilai');

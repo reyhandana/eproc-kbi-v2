@@ -47,7 +47,7 @@ export const KONTRAK_POLA = [
 export type KontrakPola = (typeof KONTRAK_POLA)[number];
 
 /** Status kontrak yang diizinkan DDL. */
-export const KONTRAK_STATUS = ['draft', 'berjalan', 'selesai', 'dibatalkan'] as const;
+export const KONTRAK_STATUS = ['draft', 'active', 'completed', 'cancelled'] as const;
 
 /** Alias status kontrak. */
 export type KontrakStatus = (typeof KONTRAK_STATUS)[number];
@@ -64,7 +64,7 @@ export const BAST_STATUS = ['draft', 'submitted', 'approved', 'rejected'] as con
 /** Status handoff Legal yang diizinkan DDL. */
 export const KONTRAK_LEGAL_STATUS = ['draft', 'handoff', 'dikembalikan', 'selesai'] as const;
 
-/** Alias status kontrak_legal. */
+/** Alias status handoff legal (contract_legal). */
 export type KontrakLegalStatus = (typeof KONTRAK_LEGAL_STATUS)[number];
 
 /** Alias status BAST. */
@@ -215,7 +215,7 @@ export function canHandoffLegal(
         return false;
     }
     const ks = String(kontrakStatus ?? '').trim();
-    if (ks === 'selesai' || ks === 'dibatalkan') {
+    if (ks === 'completed' || ks === 'cancelled') {
         return false;
     }
     const ls = String(legalStatus ?? 'draft').trim();
@@ -237,7 +237,7 @@ export function canTutupSimpleSpk(
         return false;
     }
     const ks = String(kontrakStatus ?? '').trim();
-    if (ks === 'selesai' || ks === 'dibatalkan') {
+    if (ks === 'completed' || ks === 'cancelled') {
         return false;
     }
     return versiCount > 0;
@@ -295,7 +295,7 @@ export function canDecideBast(status: string | null | undefined): boolean {
 }
 
 /**
- * Filter jatuh tempo: kontrak_selesai pada/ sebelum batas (hari dari hari ini).
+ * Filter jatuh tempo: contract_selesai pada/ sebelum batas (hari dari hari ini).
  * daysAhead=0 → sudah jatuh tempo hari ini atau lewat; >0 → dalam N hari ke depan.
  */
 export function isJatuhTempo(
@@ -325,11 +325,11 @@ export function kontrakStatusSeverity(
     status: string | null | undefined,
 ): 'secondary' | 'info' | 'warn' | 'success' | 'danger' {
     switch (String(status ?? '').trim()) {
-        case 'berjalan':
+        case 'active':
             return 'info';
-        case 'selesai':
+        case 'completed':
             return 'success';
-        case 'dibatalkan':
+        case 'cancelled':
             return 'danger';
         default:
             return 'secondary';

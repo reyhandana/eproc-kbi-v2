@@ -10,20 +10,20 @@ test('resolvePola: dikenal dipakai, lainnya default', () => {
 
 test('bisaDiubah dan bisaUbahTermin', () => {
     assert.equal(bisaDiubah('draft'), true);
-    assert.equal(bisaDiubah('berjalan'), true);
-    assert.equal(bisaDiubah('selesai'), false);
-    assert.equal(bisaDiubah('dibatalkan'), false);
+    assert.equal(bisaDiubah('active'), true);
+    assert.equal(bisaDiubah('completed'), false);
+    assert.equal(bisaDiubah('cancelled'), false);
     assert.equal(bisaUbahTermin(['tim-pengadaan']), true);
     assert.equal(bisaUbahTermin(['legal']), false);
 });
 
 test('parseKontrakData: nilai ≥ 0, tanggal valid, urutan tanggal', () => {
-    const d = parseKontrakData({ kontrak_nomor: ' K-01 ', kontrak_nilai: '5000', kontrak_mulai: '2026-10-01', kontrak_selesai: '2026-12-31' });
-    assert.deepEqual(d, { kontrak_nomor: 'K-01', kontrak_nilai: 5000, kontrak_mulai: '2026-10-01', kontrak_selesai: '2026-12-31' });
-    assert.throws(() => parseKontrakData({ kontrak_nilai: -1 }));
-    assert.throws(() => parseKontrakData({ kontrak_mulai: 'bukan tanggal' }));
-    assert.throws(() => parseKontrakData({ kontrak_mulai: '2026-12-01', kontrak_selesai: '2026-11-01' }));
-    assert.deepEqual(parseKontrakData({}), { kontrak_nomor: null, kontrak_nilai: null, kontrak_mulai: null, kontrak_selesai: null });
+    const d = parseKontrakData({ contract_nomor: ' K-01 ', contract_nilai: '5000', contract_mulai: '2026-10-01', contract_selesai: '2026-12-31' });
+    assert.deepEqual(d, { contract_nomor: 'K-01', contract_nilai: 5000, contract_mulai: '2026-10-01', contract_selesai: '2026-12-31' });
+    assert.throws(() => parseKontrakData({ contract_nilai: -1 }));
+    assert.throws(() => parseKontrakData({ contract_mulai: 'bukan tanggal' }));
+    assert.throws(() => parseKontrakData({ contract_mulai: '2026-12-01', contract_selesai: '2026-11-01' }));
+    assert.deepEqual(parseKontrakData({}), { contract_nomor: null, contract_nilai: null, contract_mulai: null, contract_selesai: null });
 });
 
 test('parseTermin: nama wajib, persen 0–100, total persen ≤ 100', () => {

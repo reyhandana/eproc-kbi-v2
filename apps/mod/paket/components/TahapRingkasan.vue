@@ -143,7 +143,7 @@ function dash(v) {
     <table v-else class="pd-table">
       <thead><tr><th>Kontrak</th><th>Ruang lingkup</th><th>Nominal</th><th>Status</th></tr></thead>
       <tbody>
-        <tr v-for="s in data.po_spk" :key="s.po_spk_id"><td>{{ dash(s.kontrak_nomor) }}</td><td>{{ dash(s.ruang_lingkup) }}</td><td>{{ rp(s.nominal) }}</td><td>{{ dash(s.status) }}</td></tr>
+        <tr v-for="s in data.po_spk" :key="s.po_spk_id"><td>{{ dash(s.contract_nomor) }}</td><td>{{ dash(s.ruang_lingkup) }}</td><td>{{ rp(s.nominal) }}</td><td>{{ dash(s.status) }}</td></tr>
       </tbody>
     </table>
   </div>

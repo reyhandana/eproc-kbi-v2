@@ -46,9 +46,9 @@ async function hapus(
 
 /** Id kontrak paket ini (kosong bila tabel belum ada). */
 async function kontrakIds(trx: Knex.Transaction, c: ResetCtx): Promise<string[]> {
-    if (!(await adaTabel(trx, 'kontrak'))) return [];
-    const rows = (await trx('kontrak').where({ paket_id: c.paketId, tenant_id: c.tenantId }).select('kontrak_id')) as { kontrak_id: string }[];
-    return rows.map((r) => String(r.kontrak_id));
+    if (!(await adaTabel(trx, 'contract'))) return [];
+    const rows = (await trx('contract').where({ paket_id: c.paketId, tenant_id: c.tenantId }).select('contract_id')) as { contract_id: string }[];
+    return rows.map((r) => String(r.contract_id));
 }
 
 /**
@@ -79,14 +79,14 @@ const HAPUS_PER_KODE: Record<string, (trx: Knex.Transaction, c: ResetCtx, hasil:
     // PO/SPK dari kontrak paket; kontrak itu sendiri milik tahap Kontrak.
     po_spk: async (trx, c, hasil) => {
         const ids = await kontrakIds(trx, c);
-        if (ids.length) await hapus(trx, hasil, 'po_spk', (q) => q.whereIn('kontrak_id', ids));
+        if (ids.length) await hapus(trx, hasil, 'po_spk', (q) => q.whereIn('contract_id', ids));
     },
     // Kontrak beserta turunannya (versi, legal, BAST, kick-off, PO/SPK lewat cascade) dan tanda tangan elektronik.
     kontrak: async (trx, c, hasil) => {
         const ids = await kontrakIds(trx, c);
         if (!ids.length) return;
         await hapus(trx, hasil, 'tte_dokumen', (q) => q.where({ tte_entitas: 'kontrak' }).whereIn('tte_entitas_id', ids));
-        await hapus(trx, hasil, 'kontrak', (q) => q.whereIn('kontrak_id', ids));
+        await hapus(trx, hasil, 'contract', (q) => q.whereIn('contract_id', ids));
     },
 };
 

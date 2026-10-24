@@ -83,17 +83,17 @@ const insertPaketId = ref(null);
 
 /** Form insert kontrak. */
 const insertForm = reactive({
-  kontrak_nomor: '',
-  kontrak_nilai: null,
-  kontrak_mulai: null,
-  kontrak_selesai: null,
+  contract_nomor: '',
+  contract_nilai: null,
+  contract_mulai: null,
+  contract_selesai: null,
 });
 
 /** Form versi dokumen. */
 const versiForm = reactive({
-  kontrak_versi_tipe: 'draft',
-  kontrak_versi_url: '',
-  kontrak_versi_nomor: null,
+  contract_version_tipe: 'draft',
+  contract_version_url: '',
+  contract_version_nomor: null,
 });
 
 /** Form PO/SPK. */
@@ -118,8 +118,8 @@ const bastForm = reactive({
 
 /** Form handoff/return Legal (pola A). */
 const legalForm = reactive({
-  kontrak_legal_tanggal: null,
-  kontrak_legal_alasan_kembali: '',
+  contract_legal_tanggal: null,
+  contract_legal_alasan_kembali: '',
 });
 
 /** Form Kick Off. */
@@ -131,10 +131,10 @@ const kickOffForm = reactive({
 /** Opsi status kontrak. */
 const statusOptions = [
   { label: 'Semua status', value: null },
-  { label: 'draft', value: 'draft' },
-  { label: 'berjalan', value: 'berjalan' },
-  { label: 'selesai', value: 'selesai' },
-  { label: 'dibatalkan', value: 'dibatalkan' },
+  { label: 'Draf', value: 'draft' },
+  { label: 'Berjalan', value: 'active' },
+  { label: 'Selesai', value: 'completed' },
+  { label: 'Dibatalkan', value: 'cancelled' },
 ];
 
 /** Opsi tipe versi. */
@@ -180,11 +180,11 @@ function money(val) {
 /** Severity status kontrak. */
 function statusSeverity(status) {
   switch (String(status || '').trim()) {
-    case 'berjalan':
+    case 'active':
       return 'info';
-    case 'selesai':
+    case 'completed':
       return 'success';
-    case 'dibatalkan':
+    case 'cancelled':
       return 'danger';
     default:
       return 'secondary';
@@ -212,7 +212,7 @@ const latestBast = computed(() => {
 });
 
 /** Pola penutupan kontrak terpilih. */
-const detailPola = computed(() => String(detail.value?.kontrak_pola_penutupan ?? '').trim());
+const detailPola = computed(() => String(detail.value?.contract_pola_penutupan ?? '').trim());
 
 /** Pola A — handoff Legal. */
 const isPolaA = computed(() => detailPola.value === 'legal_handoff');
@@ -221,7 +221,7 @@ const isPolaA = computed(() => detailPola.value === 'legal_handoff');
 const isPolaC = computed(() => detailPola.value === 'simple_spk');
 
 /** Record handoff Legal dari detail. */
-const legalRecord = computed(() => detail.value?.kontrak_legal ?? null);
+const legalRecord = computed(() => detail.value?.contract_legal ?? null);
 
 /** Kick Off pertama (satu per kontrak). */
 const kickOffRecord = computed(() => {
@@ -232,22 +232,22 @@ const kickOffRecord = computed(() => {
 /** Boleh handoff ke Legal. */
 const canHandoffUi = computed(() => {
   if (!isPolaA.value || !detail.value) return false;
-  const st = legalRecord.value?.kontrak_legal_status ?? 'draft';
-  const ks = detail.value.kontrak_status ?? '';
-  if (ks === 'selesai' || ks === 'dibatalkan') return false;
+  const st = legalRecord.value?.contract_legal_status ?? 'draft';
+  const ks = detail.value.contract_status ?? '';
+  if (ks === 'completed' || ks === 'cancelled') return false;
   return st === 'draft' || st === 'dikembalikan';
 });
 
 /** Boleh return dari Legal. */
 const canReturnUi = computed(
-  () => isPolaA.value && legalRecord.value?.kontrak_legal_status === 'handoff',
+  () => isPolaA.value && legalRecord.value?.contract_legal_status === 'handoff',
 );
 
 /** Boleh tutup kontrak pola C. */
 const canTutupSimpleUi = computed(() => {
   if (!isPolaC.value || !detail.value) return false;
-  const ks = detail.value.kontrak_status ?? '';
-  if (ks === 'selesai' || ks === 'dibatalkan') return false;
+  const ks = detail.value.contract_status ?? '';
+  if (ks === 'completed' || ks === 'cancelled') return false;
   const versiCount = Array.isArray(detail.value.versi) ? detail.value.versi.length : 0;
   return versiCount > 0;
 });
@@ -293,10 +293,10 @@ function hydrateFormsFromDetail(d) {
   const bast = Array.isArray(d.bast) && d.bast.length ? d.bast[0] : null;
   bastForm.bast_dokumen_url = bast?.bast_dokumen_url ?? '';
   bastForm.bast_pemeriksa_user_id = bast?.bast_pemeriksa_user_id ?? '';
-  legalForm.kontrak_legal_tanggal = d.kontrak_legal?.kontrak_legal_tanggal
-    ? new Date(d.kontrak_legal.kontrak_legal_tanggal)
+  legalForm.contract_legal_tanggal = d.contract_legal?.contract_legal_tanggal
+    ? new Date(d.contract_legal.contract_legal_tanggal)
     : null;
-  legalForm.kontrak_legal_alasan_kembali = d.kontrak_legal?.kontrak_legal_alasan_kembali ?? '';
+  legalForm.contract_legal_alasan_kembali = d.contract_legal?.contract_legal_alasan_kembali ?? '';
   const ko = Array.isArray(d.kick_off) && d.kick_off.length ? d.kick_off[0] : null;
   kickOffForm.kick_off_jadwal = ko?.kick_off_jadwal ? new Date(ko.kick_off_jadwal) : null;
   kickOffForm.kick_off_notulen_url = ko?.kick_off_notulen_url ?? '';
@@ -316,7 +316,7 @@ async function loadList() {
       page: page.value,
       limit: limit.value,
       keyword: keyword.value.trim() || undefined,
-      kontrak_status: filterStatus.value || undefined,
+      contract_status: filterStatus.value || undefined,
       jatuh_tempo: filterJatuhTempo.value ? 1 : undefined,
     });
     rows.value = unwrapList(res.result);
@@ -355,7 +355,7 @@ async function loadDetail(kontrakId) {
     return;
   }
   try {
-    const res = await module(MODULE_ID, 'kontrak', 'get', { kontrak_id: kontrakId });
+    const res = await module(MODULE_ID, 'kontrak', 'get', { contract_id: kontrakId });
     detail.value = res.result?.result ?? res.result ?? null;
     hydrateFormsFromDetail(detail.value);
   } catch (e) {
@@ -366,7 +366,7 @@ async function loadDetail(kontrakId) {
 
 /** Pilih baris kontrak. */
 async function selectRow(row) {
-  selectedId.value = row?.kontrak_id ?? null;
+  selectedId.value = row?.contract_id ?? null;
   activeTab.value = 'ringkas';
   await loadDetail(selectedId.value);
 }
@@ -384,24 +384,24 @@ async function createKontrak() {
   try {
     const payload = {
       paket_id: insertPaketId.value,
-      kontrak_nomor: insertForm.kontrak_nomor || undefined,
-      kontrak_nilai: insertForm.kontrak_nilai,
-      kontrak_mulai: insertForm.kontrak_mulai
-        ? new Date(insertForm.kontrak_mulai).toISOString().slice(0, 10)
+      contract_nomor: insertForm.contract_nomor || undefined,
+      contract_nilai: insertForm.contract_nilai,
+      contract_mulai: insertForm.contract_mulai
+        ? new Date(insertForm.contract_mulai).toISOString().slice(0, 10)
         : undefined,
-      kontrak_selesai: insertForm.kontrak_selesai
-        ? new Date(insertForm.kontrak_selesai).toISOString().slice(0, 10)
+      contract_selesai: insertForm.contract_selesai
+        ? new Date(insertForm.contract_selesai).toISOString().slice(0, 10)
         : undefined,
     };
     const res = await module(MODULE_ID, 'kontrak', 'insert', payload);
     toast.success(res.message || 'Kontrak dibuat');
     insertPaketId.value = null;
-    insertForm.kontrak_nomor = '';
-    insertForm.kontrak_nilai = null;
-    insertForm.kontrak_mulai = null;
-    insertForm.kontrak_selesai = null;
+    insertForm.contract_nomor = '';
+    insertForm.contract_nilai = null;
+    insertForm.contract_mulai = null;
+    insertForm.contract_selesai = null;
     await Promise.all([loadList(), loadPaketPicklist()]);
-    const newId = res.result?.kontrak_id ?? res.result?.result?.kontrak_id;
+    const newId = res.result?.contract_id ?? res.result?.result?.contract_id;
     if (newId) {
       selectedId.value = newId;
       await loadDetail(newId);
@@ -419,14 +419,14 @@ async function addVersi() {
   saving.value = true;
   try {
     const res = await module(MODULE_ID, 'kontrak', 'versi_add', {
-      kontrak_id: selectedId.value,
-      kontrak_versi_tipe: versiForm.kontrak_versi_tipe,
-      kontrak_versi_url: versiForm.kontrak_versi_url || undefined,
-      kontrak_versi_nomor: versiForm.kontrak_versi_nomor || undefined,
+      contract_id: selectedId.value,
+      contract_version_tipe: versiForm.contract_version_tipe,
+      contract_version_url: versiForm.contract_version_url || undefined,
+      contract_version_nomor: versiForm.contract_version_nomor || undefined,
     });
     toast.success(res.message || 'Versi ditambahkan');
-    versiForm.kontrak_versi_url = '';
-    versiForm.kontrak_versi_nomor = null;
+    versiForm.contract_version_url = '';
+    versiForm.contract_version_nomor = null;
     await loadDetail(selectedId.value);
   } catch (e) {
     toast.error(formatUserFacingError(e));
@@ -448,7 +448,7 @@ async function savePoSpk() {
       termin = null;
     }
     const res = await module(MODULE_ID, 'po_spk', 'upsert', {
-      kontrak_id: selectedId.value,
+      contract_id: selectedId.value,
       po_spk_nominal: poForm.po_spk_nominal,
       po_spk_ruang_lingkup: poForm.po_spk_ruang_lingkup,
       po_spk_status: poForm.po_spk_status,
@@ -473,7 +473,7 @@ async function saveAgreement() {
   saving.value = true;
   try {
     const res = await module(MODULE_ID, 'agreement', 'upsert', {
-      kontrak_id: selectedId.value,
+      contract_id: selectedId.value,
       agreement_url: agreementForm.agreement_url || undefined,
       agreement_tanggal_tanda_tangan: agreementForm.agreement_tanggal_tanda_tangan
         ? new Date(agreementForm.agreement_tanggal_tanda_tangan).toISOString().slice(0, 10)
@@ -494,7 +494,7 @@ async function submitBast() {
   saving.value = true;
   try {
     const res = await module(MODULE_ID, 'bast', 'submit', {
-      kontrak_id: selectedId.value,
+      contract_id: selectedId.value,
       bast_dokumen_url: bastForm.bast_dokumen_url,
       bast_pemeriksa_user_id: bastForm.bast_pemeriksa_user_id || undefined,
     });
@@ -557,9 +557,9 @@ async function handoffLegal() {
   saving.value = true;
   try {
     const res = await module(MODULE_ID, 'kontrak', 'handoff_legal', {
-      kontrak_id: selectedId.value,
-      kontrak_legal_tanggal: legalForm.kontrak_legal_tanggal
-        ? new Date(legalForm.kontrak_legal_tanggal).toISOString().slice(0, 10)
+      contract_id: selectedId.value,
+      contract_legal_tanggal: legalForm.contract_legal_tanggal
+        ? new Date(legalForm.contract_legal_tanggal).toISOString().slice(0, 10)
         : undefined,
     });
     toast.success(res.message || 'Diserahkan ke Legal');
@@ -574,15 +574,15 @@ async function handoffLegal() {
 /** Kembalikan dari Legal ke Tim Pengadaan. */
 async function returnLegal() {
   if (!can('kontrak_return_legal') || !selectedId.value) return;
-  if (!String(legalForm.kontrak_legal_alasan_kembali || '').trim()) {
+  if (!String(legalForm.contract_legal_alasan_kembali || '').trim()) {
     toast.error('Isi alasan pengembalian.');
     return;
   }
   saving.value = true;
   try {
     const res = await module(MODULE_ID, 'kontrak', 'return_legal', {
-      kontrak_id: selectedId.value,
-      kontrak_legal_alasan_kembali: legalForm.kontrak_legal_alasan_kembali,
+      contract_id: selectedId.value,
+      contract_legal_alasan_kembali: legalForm.contract_legal_alasan_kembali,
     });
     toast.success(res.message || 'Dikembalikan ke pengadaan');
     await loadDetail(selectedId.value);
@@ -599,7 +599,7 @@ async function saveKickOff() {
   saving.value = true;
   try {
     const res = await module(MODULE_ID, 'kick_off', 'upsert', {
-      kontrak_id: selectedId.value,
+      contract_id: selectedId.value,
       kick_off_jadwal: kickOffForm.kick_off_jadwal
         ? new Date(kickOffForm.kick_off_jadwal).toISOString()
         : null,
@@ -642,7 +642,7 @@ async function tutupSimpleKontrak() {
   saving.value = true;
   try {
     const res = await module(MODULE_ID, 'kontrak', 'tutup_simple', {
-      kontrak_id: selectedId.value,
+      contract_id: selectedId.value,
     });
     toast.success(res.message || 'Kontrak ditutup');
     await Promise.all([loadDetail(selectedId.value), loadList()]);
@@ -664,7 +664,7 @@ const paginatorFirst = computed(() => (page.value - 1) * limit.value);
 
 /** Kelas baris kontrak yang sedang dibuka di panel kanan. */
 function kontrakRowClass(row) {
-  return row.kontrak_id === selectedId.value ? 'ek-row-selected' : '';
+  return row.contract_id === selectedId.value ? 'ek-row-selected' : '';
 }
 
 /** Ganti halaman atau ukuran daftar kontrak. */
@@ -680,8 +680,8 @@ watch(filterJatuhTempo, () => onSearch());
 
 watch(insertPaketId, (id) => {
   const hit = paketOptions.value.find((p) => p.value === id);
-  if (hit && insertForm.kontrak_nilai == null && hit.paket_hps != null) {
-    insertForm.kontrak_nilai = Number(hit.paket_hps);
+  if (hit && insertForm.contract_nilai == null && hit.paket_hps != null) {
+    insertForm.contract_nilai = Number(hit.paket_hps);
   }
 });
 
@@ -727,13 +727,13 @@ onMounted(boot);
           </div>
           <div class="ek-field" style="min-width: 10rem">
             <label for="ek-nomor">Nomor</label>
-            <InputText id="ek-nomor" v-model="insertForm.kontrak_nomor" class="w-full" />
+            <InputText id="ek-nomor" v-model="insertForm.contract_nomor" class="w-full" />
           </div>
           <div class="ek-field" style="min-width: 9rem">
             <label for="ek-nilai">Nilai</label>
             <InputNumber
               id="ek-nilai"
-              v-model="insertForm.kontrak_nilai"
+              v-model="insertForm.contract_nilai"
               class="w-full"
               :min-fraction-digits="0"
               :max-fraction-digits="2"
@@ -753,7 +753,7 @@ onMounted(boot);
             <AppTable
               :items="rows"
               :loading="loading"
-              data-key="kontrak_id"
+              data-key="contract_id"
               :fill-viewport="false"
               :row-class="kontrakRowClass"
               @row-click="(e) => selectRow(e.data)"
@@ -801,27 +801,27 @@ onMounted(boot);
               </template>
               <Column field="paket_judul" header="Paket" />
               <Column field="vendor_nama" header="Vendor" />
-              <Column field="kontrak_nilai" header="Nilai" style="width: 8rem">
+              <Column field="contract_nilai" header="Nilai" style="width: 8rem">
                 <template #body="{ data }">
-                  {{ money(data.kontrak_nilai) }}
+                  {{ money(data.contract_nilai) }}
                 </template>
               </Column>
-              <Column field="kontrak_selesai" header="Selesai" style="width: 7rem">
+              <Column field="contract_selesai" header="Selesai" style="width: 7rem">
                 <template #body="{ data }">
-                  {{ dt(data.kontrak_selesai) }}
+                  {{ dt(data.contract_selesai) }}
                 </template>
               </Column>
-              <Column field="kontrak_status" header="Status" style="width: 7rem">
+              <Column field="contract_status" header="Status" style="width: 7rem">
                 <template #body="{ data }">
                   <Tag
-                    :value="data.kontrak_status"
-                    :severity="statusSeverity(data.kontrak_status)"
+                    :value="data.contract_status"
+                    :severity="statusSeverity(data.contract_status)"
                   />
                 </template>
               </Column>
-              <Column field="kontrak_pola_penutupan" header="Pola" style="width: 8rem">
+              <Column field="contract_pola_penutupan" header="Pola" style="width: 8rem">
                 <template #body="{ data }">
-                  <Tag :value="polaLabel(data.kontrak_pola_penutupan)" severity="info" />
+                  <Tag :value="polaLabel(data.contract_pola_penutupan)" severity="info" />
                 </template>
               </Column>
               <template #footer>
@@ -840,14 +840,14 @@ onMounted(boot);
             <template v-if="detail">
               <div class="ek-meta">
                 <Tag
-                  :value="detail.kontrak_status"
-                  :severity="statusSeverity(detail.kontrak_status)"
+                  :value="detail.contract_status"
+                  :severity="statusSeverity(detail.contract_status)"
                 />
-                <Tag :value="polaLabel(detail.kontrak_pola_penutupan)" severity="info" />
+                <Tag :value="polaLabel(detail.contract_pola_penutupan)" severity="info" />
                 <Tag
-                  v-if="legalRecord?.kontrak_legal_status"
-                  :value="`Legal: ${legalRecord.kontrak_legal_status}`"
-                  :severity="legalSeverity(legalRecord.kontrak_legal_status)"
+                  v-if="legalRecord?.contract_legal_status"
+                  :value="`Legal: ${legalRecord.contract_legal_status}`"
+                  :severity="legalSeverity(legalRecord.contract_legal_status)"
                 />
               </div>
               <p class="ek-muted mb-2">
@@ -901,10 +901,10 @@ onMounted(boot);
                 </TabList>
                 <TabPanels>
                   <TabPanel value="ringkas">
-                    <p class="ek-muted">Nomor: {{ detail.kontrak_nomor || '—' }}</p>
-                    <p class="ek-muted">Nilai: {{ money(detail.kontrak_nilai) }}</p>
+                    <p class="ek-muted">Nomor: {{ detail.contract_nomor || '—' }}</p>
+                    <p class="ek-muted">Nilai: {{ money(detail.contract_nilai) }}</p>
                     <p class="ek-muted">
-                      Periode: {{ dt(detail.kontrak_mulai) }} – {{ dt(detail.kontrak_selesai) }}
+                      Periode: {{ dt(detail.contract_mulai) }} – {{ dt(detail.contract_selesai) }}
                     </p>
                     <Message v-if="isPolaC" severity="info" class="mt-2 mb-2" :closable="false">
                       Pola C: cukup versi dokumen SPK. Agreement dan BAST opsional; gunakan tombol
@@ -947,7 +947,7 @@ onMounted(boot);
                       <div class="ek-field">
                         <label>Tipe</label>
                         <Select
-                          v-model="versiForm.kontrak_versi_tipe"
+                          v-model="versiForm.contract_version_tipe"
                           :options="versiTipeOptions"
                           option-label="label"
                           option-value="value"
@@ -956,7 +956,7 @@ onMounted(boot);
                       </div>
                       <div class="ek-field">
                         <label>URL dokumen</label>
-                        <InputText v-model="versiForm.kontrak_versi_url" class="w-full" />
+                        <InputText v-model="versiForm.contract_version_url" class="w-full" />
                       </div>
                       <div class="ek-actions">
                         <Button
@@ -968,13 +968,13 @@ onMounted(boot);
                         />
                       </div>
                     </div>
-                    <AppTable :items="detail.versi || []" data-key="kontrak_versi_id" :fill-viewport="false">
+                    <AppTable :items="detail.versi || []" data-key="contract_version_id" :fill-viewport="false">
                       <template #empty>
                         <p class="ek-muted">Belum ada versi dokumen.</p>
                       </template>
-                      <Column field="kontrak_versi_nomor" header="#" style="width: 3rem" />
-                      <Column field="kontrak_versi_tipe" header="Tipe" />
-                      <Column field="kontrak_versi_url" header="URL" />
+                      <Column field="contract_version_nomor" header="#" style="width: 3rem" />
+                      <Column field="contract_version_tipe" header="Tipe" />
+                      <Column field="contract_version_url" header="URL" />
                     </AppTable>
                   </TabPanel>
 
@@ -1112,21 +1112,21 @@ onMounted(boot);
                   <TabPanel v-if="isPolaA" value="legal">
                     <div v-if="legalRecord" class="ek-meta mb-2">
                       <Tag
-                        :value="legalRecord.kontrak_legal_status"
-                        :severity="legalSeverity(legalRecord.kontrak_legal_status)"
+                        :value="legalRecord.contract_legal_status"
+                        :severity="legalSeverity(legalRecord.contract_legal_status)"
                       />
                     </div>
-                    <p v-if="legalRecord?.kontrak_legal_tanggal" class="ek-muted">
-                      Tanggal handoff: {{ dt(legalRecord.kontrak_legal_tanggal) }}
+                    <p v-if="legalRecord?.contract_legal_tanggal" class="ek-muted">
+                      Tanggal handoff: {{ dt(legalRecord.contract_legal_tanggal) }}
                     </p>
-                    <p v-if="legalRecord?.kontrak_legal_alasan_kembali" class="ek-muted">
-                      Alasan kembali: {{ legalRecord.kontrak_legal_alasan_kembali }}
+                    <p v-if="legalRecord?.contract_legal_alasan_kembali" class="ek-muted">
+                      Alasan kembali: {{ legalRecord.contract_legal_alasan_kembali }}
                     </p>
                     <div v-if="can('kontrak_handoff_legal')" class="ek-form-grid mt-2">
                       <div class="ek-field">
                         <label>Tanggal handoff</label>
                         <DatePicker
-                          v-model="legalForm.kontrak_legal_tanggal"
+                          v-model="legalForm.contract_legal_tanggal"
                           date-format="yy-mm-dd"
                           show-icon
                           class="w-full"
@@ -1147,7 +1147,7 @@ onMounted(boot);
                       <div class="ek-field" style="grid-column: 1 / -1">
                         <label>Alasan pengembalian</label>
                         <Textarea
-                          v-model="legalForm.kontrak_legal_alasan_kembali"
+                          v-model="legalForm.contract_legal_alasan_kembali"
                           rows="3"
                           class="w-full"
                         />

@@ -64,8 +64,8 @@ const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').
 // KONSTANTA TAMPILAN
 // ============================================================
 /** Label + nada pil status kontrak. */
-const STATUS_LABEL = { draft: 'Draf', berjalan: 'Berjalan', selesai: 'Selesai', dibatalkan: 'Dibatalkan' };
-const STATUS_TONE = { draft: 'inactive', berjalan: 'info', selesai: 'active', dibatalkan: 'danger' };
+const STATUS_LABEL = { draft: 'Draf', active: 'Berjalan', completed: 'Selesai', cancelled: 'Dibatalkan' };
+const STATUS_TONE = { draft: 'inactive', active: 'info', completed: 'active', cancelled: 'danger' };
 /** Label pola penutupan kontrak. */
 const POLA_LABEL = { legal_handoff: 'Melalui Legal', po_spk_agreement_bast: 'PO/SPK, Agreement, dan BAST', simple_spk: 'SPK sederhana' };
 /** Label + nada status BAST. */
@@ -138,7 +138,7 @@ async function loadRows() {
       page: currentPage.value,
       limit: limit.value,
       keyword: appliedKeyword.value || undefined,
-      kontrak_status: filterStatus.value || undefined,
+      contract_status: filterStatus.value || undefined,
     });
     rows.value = unwrapList(res.result);
     total.value = Number(res.total ?? 0);
@@ -169,7 +169,7 @@ async function bukaDetail(row) {
   loadingDetail.value = true;
   pageError.value = '';
   try {
-    const res = await module(props.moduleId, 'kontrak', 'saya_get', { kontrak_id: row.kontrak_id });
+    const res = await module(props.moduleId, 'kontrak', 'saya_get', { contract_id: row.contract_id });
     detail.value = res.result?.result ?? res.result;
   } catch (e) {
     pageError.value = formatUserFacingError(e);
@@ -207,9 +207,9 @@ onMounted(loadRows);
             <span class="pl-d-hero-icon"><i class="pi pi-file" aria-hidden="true"></i></span>
             <div class="min-w-0">
               <h1 class="pl-d-title">{{ detail.paket_judul }}</h1>
-              <p class="pl-d-kode">{{ detail.kontrak_nomor || 'Nomor belum diterbitkan' }}</p>
-              <p class="pl-d-sub">{{ detail.paket_kode }} • {{ POLA_LABEL[detail.kontrak_pola_penutupan] || detail.kontrak_pola_penutupan }}</p>
-              <span :class="pil(STATUS_TONE[detail.kontrak_status])">{{ STATUS_LABEL[detail.kontrak_status] || detail.kontrak_status }}</span>
+              <p class="pl-d-kode">{{ detail.contract_nomor || 'Nomor belum diterbitkan' }}</p>
+              <p class="pl-d-sub">{{ detail.paket_kode }} • {{ POLA_LABEL[detail.contract_pola_penutupan] || detail.contract_pola_penutupan }}</p>
+              <span :class="pil(STATUS_TONE[detail.contract_status])">{{ STATUS_LABEL[detail.contract_status] || detail.contract_status }}</span>
             </div>
           </div>
           <div class="pl-d-hero-side">
@@ -222,8 +222,8 @@ onMounted(loadRows);
         <section class="pl-d-card">
           <h2 class="pl-d-card-title"><i class="pi pi-info-circle" aria-hidden="true"></i>Informasi Kontrak</h2>
           <dl class="pl-d-dl">
-            <dt>Nilai kontrak</dt><dd><strong>{{ rp(detail.kontrak_nilai) }}</strong></dd>
-            <dt>Periode</dt><dd>{{ tgl(detail.kontrak_mulai) }} – {{ tgl(detail.kontrak_selesai) }}</dd>
+            <dt>Nilai kontrak</dt><dd><strong>{{ rp(detail.contract_nilai) }}</strong></dd>
+            <dt>Periode</dt><dd>{{ tgl(detail.contract_mulai) }} – {{ tgl(detail.contract_selesai) }}</dd>
             <dt>Terakhir diperbarui</dt><dd>{{ tgl(detail.updated_at) }}</dd>
           </dl>
         </section>
@@ -235,12 +235,12 @@ onMounted(loadRows);
             <table class="pd-table">
               <thead><tr><th>#</th><th>Dokumen</th><th>Jenis</th><th>Tanggal</th><th>Berkas</th></tr></thead>
               <tbody>
-                <tr v-for="v in detail.versi" :key="v.kontrak_versi_id">
-                  <td>{{ v.kontrak_versi_nomor }}</td>
-                  <td>{{ v.kontrak_versi_nama || 'Dokumen kontrak' }}<div v-if="v.kontrak_versi_ket" class="pd-empty">{{ v.kontrak_versi_ket }}</div></td>
-                  <td>{{ VERSI_LABEL[v.kontrak_versi_tipe] || v.kontrak_versi_tipe }}</td>
+                <tr v-for="v in detail.versi" :key="v.contract_version_id">
+                  <td>{{ v.contract_version_nomor }}</td>
+                  <td>{{ v.contract_version_nama || 'Dokumen kontrak' }}<div v-if="v.contract_version_ket" class="pd-empty">{{ v.contract_version_ket }}</div></td>
+                  <td>{{ VERSI_LABEL[v.contract_version_tipe] || v.contract_version_tipe }}</td>
                   <td>{{ tgl(v.created_at) }}</td>
-                  <td><a v-if="v.kontrak_versi_url" :href="v.kontrak_versi_url" target="_blank" rel="noopener">Lihat berkas</a><span v-else>—</span></td>
+                  <td><a v-if="v.contract_version_url" :href="v.contract_version_url" target="_blank" rel="noopener">Lihat berkas</a><span v-else>—</span></td>
                 </tr>
               </tbody>
             </table>
@@ -331,11 +331,11 @@ onMounted(loadRows);
           </article>
           <article class="pl-kpi">
             <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-spinner" aria-hidden="true"></i></span>
-            <div><span class="pl-kpi-label">Berjalan</span><strong class="pl-kpi-value">{{ summary.berjalan ?? 0 }}</strong></div>
+            <div><span class="pl-kpi-label">Berjalan</span><strong class="pl-kpi-value">{{ summary.active ?? 0 }}</strong></div>
           </article>
           <article class="pl-kpi">
             <span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-check-circle" aria-hidden="true"></i></span>
-            <div><span class="pl-kpi-label">Selesai</span><strong class="pl-kpi-value">{{ summary.selesai ?? 0 }}</strong></div>
+            <div><span class="pl-kpi-label">Selesai</span><strong class="pl-kpi-value">{{ summary.completed ?? 0 }}</strong></div>
           </article>
         </section>
 
@@ -356,7 +356,7 @@ onMounted(loadRows);
             <DataTable
               :value="rows"
               :loading="loading"
-              data-key="kontrak_id"
+              data-key="contract_id"
               lazy
               class="pl-table"
               scrollable
@@ -371,13 +371,13 @@ onMounted(loadRows);
               <Column header="Paket" style="min-width: 15rem">
                 <template #body="{ data }">
                   <button type="button" class="pl-link" @click="bukaDetail(data)">{{ data.paket_judul }}</button>
-                  <span class="pl-sub">{{ data.paket_kode }} • {{ data.kontrak_nomor || 'Nomor belum terbit' }}</span>
+                  <span class="pl-sub">{{ data.paket_kode }} • {{ data.contract_nomor || 'Nomor belum terbit' }}</span>
                 </template>
               </Column>
-              <Column header="Nilai" style="min-width: 9rem"><template #body="{ data }">{{ rp(data.kontrak_nilai) }}</template></Column>
-              <Column header="Periode" style="min-width: 11rem"><template #body="{ data }">{{ tgl(data.kontrak_mulai) }} – {{ tgl(data.kontrak_selesai) }}</template></Column>
+              <Column header="Nilai" style="min-width: 9rem"><template #body="{ data }">{{ rp(data.contract_nilai) }}</template></Column>
+              <Column header="Periode" style="min-width: 11rem"><template #body="{ data }">{{ tgl(data.contract_mulai) }} – {{ tgl(data.contract_selesai) }}</template></Column>
               <Column header="Status" style="min-width: 8rem">
-                <template #body="{ data }"><span :class="pil(STATUS_TONE[data.kontrak_status])">{{ STATUS_LABEL[data.kontrak_status] || data.kontrak_status }}</span></template>
+                <template #body="{ data }"><span :class="pil(STATUS_TONE[data.contract_status])">{{ STATUS_LABEL[data.contract_status] || data.contract_status }}</span></template>
               </Column>
               <Column header="Aksi" style="width: 6rem">
                 <template #body="{ data }">

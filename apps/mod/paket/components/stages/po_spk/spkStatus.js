@@ -1,8 +1,8 @@
 /** Label status kontrak untuk pengguna. */
-export const KONTRAK_LABEL = { draft: 'Draf', berjalan: 'Berjalan', selesai: 'Selesai', dibatalkan: 'Dibatalkan' };
+export const KONTRAK_LABEL = { draft: 'Draf', active: 'Berjalan', completed: 'Selesai', cancelled: 'Dibatalkan' };
 
 /** Nada warna pil status kontrak (kelas drc-status-tag--*). */
-export const KONTRAK_TONE = { draft: 'warn', berjalan: 'info', selesai: 'active', dibatalkan: 'danger' };
+export const KONTRAK_TONE = { draft: 'warn', active: 'info', completed: 'active', cancelled: 'danger' };
 
 /** Label status PO/SPK. */
 export const PO_LABEL = { draft: 'Draf', issued: 'Diterbitkan', aktif: 'Aktif', selesai: 'Selesai' };

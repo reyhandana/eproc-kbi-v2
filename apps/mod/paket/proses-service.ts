@@ -365,20 +365,20 @@ export async function tahapGet(knex: Knex, ctx: ProsesCtx, params: Record<string
         case 'po_spk': {
             const spk = (await has(knex, 'po_spk'))
                 ? await knex('po_spk as ps')
-                      .join('kontrak as k', 'k.kontrak_id', 'ps.kontrak_id')
+                      .join('contract as k', 'k.contract_id', 'ps.contract_id')
                       .where({ 'k.paket_id': paketId, 'ps.tenant_id': tenantId })
                       .orderBy('ps.created_at', 'desc')
-                      .select('ps.po_spk_id', 'ps.po_spk_nominal as nominal', 'ps.po_spk_ruang_lingkup as ruang_lingkup', 'ps.po_spk_termin as termin', 'ps.po_spk_status as status', 'k.kontrak_nomor')
+                      .select('ps.po_spk_id', 'ps.po_spk_nominal as nominal', 'ps.po_spk_ruang_lingkup as ruang_lingkup', 'ps.po_spk_termin as termin', 'ps.po_spk_status as status', 'k.contract_nomor')
                 : [];
             return { ...base, po_spk: spk };
         }
         case 'kontrak': {
-            const k = (await has(knex, 'kontrak'))
-                ? ((await knex('kontrak as k')
+            const k = (await has(knex, 'contract'))
+                ? ((await knex('contract as k')
                       .leftJoin('vendor as v', 'v.vendor_id', 'k.vendor_id')
                       .where({ 'k.paket_id': paketId, 'k.tenant_id': tenantId })
                       .orderBy('k.created_at', 'desc')
-                      .first('k.kontrak_id', 'k.kontrak_nomor as nomor', 'k.kontrak_nilai as nilai', 'k.kontrak_mulai as mulai', 'k.kontrak_selesai as selesai', 'k.kontrak_status as status', 'k.kontrak_pola_penutupan as pola', 'v.vendor_nama')) as Record<string, unknown> | undefined)
+                      .first('k.contract_id', 'k.contract_nomor as nomor', 'k.contract_nilai as nilai', 'k.contract_mulai as mulai', 'k.contract_selesai as selesai', 'k.contract_status as status', 'k.contract_pola_penutupan as pola', 'v.vendor_nama')) as Record<string, unknown> | undefined)
                 : undefined;
             return { ...base, kontrak: k ?? null };
         }

@@ -108,8 +108,8 @@ async function nextPaketKode(trx: Knex, tenantId: string, tahun: number): Promis
 
 /** Apakah paket sudah punya kontrak (dibatasi tabel kontrak bila ada). */
 async function paketAdaKontrak(knex: Knex, tenantId: string, paketId: string): Promise<boolean> {
-    if (!(await knex.schema.hasTable('kontrak'))) return false;
-    const row = await knex('kontrak').where({ tenant_id: tenantId, paket_id: paketId }).first('paket_id');
+    if (!(await knex.schema.hasTable('contract'))) return false;
+    const row = await knex('contract').where({ tenant_id: tenantId, paket_id: paketId }).first('paket_id');
     return Boolean(row);
 }
 

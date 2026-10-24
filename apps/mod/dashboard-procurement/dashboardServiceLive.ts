@@ -209,10 +209,10 @@ export async function getExecutiveLive(knex: Knex, tenantId: string): Promise<Ex
         nilaiHps = Number(sumRow?.s ?? 0);
     }
 
-    if (await knex.schema.hasTable('kontrak')) {
-        const sumRow = (await knex('kontrak')
+    if (await knex.schema.hasTable('contract')) {
+        const sumRow = (await knex('contract')
             .where({ tenant_id: tenantId })
-            .sum({ s: 'kontrak_nilai' })
+            .sum({ s: 'contract_nilai' })
             .first()) as Record<string, unknown> | undefined;
         nilaiKontrak = Number(sumRow?.s ?? 0);
     }

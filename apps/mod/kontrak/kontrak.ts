@@ -132,8 +132,8 @@ async function fetchKontrak(
     tenantId: string,
     kontrakId: string,
 ): Promise<Record<string, unknown>> {
-    const row = await knex('kontrak')
-        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+    const row = await knex('contract')
+        .where({ contract_id: kontrakId, tenant_id: tenantId })
         .first();
     if (!row) {
         throw errValidate(KONTRAK_MSG.NOT_FOUND);
@@ -222,8 +222,8 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 
     let kontrakCount = 0;
     let bastSubmitted = 0;
-    if (await knex.schema.hasTable('kontrak')) {
-        const row = await knex('kontrak').where({ tenant_id: tenantId }).count('* as c').first();
+    if (await knex.schema.hasTable('contract')) {
+        const row = await knex('contract').where({ tenant_id: tenantId }).count('* as c').first();
         kontrakCount = Number((row as { c?: unknown })?.c ?? 0);
     }
     if (await knex.schema.hasTable('bast')) {
@@ -234,25 +234,25 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
         bastSubmitted = Number((row as { c?: unknown })?.c ?? 0);
     }
 
-    if (!(await knex.schema.hasTable('kontrak'))) {
+    if (!(await knex.schema.hasTable('contract'))) {
         return {
             summary: { kontrak: kontrakCount, bast_submitted: bastSubmitted },
             ...listResponse([], 0, page, limit),
         };
     }
 
-    let q = knex('kontrak as k')
+    let q = knex('contract as k')
         .leftJoin('paket as p', 'p.paket_id', 'k.paket_id')
         .leftJoin('vendor as v', 'v.vendor_id', 'k.vendor_id')
         .where({ 'k.tenant_id': tenantId });
     q = applyKeywordIlike(q, keyword, [
         'p.paket_judul',
         'v.vendor_nama',
-        'k.kontrak_nomor',
-        'k.kontrak_status',
+        'k.contract_nomor',
+        'k.contract_status',
     ]);
 
-    const countRow = await q.clone().countDistinct('k.kontrak_id as c').first();
+    const countRow = await q.clone().countDistinct('k.contract_id as c').first();
     const total = Number((countRow as { c?: unknown })?.c ?? 0);
 
     const rows = await q
@@ -261,14 +261,14 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
         .offset(offset)
         .limit(limit)
         .select(
-            'k.kontrak_id',
+            'k.contract_id',
             'k.paket_id',
             'k.vendor_id',
-            'k.kontrak_nomor',
-            'k.kontrak_nilai',
-            'k.kontrak_status',
-            'k.kontrak_pola_penutupan',
-            'k.kontrak_selesai',
+            'k.contract_nomor',
+            'k.contract_nilai',
+            'k.contract_status',
+            'k.contract_pola_penutupan',
+            'k.contract_selesai',
             'k.updated_at',
             'p.paket_judul',
             'v.vendor_nama',
@@ -286,12 +286,12 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 
 /** Daftar kontrak (filter status / jatuh tempo). */
 async function kontrakList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'kontrak');
+    await assertTable(knex, 'contract');
     const tenantId = tenantOf(ctx);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const paketId = parseOptionalUuid(params.paket_id);
-    const status = String(params.kontrak_status ?? '').trim();
+    const status = String(params.contract_status ?? '').trim();
     /** Filter jatuh tempo: true | 1 | '1' — selesai ≤ hari ini + days_ahead. */
     const jatuhTempoRaw = params.jatuh_tempo;
     const jatuhTempo =
@@ -301,7 +301,7 @@ async function kontrakList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
         String(jatuhTempoRaw ?? '').trim().toLowerCase() === 'true';
     const daysAhead = Math.max(0, Number(params.days_ahead ?? 0) || 0);
 
-    let q = knex('kontrak as k')
+    let q = knex('contract as k')
         .leftJoin('paket as p', 'p.paket_id', 'k.paket_id')
         .leftJoin('vendor as v', 'v.vendor_id', 'k.vendor_id')
         .where({ 'k.tenant_id': tenantId });
@@ -310,7 +310,7 @@ async function kontrakList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
         q = q.andWhere({ 'k.paket_id': paketId });
     }
     if (status !== '') {
-        q = q.andWhere({ 'k.kontrak_status': status });
+        q = q.andWhere({ 'k.contract_status': status });
     }
     if (jatuhTempo) {
         /** Batas tanggal kalender: hari ini + days_ahead (UTC). */
@@ -319,29 +319,29 @@ async function kontrakList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
             Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysAhead),
         );
         const ymd = limitDate.toISOString().slice(0, 10);
-        q = q.whereNotNull('k.kontrak_selesai').andWhere('k.kontrak_selesai', '<=', ymd);
+        q = q.whereNotNull('k.contract_selesai').andWhere('k.contract_selesai', '<=', ymd);
     }
-    q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'v.vendor_nama', 'k.kontrak_nomor']);
+    q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'v.vendor_nama', 'k.contract_nomor']);
 
-    const countRow = await q.clone().countDistinct('k.kontrak_id as c').first();
+    const countRow = await q.clone().countDistinct('k.contract_id as c').first();
     const total = Number((countRow as { c?: unknown })?.c ?? 0);
 
     const rows = await q
         .clone()
-        .orderBy('k.kontrak_selesai', 'asc')
+        .orderBy('k.contract_selesai', 'asc')
         .orderBy('k.updated_at', 'desc')
         .offset(offset)
         .limit(limit)
         .select(
-            'k.kontrak_id',
+            'k.contract_id',
             'k.paket_id',
             'k.vendor_id',
-            'k.kontrak_nomor',
-            'k.kontrak_nilai',
-            'k.kontrak_mulai',
-            'k.kontrak_selesai',
-            'k.kontrak_status',
-            'k.kontrak_pola_penutupan',
+            'k.contract_nomor',
+            'k.contract_nilai',
+            'k.contract_mulai',
+            'k.contract_selesai',
+            'k.contract_status',
+            'k.contract_pola_penutupan',
             'k.updated_at',
             'k.created_at',
             'p.paket_judul',
@@ -353,38 +353,38 @@ async function kontrakList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Detail kontrak + versi + closure (PO/Agreement/BAST). */
 async function kontrakGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'kontrak');
+    await assertTable(knex, 'contract');
     const tenantId = tenantOf(ctx);
-    const kontrakId = parseOptionalUuid(params.kontrak_id);
+    const kontrakId = parseOptionalUuid(params.contract_id);
     const paketId = parseOptionalUuid(params.paket_id);
 
     if (!kontrakId && !paketId) {
         throw errValidate(KONTRAK_MSG.REQUIRED_FIELD);
     }
 
-    let q = knex('kontrak as k')
+    let q = knex('contract as k')
         .leftJoin('paket as p', 'p.paket_id', 'k.paket_id')
         .leftJoin('vendor as v', 'v.vendor_id', 'k.vendor_id')
         .where({ 'k.tenant_id': tenantId });
 
     if (kontrakId) {
-        q = q.andWhere({ 'k.kontrak_id': kontrakId });
+        q = q.andWhere({ 'k.contract_id': kontrakId });
     } else {
         q = q.andWhere({ 'k.paket_id': paketId });
     }
 
     const row = await q
         .select(
-            'k.kontrak_id',
+            'k.contract_id',
             'k.tenant_id',
             'k.paket_id',
             'k.vendor_id',
-            'k.kontrak_pola_penutupan',
-            'k.kontrak_nomor',
-            'k.kontrak_nilai',
-            'k.kontrak_mulai',
-            'k.kontrak_selesai',
-            'k.kontrak_status',
+            'k.contract_pola_penutupan',
+            'k.contract_nomor',
+            'k.contract_nilai',
+            'k.contract_mulai',
+            'k.contract_selesai',
+            'k.contract_status',
             'k.created_by',
             'k.updated_by',
             'k.approved_by',
@@ -400,19 +400,19 @@ async function kontrakGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
         throw errValidate(KONTRAK_MSG.NOT_FOUND);
     }
 
-    const id = String((row as { kontrak_id: string }).kontrak_id);
+    const id = String((row as { contract_id: string }).contract_id);
 
     let versi: unknown[] = [];
-    if (await knex.schema.hasTable('kontrak_versi')) {
-        versi = await knex('kontrak_versi')
-            .where({ kontrak_id: id, tenant_id: tenantId })
-            .orderBy('kontrak_versi_nomor', 'asc')
+    if (await knex.schema.hasTable('contract_version')) {
+        versi = await knex('contract_version')
+            .where({ contract_id: id, tenant_id: tenantId })
+            .orderBy('contract_version_nomor', 'asc')
             .select('*');
     }
 
     let poSpk: Record<string, unknown> | null = null;
     if (await knex.schema.hasTable('po_spk')) {
-        const po = await knex('po_spk').where({ kontrak_id: id, tenant_id: tenantId }).first();
+        const po = await knex('po_spk').where({ contract_id: id, tenant_id: tenantId }).first();
         if (po) {
             poSpk = {
                 ...po,
@@ -427,23 +427,23 @@ async function kontrakGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     if (await knex.schema.hasTable('agreement')) {
         agreement =
             ((await knex('agreement')
-                .where({ kontrak_id: id, tenant_id: tenantId })
+                .where({ contract_id: id, tenant_id: tenantId })
                 .first()) as Record<string, unknown> | undefined) ?? null;
     }
 
     let bastRows: unknown[] = [];
     if (await knex.schema.hasTable('bast')) {
         bastRows = await knex('bast')
-            .where({ kontrak_id: id, tenant_id: tenantId })
+            .where({ contract_id: id, tenant_id: tenantId })
             .orderBy('created_at', 'desc')
             .select('*');
     }
 
     let kontrakLegal: Record<string, unknown> | null = null;
-    if (await knex.schema.hasTable('kontrak_legal')) {
+    if (await knex.schema.hasTable('contract_legal')) {
         kontrakLegal =
-            ((await knex('kontrak_legal')
-                .where({ kontrak_id: id, tenant_id: tenantId })
+            ((await knex('contract_legal')
+                .where({ contract_id: id, tenant_id: tenantId })
                 .orderBy('updated_at', 'desc')
                 .first()) as Record<string, unknown> | undefined) ?? null;
     }
@@ -451,7 +451,7 @@ async function kontrakGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     let kickOffRows: unknown[] = [];
     if (await knex.schema.hasTable('kick_off')) {
         kickOffRows = await knex('kick_off')
-            .where({ kontrak_id: id, tenant_id: tenantId })
+            .where({ contract_id: id, tenant_id: tenantId })
             .orderBy('kick_off_jadwal', 'asc')
             .select('*');
     }
@@ -462,7 +462,7 @@ async function kontrakGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
         po_spk: poSpk,
         agreement,
         bast: bastRows,
-        kontrak_legal: kontrakLegal,
+        contract_legal: kontrakLegal,
         kick_off: kickOffRows,
     };
 }
@@ -472,7 +472,7 @@ async function kontrakGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
  * Salin vendor pemenang + nilai (paket_hps / override); pola dari flag tenant.
  */
 async function kontrakInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'kontrak');
+    await assertTable(knex, 'contract');
     await assertTable(knex, 'penetapan');
     const tenantId = tenantOf(ctx);
     const paketId = requireUuid(params.paket_id, KONTRAK_MSG.PAKET_REQUIRED);
@@ -496,7 +496,7 @@ async function kontrakInsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
         throw errValidate(KONTRAK_MSG.VENDOR_REQUIRED);
     }
 
-    const existing = await knex('kontrak')
+    const existing = await knex('contract')
         .where({ paket_id: paketId, tenant_id: tenantId })
         .first();
     if (existing) {
@@ -506,32 +506,32 @@ async function kontrakInsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
     const flags = await loadFlags(knex, tenantId);
     const pola = resolveKontrakPola(flags.contract_closure_pattern);
 
-    const nilaiOverride = parseOptionalNumber(params.kontrak_nilai);
+    const nilaiOverride = parseOptionalNumber(params.contract_nilai);
     const nilaiPaket = parseOptionalNumber((paket as { paket_hps?: unknown }).paket_hps);
     const kontrakNilai = nilaiOverride ?? nilaiPaket;
 
     const kontrakNomor =
-        params.kontrak_nomor != null && String(params.kontrak_nomor).trim() !== ''
-            ? String(params.kontrak_nomor).trim()
+        params.contract_nomor != null && String(params.contract_nomor).trim() !== ''
+            ? String(params.contract_nomor).trim()
             : null;
-    const kontrakMulai = parseOptionalDate(params.kontrak_mulai);
-    const kontrakSelesai = parseOptionalDate(params.kontrak_selesai);
+    const kontrakMulai = parseOptionalDate(params.contract_mulai);
+    const kontrakSelesai = parseOptionalDate(params.contract_selesai);
 
     const id = randomUUID();
     const now = new Date();
 
     try {
-        await knex('kontrak').insert({
-            kontrak_id: id,
+        await knex('contract').insert({
+            contract_id: id,
             tenant_id: tenantId,
             paket_id: paketId,
             vendor_id: vendorId,
-            kontrak_pola_penutupan: pola,
-            kontrak_nomor: kontrakNomor,
-            kontrak_nilai: kontrakNilai,
-            kontrak_mulai: kontrakMulai,
-            kontrak_selesai: kontrakSelesai,
-            kontrak_status: 'draft',
+            contract_pola_penutupan: pola,
+            contract_nomor: kontrakNomor,
+            contract_nilai: kontrakNilai,
+            contract_mulai: kontrakMulai,
+            contract_selesai: kontrakSelesai,
+            contract_status: 'draft',
             created_by: ctx.userId,
             updated_by: ctx.userId,
             created_at: now,
@@ -541,8 +541,8 @@ async function kontrakInsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
         await audit(knex, ctx, tenantId, 'kontrak', id, 'insert', null, {
             paket_id: paketId,
             vendor_id: vendorId,
-            kontrak_pola_penutupan: pola,
-            kontrak_status: 'draft',
+            contract_pola_penutupan: pola,
+            contract_status: 'draft',
         });
 
         await notifySafe(knex, {
@@ -556,11 +556,11 @@ async function kontrakInsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
         return {
             result: {
                 ok: true,
-                kontrak_id: id,
+                contract_id: id,
                 paket_id: paketId,
                 vendor_id: vendorId,
-                kontrak_pola_penutupan: pola,
-                kontrak_status: 'draft',
+                contract_pola_penutupan: pola,
+                contract_status: 'draft',
             },
             message: 'Kontrak dibuat.',
         };
@@ -574,22 +574,22 @@ async function kontrakInsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
 
 /** Tambah versi dokumen kontrak. */
 async function kontrakVersiAdd(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'kontrak_versi');
+    await assertTable(knex, 'contract_version');
     const tenantId = tenantOf(ctx);
-    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrakId = requireUuid(params.contract_id);
     await fetchKontrak(knex, tenantId, kontrakId);
 
-    const tipe = requireVersiTipe(params.kontrak_versi_tipe);
+    const tipe = requireVersiTipe(params.contract_version_tipe);
     const url =
-        params.kontrak_versi_url != null && String(params.kontrak_versi_url).trim() !== ''
-            ? String(params.kontrak_versi_url).trim()
+        params.contract_version_url != null && String(params.contract_version_url).trim() !== ''
+            ? String(params.contract_version_url).trim()
             : null;
 
-    let nomor = parseOptionalNumber(params.kontrak_versi_nomor);
+    let nomor = parseOptionalNumber(params.contract_version_nomor);
     if (nomor == null) {
-        const maxRow = await knex('kontrak_versi')
-            .where({ kontrak_id: kontrakId, tenant_id: tenantId })
-            .max('kontrak_versi_nomor as m')
+        const maxRow = await knex('contract_version')
+            .where({ contract_id: kontrakId, tenant_id: tenantId })
+            .max('contract_version_nomor as m')
             .first();
         nomor = Number((maxRow as { m?: unknown })?.m ?? 0) + 1;
     }
@@ -601,13 +601,13 @@ async function kontrakVersiAdd(knex: Knex, ctx: Ctx, params: Record<string, unkn
     const now = new Date();
 
     try {
-        await knex('kontrak_versi').insert({
-            kontrak_versi_id: id,
+        await knex('contract_version').insert({
+            contract_version_id: id,
             tenant_id: tenantId,
-            kontrak_id: kontrakId,
-            kontrak_versi_nomor: nomor,
-            kontrak_versi_tipe: tipe,
-            kontrak_versi_url: url,
+            contract_id: kontrakId,
+            contract_version_nomor: nomor,
+            contract_version_tipe: tipe,
+            contract_version_url: url,
             created_by: ctx.userId,
             updated_by: ctx.userId,
             created_at: now,
@@ -615,18 +615,18 @@ async function kontrakVersiAdd(knex: Knex, ctx: Ctx, params: Record<string, unkn
         });
 
         await audit(knex, ctx, tenantId, 'kontrak_versi', id, 'versi_add', null, {
-            kontrak_id: kontrakId,
-            kontrak_versi_nomor: nomor,
-            kontrak_versi_tipe: tipe,
+            contract_id: kontrakId,
+            contract_version_nomor: nomor,
+            contract_version_tipe: tipe,
         });
 
         return {
             result: {
                 ok: true,
-                kontrak_versi_id: id,
-                kontrak_id: kontrakId,
-                kontrak_versi_nomor: nomor,
-                kontrak_versi_tipe: tipe,
+                contract_version_id: id,
+                contract_id: kontrakId,
+                contract_version_nomor: nomor,
+                contract_version_tipe: tipe,
             },
             message: 'Versi dokumen ditambahkan.',
         };
@@ -642,7 +642,7 @@ async function kontrakVersiAdd(knex: Knex, ctx: Ctx, params: Record<string, unkn
 async function poSpkUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'po_spk');
     const tenantId = tenantOf(ctx);
-    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrakId = requireUuid(params.contract_id);
     await fetchKontrak(knex, tenantId, kontrakId);
 
     const nominal = parseOptionalNumber(params.po_spk_nominal);
@@ -668,7 +668,7 @@ async function poSpkUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
     const now = new Date();
     const existing = await knex('po_spk')
-        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .where({ contract_id: kontrakId, tenant_id: tenantId })
         .first();
 
     try {
@@ -695,16 +695,16 @@ async function poSpkUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
             await knex('po_spk').where({ po_spk_id: id }).update(patch);
 
             /** Naikkan status kontrak draft → berjalan saat PO diisi. */
-            await knex('kontrak')
-                .where({ kontrak_id: kontrakId, kontrak_status: 'draft' })
+            await knex('contract')
+                .where({ contract_id: kontrakId, contract_status: 'draft' })
                 .update({
-                    kontrak_status: 'berjalan',
+                    contract_status: 'active',
                     updated_by: ctx.userId,
                     updated_at: now,
                 });
 
             return {
-                result: { ok: true, po_spk_id: id, kontrak_id: kontrakId },
+                result: { ok: true, po_spk_id: id, contract_id: kontrakId },
                 message: 'PO/SPK diperbarui.',
             };
         }
@@ -713,7 +713,7 @@ async function poSpkUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
         await knex('po_spk').insert({
             po_spk_id: id,
             tenant_id: tenantId,
-            kontrak_id: kontrakId,
+            contract_id: kontrakId,
             po_spk_nominal: nominal,
             po_spk_ruang_lingkup: ruangLingkup ?? null,
             po_spk_termin:
@@ -727,16 +727,16 @@ async function poSpkUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
             updated_at: now,
         });
 
-        await knex('kontrak')
-            .where({ kontrak_id: kontrakId, kontrak_status: 'draft' })
+        await knex('contract')
+            .where({ contract_id: kontrakId, contract_status: 'draft' })
             .update({
-                kontrak_status: 'berjalan',
+                contract_status: 'active',
                 updated_by: ctx.userId,
                 updated_at: now,
             });
 
         return {
-            result: { ok: true, po_spk_id: id, kontrak_id: kontrakId },
+            result: { ok: true, po_spk_id: id, contract_id: kontrakId },
             message: 'PO/SPK disimpan.',
         };
     } catch (err) {
@@ -751,7 +751,7 @@ async function poSpkUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 async function agreementUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'agreement');
     const tenantId = tenantOf(ctx);
-    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrakId = requireUuid(params.contract_id);
     await fetchKontrak(knex, tenantId, kontrakId);
 
     const url =
@@ -760,7 +760,7 @@ async function agreementUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
     const now = new Date();
 
     const existing = await knex('agreement')
-        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .where({ contract_id: kontrakId, tenant_id: tenantId })
         .first();
 
     try {
@@ -778,7 +778,7 @@ async function agreementUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
             }
             await knex('agreement').where({ agreement_id: id }).update(patch);
             return {
-                result: { ok: true, agreement_id: id, kontrak_id: kontrakId },
+                result: { ok: true, agreement_id: id, contract_id: kontrakId },
                 message: 'Agreement diperbarui.',
             };
         }
@@ -787,7 +787,7 @@ async function agreementUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
         await knex('agreement').insert({
             agreement_id: id,
             tenant_id: tenantId,
-            kontrak_id: kontrakId,
+            contract_id: kontrakId,
             agreement_url: url ?? null,
             agreement_tanggal_tanda_tangan: ttd,
             created_by: ctx.userId,
@@ -797,7 +797,7 @@ async function agreementUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
         });
 
         return {
-            result: { ok: true, agreement_id: id, kontrak_id: kontrakId },
+            result: { ok: true, agreement_id: id, contract_id: kontrakId },
             message: 'Agreement disimpan.',
         };
     } catch (err) {
@@ -812,7 +812,7 @@ async function agreementUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
 async function bastSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'bast');
     const tenantId = tenantOf(ctx);
-    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrakId = requireUuid(params.contract_id);
     const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
     const dokumenUrl = requireText(
         params.bast_dokumen_url,
@@ -826,7 +826,7 @@ async function bastSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
     const now = new Date();
     let existing = await knex('bast')
-        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .where({ contract_id: kontrakId, tenant_id: tenantId })
         .orderBy('created_at', 'desc')
         .first();
 
@@ -851,7 +851,7 @@ async function bastSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
             await knex('bast').insert({
                 bast_id: bastId,
                 tenant_id: tenantId,
-                kontrak_id: kontrakId,
+                contract_id: kontrakId,
                 bast_dokumen_url: dokumenUrl,
                 bast_dikirim_pada: now,
                 bast_status: 'submitted',
@@ -870,7 +870,7 @@ async function bastSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
                 tipeDokumen: 'bast',
                 dokumenId: bastId,
                 snapshot: {
-                    kontrak_id: kontrakId,
+                    contract_id: kontrakId,
                     bast_dokumen_url: dokumenUrl,
                 },
             });
@@ -909,7 +909,7 @@ async function bastSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
             result: {
                 ok: true,
                 bast_id: bastId,
-                kontrak_id: kontrakId,
+                contract_id: kontrakId,
                 bast_status: 'submitted',
                 approval_instance_id: approvalInstanceId,
             },
@@ -938,7 +938,7 @@ async function bastApprove(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
     const row = existing as {
         bast_id: string;
-        kontrak_id: string;
+        contract_id: string;
         bast_status: string;
         created_by?: string | null;
     };
@@ -946,7 +946,7 @@ async function bastApprove(knex: Knex, ctx: Ctx, params: Record<string, unknown>
         throw errValidate(KONTRAK_MSG.BAST_STATUS_ILLEGAL);
     }
 
-    const kontrak = await fetchKontrak(knex, tenantId, row.kontrak_id);
+    const kontrak = await fetchKontrak(knex, tenantId, row.contract_id);
     const now = new Date();
 
     await knex('bast').where({ bast_id: bastId }).update({
@@ -956,8 +956,8 @@ async function bastApprove(knex: Knex, ctx: Ctx, params: Record<string, unknown>
         updated_at: now,
     });
 
-    await knex('kontrak').where({ kontrak_id: row.kontrak_id }).update({
-        kontrak_status: 'selesai',
+    await knex('contract').where({ contract_id: row.contract_id }).update({
+        contract_status: 'completed',
         updated_by: ctx.userId,
         updated_at: now,
     });
@@ -990,7 +990,7 @@ async function bastApprove(knex: Knex, ctx: Ctx, params: Record<string, unknown>
         result: {
             ok: true,
             bast_id: bastId,
-            kontrak_id: row.kontrak_id,
+            contract_id: row.contract_id,
             bast_status: 'approved',
         },
         message: 'BAST disetujui.',
@@ -1012,7 +1012,7 @@ async function bastReject(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
     const row = existing as {
         bast_id: string;
-        kontrak_id: string;
+        contract_id: string;
         bast_status: string;
         created_by?: string | null;
     };
@@ -1020,7 +1020,7 @@ async function bastReject(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
         throw errValidate(KONTRAK_MSG.BAST_STATUS_ILLEGAL);
     }
 
-    const kontrak = await fetchKontrak(knex, tenantId, row.kontrak_id);
+    const kontrak = await fetchKontrak(knex, tenantId, row.contract_id);
     const now = new Date();
 
     await knex('bast').where({ bast_id: bastId }).update({
@@ -1057,7 +1057,7 @@ async function bastReject(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
         result: {
             ok: true,
             bast_id: bastId,
-            kontrak_id: row.kontrak_id,
+            contract_id: row.contract_id,
             bast_status: 'rejected',
         },
         message: 'BAST ditolak.',
@@ -1066,49 +1066,49 @@ async function bastReject(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Handoff kontrak ke Legal (pola A). */
 async function kontrakHandoffLegal(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'kontrak_legal');
+    await assertTable(knex, 'contract_legal');
     const tenantId = tenantOf(ctx);
-    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrakId = requireUuid(params.contract_id);
     const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
 
-    const pola = String(kontrak.kontrak_pola_penutupan ?? '').trim();
+    const pola = String(kontrak.contract_pola_penutupan ?? '').trim();
     if (pola !== 'legal_handoff') {
         throw errValidate(KONTRAK_MSG.POLA_ILLEGAL);
     }
 
-    const existing = await knex('kontrak_legal')
-        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+    const existing = await knex('contract_legal')
+        .where({ contract_id: kontrakId, tenant_id: tenantId })
         .first();
     const legalStatus = existing
-        ? String((existing as { kontrak_legal_status?: string }).kontrak_legal_status ?? '')
+        ? String((existing as { contract_legal_status?: string }).contract_legal_status ?? '')
         : 'draft';
-    if (!canHandoffLegal(pola, String(kontrak.kontrak_status ?? ''), legalStatus)) {
+    if (!canHandoffLegal(pola, String(kontrak.contract_status ?? ''), legalStatus)) {
         throw errValidate(KONTRAK_MSG.LEGAL_STATUS_ILLEGAL);
     }
 
-    const tanggal = parseOptionalDate(params.kontrak_legal_tanggal) ?? new Date().toISOString().slice(0, 10);
+    const tanggal = parseOptionalDate(params.contract_legal_tanggal) ?? new Date().toISOString().slice(0, 10);
     const now = new Date();
 
     try {
         let legalId: string;
         if (existing) {
-            legalId = (existing as { kontrak_legal_id: string }).kontrak_legal_id;
-            await knex('kontrak_legal').where({ kontrak_legal_id: legalId }).update({
-                kontrak_legal_tanggal: tanggal,
-                kontrak_legal_status: 'handoff',
-                kontrak_legal_alasan_kembali: null,
+            legalId = (existing as { contract_legal_id: string }).contract_legal_id;
+            await knex('contract_legal').where({ contract_legal_id: legalId }).update({
+                contract_legal_tanggal: tanggal,
+                contract_legal_status: 'handoff',
+                contract_legal_alasan_kembali: null,
                 updated_by: ctx.userId,
                 updated_at: now,
             });
         } else {
             legalId = randomUUID();
-            await knex('kontrak_legal').insert({
-                kontrak_legal_id: legalId,
+            await knex('contract_legal').insert({
+                contract_legal_id: legalId,
                 tenant_id: tenantId,
-                kontrak_id: kontrakId,
-                kontrak_legal_tanggal: tanggal,
-                kontrak_legal_status: 'handoff',
-                kontrak_legal_alasan_kembali: null,
+                contract_id: kontrakId,
+                contract_legal_tanggal: tanggal,
+                contract_legal_status: 'handoff',
+                contract_legal_alasan_kembali: null,
                 created_by: ctx.userId,
                 updated_by: ctx.userId,
                 created_at: now,
@@ -1116,17 +1116,17 @@ async function kontrakHandoffLegal(knex: Knex, ctx: Ctx, params: Record<string, 
             });
         }
 
-        await knex('kontrak')
-            .where({ kontrak_id: kontrakId })
+        await knex('contract')
+            .where({ contract_id: kontrakId })
             .update({
-                kontrak_status: 'berjalan',
+                contract_status: 'active',
                 updated_by: ctx.userId,
                 updated_at: now,
             });
 
         await audit(knex, ctx, tenantId, 'kontrak_legal', legalId, 'handoff', existing, {
-            kontrak_id: kontrakId,
-            kontrak_legal_status: 'handoff',
+            contract_id: kontrakId,
+            contract_legal_status: 'handoff',
         });
 
         await notifyGroupMembers(
@@ -1142,9 +1142,9 @@ async function kontrakHandoffLegal(knex: Knex, ctx: Ctx, params: Record<string, 
         return {
             result: {
                 ok: true,
-                kontrak_legal_id: legalId,
-                kontrak_id: kontrakId,
-                kontrak_legal_status: 'handoff',
+                contract_legal_id: legalId,
+                contract_id: kontrakId,
+                contract_legal_status: 'handoff',
             },
             message: 'Kontrak diserahkan ke Legal.',
         };
@@ -1158,43 +1158,43 @@ async function kontrakHandoffLegal(knex: Knex, ctx: Ctx, params: Record<string, 
 
 /** Kembalikan kontrak dari Legal ke Tim Pengadaan (pola A). */
 async function kontrakReturnLegal(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'kontrak_legal');
+    await assertTable(knex, 'contract_legal');
     const tenantId = tenantOf(ctx);
-    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrakId = requireUuid(params.contract_id);
     const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
 
-    if (String(kontrak.kontrak_pola_penutupan ?? '').trim() !== 'legal_handoff') {
+    if (String(kontrak.contract_pola_penutupan ?? '').trim() !== 'legal_handoff') {
         throw errValidate(KONTRAK_MSG.POLA_ILLEGAL);
     }
 
-    const existing = await knex('kontrak_legal')
-        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+    const existing = await knex('contract_legal')
+        .where({ contract_id: kontrakId, tenant_id: tenantId })
         .first();
     if (!existing) {
         throw errValidate(KONTRAK_MSG.LEGAL_NOT_FOUND);
     }
 
     const legalStatus = String(
-        (existing as { kontrak_legal_status?: string }).kontrak_legal_status ?? '',
+        (existing as { contract_legal_status?: string }).contract_legal_status ?? '',
     );
     if (!canReturnLegal(legalStatus)) {
         throw errValidate(KONTRAK_MSG.LEGAL_STATUS_ILLEGAL);
     }
 
-    const alasan = requireText(params.kontrak_legal_alasan_kembali, KONTRAK_MSG.RETURN_ALASAN_REQUIRED);
+    const alasan = requireText(params.contract_legal_alasan_kembali, KONTRAK_MSG.RETURN_ALASAN_REQUIRED);
     const now = new Date();
-    const legalId = (existing as { kontrak_legal_id: string }).kontrak_legal_id;
+    const legalId = (existing as { contract_legal_id: string }).contract_legal_id;
 
-    await knex('kontrak_legal').where({ kontrak_legal_id: legalId }).update({
-        kontrak_legal_status: 'dikembalikan',
-        kontrak_legal_alasan_kembali: alasan,
+    await knex('contract_legal').where({ contract_legal_id: legalId }).update({
+        contract_legal_status: 'dikembalikan',
+        contract_legal_alasan_kembali: alasan,
         updated_by: ctx.userId,
         updated_at: now,
     });
 
     await audit(knex, ctx, tenantId, 'kontrak_legal', legalId, 'return', existing, {
-        kontrak_legal_status: 'dikembalikan',
-        kontrak_legal_alasan_kembali: alasan,
+        contract_legal_status: 'dikembalikan',
+        contract_legal_alasan_kembali: alasan,
     });
 
     await notifyGroupMembers(
@@ -1210,9 +1210,9 @@ async function kontrakReturnLegal(knex: Knex, ctx: Ctx, params: Record<string, u
     return {
         result: {
             ok: true,
-            kontrak_legal_id: legalId,
-            kontrak_id: kontrakId,
-            kontrak_legal_status: 'dikembalikan',
+            contract_legal_id: legalId,
+            contract_id: kontrakId,
+            contract_legal_status: 'dikembalikan',
         },
         message: 'Kontrak dikembalikan ke Tim Pengadaan.',
     };
@@ -1222,11 +1222,11 @@ async function kontrakReturnLegal(knex: Knex, ctx: Ctx, params: Record<string, u
 async function kickOffList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'kick_off');
     const tenantId = tenantOf(ctx);
-    const kontrakId = parseOptionalUuid(params.kontrak_id);
+    const kontrakId = parseOptionalUuid(params.contract_id);
 
     let q = knex('kick_off').where({ tenant_id: tenantId });
     if (kontrakId) {
-        q = q.andWhere({ kontrak_id: kontrakId });
+        q = q.andWhere({ contract_id: kontrakId });
     }
 
     const rows = await q.orderBy('kick_off_jadwal', 'asc').select('*');
@@ -1237,7 +1237,7 @@ async function kickOffList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 async function kickOffUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'kick_off');
     const tenantId = tenantOf(ctx);
-    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrakId = requireUuid(params.contract_id);
     await fetchKontrak(knex, tenantId, kontrakId);
 
     const jadwal = parseOptionalDateTime(params.kick_off_jadwal);
@@ -1248,7 +1248,7 @@ async function kickOffUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
     const now = new Date();
 
     const existing = await knex('kick_off')
-        .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+        .where({ contract_id: kontrakId, tenant_id: tenantId })
         .first();
 
     try {
@@ -1266,7 +1266,7 @@ async function kickOffUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
             }
             await knex('kick_off').where({ kick_off_id: id }).update(patch);
             return {
-                result: { ok: true, kick_off_id: id, kontrak_id: kontrakId },
+                result: { ok: true, kick_off_id: id, contract_id: kontrakId },
                 message: 'Kick Off diperbarui.',
             };
         }
@@ -1275,7 +1275,7 @@ async function kickOffUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
         await knex('kick_off').insert({
             kick_off_id: id,
             tenant_id: tenantId,
-            kontrak_id: kontrakId,
+            contract_id: kontrakId,
             kick_off_jadwal: jadwal,
             kick_off_notulen_url: notulenUrl ?? null,
             created_by: ctx.userId,
@@ -1285,7 +1285,7 @@ async function kickOffUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
         });
 
         return {
-            result: { ok: true, kick_off_id: id, kontrak_id: kontrakId },
+            result: { ok: true, kick_off_id: id, contract_id: kontrakId },
             message: 'Kick Off disimpan.',
         };
     } catch (err) {
@@ -1299,13 +1299,13 @@ async function kickOffUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
 /** Tutup kontrak pola C (simple_spk) setelah ada versi dokumen. */
 async function kontrakTutupSimple(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const tenantId = tenantOf(ctx);
-    const kontrakId = requireUuid(params.kontrak_id);
+    const kontrakId = requireUuid(params.contract_id);
     const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
 
     let versiCount = 0;
-    if (await knex.schema.hasTable('kontrak_versi')) {
-        const row = await knex('kontrak_versi')
-            .where({ kontrak_id: kontrakId, tenant_id: tenantId })
+    if (await knex.schema.hasTable('contract_version')) {
+        const row = await knex('contract_version')
+            .where({ contract_id: kontrakId, tenant_id: tenantId })
             .count('* as c')
             .first();
         versiCount = Number((row as { c?: unknown })?.c ?? 0);
@@ -1313,12 +1313,12 @@ async function kontrakTutupSimple(knex: Knex, ctx: Ctx, params: Record<string, u
 
     if (
         !canTutupSimpleSpk(
-            String(kontrak.kontrak_pola_penutupan ?? ''),
-            String(kontrak.kontrak_status ?? ''),
+            String(kontrak.contract_pola_penutupan ?? ''),
+            String(kontrak.contract_status ?? ''),
             versiCount,
         )
     ) {
-        if (String(kontrak.kontrak_pola_penutupan ?? '').trim() !== 'simple_spk') {
+        if (String(kontrak.contract_pola_penutupan ?? '').trim() !== 'simple_spk') {
             throw errValidate(KONTRAK_MSG.POLA_ILLEGAL);
         }
         if (versiCount < 1) {
@@ -1328,21 +1328,21 @@ async function kontrakTutupSimple(knex: Knex, ctx: Ctx, params: Record<string, u
     }
 
     const now = new Date();
-    await knex('kontrak').where({ kontrak_id: kontrakId }).update({
-        kontrak_status: 'selesai',
+    await knex('contract').where({ contract_id: kontrakId }).update({
+        contract_status: 'completed',
         updated_by: ctx.userId,
         updated_at: now,
     });
 
     await audit(knex, ctx, tenantId, 'kontrak', kontrakId, 'tutup_simple', kontrak, {
-        kontrak_status: 'selesai',
+        contract_status: 'completed',
     });
 
     return {
         result: {
             ok: true,
-            kontrak_id: kontrakId,
-            kontrak_status: 'selesai',
+            contract_id: kontrakId,
+            contract_status: 'completed',
         },
         message: 'Kontrak ditutup (pola SPK sederhana).',
     };
@@ -1369,10 +1369,10 @@ async function kontrakPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string,
             'pn.penetapan_status': 'ditetapkan',
         });
 
-    if (await knex.schema.hasTable('kontrak')) {
+    if (await knex.schema.hasTable('contract')) {
         q = q.whereNotExists(function () {
             this.select(knex.raw(1))
-                .from('kontrak as k')
+                .from('contract as k')
                 .whereRaw('k.paket_id = p.paket_id')
                 .andWhereRaw('k.tenant_id = p.tenant_id');
         });

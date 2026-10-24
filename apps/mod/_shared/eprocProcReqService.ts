@@ -786,7 +786,7 @@ async function loadPaketSummaryPengadaan(
     // Kontrak terbaru paket (+ PO/SPK di bawahnya).
     const kontrak = await safe(
         async () =>
-            (await knex('kontrak as k')
+            (await knex('contract as k')
                 .leftJoin('vendor as v', 'v.vendor_id', 'k.vendor_id')
                 .where('k.paket_id', paketId)
                 .orderBy('k.created_at', 'desc')
@@ -797,7 +797,7 @@ async function loadPaketSummaryPengadaan(
         ? await safe(
               async () =>
                   (await knex('po_spk')
-                      .where({ kontrak_id: kontrak.kontrak_id })
+                      .where({ contract_id: kontrak.contract_id })
                       .count({ jumlah: '*' })
                       .sum({ nominal: 'po_spk_nominal' })
                       .first()) as Record<string, unknown> | undefined,
@@ -872,7 +872,7 @@ async function loadPaketSummaryPengadaan(
 
     // Nilai akhir: kontrak > harga akhir negosiasi; hemat = HPS - nilai akhir.
     const hps = numOrNull(paket.hps ?? paket.paket_hps);
-    const nilaiAkhir = numOrNull(kontrak?.kontrak_nilai) ?? numOrNull(negosiasi?.negosiasi_harga_akhir);
+    const nilaiAkhir = numOrNull(kontrak?.contract_nilai) ?? numOrNull(negosiasi?.negosiasi_harga_akhir);
     const hemat = hps != null && nilaiAkhir != null ? hps - nilaiAkhir : null;
     const hematPersen = hemat != null && hps ? Math.round((hemat / hps) * 1000) / 10 : null;
 
@@ -897,11 +897,11 @@ async function loadPaketSummaryPengadaan(
             : null,
         kontrak: kontrak
             ? {
-                  nomor: kontrak.kontrak_nomor ?? null,
-                  nilai: numOrNull(kontrak.kontrak_nilai),
-                  mulai: kontrak.kontrak_mulai ?? null,
-                  selesai: kontrak.kontrak_selesai ?? null,
-                  status: kontrak.kontrak_status ?? null,
+                  nomor: kontrak.contract_nomor ?? null,
+                  nilai: numOrNull(kontrak.contract_nilai),
+                  mulai: kontrak.contract_mulai ?? null,
+                  selesai: kontrak.contract_selesai ?? null,
+                  status: kontrak.contract_status ?? null,
                   vendor_nama: kontrak.vendor_nama ?? null,
                   po_jumlah: Number(po?.jumlah ?? 0),
                   po_nominal: numOrNull(po?.nominal),

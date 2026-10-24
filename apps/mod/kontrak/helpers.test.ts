@@ -73,11 +73,11 @@ describe('isJatuhTempo', () => {
 
 describe('legal handoff gates', () => {
     it('handoff hanya pola A dan status legal draft/dikembalikan', () => {
-        assert.equal(canHandoffLegal('legal_handoff', 'berjalan', 'draft'), true);
-        assert.equal(canHandoffLegal('legal_handoff', 'berjalan', 'dikembalikan'), true);
-        assert.equal(canHandoffLegal('legal_handoff', 'berjalan', 'handoff'), false);
-        assert.equal(canHandoffLegal('po_spk_agreement_bast', 'berjalan', 'draft'), false);
-        assert.equal(canHandoffLegal('legal_handoff', 'selesai', 'draft'), false);
+        assert.equal(canHandoffLegal('legal_handoff', 'active', 'draft'), true);
+        assert.equal(canHandoffLegal('legal_handoff', 'active', 'dikembalikan'), true);
+        assert.equal(canHandoffLegal('legal_handoff', 'active', 'handoff'), false);
+        assert.equal(canHandoffLegal('po_spk_agreement_bast', 'active', 'draft'), false);
+        assert.equal(canHandoffLegal('legal_handoff', 'completed', 'draft'), false);
         assert.equal(canReturnLegal('handoff'), true);
         assert.equal(canReturnLegal('draft'), false);
     });
@@ -85,11 +85,11 @@ describe('legal handoff gates', () => {
 
 describe('simple_spk tutup', () => {
     it('boleh tutup bila ada versi dan belum selesai', () => {
-        assert.equal(canTutupSimpleSpk('simple_spk', 'berjalan', 1), true);
+        assert.equal(canTutupSimpleSpk('simple_spk', 'active', 1), true);
         assert.equal(canTutupSimpleSpk('simple_spk', 'draft', 2), true);
-        assert.equal(canTutupSimpleSpk('simple_spk', 'berjalan', 0), false);
-        assert.equal(canTutupSimpleSpk('simple_spk', 'selesai', 1), false);
-        assert.equal(canTutupSimpleSpk('po_spk_agreement_bast', 'berjalan', 1), false);
+        assert.equal(canTutupSimpleSpk('simple_spk', 'active', 0), false);
+        assert.equal(canTutupSimpleSpk('simple_spk', 'completed', 1), false);
+        assert.equal(canTutupSimpleSpk('po_spk_agreement_bast', 'active', 1), false);
     });
 });
 
@@ -112,7 +112,7 @@ describe('helpers misc', () => {
     it('unwrapList + fase2 stub + severity + versi tipe', () => {
         assert.deepEqual(unwrapList([1]), [1]);
         assert.deepEqual(unwrapList({ result: [2] }), [2]);
-        assert.equal(kontrakStatusSeverity('selesai'), 'success');
+        assert.equal(kontrakStatusSeverity('completed'), 'success');
         assert.equal(bastStatusSeverity('submitted'), 'warn');
         assert.equal(requireVersiTipe('addendum'), 'addendum');
         assert.throws(() => requireVersiTipe('x'), (err: Error) => {

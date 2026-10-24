@@ -34,7 +34,7 @@ export function createBastStage(): StageModule {
          */
         async validateCanClose(ctx: StageContext): Promise<{ ok: boolean; reasons: string[] }> {
             const reasons: string[] = [];
-            const hasKontrak = await ctx.knex.schema.hasTable('kontrak');
+            const hasKontrak = await ctx.knex.schema.hasTable('contract');
             const hasBast = await ctx.knex.schema.hasTable('bast');
             if (!hasKontrak || !hasBast) {
                 reasons.push(
@@ -44,7 +44,7 @@ export function createBastStage(): StageModule {
             }
 
             const kontrak = await ctx
-                .knex('kontrak')
+                .knex('contract')
                 .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
                 .first();
 
@@ -53,10 +53,10 @@ export function createBastStage(): StageModule {
                 return { ok: false, reasons };
             }
 
-            const kontrakId = String((kontrak as { kontrak_id: string }).kontrak_id);
+            const kontrakId = String((kontrak as { contract_id: string }).contract_id);
             const bast = await ctx
                 .knex('bast')
-                .where({ kontrak_id: kontrakId, tenant_id: ctx.tenantId })
+                .where({ contract_id: kontrakId, tenant_id: ctx.tenantId })
                 .orderBy('created_at', 'desc')
                 .first();
 
@@ -83,7 +83,7 @@ export function createBastStage(): StageModule {
 
         /** Ringkasan status BAST terbaru. */
         async getSummary(ctx: StageContext): Promise<unknown> {
-            const hasKontrak = await ctx.knex.schema.hasTable('kontrak');
+            const hasKontrak = await ctx.knex.schema.hasTable('contract');
             const hasBast = await ctx.knex.schema.hasTable('bast');
             if (!hasKontrak || !hasBast) {
                 return {
@@ -95,7 +95,7 @@ export function createBastStage(): StageModule {
             }
 
             const kontrak = await ctx
-                .knex('kontrak')
+                .knex('contract')
                 .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
                 .first();
 
@@ -105,15 +105,15 @@ export function createBastStage(): StageModule {
                     stub: false,
                     available: true,
                     name: 'BAST',
-                    kontrak_id: null,
+                    contract_id: null,
                     bast_status: null,
                 };
             }
 
-            const kontrakId = String((kontrak as { kontrak_id: string }).kontrak_id);
+            const kontrakId = String((kontrak as { contract_id: string }).contract_id);
             const bast = await ctx
                 .knex('bast')
-                .where({ kontrak_id: kontrakId, tenant_id: ctx.tenantId })
+                .where({ contract_id: kontrakId, tenant_id: ctx.tenantId })
                 .orderBy('created_at', 'desc')
                 .first();
 
@@ -122,7 +122,7 @@ export function createBastStage(): StageModule {
                 stub: false,
                 available: true,
                 name: 'BAST',
-                kontrak_id: kontrakId,
+                contract_id: kontrakId,
                 bast_id: bast ? String((bast as { bast_id: string }).bast_id) : null,
                 bast_status: bast
                     ? String((bast as { bast_status?: string }).bast_status ?? '')
