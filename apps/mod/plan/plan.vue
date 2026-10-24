@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
@@ -17,6 +17,11 @@ import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import PlanDetailView from './components/PlanDetailView.vue';
 import PlanListView from './components/PlanListView.vue';
 import './plan.css';
+
+/** Payload tab opsional untuk membuka detail RUP langsung. */
+const props = defineProps({
+  payload: { type: Object, default: null },
+});
 
 // ============================================================
 // COMPOSABLES
@@ -151,6 +156,14 @@ async function goDetail(row) {
     bootLoading.value = false;
   }
 }
+
+watch(
+  () => props.payload?.plan_item_id,
+  (id) => {
+    if (id) void goDetail({ plan_item_id: id });
+  },
+  { immediate: true },
+);
 
 // ============================================================
 // FORM (tab modul plan-edit)
