@@ -6,23 +6,21 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
-import DatePicker from 'primevue/datepicker';
 import IconField from 'primevue/iconfield';
-import InputGroup from 'primevue/inputgroup';
-import InputGroupAddon from 'primevue/inputgroupaddon';
 import InputIcon from 'primevue/inputicon';
-import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
-import Message from 'primevue/message';
 import Select from 'primevue/select';
-import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import ClaimDialog from './components/ClaimDialog.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
+import ResolveDialog from './components/ResolveDialog.vue';
+import RetentionDialog from './components/RetentionDialog.vue';
+import WarrantyDialog from './components/WarrantyDialog.vue';
 import {
   validateClaimForSave,
   validateResolveForSave,
@@ -729,142 +727,36 @@ onMounted(() => {
       </section>
     </div>
 
-    <AppModalDialog
+    <WarrantyDialog
       v-model:visible="showWarranty"
-      variant="primary"
-      icon="pi pi-shield"
-      :title="warrantyForm.contract_warranty_id ? 'Ubah masa garansi' : 'Tambah masa garansi'"
-      subtitle="Tanggal mulai diisi sesuai kontrak, bukan dari berita acara serah terima."
-      width="min(42rem, 96vw)"
-      dialog-class="cw-dialog"
-    >
-      <Message v-if="warrantyError" severity="error" :closable="false">{{ warrantyError }}</Message>
-      <div class="cw-form">
-        <div class="cw-grid">
-          <div class="cw-field cw-span">
-            <label for="cw-judul">Judul <span class="cw-req">*</span></label>
-            <InputText id="cw-judul" v-model="warrantyForm.judul" size="small" class="w-full" maxlength="255" />
-          </div>
-          <div class="cw-field">
-            <label for="cw-mulai">Mulai <span class="cw-req">*</span></label>
-            <DatePicker id="cw-mulai" v-model="warrantyForm.starts_at" date-format="dd MM yy" show-icon size="small" class="w-full" />
-          </div>
-          <div class="cw-field">
-            <label for="cw-selesai">Selesai <span class="cw-req">*</span></label>
-            <DatePicker id="cw-selesai" v-model="warrantyForm.ends_at" date-format="dd MM yy" show-icon size="small" class="w-full" />
-          </div>
-          <div class="cw-field">
-            <label for="cw-sla-resp">Hari tanggapan</label>
-            <InputNumber id="cw-sla-resp" v-model="warrantyForm.sla_response_days" :min="1" :max="90" :max-fraction-digits="0" size="small" class="w-full" />
-          </div>
-          <div class="cw-field">
-            <label for="cw-sla-done">Hari penyelesaian</label>
-            <InputNumber id="cw-sla-done" v-model="warrantyForm.sla_resolve_days" :min="1" :max="365" :max-fraction-digits="0" size="small" class="w-full" />
-          </div>
-          <div class="cw-field">
-            <label for="cw-ret">Retensi</label>
-            <Select
-              id="cw-ret"
-              v-model="warrantyForm.retention_status"
-              :options="retentionOptions"
-              option-label="label"
-              option-value="value"
-              size="small"
-              class="w-full"
-              :disabled="warrantyForm.retention_locked"
-            />
-          </div>
-          <div v-if="warrantyForm.retention_status === 'held' || warrantyForm.retention_locked" class="cw-field">
-            <label for="cw-nilai">Nilai retensi <span class="cw-req">*</span></label>
-            <InputGroup>
-              <InputGroupAddon>Rp</InputGroupAddon>
-              <InputNumber id="cw-nilai" v-model="warrantyForm.retention_amount" :min="0" locale="id-ID" size="small" class="w-full" :disabled="warrantyForm.retention_locked" />
-            </InputGroup>
-          </div>
-          <div class="cw-field cw-span">
-            <label for="cw-ret-note">Catatan retensi</label>
-            <Textarea id="cw-ret-note" v-model="warrantyForm.retention_note" rows="2" auto-resize maxlength="2000" :disabled="warrantyForm.retention_locked" />
-          </div>
-        </div>
-        <p v-if="warrantyForm.retention_locked" class="cw-hint">Retensi ini sudah dilepas.</p>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined size="small" @click="showWarranty = false" />
-        <Button label="Simpan" icon="pi pi-check" size="small" :loading="saving" @click="saveWarranty" />
-      </template>
-    </AppModalDialog>
-
-    <AppModalDialog
+      :form="warrantyForm"
+      :error="warrantyError"
+      :saving="saving"
+      :retention-options="retentionOptions"
+      @save="saveWarranty"
+    />
+    <ClaimDialog
       v-model:visible="showClaim"
-      variant="primary"
-      icon="pi pi-inbox"
-      title="Ajukan klaim"
-      subtitle="Kerusakan atau cacat selama masa garansi."
-      width="min(36rem, 96vw)"
-      dialog-class="cw-dialog"
-    >
-      <Message v-if="claimError" severity="error" :closable="false">{{ claimError }}</Message>
-      <div class="cw-form">
-        <div class="cw-field">
-          <label for="cw-claim-judul">Judul <span class="cw-req">*</span></label>
-          <InputText id="cw-claim-judul" v-model="claimForm.judul" size="small" class="w-full" maxlength="255" />
-        </div>
-        <div class="cw-field">
-          <label for="cw-claim-uraian">Uraian <span class="cw-req">*</span></label>
-          <Textarea id="cw-claim-uraian" v-model="claimForm.uraian" rows="4" auto-resize maxlength="4000" />
-        </div>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined size="small" @click="showClaim = false" />
-        <Button label="Ajukan" icon="pi pi-check" size="small" :loading="saving" @click="saveClaim" />
-      </template>
-    </AppModalDialog>
-
-    <AppModalDialog
+      :form="claimForm"
+      :error="claimError"
+      :saving="saving"
+      @save="saveClaim"
+    />
+    <ResolveDialog
       v-model:visible="showResolve"
-      variant="primary"
-      icon="pi pi-wrench"
-      title="Tindak lanjut klaim"
-      subtitle="Catat penanganan, hasil perbaikan, atau penolakan."
-      width="min(36rem, 96vw)"
-      dialog-class="cw-dialog"
-    >
-      <Message v-if="resolveError" severity="error" :closable="false">{{ resolveError }}</Message>
-      <div class="cw-form">
-        <div class="cw-field">
-          <label for="cw-decision">Keputusan <span class="cw-req">*</span></label>
-          <Select id="cw-decision" v-model="resolveForm.decision" :options="decisionOptions" option-label="label" option-value="value" size="small" class="w-full" />
-        </div>
-        <div class="cw-field">
-          <label for="cw-catatan">Catatan <span v-if="resolveForm.decision !== 'in_progress'" class="cw-req">*</span></label>
-          <Textarea id="cw-catatan" v-model="resolveForm.catatan" rows="4" auto-resize maxlength="2000" />
-        </div>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined size="small" @click="showResolve = false" />
-        <Button label="Simpan" icon="pi pi-check" size="small" :loading="saving" @click="saveResolve" />
-      </template>
-    </AppModalDialog>
-
-    <AppModalDialog
+      :form="resolveForm"
+      :error="resolveError"
+      :saving="saving"
+      :decision-options="decisionOptions"
+      @save="saveResolve"
+    />
+    <RetentionDialog
       v-model:visible="showRetention"
-      variant="primary"
-      icon="pi pi-unlock"
-      title="Lepas retensi"
-      subtitle="Hanya bila tidak ada klaim yang masih terbuka."
-      size="sm"
-      dialog-class="cw-dialog"
-    >
-      <Message v-if="retentionError" severity="error" :closable="false">{{ retentionError }}</Message>
-      <p class="cw-hint">Nilai ditahan: {{ money(selected?.retention_amount) }}</p>
-      <div class="cw-field">
-        <label for="cw-release-note">Catatan</label>
-        <Textarea id="cw-release-note" v-model="retentionNote" rows="3" auto-resize maxlength="2000" />
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined size="small" @click="showRetention = false" />
-        <Button label="Lepas retensi" icon="pi pi-unlock" size="small" :loading="saving" @click="saveRetention" />
-      </template>
-    </AppModalDialog>
+      v-model:note="retentionNote"
+      :error="retentionError"
+      :saving="saving"
+      :amount-label="money(selected?.retention_amount)"
+      @save="saveRetention"
+    />
   </div>
 </template>

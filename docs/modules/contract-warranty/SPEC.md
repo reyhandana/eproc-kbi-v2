@@ -10,7 +10,7 @@
 
 Modul **`contract-warranty`** mencatat masa garansi atau pemeliharaan suatu kontrak, klaim kerusakan selama masa itu, dan pelepasan retensi bila diperjanjikan. Tanggal mulai diisi eksplisit. Tanggal berita acara serah terima tidak dipakai sebagai tanggal mulai.
 
-Modul `contract` tetap menjadi hub. Tab Garansi membuka modul ini dengan `contract_id`.
+Modul `contract` tetap menjadi hub. Tab Garansi membuka modul ini dengan `contract_id`. Mutasi masa garansi, klaim, tindak lanjut, dan pelepasan retensi hanya lewat dialog di halaman daftar.
 
 ## Flow
 

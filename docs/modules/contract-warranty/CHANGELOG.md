@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — v0.2
+
+### Added
+
+- Dialog terpisah untuk masa garansi, klaim, tindak lanjut, dan pelepasan retensi (`WarrantyDialog`, `ClaimDialog`, `ResolveDialog`, `RetentionDialog`).
+
+### Changed
+
+- Halaman daftar tetap di `contract-warranty.vue`. Mutasi tidak lagi ditulis di template yang sama dengan tabel.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — v0.1
 
 ### Added
