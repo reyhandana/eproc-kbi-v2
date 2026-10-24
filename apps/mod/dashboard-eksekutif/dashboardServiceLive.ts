@@ -249,8 +249,14 @@ async function loadContractFlags(
     if (!tables.paket) return { berkontrak: 0, belum: 0 };
     let berkontrak = 0;
     if (tables.contract) {
-        const row = (await contractQuery(knex, tenantId, filter)
-            .whereNotIn('c.contract_status', ['cancelled', 'draft'])
+        const row = (await paketQuery(knex, tenantId, filter, tables.paket_detail)
+            .whereExists(
+                knex('contract as cx')
+                    .select(knex.raw('1'))
+                    .whereRaw('cx.paket_id = p.paket_id')
+                    .andWhereRaw('cx.tenant_id = p.tenant_id')
+                    .whereNotIn('cx.contract_status', ['cancelled', 'draft']),
+            )
             .countDistinct({ c: 'p.paket_id' })
             .first()) as Record<string, unknown> | undefined;
         berkontrak = angka(row?.c);
@@ -637,7 +643,7 @@ async function loadAgenda(
         .limit(20);
     if (tables.md_tahap) {
         listQ = listQ.leftJoin('md_tahap as mt', function joinMasterTahap() {
-            this.on('mt.tahap_id', '=', 'pt.tahap_id').andOn('mt.tenant_id', '=', 'pt.tenant_id');
+            this.on('mt.tahap_id', '=', 'pt.tahap_id');
         });
     }
     if (tables.organisasi) {
@@ -801,7 +807,7 @@ export async function getListAktifLive(
     if (tables.fw_users) q = q.leftJoin('fw_users as u', 'u.user_id', 'p.paket_pic_user_id');
     const tahapSql = tables.paket_tahap && tables.md_tahap
         ? `(SELECT mt.tahap_nama FROM paket_tahap pt
-            JOIN md_tahap mt ON mt.tahap_id = pt.tahap_id AND mt.tenant_id = pt.tenant_id
+            JOIN md_tahap mt ON mt.tahap_id = pt.tahap_id
             WHERE pt.tenant_id = p.tenant_id AND pt.paket_id = p.paket_id AND pt.paket_tahap_status = 'ongoing'
             ORDER BY pt.paket_tahap_urutan ASC LIMIT 1)`
         : `NULL`;
