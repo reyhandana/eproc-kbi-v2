@@ -170,6 +170,13 @@
   gap: 0.75rem;
 }
 
+.module-contract-payment .cpm-req-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .module-contract-payment .cpm-stack,
 .cpm-dialog .cpm-stack {
   display: flex;

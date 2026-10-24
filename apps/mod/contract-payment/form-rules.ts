@@ -32,6 +32,8 @@ export type DecideFormValues = {
     decision?: unknown;
     approved_amount?: unknown;
     klaim?: unknown;
+    override?: unknown;
+    catatan?: unknown;
 };
 
 /** Isian sinkron pembayaran. */
@@ -72,7 +74,7 @@ export function validateTermForSave(values: TermFormValues): string | null {
     return null;
 }
 
-/** Validasi syarat. Jenis asing ditolak; pemenuhan ketat menyusul di fase berikutnya. */
+/** Validasi syarat. Jenis asing ditolak; pemenuhan dikunci di server saat persetujuan. */
 export function validateRequirementForSave(values: RequirementFormValues): string | null {
     try {
         resolveRequirementType(values.tipe);
@@ -108,6 +110,7 @@ export function validateDecideForSave(values: DecideFormValues): string | null {
     if (values.klaim != null && values.klaim !== '' && approved - Number(values.klaim) > 0.01) {
         return PAYMENT_MSG.APPROVED_AMOUNT;
     }
+    if (values.override === true && !String(values.catatan ?? '').trim()) return PAYMENT_MSG.OVERRIDE_NOTE;
     return null;
 }
 

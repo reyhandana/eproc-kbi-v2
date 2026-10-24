@@ -136,6 +136,7 @@ const decideForm = reactive({
   decision: 'approve',
   approved_amount: null,
   catatan: '',
+  override: false,
 });
 
 /** Form sinkron pembayaran. */
@@ -245,6 +246,12 @@ const pageWindow = computed(() => {
 const moneyText = computed(() => (value) => (value == null || value === '' ? '—' : formatRupiah(Number(value))));
 /** Syarat milik termin terpilih. */
 const requirements = computed(() => selected.value?.requirements ?? []);
+/** Syarat yang belum terpenuhi pada termin terpilih. */
+const unmetRequirements = computed(() => requirements.value.filter((row) => row.requirement_met === false));
+/** Nama syarat yang masih menghalangi persetujuan. */
+const unmetRequirementText = computed(() => unmetRequirements.value
+  .map((row) => requirementLabel(row.payment_term_requirement_tipe))
+  .join(', '));
 /** Tagihan kontrak, disaring ke termin terpilih bila ada. */
 const invoices = computed(() => {
   const list = summary.value?.invoices ?? [];
@@ -528,6 +535,8 @@ async function saveDecision() {
     decision: decideForm.decision,
     approved_amount: decideForm.approved_amount,
     klaim: invoice.payment_request_klaim,
+    override: decideForm.decision === 'approve' && decideForm.override,
+    catatan: decideForm.catatan,
   }) || '';
   if (panelError.value) return;
   saving.value = true;
@@ -537,6 +546,7 @@ async function saveDecision() {
       decision: decideForm.decision,
       approved_amount: decideForm.approved_amount,
       catatan: decideForm.catatan,
+      override: decideForm.decision === 'approve' && decideForm.override ? true : undefined,
     });
     toast.success(res.message || 'Keputusan tagihan berhasil disimpan.');
     await reload();
@@ -792,15 +802,24 @@ onMounted(() => {
           <p v-if="!selected" class="cpm-muted">Pilih satu termin untuk mengelola syarat dan tagihan.</p>
           <template v-else>
             <Message severity="info" :closable="false" size="small">
-              Syarat manual dan milestone dicatat di sini. Ketergantungan ketat ke BAST belum mengunci persetujuan.
+              Syarat yang belum terpenuhi menghalangi persetujuan tagihan. Pengecualian memerlukan catatan.
             </Message>
             <Message v-if="panelError" severity="error" :closable="false" size="small">{{ panelError }}</Message>
 
             <h3 class="cpm-sub">Syarat pencairan</h3>
             <ul class="cpm-stack">
               <li v-for="req in requirements" :key="req.payment_term_requirement_id">
-                <strong>{{ requirementLabel(req.payment_term_requirement_tipe) }}</strong>
-                <span class="cpm-muted"> · {{ req.payment_term_requirement_status || 'belum diisi' }}</span>
+                <div class="cpm-req-line">
+                  <strong>{{ requirementLabel(req.payment_term_requirement_tipe) }}</strong>
+                  <span
+                    class="cpm-status-tag"
+                    :class="req.requirement_met ? 'cpm-status-tag--active' : 'cpm-status-tag--warn'"
+                  >
+                    <i :class="req.requirement_met ? 'pi pi-check' : 'pi pi-exclamation-triangle'" aria-hidden="true" />
+                    {{ req.requirement_met ? 'Terpenuhi' : 'Belum terpenuhi' }}
+                  </span>
+                </div>
+                <div class="cpm-muted">{{ req.requirement_label || 'Status syarat belum diketahui' }}</div>
                 <div v-if="req.payment_term_requirement_catatan" class="cpm-muted">{{ req.payment_term_requirement_catatan }}</div>
               </li>
               <li v-if="!requirements.length" class="cpm-muted">Belum ada syarat.</li>
@@ -864,8 +883,17 @@ onMounted(() => {
                 <label for="cpm-approved">Nilai disetujui <span class="cpm-req">*</span></label>
                 <InputNumber id="cpm-approved" v-model="decideForm.approved_amount" mode="currency" currency="IDR" locale="id-ID" size="small" class="w-full" />
               </div>
+              <div v-if="decideForm.decision === 'approve' && unmetRequirements.length" class="cpm-field">
+                <Message severity="warn" :closable="false" size="small">
+                  Syarat berikut belum terpenuhi: {{ unmetRequirementText }}. Centang pengecualian dan isi catatan bila tetap disetujui.
+                </Message>
+                <div class="cpm-req-line">
+                  <Checkbox v-model="decideForm.override" input-id="cpm-override" binary />
+                  <label for="cpm-override">Setujui dengan pengecualian</label>
+                </div>
+              </div>
               <div class="cpm-field">
-                <label for="cpm-catatan">Catatan</label>
+                <label for="cpm-catatan">Catatan <span v-if="decideForm.override" class="cpm-req">*</span></label>
                 <Textarea id="cpm-catatan" v-model="decideForm.catatan" rows="2" auto-resize />
               </div>
               <Button label="Simpan keputusan" size="small" :loading="saving" @click="saveDecision" />

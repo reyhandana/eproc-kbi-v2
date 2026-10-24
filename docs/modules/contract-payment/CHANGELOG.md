@@ -2,6 +2,26 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Syarat termin mengunci persetujuan
+
+### Added
+
+- Indikator terpenuhi atau belum pada daftar syarat termin.
+- Pengecualian persetujuan: keuangan mengirim override beserta catatan, dan keduanya tercatat di jejak audit.
+
+### Changed
+
+- `invoice_decide` dengan keputusan setujui ditolak bila syarat BAST belum disetujui, progres belum disetujui, milestone belum selesai, dokumen belum ada, atau syarat manual belum terpenuhi.
+- Pengajuan tagihan tetap mencatat syarat yang belum terpenuhi sebagai catatan, tanpa menolak pengajuan.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — Verifikasi Fase 1
 
 ### Added

@@ -12,12 +12,16 @@ import {
     nextPaymentStatus,
     resolvePaymentSort,
     resolvePaymentStatusFilter,
+    assertInvoiceRequirementsMet,
+    requirementIndicator,
     resolveRequirementType,
     resolveTermSort,
     resolveTermStatusFilter,
     resolveTermType,
     softRequirementGap,
     sumScheduleTermAmounts,
+    type ApprovalGate,
+    type RequirementCheckInput,
     type TermAmountInput,
 } from './eprocContractPaymentHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
@@ -443,6 +447,164 @@ function projectTerms(
     return projected;
 }
 
+/** Status milestone yang cukup untuk mencairkan termin. */
+const MILESTONE_DONE = new Set(['verified', 'completed']);
+
+/** Bukti pemenuhan syarat pada satu kontrak. */
+type LinkedEvidence = {
+    bastById: Map<string, string>;
+    anyBastApproved: boolean;
+    progressById: Map<string, string>;
+    anyProgressApproved: boolean;
+    milestoneById: Map<string, string>;
+    anyMilestoneDone: boolean;
+    documentIds: Set<string>;
+};
+
+/** Bendera permintaan yang dikirim sebagai boolean, angka, atau teks. */
+function flagOn(value: unknown): boolean {
+    return value === true || value === 1 || value === '1' || value === 'true';
+}
+
+/** Ambil status BAST, progres, milestone, dan dokumen pada satu kontrak. */
+async function loadLinkedEvidence(
+    knex: Knex,
+    tenantId: string,
+    contractId: string,
+    rows: readonly Record<string, unknown>[],
+): Promise<LinkedEvidence> {
+    const evidence: LinkedEvidence = {
+        bastById: new Map(),
+        anyBastApproved: false,
+        progressById: new Map(),
+        anyProgressApproved: false,
+        milestoneById: new Map(),
+        anyMilestoneDone: false,
+        documentIds: new Set(),
+    };
+    const types = new Set(rows.map((row) => String(row.payment_term_requirement_tipe ?? row.tipe ?? '')));
+    if (types.has('bast') && (await knex.schema.hasTable('bast'))) {
+        const hasJenis = await knex.schema.hasColumn('bast', 'bast_jenis');
+        const selectCols = ['bast_id', 'bast_status'];
+        if (hasJenis) selectCols.push('bast_jenis');
+        const found = (await knex('bast')
+            .where({ tenant_id: tenantId, contract_id: contractId })
+            .select(selectCols)) as Record<string, unknown>[];
+        for (const row of found) {
+            const id = String(row.bast_id ?? '');
+            const status = String(row.bast_status ?? '').trim().toLowerCase();
+            if (id) evidence.bastById.set(id, status);
+            const jenis = String(row.bast_jenis ?? '').trim();
+            const execution = !hasJenis || jenis === '' || jenis === 'execution';
+            if (execution && status === 'approved') evidence.anyBastApproved = true;
+        }
+    }
+    if (types.has('progress') && (await knex.schema.hasTable('progress_report'))) {
+        const found = (await knex('progress_report')
+            .where({ tenant_id: tenantId, contract_id: contractId })
+            .select('progress_report_id', 'progress_report_status')) as Record<string, unknown>[];
+        for (const row of found) {
+            const id = String(row.progress_report_id ?? '');
+            const status = String(row.progress_report_status ?? '').trim().toLowerCase();
+            if (id) evidence.progressById.set(id, status);
+            if (status === 'approved') evidence.anyProgressApproved = true;
+        }
+    }
+    if (types.has('milestone') && (await knex.schema.hasTable('contract_milestone'))) {
+        const found = (await knex('contract_milestone')
+            .where({ tenant_id: tenantId, contract_id: contractId })
+            .select('contract_milestone_id', 'contract_milestone_status')) as Record<string, unknown>[];
+        for (const row of found) {
+            const id = String(row.contract_milestone_id ?? '');
+            const status = String(row.contract_milestone_status ?? '').trim().toLowerCase();
+            if (id) evidence.milestoneById.set(id, status);
+            if (MILESTONE_DONE.has(status)) evidence.anyMilestoneDone = true;
+        }
+    }
+    if (types.has('document') && (await knex.schema.hasTable('contract_document'))) {
+        const found = (await knex('contract_document')
+            .where({ tenant_id: tenantId, contract_id: contractId })
+            .select('contract_document_id')) as Record<string, unknown>[];
+        for (const row of found) {
+            const id = String(row.contract_document_id ?? '');
+            if (id) evidence.documentIds.add(id);
+        }
+    }
+    return evidence;
+}
+
+/** Susun masukan pemeriksaan dari baris syarat dan bukti tertaut. */
+function toRequirementChecks(
+    rows: readonly Record<string, unknown>[],
+    linked: LinkedEvidence,
+): RequirementCheckInput[] {
+    return rows.map((row) => {
+        const tipe = String(row.payment_term_requirement_tipe ?? row.tipe ?? '');
+        const refRaw = row.payment_term_requirement_ref_id ?? row.ref_id;
+        const refId = refRaw == null || String(refRaw).trim() === '' ? '' : String(refRaw);
+        const stored = row.payment_term_requirement_status ?? row.status;
+        let evidence: string | null = null;
+        if (tipe === 'bast') {
+            if (refId) evidence = linked.bastById.get(refId) ?? null;
+            else if (linked.anyBastApproved) evidence = 'approved';
+        } else if (tipe === 'progress') {
+            if (refId) evidence = linked.progressById.get(refId) ?? null;
+            else if (linked.anyProgressApproved) evidence = 'approved';
+        } else if (tipe === 'milestone') {
+            if (refId) evidence = linked.milestoneById.get(refId) ?? null;
+            else if (linked.anyMilestoneDone) evidence = 'completed';
+        } else if (tipe === 'document' && refId && linked.documentIds.has(refId)) {
+            evidence = 'present';
+        }
+        return {
+            tipe,
+            status: stored == null ? null : String(stored),
+            evidence_status: evidence,
+        };
+    });
+}
+
+/** Lengkapi baris syarat dengan indikator terpenuhi untuk daftar. */
+async function decorateRequirements(
+    knex: Knex,
+    tenantId: string,
+    rows: Record<string, unknown>[],
+): Promise<Record<string, unknown>[]> {
+    const groups = new Map<string, Record<string, unknown>[]>();
+    for (const row of rows) {
+        const contractId = String(row.contract_id ?? '');
+        const list = groups.get(contractId) ?? [];
+        list.push(row);
+        groups.set(contractId, list);
+    }
+    const indicators = new Map<Record<string, unknown>, { met: boolean; label: string }>();
+    const emptyLinked: LinkedEvidence = {
+        bastById: new Map(),
+        anyBastApproved: false,
+        progressById: new Map(),
+        anyProgressApproved: false,
+        milestoneById: new Map(),
+        anyMilestoneDone: false,
+        documentIds: new Set(),
+    };
+    for (const [contractId, list] of groups) {
+        const linked = contractId ? await loadLinkedEvidence(knex, tenantId, contractId, list) : emptyLinked;
+        const checks = toRequirementChecks(list, linked);
+        list.forEach((row, index) => {
+            const check = checks[index];
+            if (check) indicators.set(row, requirementIndicator(check));
+        });
+    }
+    return rows.map((row) => {
+        const indicator = indicators.get(row);
+        return {
+            ...row,
+            requirement_met: indicator?.met ?? false,
+            requirement_label: indicator?.label ?? 'Syarat belum terpenuhi',
+        };
+    });
+}
+
 /** Keputusan tagihan ke peristiwa matriks. */
 function decisionEvent(raw: unknown): string {
     const text = String(raw ?? '').trim();
@@ -526,12 +688,13 @@ export async function termList(knex: Knex, ctx: PaymentCtx, params: Record<strin
     if (columns.current) selectCols.push('c.current_value');
     const rows = (await q.clone().clearSelect().select(selectCols).orderBy(sort.column, sort.order).offset(offset).limit(limit)) as Record<string, unknown>[];
     const ids = rows.map((row) => String(row.contract_payment_term_id));
-    const requirements = ids.length
+    const rawRequirements = ids.length
         ? ((await knex('payment_term_requirement')
             .where({ tenant_id: tenantId })
             .whereIn('contract_payment_term_id', ids)
             .orderBy('created_at', 'asc')) as Record<string, unknown>[])
         : [];
+    const requirements = await decorateRequirements(knex, tenantId, rawRequirements);
     const byTerm = new Map<string, Record<string, unknown>[]>();
     for (const req of requirements) {
         const key = String(req.contract_payment_term_id);
@@ -676,7 +839,7 @@ export async function termUpsert(knex: Knex, ctx: PaymentCtx, params: Record<str
     }
 }
 
-/** Tambah atau ubah syarat. Pemeriksaan BAST yang mengunci tagihan menyusul di fase berikutnya. */
+/** Tambah atau ubah syarat. Pemenuhan BAST dan progres dikunci saat tagihan disetujui. */
 export async function requirementUpsert(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, PAYMENT_MSG.EDIT_DENIED);
@@ -828,7 +991,7 @@ export async function invoiceSubmit(knex: Knex, ctx: PaymentCtx, params: Record<
     }
 }
 
-/** Putuskan tagihan. Syarat yang belum terpenuhi dicatat, tidak memblokir pada fase ini. */
+/** Putuskan tagihan. Menyetujui gagal bila syarat belum terpenuhi, kecuali pengecualian bercatatan. */
 export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, FINANCE_GROUPS, PAYMENT_MSG.DECIDE_DENIED);
@@ -873,12 +1036,27 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
             const reqs = termId
                 ? ((await trx('payment_term_requirement')
                     .where({ tenant_id: tenantId, contract_payment_term_id: termId })
-                    .select('payment_term_requirement_tipe', 'payment_term_requirement_status')) as Record<string, unknown>[])
+                    .select(
+                        'payment_term_requirement_tipe',
+                        'payment_term_requirement_status',
+                        'payment_term_requirement_ref_id',
+                        'contract_id',
+                    )) as Record<string, unknown>[])
                 : [];
-            const softNote = softRequirementGap(reqs.map((row) => ({
-                tipe: String(row.payment_term_requirement_tipe ?? ''),
-                status: row.payment_term_requirement_status == null ? null : String(row.payment_term_requirement_status),
-            })));
+            const checks = await toRequirementChecks(
+                reqs,
+                await loadLinkedEvidence(trx, tenantId, String(existing.contract_id ?? ''), reqs),
+            );
+            let gate: ApprovalGate = { unmet: [], overridden: false };
+            if (event === 'approve') {
+                gate = assertInvoiceRequirementsMet(checks, {
+                    override: flagOn(params.override ?? params.requirement_override),
+                    note: catatan,
+                });
+            }
+            const softNote = event === 'approve'
+                ? ''
+                : softRequirementGap(checks.map((row) => ({ tipe: row.tipe, status: row.status })));
             await trx('payment_request').where({ tenant_id: tenantId, payment_request_id: requestId }).update({
                 payment_request_status: next,
                 payment_request_disetujui: approved,
@@ -891,11 +1069,14 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
                 approved,
                 catatan,
                 soft_note: softNote,
+                requirement_unmet: gate.unmet,
+                requirement_override: gate.overridden,
             });
             return {
                 id: requestId,
                 status: next,
                 softNote,
+                gate,
                 contract,
                 createdBy: String(existing.created_by ?? ''),
                 nomor: String(existing.payment_request_nomor ?? ''),
@@ -907,9 +1088,20 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
             await notifyUsers(knex, targets, ctx.userId, 'Tagihan perlu tindak lanjut', `Tagihan ${saved.nomor} berstatus ${saved.status}.${note}`, saved.id);
         }
         const message = event === 'approve'
-            ? `Tagihan disetujui.${note}`
+            ? (saved.gate.overridden
+                ? `Tagihan disetujui dengan pengecualian. Syarat yang belum terpenuhi: ${saved.gate.unmet.join(', ')}.`
+                : 'Tagihan disetujui.')
             : 'Keputusan tagihan berhasil disimpan.';
-        return { result: { ok: true, payment_request_id: saved.id, status: saved.status, soft_note: saved.softNote }, message };
+        return {
+            result: {
+                ok: true,
+                payment_request_id: saved.id,
+                status: saved.status,
+                soft_note: saved.softNote,
+                requirement_override: saved.gate.overridden,
+            },
+            message,
+        };
     } catch (err) {
         reraise(err);
     }

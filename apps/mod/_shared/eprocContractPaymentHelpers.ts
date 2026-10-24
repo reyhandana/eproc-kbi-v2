@@ -43,6 +43,8 @@ export const PAYMENT_MSG = {
     TENANT: 'Organisasi pada akun Anda belum lengkap. Hubungi administrator.',
     VENDOR_UNLINKED: 'Akun penyedia belum terhubung ke data vendor.',
     SOFT_PREFIX: 'Syarat pencairan berikut belum terpenuhi dan dicatat sebagai catatan, bukan penolakan:',
+    REQUIREMENT_UNMET: 'Tagihan tidak dapat disetujui karena syarat pencairan belum terpenuhi:',
+    OVERRIDE_NOTE: 'Catatan wajib diisi bila menyetujui tagihan meski syarat belum terpenuhi.',
 } as const;
 
 /** Status termin sesuai requirement §7.4. */
@@ -72,7 +74,7 @@ export const PAYMENT_STATUSES = ['pending', 'processing', 'paid', 'failed', 'rev
 /** Jenis termin pada jadwal. */
 export const TERM_TYPES = ['advance', 'term', 'retention', 'other'] as const;
 
-/** Jenis syarat. Ketergantungan ketat ke BAST menyusul di fase berikutnya. */
+/** Jenis syarat. BAST, progres, dan milestone dikunci saat tagihan disetujui. */
 export const REQUIREMENT_TYPES = ['milestone', 'progress', 'bast', 'document', 'manual'] as const;
 
 /** Keputusan tagihan dari keuangan. */
@@ -85,10 +87,19 @@ export type TermAmountInput = {
     persen?: number | string | null;
 };
 
-/** Syarat pencairan yang dinilai secara longgar pada fase ini. */
+/** Syarat pencairan beserta bukti dari BAST, progres, milestone, atau dokumen. */
 export type RequirementCheckInput = {
     tipe?: string | null;
+    /** Status yang tercatat pada baris syarat. */
     status?: string | null;
+    /** Status entitas yang dirujuk. Kosong bila belum ada. */
+    evidence_status?: string | null;
+};
+
+/** Hasil gerbang persetujuan tagihan. */
+export type ApprovalGate = {
+    unmet: string[];
+    overridden: boolean;
 };
 
 /** Masukan penurunan status termin setelah sinkron bayar. */
@@ -102,8 +113,17 @@ export type DeriveTermInput = {
 /** Toleransi sen setelah pembulatan dua desimal. */
 const MONEY_TOLERANCE = 0.01;
 
-/** Status syarat yang dianggap sudah terpenuhi. */
+/** Status syarat yang dianggap sudah terpenuhi pada catatan manual atau dokumen. */
 const REQUIREMENT_MET = new Set(['met', 'fulfilled', 'approved', 'verified', 'completed', 'waived']);
+
+/** Label singkat jenis syarat pada pesan penolakan. */
+const REQUIREMENT_GAP_LABEL: Record<string, string> = {
+    milestone: 'milestone',
+    progress: 'progres',
+    bast: 'BAST',
+    document: 'dokumen',
+    manual: 'syarat manual',
+};
 
 /** Kolom urutan daftar termin yang diizinkan. */
 const TERM_SORT: Record<string, string> = {
@@ -347,9 +367,67 @@ export function deriveTermStatus(input: DeriveTermInput): string {
     return 'scheduled';
 }
 
+/** Huruf kecil tanpa spasi untuk pembanding status. */
+function normalizedStatus(value: string | null | undefined): string {
+    return String(value ?? '').trim().toLowerCase();
+}
+
 /**
- * Catatan syarat yang belum terpenuhi.
- * Pada fase ini pemeriksaan tetap longgar, termasuk rujukan BAST.
+ * Apakah satu syarat sudah terpenuhi untuk persetujuan tagihan.
+ * BAST dan progres hanya lolos bila bukti statusnya disetujui.
+ */
+export function requirementMet(row: RequirementCheckInput): boolean {
+    const tipe = String(row.tipe ?? '').trim();
+    if (!(REQUIREMENT_TYPES as readonly string[]).includes(tipe)) {
+        throw errValidate(PAYMENT_MSG.REQUIREMENT_TYPE);
+    }
+    const stored = normalizedStatus(row.status);
+    const evidence = normalizedStatus(row.evidence_status);
+    if (tipe === 'manual') return REQUIREMENT_MET.has(stored);
+    if (tipe === 'document') {
+        return REQUIREMENT_MET.has(stored) || evidence === 'present' || REQUIREMENT_MET.has(evidence);
+    }
+    if (tipe === 'bast' || tipe === 'progress') return evidence === 'approved';
+    return evidence === 'verified' || evidence === 'completed';
+}
+
+/** Teks indikator syarat untuk layar pembayaran. */
+export function requirementIndicator(row: RequirementCheckInput): { met: boolean; label: string } {
+    const met = requirementMet(row);
+    const tipe = String(row.tipe ?? '').trim();
+    if (tipe === 'bast') return { met, label: met ? 'BAST sudah disetujui' : 'BAST belum disetujui' };
+    if (tipe === 'progress') return { met, label: met ? 'Progres sudah disetujui' : 'Progres belum disetujui' };
+    if (tipe === 'milestone') return { met, label: met ? 'Milestone sudah selesai' : 'Milestone belum selesai' };
+    if (tipe === 'document') return { met, label: met ? 'Dokumen tersedia' : 'Dokumen belum tersedia' };
+    return { met, label: met ? 'Syarat manual terpenuhi' : 'Syarat manual belum terpenuhi' };
+}
+
+/**
+ * Tolak persetujuan bila syarat belum terpenuhi.
+ * Pengecualian hanya berlaku bila override aktif dan catatan terisi.
+ */
+export function assertInvoiceRequirementsMet(
+    rows: readonly RequirementCheckInput[],
+    options?: { override?: boolean; note?: string | null },
+): ApprovalGate {
+    const unmet: string[] = [];
+    for (const row of rows) {
+        if (requirementMet(row)) continue;
+        const tipe = String(row.tipe ?? '').trim();
+        const label = REQUIREMENT_GAP_LABEL[tipe] ?? tipe;
+        if (!unmet.includes(label)) unmet.push(label);
+    }
+    if (!unmet.length) return { unmet, overridden: false };
+    const override = options?.override === true;
+    const note = String(options?.note ?? '').trim();
+    if (override && note) return { unmet, overridden: true };
+    if (override) throw errValidate(PAYMENT_MSG.OVERRIDE_NOTE);
+    throw errValidate(`${PAYMENT_MSG.REQUIREMENT_UNMET} ${unmet.join(', ')}.`);
+}
+
+/**
+ * Catatan syarat yang belum terpenuhi pada pengajuan.
+ * Persetujuan memakai assertInvoiceRequirementsMet, bukan catatan ini.
  */
 export function softRequirementGap(rows: readonly RequirementCheckInput[]): string {
     const missing: string[] = [];

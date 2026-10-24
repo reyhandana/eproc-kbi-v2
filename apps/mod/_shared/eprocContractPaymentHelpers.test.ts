@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     assertExternalTransactionBind,
+    assertInvoiceRequirementsMet,
     assertPaidWithinApproved,
     assertTermTotalsMatchCurrentValue,
     assertTermTotalsWithinCurrentValue,
@@ -156,6 +157,38 @@ describe('deriveTermStatus', () => {
             paidAmount: 0,
             hasActiveInvoice: false,
         }), 'on_hold');
+    });
+});
+
+describe('assertInvoiceRequirementsMet', () => {
+    it('menolak persetujuan tanpa BAST disetujui dan menerima bila BAST sudah disetujui', () => {
+        assert.throws(
+            () => assertInvoiceRequirementsMet([{ tipe: 'bast', evidence_status: null }]),
+            /BAST/,
+        );
+        assert.throws(
+            () => assertInvoiceRequirementsMet([{ tipe: 'bast', evidence_status: 'submitted' }]),
+            /BAST/,
+        );
+        const ok = assertInvoiceRequirementsMet([{ tipe: 'bast', evidence_status: 'approved' }]);
+        assert.deepEqual(ok.unmet, []);
+        assert.equal(ok.overridden, false);
+    });
+
+    it('mengizinkan pengecualian hanya bila catatan terisi', () => {
+        assert.throws(
+            () => assertInvoiceRequirementsMet(
+                [{ tipe: 'bast', evidence_status: 'draft' }],
+                { override: true, note: '  ' },
+            ),
+            /Catatan/,
+        );
+        const waived = assertInvoiceRequirementsMet(
+            [{ tipe: 'bast', evidence_status: null }],
+            { override: true, note: 'Uang muka sesuai kontrak' },
+        );
+        assert.equal(waived.overridden, true);
+        assert.deepEqual(waived.unmet, ['BAST']);
     });
 });
 

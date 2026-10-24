@@ -46,6 +46,13 @@ describe('validateDecideForSave', () => {
     it('mewajibkan nilai disetujui saat menyetujui', () => {
         assert.match(String(validateDecideForSave({ decision: 'approve', approved_amount: null, klaim: 100 })), /disetujui/);
         assert.equal(validateDecideForSave({ decision: 'reject', approved_amount: null, klaim: 100 }), null);
+        assert.match(String(validateDecideForSave({
+            decision: 'approve',
+            approved_amount: 100,
+            klaim: 100,
+            override: true,
+            catatan: ' ',
+        })), /Catatan/);
     });
 });
 
