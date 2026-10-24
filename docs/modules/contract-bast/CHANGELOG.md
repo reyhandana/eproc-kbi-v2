@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Daftar, dialog, dan profil
+
+### Changed
+
+- Klik baris BAST membuka `contract-bast-view`. Ajukan, serah terima, inspeksi, dan temuan tetap dialog di daftar ini. Setujui dan tolak pindah ke profil.
+
 ## 2026-10-24 — Hook inventory (stub)
 
 ### Added

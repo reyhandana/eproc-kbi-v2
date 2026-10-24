@@ -16,14 +16,17 @@ import TabPanel from 'primevue/tabpanel';
 import TabPanels from 'primevue/tabpanels';
 import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
-import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
+import { useContractBastView } from '@/composables/useContractBastView';
 import { useRbac } from '@/composables/useRbac';
-import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import EprocDomainCard from '../_shared/EprocDomainCard.vue';
+import BastSubmitDialog from './components/BastSubmitDialog.vue';
+import FindingDialog from './components/FindingDialog.vue';
+import HandoverDialog from './components/HandoverDialog.vue';
+import InspectDialog from './components/InspectDialog.vue';
 import {
   bastJenisLabel,
   bastStatusLabel,
@@ -44,8 +47,8 @@ const MODULE_ID = 'contract-bast';
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
-const { confirm } = useSwal();
 const { formatUserFacingError, formatDate } = useUtils();
+const { openContractBastView } = useContractBastView(MODULE_ID);
 
 /** Konteks pembuka tab (contract_id / paket_id dari tahap paket). */
 const props = defineProps({
@@ -97,6 +100,14 @@ const findingRows = ref([]);
 const findingTotal = ref(0);
 /** Sedang memuat temuan. */
 const findingLoading = ref(false);
+/** Dialog ajukan BAST. */
+const showSubmit = ref(false);
+/** Dialog ajukan serah terima. */
+const showHandover = ref(false);
+/** Dialog pemeriksaan. */
+const showInspect = ref(false);
+/** Dialog temuan. */
+const showFinding = ref(false);
 
 /** Form ajukan / ajukan ulang. */
 const form = reactive({
@@ -210,12 +221,6 @@ const bastLocked = computed(() => {
   return row.bast_terkunci === true || row.bast_status === 'approved' || row.bast_status === 'voided';
 });
 
-/** Boleh memutuskan bila status menunggu keputusan. */
-const canDecideUi = computed(() => {
-  const st = selected.value?.bast_status;
-  return st === 'submitted' || st === 'awaiting_approval';
-});
-
 /** Boleh mengajukan baris terpilih atau kontrak baru. */
 const canSubmitUi = computed(() => {
   if (!can('bast_submit') || bastLocked.value) return false;
@@ -326,13 +331,43 @@ async function loadDetail(bastId) {
   }
 }
 
-/** Buka baris di panel kanan. */
+/** Buka profil BAST. Pengajuan tetap lewat dialog. */
 function selectRow(row) {
   selected.value = row;
-  hydrateForm(row);
-  if (row?.bast_id) {
-    loadDetail(row.bast_id);
+  openContractBastView(row);
+}
+
+/** Buka dialog ajukan baru atau ulang dari baris draf/ditolak. */
+function openSubmit(row) {
+  pageError.value = '';
+  if (row) {
+    selected.value = row;
+    hydrateForm(row);
+  } else {
+    startNew();
   }
+  showSubmit.value = true;
+}
+
+/** Buka dialog serah terima. */
+function openHandoverDialog() {
+  pageError.value = '';
+  showHandover.value = true;
+}
+
+/** Muat berkas lalu buka dialog pemeriksaan. */
+async function openInspectDialog(row) {
+  pageError.value = '';
+  await openHandover(row);
+  showInspect.value = true;
+}
+
+/** Buka dialog temuan baru atau dari baris. */
+function openFindingDialog(row) {
+  pageError.value = '';
+  if (row) editFinding(row);
+  else resetFindingForm();
+  showFinding.value = true;
 }
 
 /** Terapkan filter dari awal halaman. */
@@ -380,52 +415,10 @@ async function submitBast() {
       handover_request_id: form.handover_request_id || undefined,
     });
     toast.success(res.message || 'BAST diajukan');
+    showSubmit.value = false;
     const bastId = res.result?.bast_id ?? res.result?.result?.bast_id;
     await loadList();
     if (bastId) await loadDetail(bastId);
-  } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Setujui BAST yang sedang diajukan. */
-async function approveBast() {
-  if (!can('bast_approve') || !selected.value?.bast_id) return;
-  const ok = await confirm(
-    'Setujui BAST?',
-    'BAST penutupan akan menandai kontrak selesai. BAST pelaksanaan tidak mengubah status kontrak.',
-  );
-  if (!ok) return;
-  saving.value = true;
-  try {
-    const res = await module(MODULE_ID, 'bast', 'approve', {
-      bast_id: selected.value.bast_id,
-      note: form.note || undefined,
-    });
-    toast.success(res.message || 'BAST disetujui');
-    await Promise.all([loadList(), loadDetail(selected.value.bast_id)]);
-  } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Tolak BAST yang sedang diajukan. */
-async function rejectBast() {
-  if (!can('bast_reject') || !selected.value?.bast_id) return;
-  const ok = await confirm('Tolak BAST?', 'Pengaju dapat memperbaiki dokumen dan mengajukan ulang.');
-  if (!ok) return;
-  saving.value = true;
-  try {
-    const res = await module(MODULE_ID, 'bast', 'reject', {
-      bast_id: selected.value.bast_id,
-      note: form.note || undefined,
-    });
-    toast.success(res.message || 'BAST ditolak');
-    await Promise.all([loadList(), loadDetail(selected.value.bast_id)]);
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   } finally {
@@ -554,6 +547,7 @@ async function submitHandover() {
       items,
     });
     toast.success(res.message || 'Permohonan diajukan');
+    showHandover.value = false;
     handoverItems.value = [];
     await loadHandovers();
     const id = res.result?.handover_request_id ?? res.result?.result?.handover_request_id;
@@ -632,6 +626,7 @@ async function saveFinding() {
       jatuh_tempo: findingForm.jatuh_tempo || undefined,
     });
     toast.success(res.message || 'Temuan disimpan');
+    showFinding.value = false;
     resetFindingForm();
     await loadFindings();
     if (selectedHandover.value?.handover_request_id) {
@@ -661,6 +656,8 @@ function issueBastFromHandover() {
   form.bast_pemeriksa_user_id = '';
   form.note = '';
   tab.value = 'bast';
+  showInspect.value = false;
+  showSubmit.value = true;
 }
 
 /** Sorot permohonan yang sedang dibuka. */
@@ -696,6 +693,28 @@ onMounted(boot);
     >
       <template #actions>
         <Button
+          v-if="can('bast_submit') && tab === 'bast'"
+          label="Ajukan BAST"
+          icon="pi pi-plus"
+          size="small"
+          @click="openSubmit(null)"
+        />
+        <Button
+          v-if="can('handover_submit') && tab === 'handover'"
+          label="Ajukan serah terima"
+          icon="pi pi-plus"
+          size="small"
+          @click="openHandoverDialog"
+        />
+        <Button
+          v-if="can('finding_upsert') && tab === 'finding'"
+          label="Temuan baru"
+          icon="pi pi-plus"
+          size="small"
+          :disabled="!canEditFindingUi"
+          @click="openFindingDialog(null)"
+        />
+        <Button
           label="Muat ulang"
           icon="pi pi-refresh"
           severity="secondary"
@@ -706,7 +725,7 @@ onMounted(boot);
         />
       </template>
 
-      <AppPageAlert v-if="pageError" :message="pageError" class="mb-3" />
+      <AppPageAlert v-if="pageError && !showSubmit && !showHandover && !showInspect && !showFinding">{{ pageError }}</AppPageAlert>
 
       <div class="cb-field cb-contract">
         <label for="cb-contract-filter">ID kontrak</label>
@@ -730,385 +749,120 @@ onMounted(boot);
         <TabPanels>
           <TabPanel value="bast">
             <div class="cb-tab-body">
-      <div class="cb-split">
-        <div>
-          <div class="cb-filters">
-            <IconField>
-              <InputIcon class="pi pi-search" />
-              <InputText
-                v-model="keyword"
-                size="small"
-                placeholder="Nomor / vendor / paket"
-                @keyup.enter="onSearch"
-              />
-            </IconField>
-            <Select
-              v-model="filterStatus"
-              :options="statusOptions"
-              option-label="label"
-              option-value="value"
-              placeholder="Semua status"
-              size="small"
-              style="min-width: 9rem"
-            />
-            <Select
-              v-model="filterJenis"
-              :options="jenisFilterOptions"
-              option-label="label"
-              option-value="value"
-              placeholder="Semua jenis"
-              size="small"
-              style="min-width: 10rem"
-            />
-            <Button label="Terapkan" icon="pi pi-filter" size="small" outlined @click="onSearch" />
-          </div>
-
-          <DataTable
-            :value="rows"
-            data-key="bast_id"
-            size="small"
-            :loading="loading"
-            :row-class="rowClass"
-            @row-click="(e) => selectRow(e.data)"
-          >
-            <template #empty>
-              <div class="cb-empty">
-                <i class="pi pi-inbox" aria-hidden="true" />
-                <p>Belum ada BAST untuk filter ini.</p>
+              <div class="cb-filters">
+                <IconField>
+                  <InputIcon class="pi pi-search" />
+                  <InputText v-model="keyword" size="small" placeholder="Nomor / vendor / paket" @keyup.enter="onSearch" />
+                </IconField>
+                <Select v-model="filterStatus" :options="statusOptions" option-label="label" option-value="value" placeholder="Semua status" size="small" style="min-width: 9rem" />
+                <Select v-model="filterJenis" :options="jenisFilterOptions" option-label="label" option-value="value" placeholder="Semua jenis" size="small" style="min-width: 10rem" />
+                <Button label="Terapkan" icon="pi pi-filter" size="small" outlined @click="onSearch" />
               </div>
-            </template>
-            <Column field="bast_nomor" header="Nomor">
-              <template #body="{ data }">
-                <div>{{ data.bast_nomor || '—' }}</div>
-                <div class="cb-muted">{{ data.contract_nomor || data.paket_judul || '—' }}</div>
-              </template>
-            </Column>
-            <Column field="vendor_nama" header="Vendor" />
-            <Column header="Jenis" style="width: 8rem">
-              <template #body="{ data }">
-                {{ bastJenisLabel(data.bast_jenis) }}
-              </template>
-            </Column>
-            <Column header="Diajukan" style="width: 7rem">
-              <template #body="{ data }">
-                {{ dt(data.bast_dikirim_pada) }}
-              </template>
-            </Column>
-            <Column header="Status" style="width: 8rem">
-              <template #body="{ data }">
-                <Tag
-                  :value="bastStatusLabel(data.bast_status)"
-                  :severity="bastStatusSeverity(data.bast_status)"
-                />
-              </template>
-            </Column>
-          </DataTable>
-
-          <AppPaginatorBar
-            :first="paginatorFirst"
-            :rows="limit"
-            :total-records="total"
-            record-label="BAST"
-            @page="onPage"
-          />
-        </div>
-
-        <div class="cb-detail">
-          <p v-if="selected" class="cb-muted">
-            {{ selected.paket_judul || 'Kontrak' }} · {{ selected.vendor_nama || '—' }}
-          </p>
-          <p v-else class="cb-muted">Pilih baris atau isi kontrak untuk mengajukan BAST baru.</p>
-          <p v-if="bastLocked" class="cb-lock cb-muted">Dokumen ini sudah disahkan dan terkunci.</p>
-          <p v-else-if="form.bast_jenis === 'execution'" class="cb-muted">
-            Pelaksanaan memakai serah terima yang sudah diterima.
-          </p>
-
-          <div v-if="can('bast_submit') || selected" class="cb-form">
-            <div class="cb-field">
-              <label for="cb-contract">Kontrak</label>
-              <InputText id="cb-contract" v-model="form.contract_id" size="small" class="w-full" :disabled="bastLocked" />
-            </div>
-            <div class="cb-field">
-              <label for="cb-jenis">Jenis</label>
-              <Select
-                id="cb-jenis"
-                v-model="form.bast_jenis"
-                :options="jenisOptions"
-                option-label="label"
-                option-value="value"
-                size="small"
-                class="w-full"
-                :disabled="bastLocked"
-              />
-            </div>
-            <div class="cb-field">
-              <label for="cb-lingkup">Lingkup</label>
-              <Select
-                id="cb-lingkup"
-                v-model="form.bast_lingkup"
-                :options="lingkupOptions"
-                option-label="label"
-                option-value="value"
-                placeholder="Tidak diisi"
-                size="small"
-                class="w-full"
-                :disabled="bastLocked"
-              />
-            </div>
-            <div class="cb-field">
-              <label for="cb-nomor">Nomor BAST</label>
-              <InputText id="cb-nomor" v-model="form.bast_nomor" size="small" class="w-full" :disabled="bastLocked" />
-            </div>
-            <div class="cb-field">
-              <label for="cb-handover">Serah terima</label>
-              <InputText
-                id="cb-handover"
-                v-model="form.handover_request_id"
-                size="small"
-                class="w-full"
-                :disabled="bastLocked"
-                placeholder="ID serah terima yang sudah diterima"
-              />
-            </div>
-            <div class="cb-field">
-              <label for="cb-url">Tautan dokumen</label>
-              <InputText id="cb-url" v-model="form.bast_dokumen_url" size="small" class="w-full" :disabled="bastLocked" />
-            </div>
-            <div class="cb-field">
-              <label for="cb-pemeriksa">ID pemeriksa</label>
-              <InputText
-                id="cb-pemeriksa"
-                v-model="form.bast_pemeriksa_user_id"
-                size="small"
-                class="w-full"
-                :disabled="bastLocked"
-              />
-            </div>
-            <div v-if="canDecideUi" class="cb-field">
-              <label for="cb-note">Catatan keputusan</label>
-              <InputText id="cb-note" v-model="form.note" size="small" class="w-full" />
-            </div>
-          </div>
-
-          <div class="cb-actions">
-            <Button
-              v-if="can('bast_submit') && selected"
-              label="Ajukan baru"
-              icon="pi pi-plus"
-              severity="secondary"
-              outlined
-              size="small"
-              @click="startNew"
-            />
-            <Button
-              v-if="canSubmitUi"
-              label="Ajukan BAST"
-              icon="pi pi-send"
-              size="small"
-              :loading="saving"
-              @click="submitBast"
-            />
-            <Button
-              v-if="can('bast_approve') && canDecideUi"
-              label="Setujui"
-              icon="pi pi-check"
-              severity="success"
-              size="small"
-              :loading="saving"
-              @click="approveBast"
-            />
-            <Button
-              v-if="can('bast_reject') && canDecideUi"
-              label="Tolak"
-              icon="pi pi-times"
-              severity="danger"
-              outlined
-              size="small"
-              :loading="saving"
-              @click="rejectBast"
-            />
-          </div>
-        </div>
-      </div>
+              <DataTable :value="rows" data-key="bast_id" size="small" :loading="loading" :row-class="rowClass" @row-click="(e) => selectRow(e.data)">
+                <template #empty>
+                  <div class="cb-empty"><i class="pi pi-inbox" aria-hidden="true" /><p>Belum ada BAST untuk filter ini.</p></div>
+                </template>
+                <Column field="bast_nomor" header="Nomor">
+                  <template #body="{ data }">
+                    <button type="button" class="cb-link" @click.stop="selectRow(data)">{{ data.bast_nomor || '—' }}</button>
+                    <div class="cb-muted">{{ data.contract_nomor || data.paket_judul || '—' }}</div>
+                  </template>
+                </Column>
+                <Column field="vendor_nama" header="Vendor" />
+                <Column header="Jenis" style="width: 8rem">
+                  <template #body="{ data }">{{ bastJenisLabel(data.bast_jenis) }}</template>
+                </Column>
+                <Column header="Diajukan" style="width: 7rem">
+                  <template #body="{ data }">{{ dt(data.bast_dikirim_pada) }}</template>
+                </Column>
+                <Column header="Status" style="width: 8rem">
+                  <template #body="{ data }">
+                    <Tag :value="bastStatusLabel(data.bast_status)" :severity="bastStatusSeverity(data.bast_status)" />
+                  </template>
+                </Column>
+                <Column header="Aksi" style="width: 6rem">
+                  <template #body="{ data }">
+                    <Button icon="pi pi-eye" text rounded size="small" aria-label="Lihat detail" @click.stop="selectRow(data)" />
+                    <Button
+                      v-if="can('bast_submit') && (data.bast_status === 'draft' || data.bast_status === 'rejected')"
+                      icon="pi pi-pencil"
+                      text
+                      rounded
+                      size="small"
+                      aria-label="Ajukan ulang"
+                      @click.stop="openSubmit(data)"
+                    />
+                  </template>
+                </Column>
+              </DataTable>
+              <AppPaginatorBar :first="paginatorFirst" :rows="limit" :total-records="total" record-label="BAST" @page="onPage" />
             </div>
           </TabPanel>
 
           <TabPanel value="handover">
             <div class="cb-tab-body">
-              <div class="cb-split">
-                <div>
-                  <DataTable
-                    :value="handoverRows"
-                    data-key="handover_request_id"
-                    size="small"
-                    :loading="handoverLoading"
-                    :row-class="handoverRowClass"
-                    @row-click="(e) => openHandover(e.data)"
-                  >
-                    <template #empty>
-                      <div class="cb-empty">
-                        <i class="pi pi-inbox" aria-hidden="true" />
-                        <p>Belum ada permohonan serah terima.</p>
-                      </div>
-                    </template>
-                    <Column field="handover_request_tipe" header="Jenis" />
-                    <Column field="contract_nomor" header="Kontrak" />
-                    <Column header="Diajukan">
-                      <template #body="{ data }">{{ dt(data.handover_request_diajukan_pada) }}</template>
-                    </Column>
-                    <Column header="Status">
-                      <template #body="{ data }">
-                        <Tag
-                          :value="handoverStatusLabel(data.handover_request_status)"
-                          :severity="handoverStatusSeverity(data.handover_request_status)"
-                        />
-                      </template>
-                    </Column>
-                  </DataTable>
-                  <p class="cb-muted">{{ handoverTotal }} permohonan</p>
-                </div>
-                <div class="cb-detail">
-                  <div v-if="can('handover_submit')" class="cb-form">
-                    <div class="cb-field">
-                      <label for="cb-htipe">Jenis serah terima</label>
-                      <Select
-                        id="cb-htipe"
-                        v-model="handoverForm.tipe"
-                        :options="handoverTipeOptions"
-                        option-label="label"
-                        option-value="value"
-                        size="small"
-                        class="w-full"
-                      />
-                    </div>
-                    <div class="cb-field">
-                      <label for="cb-hjadwal">Jadwal (opsional)</label>
-                      <InputText id="cb-hjadwal" v-model="handoverForm.jadwal" type="datetime-local" size="small" class="w-full" />
-                    </div>
-                    <div class="cb-field">
-                      <span class="cb-muted">Lingkup yang diserahkan</span>
-                      <div v-for="(item, index) in handoverItems" :key="index" class="cb-item-row">
-                        <InputText v-model="item.contract_item_id" size="small" placeholder="ID item" />
-                        <InputText v-model="item.contract_milestone_id" size="small" placeholder="ID milestone" />
-                        <InputText v-model="item.qty_minta" size="small" placeholder="Jumlah" />
-                        <Button icon="pi pi-times" severity="danger" text size="small" aria-label="Hapus baris" @click="removeHandoverItem(index)" />
-                      </div>
-                      <Button label="Tambah baris" icon="pi pi-plus" size="small" text @click="addHandoverItem" />
-                    </div>
-                    <Button label="Ajukan serah terima" icon="pi pi-send" size="small" :loading="saving" @click="submitHandover" />
-                  </div>
-                  <p v-if="selectedHandover" class="cb-muted">
-                    Status: {{ handoverStatusLabel(handoverStatus) }}
-                  </p>
-                </div>
-              </div>
+              <DataTable
+                :value="handoverRows"
+                data-key="handover_request_id"
+                size="small"
+                :loading="handoverLoading"
+                :row-class="handoverRowClass"
+                @row-click="(e) => openHandover(e.data)"
+              >
+                <template #empty>
+                  <div class="cb-empty"><i class="pi pi-inbox" aria-hidden="true" /><p>Belum ada permohonan serah terima.</p></div>
+                </template>
+                <Column field="handover_request_tipe" header="Jenis" />
+                <Column field="contract_nomor" header="Kontrak" />
+                <Column header="Diajukan">
+                  <template #body="{ data }">{{ dt(data.handover_request_diajukan_pada) }}</template>
+                </Column>
+                <Column header="Status">
+                  <template #body="{ data }">
+                    <Tag :value="handoverStatusLabel(data.handover_request_status)" :severity="handoverStatusSeverity(data.handover_request_status)" />
+                  </template>
+                </Column>
+              </DataTable>
+              <p class="cb-muted">{{ handoverTotal }} permohonan</p>
             </div>
           </TabPanel>
 
           <TabPanel value="inspect">
             <div class="cb-tab-body">
-              <div class="cb-split">
-                <DataTable
-                  :value="handoverRows"
-                  data-key="handover_request_id"
-                  size="small"
-                  :loading="handoverLoading"
-                  :row-class="handoverRowClass"
-                  @row-click="(e) => openHandover(e.data)"
-                >
-                  <template #empty>
-                    <div class="cb-empty"><p>Pilih kontrak lalu muat serah terima.</p></div>
+              <DataTable
+                :value="handoverRows"
+                data-key="handover_request_id"
+                size="small"
+                :loading="handoverLoading"
+                :row-class="handoverRowClass"
+                @row-click="(e) => openInspectDialog(e.data)"
+              >
+                <template #empty>
+                  <div class="cb-empty"><p>Pilih kontrak lalu muat serah terima.</p></div>
+                </template>
+                <Column field="handover_request_tipe" header="Jenis" />
+                <Column header="Jadwal">
+                  <template #body="{ data }">{{ dt(data.handover_request_jadwal) }}</template>
+                </Column>
+                <Column header="Status">
+                  <template #body="{ data }">
+                    <Tag :value="handoverStatusLabel(data.handover_request_status)" :severity="handoverStatusSeverity(data.handover_request_status)" />
                   </template>
-                  <Column field="handover_request_tipe" header="Jenis" />
-                  <Column header="Jadwal">
-                    <template #body="{ data }">{{ dt(data.handover_request_jadwal) }}</template>
-                  </Column>
-                  <Column header="Status">
-                    <template #body="{ data }">
-                      <Tag
-                        :value="handoverStatusLabel(data.handover_request_status)"
-                        :severity="handoverStatusSeverity(data.handover_request_status)"
-                      />
-                    </template>
-                  </Column>
-                </DataTable>
-                <div class="cb-detail">
-                  <p v-if="!selectedHandover" class="cb-muted">Pilih permohonan untuk mencatat pemeriksaan.</p>
-                  <template v-else>
-                    <p class="cb-muted">Hasil terakhir mengikuti status {{ handoverStatusLabel(handoverStatus) }}.</p>
-                    <div v-if="can('handover_inspect')" class="cb-form">
-                      <div class="cb-field">
-                        <label for="cb-ijadwal">Jadwal pemeriksaan</label>
-                        <InputText id="cb-ijadwal" v-model="inspectForm.jadwal" type="datetime-local" size="small" class="w-full" />
-                      </div>
-                      <div class="cb-actions">
-                        <Button
-                          label="Jadwalkan"
-                          icon="pi pi-calendar"
-                          size="small"
-                          outlined
-                          :disabled="handoverStatus !== 'submitted' && handoverStatus !== 'rectification_required'"
-                          :loading="saving"
-                          @click="inspectHandover('schedule')"
-                        />
-                        <Button
-                          label="Mulai inspeksi"
-                          icon="pi pi-play"
-                          size="small"
-                          outlined
-                          :disabled="handoverStatus !== 'scheduled' && handoverStatus !== 'rectification_required'"
-                          :loading="saving"
-                          @click="inspectHandover('start')"
-                        />
-                      </div>
-                      <div class="cb-field">
-                        <label for="cb-hasil">Hasil</label>
-                        <Select
-                          id="cb-hasil"
-                          v-model="inspectForm.hasil"
-                          :options="hasilOptions"
-                          option-label="label"
-                          option-value="value"
-                          size="small"
-                          class="w-full"
-                          :disabled="handoverStatus !== 'inspecting'"
-                        />
-                      </div>
-                      <div class="cb-field">
-                        <label for="cb-catatan">Catatan</label>
-                        <Textarea id="cb-catatan" v-model="inspectForm.catatan" rows="3" auto-resize class="w-full" :disabled="handoverStatus !== 'inspecting'" />
-                      </div>
-                      <Button
-                        label="Catat hasil"
-                        icon="pi pi-check"
-                        size="small"
-                        :disabled="handoverStatus !== 'inspecting'"
-                        :loading="saving"
-                        @click="inspectHandover('outcome')"
-                      />
-                    </div>
-                    <Button
-                      v-if="can('bast_submit') && handoverStatus === 'accepted'"
-                      label="Ajukan BAST dari serah terima ini"
-                      icon="pi pi-file"
-                      size="small"
-                      class="mt-2"
-                      @click="issueBastFromHandover"
-                    />
+                </Column>
+                <Column header="Aksi" style="width: 4rem">
+                  <template #body="{ data }">
+                    <Button icon="pi pi-search" text rounded size="small" aria-label="Catat pemeriksaan" @click.stop="openInspectDialog(data)" />
                   </template>
-                </div>
-              </div>
+                </Column>
+              </DataTable>
             </div>
           </TabPanel>
 
           <TabPanel value="finding">
             <div class="cb-tab-body">
-              <DataTable :value="findingRows" data-key="inspection_finding_id" size="small" :loading="findingLoading" @row-click="(e) => editFinding(e.data)">
+              <DataTable :value="findingRows" data-key="inspection_finding_id" size="small" :loading="findingLoading" @row-click="(e) => openFindingDialog(e.data)">
                 <template #empty>
-                  <div class="cb-empty">
-                    <i class="pi pi-inbox" aria-hidden="true" />
-                    <p>Belum ada temuan untuk filter ini.</p>
-                  </div>
+                  <div class="cb-empty"><i class="pi pi-inbox" aria-hidden="true" /><p>Belum ada temuan untuk filter ini.</p></div>
                 </template>
                 <Column field="inspection_finding_uraian" header="Uraian" />
                 <Column field="inspection_finding_tingkat" header="Tingkat" style="width: 7rem" />
@@ -1119,49 +873,57 @@ onMounted(boot);
                   <template #body="{ data }">{{ dt(data.inspection_finding_jatuh_tempo) }}</template>
                 </Column>
               </DataTable>
-              <div v-if="can('finding_upsert')" class="cb-detail">
-                <p v-if="!canEditFindingUi" class="cb-muted">Pilih serah terima yang sedang diperiksa atau diperbaiki.</p>
-                <div v-else class="cb-form">
-                  <div class="cb-field">
-                    <label for="cb-ins">Pemeriksaan</label>
-                    <Select
-                      id="cb-ins"
-                      v-model="findingForm.handover_inspection_id"
-                      :options="inspectionOptions"
-                      option-label="label"
-                      option-value="value"
-                      placeholder="Pilih pemeriksaan"
-                      size="small"
-                      class="w-full"
-                      :disabled="!!findingForm.inspection_finding_id"
-                    />
-                  </div>
-                  <div class="cb-field">
-                    <label for="cb-uraian">Uraian temuan</label>
-                    <Textarea id="cb-uraian" v-model="findingForm.uraian" rows="3" auto-resize class="w-full" />
-                  </div>
-                  <div class="cb-field">
-                    <label for="cb-tingkat">Tingkat</label>
-                    <Select id="cb-tingkat" v-model="findingForm.tingkat" :options="tingkatOptions" option-label="label" option-value="value" size="small" class="w-full" />
-                  </div>
-                  <div class="cb-field">
-                    <label for="cb-fstatus">Status</label>
-                    <Select id="cb-fstatus" v-model="findingForm.status" :options="findingStatusOptions" option-label="label" option-value="value" size="small" class="w-full" />
-                  </div>
-                  <div class="cb-field">
-                    <label for="cb-due">Jatuh tempo</label>
-                    <InputText id="cb-due" v-model="findingForm.jatuh_tempo" type="date" size="small" class="w-full" />
-                  </div>
-                  <div class="cb-actions">
-                    <Button label="Simpan temuan" icon="pi pi-save" size="small" :loading="saving" @click="saveFinding" />
-                    <Button label="Temuan baru" icon="pi pi-plus" size="small" severity="secondary" outlined @click="resetFindingForm" />
-                  </div>
-                </div>
-              </div>
             </div>
           </TabPanel>
         </TabPanels>
       </Tabs>
     </EprocDomainCard>
+
+    <BastSubmitDialog
+      v-model:visible="showSubmit"
+      :form="form"
+      :error="pageError"
+      :saving="saving"
+      :locked="bastLocked"
+      :can-submit="canSubmitUi"
+      :jenis-options="jenisOptions"
+      :lingkup-options="lingkupOptions"
+      @submit="submitBast"
+    />
+    <HandoverDialog
+      v-model:visible="showHandover"
+      :form="handoverForm"
+      :items="handoverItems"
+      :error="pageError"
+      :saving="saving"
+      :tipe-options="handoverTipeOptions"
+      @submit="submitHandover"
+      @add-item="addHandoverItem"
+      @remove-item="removeHandoverItem"
+    />
+    <InspectDialog
+      v-model:visible="showInspect"
+      :handover="selectedHandover"
+      :form="inspectForm"
+      :error="pageError"
+      :saving="saving"
+      :can-inspect="can('handover_inspect')"
+      :can-submit-bast="can('bast_submit')"
+      :hasil-options="hasilOptions"
+      @inspect="inspectHandover"
+      @issue-bast="issueBastFromHandover"
+    />
+    <FindingDialog
+      v-model:visible="showFinding"
+      :form="findingForm"
+      :error="pageError"
+      :saving="saving"
+      :can-edit="canEditFindingUi"
+      :inspection-options="inspectionOptions"
+      :tingkat-options="tingkatOptions"
+      :status-options="findingStatusOptions"
+      @save="saveFinding"
+      @reset="resetFindingForm"
+    />
   </div>
 </template>

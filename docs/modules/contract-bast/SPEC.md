@@ -14,7 +14,7 @@ Modul `kontrak` tetap untuk PO/SPK, Agreement, Kick Off, dan TTE. Aksi BAST tida
 
 ## Flow
 
-1. Panitia atau penyedia membuka daftar BAST (filter kontrak, status, jenis). Tampilan awal jenis **pelaksanaan**. Jenis **penutupan** dan “semua jenis” tetap bisa dipilih.
+1. Panitia atau penyedia membuka daftar BAST (filter kontrak, status, jenis). Tampilan awal jenis **pelaksanaan**. Jenis **penutupan** dan “semua jenis” tetap bisa dipilih. Klik baris membuka profil `contract-bast-view`. Ajukan, periksa, dan catat temuan tetap dialog di daftar ini.
 2. Tab **Serah terima**: `handover_submit` membuat `handover_request` (`submitted`, atau `scheduled` bila jadwal diisi) plus `handover_item` bila lingkup diisi.
 3. Tab **Inspeksi**: `handover_inspect` menjadwalkan (`scheduled`), memulai (`inspecting`, baris `handover_inspection` tanpa hasil), lalu mencatat hasil (`accepted` | `rectification_required` | `rejected`). Perbaikan boleh dijadwalkan atau diperiksa ulang.
 4. Tab **Temuan**: `finding_upsert` mencatat punch list pada inspeksi. Temuan `blocker` yang masih `open` menolak hasil diterima dan menolak pengajuan BAST yang merujuk serah terima itu. `resolved` dan `waived` tidak menghalangi.
@@ -78,7 +78,8 @@ Jenis BAST: `closure` | `execution`. Lingkup opsional: `partial` | `final` | `mi
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `kontrak` | baca `contract`; tidak memanggil handler | Knex. UI kontrak hanya `openModule` ke modul ini |
+| `kontrak` / `contract-view` | baca `contract`; tidak memanggil handler | Knex. Tab sibling membuka daftar ini dengan `contract_id` |
+| `contract-bast-view` | detail satu BAST | `useContractBastView` dari daftar; keputusan setujui/tolak di profil |
 | `paket` | tahap `bast` membuka modul ini | `md_tahap_module` setelah skrip `279` |
 | `vendor` | own-data | `vendor_user` di service |
 

@@ -104,11 +104,46 @@
   margin-bottom: 0.25rem;
 }
 
-.module-contract-bast .cb-item-row {
+.module-contract-bast .cb-item-row,
+.cb-dialog .cb-item-row {
   display: grid;
   grid-template-columns: 1fr 1fr 6rem auto;
   gap: 0.35rem;
   align-items: center;
+}
+
+.module-contract-bast .cb-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--p-primary-color, var(--fw-accent, #2563eb));
+  font-weight: 650;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cb-dialog .cb-form,
+.cb-dialog .cb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cb-dialog .cb-field label {
+  font-size: 0.75rem;
+  color: var(--fw-text-muted, #64748b);
+  font-weight: 500;
+}
+
+.cb-dialog .cb-muted {
+  color: var(--fw-text-muted, #64748b);
+  font-size: 0.8rem;
+}
+
+.cb-dialog .cb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .module-contract-bast .cb-lock {
