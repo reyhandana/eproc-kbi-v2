@@ -71,7 +71,7 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `kontrak` | baca header / PO / agreement | Tabel bersama; Vue tidak memanggil `module('kontrak')` |
-| `contract-progress` | sibling (belum ada modul) | Tab placeholder `ready: false` sampai modul terdaftar |
+| `contract-progress` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-payment` | sibling (belum ada modul) | Tab placeholder `ready: false` sampai modul terdaftar |
 | `contract-bast` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true` bila modul terpasang) |
 | `contract-warranty`, `contract-vendor-eval` | belum ada | Tab placeholder tanpa tombol buka |

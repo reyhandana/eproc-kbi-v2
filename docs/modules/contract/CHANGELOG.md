@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Deep-link progres
+
+### Changed
+
+- Tab Progres di detail kontrak membuka modul `contract-progress` (`ready: true`).
+
+### Added
+
+- (kosong)
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — Hub list dan detail (Task 1.1)
 
 ### Added
