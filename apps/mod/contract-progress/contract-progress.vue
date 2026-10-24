@@ -3,27 +3,17 @@
 // IMPORTS
 // ============================================================
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
-import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
-import DatePicker from 'primevue/datepicker';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
-import InputNumber from 'primevue/inputnumber';
-import InputText from 'primevue/inputtext';
-import Message from 'primevue/message';
-import Select from 'primevue/select';
-import Textarea from 'primevue/textarea';
-import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useApi } from '@/composables/useApi';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
-import RefStatusTag from './components/RefStatusTag.vue';
-import { decisionLabel } from './components/progressStatus.js';
+import MilestoneDialog from './components/MilestoneDialog.vue';
+import ProgressListView from './components/ProgressListView.vue';
+import ReportDialog from './components/ReportDialog.vue';
+import WeightDialog from './components/WeightDialog.vue';
 import { validateMilestoneForSave, validateReportForSave, validateVerifyForSave, validateWeightBatch } from './form-rules';
 import './contract-progress.css';
 
@@ -38,7 +28,7 @@ const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
-const { formatUserFacingError, formatDate, formatNumber } = useUtils();
+const { formatUserFacingError, formatNumber } = useUtils();
 const auth = useAuthStore();
 
 /** Kartu ringkasan daftar, tersembunyi sampai diminta. */
@@ -58,6 +48,8 @@ const pageError = ref('');
 const loading = ref(false);
 /** Sedang memuat laporan. */
 const reportLoading = ref(false);
+/** Dialog laporan milestone terbuka. */
+const showReports = ref(false);
 /** Sedang menyimpan. */
 const saving = ref(false);
 /** Baris milestone. */
@@ -255,22 +247,6 @@ const milestonePages = computed(() => pageWindow(page.value, pageCount.value));
 /** Nomor halaman laporan yang ditampilkan. */
 const reportPages = computed(() => pageWindow(reportPage.value, reportPageCount.value));
 
-/** Tanggal singkat atau strip. */
-function tgl(value) {
-  if (!value) return '—';
-  try {
-    return formatDate(value, 'DM3Y');
-  } catch {
-    return String(value).slice(0, 10);
-  }
-}
-
-/** Persen tampilan. */
-function pct(value) {
-  if (value == null || value === '') return '—';
-  return `${formatNumber(Number(value), 2)}%`;
-}
-
 /** Ubah DatePicker menjadi tanggal kalender. */
 function toIsoDate(value) {
   if (!value) return '';
@@ -406,6 +382,7 @@ function applyFilters() {
   page.value = 1;
   selected.value = null;
   selectedReport.value = null;
+  showReports.value = false;
   void loadMilestones();
 }
 
@@ -438,12 +415,13 @@ function onSort(event) {
   void loadMilestones();
 }
 
-/** Buka laporan satu milestone. */
+/** Buka dialog laporan satu milestone. */
 function selectMilestone(row) {
   selected.value = row;
   selectedReport.value = null;
   reportPage.value = 1;
   resetReportForm();
+  showReports.value = true;
   void loadReports();
 }
 
@@ -659,394 +637,87 @@ watch(() => props.payload?.contract_id, () => {
   page.value = 1;
   selected.value = null;
   selectedReport.value = null;
+  showReports.value = false;
   void loadMilestones();
 });
 </script>
 
 <template>
   <div class="module-contract-progress">
-    <div class="cp-page">
-      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
-
-      <nav class="cp-crumbs" aria-label="Breadcrumb">
-        <i class="pi pi-home" aria-hidden="true"></i>
-        <span v-if="breadcrumbGroup">{{ breadcrumbGroup }}</span>
-        <i v-if="breadcrumbGroup" class="pi pi-angle-right" aria-hidden="true"></i>
-        <span>Progres</span>
-      </nav>
-
-      <header class="cp-head">
-        <div>
-          <h1 class="cp-title">{{ moduleTitle }}</h1>
-          <p class="cp-sub">
-            {{ contractTitle || moduleSubtitle }}
-          </p>
-        </div>
-        <div class="cp-actions">
-          <Button
-            :icon="summaryToggleIcon"
-            :aria-label="summaryToggleLabel"
-            severity="secondary"
-            outlined
-            size="small"
-            @click="toggleSummary"
-          />
-          <Button
-            v-if="canWeights"
-            label="Simpan bobot"
-            icon="pi pi-percentage"
-            severity="secondary"
-            outlined
-            size="small"
-            :disabled="saving || !activeContractId"
-            @click="openWeights"
-          />
-          <Button
-            v-if="canEdit"
-            label="Tambah milestone"
-            icon="pi pi-plus"
-            size="small"
-            :disabled="!activeContractId"
-            @click="openCreate"
-          />
-        </div>
-      </header>
-
-      <section v-if="showSummary" class="cp-summary" aria-label="Ringkasan progres">
-        <article class="cp-stat">
-          <span class="cp-stat-icon cp-stat-icon--info"><i class="pi pi-flag" aria-hidden="true"></i></span>
-          <div>
-            <div class="cp-stat-label">Milestone</div>
-            <div class="cp-stat-value">{{ summary.milestone_total ?? 0 }}</div>
-          </div>
-        </article>
-        <article class="cp-stat">
-          <span class="cp-stat-icon cp-stat-icon--warn"><i class="pi pi-clock" aria-hidden="true"></i></span>
-          <div>
-            <div class="cp-stat-label">Menunggu verifikasi</div>
-            <div class="cp-stat-value">{{ summary.awaiting_verification ?? 0 }}</div>
-          </div>
-        </article>
-        <article class="cp-stat">
-          <span class="cp-stat-icon cp-stat-icon--danger"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i></span>
-          <div>
-            <div class="cp-stat-label">Perlu revisi</div>
-            <div class="cp-stat-value">{{ summary.revision_required ?? 0 }}</div>
-          </div>
-        </article>
-        <article class="cp-stat">
-          <span class="cp-stat-icon cp-stat-icon--ok"><i class="pi pi-check" aria-hidden="true"></i></span>
-          <div>
-            <div class="cp-stat-label">Progres resmi</div>
-            <div class="cp-stat-value">{{ officialText }}</div>
-          </div>
-        </article>
-      </section>
-
-      <Message v-if="summary.weights_ok === false" severity="warn" :closable="false">
-        Total bobot milestone yang aktif harus 100% sebelum laporan dapat diajukan.
-      </Message>
-
-      <section class="cp-card">
-        <div class="cp-filters">
-          <div class="cp-field">
-            <label for="cp-status">Status</label>
-            <Select
-              id="cp-status"
-              v-model="filterStatus"
-              :options="statusOptions"
-              option-label="label"
-              option-value="value"
-              show-clear
-              placeholder="Semua status"
-              size="small"
-              @change="applyFilters"
-            />
-          </div>
-          <div class="cp-field cp-grow">
-            <label for="cp-keyword">Cari</label>
-            <IconField>
-              <InputIcon class="pi pi-search" />
-              <InputText
-                id="cp-keyword"
-                v-model="keyword"
-                size="small"
-                class="w-full"
-                placeholder="Judul milestone atau nomor kontrak"
-                @keyup.enter="applyFilters"
-              />
-            </IconField>
-          </div>
-          <Button icon="pi pi-search" label="Cari" size="small" @click="applyFilters" />
-          <Button icon="pi pi-refresh" severity="secondary" outlined size="small" aria-label="Muat ulang" @click="loadMilestones" />
-        </div>
-      </section>
-
-      <section class="cp-card">
-        <div class="cp-table-scroll">
-          <DataTable
-            :value="rows"
-            lazy
-            removable-sort
-            :loading="loading"
-            data-key="contract_milestone_id"
-            size="small"
-            @sort="onSort"
-          >
-            <Column field="contract_milestone_judul" header="Milestone" sortable style="min-width: 16rem">
-              <template #body="{ data }">
-                <button type="button" class="cp-link" @click="selectMilestone(data)">
-                  <AppHighlightText :text="data.contract_milestone_judul" :keyword="appliedKeyword" />
-                </button>
-                <div v-if="data.contract_milestone_deliverable" class="cp-subline">{{ data.contract_milestone_deliverable }}</div>
-                <div class="cp-subline">{{ data.contract_nomor || '—' }}<span v-if="data.contract_title"> · {{ data.contract_title }}</span></div>
-              </template>
-            </Column>
-            <Column field="contract_milestone_bobot" header="Bobot" sortable style="width: 6rem">
-              <template #body="{ data }">{{ pct(data.contract_milestone_bobot) }}</template>
-            </Column>
-            <Column header="Terverifikasi" style="width: 8rem">
-              <template #body="{ data }">{{ pct(data.verified_percent) }}</template>
-            </Column>
-            <Column field="contract_milestone_jatuh_tempo" header="Jatuh tempo" sortable style="width: 8rem">
-              <template #body="{ data }">{{ tgl(data.contract_milestone_jatuh_tempo) }}</template>
-            </Column>
-            <Column field="contract_milestone_status" header="Status" sortable style="width: 11rem">
-              <template #body="{ data }">
-                <RefStatusTag :status="data.contract_milestone_status" />
-              </template>
-            </Column>
-            <Column header="Aksi" style="width: 4rem">
-              <template #body="{ data }">
-                <Button
-                  v-if="canEdit"
-                  icon="pi pi-pencil"
-                  severity="secondary"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Ubah milestone"
-                  @click="openEdit(data)"
-                />
-              </template>
-            </Column>
-            <template #empty>
-              <p class="cp-muted">Belum ada milestone pada filter ini.</p>
-            </template>
-          </DataTable>
-        </div>
-        <footer class="cp-pager">
-          <div class="cp-pager-side">
-            <span>Baris per halaman</span>
-            <Select v-model="limit" :options="limitOptions" size="small" aria-label="Baris per halaman" @change="onLimitChange" />
-            <span class="cp-muted">{{ rowRange }}</span>
-          </div>
-          <div class="cp-pager-side">
-            <button type="button" class="cp-page-btn" aria-label="Halaman sebelumnya" :disabled="page <= 1" @click="goPage(page - 1)">
-              <i class="pi pi-angle-left" aria-hidden="true"></i>
-            </button>
-            <button
-              v-for="n in milestonePages"
-              :key="n"
-              type="button"
-              class="cp-page-btn"
-              :class="{ 'cp-page-btn--on': n === page }"
-              @click="goPage(n)"
-            >{{ n }}</button>
-            <button type="button" class="cp-page-btn" aria-label="Halaman berikutnya" :disabled="page >= pageCount" @click="goPage(page + 1)">
-              <i class="pi pi-angle-right" aria-hidden="true"></i>
-            </button>
-          </div>
-        </footer>
-      </section>
-
-      <section v-if="selected" class="cp-card">
-        <h2>{{ selected.contract_milestone_judul }}</h2>
-        <p class="cp-muted">Progres resmi milestone ini {{ pct(selected.verified_percent) }}. Yang dihitung hanya laporan yang sudah disahkan.</p>
-        <Message v-if="reportError" severity="error" :closable="false">{{ reportError }}</Message>
-        <div class="cp-split">
-          <div>
-            <div class="cp-table-scroll">
-              <DataTable :value="reports" :loading="reportLoading" data-key="progress_report_id" size="small">
-                <Column field="progress_report_nomor" header="Laporan" style="min-width: 10rem">
-                  <template #body="{ data }">
-                    <button type="button" class="cp-link" @click="selectReport(data)">{{ data.progress_report_nomor || 'Tanpa nomor' }}</button>
-                    <div class="cp-subline">Versi {{ data.progress_report_versi || 1 }} · {{ tgl(data.progress_report_periode) }}</div>
-                  </template>
-                </Column>
-                <Column header="Klaim" style="width: 6rem">
-                  <template #body="{ data }">{{ pct(data.progress_report_klaim) }}</template>
-                </Column>
-                <Column header="Disahkan" style="width: 6rem">
-                  <template #body="{ data }">{{ data.progress_report_status === 'approved' ? pct(data.progress_verification_progres) : '—' }}</template>
-                </Column>
-                <Column header="Status" style="width: 10rem">
-                  <template #body="{ data }">
-                    <RefStatusTag kind="report" :status="data.progress_report_status" />
-                    <div v-if="data.progress_verification_keputusan" class="cp-subline">{{ decisionLabel(data.progress_verification_keputusan) }}</div>
-                  </template>
-                </Column>
-                <template #empty>
-                  <p class="cp-muted">Belum ada laporan pada milestone ini.</p>
-                </template>
-              </DataTable>
-            </div>
-            <footer v-if="reportPageCount > 1" class="cp-pager">
-              <span class="cp-muted">{{ reportTotal }} laporan</span>
-              <div class="cp-pager-side">
-                <button type="button" class="cp-page-btn" aria-label="Halaman laporan sebelumnya" :disabled="reportPage <= 1" @click="goReportPage(reportPage - 1)">
-                  <i class="pi pi-angle-left" aria-hidden="true"></i>
-                </button>
-                <button
-                  v-for="n in reportPages"
-                  :key="'r' + n"
-                  type="button"
-                  class="cp-page-btn"
-                  :class="{ 'cp-page-btn--on': n === reportPage }"
-                  @click="goReportPage(n)"
-                >{{ n }}</button>
-                <button type="button" class="cp-page-btn" aria-label="Halaman laporan berikutnya" :disabled="reportPage >= reportPageCount" @click="goReportPage(reportPage + 1)">
-                  <i class="pi pi-angle-right" aria-hidden="true"></i>
-                </button>
-              </div>
-            </footer>
-          </div>
-
-          <div class="cp-form">
-            <h2 style="margin-bottom: 0">{{ reportMode === 'new_version' ? 'Ajukan versi baru' : 'Ajukan laporan' }}</h2>
-            <p v-if="!canSubmit" class="cp-muted">Anda dapat melihat laporan. Pengajuan dilakukan oleh penyedia atau penanggung jawab kontrak.</p>
-            <template v-else>
-              <div class="cp-field">
-                <label for="cp-periode">Periode <span class="cp-req">*</span></label>
-                <DatePicker id="cp-periode" v-model="reportForm.periode" date-format="dd MM yy" show-icon size="small" class="w-full" />
-              </div>
-              <div class="cp-field">
-                <label for="cp-klaim">Persentase periode ini <span class="cp-req">*</span></label>
-                <InputNumber id="cp-klaim" v-model="reportForm.klaim" :min="0" :max="100" :max-fraction-digits="2" suffix=" %" locale="id-ID" size="small" class="w-full" />
-              </div>
-              <div class="cp-field">
-                <label for="cp-volume">Volume</label>
-                <InputNumber id="cp-volume" v-model="reportForm.volume" :min="0" :max-fraction-digits="4" size="small" class="w-full" />
-              </div>
-              <div class="cp-field">
-                <label for="cp-uraian">Uraian <span class="cp-req">*</span></label>
-                <Textarea id="cp-uraian" v-model="reportForm.uraian" rows="4" auto-resize maxlength="4000" />
-                <span class="cp-muted">{{ String(reportForm.uraian || '').length }}/4000</span>
-              </div>
-              <div class="cp-field">
-                <label for="cp-bukti">Tautan bukti</label>
-                <InputText id="cp-bukti" v-model="reportForm.bukti_url" size="small" class="w-full" />
-              </div>
-              <Button
-                :label="reportMode === 'new_version' ? 'Ajukan versi baru' : 'Ajukan laporan'"
-                icon="pi pi-send"
-                size="small"
-                :disabled="!canSubmitCurrent || saving"
-                :loading="saving"
-                @click="submitReport"
-              />
-            </template>
-
-            <template v-if="canVerifyCurrent">
-              <h2 style="margin: 0.5rem 0 0">Verifikasi</h2>
-              <div class="cp-field">
-                <label for="cp-decision">Keputusan <span class="cp-req">*</span></label>
-                <Select id="cp-decision" v-model="verifyForm.decision" :options="decisionOptions" option-label="label" option-value="value" placeholder="Pilih keputusan" size="small" class="w-full" />
-              </div>
-              <div v-if="verifyForm.decision === 'accepted' || verifyForm.decision === 'partial'" class="cp-field">
-                <label for="cp-approved">Progres yang disahkan <span v-if="verifyForm.decision === 'partial'" class="cp-req">*</span></label>
-                <InputNumber id="cp-approved" v-model="verifyForm.approved_progress" :min="0" :max="100" :max-fraction-digits="2" suffix=" %" locale="id-ID" size="small" class="w-full" />
-              </div>
-              <div class="cp-field">
-                <label for="cp-catatan">Catatan</label>
-                <Textarea id="cp-catatan" v-model="verifyForm.catatan" rows="3" auto-resize maxlength="2000" />
-              </div>
-              <Button label="Simpan verifikasi" icon="pi pi-check" size="small" :loading="saving" @click="verifyReport" />
-            </template>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <AppModalDialog
+    <ProgressListView
+      v-model:filter-status="filterStatus"
+      v-model:keyword="keyword"
+      v-model:limit="limit"
+      :page-error="pageError"
+      :breadcrumb-group="breadcrumbGroup"
+      :module-title="moduleTitle"
+      :module-subtitle="moduleSubtitle"
+      :contract-title="contractTitle"
+      :show-summary="showSummary"
+      :summary-toggle-label="summaryToggleLabel"
+      :summary-toggle-icon="summaryToggleIcon"
+      :can-weights="canWeights"
+      :can-edit="canEdit"
+      :saving="saving"
+      :active-contract-id="activeContractId"
+      :summary="summary"
+      :official-text="officialText"
+      :status-options="statusOptions"
+      :rows="rows"
+      :loading="loading"
+      :applied-keyword="appliedKeyword"
+      :limit-options="limitOptions"
+      :row-range="rowRange"
+      :page="page"
+      :page-count="pageCount"
+      :milestone-pages="milestonePages"
+      @toggle-summary="toggleSummary"
+      @open-weights="openWeights"
+      @open-create="openCreate"
+      @apply-filters="applyFilters"
+      @reload="loadMilestones"
+      @sort="onSort"
+      @select="selectMilestone"
+      @edit="openEdit"
+      @go-page="goPage"
+      @limit-change="onLimitChange"
+    />
+    <ReportDialog
+      v-model:visible="showReports"
+      :selected="selected"
+      :reports="reports"
+      :report-loading="reportLoading"
+      :report-error="reportError"
+      :report-mode="reportMode"
+      :can-submit="canSubmit"
+      :can-submit-current="canSubmitCurrent"
+      :can-verify-current="canVerifyCurrent"
+      :report-form="reportForm"
+      :verify-form="verifyForm"
+      :decision-options="decisionOptions"
+      :saving="saving"
+      :report-page="reportPage"
+      :report-page-count="reportPageCount"
+      :report-pages="reportPages"
+      :report-total="reportTotal"
+      @select-report="selectReport"
+      @submit="submitReport"
+      @verify="verifyReport"
+      @go-page="goReportPage"
+    />
+    <MilestoneDialog
       v-model:visible="showMilestone"
-      variant="primary"
-      icon="pi pi-flag"
-      :title="milestoneForm.contract_milestone_id ? 'Ubah milestone' : 'Tambah milestone'"
-      subtitle="Bobot satu per satu. Jumlah 100% disimpan lewat susunan bobot."
-      width="min(42rem, 96vw)"
-      dialog-class="cp-dialog"
-    >
-      <Message v-if="milestoneError" severity="error" :closable="false">{{ milestoneError }}</Message>
-      <div class="cp-form">
-        <div class="cp-grid">
-          <div class="cp-field cp-span">
-            <label for="cp-judul">Judul <span class="cp-req">*</span></label>
-            <InputText id="cp-judul" v-model="milestoneForm.judul" size="small" class="w-full" maxlength="255" />
-          </div>
-          <div class="cp-field">
-            <label for="cp-bobot">Bobot <span class="cp-req">*</span></label>
-            <InputNumber id="cp-bobot" v-model="milestoneForm.bobot" :min="0" :max="100" :max-fraction-digits="2" suffix=" %" locale="id-ID" size="small" class="w-full" />
-          </div>
-          <div class="cp-field">
-            <label for="cp-urutan">Urutan</label>
-            <InputNumber id="cp-urutan" v-model="milestoneForm.urutan" :min="0" :max="9999" :max-fraction-digits="0" size="small" class="w-full" />
-          </div>
-          <div class="cp-field">
-            <label for="cp-mulai">Mulai</label>
-            <DatePicker id="cp-mulai" v-model="milestoneForm.mulai" date-format="dd MM yy" show-icon size="small" class="w-full" />
-          </div>
-          <div class="cp-field">
-            <label for="cp-selesai">Selesai</label>
-            <DatePicker id="cp-selesai" v-model="milestoneForm.selesai" date-format="dd MM yy" show-icon size="small" class="w-full" />
-          </div>
-          <div class="cp-field">
-            <label for="cp-tempo">Jatuh tempo</label>
-            <DatePicker id="cp-tempo" v-model="milestoneForm.jatuh_tempo" date-format="dd MM yy" show-icon size="small" class="w-full" />
-          </div>
-          <div class="cp-field">
-            <label for="cp-pic">Penanggung jawab</label>
-            <InputText id="cp-pic" v-model="milestoneForm.pic_user_id" size="small" class="w-full" maxlength="50" />
-          </div>
-          <div class="cp-field cp-span">
-            <label for="cp-deliver">Hasil yang diharapkan</label>
-            <Textarea id="cp-deliver" v-model="milestoneForm.deliverable" rows="3" auto-resize maxlength="4000" />
-          </div>
-          <div class="cp-field cp-span">
-            <div class="flex align-items-center gap-2">
-              <Checkbox v-model="milestoneForm.aktif" binary input-id="cp-aktif" />
-              <label for="cp-aktif">Milestone aktif (dihitung dalam bobot)</label>
-            </div>
-          </div>
-        </div>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined size="small" @click="showMilestone = false" />
-        <Button label="Simpan" icon="pi pi-check" size="small" :loading="saving" @click="saveMilestone" />
-      </template>
-    </AppModalDialog>
-
-    <AppModalDialog
+      :form="milestoneForm"
+      :error="milestoneError"
+      :saving="saving"
+      @save="saveMilestone"
+    />
+    <WeightDialog
       v-model:visible="showWeights"
-      variant="primary"
-      icon="pi pi-percentage"
-      title="Susunan bobot"
-      subtitle="Milestone aktif harus berjumlah 100%."
-      width="min(36rem, 96vw)"
-      dialog-class="cp-dialog"
-    >
-      <Message v-if="weightError" severity="error" :closable="false">{{ weightError }}</Message>
-      <div class="cp-form">
-        <div v-for="row in weightRows" :key="row.contract_milestone_id" class="cp-field">
-          <label>{{ row.judul }} <span v-if="!row.active" class="cp-muted">(nonaktif)</span></label>
-          <InputNumber v-model="row.bobot" :min="0" :max="100" :max-fraction-digits="2" suffix=" %" locale="id-ID" size="small" class="w-full" />
-        </div>
-        <p v-if="!weightRows.length" class="cp-muted">Belum ada milestone pada kontrak ini.</p>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined size="small" @click="showWeights = false" />
-        <Button label="Simpan bobot" icon="pi pi-check" size="small" :loading="saving" :disabled="!weightRows.length" @click="saveWeights" />
-      </template>
-    </AppModalDialog>
+      :rows="weightRows"
+      :error="weightError"
+      :saving="saving"
+      @save="saveWeights"
+    />
   </div>
 </template>

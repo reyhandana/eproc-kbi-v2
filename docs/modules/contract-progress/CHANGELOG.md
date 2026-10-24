@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Daftar dan dialog
+
+### Changed
+
+- Halaman daftar milestone. Laporan, verifikasi, milestone, dan bobot dibuka sebagai dialog.
+
 ## 2026-10-24 — Verifikasi Fase 1
 
 ### Added

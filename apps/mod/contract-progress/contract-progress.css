@@ -290,9 +290,76 @@ html[data-theme='dark'] .module-contract-progress .cp-status-tag--inactive { col
   grid-column: 1 / -1;
 }
 
+.cp-dialog .cp-muted,
+.cp-dialog .cp-subline {
+  color: var(--fw-text-muted, #64748b);
+  font-size: 0.8rem;
+}
+
+.cp-dialog .cp-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--p-primary-color, var(--fw-accent, #2563eb));
+  font-weight: 650;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cp-dialog .cp-table-scroll {
+  overflow-x: auto;
+}
+
+.cp-dialog .cp-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  gap: 0.75rem;
+}
+
+.cp-dialog .cp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.cp-dialog .cp-pager,
+.cp-dialog .cp-pager-side {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.cp-dialog .cp-pager {
+  justify-content: space-between;
+  margin-top: 0.75rem;
+}
+
+.cp-dialog .cp-page-btn {
+  min-width: 2rem;
+  height: 2rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--fw-border, #e2e8f0);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cp-dialog .cp-page-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cp-dialog .cp-page-btn--on {
+  background: var(--p-primary-color, #2563eb);
+  border-color: var(--p-primary-color, #2563eb);
+  color: #fff;
+}
+
 @media (max-width: 960px) {
   .module-contract-progress .cp-summary,
   .module-contract-progress .cp-split,
+  .cp-dialog .cp-split,
   .cp-dialog .cp-grid {
     grid-template-columns: 1fr;
   }

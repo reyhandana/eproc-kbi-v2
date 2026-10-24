@@ -12,6 +12,8 @@ Modul **`contract-progress`** memantau pekerjaan setelah kontrak berjalan: susun
 
 Modul `contract` tetap menjadi hub. Tab Progres di sana membuka modul ini dengan `contract_id`.
 
+Halaman ini daftar milestone. Tambah/ubah milestone, susunan bobot, serta pengajuan dan verifikasi laporan ada di dialog (`AppModalDialog`), bukan panel di bawah tabel.
+
 ## Flow
 
 1. Tim pengadaan atau PIC kontrak menyusun milestone (judul, bobot, jadwal, hasil yang diharapkan).
