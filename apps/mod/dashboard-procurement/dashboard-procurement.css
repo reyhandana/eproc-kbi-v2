@@ -1,109 +1,421 @@
-/**
- * Token CSS modul dashboard-procurement (mengikuti pola --ddc-* ref dashboard).
- */
-
 .module-dashboard-procurement {
-  --ddp-bg: var(--fw-bg, var(--p-surface-ground));
-  --ddp-card: var(--p-surface-card, #fff);
-  --ddp-border: var(--fw-border, var(--p-surface-border));
-  --ddp-text: var(--fw-text, var(--p-text-color));
-  --ddp-muted: var(--p-text-muted-color, #64748b);
-  --ddp-accent: var(--fw-accent, var(--p-primary-color));
-  --ddp-radius: var(--fw-radius, 0.75rem);
+  --ddp-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --ddp-surface: var(--fw-bg2, var(--p-content-background, #fff));
+  --ddp-page: var(--fw-bg, var(--p-surface-ground, #f4f7fb));
+  --ddp-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --ddp-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --ddp-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --ddp-success: var(--p-green-600, #16a34a);
+  --ddp-warning: var(--p-orange-600, #d97706);
+  --ddp-danger: var(--p-red-600, #dc2626);
+  --ddp-purple: var(--p-purple-600, #7c3aed);
+  --ddp-radius: .7rem;
+  --ddp-shadow: 0 1px 3px rgba(15, 23, 42, .06);
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
   height: 100%;
-  overflow: auto;
-  background: var(--ddp-bg);
+  min-width: 0;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  overflow: hidden;
   color: var(--ddp-text);
-  font-size: var(--fw-font-size-md, 0.925rem);
+  background: transparent;
+  font-size: var(--fw-font-size-md, .875rem);
 }
 
 .module-dashboard-procurement .ddp-scroll {
-  padding: 1rem 1.25rem 2rem;
-  max-width: 1200px;
-  margin: 0 auto;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: .75rem;
+  min-height: 0;
+  padding: .8rem 1rem 1.25rem;
+  overflow-y: auto;
+  background: var(--ddp-page);
 }
 
-.module-dashboard-procurement .ddp-header {
+.module-dashboard-procurement .ddp-scroll > * {
+  flex: 0 0 auto;
+}
+
+.module-dashboard-procurement .ddp-page-alert {
+  flex: 0 0 auto;
+  margin: .6rem 1rem 0;
+}
+
+.module-dashboard-procurement .ddp-loading {
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+}
+
+.module-dashboard-procurement .ddp-page-header,
+.module-dashboard-procurement .ddp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.module-dashboard-procurement .ddp-page-header {
+  flex-wrap: wrap;
+}
+
+.module-dashboard-procurement .ddp-page-title {
+  margin: 0;
+  color: var(--ddp-text);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.module-dashboard-procurement .ddp-page-subtitle,
+.module-dashboard-procurement .ddp-card-head p {
+  margin: .15rem 0 0;
+  color: var(--ddp-muted);
+  font-size: .78rem;
+}
+
+.module-dashboard-procurement .ddp-header-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-  margin-bottom: 1.25rem;
+  align-items: center;
+  gap: .45rem;
 }
 
-.module-dashboard-procurement .ddp-title {
-  margin: 0;
-  font-size: 1.35rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+.module-dashboard-procurement .ddp-card {
+  min-width: 0;
+  padding: .85rem 1rem;
+  border: 1px solid var(--ddp-border);
+  border-radius: var(--ddp-radius);
+  background: var(--ddp-surface);
+  box-shadow: var(--ddp-shadow);
 }
 
-.module-dashboard-procurement .ddp-sub {
-  margin: 0.25rem 0 0;
-  color: var(--ddp-muted);
-  font-size: 0.9rem;
-}
-
-.module-dashboard-procurement .ddp-kpi-grid {
+.module-dashboard-procurement .ddp-filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 1.25rem;
+  grid-template-columns: .65fr repeat(6, minmax(8.5rem, 1fr));
+  align-items: end;
+  gap: .6rem;
 }
 
-.module-dashboard-procurement .ddp-kpi {
-  background: var(--ddp-card);
-  border: 1px solid var(--ddp-border);
-  border-radius: var(--ddp-radius);
-  padding: 0.85rem 1rem;
-}
-
-.module-dashboard-procurement .ddp-kpi__label {
+.module-dashboard-procurement .ddp-field {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  min-width: 0;
   color: var(--ddp-muted);
-  font-size: 0.8rem;
-  margin-bottom: 0.35rem;
-}
-
-.module-dashboard-procurement .ddp-kpi__value {
-  font-size: 1.25rem;
-  font-weight: 650;
-}
-
-.module-dashboard-procurement .ddp-panel {
-  background: var(--ddp-card);
-  border: 1px solid var(--ddp-border);
-  border-radius: var(--ddp-radius);
-  padding: 1rem;
-  margin-bottom: 1rem;
-}
-
-.module-dashboard-procurement .ddp-panel__title {
-  margin: 0 0 0.75rem;
-  font-size: 1rem;
+  font-size: .68rem;
   font-weight: 600;
 }
 
-.module-dashboard-procurement .ddp-chart-wrap {
-  max-width: 28rem;
-  margin: 0 auto;
+.module-dashboard-procurement .ddp-field .p-select,
+.module-dashboard-procurement .ddp-field .p-datepicker,
+.module-dashboard-procurement .ddp-field .p-datepicker-input,
+.module-dashboard-procurement .ddp-field .p-inputtext {
+  width: 100%;
+  min-width: 0;
 }
 
-.module-dashboard-procurement .ddp-empty {
+.module-dashboard-procurement .ddp-toggle-field {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: .45rem;
+  min-height: 2rem;
+  color: var(--ddp-text);
+  font-size: .74rem;
+  font-weight: 600;
+}
+
+.module-dashboard-procurement .ddp-search-field {
+  grid-column: span 2;
+}
+
+.module-dashboard-procurement .ddp-search {
+  position: relative;
+  display: block;
+}
+
+.module-dashboard-procurement .ddp-search .pi {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: .7rem;
   color: var(--ddp-muted);
-  padding: 0.75rem 0;
+  transform: translateY(-50%);
 }
 
-.module-dashboard-procurement .ddp-link {
-  color: var(--ddp-accent);
-  text-decoration: none;
-  font-weight: 500;
+.module-dashboard-procurement .ddp-search .p-inputtext {
+  padding-left: 2rem;
 }
 
-.module-dashboard-procurement .ddp-link:hover {
+.module-dashboard-procurement .ddp-method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: .65rem;
+}
+
+.module-dashboard-procurement button.ddp-facet,
+.module-dashboard-procurement button.ddp-process {
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+
+.module-dashboard-procurement button.ddp-facet:hover,
+.module-dashboard-procurement button.ddp-process:hover {
+  border-color: color-mix(in srgb, var(--ddp-primary) 48%, var(--ddp-border));
+  transform: translateY(-1px);
+}
+
+.module-dashboard-procurement .ddp-facet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: .15rem .45rem;
+}
+
+.module-dashboard-procurement .ddp-facet span {
+  overflow: hidden;
+  color: var(--ddp-muted);
+  font-size: .72rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.module-dashboard-procurement .ddp-facet strong {
+  grid-row: span 2;
+  font-size: 1.25rem;
+}
+
+.module-dashboard-procurement .ddp-facet small {
+  color: var(--ddp-muted);
+  font-size: .63rem;
+}
+
+.module-dashboard-procurement .ddp-facet.ddp-selected {
+  border-color: var(--ddp-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ddp-primary) 35%, transparent);
+}
+
+.module-dashboard-procurement .ddp-process-grid,
+.module-dashboard-procurement .ddp-highlight-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.module-dashboard-procurement .ddp-process {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .55rem;
+}
+
+.module-dashboard-procurement .ddp-process .pi {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  border-radius: .55rem;
+  place-items: center;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+
+.module-dashboard-procurement .ddp-process span {
+  color: var(--ddp-muted);
+  font-size: .72rem;
+  font-weight: 600;
+}
+
+.module-dashboard-procurement .ddp-process strong {
+  color: var(--ddp-text);
+  font-size: 1.25rem;
+}
+
+.module-dashboard-procurement .ddp-success { color: var(--ddp-success); }
+.module-dashboard-procurement .ddp-warning { color: var(--ddp-warning); }
+.module-dashboard-procurement .ddp-danger { color: var(--ddp-danger); }
+.module-dashboard-procurement .ddp-primary { color: var(--ddp-primary); }
+
+.module-dashboard-procurement .ddp-highlight {
+  display: flex;
+  flex-direction: column;
+  gap: .22rem;
+}
+
+.module-dashboard-procurement .ddp-highlight span,
+.module-dashboard-procurement .ddp-highlight small {
+  color: var(--ddp-muted);
+  font-size: .68rem;
+}
+
+.module-dashboard-procurement .ddp-highlight strong {
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.module-dashboard-procurement .ddp-insights {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.module-dashboard-procurement .ddp-insight {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  padding: .7rem .8rem;
+  border: 1px solid color-mix(in srgb, var(--ddp-primary) 20%, var(--ddp-border));
+  border-radius: var(--ddp-radius);
+  color: var(--ddp-text);
+  background: color-mix(in srgb, var(--ddp-primary) 5%, var(--ddp-surface));
+  font-size: .74rem;
+  line-height: 1.45;
+}
+
+.module-dashboard-procurement .ddp-insight .pi {
+  margin-top: .1rem;
+  color: var(--ddp-warning);
+}
+
+.module-dashboard-procurement .ddp-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.module-dashboard-procurement .ddp-chart-card {
+  overflow: hidden;
+}
+
+.module-dashboard-procurement .ddp-chart-wide {
+  grid-column: span 2;
+}
+
+.module-dashboard-procurement .ddp-card-head {
+  margin-bottom: .7rem;
+}
+
+.module-dashboard-procurement .ddp-card-head h2 {
+  margin: 0;
+  color: var(--ddp-text);
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+.module-dashboard-procurement .ddp-card-head > strong {
+  flex: 0 0 auto;
+  color: var(--ddp-primary);
+  font-size: .82rem;
+}
+
+.module-dashboard-procurement .ddp-table-card,
+.module-dashboard-procurement .ddp-pending-card {
+  overflow: hidden;
+  padding-bottom: .25rem;
+}
+
+.module-dashboard-procurement .p-datatable {
+  font-size: .75rem;
+}
+
+.module-dashboard-procurement .p-datatable-table-container {
+  overflow-x: auto;
+}
+
+.module-dashboard-procurement .p-datatable-tbody > tr {
+  cursor: pointer;
+}
+
+.module-dashboard-procurement .p-datatable-footer {
+  padding: .65rem 0 .35rem;
+  border-width: 1px 0 0;
+  background: transparent;
+}
+
+.module-dashboard-procurement .ddp-table-link {
+  display: flex;
+  flex-direction: column;
+  gap: .12rem;
+  min-width: 11rem;
+  padding: 0;
+  border: 0;
+  color: var(--ddp-primary);
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.module-dashboard-procurement .ddp-table-link:hover {
   text-decoration: underline;
 }
 
-.module-dashboard-procurement .ddp-tabs {
-  margin-bottom: 1rem;
+.module-dashboard-procurement .ddp-table-link small,
+.module-dashboard-procurement .ddp-cell-sub {
+  display: block;
+  color: var(--ddp-muted);
+  font-size: .66rem;
+  font-weight: 400;
+}
+
+.module-dashboard-procurement .ddp-money {
+  white-space: nowrap;
+}
+
+.module-dashboard-procurement .ddp-empty {
+  margin: .7rem 0;
+  padding: .8rem;
+  color: var(--ddp-muted);
+  font-size: .74rem;
+  text-align: center;
+}
+
+@media (max-width: 1400px) {
+  .module-dashboard-procurement .ddp-filter-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1000px) {
+  .module-dashboard-procurement .ddp-process-grid,
+  .module-dashboard-procurement .ddp-highlight-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .module-dashboard-procurement .ddp-chart-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .module-dashboard-procurement .ddp-chart-wide {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 720px) {
+  .module-dashboard-procurement .ddp-scroll {
+    padding-inline: .65rem;
+  }
+
+  .module-dashboard-procurement .ddp-filter-grid,
+  .module-dashboard-procurement .ddp-process-grid,
+  .module-dashboard-procurement .ddp-highlight-grid,
+  .module-dashboard-procurement .ddp-insights,
+  .module-dashboard-procurement .ddp-chart-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .module-dashboard-procurement .ddp-search-field,
+  .module-dashboard-procurement .ddp-chart-wide {
+    grid-column: auto;
+  }
 }
