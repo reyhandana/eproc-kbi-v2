@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — modul kontrak dicabut dari kode
+
+### Changed
+
+- `procurement-paket-view` memakai `kontrakStatusLabel` dari `eprocContractClosureHelpers`.
+- Tes helper penutupan ada di `eprocContractClosureHelpers.test.ts`.
+- SPEC: kode `kontrak` sudah tidak ada. Skrip `292_retire_kontrak_module.sql` **belum dieksekusi** (tautan tahap `kontrak` di DB masih `module_id=kontrak` sampai skrip itu dijalankan).
+
 ## 2026-10-24 — v0.1
 
 ### Added

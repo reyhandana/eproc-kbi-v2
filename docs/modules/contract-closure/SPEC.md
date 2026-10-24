@@ -10,7 +10,7 @@
 
 Modul **`contract-closure`** menggantikan layar penutupan yang sebelumnya hidup di **`kontrak`**: header kontrak dari penetapan pemenang, versioning dokumen, PO/SPK, Agreement, Kick Off, handoff Legal, dan pencatatan TTE internal.
 
-Pelaksanaan setelah tanda tangan tetap di **`contract`** / **`contract-*`**. Keputusan BAST (ajukan, setujui, tolak) tetap di **`contract-bast`**. Modul `kontrak` belum dicabut (Task 2).
+Pelaksanaan setelah tanda tangan tetap di **`contract`** / **`contract-*`**. Keputusan BAST (ajukan, setujui, tolak) tetap di **`contract-bast`**. Kode modul `kontrak` sudah dihapus; registrasi DB-nya dicabut oleh skrip `292` (belum dieksekusi).
 
 ## Flow
 
@@ -79,7 +79,7 @@ Pemeriksa BAST tidak diberi hak di modul ini.
 | `paket` | tautan tahap `po_spk` / `agreement` / `kick_off` / `kontrak` | `openModule('contract-closure')` |
 | `contract` | sibling pelaksanaan | Tabel `contract` bersama; Vue tidak memanggil `module('contract')` |
 | `contract-bast` | sibling BAST | Tombol buka tab `openModule`; bukan `module('contract-bast')` |
-| `kontrak` | modul lama, belum dihapus | Task 2 mencabut RBAC dan kode |
+| `kontrak` | retired | Kode dihapus; `292` mencabut `fw_modules` / RBAC dan memindahkan tautan tahap penutupan (belum dieksekusi). `bast` tetap di sini tidak disentuh |
 
 Tidak boleh: impor handler modul lain, `module('modul-lain')` dari Vue.
 

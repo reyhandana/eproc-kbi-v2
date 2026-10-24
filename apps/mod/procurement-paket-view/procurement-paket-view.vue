@@ -43,7 +43,7 @@ import {
   canSubmitStatus,
   isPublishScheduled,
 } from './components/procReqStatus.js';
-import { kontrakStatusLabel } from '~modules/kontrak/helpers.ts';
+import { kontrakStatusLabel } from '~modules/_shared/eprocContractClosureHelpers.ts';
 import './procurement-paket-view.css';
 
 // ============================================================

@@ -83,7 +83,7 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `kontrak` | baca header / PO / agreement | Tabel bersama; Vue tidak memanggil `module('kontrak')` |
+| `contract-closure` | baca header / PO / agreement | Tabel bersama; Vue tidak memanggil `module('contract-closure')`. Modul `kontrak` retired |
 | `contract-progress` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-payment` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-bast` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |

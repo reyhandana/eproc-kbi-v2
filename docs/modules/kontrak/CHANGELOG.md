@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — modul retired
+
+### Removed
+
+- Folder `apps/mod/kontrak/` dihapus. Penutupan hidup di `contract-closure` (`eprocContractClosureService` / `eprocContractClosureHelpers`). Tes helper pindah ke `apps/mod/_shared/eprocContractClosureHelpers.test.ts`.
+- Skrip `292_retire_kontrak_module.sql` menyiapkan cabut `fw_*` modul `kontrak` dan memindahkan tautan tahap `po_spk` / `agreement` / `kontrak` / `kick_off` ke `contract-closure`. **Belum dieksekusi.** Tahap `bast` tidak diubah.
+
 ## 2026-10-24 — BAST pindah ke contract-bast
 
 ### Changed

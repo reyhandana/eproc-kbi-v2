@@ -51,7 +51,7 @@
 | `bidding` | [11](11-bidding.md) | 1 | Inti (lelang = Fase 3) |
 | `evaluasi` | [12](12-evaluasi.md) | 1–2 | Inti (`lowest_price` + Weighted/HEA/MPV/FPPMKL + sanggah) |
 | `penetapan` | [13](13-penetapan.md) | 1 | Inti |
-| `kontrak` | [14](14-kontrak.md) | 1–2 | Inti — **penutupan** (PO/SPK, Agreement, Kick Off); BAST pindah ke cluster CM |
+| `contract-closure` | [14](14-kontrak.md) | 1–2 | Inti — **penutupan** (menggantikan `kontrak`, retired); BAST di `contract-bast` |
 | `contract` | [21](21-contract-management.md) | 1–3 | Inti CM — hub pelaksanaan |
 | `contract-bast` | [21](21-contract-management.md) | 0–1 | Inti CM — pemeriksaan dan BAST |
 | `contract-progress` | [21](21-contract-management.md) | 1 | Inti CM — progres terverifikasi |
@@ -84,7 +84,7 @@ master-instansi → master-organisasi → master-user-instansi
 10 tender  11 bidding  12 evaluasi
         └────┬──────────┘
              ↓
-      13 penetapan  →  14 kontrak (penutupan)
+      13 penetapan  →  14 contract-closure (penutupan; modul kontrak retired)
              ↓
       21 contract management (`contract`, `contract-bast`, `contract-progress`,
          `contract-payment`, `contract-warranty`, `contract-vendor-eval`,

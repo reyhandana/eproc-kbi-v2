@@ -1,8 +1,10 @@
 # SPEC: kontrak
 
+> **Retired (2026-10-24).** Layar dan handler pindah ke modul **`contract-closure`** (`apps/mod/contract-closure/`, SPEC `docs/modules/contract-closure/SPEC.md`). Registrasi `fw_modules` / RBAC dan tautan `md_tahap_module` dicabut oleh `docs/database/script/292_retire_kontrak_module.sql` (**belum dieksekusi**). Tahap `bast` tetap di `contract-bast`. Isi di bawah ini arsip perilaku lama.
+
 | Field | Nilai |
 |-------|-------|
-| Status | Implemented MVP pola B + Fase 2 pola A/C & Kick Off + Fase 3 TTE internal (Plan 14); **CM Fase 0:** aksi BAST pindah ke `contract-bast` (kode). RBAC/tahap mengikuti skrip `279` setelah dieksekusi |
+| Status | **Retired** — digantikan `contract-closure`. Skrip cabut: `292_retire_kontrak_module.sql` (belum dieksekusi) |
 | Plan | `docs/plans/14-kontrak.md`; Contract Management: `docs/superpowers/plans/2026-10-23-contract-management.md` |
 | Requirement | FSD-7.1–7.4; PRD §5.7 (kontrak); Tech Spec §4 / §6.1; Stage Architecture §6.2 / §8 (dual tulis tahap paket) |
 

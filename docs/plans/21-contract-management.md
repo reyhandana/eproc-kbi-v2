@@ -2,13 +2,13 @@
 
 **Goal:** Cluster modul pelaksanaan kontrak setelah tanda tangan. Rencana kerja lengkap: [`docs/superpowers/plans/2026-10-23-contract-management.md`](../superpowers/plans/2026-10-23-contract-management.md). Desain: [`docs/superpowers/specs/2026-10-23-contract-management-design.md`](../superpowers/specs/2026-10-23-contract-management-design.md).
 
-**Batas:** `kontrak` tetap penutupan pengadaan (PO/SPK, Agreement, Kick Off). BAST dan pelaksanaan hidup di cluster `contract*`.
+**Batas:** penutupan pengadaan (PO/SPK, Agreement, Kick Off) ada di `contract-closure`. Modul `kontrak` retired (kode dihapus; skrip `292` belum dieksekusi). BAST dan pelaksanaan hidup di cluster `contract*`.
 
 ## `module_id`
 
 | `module_id` | Peran | Fase |
 |-------------|--------|------|
-| `kontrak` | Penutupan pengadaan — buat header `contract`, tanpa BAST | 0 |
+| `contract-closure` | Penutupan pengadaan — buat header `contract`, tanpa BAST (pengganti `kontrak`) | 0 |
 | `contract` | Daftar dan detail hub pelaksanaan | 1 |
 | `contract-bast` | Pemeriksaan, temuan, BAST (tahap paket BAST) | 0–1 |
 | `contract-progress` | Milestone, laporan progres, verifikasi | 1 |

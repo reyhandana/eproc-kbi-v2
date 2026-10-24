@@ -1,5 +1,7 @@
 # 14 — Modul `kontrak`
 
+> **Retired (2026-10-24).** Penutupan pengadaan ada di **`contract-closure`** (SPEC `docs/modules/contract-closure/SPEC.md`). Kode `apps/mod/kontrak/` sudah dihapus. Cabut registrasi DB: `docs/database/script/292_retire_kontrak_module.sql` (**belum dieksekusi**). BAST tetap `contract-bast`. Teks di bawah adalah rencana historis.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans.
 
 **Goal:** Objek kontrak tunggal. MVP: pola B `po_spk_agreement_bast`. Pola A legal handoff & pola C SPK sederhana = Fase 2. BAST = Inti.

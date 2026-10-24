@@ -21,7 +21,7 @@ import {
     requireVersiTipe,
     resolveKontrakPola,
     unwrapList,
-} from './helpers.js';
+} from './eprocContractClosureHelpers.js';
 
 describe('resolveKontrakPola', () => {
     it('default MVP pola B bila kosong/invalid', () => {
