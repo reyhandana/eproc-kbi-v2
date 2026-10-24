@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Ubah membuka form
+
+### Added
+
+- Tombol Ubah membuka `contract-edit` lewat `useContractEdit`.
+
+### Changed
+
+- (kosong)
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- Dialog ubah meta header. Dialog dokumen dan addendum tetap.
+
 ## 2026-10-24 — Profil hub
 
 ### Added

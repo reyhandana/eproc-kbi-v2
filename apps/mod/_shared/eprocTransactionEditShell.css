@@ -4,7 +4,8 @@
 .module-request-edit .re-head,
 .module-procurement-request-edit .re-head,
 .module-paket-edit .re-head,
-.module-vendor-edit .re-head {
+.module-vendor-edit .re-head,
+.module-contract-edit .re-head {
   padding-block: 0.875rem;
   padding-inline: calc(var(--fw-content-padding, 1rem) + 0.5rem);
 }
@@ -13,7 +14,8 @@
 .module-request-edit .re-body,
 .module-procurement-request-edit .re-body,
 .module-paket-edit .re-body,
-.module-vendor-edit .re-body {
+.module-vendor-edit .re-body,
+.module-contract-edit .re-body {
   padding-inline: calc(var(--fw-content-padding, 1rem) + 0.5rem);
 }
 
@@ -21,6 +23,7 @@
 .module-request-edit .re-footer,
 .module-procurement-request-edit .re-footer,
 .module-paket-edit .re-footer,
-.module-vendor-edit .re-footer {
+.module-vendor-edit .re-footer,
+.module-contract-edit .re-footer {
   padding-inline: calc(var(--fw-content-padding, 1rem) + 0.5rem);
 }

@@ -16,7 +16,7 @@ Modul **`contract`** adalah daftar pelaksanaan kontrak pasca penandatanganan. Pr
 1. Header kontrak sudah ada (dibuat dari penutupan `kontrak`, atau status masih `draft` / `pending_approval`).
 2. Pengguna membuka **`contract`**. Daftar memfilter tenant; penyedia hanya melihat kontraknya (`vendor_user`); PIC murni (`contract-owner` tanpa grup luas) hanya kontrak dengan `pic_user_id` dirinya.
 3. Klik judul atau ikon mata membuka **`contract-view`** (tab multi-instance). Modul ini tidak merender detail inline.
-4. Pensil di daftar mengubah meta header lewat dialog. Aktivasi dari menu daftar (`draft` atau `pending_approval` → `active`). Profil juga bisa mengubah meta, mengaktifkan, mencatat dokumen, dan mengajukan addendum. Pengajuan progres, tagihan, dan BAST dilakukan di modul sibling.
+4. Pensil di daftar membuka **`contract-edit`** (`useContractEdit`). Aktivasi tetap dari menu daftar (`draft` atau `pending_approval` → `active`). Profil membuka form yang sama lewat tombol Ubah, lalu mengaktifkan, mencatat dokumen, dan mengajukan addendum. Pengajuan progres, tagihan, dan BAST dilakukan di modul sibling.
 5. Addendum diajukan dari tab Addendum di `contract-view` pada kontrak `active` atau `suspended`. Pengajuan belum mengubah nilai. Persetujuan menggeser `current_value` sebesar delta dan, bila diisi, tanggal selesai serta jatuh tempo milestone/termin. `initial_value` dan baris `contract_version` tidak ditimpa. Progres, tagihan, pembayaran, dan BAST tidak dihapus. Penolakan hanya mengubah status addendum.
 6. Dashboard portofolio membuka tab daftar ini dengan `contract_id` dan `focus_at`. Daftar lalu membuka `contract-view`. Modul ini tidak memanggil API dashboard.
 
@@ -90,6 +90,7 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 | `contract-warranty` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-vendor-eval` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-view` | profil | `useContractView` — Vue daftar tidak memanggil `module('contract-view')` |
+| `contract-edit` | form setup | `useContractEdit` — Vue daftar tidak memanggil `module('contract-edit')` |
 | `contract-dashboard` | masuk | Tab daftar menerima `contract_id` + `focus_at`, lalu membuka `contract-view` |
 
 ## Method Luar yang Tersedia (Action Proxy)
@@ -138,13 +139,14 @@ Pengingat terjadwal (bukan saat simpan) dan peristiwa Fase 2 (garansi, evaluasi)
 - `eprocContractService.ts` — list, get, activate, update meta, dokumen, riwayat agregat, picklist, lingkup vendor/PIC
 - `fwModuleHelpers` (`listResponse`), `eprocAudit`, `eprocTahapContext`, `eprocDetailRules`, `fwUserFacingErrors`
 
-## Deferred (fix pass Task 1.1)
+## Deferred
 
-- Field **`pic_user_id`** di dialog ubah meta: API `contract_update_meta` dan `parseContractMetaPatch` sudah mendukung; UI belum (butuh picklist/search pengguna internal). PIC tetap tampil read-only di detail.
+- Field PIC dan form setup panjang ada di `contract-edit`, bukan dialog daftar.
 
 ## Bukan Tanggung Jawab Modul Ini
 
 - Profil hero, tab dokumen (pratinjau), addendum, dan riwayat — **`contract-view`**
+- Form setup meta (judul, jenis, metode, PIC, periode) — **`contract-edit`**
 - Membuat header dari penetapan, PO/SPK, Agreement, Kick Off, TTE — modul **`contract-closure`**
 - Milestone, laporan progres, verifikasi — **`contract-progress`**
 - Termin, tagihan, sinkron bayar — **`contract-payment`**

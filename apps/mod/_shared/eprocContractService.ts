@@ -712,6 +712,29 @@ export async function contractVendorPicklist(knex: Knex, ctx: Ctx, params: Recor
     return q.clone().orderBy('vendor_nama', 'asc').limit(200).select('vendor_id', 'vendor_nama');
 }
 
+/** Picklist pengguna aktif untuk penanggung jawab kontrak. */
+export async function contractPicPicklist(knex: Knex, _ctx: Ctx, params: Record<string, unknown>) {
+    if (!(await knex.schema.hasTable('fw_users'))) return [];
+    const keyword = String(params.keyword ?? '').trim();
+    const includeId = String(params.include_id ?? params.pic_user_id ?? '').trim();
+    let q = knex('fw_users').where('active', 1);
+    q = applyKeywordIlike(q, keyword, ['nama', 'username', 'user_id']);
+    const rows = (await q.clone().orderBy('nama', 'asc').limit(50).select('user_id', 'nama', 'username')) as Array<{
+        user_id: string;
+        nama: string | null;
+        username: string | null;
+    }>;
+    if (includeId && !rows.some((row) => row.user_id === includeId)) {
+        const extra = (await knex('fw_users')
+            .where({ user_id: includeId })
+            .first('user_id', 'nama', 'username')) as
+            | { user_id: string; nama: string | null; username: string | null }
+            | undefined;
+        if (extra) rows.unshift(extra);
+    }
+    return rows;
+}
+
 /** Picklist unit organisasi level pengusul. */
 export async function contractUnitPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     if (!(await knex.schema.hasTable('organisasi'))) return [];

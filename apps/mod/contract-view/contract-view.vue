@@ -20,6 +20,7 @@ import Tabs from 'primevue/tabs';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
+import { useContractEdit } from '@/composables/useContractEdit';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
@@ -30,11 +31,8 @@ import { canActivateContractStatus, canUpdateContractMetaStatus, mapLegacyContra
 import {
   ACTIVITY_KIND_LABEL,
   DOCUMENT_TYPE_LABEL,
-  PAYMENT_METHOD_LABEL,
-  PROGRESS_METHOD_LABEL,
   STATUS_ICON,
   STATUS_TONE,
-  TYPE_LABEL,
   amendmentStatusLabel,
   documentTypeLabel,
   paymentMethodLabel,
@@ -67,6 +65,7 @@ const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 const modulesStore = useModulesStore();
+const { openContractEdit } = useContractEdit(MODULE_ID);
 
 // ============================================================
 // STATE
@@ -95,36 +94,14 @@ const selectedDocId = ref('');
 const addendum = ref([]);
 /** Filter jenis pada tab riwayat. */
 const activityKind = ref('semua');
-/** Dialog ubah meta. */
-const showMeta = ref(false);
 /** Dialog meta dokumen. */
 const showDoc = ref(false);
 /** Dialog ajukan addendum. */
 const showAmd = ref(false);
-/** Galat di dalam dialog meta. */
-const metaError = ref('');
 /** Galat simpan dokumen. */
 const docError = ref('');
 /** Galat simpan addendum. */
 const amdError = ref('');
-/** Pilihan unit untuk dialog meta. */
-const unitOptions = ref([]);
-/** Isian dialog meta. */
-const form = reactive({
-  contract_id: '',
-  contract_title: '',
-  contract_type: '',
-  owner_unit_id: '',
-  progress_method: '',
-  payment_method: '',
-  contract_mulai: null,
-  contract_selesai: null,
-  contract_garansi_mulai: null,
-  contract_garansi_selesai: null,
-  contract_mata_uang: '',
-  contract_pajak_catatan: '',
-  unit_nama: '',
-});
 /** Isian meta dokumen (tautan, jenis, versi). */
 const docForm = reactive({
   contract_id: '',
@@ -144,10 +121,6 @@ const amdForm = reactive({
   selesai: null,
 });
 
-/** Opsi jenis / metode (nilai kanonik). */
-const typeOptions = Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label }));
-const progressOptions = Object.entries(PROGRESS_METHOD_LABEL).map(([value, label]) => ({ value, label }));
-const paymentOptions = Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => ({ value, label }));
 /** Pilihan jenis dokumen. */
 const documentTypeOptions = Object.entries(DOCUMENT_TYPE_LABEL).map(([value, label]) => ({ value, label }));
 /** Pilihan filter riwayat. */
@@ -222,14 +195,6 @@ const canUploadDoc = computed(() => can('document_upsert'));
 const canSubmitAmd = computed(() => can('amendment_submit') && (status.value === 'active' || status.value === 'suspended'));
 /** Putuskan addendum yang masih menunggu. */
 const canApproveAmd = computed(() => can('amendment_approve'));
-/** Unit dialog: daftar master plus unit yang sedang terpasang. */
-const unitSelect = computed(() => {
-  const opts = unitOptions.value.slice();
-  if (form.owner_unit_id && !opts.some((opt) => opt.value === form.owner_unit_id)) {
-    opts.unshift({ label: form.unit_nama || 'Unit saat ini', value: form.owner_unit_id });
-  }
-  return opts;
-});
 /** Pratinjau nilai berjalan bila addendum ini disetujui. */
 const previewNilai = computed(() => {
   const base = Number(nilaiBerjalan.value ?? 0);
@@ -261,14 +226,6 @@ function waktu(value) {
   return value ? formatDate(value, 'HARI_DMY_JAM') : '';
 }
 
-/** Tanggal tersimpan menjadi Date lokal (tanpa geser zona). */
-function parseIsoDate(value) {
-  const text = String(value ?? '').slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
-  const [year, month, day] = text.split('-').map(Number);
-  return new Date(year, month - 1, day);
-}
-
 /** Date picker menjadi YYYY-MM-DD. */
 function toIsoDate(value) {
   if (!value) return null;
@@ -288,23 +245,6 @@ function notifySaved(id) {
 function syncDocSelection(rows) {
   const ids = rows.map((doc) => String(doc.contract_document_id ?? ''));
   if (!ids.includes(selectedDocId.value)) selectedDocId.value = ids[0] || '';
-}
-
-/** Isi dialog meta dari baris detail. */
-function fillForm(row) {
-  form.contract_id = String(row?.contract_id ?? '');
-  form.contract_title = row?.contract_title ?? '';
-  form.contract_type = row?.contract_type ?? '';
-  form.owner_unit_id = row?.owner_unit_id ?? '';
-  form.progress_method = row?.progress_method ?? '';
-  form.payment_method = row?.payment_method ?? '';
-  form.contract_mulai = parseIsoDate(row?.contract_mulai);
-  form.contract_selesai = parseIsoDate(row?.contract_selesai);
-  form.contract_garansi_mulai = parseIsoDate(row?.contract_garansi_mulai);
-  form.contract_garansi_selesai = parseIsoDate(row?.contract_garansi_selesai);
-  form.contract_mata_uang = row?.contract_mata_uang ?? '';
-  form.contract_pajak_catatan = row?.contract_pajak_catatan ?? '';
-  form.unit_nama = row?.unit_nama ?? '';
 }
 
 /** Buka menu Proses Lanjutan. */
@@ -338,20 +278,6 @@ function openSibling(link) {
 // ============================================================
 // MUAT DATA
 // ============================================================
-/** Muat pilihan unit untuk dialog meta. */
-async function loadUnits() {
-  if (!can('contract_unit_picklist') || unitOptions.value.length) return;
-  try {
-    const res = await module(MODULE_ID, 'contract', 'unit_picklist', {});
-    unitOptions.value = unwrapList(res.result).map((row) => ({
-      label: row.organisasi_nama,
-      value: row.organisasi_id,
-    }));
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  }
-}
-
 /** Muat profil, dokumen, dan addendum untuk satu kontrak. */
 async function loadProfile() {
   if (!contractId.value) {
@@ -397,43 +323,14 @@ function onContractSaved(ev) {
 // ============================================================
 // HANDLERS
 // ============================================================
-/** Buka dialog ubah meta. */
-async function openMeta() {
-  if (!detail.value) return;
-  fillForm(detail.value);
-  metaError.value = '';
-  showMeta.value = true;
-  await loadUnits();
-}
-
-/** Simpan meta lalu segarkan profil. */
-async function saveMeta() {
-  busy.value = true;
-  metaError.value = '';
-  try {
-    const res = await module(MODULE_ID, 'contract', 'update_meta', {
-      contract_id: form.contract_id,
-      contract_title: form.contract_title || null,
-      contract_type: form.contract_type || null,
-      owner_unit_id: form.owner_unit_id || null,
-      progress_method: form.progress_method || null,
-      payment_method: form.payment_method || null,
-      contract_mulai: toIsoDate(form.contract_mulai),
-      contract_selesai: toIsoDate(form.contract_selesai),
-      contract_garansi_mulai: toIsoDate(form.contract_garansi_mulai),
-      contract_garansi_selesai: toIsoDate(form.contract_garansi_selesai),
-      contract_mata_uang: form.contract_mata_uang || null,
-      contract_pajak_catatan: form.contract_pajak_catatan || null,
-    });
-    toast.success(res.message || 'Data kontrak disimpan.');
-    showMeta.value = false;
-    notifySaved(form.contract_id);
-    await loadProfile();
-  } catch (e) {
-    metaError.value = formatUserFacingError(e);
-  } finally {
-    busy.value = false;
-  }
+/** Buka form setup penuh. */
+function openEdit() {
+  if (!detail.value?.contract_id) return;
+  openContractEdit({
+    contract_id: detail.value.contract_id,
+    contract_title: detail.value.contract_title,
+    contract_nomor: detail.value.contract_nomor,
+  });
 }
 
 /** Aktifkan kontrak setelah konfirmasi. */
@@ -636,7 +533,7 @@ onUnmounted(() => window.removeEventListener('fw:contract-saved', onContractSave
           <div class="cv-hero-side">
             <div class="cv-actions">
               <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="goBack" />
-              <Button v-if="showEdit" label="Ubah" icon="pi pi-pencil" outlined size="small" @click="openMeta" />
+              <Button v-if="showEdit" label="Ubah" icon="pi pi-pencil" outlined size="small" @click="openEdit" />
               <Button
                 v-if="menuItems.length"
                 label="Proses Lanjutan"
@@ -856,68 +753,6 @@ onUnmounted(() => window.removeEventListener('fw:contract-saved', onContractSave
         </Tabs>
       </template>
     </div>
-
-    <AppModalDialog
-      v-model:visible="showMeta"
-      variant="primary"
-      icon="pi pi-pencil"
-      title="Ubah data kontrak"
-      subtitle="Judul, jenis, unit, metode, dan periode"
-      dialog-class="cv-dialog"
-      width="min(52rem, 96vw)"
-    >
-      <Message v-if="metaError" severity="error" :closable="false" class="mb-3">{{ metaError }}</Message>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div class="md:col-span-2">
-          <label class="cv-label" for="cv-title">Judul</label>
-          <InputText id="cv-title" v-model="form.contract_title" class="w-full" size="small" maxlength="255" />
-        </div>
-        <div>
-          <label class="cv-label" for="cv-type">Jenis</label>
-          <Select id="cv-type" v-model="form.contract_type" :options="typeOptions" option-label="label" option-value="value" show-clear placeholder="Pilih jenis" size="small" class="w-full" />
-        </div>
-        <div>
-          <label class="cv-label" for="cv-unit">Unit</label>
-          <Select id="cv-unit" v-model="form.owner_unit_id" :options="unitSelect" option-label="label" option-value="value" filter show-clear placeholder="Pilih unit" size="small" class="w-full" />
-        </div>
-        <div>
-          <label class="cv-label" for="cv-progress">Metode progres</label>
-          <Select id="cv-progress" v-model="form.progress_method" :options="progressOptions" option-label="label" option-value="value" show-clear placeholder="Pilih metode" size="small" class="w-full" />
-        </div>
-        <div>
-          <label class="cv-label" for="cv-pay">Metode pembayaran</label>
-          <Select id="cv-pay" v-model="form.payment_method" :options="paymentOptions" option-label="label" option-value="value" show-clear placeholder="Pilih metode" size="small" class="w-full" />
-        </div>
-        <div>
-          <label class="cv-label" for="cv-mulai">Tanggal mulai</label>
-          <DatePicker id="cv-mulai" v-model="form.contract_mulai" date-format="dd MM yy" show-icon size="small" class="w-full" />
-        </div>
-        <div>
-          <label class="cv-label" for="cv-selesai">Tanggal selesai</label>
-          <DatePicker id="cv-selesai" v-model="form.contract_selesai" date-format="dd MM yy" show-icon size="small" class="w-full" />
-        </div>
-        <div>
-          <label class="cv-label" for="cv-g1">Garansi mulai</label>
-          <DatePicker id="cv-g1" v-model="form.contract_garansi_mulai" date-format="dd MM yy" show-icon size="small" class="w-full" />
-        </div>
-        <div>
-          <label class="cv-label" for="cv-g2">Garansi selesai</label>
-          <DatePicker id="cv-g2" v-model="form.contract_garansi_selesai" date-format="dd MM yy" show-icon size="small" class="w-full" />
-        </div>
-        <div>
-          <label class="cv-label" for="cv-ccy">Mata uang</label>
-          <InputText id="cv-ccy" v-model="form.contract_mata_uang" class="w-full" size="small" maxlength="3" />
-        </div>
-        <div class="md:col-span-2">
-          <label class="cv-label" for="cv-pajak">Catatan pajak</label>
-          <Textarea id="cv-pajak" v-model="form.contract_pajak_catatan" rows="3" class="w-full" auto-resize />
-        </div>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showMeta = false" />
-        <Button label="Simpan" icon="pi pi-check" :loading="busy" @click="saveMeta" />
-      </template>
-    </AppModalDialog>
 
     <AppModalDialog
       v-model:visible="showDoc"

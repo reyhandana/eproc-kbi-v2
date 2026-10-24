@@ -11,14 +11,14 @@
 
 Profil **baca dan aksi ringan** satu kontrak pelaksanaan. Tidak tampil di menu (`onmenu=0`, `onview=panel`). Dibuka sebagai tab multi-instance dari daftar `contract` lewat `openContractView` (`payload.contract_id`). Tanpa id → pesan untuk kembali ke daftar.
 
-Layout mengikuti hero + tab `request-view`, dengan isi dari detail pelaksanaan: KPI, ringkasan, deep-link sibling, addendum, dokumen (daftar kiri + `AppDocumentPreview` kanan), dan riwayat. Mutasi form meta tetap dialog. Form setup penuh (`contract-edit`) belum ada.
+Layout mengikuti hero + tab `request-view`, dengan isi dari detail pelaksanaan: KPI, ringkasan, deep-link sibling, addendum, dokumen (daftar kiri + `AppDocumentPreview` kanan), dan riwayat. Tombol Ubah membuka `contract-edit`. Dialog yang tersisa hanya meta dokumen dan ajuan addendum.
 
 ## Flow
 
 1. Daftar `contract` (atau deep-link dashboard yang mendarat di daftar) memanggil `openContractView({ contract_id, contract_title })`.
 2. `data_list` mengisi lingkup penyedia. `contract_get` mengisi header, KPI, penutupan, dan aktivitas. `document_list` mengisi tab Dokumen. `amendment_list` mengisi tab Addendum.
 3. Tab Dokumen: pilih berkas di kiri; PDF dan gambar dipratinjau di kanan; jenis lain menampilkan unduh.
-4. Ubah meta, aktifkan, catat dokumen, dan ajukan/putuskan addendum memakai action modul ini (service yang sama dengan `contract`). Setelah simpan, event `fw:contract-saved` menyegarkan daftar.
+4. Aktifkan, catat dokumen, dan ajukan/putuskan addendum memakai action modul ini. Ubah meta membuka `contract-edit`. Setelah simpan di profil (dokumen, addendum, aktivasi), event `fw:contract-saved` menyegarkan daftar.
 5. Tab sibling membuka modul terkait lewat `openModule` + `contract_id` (bukan `module('modul-lain')`).
 
 ### Status / state
@@ -75,6 +75,7 @@ Yang boleh diaktifkan: `draft`, `pending_approval`. Yang boleh diubah metanya: `
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `contract` | dibuka dari daftar | `useContractView` — bukan `module('contract')` |
+| `contract-edit` | tombol Ubah | `useContractEdit` — bukan `module('contract-edit')` |
 | `contract-progress` / `contract-payment` / `contract-bast` / `contract-warranty` / `contract-vendor-eval` | sibling | `modulesStore.openModule` + `contract_id` |
 | Tabel domain | baca/tulis | Knex `_shared/eprocContractService` dan `eprocContractAmendmentService` |
 
@@ -120,10 +121,10 @@ Skrip: `docs/database/script/293_insert_contract-view_module.sql` (belum dieksek
 ## Bukan Tanggung Jawab Modul Ini
 
 - Daftar paginasi dan filter portofolio — `contract`
-- Form setup panjang (rule 26) — `contract-edit` (belum ada)
+- Form setup panjang (rule 26) — `contract-edit`
 - Milestone, tagihan, BAST, garansi, evaluasi — modul sibling
 - Penutupan PO/SPK dan Agreement — `contract-closure`
 
 ## Deferred
 
-- `pic_user_id` belum ada di dialog ubah meta (picklist pengguna internal). PIC tampil baca-saja.
+- (kosong — PIC diisi di `contract-edit`)

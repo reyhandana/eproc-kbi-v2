@@ -2,6 +2,25 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Form setup pindah
+
+### Added
+
+- Pensil daftar membuka `contract-edit` lewat `useContractEdit`.
+- Event `fw:contract-saved` dengan `open_detail` memuat ulang daftar dan membuka profil.
+
+### Changed
+
+- Dialog ubah meta di daftar dihapus. Aktivasi tetap di menu daftar.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- Dialog meta pada `contract.vue`.
+
 ## 2026-10-24 — Daftar saja
 
 ### Added
