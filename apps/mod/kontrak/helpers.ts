@@ -1,4 +1,13 @@
+import {
+    BAST_STATUS,
+    bastStatusSeverity,
+    canDecideBast,
+    canSubmitBast,
+} from '../_shared/eprocBastHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
+
+export { BAST_STATUS, bastStatusSeverity, canDecideBast, canSubmitBast };
+export type { BastStatus } from '../_shared/eprocBastHelpers.js';
 
 /** Pesan validasi domain kontrak untuk pengguna. */
 export const KONTRAK_MSG = {
@@ -21,6 +30,7 @@ export const KONTRAK_MSG = {
     BAST_NOT_FOUND: 'Data BAST tidak ditemukan.',
     BAST_STATUS_ILLEGAL: 'Status BAST tidak mengizinkan aksi ini.',
     BAST_DOKUMEN_REQUIRED: 'Unggah atau isi tautan dokumen BAST sebelum mengajukan.',
+    BAST_MOVED: 'Pengajuan dan keputusan BAST ada di modul Berita Acara Serah Terima.',
     STATUS_ILLEGAL: 'Status kontrak tidak mengizinkan aksi ini.',
     TOP_FORBIDDEN: 'Anda tidak berhak mengubah Term of Payment (ToP).',
     FASE2_STUB: 'Fitur ini belum aktif (Fase 2).',
@@ -75,17 +85,11 @@ export const KONTRAK_VERSI_TIPE = ['draft', 'revisi', 'addendum'] as const;
 /** Alias tipe versi. */
 export type KontrakVersiTipe = (typeof KONTRAK_VERSI_TIPE)[number];
 
-/** Status BAST yang diizinkan DDL. */
-export const BAST_STATUS = ['draft', 'submitted', 'approved', 'rejected'] as const;
-
 /** Status handoff Legal yang diizinkan DDL. */
 export const KONTRAK_LEGAL_STATUS = ['draft', 'handoff', 'dikembalikan', 'selesai'] as const;
 
 /** Alias status handoff legal (contract_legal). */
 export type KontrakLegalStatus = (typeof KONTRAK_LEGAL_STATUS)[number];
-
-/** Alias status BAST. */
-export type BastStatus = (typeof BAST_STATUS)[number];
 
 /** Grup yang boleh mengubah ToP (Term of Payment) pada PO/SPK. */
 export const TOP_EDIT_GROUPS = ['developer', 'tim-pengadaan'] as const;
@@ -300,17 +304,6 @@ export function canEditTop(groupIds: string[] | null | undefined): boolean {
     return TOP_EDIT_GROUPS.some((g) => set.has(g));
 }
 
-/** Apakah BAST boleh diajukan (dari draft atau rejected). */
-export function canSubmitBast(status: string | null | undefined): boolean {
-    const s = String(status ?? 'draft').trim();
-    return s === 'draft' || s === 'rejected';
-}
-
-/** Apakah BAST boleh di-approve/reject (harus submitted). */
-export function canDecideBast(status: string | null | undefined): boolean {
-    return String(status ?? '').trim() === 'submitted';
-}
-
 /**
  * Filter jatuh tempo: contract_selesai pada/ sebelum batas (hari dari hari ini).
  * daysAhead=0 → sudah jatuh tempo hari ini atau lewat; >0 → dalam N hari ke depan.
@@ -347,22 +340,6 @@ export function kontrakStatusSeverity(
         case 'completed':
             return 'success';
         case 'cancelled':
-            return 'danger';
-        default:
-            return 'secondary';
-    }
-}
-
-/** Severity Tag UI untuk status BAST. */
-export function bastStatusSeverity(
-    status: string | null | undefined,
-): 'secondary' | 'info' | 'warn' | 'success' | 'danger' {
-    switch (String(status ?? '').trim()) {
-        case 'submitted':
-            return 'warn';
-        case 'approved':
-            return 'success';
-        case 'rejected':
             return 'danger';
         default:
             return 'secondary';

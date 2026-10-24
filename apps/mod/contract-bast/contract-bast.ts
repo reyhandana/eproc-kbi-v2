@@ -1,0 +1,54 @@
+import type { Knex } from 'knex';
+import {
+    bastDecide,
+    bastGet,
+    bastList,
+    bastSubmit,
+    findingUpsert,
+    handoverInspect,
+    handoverSubmit,
+    type BastActorCtx,
+} from '../_shared/eprocBastService.js';
+
+/** Context dispatcher modul. */
+type Ctx = BastActorCtx & {
+    moduleId: string;
+    authorize: (moduleId: string, actionId: string) => Promise<void>;
+};
+
+/** Handler modul Berita Acara Serah Terima. */
+export async function handle(
+    knex: Knex,
+    ctx: Ctx,
+    option: string,
+    action: string,
+    params: Record<string, unknown> = {},
+): Promise<unknown> {
+    const key = `${option}_${action}`;
+    await ctx.authorize(ctx.moduleId, key);
+
+    switch (key) {
+        case 'data_list':
+        case 'bast_list':
+            return bastList(knex, ctx, params);
+        case 'bast_get':
+            return bastGet(knex, ctx, params);
+        case 'bast_submit':
+            return bastSubmit(knex, ctx, params);
+        case 'bast_approve':
+            return bastDecide(knex, ctx, { ...params, decision: 'approve' });
+        case 'bast_reject':
+            return bastDecide(knex, ctx, { ...params, decision: 'reject' });
+        case 'handover_submit':
+            return handoverSubmit();
+        case 'handover_inspect':
+            return handoverInspect();
+        case 'finding_upsert':
+            return findingUpsert();
+        default:
+            throw new Error(`ERR_ACTION_404: ${key}`);
+    }
+}
+
+/** Ekspor default selaras FwNodeModule. */
+export default { handle };

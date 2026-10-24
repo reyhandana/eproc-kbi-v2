@@ -1,18 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
-import { startApproval } from '../_shared/eprocApproval.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
-    canDecideBast,
     canEditTop,
     canHandoffLegal,
     canReturnLegal,
-    canSubmitBast,
     canTutupSimpleSpk,
     KONTRAK_MSG,
     isPgCheckViolation,
@@ -179,35 +176,6 @@ async function notifyGroupMembers(
                 judul,
                 pesan,
                 entity_type: entityType,
-                entity_id: entityId,
-            });
-        }
-    }
-}
-
-/** Notifikasi PIC aktif paket (bila ada). */
-async function notifyPics(
-    knex: Knex,
-    tenantId: string,
-    paketId: string,
-    exceptUserId: string,
-    judul: string,
-    pesan: string,
-    entityId: string,
-): Promise<void> {
-    if (!(await knex.schema.hasTable('pic'))) {
-        return;
-    }
-    const pics = await knex('pic')
-        .where({ paket_id: paketId, tenant_id: tenantId, pic_status: 'aktif' })
-        .select('user_id');
-    for (const pic of pics as { user_id: string }[]) {
-        if (pic.user_id && pic.user_id !== exceptUserId) {
-            await notifySafe(knex, {
-                user_id: pic.user_id,
-                judul,
-                pesan,
-                entity_type: 'bast',
                 entity_id: entityId,
             });
         }
@@ -808,260 +776,9 @@ async function agreementUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
     }
 }
 
-/** Ajukan BAST (draft/rejected → submitted); opsional startApproval. */
-async function bastSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'bast');
-    const tenantId = tenantOf(ctx);
-    const kontrakId = requireUuid(params.contract_id);
-    const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
-    const dokumenUrl = requireText(
-        params.bast_dokumen_url,
-        KONTRAK_MSG.BAST_DOKUMEN_REQUIRED,
-    );
-    const pemeriksa =
-        params.bast_pemeriksa_user_id != null &&
-        String(params.bast_pemeriksa_user_id).trim() !== ''
-            ? String(params.bast_pemeriksa_user_id).trim()
-            : null;
-
-    const now = new Date();
-    let existing = await knex('bast')
-        .where({ contract_id: kontrakId, tenant_id: tenantId })
-        .orderBy('created_at', 'desc')
-        .first();
-
-    try {
-        let bastId: string;
-        if (existing) {
-            const st = String((existing as { bast_status?: string }).bast_status ?? '');
-            if (!canSubmitBast(st)) {
-                throw errValidate(KONTRAK_MSG.BAST_STATUS_ILLEGAL);
-            }
-            bastId = (existing as { bast_id: string }).bast_id;
-            await knex('bast').where({ bast_id: bastId }).update({
-                bast_dokumen_url: dokumenUrl,
-                bast_dikirim_pada: now,
-                bast_status: 'submitted',
-                bast_pemeriksa_user_id: pemeriksa,
-                updated_by: ctx.userId,
-                updated_at: now,
-            });
-        } else {
-            bastId = randomUUID();
-            await knex('bast').insert({
-                bast_id: bastId,
-                tenant_id: tenantId,
-                contract_id: kontrakId,
-                bast_dokumen_url: dokumenUrl,
-                bast_dikirim_pada: now,
-                bast_status: 'submitted',
-                bast_pemeriksa_user_id: pemeriksa,
-                created_by: ctx.userId,
-                updated_by: ctx.userId,
-                created_at: now,
-                updated_at: now,
-            });
-            existing = null;
-        }
-
-        let approvalInstanceId: string | null = null;
-        try {
-            const started = await startApproval(knex, ctx as unknown as EprocCtx, {
-                tipeDokumen: 'bast',
-                dokumenId: bastId,
-                snapshot: {
-                    contract_id: kontrakId,
-                    bast_dokumen_url: dokumenUrl,
-                },
-            });
-            approvalInstanceId = started.approval_instance_id;
-        } catch {
-            /* matrix belum ada — BAST tetap submitted; pemeriksa bisa decide langsung */
-        }
-
-        await audit(knex, ctx, tenantId, 'bast', bastId, 'submit', existing, {
-            bast_status: 'submitted',
-            bast_dokumen_url: dokumenUrl,
-            approval_instance_id: approvalInstanceId,
-        });
-
-        if (pemeriksa && pemeriksa !== ctx.userId) {
-            await notifySafe(knex, {
-                user_id: pemeriksa,
-                judul: 'BAST menunggu pemeriksaan',
-                pesan: 'Ada BAST yang diajukan dan menunggu keputusan Anda.',
-                entity_type: 'bast',
-                entity_id: bastId,
-            });
-        }
-
-        await notifyPics(
-            knex,
-            tenantId,
-            String(kontrak.paket_id),
-            ctx.userId,
-            'BAST diajukan',
-            'BAST paket Anda telah diajukan untuk pemeriksaan.',
-            bastId,
-        );
-
-        return {
-            result: {
-                ok: true,
-                bast_id: bastId,
-                contract_id: kontrakId,
-                bast_status: 'submitted',
-                approval_instance_id: approvalInstanceId,
-            },
-            message: 'BAST diajukan.',
-        };
-    } catch (err) {
-        if ((err as { message?: string })?.message?.startsWith('ERR_VALIDATE')) {
-            throw err;
-        }
-        reraiseDb(err);
-    }
-}
-
-/** Setujui BAST (submitted → approved). */
-async function bastApprove(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'bast');
-    const tenantId = tenantOf(ctx);
-    const bastId = requireUuid(params.bast_id);
-
-    const existing = await knex('bast')
-        .where({ bast_id: bastId, tenant_id: tenantId })
-        .first();
-    if (!existing) {
-        throw errValidate(KONTRAK_MSG.BAST_NOT_FOUND);
-    }
-
-    const row = existing as {
-        bast_id: string;
-        contract_id: string;
-        bast_status: string;
-        created_by?: string | null;
-    };
-    if (!canDecideBast(row.bast_status)) {
-        throw errValidate(KONTRAK_MSG.BAST_STATUS_ILLEGAL);
-    }
-
-    const kontrak = await fetchKontrak(knex, tenantId, row.contract_id);
-    const now = new Date();
-
-    await knex('bast').where({ bast_id: bastId }).update({
-        bast_status: 'approved',
-        approved_by: ctx.userId,
-        updated_by: ctx.userId,
-        updated_at: now,
-    });
-
-    await knex('contract').where({ contract_id: row.contract_id }).update({
-        contract_status: 'completed',
-        updated_by: ctx.userId,
-        updated_at: now,
-    });
-
-    await audit(knex, ctx, tenantId, 'bast', bastId, 'approve', existing, {
-        bast_status: 'approved',
-    });
-
-    if (row.created_by && row.created_by !== ctx.userId) {
-        await notifySafe(knex, {
-            user_id: row.created_by,
-            judul: 'BAST disetujui',
-            pesan: 'BAST Anda telah disetujui. Kinerja vendor dapat dilanjutkan di modul terkait.',
-            entity_type: 'bast',
-            entity_id: bastId,
-        });
-    }
-
-    await notifyPics(
-        knex,
-        tenantId,
-        String(kontrak.paket_id),
-        ctx.userId,
-        'BAST disetujui',
-        'BAST paket telah disetujui.',
-        bastId,
-    );
-
-    return {
-        result: {
-            ok: true,
-            bast_id: bastId,
-            contract_id: row.contract_id,
-            bast_status: 'approved',
-        },
-        message: 'BAST disetujui.',
-    };
-}
-
-/** Tolak BAST (submitted → rejected). */
-async function bastReject(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    await assertTable(knex, 'bast');
-    const tenantId = tenantOf(ctx);
-    const bastId = requireUuid(params.bast_id);
-
-    const existing = await knex('bast')
-        .where({ bast_id: bastId, tenant_id: tenantId })
-        .first();
-    if (!existing) {
-        throw errValidate(KONTRAK_MSG.BAST_NOT_FOUND);
-    }
-
-    const row = existing as {
-        bast_id: string;
-        contract_id: string;
-        bast_status: string;
-        created_by?: string | null;
-    };
-    if (!canDecideBast(row.bast_status)) {
-        throw errValidate(KONTRAK_MSG.BAST_STATUS_ILLEGAL);
-    }
-
-    const kontrak = await fetchKontrak(knex, tenantId, row.contract_id);
-    const now = new Date();
-
-    await knex('bast').where({ bast_id: bastId }).update({
-        bast_status: 'rejected',
-        updated_by: ctx.userId,
-        updated_at: now,
-    });
-
-    await audit(knex, ctx, tenantId, 'bast', bastId, 'reject', existing, {
-        bast_status: 'rejected',
-    });
-
-    if (row.created_by && row.created_by !== ctx.userId) {
-        await notifySafe(knex, {
-            user_id: row.created_by,
-            judul: 'BAST ditolak',
-            pesan: 'BAST Anda ditolak. Perbaiki dokumen lalu ajukan kembali.',
-            entity_type: 'bast',
-            entity_id: bastId,
-        });
-    }
-
-    await notifyPics(
-        knex,
-        tenantId,
-        String(kontrak.paket_id),
-        ctx.userId,
-        'BAST ditolak',
-        'BAST paket ditolak dan perlu diajukan ulang.',
-        bastId,
-    );
-
-    return {
-        result: {
-            ok: true,
-            bast_id: bastId,
-            contract_id: row.contract_id,
-            bast_status: 'rejected',
-        },
-        message: 'BAST ditolak.',
-    };
+/** Tolak aksi BAST lama — dipindah ke modul Berita Acara Serah Terima. */
+function bastMoved(): never {
+    throw errValidate(KONTRAK_MSG.BAST_MOVED);
 }
 
 /** Handoff kontrak ke Legal (pola A). */
@@ -1457,11 +1174,9 @@ export async function handle(
         case 'agreement_upsert':
             return agreementUpsert(knex, ctx, params);
         case 'bast_submit':
-            return bastSubmit(knex, ctx, params);
         case 'bast_approve':
-            return bastApprove(knex, ctx, params);
         case 'bast_reject':
-            return bastReject(knex, ctx, params);
+            return bastMoved();
         case 'kontrak_paket_picklist':
             return kontrakPaketPicklist(knex, ctx, params);
         case 'kontrak_handoff_legal':

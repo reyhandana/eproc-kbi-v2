@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — BAST pindah ke contract-bast
+
+### Changed
+
+- Handler menolak `bast_submit` / `bast_approve` / `bast_reject` dengan pesan ke modul Berita Acara Serah Terima. Logika domain pindah ke `eprocBastService`.
+- Tab BAST di UI tidak lagi mengajukan atau memutuskan; tombol membuka modul `contract-bast`.
+- SPEC: aksi BAST bukan tanggung jawab modul ini. Pencabutan RBAC dan relink tahap ada di skrip `279` (belum dieksekusi di tugas ini).
+
 ## 2026-10-24 — CM Fase 0 fondasi (Task 0.1, docs only)
 
 ### Changed

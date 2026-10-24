@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Implemented MVP pola B + Fase 2 pola A/C & Kick Off + Fase 3 TTE internal (Plan 14); **CM Fase 0:** batas diperjelas, BAST & rename tabel planned |
+| Status | Implemented MVP pola B + Fase 2 pola A/C & Kick Off + Fase 3 TTE internal (Plan 14); **CM Fase 0:** aksi BAST pindah ke `contract-bast` (kode). RBAC/tahap mengikuti skrip `279` setelah dieksekusi |
 | Plan | `docs/plans/14-kontrak.md`; Contract Management: `docs/superpowers/plans/2026-10-23-contract-management.md` |
 | Requirement | FSD-7.1–7.4; PRD §5.7 (kontrak); Tech Spec §4 / §6.1; Stage Architecture §6.2 / §8 (dual tulis tahap paket) |
 
@@ -10,7 +10,7 @@
 
 Modul **`kontrak`** = **penutupan pengadaan** per paket menang: buat header kontrak, repository versioning, PO/SPK, Agreement, Kick Off, TTE internal, handoff Legal — **tanpa** pelaksanaan pasca tanda tangan (modul **`contract`**) dan **tanpa** BAST operasional pelaksanaan (modul **`contract-bast`**, Task Fase 0).
 
-Tiga pola penutupan lewat flag tenant `contract_closure_pattern`. MVP **pola B** `po_spk_agreement_bast` saat ini masih mencakup BAST closure di UI/handler ini; **rencana CM Fase 0:** aksi/tahap BAST **pindah** ke `contract-bast`, sementara `kontrak` tetap PO/SPK + Agreement (+ opsional referensi BAST closure legacy sampai refactor selesai).
+Tiga pola penutupan lewat flag tenant `contract_closure_pattern`. Pola B tetap PO/SPK + Agreement di modul ini. Aksi `bast_submit` / `bast_approve` / `bast_reject` **tidak lagi dijalankan** di handler: pemanggil mendapat pesan untuk memakai modul `contract-bast`. Tab BAST hanya membuka modul itu lewat shell (`openModule`), bukan `module('contract-bast')`.
 
 **Rename tabel (planned migrasi Fase 0, Task 0.2–0.3):** `kontrak` → `contract`, `kontrak_versi` → `contract_version`, `kontrak_legal` → `contract_legal`; FK `kontrak_id` → `contract_id`. **Kode runtime dan DDL saat ini masih `kontrak*`** — SPEC mendeskripsikan target; jangan asumsikan rename sudah live.
 
@@ -25,7 +25,7 @@ Pelaksanaan (milestone, progres, termin, BAST execution, garansi, evaluasi): lih
 3. `kontrak_versi_add` — unggah/daftar versi dokumen (`draft` / `revisi` / `addendum`); UNIQUE `(kontrak_id, kontrak_versi_nomor)`; `log=1`.
 4. `po_spk_upsert` — isi PO/SPK: nominal, ruang lingkup, **ToP** di `po_spk_termin` (JSONB); hak ubah ToP dibatasi grup (config tenant / Task 2).
 5. `agreement_upsert` — lampirkan Agreement + tanggal tanda tangan.
-6. ~~BAST closure~~ — **pindah ke modul `contract-bast` (planned CM Fase 0).** Sementara runtime masih: `bast_submit`, `bast_approve`, `bast_reject` di handler `kontrak` (lihat tabel action — status *moving out*).
+6. BAST — **bukan lagi aksi modul ini.** Handler menolak `bast_*` dengan pesan pengguna. UI mengarah ke `contract-bast`. Skrip `279` mencabut action RBAC kontrak dan menautkan tahap `bast` ke modul baru (belum otomatis diterapkan).
 7. Stage hooks `po_spk` / `agreement` / **`bast` (relink ke `contract-bast`)** di `_shared/paketStages/`: orkestrasi tahap paket menulis ke tabel domain lewat Knex (dualitas kepemilikan — lihat Hubungan).
 
 ### Pola A — Fase 2 (`legal_handoff`)
@@ -54,16 +54,16 @@ Pelaksanaan (milestone, progres, termin, BAST execution, garansi, evaluasi): lih
 | `kontrak_status` (runtime) / `contract_status` (target) | Runtime: `draft` → `berjalan` → `selesai` \| `dibatalkan`. Target CM: lihat `docs/modules/contract/SPEC.md` (`active`, `completed`, …) |
 | `kontrak_versi_tipe` | `draft` \| `revisi` \| `addendum` |
 | `kontrak_legal_status` | `draft` → `handoff` → `dikembalikan` \| `selesai` |
-| `bast_status` | `draft` → `submitted` → `approved` \| `rejected` — **kepemilikan aksi UI/handler → `contract-bast` (planned);** tabel `bast` tetap domain bersama |
+| `bast_status` | `draft` → `submitted` → `approved` \| `rejected` — aksi di `contract-bast`; tabel `bast` tetap domain bersama. `bast_jenis` default `closure` untuk baris lama |
 
 **Isolasi kontrak (MVP):** UNIQUE `paket_id` — satu kontrak per paket.
 
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer` | Akses penuh semua action (wajib) |
-| `tim-pengadaan` | Insert kontrak, versi, PO/SPK, Agreement, picklist, baca (pola B/C); submit BAST **sementara** — pindah ke `contract-bast` |
+| `tim-pengadaan` | Insert kontrak, versi, PO/SPK, Agreement, picklist, baca (pola B/C). Submit BAST ada di `contract-bast` |
 | `legal` | Handoff / return Legal (pola A) + baca |
-| `pemeriksa-bast` | Approve/reject BAST **sementara di modul ini** — pindah ke `contract-bast` |
+| `pemeriksa-bast` | Tidak lagi memutuskan BAST di modul ini — approve/reject ada di `contract-bast` |
 | `executive` | Baca opsional (list/get) |
 
 ## Requirement yang Dicakup
@@ -107,7 +107,7 @@ Pelaksanaan (milestone, progres, termin, BAST execution, garansi, evaluasi): lih
 | `penetapan` | baca `penetapan` `ditetapkan` | Knex di handler kontrak — **bukan** `module('penetapan')` |
 | `paket` | baca paket/tahap; Stage `po_spk`/`agreement`/`bast` **juga menulis** tabel closure | Knex + stages di paket (dual tulis — dokumentasikan di SPEC paket) |
 | `contract` | sibling hub pelaksanaan | Navigasi `modulesStore`; baca tabel header yang sama setelah rename |
-| `contract-bast` | sibling; **overtake** aksi BAST | Tahap `bast` relink `md_tahap_module` (planned) |
+| `contract-bast` | sibling; pemilik aksi BAST | Tahap `bast` di-relink `md_tahap_module` oleh skrip `279` |
 | `vendor` | baca vendor; setelah BAST approved → kinerja (plan 05) | FK; skor kinerja **bukan** ditulis di sini |
 | `config-engine` | baca flag pola penutupan | Konfigurasi tenant |
 
@@ -134,9 +134,9 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 | `kontrak_versi_add` | `kontrak` | `versi_add` | Tambah versi dokumen | `developer`, `tim-pengadaan` | 1 |
 | `po_spk_upsert` | `po_spk` | `upsert` | Buat/ubah PO/SPK + ToP | `developer`, `tim-pengadaan` | 0 |
 | `agreement_upsert` | `agreement` | `upsert` | Buat/ubah Agreement | `developer`, `tim-pengadaan` | 0 |
-| `bast_submit` | `bast` | `submit` | Ajukan BAST — **moving out → `contract-bast`** | `developer`, `tim-pengadaan` | 0 |
-| `bast_approve` | `bast` | `approve` | Setujui BAST — **moving out → `contract-bast`** | `developer`, `pemeriksa-bast` | 1 |
-| `bast_reject` | `bast` | `reject` | Tolak BAST — **moving out → `contract-bast`** | `developer`, `pemeriksa-bast` | 1 |
+| `bast_submit` | `bast` | `submit` | Ditolak — arahkan ke `contract-bast`. Action dicabut skrip `279` | — | 0 |
+| `bast_approve` | `bast` | `approve` | Ditolak — arahkan ke `contract-bast`. Action dicabut skrip `279` | — | 1 |
+| `bast_reject` | `bast` | `reject` | Ditolak — arahkan ke `contract-bast`. Action dicabut skrip `279` | — | 1 |
 | `kontrak_paket_picklist` | `kontrak` | `paket_picklist` | Picklist paket siap kontrak | `developer`, `tim-pengadaan` | 0 |
 | `kontrak_handoff_legal` | `kontrak` | `handoff_legal` | Handoff ke Legal (pola A) | `developer`, `tim-pengadaan`, `legal` | 1 |
 | `kontrak_return_legal` | `kontrak` | `return_legal` | Kembalikan ke pengadaan (pola A) | `developer`, `legal` | 1 |
@@ -150,7 +150,7 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 | Peristiwa | Kanal | Penerima |
 |-----------|-------|----------|
 | Kontrak dibuat / versi ditambah | `fw_log_activity` (`log=1`) | Audit internal |
-| BAST approve / reject | `fw_log_activity` (`log=1`) + `eprocNotify` — **handler pindah ke `contract-bast` (planned)** | Pemeriksa, PIC, Tim Pengadaan |
+| BAST approve / reject | Pindah ke `contract-bast` (`eprocNotify` + audit) | Pemeriksa, PIC |
 | Handoff / return Legal (Fase 2) | `fw_log_activity` (`log=1`) + `eprocNotify` ke grup `legal` / `tim-pengadaan` | Legal / Tim Pengadaan |
 | Tutup kontrak pola C | `fw_log_activity` (`log=1`) | Audit internal |
 | Reminder jatuh tempo | Filter UI (MVP) / job opsional | Tim Pengadaan |
@@ -159,14 +159,13 @@ Konsumen lain membaca tabel `kontrak` / `bast` langsung lewat Knex di handler me
 
 - `fwModuleHelpers` (`listResponse`) — list paginasi (Task 2)
 - `fwUserFacingErrors` — gate penetapan, status ilegal
-- `eprocNotify` — notifikasi BAST / handoff (Task 2)
+- `eprocNotify` — notifikasi handoff Legal
 - `eprocAudit` — jejak domain bila dipakai
-- `eprocApproval` — opsional bila approval matrix dipakai untuk BAST di kemudian hari
 - `EprocDomainCard` — chrome Card UI (pola `master-metode`)
 
 ## UI
 
-- Kartu `EprocDomainCard` + `AppTable` daftar kiri / detail kanan (2 kolom di dalam kartu); tab versi / PO / Agreement / BAST (sementara) / Legal / Kick Off. Vue hanya `module('kontrak')`. Tab BAST **akan** hilang/pindah deep-link ke `contract-bast`.
+- Kartu `EprocDomainCard` + `AppTable` daftar kiri / detail kanan; tab versi / PO / Agreement / BAST (pengarah) / Legal / Kick Off. Vue hanya `module('kontrak')`. Tab BAST membuka `contract-bast` lewat `modulesStore.openModule`.
 
 ## Bukan Tanggung Jawab Modul Ini
 

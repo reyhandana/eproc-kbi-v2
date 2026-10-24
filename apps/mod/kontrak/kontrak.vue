@@ -28,6 +28,7 @@ import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import { useModulesStore } from '@/stores/modules';
 import EprocDomainCard from '../_shared/EprocDomainCard.vue';
 import KontrakSayaView from './components/KontrakSayaView.vue';
 import './kontrak.css';
@@ -43,6 +44,8 @@ const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
+/** Navigasi tab ke modul BAST tanpa memanggil API modul lain. */
+const modulesStore = useModulesStore();
 const { formatUserFacingError, formatDate, formatCurrency } = useUtils();
 /** Akun penyedia: hanya melihat kontrak miliknya (aksi kontrak_saya_*), bukan layar kelola panitia. */
 const isPenyedia = computed(() => can('kontrak_saya_list') && !can('kontrak_list'));
@@ -108,12 +111,6 @@ const poForm = reactive({
 const agreementForm = reactive({
   agreement_url: '',
   agreement_tanggal_tanda_tangan: null,
-});
-
-/** Form BAST. */
-const bastForm = reactive({
-  bast_dokumen_url: '',
-  bast_pemeriksa_user_id: '',
 });
 
 /** Form handoff/return Legal (pola A). */
@@ -190,26 +187,6 @@ function statusSeverity(status) {
       return 'secondary';
   }
 }
-
-/** Severity status BAST. */
-function bastSeverity(status) {
-  switch (String(status || '').trim()) {
-    case 'submitted':
-      return 'warn';
-    case 'approved':
-      return 'success';
-    case 'rejected':
-      return 'danger';
-    default:
-      return 'secondary';
-  }
-}
-
-/** BAST terbaru dari detail. */
-const latestBast = computed(() => {
-  const list = detail.value?.bast;
-  return Array.isArray(list) && list.length ? list[0] : null;
-});
 
 /** Pola penutupan kontrak terpilih. */
 const detailPola = computed(() => String(detail.value?.contract_pola_penutupan ?? '').trim());
@@ -290,9 +267,6 @@ function hydrateFormsFromDetail(d) {
   agreementForm.agreement_tanggal_tanda_tangan = d.agreement?.agreement_tanggal_tanda_tangan
     ? new Date(d.agreement.agreement_tanggal_tanda_tangan)
     : null;
-  const bast = Array.isArray(d.bast) && d.bast.length ? d.bast[0] : null;
-  bastForm.bast_dokumen_url = bast?.bast_dokumen_url ?? '';
-  bastForm.bast_pemeriksa_user_id = bast?.bast_pemeriksa_user_id ?? '';
   legalForm.contract_legal_tanggal = d.contract_legal?.contract_legal_tanggal
     ? new Date(d.contract_legal.contract_legal_tanggal)
     : null;
@@ -488,67 +462,18 @@ async function saveAgreement() {
   }
 }
 
-/** Ajukan BAST. */
-async function submitBast() {
-  if (!can('bast_submit') || !selectedId.value) return;
-  saving.value = true;
-  try {
-    const res = await module(MODULE_ID, 'bast', 'submit', {
-      contract_id: selectedId.value,
-      bast_dokumen_url: bastForm.bast_dokumen_url,
-      bast_pemeriksa_user_id: bastForm.bast_pemeriksa_user_id || undefined,
-    });
-    toast.success(res.message || 'BAST diajukan');
-    await Promise.all([loadDetail(selectedId.value), loadList()]);
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Setujui BAST. */
-async function approveBast() {
-  if (!can('bast_approve') || !latestBast.value) return;
-  const ok = await confirm(
-    'Setujui BAST?',
-    'Keputusan ini dicatat di audit. Kinerja vendor dapat dilanjutkan di modul terkait.',
+/** Buka modul BAST pada tab baru, membawa kontrak yang sedang dibuka. */
+function openBastModule() {
+  modulesStore.openModule(
+    {
+      module_id: 'contract-bast',
+      name: 'Berita Acara Serah Terima',
+      icon: 'ti ti-clipboard-check',
+    },
+    false,
+    selectedId.value ? { contract_id: selectedId.value } : null,
+    true,
   );
-  if (!ok) return;
-  saving.value = true;
-  try {
-    const res = await module(MODULE_ID, 'bast', 'approve', {
-      bast_id: latestBast.value.bast_id,
-    });
-    toast.success(res.message || 'BAST disetujui');
-    await Promise.all([loadDetail(selectedId.value), loadList()]);
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Tolak BAST. */
-async function rejectBast() {
-  if (!can('bast_reject') || !latestBast.value) return;
-  const ok = await confirm(
-    'Tolak BAST?',
-    'Pengaju dapat memperbaiki dokumen dan mengajukan ulang.',
-  );
-  if (!ok) return;
-  saving.value = true;
-  try {
-    const res = await module(MODULE_ID, 'bast', 'reject', {
-      bast_id: latestBast.value.bast_id,
-    });
-    toast.success(res.message || 'BAST ditolak');
-    await Promise.all([loadDetail(selectedId.value), loadList()]);
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  } finally {
-    saving.value = false;
-  }
 }
 
 /** Handoff kontrak ke Legal (pola A). */
@@ -636,7 +561,7 @@ async function tutupSimpleKontrak() {
   if (!can('kontrak_tutup_simple') || !selectedId.value) return;
   const ok = await confirm(
     'Tutup kontrak?',
-    'Kontrak pola SPK sederhana akan ditandai selesai. Agreement dan BAST opsional.',
+    'Kontrak pola SPK sederhana akan ditandai selesai. Agreement opsional.',
   );
   if (!ok) return;
   saving.value = true;
@@ -694,7 +619,7 @@ onMounted(boot);
     <EprocDomainCard
       v-else
       title="Kontrak & Penutupan"
-      description="Pola penutupan dari flag tenant: A (Legal), B (PO/Agreement/BAST), C (SPK sederhana). Kick Off untuk semua pola."
+      description="Pola penutupan: A (Legal), B (PO/Agreement), C (SPK sederhana). BAST di modul terpisah. Kick Off untuk semua pola."
       icon="ti ti-file-text"
     >
       <template #actions>
@@ -907,8 +832,8 @@ onMounted(boot);
                       Periode: {{ dt(detail.contract_mulai) }} – {{ dt(detail.contract_selesai) }}
                     </p>
                     <Message v-if="isPolaC" severity="info" class="mt-2 mb-2" :closable="false">
-                      Pola C: cukup versi dokumen SPK. Agreement dan BAST opsional; gunakan tombol
-                      tutup kontrak setelah versi diunggah.
+                      Pola C: cukup versi dokumen SPK. Agreement opsional. BAST ada di modul
+                      Berita Acara Serah Terima. Tutup kontrak setelah versi diunggah.
                     </Message>
                     <div v-if="isPolaA && (can('kontrak_handoff_legal') || can('kontrak_return_legal'))" class="ek-actions mt-2">
                       <Button
@@ -1055,58 +980,15 @@ onMounted(boot);
                   </TabPanel>
 
                   <TabPanel value="bast">
-                    <Message v-if="isPolaC" severity="secondary" class="mb-2" :closable="false">
-                      BAST opsional pada pola SPK sederhana.
+                    <Message severity="info" class="mb-2" :closable="false">
+                      Pengajuan dan keputusan BAST ada di modul Berita Acara Serah Terima.
                     </Message>
-                    <div v-if="latestBast" class="ek-meta">
-                      <Tag
-                        :value="latestBast.bast_status"
-                        :severity="bastSeverity(latestBast.bast_status)"
-                      />
-                    </div>
-                    <div v-if="can('bast_submit')" class="ek-form-grid">
-                      <div class="ek-field" style="grid-column: 1 / -1">
-                        <label>URL dokumen BAST</label>
-                        <InputText v-model="bastForm.bast_dokumen_url" class="w-full" />
-                      </div>
-                      <div class="ek-field">
-                        <label>User ID pemeriksa</label>
-                        <InputText v-model="bastForm.bast_pemeriksa_user_id" class="w-full" />
-                      </div>
-                      <div class="ek-actions">
-                        <Button
-                          label="Ajukan BAST"
-                          icon="pi pi-send"
-                          size="small"
-                          :loading="saving"
-                          @click="submitBast"
-                        />
-                      </div>
-                    </div>
-                    <div
-                      v-if="latestBast?.bast_status === 'submitted'"
-                      class="ek-actions"
-                    >
-                      <Button
-                        v-if="can('bast_approve')"
-                        label="Setujui"
-                        icon="pi pi-check"
-                        severity="success"
-                        size="small"
-                        :loading="saving"
-                        @click="approveBast"
-                      />
-                      <Button
-                        v-if="can('bast_reject')"
-                        label="Tolak"
-                        icon="pi pi-times"
-                        severity="danger"
-                        size="small"
-                        outlined
-                        :loading="saving"
-                        @click="rejectBast"
-                      />
-                    </div>
+                    <Button
+                      label="Buka Berita Acara"
+                      icon="pi pi-external-link"
+                      size="small"
+                      @click="openBastModule"
+                    />
                   </TabPanel>
 
                   <TabPanel v-if="isPolaA" value="legal">
