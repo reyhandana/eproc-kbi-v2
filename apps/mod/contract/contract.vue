@@ -2,26 +2,23 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
 import DatePicker from 'primevue/datepicker';
-import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
-import ProgressSpinner from 'primevue/progressspinner';
 import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
+import { useContractView } from '@/composables/useContractView';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
-import ContractDetailView from './components/ContractDetailView.vue';
 import ContractListView from './components/ContractListView.vue';
-import { DOCUMENT_TYPE_LABEL, PAYMENT_METHOD_LABEL, PROGRESS_METHOD_LABEL, TYPE_LABEL } from './components/contractStatus.js';
+import { PAYMENT_METHOD_LABEL, PROGRESS_METHOD_LABEL, TYPE_LABEL } from './components/contractStatus.js';
 import './contract.css';
 
 // ============================================================
@@ -30,18 +27,19 @@ import './contract.css';
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'contract';
 
-/** Payload tab: contract_id + focus_at dari dashboard membuka detail. */
+/** Payload tab: contract_id + focus_at dari dashboard membuka profil. */
 const props = defineProps({
   payload: { type: Object, default: null },
 });
 
-/** Dispatcher API + RBAC + konfirmasi + formatter. */
+/** Dispatcher API + RBAC + konfirmasi + formatter + pembuka profil. */
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
-const { formatUserFacingError, formatRupiah } = useUtils();
+const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
+const { openContractView } = useContractView(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL
@@ -77,34 +75,18 @@ const breadcrumbCurrent = computed(() => moduleTitle.value);
 // ============================================================
 // STATE
 // ============================================================
-/** Layar aktif: list | detail. */
-const currentView = ref('list');
-/** Detail kontrak aktif. */
-const detail = ref(null);
 /** Error muat halaman. */
 const pageError = ref('');
-/** Spinner muat detail. */
-const bootLoading = ref(false);
 /** Ref daftar agar bisa dimuat ulang. */
 const listRef = ref(null);
-/** Daftar perlu sinkron setelah mutasi. */
-const listDirty = ref(false);
 /** Aktor penyedia (sembunyikan filter vendor). */
 const vendorScope = ref(false);
 /** Sedang menyimpan / mengaktifkan. */
 const saving = ref(false);
-/** Dialog ubah meta. */
+/** Dialog ubah meta dari daftar (form penuh ada di contract-edit nanti). */
 const showMeta = ref(false);
-/** Dialog meta dokumen. */
-const showDoc = ref(false);
-/** Dialog ajukan addendum. */
-const showAmd = ref(false);
 /** Galat di dalam dialog. */
 const metaError = ref('');
-/** Galat simpan dokumen. */
-const docError = ref('');
-/** Galat simpan addendum. */
-const amdError = ref('');
 /** Pilihan unit untuk dialog. */
 const unitOptions = ref([]);
 /** Isian dialog meta. */
@@ -123,31 +105,11 @@ const form = reactive({
   contract_pajak_catatan: '',
   unit_nama: '',
 });
-/** Isian meta dokumen (tautan, jenis, versi). */
-const docForm = reactive({
-  contract_id: '',
-  contract_document_id: '',
-  contract_document_tipe: '',
-  contract_document_nama: '',
-  contract_document_url: '',
-  contract_document_versi: null,
-  contract_document_final: false,
-});
-/** Isian ajuan addendum. Delta 0 berarti hanya mengubah tanggal. */
-const amdForm = reactive({
-  alasan: '',
-  efektif: null,
-  delta: null,
-  url: '',
-  selesai: null,
-});
 
 /** Opsi jenis / metode (nilai kanonik). */
 const typeOptions = Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label }));
 const progressOptions = Object.entries(PROGRESS_METHOD_LABEL).map(([value, label]) => ({ value, label }));
 const paymentOptions = Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => ({ value, label }));
-/** Pilihan jenis dokumen. */
-const documentTypeOptions = Object.entries(DOCUMENT_TYPE_LABEL).map(([value, label]) => ({ value, label }));
 
 /** Unit dialog: daftar master plus unit yang sedang terpasang. */
 const unitSelect = computed(() => {
@@ -161,7 +123,7 @@ const unitSelect = computed(() => {
 // ============================================================
 // HELPERS
 // ============================================================
-/** Payload list/picklist: array langsung atau bungkus lama. */
+/** Payload picklist: array langsung atau bungkus lama. */
 function unwrapList(data) {
   return Array.isArray(data) ? data : (data?.result ?? []);
 }
@@ -174,11 +136,6 @@ function parseIsoDate(value) {
   return new Date(year, month - 1, day);
 }
 
-/** Rupiah ringkas untuk pratinjau dialog. */
-function moneyText(value) {
-  return value == null || value === '' || Number.isNaN(Number(value)) ? '—' : formatRupiah(Number(value));
-}
-
 /** Date picker menjadi YYYY-MM-DD. */
 function toIsoDate(value) {
   if (!value) return null;
@@ -189,7 +146,7 @@ function toIsoDate(value) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-/** Isi dialog dari baris daftar atau detail. */
+/** Isi dialog dari baris daftar. */
 function fillForm(row) {
   form.contract_id = String(row?.contract_id ?? '');
   form.contract_title = row?.contract_title ?? '';
@@ -229,54 +186,14 @@ async function loadBoot() {
   }
 }
 
-/** Muat detail satu kontrak, plus daftar addendum bila diizinkan. */
-async function loadDetail(id) {
-  const res = await module(MODULE_ID, 'contract', 'get', { contract_id: id });
-  const row = res?.result ?? null;
-  if (row && can('amendment_list')) {
-    try {
-      const listed = await module(MODULE_ID, 'amendment', 'list', { contract_id: id });
-      row.addendum = unwrapList(listed.result);
-    } catch {
-      row.addendum = [];
-    }
-  }
-  detail.value = row;
-}
-
-/** Kembali ke daftar; muat ulang bila ada perubahan. */
-async function goList(opts = {}) {
-  currentView.value = 'list';
-  detail.value = null;
-  pageError.value = '';
-  if (opts.refresh || listDirty.value) {
-    listDirty.value = false;
-    await listRef.value?.reload?.();
-  }
-}
-
-/** Buka detail. */
-async function goDetail(row) {
-  bootLoading.value = true;
-  pageError.value = '';
-  try {
-    await loadDetail(row.contract_id);
-    currentView.value = 'detail';
-  } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    bootLoading.value = false;
-  }
-}
-
-/** Buka dialog ubah meta. */
+/** Buka dialog ubah meta dari baris daftar. */
 function openMeta(row) {
   fillForm(row);
   metaError.value = '';
   showMeta.value = true;
 }
 
-/** Simpan meta lalu segarkan detail/daftar. */
+/** Simpan meta lalu segarkan daftar. */
 async function saveMeta() {
   saving.value = true;
   metaError.value = '';
@@ -297,9 +214,7 @@ async function saveMeta() {
     });
     toast.success(res.message || 'Data kontrak disimpan.');
     showMeta.value = false;
-    listDirty.value = true;
-    if (currentView.value === 'detail') await loadDetail(form.contract_id);
-    else await goList({ refresh: true });
+    await listRef.value?.reload?.();
   } catch (e) {
     metaError.value = formatUserFacingError(e);
   } finally {
@@ -307,139 +222,7 @@ async function saveMeta() {
   }
 }
 
-/** Pratinjau nilai berjalan bila addendum ini disetujui. */
-const previewNilai = computed(() => {
-  const base = Number(detail.value?.current_value ?? detail.value?.contract_nilai ?? 0);
-  const delta = Number(amdForm.delta ?? 0);
-  if (!Number.isFinite(base) || !Number.isFinite(delta)) return null;
-  return base + delta;
-});
-
-/** Buka dialog ajuan addendum. */
-function openAmendment() {
-  amdForm.alasan = '';
-  amdForm.efektif = null;
-  amdForm.delta = null;
-  amdForm.url = '';
-  amdForm.selesai = null;
-  amdError.value = '';
-  showAmd.value = true;
-}
-
-/** Ajukan addendum lalu muat ulang detail. Nilai berjalan belum berubah. */
-async function saveAmendment() {
-  if (!detail.value?.contract_id) return;
-  if (!String(amdForm.alasan ?? '').trim() || !amdForm.efektif || amdForm.delta == null) {
-    amdError.value = 'Alasan, tanggal efektif, dan perubahan nilai wajib diisi. Isi 0 bila hanya mengubah tanggal.';
-    return;
-  }
-  saving.value = true;
-  amdError.value = '';
-  try {
-    const res = await module(MODULE_ID, 'amendment', 'submit', {
-      contract_id: detail.value.contract_id,
-      reason: String(amdForm.alasan).trim(),
-      effective_date: toIsoDate(amdForm.efektif),
-      value_delta: amdForm.delta,
-      document_url: String(amdForm.url ?? '').trim() || null,
-      end_date: toIsoDate(amdForm.selesai),
-    });
-    toast.success(res.message || 'Addendum diajukan.');
-    showAmd.value = false;
-    listDirty.value = true;
-    await loadDetail(detail.value.contract_id);
-  } catch (e) {
-    amdError.value = formatUserFacingError(e);
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Setujui atau tolak addendum yang menunggu. */
-async function decideAmendment(item, keputusan) {
-  if (!detail.value?.contract_id || !item?.contract_amendment_id) return;
-  /** Setujui mengubah nilai berjalan; tolak hanya menutup ajuan. */
-  const setuju = keputusan === 'approve';
-  const ok = await confirm(
-    setuju ? 'Setujui addendum?' : 'Tolak addendum?',
-    setuju
-      ? 'Nilai berjalan akan berubah. Nilai awal serta riwayat pembayaran dan progres tetap tersimpan.'
-      : 'Addendum ini tidak mengubah nilai kontrak.',
-    setuju ? 'Ya, setujui' : 'Ya, tolak',
-  );
-  if (!ok) return;
-  saving.value = true;
-  try {
-    const res = await module(MODULE_ID, 'amendment', 'approve', {
-      contract_id: detail.value.contract_id,
-      contract_amendment_id: item.contract_amendment_id,
-      keputusan,
-    });
-    toast.success(res.message || (setuju ? 'Addendum disetujui.' : 'Addendum ditolak.'));
-    listDirty.value = true;
-    await loadDetail(detail.value.contract_id);
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Buka dialog dokumen baru. */
-function openDocument() {
-  docForm.contract_id = String(detail.value?.contract_id ?? '');
-  docForm.contract_document_id = '';
-  docForm.contract_document_tipe = '';
-  docForm.contract_document_nama = '';
-  docForm.contract_document_url = '';
-  docForm.contract_document_versi = null;
-  docForm.contract_document_final = false;
-  docError.value = '';
-  showDoc.value = true;
-}
-
-/** Buka dialog ubah dokumen yang belum final. */
-function openDocumentEdit(doc) {
-  docForm.contract_id = String(detail.value?.contract_id ?? '');
-  docForm.contract_document_id = String(doc?.contract_document_id ?? '');
-  docForm.contract_document_tipe = doc?.contract_document_tipe ?? '';
-  docForm.contract_document_nama = doc?.contract_document_nama ?? '';
-  docForm.contract_document_url = doc?.contract_document_url ?? '';
-  docForm.contract_document_versi = doc?.contract_document_versi == null ? null : Number(doc.contract_document_versi);
-  docForm.contract_document_final = Boolean(doc?.contract_document_final);
-  docError.value = '';
-  showDoc.value = true;
-}
-
-/** Simpan meta dokumen lalu muat ulang detail. */
-async function saveDocument() {
-  if (!docForm.contract_document_tipe || !String(docForm.contract_document_url ?? '').trim()) {
-    docError.value = 'Jenis dan tautan dokumen wajib diisi.';
-    return;
-  }
-  saving.value = true;
-  docError.value = '';
-  try {
-    const res = await module(MODULE_ID, 'document', 'upsert', {
-      contract_id: docForm.contract_id,
-      contract_document_id: docForm.contract_document_id || undefined,
-      contract_document_tipe: docForm.contract_document_tipe,
-      contract_document_nama: docForm.contract_document_nama || null,
-      contract_document_url: String(docForm.contract_document_url).trim(),
-      contract_document_versi: docForm.contract_document_versi,
-      contract_document_final: vendorScope.value ? false : docForm.contract_document_final,
-    });
-    toast.success(res.message || 'Dokumen berhasil disimpan.');
-    showDoc.value = false;
-    await loadDetail(docForm.contract_id);
-  } catch (e) {
-    docError.value = formatUserFacingError(e);
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Aktifkan kontrak setelah konfirmasi. */
+/** Aktifkan kontrak dari daftar setelah konfirmasi. */
 async function handleActivate(row) {
   const nama = row?.contract_title || row?.contract_nomor || 'kontrak ini';
   const ok = await confirm('Aktifkan kontrak?', `"${nama}" akan berstatus aktif.`, 'Ya, aktifkan');
@@ -448,14 +231,17 @@ async function handleActivate(row) {
   try {
     const res = await module(MODULE_ID, 'contract', 'activate', { contract_id: row.contract_id });
     toast.success(res.message || 'Kontrak diaktifkan.');
-    listDirty.value = true;
-    if (currentView.value === 'detail') await loadDetail(row.contract_id);
-    else await goList({ refresh: true });
+    await listRef.value?.reload?.();
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
     saving.value = false;
   }
+}
+
+/** Muat ulang daftar bila profil menyimpan kontrak. */
+function onContractSaved() {
+  void listRef.value?.reload?.();
 }
 
 // ============================================================
@@ -466,23 +252,29 @@ watch(
   () => props.payload?.focus_at,
   () => {
     const id = String(props.payload?.contract_id ?? '').trim();
-    if (id) void goDetail({ contract_id: id });
+    if (!id) return;
+    openContractView({
+      contract_id: id,
+      contract_title: props.payload?.title || props.payload?.contract_title,
+      contract_nomor: props.payload?.contract_nomor,
+    });
   },
   { immediate: true },
 );
 
 onMounted(() => {
   void loadBoot();
+  window.addEventListener('fw:contract-saved', onContractSaved);
 });
+
+onUnmounted(() => window.removeEventListener('fw:contract-saved', onContractSaved));
 </script>
 
 <template>
   <div class="module-contract">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
-    <div v-if="bootLoading" class="ct-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 
     <ContractListView
-      v-show="currentView === 'list'"
       ref="listRef"
       :module-id="MODULE_ID"
       :module-title="moduleTitle"
@@ -490,26 +282,10 @@ onMounted(() => {
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
       :vendor-scope="vendorScope"
-      @view="goDetail"
+      @view="openContractView"
       @edit="openMeta"
       @activate="handleActivate"
       @error="pageError = $event"
-    />
-
-    <ContractDetailView
-      v-if="currentView === 'detail' && detail"
-      :module-id="MODULE_ID"
-      :breadcrumb-group="breadcrumbGroup"
-      :breadcrumb-current="breadcrumbCurrent"
-      :row="detail"
-      :busy="saving"
-      @back="goList()"
-      @edit="openMeta(detail)"
-      @activate="handleActivate(detail)"
-      @add-document="openDocument"
-      @edit-document="openDocumentEdit"
-      @add-amendment="openAmendment"
-      @decide-amendment="decideAmendment"
     />
 
     <AppModalDialog
@@ -571,113 +347,6 @@ onMounted(() => {
       <template #footer>
         <Button label="Batal" severity="secondary" outlined @click="showMeta = false" />
         <Button label="Simpan" icon="pi pi-check" :loading="saving" @click="saveMeta" />
-      </template>
-    </AppModalDialog>
-
-    <AppModalDialog
-      v-model:visible="showDoc"
-      variant="primary"
-      icon="pi pi-paperclip"
-      :title="docForm.contract_document_id ? 'Ubah dokumen' : 'Tambah dokumen'"
-      subtitle="Tautan berkas, jenis, dan nomor versi"
-      dialog-class="ct-dialog"
-      width="min(36rem, 96vw)"
-    >
-      <Message v-if="docError" severity="error" :closable="false" class="mb-3">{{ docError }}</Message>
-      <div class="grid grid-cols-1 gap-3">
-        <div>
-          <label class="ct-label" for="ct-doc-tipe">Jenis <span class="ct-req">*</span></label>
-          <Select
-            id="ct-doc-tipe"
-            v-model="docForm.contract_document_tipe"
-            :options="documentTypeOptions"
-            option-label="label"
-            option-value="value"
-            placeholder="Pilih jenis"
-            size="small"
-            class="w-full"
-          />
-        </div>
-        <div>
-          <label class="ct-label" for="ct-doc-nama">Nama</label>
-          <InputText id="ct-doc-nama" v-model="docForm.contract_document_nama" class="w-full" size="small" maxlength="255" />
-        </div>
-        <div>
-          <label class="ct-label" for="ct-doc-url">Tautan <span class="ct-req">*</span></label>
-          <InputText id="ct-doc-url" v-model="docForm.contract_document_url" class="w-full" size="small" placeholder="https://" />
-        </div>
-        <div>
-          <label class="ct-label" for="ct-doc-versi">Versi</label>
-          <InputNumber
-            id="ct-doc-versi"
-            v-model="docForm.contract_document_versi"
-            :min="1"
-            :max="999"
-            :use-grouping="false"
-            placeholder="Otomatis"
-            size="small"
-            class="w-full"
-          />
-        </div>
-        <div v-if="!vendorScope" class="flex items-center gap-2">
-          <Checkbox v-model="docForm.contract_document_final" binary input-id="ct-doc-final" />
-          <label for="ct-doc-final">Tandai sebagai dokumen final</label>
-        </div>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showDoc = false" />
-        <Button label="Simpan" icon="pi pi-check" :loading="saving" @click="saveDocument" />
-      </template>
-    </AppModalDialog>
-
-    <AppModalDialog
-      v-model:visible="showAmd"
-      variant="primary"
-      icon="pi pi-file-edit"
-      title="Ajukan addendum"
-      subtitle="Perubahan nilai atau tanggal. Persetujuan hanya menggeser nilai berjalan."
-      dialog-class="ct-dialog"
-      width="min(36rem, 96vw)"
-    >
-      <Message v-if="amdError" severity="error" :closable="false" class="mb-3">{{ amdError }}</Message>
-      <Message severity="info" :closable="false" class="mb-3">
-        Nilai awal tetap {{ moneyText(detail?.initial_value ?? detail?.contract_nilai) }}.
-        Bila disetujui, nilai berjalan menjadi {{ moneyText(previewNilai) }}.
-      </Message>
-      <div class="grid grid-cols-1 gap-3">
-        <div>
-          <label class="ct-label" for="ct-amd-alasan">Alasan <span class="ct-req">*</span></label>
-          <Textarea id="ct-amd-alasan" v-model="amdForm.alasan" rows="3" class="w-full" auto-resize maxlength="4000" />
-        </div>
-        <div>
-          <label class="ct-label" for="ct-amd-efektif">Tanggal efektif <span class="ct-req">*</span></label>
-          <DatePicker id="ct-amd-efektif" v-model="amdForm.efektif" date-format="dd MM yy" show-icon size="small" class="w-full" />
-        </div>
-        <div>
-          <label class="ct-label" for="ct-amd-delta">Perubahan nilai (Rp) <span class="ct-req">*</span></label>
-          <InputNumber
-            id="ct-amd-delta"
-            v-model="amdForm.delta"
-            mode="decimal"
-            locale="id-ID"
-            :min-fraction-digits="0"
-            :max-fraction-digits="2"
-            size="small"
-            class="w-full"
-          />
-        </div>
-        <div>
-          <label class="ct-label" for="ct-amd-url">Tautan dokumen</label>
-          <InputText id="ct-amd-url" v-model="amdForm.url" class="w-full" size="small" placeholder="https://" />
-        </div>
-        <div>
-          <label class="ct-label" for="ct-amd-selesai">Tanggal selesai baru</label>
-          <DatePicker id="ct-amd-selesai" v-model="amdForm.selesai" date-format="dd MM yy" show-icon size="small" class="w-full" />
-        </div>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showAmd = false" />
-        <Button label="Ajukan" icon="pi pi-send" :loading="saving" @click="saveAmendment" />
       </template>
     </AppModalDialog>
   </div>

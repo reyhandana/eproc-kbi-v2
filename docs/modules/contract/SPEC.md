@@ -2,23 +2,23 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Implementasi (Fase 1 hub list/detail) |
+| Status | Implementasi (daftar saja; profil di `contract-view`) |
 | Plan | `docs/superpowers/plans/2026-10-23-contract-management.md` |
 | Design | `docs/superpowers/specs/2026-10-23-contract-management-design.md` |
 | Requirement | `docs/requirement/contract_management.md` |
 
 ## Tujuan Modul
 
-Modul **`contract`** adalah hub pelaksanaan kontrak pasca penandatanganan: daftar portofolio, detail dengan KPI ringkas, dan deep-link ke modul sibling. Modul ini bukan penutupan pengadaan (PO/SPK, Agreement, Kick Off, TTE) — itu tetap di modul **`kontrak`**.
+Modul **`contract`** adalah daftar pelaksanaan kontrak pasca penandatanganan. Profil (hero, tab, dokumen, addendum, riwayat) ada di **`contract-view`**, dibuka lewat `useContractView`. Modul ini bukan penutupan pengadaan (PO/SPK, Agreement, Kick Off, TTE) — itu di **`contract-closure`**.
 
 ## Flow
 
 1. Header kontrak sudah ada (dibuat dari penutupan `kontrak`, atau status masih `draft` / `pending_approval`).
 2. Pengguna membuka **`contract`**. Daftar memfilter tenant; penyedia hanya melihat kontraknya (`vendor_user`); PIC murni (`contract-owner` tanpa grup luas) hanya kontrak dengan `pic_user_id` dirinya.
-3. Detail menampilkan hero, KPI, tab Ringkasan, deep-link sibling, addendum, dokumen (meta tautan), dan riwayat audit lintas entitas kontrak.
-4. Tim pengadaan mengaktifkan kontrak (`draft` atau `pending_approval` → `active`) dan mengubah meta header. Pengajuan progres, tagihan, dan BAST dilakukan di modul sibling. Meta dokumen (jenis, nama, tautan, versi, final) dicatat di tab Dokumen.
-5. Addendum diajukan dari tab Addendum pada kontrak `active` atau `suspended`. Pengajuan belum mengubah nilai. Persetujuan menggeser `current_value` sebesar delta dan, bila diisi, tanggal selesai serta jatuh tempo milestone/termin. `initial_value` dan baris `contract_version` tidak ditimpa. Progres, tagihan, pembayaran, dan BAST tidak dihapus. Penolakan hanya mengubah status addendum.
-6. Dashboard portofolio membuka detail kontrak ini lewat payload `contract_id` dan `focus_at`. Modul ini tidak memanggil API dashboard.
+3. Klik judul atau ikon mata membuka **`contract-view`** (tab multi-instance). Modul ini tidak merender detail inline.
+4. Pensil di daftar mengubah meta header lewat dialog. Aktivasi dari menu daftar (`draft` atau `pending_approval` → `active`). Profil juga bisa mengubah meta, mengaktifkan, mencatat dokumen, dan mengajukan addendum. Pengajuan progres, tagihan, dan BAST dilakukan di modul sibling.
+5. Addendum diajukan dari tab Addendum di `contract-view` pada kontrak `active` atau `suspended`. Pengajuan belum mengubah nilai. Persetujuan menggeser `current_value` sebesar delta dan, bila diisi, tanggal selesai serta jatuh tempo milestone/termin. `initial_value` dan baris `contract_version` tidak ditimpa. Progres, tagihan, pembayaran, dan BAST tidak dihapus. Penolakan hanya mengubah status addendum.
+6. Dashboard portofolio membuka tab daftar ini dengan `contract_id` dan `focus_at`. Daftar lalu membuka `contract-view`. Modul ini tidak memanggil API dashboard.
 
 ### Status / state
 
@@ -89,7 +89,8 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 | `contract-bast` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-warranty` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-vendor-eval` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
-| `contract-dashboard` | masuk | Tab ini menerima `contract_id` + `focus_at` lalu membuka detail |
+| `contract-view` | profil | `useContractView` — Vue daftar tidak memanggil `module('contract-view')` |
+| `contract-dashboard` | masuk | Tab daftar menerima `contract_id` + `focus_at`, lalu membuka `contract-view` |
 
 ## Method Luar yang Tersedia (Action Proxy)
 
@@ -143,7 +144,8 @@ Pengingat terjadwal (bukan saat simpan) dan peristiwa Fase 2 (garansi, evaluasi)
 
 ## Bukan Tanggung Jawab Modul Ini
 
-- Membuat header dari penetapan, PO/SPK, Agreement, Kick Off, TTE — modul **`kontrak`**
+- Profil hero, tab dokumen (pratinjau), addendum, dan riwayat — **`contract-view`**
+- Membuat header dari penetapan, PO/SPK, Agreement, Kick Off, TTE — modul **`contract-closure`**
 - Milestone, laporan progres, verifikasi — **`contract-progress`**
 - Termin, tagihan, sinkron bayar — **`contract-payment`**
 - Pemeriksaan dan BAST — **`contract-bast`**

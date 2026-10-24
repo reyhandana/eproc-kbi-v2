@@ -2,6 +2,25 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Daftar saja
+
+### Added
+
+- Klik baris membuka profil `contract-view` lewat `useContractView`. Deep-link dashboard (`contract_id` + `focus_at`) ikut membuka profil itu.
+- Daftar memuat ulang saat profil mengirim `fw:contract-saved`.
+
+### Changed
+
+- Layar ini tidak lagi menampilkan detail inline. Dialog ubah meta dan aksi aktifkan tetap di daftar.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- `ContractDetailView` (pindah ke modul `contract-view`).
+
 ## 2026-10-24 — Verifikasi Fase 2–3
 
 ### Added
