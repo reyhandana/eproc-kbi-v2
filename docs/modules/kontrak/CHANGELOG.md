@@ -1,5 +1,17 @@
 # Changelog: kontrak
 
+Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
+
+## 2026-10-24 — CM Fase 0 fondasi (Task 0.1, docs only)
+
+### Changed
+
+- `SPEC.md` — batas modul = penutupan pengadaan (PO/SPK, Agreement, Kick Off, TTE, Legal); BAST aksi/tahap **planned pindah** ke `contract-bast`; rename tabel `kontrak*` → `contract*` dicatat sebagai migrasi planned (runtime masih `kontrak*`); hub pelaksanaan → modul `contract`; link plan Contract Management.
+
+### Added
+
+- (tidak ada perubahan kode)
+
 ## 2026-10-15 — akses penyedia (hanya baca)
 
 ### Added
