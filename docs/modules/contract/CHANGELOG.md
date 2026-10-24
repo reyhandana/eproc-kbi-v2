@@ -2,6 +2,27 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Hub list dan detail (Task 1.1)
+
+### Added
+
+- Modul `contract`: daftar (filter, tabel lazy, status Indonesia, paginasi) dan detail hub (hero, KPI stub, tab Ringkasan, deep-link progres/pembayaran/BAST, placeholder garansi/evaluasi, dokumen, riwayat).
+- `eprocContractService`: `contract_list` + summary, `contract_get`, `contract_activate`, `contract_update_meta`, picklist vendor/unit; own-data vendor dan PIC.
+- Aturan murni: whitelist urutan, matriks status, parse meta.
+- Registrasi RBAC `docs/database/script/280_insert_contract_module.sql` (belum dieksekusi).
+
+### Changed
+
+- SPEC diselaraskan dengan action dan batas modul yang sudah diimplementasi.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — Fase 0 fondasi (Task 0.1)
 
 ### Added
