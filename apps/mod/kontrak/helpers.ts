@@ -52,6 +52,23 @@ export const KONTRAK_STATUS = ['draft', 'active', 'completed', 'cancelled'] as c
 /** Alias status kontrak. */
 export type KontrakStatus = (typeof KONTRAK_STATUS)[number];
 
+/** Label Bahasa Indonesia untuk `contract_status`. */
+export const KONTRAK_STATUS_LABEL: Record<KontrakStatus, string> = {
+    draft: 'Draf',
+    active: 'Berjalan',
+    completed: 'Selesai',
+    cancelled: 'Dibatalkan',
+};
+
+/** Label tampilan status kontrak; kode tidak dikenal dikembalikan apa adanya. */
+export function kontrakStatusLabel(status: string | null | undefined): string {
+    const s = String(status ?? '').trim();
+    if (!s) {
+        return '';
+    }
+    return KONTRAK_STATUS_LABEL[s as KontrakStatus] ?? s;
+}
+
 /** Tipe versi dokumen kontrak. */
 export const KONTRAK_VERSI_TIPE = ['draft', 'revisi', 'addendum'] as const;
 

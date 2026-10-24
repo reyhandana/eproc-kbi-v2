@@ -12,6 +12,8 @@ import {
     fase2Stub,
     isJatuhTempo,
     kontrakPolaLabel,
+    KONTRAK_STATUS_LABEL,
+    kontrakStatusLabel,
     kontrakStatusSeverity,
     legalStatusSeverity,
     parseOptionalDateTime,
@@ -105,6 +107,23 @@ describe('pola label & legal severity', () => {
         const iso = parseOptionalDateTime('2026-09-07T10:00:00.000Z');
         assert.ok(iso?.includes('2026-09-07'));
         assert.equal(parseOptionalDateTime(null), null);
+    });
+});
+
+describe('kontrakStatusLabel', () => {
+    it('memetakan contract_status ke label Indonesia', () => {
+        assert.equal(kontrakStatusLabel('draft'), 'Draf');
+        assert.equal(kontrakStatusLabel('active'), 'Berjalan');
+        assert.equal(kontrakStatusLabel('completed'), 'Selesai');
+        assert.equal(kontrakStatusLabel('cancelled'), 'Dibatalkan');
+        assert.equal(kontrakStatusLabel(null), '');
+        assert.equal(kontrakStatusLabel('custom'), 'custom');
+        assert.deepEqual(KONTRAK_STATUS_LABEL, {
+            draft: 'Draf',
+            active: 'Berjalan',
+            completed: 'Selesai',
+            cancelled: 'Dibatalkan',
+        });
     });
 });
 

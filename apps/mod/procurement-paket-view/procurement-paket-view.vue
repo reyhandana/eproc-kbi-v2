@@ -43,6 +43,7 @@ import {
   canSubmitStatus,
   isPublishScheduled,
 } from './components/procReqStatus.js';
+import { kontrakStatusLabel } from '~modules/kontrak/helpers.ts';
 import './procurement-paket-view.css';
 
 // ============================================================
@@ -740,7 +741,7 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
                 <div><dt>Penyedia</dt><dd>{{ dash(summaryPengadaan.kontrak.vendor_nama) }}</dd></div>
                 <div><dt>Nilai kontrak</dt><dd>{{ money(summaryPengadaan.kontrak.nilai) }}</dd></div>
                 <div><dt>Masa kontrak</dt><dd>{{ tgl(summaryPengadaan.kontrak.mulai) }} – {{ tgl(summaryPengadaan.kontrak.selesai) }}</dd></div>
-                <div><dt>Status kontrak</dt><dd>{{ dash(summaryPengadaan.kontrak.status) }}</dd></div>
+                <div><dt>Status kontrak</dt><dd>{{ dash(kontrakStatusLabel(summaryPengadaan.kontrak.status)) }}</dd></div>
                 <div><dt>PO/SPK</dt><dd>{{ summaryPengadaan.kontrak.po_jumlah }} dokumen • {{ money(summaryPengadaan.kontrak.po_nominal) }}</dd></div>
               </dl>
               <div v-else class="ppv-empty-inline">Belum ada data kontrak.</div>

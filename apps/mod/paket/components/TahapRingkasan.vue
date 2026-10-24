@@ -3,6 +3,7 @@
  * Ringkasan data nyata satu tahap (hasil tahap_get) — tampilan baca; proses lengkap ada di modul proses.
  */
 import { useUtils } from '@/composables/useUtils';
+import { KONTRAK_LABEL, PO_LABEL } from './stages/po_spk/spkStatus.js';
 
 defineProps({
   /** Hasil tahap_get. */
@@ -28,6 +29,17 @@ function rp(v) {
 function dash(v) {
   const s = v == null ? '' : String(v).trim();
   return s || '—';
+}
+/** Status kontrak/PO: kode → label Indonesia. */
+function statusKontrak(v) {
+  const s = v == null ? '' : String(v).trim();
+  return s ? (KONTRAK_LABEL[s] || s) : '—';
+}
+/** Status baris PO/SPK (bisa kontrak atau PO). */
+function statusPoSpk(v) {
+  const s = v == null ? '' : String(v).trim();
+  if (!s) return '—';
+  return KONTRAK_LABEL[s] || PO_LABEL[s] || s;
 }
 </script>
 
@@ -87,7 +99,7 @@ function dash(v) {
   </div>
 
   <!-- ── Evaluasi teknis ── -->
-  <div v-else-if="data.tahap_kode === 'evaluasi_teknis'">
+  <div v-else-if="data.tahap_kode === 'evaluasi'">
     <h3 class="pd-sub">Peringkat hasil evaluasi</h3>
     <p v-if="!data.hasil?.length" class="pd-empty">Hasil evaluasi belum dihitung.</p>
     <table v-else class="pd-table">
@@ -143,7 +155,7 @@ function dash(v) {
     <table v-else class="pd-table">
       <thead><tr><th>Kontrak</th><th>Ruang lingkup</th><th>Nominal</th><th>Status</th></tr></thead>
       <tbody>
-        <tr v-for="s in data.po_spk" :key="s.po_spk_id"><td>{{ dash(s.contract_nomor) }}</td><td>{{ dash(s.ruang_lingkup) }}</td><td>{{ rp(s.nominal) }}</td><td>{{ dash(s.status) }}</td></tr>
+        <tr v-for="s in data.po_spk" :key="s.po_spk_id"><td>{{ dash(s.contract_nomor) }}</td><td>{{ dash(s.ruang_lingkup) }}</td><td>{{ rp(s.nominal) }}</td><td>{{ statusPoSpk(s.status) }}</td></tr>
       </tbody>
     </table>
   </div>
@@ -156,7 +168,7 @@ function dash(v) {
       <dt>Penyedia</dt><dd>{{ dash(data.kontrak.vendor_nama) }}</dd>
       <dt>Nilai</dt><dd>{{ rp(data.kontrak.nilai) }}</dd>
       <dt>Periode</dt><dd>{{ tgl(data.kontrak.mulai) }} – {{ tgl(data.kontrak.selesai) }}</dd>
-      <dt>Status</dt><dd>{{ dash(data.kontrak.status) }}</dd>
+      <dt>Status</dt><dd>{{ statusKontrak(data.kontrak.status) }}</dd>
     </dl>
   </div>
 
