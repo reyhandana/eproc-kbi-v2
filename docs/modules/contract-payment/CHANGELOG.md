@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Daftar dan dialog
+
+### Changed
+
+- Halaman daftar termin. Syarat, tagihan, keputusan, dan sinkron bayar ada di dialog baris.
+
 ## 2026-10-24 — Kontrak integrasi keuangan
 
 ### Added

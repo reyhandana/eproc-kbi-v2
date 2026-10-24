@@ -12,6 +12,8 @@ Modul **`contract-payment`** mengatur jadwal pembayaran kontrak yang sedang berj
 
 Modul `contract` tetap menjadi hub. Tab Termin & Pembayaran membuka modul ini dengan `contract_id`.
 
+Halaman ini daftar termin. Syarat, tagihan, keputusan, dan sinkron bayar dibuka dari baris lewat dialog. Tambah/ubah termin dan tambah syarat tetap dialog terpisah.
+
 ## Flow
 
 1. Tim pengadaan atau PIC menyusun termin: urutan, jenis, nilai atau persen, dan tanggal rencana.

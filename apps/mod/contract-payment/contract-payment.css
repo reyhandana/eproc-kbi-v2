@@ -62,7 +62,8 @@
 .module-contract-payment .cpm-head,
 .module-contract-payment .cpm-filters,
 .module-contract-payment .cpm-foot,
-.module-contract-payment .cpm-actions {
+.module-contract-payment .cpm-actions,
+.cpm-dialog .cpm-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
@@ -141,7 +142,18 @@
   overflow-x: auto;
 }
 
-.module-contract-payment .cpm-field {
+.module-contract-payment .cpm-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--drc-primary);
+  font-weight: 650;
+  cursor: pointer;
+  text-align: left;
+}
+
+.module-contract-payment .cpm-field,
+.cpm-dialog .cpm-field {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -170,11 +182,22 @@
   gap: 0.75rem;
 }
 
-.module-contract-payment .cpm-req-line {
+.module-contract-payment .cpm-req-line,
+.cpm-dialog .cpm-req-line {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.cpm-dialog .cpm-muted,
+.cpm-dialog .cpm-sub {
+  color: var(--fw-text-muted, #64748b);
+}
+
+.cpm-dialog .cpm-sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
 }
 
 .module-contract-payment .cpm-stack,
@@ -195,8 +218,10 @@
   font-weight: 600;
 }
 
-.module-contract-payment .cpm-status-tag--active { background: var(--drc-success-soft); color: #15803d; }
-.module-contract-payment .cpm-status-tag--warn { background: var(--drc-warn-soft); color: #b45309; }
+.module-contract-payment .cpm-status-tag--active,
+.cpm-dialog .cpm-status-tag--active { background: var(--drc-success-soft, color-mix(in srgb, #22c55e 14%, transparent)); color: #15803d; }
+.module-contract-payment .cpm-status-tag--warn,
+.cpm-dialog .cpm-status-tag--warn { background: var(--drc-warn-soft, color-mix(in srgb, #f59e0b 16%, transparent)); color: #b45309; }
 .module-contract-payment .cpm-status-tag--danger { background: var(--drc-danger-soft); color: #b91c1c; }
 .module-contract-payment .cpm-status-tag--info { background: var(--drc-info-soft); color: #1d4ed8; }
 .module-contract-payment .cpm-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
