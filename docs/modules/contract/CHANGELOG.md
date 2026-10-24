@@ -2,6 +2,25 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Verifikasi Fase 2–3
+
+### Added
+
+- Catatan uji manual cluster (belum dijalankan di browser: tabel `contract`, addendum, syarat termin, klaim garansi, penilaian, dan BAST masih kosong).
+
+### Changed
+
+- Uji unit helper cluster 111/111 lulus (addendum nilai, syarat tagihan butuh BAST disetujui, siklus klaim garansi, finalisasi penilaian, KPI dashboard). Rekap `vendor_score_summary` sudah memfilter `periode_mulai`/`periode_selesai` dan `contract_type`.
+- Daftar uji manual saat ada data: (1) setujui addendum — `current_value` naik, `initial_value` tetap, penurunan di bawah yang sudah lunas ditolak; (2) tagihan dengan syarat BAST ditolak sebelum BAST disetujui, lolos setelah disetujui; (3) ajukan klaim garansi — PIC dapat notifikasi, selesaikan klaim, retensi tertahan bila klaim masih terbuka; (4) kunci penilaian — penyedia tidak dinonaktifkan, skor final tampil di dashboard portofolio.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — Deep-link dashboard
 
 ### Added
