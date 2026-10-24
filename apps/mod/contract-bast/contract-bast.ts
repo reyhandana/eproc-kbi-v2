@@ -4,8 +4,10 @@ import {
     bastGet,
     bastList,
     bastSubmit,
+    findingList,
     findingUpsert,
     handoverInspect,
+    handoverList,
     handoverSubmit,
     type BastActorCtx,
 } from '../_shared/eprocBastService.js';
@@ -29,8 +31,17 @@ export async function handle(
 
     switch (key) {
         case 'data_list':
-        case 'bast_list':
+        case 'bast_list': {
+            /** Panel daftar: kosong = BAST; handover / finding = pemeriksaan. */
+            const daftar = String(params.daftar ?? '').trim();
+            if (daftar === 'handover') {
+                return handoverList(knex, ctx, params);
+            }
+            if (daftar === 'finding') {
+                return findingList(knex, ctx, params);
+            }
             return bastList(knex, ctx, params);
+        }
         case 'bast_get':
             return bastGet(knex, ctx, params);
         case 'bast_submit':
@@ -40,11 +51,11 @@ export async function handle(
         case 'bast_reject':
             return bastDecide(knex, ctx, { ...params, decision: 'reject' });
         case 'handover_submit':
-            return handoverSubmit();
+            return handoverSubmit(knex, ctx, params);
         case 'handover_inspect':
-            return handoverInspect();
+            return handoverInspect(knex, ctx, params);
         case 'finding_upsert':
-            return findingUpsert();
+            return findingUpsert(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

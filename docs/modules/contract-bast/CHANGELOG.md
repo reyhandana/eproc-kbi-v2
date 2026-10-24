@@ -2,6 +2,29 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — v0.2
+
+### Added
+
+- `handover_submit`, `handover_inspect`, `finding_upsert` menulis `handover_request`, `handover_item`, `handover_inspection`, dan `inspection_finding`.
+- Daftar serah terima dan temuan lewat `bast_list` (`daftar=handover` | `daftar=finding`) plus detail berkas serah terima.
+- Tab UI: Serah terima, Inspeksi, Temuan, dan tautan ke pengajuan BAST dengan `handover_request_id`.
+- Aturan murni transisi status §8.4 (serah terima dan BAST), kunci dokumen disahkan, dan tes di `eprocBastHelpers.test.ts`.
+
+### Changed
+
+- Banyak BAST per kontrak: baris yang sudah diajukan atau disahkan tidak ditimpa. Nomor terisi tetap unik. Persetujuan mengunci dokumen (`bast_terkunci` bila kolom ada).
+- BAST pelaksanaan menolak pengajuan tanpa serah terima yang sudah diterima (bila tabel serah terima ada). Temuan blocker terbuka menghalangi penerimaan dan pengajuan.
+- Filter jenis default tetap pelaksanaan; penutupan tetap bisa dipilih.
+
+### Fixed
+
+- (tidak ada)
+
+### Removed
+
+- Stub pesan “pemeriksaan belum tersedia” pada ketiga aksi handover/temuan.
+
 ## 2026-10-24 — v0.1
 
 ### Added

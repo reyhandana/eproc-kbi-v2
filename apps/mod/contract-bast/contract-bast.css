@@ -84,8 +84,43 @@
   background: color-mix(in srgb, var(--p-primary-color, #2563eb) 8%, transparent);
 }
 
+.module-contract-bast .cb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.module-contract-bast .cb-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: calc(100vh - 14rem);
+  overflow: auto;
+  padding-top: 0.75rem;
+}
+
+.module-contract-bast .cb-contract {
+  max-width: 22rem;
+  margin-bottom: 0.25rem;
+}
+
+.module-contract-bast .cb-item-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 6rem auto;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.module-contract-bast .cb-lock {
+  margin: 0;
+}
+
 @media (max-width: 900px) {
   .module-contract-bast .cb-split {
+    grid-template-columns: 1fr;
+  }
+
+  .module-contract-bast .cb-item-row {
     grid-template-columns: 1fr;
   }
 }

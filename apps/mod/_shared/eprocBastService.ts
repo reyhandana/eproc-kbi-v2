@@ -10,11 +10,20 @@ import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpe
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
 import {
     BAST_MSG,
+    assertBastTransition,
+    assertHandoverTransition,
+    bastNeedsAcceptedHandover,
+    canAcceptHandover,
     canDecideBast,
-    canSubmitBast,
+    createsNewBastDocument,
+    handoverStatusForHasil,
     isBastCheckViolation,
+    isBastDocumentLocked,
+    isBastFkViolation,
     isBastUniqueViolation,
     parseBastUuid,
+    parseFindingDue,
+    parseNonNegativeQty,
     requireBastText,
     requireBastUuid,
     resolveBastJenis,
@@ -22,9 +31,18 @@ import {
     resolveBastLingkup,
     resolveBastSort,
     resolveBastStatusFilter,
+    resolveFindingStatus,
+    resolveFindingTingkat,
+    resolveHandoverSort,
+    resolveHandoverStatusFilter,
+    resolveHandoverStep,
+    resolveHandoverTipe,
+    resolveHandoverTipeFilter,
+    resolveInspectionHasil,
     shouldCompleteContractOnApprove,
     type BastJenis,
     type BastLingkup,
+    type HandoverStatus,
 } from './eprocBastHelpers.js';
 
 /** Konteks pemanggil handler modul. */
@@ -40,6 +58,15 @@ type BastShape = {
     lingkup: boolean;
     nomor: boolean;
     handover: boolean;
+    terkunci: boolean;
+    versi: boolean;
+};
+
+/** Satu baris lingkup yang diminta pada serah terima. */
+type HandoverItemInput = {
+    contract_item_id: string | null;
+    contract_milestone_id: string | null;
+    qty_minta: number | null;
 };
 
 /** tenant_id sesi. */
@@ -60,13 +87,15 @@ async function assertTable(knex: Knex, table: string): Promise<void> {
 
 /** Kolom perluasan yang sudah ada di tabel bast. */
 async function bastShape(knex: Knex): Promise<BastShape> {
-    const [jenis, lingkup, nomor, handover] = await Promise.all([
+    const [jenis, lingkup, nomor, handover, terkunci, versi] = await Promise.all([
         knex.schema.hasColumn('bast', 'bast_jenis'),
         knex.schema.hasColumn('bast', 'bast_lingkup'),
         knex.schema.hasColumn('bast', 'bast_nomor'),
         knex.schema.hasColumn('bast', 'handover_request_id'),
+        knex.schema.hasColumn('bast', 'bast_terkunci'),
+        knex.schema.hasColumn('bast', 'bast_versi'),
     ]);
-    return { jenis, lingkup, nomor, handover };
+    return { jenis, lingkup, nomor, handover, terkunci, versi };
 }
 
 /** Ubah pelanggaran unik/CHECK menjadi pesan pengguna. */
@@ -76,6 +105,9 @@ function reraiseDb(err: unknown): never {
     }
     if (isBastCheckViolation(err)) {
         throw errValidate(BAST_MSG.CHECK_FAILED);
+    }
+    if (isBastFkViolation(err)) {
+        throw errValidate(BAST_MSG.REF_NOT_FOUND);
     }
     throw err;
 }
@@ -89,13 +121,14 @@ async function audit(
     action: string,
     before?: unknown,
     after?: unknown,
+    entity = 'bast',
 ): Promise<void> {
     if (!(await knex.schema.hasTable('audit_log'))) {
         return;
     }
     await writeAudit(knex, {
         tenantId,
-        entity: 'bast',
+        entity,
         id,
         action,
         before: before ?? null,
@@ -112,6 +145,7 @@ async function notifySafe(
         judul: string;
         pesan?: string;
         entity_id?: string;
+        entity_type?: string;
     },
 ): Promise<void> {
     try {
@@ -121,7 +155,7 @@ async function notifySafe(
             judul: params.judul,
             pesan: params.pesan ?? null,
             module_id: 'contract-bast',
-            entity_type: 'bast',
+            entity_type: params.entity_type ?? 'bast',
             entity_id: params.entity_id ?? null,
         });
     } catch {
@@ -138,6 +172,7 @@ async function notifyPics(
     judul: string,
     pesan: string,
     entityId: string,
+    entityType = 'bast',
 ): Promise<void> {
     if (!paketId || !(await knex.schema.hasTable('pic'))) {
         return;
@@ -152,6 +187,7 @@ async function notifyPics(
                 judul,
                 pesan,
                 entity_id: entityId,
+                entity_type: entityType,
             });
         }
     }
@@ -289,6 +325,12 @@ export async function bastList(
     if (shape.handover) {
         selectCols.push('b.handover_request_id');
     }
+    if (shape.terkunci) {
+        selectCols.push('b.bast_terkunci');
+    }
+    if (shape.versi) {
+        selectCols.push('b.bast_versi');
+    }
 
     const rows = await q
         .clone()
@@ -330,10 +372,13 @@ export async function bastGet(
     if (!shape.jenis) {
         detail.bast_jenis = 'closure';
     }
+    if (shape.handover && detail.handover_request_id) {
+        detail.handover = await readHandoverBundle(knex, tenantId, String(detail.handover_request_id));
+    }
     return detail;
 }
 
-/** Cari baris terbuka (draf/ditolak) untuk kontrak + jenis + lingkup yang sama. */
+/** Baris draf/ditolak yang masih boleh ditimpa. Selain itu pengajuan membuat BAST baru. */
 async function findResubmitTarget(
     knex: Knex,
     tenantId: string,
@@ -349,8 +394,8 @@ async function findResubmitTarget(
     if (shape.lingkup) {
         q = lingkup ? q.where({ bast_lingkup: lingkup }) : q.whereNull('bast_lingkup');
     }
-    const row = await q.orderBy('created_at', 'desc').first();
-    return row as Record<string, unknown> | undefined;
+    const rows = (await q.orderBy('created_at', 'desc').limit(30)) as Record<string, unknown>[];
+    return rows.find((row) => !createsNewBastDocument(String(row.bast_status ?? ''), row.bast_terkunci));
 }
 
 /** Ajukan BAST (baru atau ulang dari draf/ditolak). */
@@ -377,19 +422,7 @@ export async function bastSubmit(
     const explicitId = parseBastUuid(params.bast_id, BAST_MSG.NOT_FOUND);
     const shape = await bastShape(knex);
     const now = new Date();
-
-    if (handoverId && (await knex.schema.hasTable('handover_request'))) {
-        const handover = await knex('handover_request')
-            .where({
-                handover_request_id: handoverId,
-                tenant_id: tenantId,
-                contract_id: contractId,
-            })
-            .first();
-        if (!handover) {
-            throw errValidate(BAST_MSG.HANDOVER_NOT_FOUND);
-        }
-    }
+    await assertBastHandover(knex, tenantId, contractId, jenis, handoverId);
 
     let existing: Record<string, unknown> | undefined;
     if (explicitId) {
@@ -404,8 +437,14 @@ export async function bastSubmit(
         existing = await findResubmitTarget(knex, tenantId, contractId, jenis, lingkup, shape);
     }
 
-    if (existing && !canSubmitBast(String(existing.bast_status ?? ''))) {
+    if (existing && isBastDocumentLocked(String(existing.bast_status ?? ''), existing.bast_terkunci)) {
+        throw errValidate(BAST_MSG.LOCKED);
+    }
+    if (existing && createsNewBastDocument(String(existing.bast_status ?? ''), existing.bast_terkunci)) {
         throw errValidate(BAST_MSG.STATUS_ILLEGAL);
+    }
+    if (existing) {
+        assertBastTransition(String(existing.bast_status ?? 'draft'), 'submitted');
     }
 
     try {
@@ -460,6 +499,12 @@ export async function bastSubmit(
             }
             if (shape.handover) {
                 insertRow.handover_request_id = handoverId;
+            }
+            if (shape.versi) {
+                insertRow.bast_versi = await nextBastVersi(knex, tenantId, contractId, jenis, lingkup, shape);
+            }
+            if (shape.terkunci) {
+                insertRow.bast_terkunci = false;
             }
             await knex('bast').insert(insertRow);
         }
@@ -574,6 +619,14 @@ export async function bastDecide(
     };
     if (decision === 'approve') {
         patch.approved_by = ctx.userId;
+        if (shape.terkunci) {
+            patch.bast_terkunci = true;
+        }
+    }
+    if (decision === 'approve') {
+        assertBastTransition(row.bast_status, 'approved');
+    } else {
+        assertBastTransition(row.bast_status, 'rejected');
     }
     await knex('bast').where({ bast_id: bastId }).update(patch);
 
@@ -629,17 +682,804 @@ export async function bastDecide(
     };
 }
 
-/** Stub pengajuan serah terima — dilengkapi pada fase pemeriksaan. */
-export function handoverSubmit(): never {
-    throw errValidate(BAST_MSG.HANDOVER_LATER);
+/** Ajukan permohonan serah terima, lengkap dengan baris lingkup bila diisi. */
+export async function handoverSubmit(
+    knex: Knex,
+    ctx: BastActorCtx,
+    params: Record<string, unknown>,
+) {
+    await assertTable(knex, 'handover_request');
+    const tenantId = tenantOf(ctx);
+    const vendorId = await vendorScope(knex, ctx);
+    const contractId = requireBastUuid(params.contract_id);
+    const contract = await fetchContract(knex, tenantId, contractId, vendorId);
+    const tipe = resolveHandoverTipe(params.handover_request_tipe ?? params.tipe);
+    const jadwal = parseWhen(params.handover_request_jadwal ?? params.jadwal);
+    const status: HandoverStatus = jadwal ? 'scheduled' : 'submitted';
+    if (jadwal) {
+        assertHandoverTransition('submitted', 'scheduled');
+    }
+    const items = parseHandoverItems(params.items ?? params.handover_items);
+    const handoverId = randomUUID();
+    const now = new Date();
+
+    try {
+        await knex.transaction(async (trx) => {
+            await trx('handover_request').insert({
+                handover_request_id: handoverId,
+                tenant_id: tenantId,
+                contract_id: contractId,
+                handover_request_tipe: tipe,
+                handover_request_diajukan_pada: now,
+                requested_by: ctx.userId,
+                handover_request_jadwal: jadwal,
+                handover_request_status: status,
+                created_by: ctx.userId,
+                updated_by: ctx.userId,
+                created_at: now,
+                updated_at: now,
+            });
+            if (items.length > 0 && (await knex.schema.hasTable('handover_item'))) {
+                await trx('handover_item').insert(
+                    items.map((item) => ({
+                        handover_item_id: randomUUID(),
+                        tenant_id: tenantId,
+                        contract_id: contractId,
+                        handover_request_id: handoverId,
+                        contract_item_id: item.contract_item_id,
+                        contract_milestone_id: item.contract_milestone_id,
+                        handover_item_qty_minta: item.qty_minta,
+                        created_by: ctx.userId,
+                        updated_by: ctx.userId,
+                        created_at: now,
+                        updated_at: now,
+                    })),
+                );
+            }
+        });
+    } catch (err) {
+        if (String((err as { message?: string })?.message ?? '').startsWith('ERR_')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+
+    await audit(knex, ctx, tenantId, handoverId, 'submit', null, {
+        handover_request_status: status,
+        handover_request_tipe: tipe,
+    }, 'handover_request');
+    await notifyPics(
+        knex,
+        tenantId,
+        String(contract.paket_id ?? ''),
+        ctx.userId,
+        'Permohonan serah terima diajukan',
+        'Ada permohonan serah terima yang menunggu pemeriksaan.',
+        handoverId,
+        'handover_request',
+    );
+
+    return {
+        result: {
+            ok: true,
+            handover_request_id: handoverId,
+            contract_id: contractId,
+            handover_request_status: status,
+            handover_request_tipe: tipe,
+        },
+        message: 'Permohonan serah terima diajukan.',
+    };
 }
 
-/** Stub inspeksi serah terima. */
-export function handoverInspect(): never {
-    throw errValidate(BAST_MSG.HANDOVER_LATER);
+/** Jadwalkan, mulai, atau catat hasil pemeriksaan serah terima. */
+export async function handoverInspect(
+    knex: Knex,
+    ctx: BastActorCtx,
+    params: Record<string, unknown>,
+) {
+    await assertTable(knex, 'handover_request');
+    await assertTable(knex, 'handover_inspection');
+    if (await vendorScope(knex, ctx)) {
+        throw errRbac('Penyedia tidak dapat memeriksa serah terima.');
+    }
+    const tenantId = tenantOf(ctx);
+    const handoverId = requireBastUuid(params.handover_request_id, BAST_MSG.HANDOVER_NOT_FOUND);
+    const handover = await requireHandover(knex, tenantId, handoverId);
+    const current = String(handover.handover_request_status ?? '');
+    const step = resolveHandoverStep({
+        step: params.step ?? params.langkah,
+        hasil: params.handover_inspection_hasil ?? params.hasil,
+        mulai: params.mulai ?? params.start,
+        jadwal: params.handover_request_jadwal ?? params.jadwal,
+    });
+    const now = new Date();
+
+    if (step === 'schedule') {
+        const jadwal = parseWhen(params.handover_request_jadwal ?? params.jadwal);
+        if (!jadwal) {
+            throw errValidate(BAST_MSG.HANDOVER_JADWAL);
+        }
+        assertHandoverTransition(current, 'scheduled');
+        await knex('handover_request').where({ handover_request_id: handoverId }).update({
+            handover_request_status: 'scheduled',
+            handover_request_jadwal: jadwal,
+            updated_by: ctx.userId,
+            updated_at: now,
+        });
+        await audit(knex, ctx, tenantId, handoverId, 'schedule', handover, {
+            handover_request_status: 'scheduled',
+        }, 'handover_request');
+        return {
+            result: {
+                ok: true,
+                handover_request_id: handoverId,
+                handover_request_status: 'scheduled',
+            },
+            message: 'Pemeriksaan dijadwalkan.',
+        };
+    }
+
+    if (step === 'start') {
+        assertHandoverTransition(current, 'inspecting');
+        const inspectionId = await ensureOpenInspection(knex, ctx, tenantId, handover, now);
+        await knex('handover_request').where({ handover_request_id: handoverId }).update({
+            handover_request_status: 'inspecting',
+            updated_by: ctx.userId,
+            updated_at: now,
+        });
+        await audit(knex, ctx, tenantId, handoverId, 'start', handover, {
+            handover_request_status: 'inspecting',
+            handover_inspection_id: inspectionId,
+        }, 'handover_request');
+        return {
+            result: {
+                ok: true,
+                handover_request_id: handoverId,
+                handover_request_status: 'inspecting',
+                handover_inspection_id: inspectionId,
+            },
+            message: 'Pemeriksaan dimulai.',
+        };
+    }
+
+    const hasil = resolveInspectionHasil(params.handover_inspection_hasil ?? params.hasil);
+    const next = handoverStatusForHasil(hasil);
+    assertHandoverTransition(current, next);
+    if (next === 'accepted') {
+        const findings = await findingsForHandover(knex, tenantId, handoverId);
+        if (!canAcceptHandover(findings)) {
+            throw errValidate(BAST_MSG.FINDING_BLOCKER);
+        }
+    }
+    const catatanRaw = String(params.handover_inspection_catatan ?? params.catatan ?? '').trim();
+    const inspector = String(params.inspector_user_id ?? '').trim() || ctx.userId;
+    let inspectionId = '';
+    try {
+        inspectionId = await knex.transaction(async (trx) => {
+            const open = await openInspection(trx, tenantId, handoverId);
+            let id: string;
+            if (open) {
+                id = String(open.handover_inspection_id);
+                await trx('handover_inspection').where({ handover_inspection_id: id }).update({
+                    handover_inspection_hasil: hasil,
+                    handover_inspection_catatan: catatanRaw || null,
+                    handover_inspection_pada: now,
+                    inspector_user_id: inspector,
+                    updated_by: ctx.userId,
+                    updated_at: now,
+                });
+            } else {
+                id = randomUUID();
+                await trx('handover_inspection').insert({
+                    handover_inspection_id: id,
+                    tenant_id: tenantId,
+                    contract_id: handover.contract_id,
+                    handover_request_id: handoverId,
+                    inspector_user_id: inspector,
+                    handover_inspection_pada: now,
+                    handover_inspection_hasil: hasil,
+                    handover_inspection_catatan: catatanRaw || null,
+                    created_by: ctx.userId,
+                    updated_by: ctx.userId,
+                    created_at: now,
+                    updated_at: now,
+                });
+            }
+            await applyAcceptedQty(trx, tenantId, handoverId, params.qty_terima ?? params.accepted_items, ctx.userId);
+            await trx('handover_request').where({ handover_request_id: handoverId }).update({
+                handover_request_status: next,
+                updated_by: ctx.userId,
+                updated_at: now,
+            });
+            return id;
+        });
+    } catch (err) {
+        if (String((err as { message?: string })?.message ?? '').startsWith('ERR_')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+
+    await audit(knex, ctx, tenantId, handoverId, 'outcome', handover, {
+        handover_request_status: next,
+        handover_inspection_hasil: hasil,
+        handover_inspection_id: inspectionId,
+    }, 'handover_request');
+    const requester = String(handover.requested_by ?? '');
+    if (requester && requester !== ctx.userId) {
+        await notifySafe(knex, {
+            user_id: requester,
+            judul: next === 'accepted' ? 'Serah terima diterima' : 'Hasil pemeriksaan serah terima',
+            pesan: 'Hasil pemeriksaan serah terima sudah dicatat.',
+            entity_id: handoverId,
+            entity_type: 'handover_request',
+        });
+    }
+
+    return {
+        result: {
+            ok: true,
+            handover_request_id: handoverId,
+            handover_request_status: next,
+            handover_inspection_id: inspectionId,
+            handover_inspection_hasil: hasil,
+        },
+        message: 'Hasil pemeriksaan dicatat.',
+    };
 }
 
-/** Stub temuan pemeriksaan. */
-export function findingUpsert(): never {
-    throw errValidate(BAST_MSG.FINDING_LATER);
+/** Catat atau perbarui temuan pemeriksaan (punch list). */
+export async function findingUpsert(
+    knex: Knex,
+    ctx: BastActorCtx,
+    params: Record<string, unknown>,
+) {
+    await assertTable(knex, 'inspection_finding');
+    if (await vendorScope(knex, ctx)) {
+        throw errRbac('Penyedia tidak dapat mencatat temuan pemeriksaan.');
+    }
+    const tenantId = tenantOf(ctx);
+    const now = new Date();
+    const findingId = parseBastUuid(params.inspection_finding_id, BAST_MSG.FINDING_NOT_FOUND);
+
+    if (findingId) {
+        const existing = await knex('inspection_finding')
+            .where({ inspection_finding_id: findingId, tenant_id: tenantId })
+            .first();
+        if (!existing) {
+            throw errValidate(BAST_MSG.FINDING_NOT_FOUND);
+        }
+        const row = existing as Record<string, unknown>;
+        const inspection = await requireInspection(knex, tenantId, String(row.handover_inspection_id ?? ''));
+        const handover = await requireHandover(knex, tenantId, String(inspection.handover_request_id ?? ''));
+        assertFindingEditable(handover);
+        const patch: Record<string, unknown> = {
+            updated_by: ctx.userId,
+            updated_at: now,
+        };
+        if (params.inspection_finding_uraian !== undefined || params.uraian !== undefined) {
+            patch.inspection_finding_uraian = requireBastText(params.inspection_finding_uraian ?? params.uraian);
+        }
+        if (params.inspection_finding_tingkat !== undefined || params.tingkat !== undefined) {
+            patch.inspection_finding_tingkat = resolveFindingTingkat(params.inspection_finding_tingkat ?? params.tingkat);
+        }
+        if (params.inspection_finding_status !== undefined || params.status !== undefined) {
+            patch.inspection_finding_status = resolveFindingStatus(params.inspection_finding_status ?? params.status);
+        }
+        if (params.inspection_finding_jatuh_tempo !== undefined || params.jatuh_tempo !== undefined) {
+            patch.inspection_finding_jatuh_tempo = parseFindingDue(params.inspection_finding_jatuh_tempo ?? params.jatuh_tempo);
+        }
+        await knex('inspection_finding').where({ inspection_finding_id: findingId }).update(patch);
+        await audit(knex, ctx, tenantId, findingId, 'update', existing, patch, 'inspection_finding');
+        return {
+            result: {
+                ok: true,
+                inspection_finding_id: findingId,
+                handover_inspection_id: inspection.handover_inspection_id,
+            },
+            message: 'Temuan diperbarui.',
+        };
+    }
+
+    const inspectionId = requireBastUuid(params.handover_inspection_id, BAST_MSG.INSPECTION_NOT_FOUND);
+    const inspection = await requireInspection(knex, tenantId, inspectionId);
+    const handover = await requireHandover(knex, tenantId, String(inspection.handover_request_id ?? ''));
+    assertFindingEditable(handover);
+    const uraian = requireBastText(params.inspection_finding_uraian ?? params.uraian);
+    const tingkat = resolveFindingTingkat(params.inspection_finding_tingkat ?? params.tingkat);
+    const status = resolveFindingStatus(params.inspection_finding_status ?? params.status);
+    const due = parseFindingDue(params.inspection_finding_jatuh_tempo ?? params.jatuh_tempo);
+    const id = randomUUID();
+    try {
+        await knex('inspection_finding').insert({
+            inspection_finding_id: id,
+            tenant_id: tenantId,
+            contract_id: inspection.contract_id,
+            handover_inspection_id: inspectionId,
+            inspection_finding_uraian: uraian,
+            inspection_finding_tingkat: tingkat,
+            inspection_finding_jatuh_tempo: due,
+            inspection_finding_status: status,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+    } catch (err) {
+        if (String((err as { message?: string })?.message ?? '').startsWith('ERR_')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+    await audit(knex, ctx, tenantId, id, 'insert', null, {
+        inspection_finding_status: status,
+        inspection_finding_tingkat: tingkat,
+    }, 'inspection_finding');
+    return {
+        result: {
+            ok: true,
+            inspection_finding_id: id,
+            handover_inspection_id: inspectionId,
+            inspection_finding_status: status,
+        },
+        message: 'Temuan dicatat.',
+    };
+}
+
+/** Daftar permohonan serah terima, atau satu berkas bila detail diminta. */
+export async function handoverList(
+    knex: Knex,
+    ctx: BastActorCtx,
+    params: Record<string, unknown>,
+) {
+    await assertTable(knex, 'handover_request');
+    const tenantId = tenantOf(ctx);
+    const vendorId = await vendorScope(knex, ctx);
+    const handoverId = parseBastUuid(params.handover_request_id, BAST_MSG.HANDOVER_NOT_FOUND);
+    if (flagOn(params.detail)) {
+        if (!handoverId) {
+            throw errValidate(BAST_MSG.HANDOVER_NOT_FOUND);
+        }
+        const bundle = await readHandoverBundle(knex, tenantId, handoverId);
+        if (!bundle) {
+            throw errValidate(BAST_MSG.HANDOVER_NOT_FOUND);
+        }
+        if (vendorId && !canVendorAccessContract(vendorId, String(bundle.vendor_id ?? ''))) {
+            throw errValidate(BAST_MSG.HANDOVER_NOT_FOUND);
+        }
+        return bundle;
+    }
+
+    const { page, limit, offset } = parsePageLimit(params);
+    const keyword = String(params.keyword ?? '').trim();
+    const status = resolveHandoverStatusFilter(params.handover_request_status ?? params.status);
+    const tipe = resolveHandoverTipeFilter(params.handover_request_tipe ?? params.tipe);
+    const contractId = parseBastUuid(params.contract_id, BAST_MSG.REQUIRED_FIELD);
+    const sort = resolveHandoverSort(params.sort_field, params.sort_order);
+
+    let q = knex('handover_request as h')
+        .leftJoin('contract as c', function joinContract() {
+            this.on('c.contract_id', '=', 'h.contract_id').andOn('c.tenant_id', '=', 'h.tenant_id');
+        })
+        .leftJoin('vendor as v', 'v.vendor_id', 'c.vendor_id')
+        .where('h.tenant_id', tenantId);
+    if (vendorId) {
+        q = q.where('c.vendor_id', vendorId);
+    }
+    if (contractId) {
+        q = q.where('h.contract_id', contractId);
+    }
+    if (handoverId) {
+        q = q.where('h.handover_request_id', handoverId);
+    }
+    if (status) {
+        q = q.where('h.handover_request_status', status);
+    }
+    if (tipe) {
+        q = q.where('h.handover_request_tipe', tipe);
+    }
+    q = applyKeywordIlike(q, keyword, ['c.contract_nomor', 'v.vendor_nama']);
+
+    const countRow = await q.clone().countDistinct('h.handover_request_id as c').first();
+    const total = Number((countRow as { c?: unknown })?.c ?? 0);
+    const rows = await q
+        .clone()
+        .orderBy(sort.column, sort.dir)
+        .offset(offset)
+        .limit(limit)
+        .select(
+            'h.handover_request_id',
+            'h.contract_id',
+            'h.handover_request_tipe',
+            'h.handover_request_diajukan_pada',
+            'h.requested_by',
+            'h.handover_request_jadwal',
+            'h.handover_request_status',
+            'h.created_at',
+            'c.contract_nomor',
+            'c.vendor_id',
+            'v.vendor_nama',
+        );
+    return listResponse(rows, total, page, limit);
+}
+
+/** Daftar temuan pemeriksaan. */
+export async function findingList(
+    knex: Knex,
+    ctx: BastActorCtx,
+    params: Record<string, unknown>,
+) {
+    await assertTable(knex, 'inspection_finding');
+    const tenantId = tenantOf(ctx);
+    const vendorId = await vendorScope(knex, ctx);
+    const { page, limit, offset } = parsePageLimit(params);
+    const keyword = String(params.keyword ?? '').trim();
+    const status = resolveFindingStatusFilter(params.inspection_finding_status ?? params.status);
+    const contractId = parseBastUuid(params.contract_id, BAST_MSG.REQUIRED_FIELD);
+    const handoverId = parseBastUuid(params.handover_request_id, BAST_MSG.HANDOVER_NOT_FOUND);
+    const inspectionId = parseBastUuid(params.handover_inspection_id, BAST_MSG.INSPECTION_NOT_FOUND);
+
+    let q = knex('inspection_finding as f')
+        .join('handover_inspection as i', 'i.handover_inspection_id', 'f.handover_inspection_id')
+        .join('handover_request as h', 'h.handover_request_id', 'i.handover_request_id')
+        .leftJoin('contract as c', function joinContract() {
+            this.on('c.contract_id', '=', 'f.contract_id').andOn('c.tenant_id', '=', 'f.tenant_id');
+        })
+        .where('f.tenant_id', tenantId);
+    if (vendorId) {
+        q = q.where('c.vendor_id', vendorId);
+    }
+    if (contractId) {
+        q = q.where('f.contract_id', contractId);
+    }
+    if (handoverId) {
+        q = q.where('h.handover_request_id', handoverId);
+    }
+    if (inspectionId) {
+        q = q.where('f.handover_inspection_id', inspectionId);
+    }
+    if (status) {
+        q = q.where('f.inspection_finding_status', status);
+    }
+    q = applyKeywordIlike(q, keyword, ['f.inspection_finding_uraian', 'c.contract_nomor']);
+
+    const countRow = await q.clone().countDistinct('f.inspection_finding_id as c').first();
+    const total = Number((countRow as { c?: unknown })?.c ?? 0);
+    const rows = await q
+        .clone()
+        .orderBy('f.created_at', 'desc')
+        .offset(offset)
+        .limit(limit)
+        .select(
+            'f.inspection_finding_id',
+            'f.contract_id',
+            'f.handover_inspection_id',
+            'f.inspection_finding_uraian',
+            'f.inspection_finding_tingkat',
+            'f.inspection_finding_jatuh_tempo',
+            'f.inspection_finding_status',
+            'f.created_at',
+            'i.handover_request_id',
+            'i.handover_inspection_hasil',
+            'h.handover_request_status',
+            'h.handover_request_tipe',
+            'c.contract_nomor',
+        );
+    return listResponse(rows, total, page, limit);
+}
+
+/** Waktu opsional; nilai yang tidak bisa dibaca ditolak. */
+function parseWhen(raw: unknown): Date | null {
+    if (raw == null || String(raw).trim() === '') {
+        return null;
+    }
+    const date = raw instanceof Date ? raw : new Date(String(raw));
+    if (Number.isNaN(date.getTime())) {
+        throw errValidate(BAST_MSG.JADWAL_INVALID);
+    }
+    return date;
+}
+
+/** Bendera query yang dianggap aktif. */
+function flagOn(raw: unknown): boolean {
+    return raw === true || raw === 1 || raw === '1' || raw === 'true';
+}
+
+/** Baris lingkup pada pengajuan serah terima. Baris kosong diabaikan. */
+function parseHandoverItems(raw: unknown): HandoverItemInput[] {
+    if (raw == null || raw === '') {
+        return [];
+    }
+    if (!Array.isArray(raw)) {
+        throw errValidate(BAST_MSG.CHECK_FAILED);
+    }
+    const items: HandoverItemInput[] = [];
+    for (const item of raw) {
+        if (!item || typeof item !== 'object') {
+            throw errValidate(BAST_MSG.CHECK_FAILED);
+        }
+        const row = item as Record<string, unknown>;
+        const contractItemId = parseBastUuid(row.contract_item_id, BAST_MSG.REF_NOT_FOUND);
+        const milestoneId = parseBastUuid(row.contract_milestone_id, BAST_MSG.REF_NOT_FOUND);
+        const qty = parseNonNegativeQty(row.qty_minta ?? row.handover_item_qty_minta);
+        if (!contractItemId && !milestoneId && qty == null) {
+            continue;
+        }
+        items.push({
+            contract_item_id: contractItemId,
+            contract_milestone_id: milestoneId,
+            qty_minta: qty,
+        });
+    }
+    return items;
+}
+
+/** Filter status temuan; kosong = semua, nilai asing ditolak. */
+function resolveFindingStatusFilter(raw: unknown): string | null {
+    const text = String(raw ?? '').trim().toLowerCase();
+    if (text === '' || text === 'semua') {
+        return null;
+    }
+    return resolveFindingStatus(text);
+}
+
+/** Serah terima milik tenant. */
+async function requireHandover(
+    knex: Knex,
+    tenantId: string,
+    handoverId: string,
+): Promise<Record<string, unknown>> {
+    const row = await knex('handover_request')
+        .where({ handover_request_id: handoverId, tenant_id: tenantId })
+        .first();
+    if (!row) {
+        throw errValidate(BAST_MSG.HANDOVER_NOT_FOUND);
+    }
+    return row as Record<string, unknown>;
+}
+
+/** Pemeriksaan milik tenant. */
+async function requireInspection(
+    knex: Knex,
+    tenantId: string,
+    inspectionId: string,
+): Promise<Record<string, unknown>> {
+    const row = await knex('handover_inspection')
+        .where({ handover_inspection_id: inspectionId, tenant_id: tenantId })
+        .first();
+    if (!row) {
+        throw errValidate(BAST_MSG.INSPECTION_NOT_FOUND);
+    }
+    return row as Record<string, unknown>;
+}
+
+/** Inspeksi yang belum punya hasil, untuk dilanjutkan. */
+async function openInspection(
+    knex: Knex,
+    tenantId: string,
+    handoverId: string,
+): Promise<Record<string, unknown> | undefined> {
+    const row = await knex('handover_inspection')
+        .where({ handover_request_id: handoverId, tenant_id: tenantId })
+        .whereNull('handover_inspection_hasil')
+        .orderBy('created_at', 'desc')
+        .first();
+    return row as Record<string, unknown> | undefined;
+}
+
+/** Buat inspeksi terbuka bila belum ada. */
+async function ensureOpenInspection(
+    knex: Knex,
+    ctx: BastActorCtx,
+    tenantId: string,
+    handover: Record<string, unknown>,
+    now: Date,
+): Promise<string> {
+    const handoverId = String(handover.handover_request_id);
+    const open = await openInspection(knex, tenantId, handoverId);
+    if (open) {
+        return String(open.handover_inspection_id);
+    }
+    const inspectionId = randomUUID();
+    try {
+        await knex('handover_inspection').insert({
+            handover_inspection_id: inspectionId,
+            tenant_id: tenantId,
+            contract_id: handover.contract_id,
+            handover_request_id: handoverId,
+            inspector_user_id: ctx.userId,
+            handover_inspection_pada: now,
+            handover_inspection_hasil: null,
+            handover_inspection_catatan: null,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        });
+    } catch (err) {
+        if (String((err as { message?: string })?.message ?? '').startsWith('ERR_')) {
+            throw err;
+        }
+        reraiseDb(err);
+    }
+    return inspectionId;
+}
+
+/** Temuan pada seluruh inspeksi satu serah terima. */
+async function findingsForHandover(
+    knex: Knex,
+    tenantId: string,
+    handoverId: string,
+): Promise<{ tingkat: string; status: string }[]> {
+    if (!(await knex.schema.hasTable('inspection_finding'))) {
+        return [];
+    }
+    const rows = await knex('inspection_finding as f')
+        .join('handover_inspection as i', 'i.handover_inspection_id', 'f.handover_inspection_id')
+        .where({ 'i.handover_request_id': handoverId, 'f.tenant_id': tenantId })
+        .select('f.inspection_finding_tingkat as tingkat', 'f.inspection_finding_status as status');
+    return rows as { tingkat: string; status: string }[];
+}
+
+/** Pelaksanaan (dan tautan yang diisi) harus sudah diterima dan bebas blocker. */
+async function assertBastHandover(
+    knex: Knex,
+    tenantId: string,
+    contractId: string,
+    jenis: BastJenis,
+    handoverId: string | null,
+): Promise<void> {
+    if (!(await knex.schema.hasTable('handover_request'))) {
+        return;
+    }
+    if (bastNeedsAcceptedHandover(jenis) && !handoverId) {
+        throw errValidate(BAST_MSG.HANDOVER_REQUIRED);
+    }
+    if (!handoverId) {
+        return;
+    }
+    const handover = await knex('handover_request')
+        .where({
+            handover_request_id: handoverId,
+            tenant_id: tenantId,
+            contract_id: contractId,
+        })
+        .first();
+    if (!handover) {
+        throw errValidate(BAST_MSG.HANDOVER_NOT_FOUND);
+    }
+    if (String((handover as { handover_request_status?: string }).handover_request_status ?? '') !== 'accepted') {
+        throw errValidate(BAST_MSG.HANDOVER_NOT_ACCEPTED);
+    }
+    const findings = await findingsForHandover(knex, tenantId, handoverId);
+    if (!canAcceptHandover(findings)) {
+        throw errValidate(BAST_MSG.FINDING_BLOCKER);
+    }
+}
+
+/** Versi berikutnya untuk kontrak + jenis + lingkup yang sama. */
+async function nextBastVersi(
+    knex: Knex,
+    tenantId: string,
+    contractId: string,
+    jenis: BastJenis,
+    lingkup: BastLingkup | null,
+    shape: BastShape,
+): Promise<number> {
+    let q = knex('bast').where({ tenant_id: tenantId, contract_id: contractId });
+    if (shape.jenis) {
+        q = q.where({ bast_jenis: jenis });
+    }
+    if (shape.lingkup) {
+        q = lingkup ? q.where({ bast_lingkup: lingkup }) : q.whereNull('bast_lingkup');
+    }
+    const row = await q.max({ v: 'bast_versi' }).first();
+    return Number((row as { v?: unknown } | undefined)?.v ?? 0) + 1;
+}
+
+/** Kuantitas diterima pada baris lingkup serah terima ini. */
+async function applyAcceptedQty(
+    knex: Knex,
+    tenantId: string,
+    handoverId: string,
+    raw: unknown,
+    userId: string,
+): Promise<void> {
+    if (raw == null || raw === '') {
+        return;
+    }
+    if (!Array.isArray(raw)) {
+        throw errValidate(BAST_MSG.CHECK_FAILED);
+    }
+    if (!(await knex.schema.hasTable('handover_item'))) {
+        return;
+    }
+    const now = new Date();
+    for (const item of raw) {
+        if (!item || typeof item !== 'object') {
+            throw errValidate(BAST_MSG.CHECK_FAILED);
+        }
+        const row = item as Record<string, unknown>;
+        const itemId = requireBastUuid(row.handover_item_id, BAST_MSG.REF_NOT_FOUND);
+        const qty = parseNonNegativeQty(row.qty_terima ?? row.handover_item_qty_terima);
+        const updated = await knex('handover_item')
+            .where({
+                handover_item_id: itemId,
+                handover_request_id: handoverId,
+                tenant_id: tenantId,
+            })
+            .update({
+                handover_item_qty_terima: qty,
+                updated_by: userId,
+                updated_at: now,
+            });
+        if (!updated) {
+            throw errValidate(BAST_MSG.REF_NOT_FOUND);
+        }
+    }
+}
+
+/** Temuan hanya diubah selama pemeriksaan atau perbaikan. */
+function assertFindingEditable(handover: Record<string, unknown>): void {
+    const status = String(handover.handover_request_status ?? '');
+    if (status === 'accepted' || status === 'rejected') {
+        throw errValidate(BAST_MSG.FINDING_LOCKED);
+    }
+    if (status !== 'scheduled' && status !== 'inspecting' && status !== 'rectification_required') {
+        throw errValidate(BAST_MSG.HANDOVER_STATUS);
+    }
+}
+
+/** Serah terima beserta item, inspeksi, dan temuan. */
+async function readHandoverBundle(
+    knex: Knex,
+    tenantId: string,
+    handoverId: string,
+): Promise<Record<string, unknown> | null> {
+    const row = await knex('handover_request as h')
+        .leftJoin('contract as c', function joinContract() {
+            this.on('c.contract_id', '=', 'h.contract_id').andOn('c.tenant_id', '=', 'h.tenant_id');
+        })
+        .leftJoin('vendor as v', 'v.vendor_id', 'c.vendor_id')
+        .where({ 'h.handover_request_id': handoverId, 'h.tenant_id': tenantId })
+        .select(
+            'h.handover_request_id',
+            'h.tenant_id',
+            'h.contract_id',
+            'h.handover_request_tipe',
+            'h.handover_request_diajukan_pada',
+            'h.requested_by',
+            'h.handover_request_jadwal',
+            'h.handover_request_status',
+            'h.created_at',
+            'h.updated_at',
+            'c.contract_nomor',
+            'c.vendor_id',
+            'c.paket_id',
+            'v.vendor_nama',
+        )
+        .first();
+    if (!row) {
+        return null;
+    }
+    const bundle = row as Record<string, unknown>;
+    bundle.items = (await knex.schema.hasTable('handover_item'))
+        ? await knex('handover_item')
+            .where({ handover_request_id: handoverId, tenant_id: tenantId })
+            .orderBy('created_at', 'asc')
+        : [];
+    const inspections = (await knex.schema.hasTable('handover_inspection'))
+        ? ((await knex('handover_inspection')
+            .where({ handover_request_id: handoverId, tenant_id: tenantId })
+            .orderBy('created_at', 'desc')) as Record<string, unknown>[])
+        : [];
+    bundle.inspections = inspections;
+    const inspectionIds = inspections.map((item) => String(item.handover_inspection_id));
+    bundle.findings = inspectionIds.length > 0 && (await knex.schema.hasTable('inspection_finding'))
+        ? await knex('inspection_finding')
+            .where({ tenant_id: tenantId })
+            .whereIn('handover_inspection_id', inspectionIds)
+            .orderBy('created_at', 'desc')
+        : [];
+    return bundle;
 }

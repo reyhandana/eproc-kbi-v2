@@ -2,9 +2,9 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Implementasi MVP (list / detail / ajukan / putuskan). Pemeriksaan serah terima masih stub |
-| Plan | `docs/superpowers/plans/2026-10-23-contract-management.md` Task 0.5 |
-| Requirement | FSD-7.2 (BAST penutupan); pelaksanaan BAST mengikuti `docs/superpowers/specs/2026-10-23-contract-management-design.md` §4.2 / §5 |
+| Status | Pemeriksaan serah terima, inspeksi, punch list, dan BAST (banyak dokumen per kontrak) |
+| Plan | `docs/superpowers/plans/2026-10-23-contract-management.md` Task 1.4 |
+| Requirement | FSD-7.2 (BAST penutupan); `docs/requirement/contract_management.md` §8 |
 
 ## Tujuan Modul
 
@@ -14,35 +14,40 @@ Modul `kontrak` tetap untuk PO/SPK, Agreement, Kick Off, dan TTE. Aksi BAST tida
 
 ## Flow
 
-1. Panitia atau penyedia membuka daftar (filter kontrak, status, jenis; tampilan awal jenis pelaksanaan).
-2. `bast_submit` — buat baris baru atau ajukan ulang baris draf/ditolak pada kontrak + jenis + lingkup yang sama. Wajib tautan dokumen. Jenis kosong disimpan sebagai `closure`.
-3. Opsional `startApproval` bila matriks ada; bila tidak, status tetap `submitted` dan pemeriksa memutuskan langsung.
-4. `bast_approve` / `bast_reject` — hanya dari `submitted`. Persetujuan **penutupan** menandai kontrak `completed` bila belum selesai/ditutup/dibatalkan. Persetujuan **pelaksanaan** tidak mengubah status kontrak.
-5. Penyedia hanya melihat dan mengajukan kontrak miliknya (`vendor_user` → `vendor_id`). Penyedia tidak dapat memutuskan.
-6. `handover_submit`, `handover_inspect`, `finding_upsert` mengembalikan pesan bahwa pemeriksaan belum tersedia.
+1. Panitia atau penyedia membuka daftar BAST (filter kontrak, status, jenis). Tampilan awal jenis **pelaksanaan**. Jenis **penutupan** dan “semua jenis” tetap bisa dipilih.
+2. Tab **Serah terima**: `handover_submit` membuat `handover_request` (`submitted`, atau `scheduled` bila jadwal diisi) plus `handover_item` bila lingkup diisi.
+3. Tab **Inspeksi**: `handover_inspect` menjadwalkan (`scheduled`), memulai (`inspecting`, baris `handover_inspection` tanpa hasil), lalu mencatat hasil (`accepted` | `rectification_required` | `rejected`). Perbaikan boleh dijadwalkan atau diperiksa ulang.
+4. Tab **Temuan**: `finding_upsert` mencatat punch list pada inspeksi. Temuan `blocker` yang masih `open` menolak hasil diterima dan menolak pengajuan BAST yang merujuk serah terima itu. `resolved` dan `waived` tidak menghalangi.
+5. Tombol **Ajukan BAST dari serah terima ini** (status `accepted`) membuka tab BAST dengan `handover_request_id`. `bast_submit` pelaksanaan wajib merujuk serah terima `accepted` bila tabel serah terima ada. Penutupan boleh tanpa serah terima.
+6. Satu kontrak boleh punya banyak BAST. Hanya baris draf atau ditolak yang ditimpa. Nomor yang diisi unik per tenant. `approved` / `voided` / `bast_terkunci` mengunci isian dokumen; koreksi adalah baris baru (`bast_versi` naik bila kolom ada). Persetujuan mengisi `bast_terkunci`.
+7. `bast_approve` / `bast_reject` dari `submitted` atau `awaiting_approval`. Persetujuan **penutupan** menandai kontrak `completed` bila belum selesai/ditutup/dibatalkan. Persetujuan **pelaksanaan** tidak mengubah status kontrak.
+8. Penyedia hanya melihat dan mengajukan kontrak miliknya. Penyedia tidak memeriksa, tidak mencatat temuan, dan tidak memutuskan BAST.
+9. Daftar serah terima dan temuan memakai aksi baca `bast_list` dengan `daftar=handover` atau `daftar=finding` (tanpa action RBAC baru). Detail satu serah terima: `detail=true` + `handover_request_id`.
 
 ### Status / state
 
-`draft` → `submitted` → `approved` | `rejected` (ditolak boleh diajukan ulang).
+Serah terima (§8.4): `submitted` → `scheduled` → `inspecting` → `accepted` | `rectification_required` | `rejected`. Dari perbaikan boleh kembali ke `scheduled` atau `inspecting`. `accepted` dan `rejected` tidak berpindah lagi.
 
-Jenis: `closure` | `execution`. Lingkup opsional: `partial` | `final` | `milestone` | `pho` | `fho`.
+BAST: `draft` → `submitted` | `awaiting_approval` → `approved` | `rejected` | `voided`. Pengajuan di modul ini menulis `submitted` (keputusan langsung). `awaiting_approval` dikenali untuk keputusan. `approved` dan `voided` terkunci. Ditolak boleh diajukan ulang pada baris yang sama.
+
+Jenis BAST: `closure` | `execution`. Lingkup opsional: `partial` | `final` | `milestone` | `pho` | `fho`. Jenis serah terima memakai nilai yang sama tanpa kosong (default `final`).
 
 ## Aktor
 
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer` | Akses penuh (wajib) |
-| `tim-pengadaan` | Baca dan ajukan BAST |
-| `vendor` | Baca dan ajukan BAST kontrak sendiri |
-| `pemeriksa-bast` | Baca, setujui, tolak |
-| `pengawas-teknis` | Baca; inspeksi/temuan (stub) |
+| `tim-pengadaan` | Baca, ajukan BAST, ajukan serah terima |
+| `vendor` | Baca dan ajukan BAST serta serah terima kontrak sendiri |
+| `pengawas-teknis` | Baca, inspeksi, temuan |
+| `pemeriksa-bast` | Baca, setujui, tolak, inspeksi |
 | `contract-owner` | Baca |
 | `executive` | Baca |
 
 ## Requirement yang Dicakup
 
 - FSD-7.2 — BAST pada pola penutupan, kini lewat modul ini
-- Desain Contract Management §5 — alur handover → inspeksi → BAST (handover masih stub)
+- Requirement Contract Management §8 — alur serah terima → inspeksi → temuan → BAST
 - Desain §11 — `bast_jenis` memisahkan penutupan dan pelaksanaan
 
 ## Tabel DB
@@ -51,7 +56,11 @@ Jenis: `closure` | `execution`. Lingkup opsional: `partial` | `final` | `milesto
 
 | Tabel | Fungsi |
 |-------|--------|
-| `bast` | Ajukan, setujui, tolak. Kolom `bast_jenis` / `bast_lingkup` / `bast_nomor` / `handover_request_id` bila ada |
+| `bast` | Ajukan, setujui, tolak. Kolom `bast_jenis` / `bast_lingkup` / `bast_nomor` / `handover_request_id` / `bast_versi` / `bast_terkunci` bila ada. Disahkan mengunci isian |
+| `handover_request` | Permohonan serah terima |
+| `handover_item` | Lingkup kuantitas yang diminta / diterima |
+| `handover_inspection` | Jadwal pemeriksaan yang sudah mulai dan hasilnya |
+| `inspection_finding` | Punch list |
 
 ### Dibaca (milik modul lain / fw)
 
@@ -60,7 +69,7 @@ Jenis: `closure` | `execution`. Lingkup opsional: `partial` | `final` | `milesto
 | `contract` | penutupan / pelaksanaan | Pastikan kontrak ada; penutupan diselesaikan saat BAST closure disetujui |
 | `vendor`, `paket` | master / paket | Label daftar |
 | `vendor_user` | vendor | Batas data milik penyedia |
-| `handover_request` | pemeriksaan (Fase 1) | Validasi tautan bila diisi |
+| `handover_request` | modul ini | Validasi tautan BAST dan daftar pemeriksaan |
 | `fw_users` / `fw_group_has_users` | framework | Penerima notifikasi dan deteksi grup vendor |
 | `pic` | paket | Notifikasi PIC |
 | `audit_log` | bersama | Jejak submit/approve/reject |
@@ -91,22 +100,25 @@ Tidak boleh: impor handler modul lain, `module('modul-lain')` dari Vue.
 | `bast_submit` | `bast` | `submit` | Ajukan BAST | `developer`, `tim-pengadaan`, `vendor` | 0 |
 | `bast_approve` | `bast` | `approve` | Setujui BAST | `developer`, `pemeriksa-bast` | 1 |
 | `bast_reject` | `bast` | `reject` | Tolak BAST | `developer`, `pemeriksa-bast` | 1 |
-| `handover_submit` | `handover` | `submit` | Stub pengajuan serah terima | `developer`, `tim-pengadaan`, `vendor` | 0 |
-| `handover_inspect` | `handover` | `inspect` | Stub inspeksi | `developer`, `pemeriksa-bast`, `pengawas-teknis` | 1 |
-| `finding_upsert` | `finding` | `upsert` | Stub temuan | `developer`, `pengawas-teknis` | 0 |
+| `handover_submit` | `handover` | `submit` | Ajukan serah terima | `developer`, `tim-pengadaan`, `vendor` | 0 |
+| `handover_inspect` | `handover` | `inspect` | Jadwalkan, mulai, atau catat hasil | `developer`, `pemeriksa-bast`, `pengawas-teknis` | 1 |
+| `finding_upsert` | `finding` | `upsert` | Catat atau perbarui temuan | `developer`, `pengawas-teknis` | 0 |
 
 ## Event / Notifikasi
 
 | Peristiwa | Kanal | Penerima |
 |-----------|-------|----------|
 | Ajukan BAST | `eprocNotify` + audit | Pemeriksa yang diisi, PIC paket |
+| Ajukan serah terima | `eprocNotify` + audit | PIC paket |
+| Hasil pemeriksaan | `eprocNotify` + audit | Pemohon serah terima |
+| Temuan dicatat / diubah | audit | — |
 | Setujui / tolak | `fw_log_activity` (`log=1`) + `eprocNotify` + audit | Pengaju, PIC paket |
 | Approval matrix | `startApproval` bila ada | Approver alur `bast`; kegagalan tidak menggagalkan pengajuan |
 
 ## Dependensi Helper `_shared`
 
-- `eprocBastHelpers` — status, jenis, lingkup, urutan
-- `eprocBastService` — list, get, submit, decide, stub handover
+- `eprocBastHelpers` — status BAST dan serah terima, kunci dokumen, temuan blocker, jenis, lingkup, urutan
+- `eprocBastService` — list, get, submit, decide, handover, inspeksi, temuan
 - `eprocContractHelpers.canVendorAccessContract`
 - `eprocVendorHelpers` — `resolveVendorId`, `isVendorOwnDataActor`
 - `eprocNotify`, `eprocAudit`, `eprocApproval`, `fwModuleHelpers`, `fwUserFacingErrors`
@@ -116,4 +128,4 @@ Tidak boleh: impor handler modul lain, `module('modul-lain')` dari Vue.
 - Membuat header kontrak, PO/SPK, Agreement, Kick Off, TTE (`kontrak`)
 - Milestone, progres, termin, tagihan
 - Garansi dan evaluasi vendor
-- Alur pemeriksaan lengkap (handover item, inspeksi, punch list) — Fase 1
+- Mengubah invoice menjadi lunas saat BAST disahkan
