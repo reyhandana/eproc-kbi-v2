@@ -1,6 +1,6 @@
 # 14 — Modul `kontrak`
 
-> **Retired (2026-10-24).** Penutupan pengadaan ada di **`contract-closure`** (SPEC `docs/modules/contract-closure/SPEC.md`). Kode `apps/mod/kontrak/` sudah dihapus. Cabut registrasi DB: `docs/database/script/292_retire_kontrak_module.sql` (**belum dieksekusi**). BAST tetap `contract-bast`. Teks di bawah adalah rencana historis.
+> **Retired (2026-10-24).** Penutupan pengadaan ada di **`contract-closure`** (SPEC `docs/modules/contract-closure/SPEC.md`). Kode `apps/mod/kontrak/` sudah dihapus. Cabut registrasi DB: `docs/database/script/292_retire_kontrak_module.sql` (**sudah dieksekusi**). BAST tetap `contract-bast`. Teks di bawah adalah rencana historis.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans.
 

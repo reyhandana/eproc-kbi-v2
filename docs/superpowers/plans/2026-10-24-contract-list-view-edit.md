@@ -173,9 +173,9 @@
 - Update: `docs/plans/21-contract-management.md`, `00-overview.md`, SPEC cluster
 - Manual checklist: closure via `contract-closure`; pelaksanaan list→view→edit; preview PDF; tidak ada menu `kontrak`
 
-- [ ] **Step 1:** Docs sync.
-- [ ] **Step 2:** Jalankan tes helper CM yang ada.
-- [ ] **Step 3:** Commit: `docs(contract): list-view-edit refactor notes`
+- [x] **Step 1:** Docs sync.
+- [x] **Step 2:** Jalankan tes helper CM yang ada.
+- [x] **Step 3:** Commit: `docs(contract): list-view-edit refactor notes`
 
 ---
 

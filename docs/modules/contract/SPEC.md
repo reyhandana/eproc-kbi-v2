@@ -13,7 +13,7 @@ Modul **`contract`** adalah daftar pelaksanaan kontrak pasca penandatanganan. Pr
 
 ## Flow
 
-1. Header kontrak sudah ada (dibuat dari penutupan `kontrak`, atau status masih `draft` / `pending_approval`).
+1. Header kontrak sudah ada (dibuat dari penutupan `contract-closure`, atau status masih `draft` / `pending_approval`).
 2. Pengguna membuka **`contract`**. Daftar memfilter tenant; penyedia hanya melihat kontraknya (`vendor_user`); PIC murni (`contract-owner` tanpa grup luas) hanya kontrak dengan `pic_user_id` dirinya.
 3. Klik judul atau ikon mata membuka **`contract-view`** (tab multi-instance). Modul ini tidak merender detail inline.
 4. Pensil di daftar membuka **`contract-edit`** (`useContractEdit`). Aktivasi tetap dari menu daftar (`draft` atau `pending_approval` → `active`). Profil membuka form yang sama lewat tombol Ubah, lalu mengaktifkan, mencatat dokumen, dan mengajukan addendum. Pengajuan progres, tagihan, dan BAST dilakukan di modul sibling.
