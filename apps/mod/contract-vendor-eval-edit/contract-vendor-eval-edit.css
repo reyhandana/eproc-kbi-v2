@@ -1,0 +1,307 @@
+/* Form skor berbobot (satu tab penuh) — standar UI rule 26, acuan request-edit */
+
+@import '../_shared/eprocTransactionEditShell.css';
+
+.module-contract-vendor-eval-edit {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+  color: var(--drc-text);
+  position: absolute;
+  inset: 0;
+  left: calc(-1 * var(--fw-content-padding, 1rem));
+  right: calc(-1 * var(--fw-content-padding, 1rem));
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-contract-vendor-eval-edit .re-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: var(--drc-surface);
+  border-bottom: 1px solid var(--drc-border);
+}
+
+.module-contract-vendor-eval-edit .re-head-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  font-size: 1.2rem;
+  background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+  color: var(--drc-primary);
+}
+
+.module-contract-vendor-eval-edit .re-title { margin: 0; font-size: 1.15rem; font-weight: 700; }
+.module-contract-vendor-eval-edit .re-subtitle { margin: 0.1rem 0 0; color: var(--drc-text-muted); font-size: 0.82rem; }
+.module-contract-vendor-eval-edit .re-head-status { margin-left: auto; }
+
+.module-contract-vendor-eval-edit .re-body {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-block: 0.75rem 1.25rem;
+  background: var(--drc-page-bg);
+}
+
+.module-contract-vendor-eval-edit .re-body > * { flex: 0 0 auto; }
+
+.module-contract-vendor-eval-edit .re-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-block: 0.6rem;
+  background: var(--drc-surface);
+  border-top: 1px solid var(--drc-border);
+}
+
+.module-contract-vendor-eval-edit .pld-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .module-contract-vendor-eval-edit .pld-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.module-contract-vendor-eval-edit .pld-main,
+.module-contract-vendor-eval-edit .pld-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.module-contract-vendor-eval-edit .pld-side { position: sticky; top: 0; }
+
+.module-contract-vendor-eval-edit .pld-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.75rem;
+  padding: 0.9rem 1rem;
+}
+
+.module-contract-vendor-eval-edit .pld-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.module-contract-vendor-eval-edit .pld-card-title .pi { color: var(--drc-primary); font-size: 1.1rem; }
+
+.module-contract-vendor-eval-edit .pld-fields { display: grid; gap: 0.75rem 1rem; }
+.module-contract-vendor-eval-edit .pld-fields--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.module-contract-vendor-eval-edit .pld-span-2 { grid-column: span 2; }
+
+@media (max-width: 640px) {
+  .module-contract-vendor-eval-edit .pld-fields--2 { grid-template-columns: minmax(0, 1fr); }
+  .module-contract-vendor-eval-edit .pld-span-2 { grid-column: auto; }
+}
+
+.module-contract-vendor-eval-edit .pld-field label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.module-contract-vendor-eval-edit .pld-req { color: var(--drc-danger); }
+
+.module-contract-vendor-eval-edit .pld-hint {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+}
+
+.module-contract-vendor-eval-edit .pld-summary-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 0.8rem;
+}
+
+.module-contract-vendor-eval-edit .pld-tile {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+  color: var(--drc-primary);
+}
+
+.module-contract-vendor-eval-edit .pld-summary-title { margin: 0; font-size: 0.95rem; font-weight: 700; }
+.module-contract-vendor-eval-edit .pld-summary-sub { margin: 0.1rem 0 0; font-size: 0.75rem; color: var(--drc-text-muted); }
+.module-contract-vendor-eval-edit .pld-summary-list { display: flex; flex-direction: column; gap: 0.55rem; margin: 0; }
+
+.module-contract-vendor-eval-edit .pld-summary-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: start;
+  font-size: 0.8rem;
+}
+
+.module-contract-vendor-eval-edit .pld-summary-row dt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--drc-text-muted);
+}
+
+.module-contract-vendor-eval-edit .pld-summary-row dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+
+.module-contract-vendor-eval-edit .pld-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.module-contract-vendor-eval-edit .pld-progress-head h3 { margin: 0; font-size: 0.95rem; font-weight: 700; }
+
+.module-contract-vendor-eval-edit .pld-bar {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--drc-border);
+  overflow: hidden;
+}
+
+.module-contract-vendor-eval-edit .pld-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #16a34a;
+  transition: width 0.2s ease;
+}
+
+.module-contract-vendor-eval-edit .pld-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.module-contract-vendor-eval-edit .pld-check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.3rem 0.1rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.module-contract-vendor-eval-edit .pld-check-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, #64748b 20%, transparent);
+  color: #64748b;
+  font-size: 0.6rem;
+}
+
+.module-contract-vendor-eval-edit .pld-check-dot--ok { background: #16a34a; color: #fff; }
+.module-contract-vendor-eval-edit .pld-check-name { flex: 1; text-align: left; }
+.module-contract-vendor-eval-edit .pld-check-count { color: var(--drc-text-muted); }
+
+.module-contract-vendor-eval-edit .pld-check-detail {
+  margin: 0.1rem 0 0.35rem 1.9rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-contract-vendor-eval-edit .pld-doc-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--drc-warn) 35%, transparent);
+  border-radius: 0.6rem;
+  background: var(--drc-warn-soft);
+  font-size: 0.75rem;
+}
+
+.module-contract-vendor-eval-edit .pld-doc-warn > .pi { color: var(--drc-warn); font-size: 1.1rem; }
+.module-contract-vendor-eval-edit .pld-doc-warn strong { display: block; font-size: 0.8rem; color: #b45309; }
+.module-contract-vendor-eval-edit .pld-doc-warn span { color: #b45309; }
+
+.module-contract-vendor-eval-edit .drc-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem 0.22rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.module-contract-vendor-eval-edit .drc-status-tag--active { background: var(--drc-success-soft); color: #15803d; }
+.module-contract-vendor-eval-edit .drc-status-tag--warn { background: var(--drc-warn-soft); color: #b45309; }
+.module-contract-vendor-eval-edit .drc-status-tag--danger { background: var(--drc-danger-soft); color: #b91c1c; }
+.module-contract-vendor-eval-edit .drc-status-tag--info { background: var(--drc-info-soft); color: #1d4ed8; }
+.module-contract-vendor-eval-edit .drc-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+
+.module-contract-vendor-eval-edit .vee-loading {
+  display: flex;
+  justify-content: center;
+  padding: 2rem 0;
+}
+
+.module-contract-vendor-eval-edit .vee-score {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 8rem minmax(0, 1fr);
+  gap: 0.75rem 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--drc-border);
+}
+
+.module-contract-vendor-eval-edit .vee-score + .vee-score { margin-top: 0.75rem; }
+
+@media (max-width: 700px) {
+  .module-contract-vendor-eval-edit .vee-score { grid-template-columns: minmax(0, 1fr); }
+}

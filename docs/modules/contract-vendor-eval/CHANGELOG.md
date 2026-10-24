@@ -2,6 +2,25 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — v0.2
+
+### Added
+
+- Daftar membuka tab `contract-vendor-eval-edit` untuk buat, ubah, dan revisi skor.
+- Event `fw:vendor-eval-saved` memuat ulang daftar setelah form disimpan.
+
+### Changed
+
+- Dialog isian indikator di halaman daftar dihapus. Ajuan, tinjau, setujui, kunci, dan rekap tetap di sini.
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — v0.1
 
 ### Added

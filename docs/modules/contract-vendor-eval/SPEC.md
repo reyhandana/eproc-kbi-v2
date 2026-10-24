@@ -12,12 +12,12 @@ Modul **`contract-vendor-eval`** menilai kinerja penyedia selama realisasi kontr
 
 Penilaian final dikunci. Revisi wajib menyertakan alasan dan jejak nilai sebelumnya. Skor, termasuk yang di bawah ambang, **tidak** menonaktifkan penyedia.
 
-Modul `contract` adalah hub. Tab Evaluasi membuka modul ini dengan `contract_id`.
+Modul `contract` adalah hub. Tab Evaluasi membuka modul ini dengan `contract_id`. Form skor berbobot ada di `contract-vendor-eval-edit` (tab). Daftar ini mengurus saringan, ajuan, tinjau, setujui, kunci, dan rekap.
 
 ## Flow
 
 1. Saat indikator organisasi masih kosong, sistem mengisi lima indikator bawaan (35/25/20/10/10).
-2. Penilai atau tim pengadaan menyimpan draf: jenis (tonggak, berkala, atau final), periode bila diisi, skala 0–100 atau 1–5, ambang lulus, nilai tiap indikator, komentar, dan catatan bukti.
+2. Penilai atau tim pengadaan membuka tab `contract-vendor-eval-edit` untuk menyimpan draf: jenis (tonggak, berkala, atau final), periode bila diisi, skala 0–100 atau 1–5, ambang lulus, nilai tiap indikator, komentar, dan catatan bukti. Setelah simpan, daftar ini memuat ulang lewat event `fw:vendor-eval-saved`.
 3. Ajukan mengubah draf menjadi diajukan. Peninjau dapat menandai sedang ditinjau, lalu menyetujui.
 4. Finalisasi mengunci penilaian yang sudah disetujui.
 5. Revisi penilaian final wajib alasan. Status kembali ke draf dan nilai lama masuk histori.
@@ -73,6 +73,7 @@ Penyedia tidak menilai. PIC murni hanya melihat kontrak dengan `pic_user_id` dir
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `contract` | dibuka dari tab Evaluasi | `modulesStore.openModule` + `contract_id` |
+| `contract-vendor-eval-edit` | form skor | `useContractVendorEvalEdit` — bukan `module('contract-vendor-eval-edit')` |
 
 Tidak boleh: impor handler modul lain, `module('modul-lain', …)` dari Vue, mengubah `vendor_status`.
 
@@ -115,3 +116,4 @@ Tidak boleh: impor handler modul lain, `module('modul-lain', …)` dari Vue, men
 - Menonaktifkan atau memblokir penyedia
 - Menutup kontrak
 - Mengubah progres, tagihan, atau garansi
+- Form skor panjang (milik `contract-vendor-eval-edit`)

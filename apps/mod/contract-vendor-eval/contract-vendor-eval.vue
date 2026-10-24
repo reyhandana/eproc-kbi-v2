@@ -2,27 +2,23 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
-import DatePicker from 'primevue/datepicker';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
-import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
-import Message from 'primevue/message';
 import Select from 'primevue/select';
-import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
+import { useContractVendorEvalEdit } from '@/composables/useContractVendorEvalEdit';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import RefStatusTag from './components/RefStatusTag.vue';
 import { KIND_LABEL } from './components/evalStatus.js';
-import { previewReviewTotal, validateReviewForSave } from './form-rules';
 import './contract-vendor-eval.css';
 
 // ============================================================
@@ -36,6 +32,8 @@ const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { formatUserFacingError, formatDate } = useUtils();
+/** Form skor berbobot dibuka sebagai tab terpisah. */
+const { openContractVendorEvalEdit } = useContractVendorEvalEdit(MODULE_ID);
 
 /** Kartu ringkasan daftar, tersembunyi sampai diminta. */
 const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
@@ -80,30 +78,8 @@ const sortField = ref('created_at');
 const sortOrder = ref('desc');
 /** Ringkasan hitungan status. */
 const summary = ref({});
-/** Indikator aktif organisasi. */
-const criteria = ref([]);
-/** Dialog isian indikator. */
-const showForm = ref(false);
-/** Pesan galat di dalam dialog. */
-const formError = ref('');
 /** Rekap penyedia pada baris yang dipilih. */
 const vendorSummary = ref(null);
-
-/** Form penilaian. */
-const form = reactive({
-  vendor_performance_review_id: '',
-  contract_id: '',
-  review_jenis: 'final',
-  periode_mulai: null,
-  periode_selesai: null,
-  score_scale: '0-100',
-  nilai_lulus: 70,
-  catatan: '',
-  bukti: '',
-  revision_reason: '',
-  status: 'draft',
-  scores: [],
-});
 
 /** Pilihan status daftar. */
 const statusOptions = [
@@ -119,12 +95,6 @@ const kindOptions = [
   { label: 'Per tonggak', value: 'milestone' },
   { label: 'Berkala', value: 'periodic' },
   { label: 'Final', value: 'final' },
-];
-
-/** Pilihan skala nilai. */
-const scaleOptions = [
-  { label: '0–100', value: '0-100' },
-  { label: '1–5', value: '1-5' },
 ];
 
 /** Pilihan jumlah baris. */
@@ -158,14 +128,6 @@ const pageButtons = computed(() => {
   const end = Math.min(pageCount.value, start + 4);
   return Array.from({ length: end - start + 1 }, (_, index) => start + index);
 });
-/** Total berbobot yang sedang diisi. */
-const liveTotal = computed(() => previewReviewTotal(form));
-/** Indikator yang nilainya sudah terisi. */
-const filledCount = computed(() => form.scores.filter((row) => row.nilai != null && row.nilai !== '').length);
-/** Batas atas isian sesuai skala. */
-const scoreMax = computed(() => (form.score_scale === '1-5' ? 5 : 100));
-/** Batas bawah isian sesuai skala. */
-const scoreMin = computed(() => (form.score_scale === '1-5' ? 1 : 0));
 
 // ============================================================
 // HELPERS
@@ -175,43 +137,14 @@ function unwrapList(data) {
   return Array.isArray(data) ? data : (data?.result ?? []);
 }
 
-/** Tanggal form menjadi YYYY-MM-DD lokal. */
-function toIso(value) {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    const month = String(value.getMonth() + 1).padStart(2, '0');
-    const day = String(value.getDate()).padStart(2, '0');
-    return `${value.getFullYear()}-${month}-${day}`;
-  }
-  return String(value ?? '').trim().slice(0, 10);
-}
-
 /** Tanggal tampilan atau strip. */
 function tgl(value) {
   return value ? formatDate(value, 'DMY') : '—';
 }
 
-/** Tanggal tersimpan menjadi Date lokal untuk DatePicker. */
-function parseDay(value) {
-  if (!value) return null;
-  const [year, month, day] = String(value).slice(0, 10).split('-').map(Number);
-  if (!year || !month || !day) return null;
-  return new Date(year, month - 1, day);
-}
-
 /** Label jenis penilaian. */
 function kindLabel(value) {
   return KIND_LABEL[value] || '—';
-}
-
-/** Kosongkan isian indikator dari katalog aktif. */
-function blankScores() {
-  return criteria.value.map((row) => ({
-    criterion_id: row.vendor_performance_criterion_id,
-    nama: row.criterion_nama,
-    bobot: Number(row.criterion_bobot),
-    nilai: null,
-    catatan: '',
-  }));
 }
 
 // ============================================================
@@ -239,17 +172,6 @@ async function load() {
     pageError.value = formatUserFacingError(e);
   } finally {
     loading.value = false;
-  }
-}
-
-/** Muat indikator. Gagal diam-diam bila tabel belum ada; daftar yang menampilkan galat. */
-async function loadCriteria() {
-  try {
-    const res = await module(MODULE_ID, 'criterion', 'list', {});
-    criteria.value = unwrapList(res.result);
-  } catch (e) {
-    criteria.value = [];
-    if (!pageError.value) pageError.value = formatUserFacingError(e);
   }
 }
 
@@ -286,98 +208,31 @@ function goPage(next) {
   load();
 }
 
-/** Buka form baru pada kontrak tab ini. */
+/** Buka form skor baru pada kontrak tab ini. */
 function openCreate() {
-  formError.value = '';
-  form.vendor_performance_review_id = '';
-  form.contract_id = contractId.value;
-  form.review_jenis = 'final';
-  form.periode_mulai = null;
-  form.periode_selesai = null;
-  form.score_scale = '0-100';
-  form.nilai_lulus = 70;
-  form.catatan = '';
-  form.bukti = '';
-  form.revision_reason = '';
-  form.status = 'draft';
-  form.scores = blankScores();
-  showForm.value = true;
+  openContractVendorEvalEdit({
+    mode: 'create',
+    contract_id: contractId.value,
+    contract_title: contractTitle.value,
+    title: 'Buat penilaian',
+  });
 }
 
-/** Buka draf atau revisi final. */
+/** Buka draf atau revisi final di tab form. */
 function openEdit(row) {
-  formError.value = '';
-  form.vendor_performance_review_id = row.vendor_performance_review_id;
-  form.contract_id = row.contract_id;
-  form.review_jenis = row.review_jenis || 'final';
-  form.periode_mulai = parseDay(row.review_periode_mulai);
-  form.periode_selesai = parseDay(row.review_periode_selesai);
-  form.score_scale = row.score_scale || '0-100';
-  form.nilai_lulus = row.nilai_lulus ?? 70;
-  form.catatan = row.review_catatan || '';
-  form.bukti = row.review_bukti || '';
-  form.revision_reason = '';
-  form.status = row.review_status;
-  const saved = new Map((row.scores ?? []).map((score) => [score.vendor_performance_criterion_id, score]));
-  const base = criteria.value.length
-    ? criteria.value
-    : (row.scores ?? []).map((score) => ({
-      vendor_performance_criterion_id: score.vendor_performance_criterion_id,
-      criterion_nama: score.criterion_nama,
-      criterion_bobot: score.bobot,
-    }));
-  form.scores = base.map((item) => {
-    const score = saved.get(item.vendor_performance_criterion_id);
-    return {
-      criterion_id: item.vendor_performance_criterion_id,
-      nama: item.criterion_nama || score?.criterion_nama,
-      bobot: Number(score?.bobot ?? item.criterion_bobot),
-      nilai: score?.nilai ?? null,
-      catatan: score?.catatan || '',
-    };
+  const revising = row.review_status === 'finalized';
+  openContractVendorEvalEdit({
+    mode: revising ? 'revise' : 'edit',
+    vendor_performance_review_id: row.vendor_performance_review_id,
+    contract_id: row.contract_id,
+    contract_title: row.contract_title || contractTitle.value,
+    title: revising ? 'Revisi penilaian' : 'Ubah penilaian',
   });
-  showForm.value = true;
 }
 
-/** Simpan draf atau revisi. Tidak menonaktifkan penyedia. */
-async function saveForm() {
-  formError.value = '';
-  const invalid = validateReviewForSave({
-    ...form,
-    periode_mulai: toIso(form.periode_mulai),
-    periode_selesai: toIso(form.periode_selesai),
-  });
-  if (invalid) {
-    formError.value = invalid;
-    return;
-  }
-  saving.value = true;
-  try {
-    const res = await module(MODULE_ID, 'review', 'upsert', {
-      vendor_performance_review_id: form.vendor_performance_review_id || undefined,
-      contract_id: form.contract_id,
-      review_jenis: form.review_jenis,
-      periode_mulai: toIso(form.periode_mulai) || undefined,
-      periode_selesai: toIso(form.periode_selesai) || undefined,
-      score_scale: form.score_scale,
-      nilai_lulus: form.nilai_lulus,
-      catatan: form.catatan,
-      bukti: form.bukti,
-      revision_reason: form.revision_reason || undefined,
-      scores: form.scores.map((row) => ({
-        criterion_id: row.criterion_id,
-        nilai: row.nilai,
-        catatan: row.catatan,
-      })),
-    });
-    toast.success(res.message || 'Penilaian disimpan.');
-    showForm.value = false;
-    await load();
-  } catch (e) {
-    formError.value = formatUserFacingError(e);
-  } finally {
-    saving.value = false;
-  }
+/** Daftar memuat ulang setelah form menyimpan. */
+function onEvalSaved() {
+  void load();
 }
 
 /** Jalankan ajuan, tinjau, setujui, atau kunci. */
@@ -413,12 +268,16 @@ async function loadVendorSummary(row) {
 // ============================================================
 // LIFECYCLE
 // ============================================================
-/** Konteks kontrak dari hub, lalu indikator dan daftar. */
+/** Konteks kontrak dari hub, lalu daftar. Simpan form menyegarkan daftar ini. */
 onMounted(async () => {
   contractId.value = String(props.payload?.contract_id ?? '');
   contractTitle.value = String(props.payload?.title ?? '');
-  await loadCriteria();
+  window.addEventListener('fw:vendor-eval-saved', onEvalSaved);
   await load();
+});
+
+onUnmounted(() => {
+  window.removeEventListener('fw:vendor-eval-saved', onEvalSaved);
 });
 </script>
 
@@ -639,84 +498,5 @@ onMounted(async () => {
         </p>
       </section>
     </div>
-
-    <AppModalDialog
-      v-model:visible="showForm"
-      variant="primary"
-      icon="pi pi-star"
-      :title="form.status === 'finalized' ? 'Revisi penilaian final' : (form.vendor_performance_review_id ? 'Ubah penilaian' : 'Buat penilaian')"
-      subtitle="Nilai total adalah jumlah skor kali bobot. Bobot aktif harus 100 persen."
-      width="min(66rem, 96vw)"
-      dialog-class="cve-dialog"
-    >
-      <Message v-if="formError" severity="error" :closable="false">{{ formError }}</Message>
-      <div class="cve-grid">
-        <div class="cve-scores">
-          <div class="cve-score">
-            <div class="cve-field">
-              <label for="cve-kind">Jenis <span class="cve-req">*</span></label>
-              <Select id="cve-kind" v-model="form.review_jenis" :options="kindOptions" option-label="label" option-value="value" size="small" />
-            </div>
-            <div class="cve-field">
-              <label for="cve-scale">Skala</label>
-              <Select id="cve-scale" v-model="form.score_scale" :options="scaleOptions" option-label="label" option-value="value" size="small" />
-            </div>
-            <div class="cve-field">
-              <label for="cve-lulus">Ambang lulus</label>
-              <InputNumber id="cve-lulus" v-model="form.nilai_lulus" :min="0" :max="100" size="small" />
-            </div>
-          </div>
-          <div class="cve-score">
-            <div class="cve-field">
-              <label for="cve-mulai">Periode mulai</label>
-              <DatePicker id="cve-mulai" v-model="form.periode_mulai" date-format="dd MM yy" size="small" show-icon />
-            </div>
-            <div class="cve-field">
-              <label for="cve-selesai">Periode selesai</label>
-              <DatePicker id="cve-selesai" v-model="form.periode_selesai" date-format="dd MM yy" size="small" show-icon />
-            </div>
-          </div>
-          <article v-for="(row, index) in form.scores" :key="row.criterion_id" class="cve-score">
-            <div class="cve-field">
-              <label>Indikator <span class="cve-req">*</span></label>
-              <strong>{{ row.nama }}</strong>
-              <span class="cve-hint">Bobot {{ row.bobot }}%</span>
-            </div>
-            <div class="cve-field">
-              <label :for="`cve-nilai-${index}`">Nilai</label>
-              <InputNumber :id="`cve-nilai-${index}`" v-model="row.nilai" :min="scoreMin" :max="scoreMax" :max-fraction-digits="2" size="small" />
-            </div>
-            <div class="cve-field">
-              <label :for="`cve-catatan-${index}`">Komentar</label>
-              <InputText :id="`cve-catatan-${index}`" v-model="row.catatan" size="small" />
-            </div>
-          </article>
-          <div class="cve-field">
-            <label for="cve-bukti">Bukti atau catatan pendukung</label>
-            <Textarea id="cve-bukti" v-model="form.bukti" rows="2" auto-resize />
-          </div>
-          <div v-if="form.status === 'finalized'" class="cve-field">
-            <label for="cve-alasan">Alasan revisi <span class="cve-req">*</span></label>
-            <Textarea id="cve-alasan" v-model="form.revision_reason" rows="2" auto-resize />
-          </div>
-        </div>
-        <aside class="cve-side">
-          <article class="cve-card">
-            <h3>Ringkasan</h3>
-            <p class="cve-total">{{ liveTotal == null ? '—' : liveTotal }}</p>
-            <p class="cve-hint">Skala total 0–100. Ambang {{ form.nilai_lulus }}.</p>
-          </article>
-          <article class="cve-card">
-            <h3>Kelengkapan</h3>
-            <p class="cve-hint">{{ filledCount }}/{{ form.scores.length }} indikator terisi.</p>
-            <p class="cve-hint">Nilai di bawah ambang tidak menonaktifkan penyedia.</p>
-          </article>
-        </aside>
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined size="small" @click="showForm = false" />
-        <Button label="Simpan" icon="pi pi-check" size="small" :loading="saving" @click="saveForm" />
-      </template>
-    </AppModalDialog>
   </div>
 </template>

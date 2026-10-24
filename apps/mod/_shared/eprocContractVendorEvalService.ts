@@ -323,6 +323,86 @@ export async function criterionList(knex: Knex, ctx: VendorEvalCtx) {
     }));
 }
 
+/** Satu penilaian beserta skor indikator, dalam lingkup aktor. */
+export async function reviewGet(knex: Knex, ctx: VendorEvalCtx, params: Record<string, unknown>) {
+    await assertEvalTables(knex);
+    const tenantId = tenantOf(ctx);
+    const scope = await resolveScope(knex, ctx);
+    const columns = await loadColumns(knex);
+    const reviewId = String(params.vendor_performance_review_id ?? params.review_id ?? '').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reviewId)) {
+        throw errValidate(EVAL_MSG.ID);
+    }
+    const select: (string | Knex.Raw)[] = [
+        'r.vendor_performance_review_id',
+        'r.contract_id',
+        'r.vendor_id',
+        'r.review_jenis',
+        'r.review_periode_mulai',
+        'r.review_periode_selesai',
+        'r.reviewer_id',
+        'r.score_scale',
+        'r.nilai_lulus',
+        'r.total_score',
+        'r.review_status',
+        'r.review_catatan',
+        'r.review_bukti',
+        'r.revision_reason',
+        'r.revision_history',
+        'r.finalized_at',
+        'r.created_at',
+    ];
+    if (columns.title) select.push('c.contract_title');
+    if (columns.nomor) select.push('c.contract_nomor');
+    if (columns.type) select.push('c.contract_type');
+
+    let q = knex('vendor_performance_review as r')
+        .join('contract as c', function joinContract() {
+            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.tenant_id', '=', 'r.tenant_id');
+        })
+        .where({ 'r.tenant_id': tenantId, 'r.vendor_performance_review_id': reviewId });
+    q = applyScope(q, scope, columns.pic);
+    if (await knex.schema.hasTable('vendor')) {
+        q = q.leftJoin('vendor as v', 'v.vendor_id', 'r.vendor_id');
+        select.push('v.vendor_nama');
+    }
+    if (await knex.schema.hasTable('fw_users')) {
+        q = q.leftJoin('fw_users as u', 'u.user_id', 'r.reviewer_id');
+        select.push('u.nama as reviewer_nama');
+    }
+    const row = (await q.select(select).first()) as Record<string, unknown> | undefined;
+    if (!row) {
+        const exists = await knex('vendor_performance_review')
+            .where({ tenant_id: tenantId, vendor_performance_review_id: reviewId })
+            .first('vendor_performance_review_id');
+        if (exists && scope.kind === 'pic') throw errRbac(EVAL_MSG.PIC_ONLY);
+        throw errValidate(EVAL_MSG.NOT_FOUND);
+    }
+    const scores = (await knex('vendor_performance_scores as s')
+        .join('vendor_performance_criterion as k', 'k.vendor_performance_criterion_id', 's.vendor_performance_criterion_id')
+        .where('s.vendor_performance_review_id', reviewId)
+        .orderBy('k.criterion_urutan', 'asc')
+        .select(
+            's.vendor_performance_review_id',
+            's.vendor_performance_criterion_id',
+            's.score_bobot',
+            's.score_nilai',
+            's.score_catatan',
+            'k.criterion_nama',
+            'k.criterion_kode',
+        )) as Record<string, unknown>[];
+    const mappedScores = scores.map((score) => ({
+        vendor_performance_review_id: score.vendor_performance_review_id,
+        vendor_performance_criterion_id: score.vendor_performance_criterion_id,
+        criterion_nama: score.criterion_nama,
+        criterion_kode: score.criterion_kode,
+        bobot: Number(score.score_bobot),
+        nilai: Number(score.score_nilai),
+        catatan: score.score_catatan,
+    }));
+    return mapReviewRow(row, mappedScores);
+}
+
 /** Daftar penilaian beserta nilai indikator pada halaman ini. */
 export async function reviewList(knex: Knex, ctx: VendorEvalCtx, params: Record<string, unknown>) {
     await assertEvalTables(knex);
