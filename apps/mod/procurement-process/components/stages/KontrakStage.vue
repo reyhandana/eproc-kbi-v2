@@ -32,7 +32,7 @@ function describe({ ringkas, status }) {
 
 /** Aksi jalan pintas ke modul kontrak. */
 const actions = computed(() => [
-  { label: isPo.value ? 'Kelola PO/SPK' : 'Kelola Kontrak', icon: 'pi pi-file-edit', moduleId: 'kontrak', name: 'Kontrak', primary: true },
+  { label: isPo.value ? 'Kelola PO/SPK' : 'Kelola Kontrak', icon: 'pi pi-file-edit', moduleId: 'contract-closure', name: 'Penutupan Kontrak', primary: true },
 ]);
 </script>
 

@@ -16,9 +16,11 @@ describe('moduleLinkFor', () => {
         assert.equal(moduleLinkFor('prakualifikasi')?.module_id, 'stage-prakualifikasi');
         assert.equal(moduleLinkFor('pascakualifikasi')?.module_id, 'stage-pascakualifikasi');
         assert.equal(moduleLinkFor('penetapan_pemenang')?.module_id, 'penetapan');
-        assert.equal(moduleLinkFor('po_spk')?.module_id, 'kontrak');
-        assert.equal(moduleLinkFor('kontrak')?.module_id, 'kontrak');
-        assert.equal(moduleLinkFor('kick_off')?.module_id, 'kontrak');
+        assert.equal(moduleLinkFor('po_spk')?.module_id, 'contract-closure');
+        assert.equal(moduleLinkFor('kontrak')?.module_id, 'contract-closure');
+        assert.equal(moduleLinkFor('kick_off')?.module_id, 'contract-closure');
+        assert.equal(moduleLinkFor('agreement')?.module_id, 'contract-closure');
+        assert.equal(moduleLinkFor('bast')?.module_id, 'contract-bast');
     });
     it('pengumuman dan kode asing tidak punya modul proses', () => {
         assert.equal(moduleLinkFor('pengumuman'), null);

@@ -32,11 +32,11 @@ const MODULE_LINKS: Record<string, ModuleLink> = {
     klarifikasi_negosiasi: { module_id: 'stage-negosiasi', label: 'Negosiasi' },
     masa_sanggah: { module_id: 'stage-masa-sanggah', label: 'Masa Sanggah' },
     penetapan_pemenang: { module_id: 'penetapan', label: 'Penetapan Pemenang' },
-    po_spk: { module_id: 'kontrak', label: 'Kontrak' },
-    kontrak: { module_id: 'kontrak', label: 'Kontrak' },
-    agreement: { module_id: 'kontrak', label: 'Kontrak' },
-    bast: { module_id: 'kontrak', label: 'Kontrak' },
-    kick_off: { module_id: 'kontrak', label: 'Kontrak' },
+    kontrak: { module_id: 'contract-closure', label: 'Penutupan Kontrak' },
+    po_spk: { module_id: 'contract-closure', label: 'Penutupan Kontrak' },
+    agreement: { module_id: 'contract-closure', label: 'Penutupan Kontrak' },
+    bast: { module_id: 'contract-bast', label: 'BAST' },
+    kick_off: { module_id: 'contract-closure', label: 'Penutupan Kontrak' },
 };
 
 /** Baris tautan tahap ↔ modul dari `md_tahap_module` (+ nama modul aktif dari `fw_modules`). */

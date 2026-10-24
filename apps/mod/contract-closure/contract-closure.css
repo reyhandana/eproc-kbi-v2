@@ -1,0 +1,565 @@
+/* Token visual penutupan kontrak — daftar mengikuti pola request. */
+
+.module-contract-closure {
+  --ek-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --ek-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --ek-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--drc-primary) 12%, transparent));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --drc-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+  --drc-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--drc-font);
+  color: var(--drc-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.module-contract-closure .ek-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: flex-end;
+  margin-bottom: 0.75rem;
+}
+
+.module-contract-closure .ek-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.module-contract-closure .ek-field label {
+  font-size: 0.75rem;
+  color: var(--ek-text-muted);
+  font-weight: 500;
+}
+
+.module-contract-closure .ek-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-contract-closure .ek-muted {
+  color: var(--ek-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-contract-closure .ek-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  color: var(--ek-text-muted);
+  text-align: center;
+}
+
+.module-contract-closure .ek-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.module-contract-closure .ek-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-contract-closure .ek-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  gap: 1rem;
+  min-height: 0;
+}
+
+.module-contract-closure :deep(.ek-row-selected) {
+  background: color-mix(in srgb, var(--p-primary-color, #2563eb) 8%, transparent);
+}
+
+@media (max-width: 900px) {
+  .module-contract-closure .ek-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Empty state daftar — ikon lingkaran abu + teks tengah */
+.module-contract-closure .pl-empty,
+.module-contract-closure .ek-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-contract-closure .pl-empty-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--p-surface-200, var(--drc-surface-2, #e2e8f0));
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-contract-closure .pl-empty-ico .pi {
+  font-size: 1.5rem;
+}
+
+.module-contract-closure .pl-empty p,
+.module-contract-closure .ek-empty p {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.module-contract-closure .pl-table .p-datatable-tbody > tr.p-datatable-emptymessage > td,
+.module-contract-closure .pl-table .p-datatable-emptymessage td {
+  text-align: center !important;
+}
+
+/* ── Halaman daftar (desain RUP) ── */
+.module-contract-closure .pl-page {
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 1rem;
+  background: var(--drc-page-bg);
+}
+
+/* Anak jangan menyusut: halaman yang lebih tinggi dari layar harus bisa di-scroll. */
+.module-contract-closure .pl-page > * {
+  flex: 0 0 auto;
+}
+
+.module-contract-closure .pl-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-contract-closure .pl-crumbs strong {
+  color: var(--drc-text);
+}
+
+.module-contract-closure .pl-crumbs-sep {
+  opacity: 0.6;
+}
+
+.module-contract-closure .pl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.module-contract-closure .pl-title {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.module-contract-closure .pl-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-contract-closure .pl-add {
+  font-weight: 600;
+}
+
+.module-contract-closure .pl-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 1100px) {
+  .module-contract-closure .pl-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .module-contract-closure .pl-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-contract-closure .pl-kpi {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.75rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+}
+
+.module-contract-closure .pl-kpi-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.7rem;
+  font-size: 1.1rem;
+}
+
+.module-contract-closure .pl-kpi-icon--blue { background: var(--drc-info-soft); color: #2563eb; }
+.module-contract-closure .pl-kpi-icon--green { background: var(--drc-success-soft); color: #16a34a; }
+.module-contract-closure .pl-kpi-icon--orange { background: var(--drc-warn-soft); color: #d97706; }
+
+.module-contract-closure .pl-kpi-label {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-contract-closure .pl-kpi-value {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 1.3rem;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+.module-contract-closure .pl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+}
+
+.module-contract-closure .pl-filter {
+  flex: 0 1 9.5rem;
+  min-width: 7.5rem;
+}
+
+.module-contract-closure .pl-filter label {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+}
+
+.module-contract-closure .pl-search {
+  position: relative;
+  flex: 1 1 12rem;
+  min-width: 10rem;
+}
+
+.module-contract-closure .pl-search .pi-search {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-contract-closure .pl-search input {
+  width: 100%;
+  height: 2.1rem;
+  padding: 0 2rem 0 2rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.5rem;
+  background: var(--drc-surface);
+  color: var(--drc-text);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.module-contract-closure .pl-search input:focus {
+  outline: 2px solid var(--drc-primary-soft);
+  border-color: var(--drc-primary);
+}
+
+.module-contract-closure .pl-search-clear {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--drc-text-muted);
+  cursor: pointer;
+}
+
+.module-contract-closure .pl-export {
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.module-contract-closure .pl-table-card {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+  overflow: hidden;
+}
+
+/* Tabel lebih lebar dari kartu → scroll horizontal di dalam kartu. */
+.module-contract-closure .pl-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.module-contract-closure .pl-table {
+  font-size: 0.85rem;
+}
+
+.module-contract-closure .pl-table .p-datatable-column-header-content {
+  font-weight: 700;
+}
+
+.module-contract-closure .pl-table .p-datatable-thead > tr > th {
+  padding: 0.6rem 0.7rem;
+}
+
+.module-contract-closure .pl-table .p-datatable-tbody > tr > td {
+  padding: 0.6rem 0.7rem;
+  vertical-align: middle;
+}
+
+.module-contract-closure .pl-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--drc-primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.module-contract-closure .pl-link:hover {
+  text-decoration: underline;
+}
+
+.module-contract-closure .pl-clip {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.module-contract-closure .pl-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.module-contract-closure .pl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--drc-text-muted);
+  cursor: pointer;
+}
+
+.module-contract-closure .pl-icon-btn:hover {
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+}
+
+.module-contract-closure .pl-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--drc-border);
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-contract-closure .pl-pager-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.module-contract-closure .pl-pager-left strong {
+  color: var(--drc-text);
+}
+
+.module-contract-closure .pl-pager-select {
+  min-width: 4.5rem;
+}
+
+.module-contract-closure .pl-pager-right {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.module-contract-closure .pl-page-btn {
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--drc-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.module-contract-closure .pl-page-btn:first-child,
+.module-contract-closure .pl-page-btn:last-child {
+  border-color: var(--drc-border);
+}
+
+.module-contract-closure .pl-page-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.module-contract-closure .pl-page-btn--on {
+  background: var(--drc-primary);
+  border-color: var(--drc-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.p-menu .pl-menu-danger .p-menu-item-label,
+.p-menu .pl-menu-danger .p-menu-item-icon {
+  color: var(--p-red-500, #ef4444);
+}
+
+/* Teks bantu kedua di bawah judul sel + keadaan kosong (dari plan.css) */
+.module-contract-closure .pl-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-contract-closure .pl-empty,
+.module-contract-closure .ap-timeline-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+}
+
+/* Empty state daftar — ikon lingkaran abu + teks tengah */
+.module-contract-closure .pl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-contract-closure .pl-empty-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--p-surface-200, var(--drc-surface-2, #e2e8f0));
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-contract-closure .pl-empty-ico .pi {
+  font-size: 1.5rem;
+}
+
+.module-contract-closure .pl-empty p {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.module-contract-closure .pl-table .p-datatable-tbody > tr.p-datatable-emptymessage > td,
+.module-contract-closure .pl-table .p-datatable-emptymessage td {
+  text-align: center !important;
+}
+
+/* Nomor urut baris daftar */
+.module-contract-closure .pl-row-no {
+  font-variant-numeric: tabular-nums;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+  font-size: 0.8rem;
+}
+
+.module-contract-closure .cc-detail { padding: 0.85rem 1rem 1rem; }
+.module-contract-closure .cc-detail-head { margin-bottom: 0.75rem; }
+.module-contract-closure .cc-check {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-bottom: 0.35rem;
+}
+.module-contract-closure .cc-check label { margin: 0; color: var(--drc-text-muted); font-size: 0.8rem; }
+.module-contract-closure .pl-sub { display: block; color: var(--drc-text-muted); font-size: 0.78rem; }

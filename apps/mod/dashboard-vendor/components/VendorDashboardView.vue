@@ -88,7 +88,7 @@ const quickLinks = [
     { key: 'profil', label: 'Perbarui Profil', icon: 'pi pi-user', variant: 'dv-quick-btn--blue', moduleId: 'penyedia-data', name: 'Data Penyedia', moduleIcon: 'ti ti-briefcase' },
     { key: 'tender', label: 'Lihat Tender', icon: 'pi pi-file', variant: 'dv-quick-btn--green', moduleId: 'tender', name: 'Tender', moduleIcon: 'ti ti-gavel' },
     { key: 'dokumen', label: 'Unggah Dokumen', icon: 'pi pi-upload', variant: 'dv-quick-btn--orange', moduleId: 'penyedia-data', name: 'Data Penyedia', moduleIcon: 'ti ti-briefcase' },
-    { key: 'kontrak', label: 'Riwayat Kontrak', icon: 'pi pi-briefcase', variant: 'dv-quick-btn--blue', moduleId: 'kontrak', name: 'Kontrak', moduleIcon: 'ti ti-file-text' },
+    { key: 'kontrak', label: 'Riwayat Kontrak', icon: 'pi pi-briefcase', variant: 'dv-quick-btn--blue', moduleId: 'contract-closure', name: 'Penutupan Kontrak', moduleIcon: 'ti ti-file-text' },
 ];
 </script>
 
