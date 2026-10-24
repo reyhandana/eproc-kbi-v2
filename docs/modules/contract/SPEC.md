@@ -86,7 +86,8 @@ Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kon
 | `contract-progress` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-payment` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
 | `contract-bast` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
-| `contract-warranty`, `contract-vendor-eval` | belum ada | Tab placeholder tanpa tombol buka |
+| `contract-warranty` | sibling | `modulesStore.openModule` + `contract_id` (`ready: true`) |
+| `contract-vendor-eval` | belum ada | Tab placeholder tanpa tombol buka |
 
 ## Method Luar yang Tersedia (Action Proxy)
 

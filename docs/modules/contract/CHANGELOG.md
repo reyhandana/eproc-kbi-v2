@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-24 — Tautan garansi
+
+### Added
+
+- Tab Garansi pada detail kontrak membuka modul `contract-warranty` dengan `contract_id`.
+
+### Changed
+
+- (kosong)
+
+### Fixed
+
+- (kosong)
+
+### Removed
+
+- (kosong)
+
 ## 2026-10-24 — Addendum
 
 ### Added

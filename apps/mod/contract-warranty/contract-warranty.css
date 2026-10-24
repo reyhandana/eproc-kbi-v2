@@ -1,0 +1,217 @@
+/* Token visual modul garansi — halaman datar, dialog di-teleport */
+
+.module-contract-warranty {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, var(--p-content-border-radius, 0.7rem));
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+  --drc-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--drc-font);
+  color: var(--drc-text);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-contract-warranty .cw-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1.25rem;
+}
+
+.module-contract-warranty .cw-page > * {
+  flex: 0 0 auto;
+}
+
+.module-contract-warranty .cw-crumbs,
+.module-contract-warranty .cw-muted,
+.module-contract-warranty .cw-hint {
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-contract-warranty .cw-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.module-contract-warranty .cw-head,
+.module-contract-warranty .cw-claim-head,
+.module-contract-warranty .cw-actions,
+.module-contract-warranty .cw-filters,
+.module-contract-warranty .cw-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.module-contract-warranty .cw-title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.module-contract-warranty .cw-sub,
+.module-contract-warranty .cw-hint {
+  margin: 0.2rem 0 0;
+}
+
+.module-contract-warranty .cw-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  padding: 0.75rem 1rem;
+}
+
+.module-contract-warranty .cw-card-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.module-contract-warranty .cw-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.module-contract-warranty .cw-kpi {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  padding: 0.75rem 1rem;
+}
+
+.module-contract-warranty .cw-kpi small {
+  display: block;
+  color: var(--drc-text-muted);
+}
+
+.module-contract-warranty .cw-kpi strong {
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.module-contract-warranty .cw-kpi-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+}
+
+.module-contract-warranty .cw-kpi-icon--blue { background: var(--drc-info-soft); color: var(--drc-info); }
+.module-contract-warranty .cw-kpi-icon--green { background: var(--drc-success-soft); color: var(--drc-success); }
+.module-contract-warranty .cw-kpi-icon--orange { background: var(--drc-warn-soft); color: var(--drc-warn); }
+
+.module-contract-warranty .cw-filters { align-items: flex-end; }
+.module-contract-warranty .cw-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 10rem; }
+.module-contract-warranty .cw-grow { flex: 1; min-width: 14rem; }
+.module-contract-warranty .cw-field label { font-size: 0.75rem; color: var(--drc-text-muted); }
+
+.module-contract-warranty .cw-table-scroll { overflow-x: auto; }
+.module-contract-warranty .cw-link {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--drc-primary);
+  font-weight: 650;
+  cursor: pointer;
+  text-align: left;
+}
+.module-contract-warranty .cw-muted { display: block; }
+
+.module-contract-warranty .cw-pager { align-items: center; margin-top: 0.75rem; }
+.module-contract-warranty .cw-pager-side { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.module-contract-warranty .cw-page-btn {
+  min-width: 2rem;
+  height: 2rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--drc-border);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.module-contract-warranty .cw-page-btn:disabled { opacity: 0.45; cursor: default; }
+.module-contract-warranty .cw-page-btn--on {
+  background: var(--drc-primary);
+  border-color: var(--drc-primary);
+  color: #fff;
+}
+
+.module-contract-warranty :deep(.cw-row-on) {
+  background: color-mix(in srgb, var(--drc-primary) 8%, transparent);
+}
+
+.module-contract-warranty .cw-status-tag,
+.cw-dialog .cw-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.module-contract-warranty .cw-status-tag--active,
+.cw-dialog .cw-status-tag--active { background: var(--drc-success-soft, color-mix(in srgb, #22c55e 14%, transparent)); color: #15803d; }
+.module-contract-warranty .cw-status-tag--warn,
+.cw-dialog .cw-status-tag--warn { background: var(--drc-warn-soft, color-mix(in srgb, #f59e0b 16%, transparent)); color: #b45309; }
+.module-contract-warranty .cw-status-tag--danger,
+.cw-dialog .cw-status-tag--danger { background: var(--drc-danger-soft, color-mix(in srgb, #ef4444 14%, transparent)); color: #b91c1c; }
+.module-contract-warranty .cw-status-tag--info,
+.cw-dialog .cw-status-tag--info { background: var(--drc-info-soft, color-mix(in srgb, #3b82f6 14%, transparent)); color: #1d4ed8; }
+.module-contract-warranty .cw-status-tag--inactive,
+.cw-dialog .cw-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+
+html.p-dark .module-contract-warranty .cw-status-tag--active,
+html[data-theme='dark'] .module-contract-warranty .cw-status-tag--active { color: #4ade80; }
+html.p-dark .module-contract-warranty .cw-status-tag--warn,
+html[data-theme='dark'] .module-contract-warranty .cw-status-tag--warn { color: #fbbf24; }
+html.p-dark .module-contract-warranty .cw-status-tag--danger,
+html[data-theme='dark'] .module-contract-warranty .cw-status-tag--danger { color: #f87171; }
+html.p-dark .module-contract-warranty .cw-status-tag--info,
+html[data-theme='dark'] .module-contract-warranty .cw-status-tag--info { color: #93c5fd; }
+
+.cw-dialog .cw-form { display: flex; flex-direction: column; gap: 0.65rem; }
+.cw-dialog .cw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem; }
+.cw-dialog .cw-span { grid-column: 1 / -1; }
+.cw-dialog .cw-field { display: flex; flex-direction: column; gap: 0.25rem; }
+.cw-dialog .cw-field label { font-size: 0.75rem; }
+.cw-dialog .cw-req { color: var(--p-red-500, #ef4444); }
+.cw-dialog .cw-hint { margin: 0.5rem 0 0; color: var(--fw-text-muted, #64748b); font-size: 0.8rem; }
+
+@media (max-width: 900px) {
+  .module-contract-warranty .cw-kpis,
+  .cw-dialog .cw-grid { grid-template-columns: 1fr; }
+}
