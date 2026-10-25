@@ -3,7 +3,7 @@
 ## 2026-10-25 — tetap layar staf
 
 ### Changed
-- Grant grup `vendor` pada modul ini dicabut (skrip `308`). Penyedia mengubah data lewat `vendor-profile-edit` dan dokumen lewat `vendor-kualifikasi-edit`.
+- Grant grup `vendor` pada modul ini dicabut (skrip `308`). Penyedia mengubah data dan dokumen lewat `vendor-profile-edit`.
 - Layar staf dan kebijakan data kritis (Aktif kembali ke Draft) tidak berubah.
 
 ## 2026-10-23 — peran pasca-usulan

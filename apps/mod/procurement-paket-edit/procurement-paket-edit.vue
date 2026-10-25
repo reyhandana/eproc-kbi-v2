@@ -190,6 +190,8 @@ const kbliOptions = ref([]);
 const vendorDlg = reactive({ visible: false });
 /** Opsi master item (picklist modul ini). */
 const mdItemOptions = ref([]);
+/** Kelompok induk untuk dialog tambah item, disaring jenis pengadaan paket. */
+const kelompokOptions = ref([]);
 /** Dialog "Tambah item baru" ke master item. */
 const itemBaru = reactive({ visible: false, namaAwal: '', saving: false, error: '' });
 /** Dialog ubah item: terbuka, indeks baris, baris awal. */
@@ -400,14 +402,6 @@ const ruleValues = computed(() => ({
   lingkup_error: lingkupError.value,
 }));
 
-/** Opsi MultiSelect kebutuhan: label dari nama item tab 1. */
-const itemKebutuhanOptions = computed(() =>
-  items.value.map((it) => ({
-    label: String(it.nama || 'Item').trim() || 'Item',
-    value: String(it._key),
-  })),
-);
-
 /** Tahun anggaran: tahun ini −1 … +2 beserta tahun tersimpan. */
 const tahunOptions = computed(() => {
   const base = new Date().getFullYear();
@@ -526,6 +520,14 @@ watch(
   },
 );
 
+watch(
+  () => form.jenis_pengadaan_id,
+  () => {
+    if (itemDlg.visible) void searchMdItem(lastItemKeyword.value);
+    if (itemBaru.visible) void muatKelompokItem();
+  },
+);
+
 // ============================================================
 // HELPERS
 // ============================================================
@@ -534,6 +536,7 @@ watch(
 function iconForMetode(kode) {
   const k = String(kode ?? '').toLowerCase();
   if (k.includes('penunjukan')) return 'pi pi-user';
+  if (k.includes('pengadaan-langsung') || k.includes('pembelian-langsung')) return 'pi pi-shopping-cart';
   if (k.includes('terbatas')) return 'pi pi-filter';
   if (k.includes('tender')) return 'pi pi-megaphone';
   return 'pi pi-briefcase';
@@ -569,15 +572,6 @@ function syncKategoriDariJenis() {
   if (nama) form.kategori = nama;
 }
 
-/** Opsi kebutuhan untuk satu kartu: item yang dipakai lingkup lain disabled. */
-function itemOptionsForLingkup(lingkupKey) {
-  const used = usedItemKeysExcept(lingkupRows.value, lingkupKey);
-  return itemKebutuhanOptions.value.map((o) => ({
-    ...o,
-    disabled: used.has(String(o.value)),
-  }));
-}
-
 /** Tambah kartu ruang lingkup kosong. */
 function tambahLingkup() {
   if (!editable.value) return;
@@ -600,6 +594,108 @@ async function hapusLingkup(index) {
 /** Set assignment kebutuhan (eksklusif antar kartu). */
 function onLingkupItemsChange(lingkupKey, keys) {
   lingkupRows.value = assignItemKeysExclusive(lingkupRows.value, lingkupKey, keys ?? []);
+}
+
+/** Item sudah dipakai lingkup lain (tidak bisa dicentang di kartu ini). */
+function isLingkupItemLocked(lingkupKey, itemKey) {
+  return usedItemKeysExcept(lingkupRows.value, lingkupKey).has(String(itemKey));
+}
+
+/** Apakah item tercentang di kartu lingkup ini. */
+function isLingkupItemDipilih(lingkupKey, itemKey) {
+  const row = lingkupRows.value.find((r) => r._key === lingkupKey);
+  return (row?.item_keys ?? []).map(String).includes(String(itemKey));
+}
+
+/** Jumlah item yang di-assign ke satu lingkup. */
+function lingkupDipilihCount(lingkupKey) {
+  const row = lingkupRows.value.find((r) => r._key === lingkupKey);
+  return (row?.item_keys ?? []).length;
+}
+
+/** Lingkup yang saat ini memegang item (atau null). */
+function findLingkupOwner(itemKey) {
+  const key = String(itemKey);
+  const idx = lingkupRows.value.findIndex((r) => (r.item_keys ?? []).map(String).includes(key));
+  if (idx < 0) return null;
+  const row = lingkupRows.value[idx];
+  const nama = String(row.nama ?? '').trim();
+  return {
+    key: row._key,
+    index: idx,
+    nama,
+    label: nama ? `Ruang lingkup ${idx + 1} · ${nama}` : `Ruang lingkup ${idx + 1}`,
+  };
+}
+
+/** Info kunci item di lingkup lain (untuk keterangan + tautan pindah). */
+function lingkupItemLockInfo(lingkupKey, itemKey) {
+  if (!isLingkupItemLocked(lingkupKey, itemKey)) return null;
+  return findLingkupOwner(itemKey);
+}
+
+/** Pindahkan item ke lingkup aktif (lepas dari lingkup lain). */
+function switchLingkupItem(toLingkupKey, itemKey) {
+  if (!editable.value) return;
+  const row = lingkupRows.value.find((r) => r._key === toLingkupKey);
+  const current = (row?.item_keys ?? []).map(String);
+  const key = String(itemKey);
+  onLingkupItemsChange(toLingkupKey, [...new Set([...current, key])]);
+}
+
+/** Gulir ke kartu ruang lingkup pemilik item. */
+function scrollToLingkup(lingkupKey) {
+  const el = document.getElementById(`bp-lingkup-card-${lingkupKey}`);
+  el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/** Label PR / sumber dari baris item konsolidasi. */
+function itemSumberLabel(it) {
+  const src = it?.sources?.[0];
+  if (!src) return '—';
+  const lid = src.request_lingkup_item_id;
+  if (lid) {
+    const pool = poolRows.value.find((r) => String(r.request_lingkup_item_id) === String(lid));
+    if (pool?.request_nomor) return pool.request_nomor;
+  }
+  return src.label || '—';
+}
+
+/** Label unit pengusul dari item / pool. */
+function itemUnitLabel(it) {
+  const src = it?.sources?.[0];
+  if (!src) return '—';
+  const lid = src.request_lingkup_item_id;
+  if (lid) {
+    const pool = poolRows.value.find((r) => String(r.request_lingkup_item_id) === String(lid));
+    if (pool?.unit_nama) return pool.unit_nama;
+  }
+  return src.unit_id || '—';
+}
+
+/** Centang / kosongkan satu item di kartu lingkup. */
+function onLingkupItemToggle(lingkupKey, itemKey, checked) {
+  if (!editable.value) return;
+  if (isLingkupItemLocked(lingkupKey, itemKey)) return;
+  const row = lingkupRows.value.find((r) => r._key === lingkupKey);
+  const current = (row?.item_keys ?? []).map(String);
+  const key = String(itemKey);
+  const next = checked
+    ? [...new Set([...current, key])]
+    : current.filter((k) => k !== key);
+  onLingkupItemsChange(lingkupKey, next);
+}
+
+/** Centang semua item yang masih bebas, atau kosongkan assignment kartu ini. */
+function setLingkupItemsAll(lingkupKey, checked) {
+  if (!editable.value) return;
+  if (!checked) {
+    onLingkupItemsChange(lingkupKey, []);
+    return;
+  }
+  const used = usedItemKeysExcept(lingkupRows.value, lingkupKey);
+  const keys = items.value.map((it) => String(it._key)).filter((k) => !used.has(k));
+  onLingkupItemsChange(lingkupKey, keys);
 }
 
 /** Sinkron kategori dari jenis pengadaan di kartu lingkup. */
@@ -1116,8 +1212,8 @@ function currentPrIds() {
   return (selectedPrIds.value ?? []).map((id) => String(id)).filter(Boolean);
 }
 
-/** Bentuk baris pool dari item PR (sisa > 0). */
-function poolRowFromPrItem(r, prevMap) {
+/** Bentuk baris pool dari item PR (sisa > 0). Default: semua item terpilih. */
+function poolRowFromPrItem(r, prevMap, defaultDipilih = true) {
   const id = String(r.request_lingkup_item_id);
   const prev = prevMap?.get(id);
   const sisa = Number(r.sisa_qty ?? 0);
@@ -1138,7 +1234,7 @@ function poolRowFromPrItem(r, prevMap) {
     alokasi_qty: Number(r.alokasi_qty ?? 0),
     sisa_qty: sisa,
     qty_alokasi: qty > 0 ? qty : sisa,
-    dipilih: prev ? Boolean(prev.dipilih) : false,
+    dipilih: prev ? Boolean(prev.dipilih) : defaultDipilih,
   };
 }
 
@@ -1175,6 +1271,11 @@ async function loadPoolFromSelectedPrs(opts = {}) {
   const syncNamaPaket = opts.syncNamaPaket === true;
   /** true = salin field header lain (unit, metode, …) dari PR pertama bila kosong. */
   const applyHeader = opts.applyHeader === true;
+  /**
+   * Item baru tanpa jejak sebelumnya: default terpilih.
+   * Saat pulihkan paket tersimpan (`preselectMap`), yang tidak ada di map tetap tidak tercentang.
+   */
+  const defaultDipilih = opts.preselectMap instanceof Map ? false : true;
   const prevMap = new Map();
   if (keepSelection) {
     for (const r of poolRows.value) {
@@ -1224,6 +1325,7 @@ async function loadPoolFromSelectedPrs(opts = {}) {
               unit_nama: unitNama,
             },
             prevMap,
+            defaultDipilih,
           ),
         );
       }
@@ -1276,11 +1378,29 @@ function setPoolDipilihAll(on) {
   }
 }
 
+/** Kelompok sejenis untuk induk item baru. */
+async function muatKelompokItem() {
+  if (!form.jenis_pengadaan_id) {
+    kelompokOptions.value = [];
+    return;
+  }
+  try {
+    const res = await module(MODULE_ID, 'data', 'item_picklist', {
+      item_tipe: 'kelompok',
+      jenis_pengadaan_id: form.jenis_pengadaan_id,
+    });
+    kelompokOptions.value = unwrapList(res.result);
+  } catch {
+    kelompokOptions.value = [];
+  }
+}
+
 /** Buka dialog tambah master item baru. */
 function bukaItemBaru(keyword) {
   itemBaru.namaAwal = String(keyword || lastItemKeyword.value || '');
   itemBaru.error = '';
   itemBaru.visible = true;
+  void muatKelompokItem();
 }
 
 /** Simpan master item baru lalu dipilihkan pada dialog ubah item. */
@@ -2361,6 +2481,7 @@ onMounted(boot);
                 </div>
                 <div
                   v-for="(L, li) in lingkupRows"
+                  :id="`bp-lingkup-card-${L._key}`"
                   :key="L._key"
                   class="bp-lingkup-card"
                 >
@@ -2437,23 +2558,102 @@ onMounted(boot);
                         :disabled="!editable"
                       />
                     </div>
-                    <div class="bp-field bp-span-2">
-                      <label :for="`bp-lingkup-items-${L._key}`">Item kebutuhan</label>
-                      <MultiSelect
-                        :id="`bp-lingkup-items-${L._key}`"
-                        :model-value="L.item_keys"
-                        :options="itemOptionsForLingkup(L._key)"
-                        option-label="label"
-                        option-value="value"
-                        option-disabled="disabled"
-                        display="chip"
-                        filter
-                        placeholder="Pilih item dari konsolidasi"
-                        size="small"
-                        class="w-full"
-                        :disabled="!editable || !items.length"
-                        @update:model-value="(v) => onLingkupItemsChange(L._key, v)"
-                      />
+                    <div class="bp-field bp-span-2 bp-lingkup-items">
+                      <div class="bp-lingkup-items-head">
+                        <label :id="`bp-lingkup-items-${L._key}`">Item kebutuhan</label>
+                        <span class="bp-pill bp-pill--ok">{{ lingkupDipilihCount(L._key) }}/{{ items.length }} dipilih</span>
+                      </div>
+                      <p class="bp-hint">
+                        Centang item dari konsolidasi. Item yang sudah dipilih di ruang lingkup lain tidak bisa dicentang di sini —
+                        gunakan tautan <em>Pindahkan ke sini</em> untuk memindahkannya.
+                      </p>
+                      <div v-if="editable && items.length" class="bp-toolbar bp-lingkup-items-toolbar">
+                        <Button
+                          label="Centang semua"
+                          icon="pi pi-check-square"
+                          severity="secondary"
+                          outlined
+                          size="small"
+                          @click="setLingkupItemsAll(L._key, true)"
+                        />
+                        <Button
+                          label="Kosongkan"
+                          icon="pi pi-times"
+                          severity="secondary"
+                          text
+                          size="small"
+                          @click="setLingkupItemsAll(L._key, false)"
+                        />
+                      </div>
+                      <div class="bp-table-scroll">
+                        <DataTable
+                          :value="items"
+                          data-key="_key"
+                          size="small"
+                          class="w-full"
+                          :aria-labelledby="`bp-lingkup-items-${L._key}`"
+                        >
+                          <template #empty>
+                            <div class="bp-empty">Belum ada item dari langkah konsolidasi. Kembali ke langkah 1 dan centang item PR.</div>
+                          </template>
+                          <Column header="Pilih" style="width: 4rem">
+                            <template #body="{ data }">
+                              <Checkbox
+                                :model-value="isLingkupItemDipilih(L._key, data._key)"
+                                binary
+                                :input-id="`lingkup-${L._key}-${data._key}`"
+                                :disabled="!editable || isLingkupItemLocked(L._key, data._key)"
+                                @update:model-value="(v) => onLingkupItemToggle(L._key, data._key, v)"
+                              />
+                            </template>
+                          </Column>
+                          <Column header="PR / Unit" style="min-width: 9rem">
+                            <template #body="{ data }">
+                              <strong>{{ itemSumberLabel(data) }}</strong>
+                              <span class="bp-sub">{{ itemUnitLabel(data) }}</span>
+                            </template>
+                          </Column>
+                          <Column header="Nama Item &amp; Spesifikasi" style="min-width: 14rem">
+                            <template #body="{ data }">
+                              <strong>{{ data.nama || '—' }}</strong>
+                              <span v-if="data.spesifikasi" class="bp-sub">{{ data.spesifikasi }}</span>
+                              <div
+                                v-for="lock in [lingkupItemLockInfo(L._key, data._key)].filter(Boolean)"
+                                :key="`lock-${data._key}`"
+                                class="bp-lingkup-item-note"
+                              >
+                                <span>Sudah di {{ lock.label }}.</span>
+                                <button
+                                  type="button"
+                                  class="bp-lingkup-switch-link"
+                                  @click="scrollToLingkup(lock.key)"
+                                >
+                                  Lihat
+                                </button>
+                                <template v-if="editable">
+                                  <span aria-hidden="true">·</span>
+                                  <button
+                                    type="button"
+                                    class="bp-lingkup-switch-link"
+                                    @click="switchLingkupItem(L._key, data._key)"
+                                  >
+                                    Pindahkan ke sini
+                                  </button>
+                                </template>
+                              </div>
+                            </template>
+                          </Column>
+                          <Column header="Jumlah" style="width: 6rem">
+                            <template #body="{ data }">{{ itemQty(data) }}{{ data.satuan ? ` ${data.satuan}` : '' }}</template>
+                          </Column>
+                          <Column header="Harga Est." style="width: 9rem">
+                            <template #body="{ data }">{{ formatRupiah(Number(data.harga_satuan || 0)) }}</template>
+                          </Column>
+                          <Column header="Subtotal" style="width: 9rem">
+                            <template #body="{ data }">{{ formatRupiah(itemSubtotal(data)) }}</template>
+                          </Column>
+                        </DataTable>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -3016,6 +3216,8 @@ onMounted(boot);
       :nama-awal="itemBaru.namaAwal"
       :saving="itemBaru.saving"
       :error="itemBaru.error"
+      :kelompok-options="kelompokOptions"
+      :jenis-nama="labelOf(jenisOptions, form.jenis_pengadaan_id)"
       @save="simpanItemBaru"
     />
     <PersyaratanDialog

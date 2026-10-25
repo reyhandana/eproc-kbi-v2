@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — item mengikuti subkategori
+
+### Changed
+- Pilihan master item menampilkan nomor dan jalur kelompok, disaring menurut kategori kebutuhan yang cocok dengan jenis pengadaan.
+- Dialog tambah item baru: pilih kelompok induk; jenis mengikuti kategori atau kelompok.
+
 ## 2026-10-21 — calon vendor lewat dialog
 
 ### Changed

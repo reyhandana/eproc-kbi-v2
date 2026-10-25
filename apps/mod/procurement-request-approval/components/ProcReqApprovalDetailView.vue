@@ -65,6 +65,10 @@ const request = computed(() => props.data.proc_req ?? {});
 const tugas = computed(() => props.data.tugas ?? {});
 /** Item pengadaan beserta sumber alokasinya. */
 const itemRows = computed(() => (Array.isArray(request.value.items) ? request.value.items : []));
+/** Mode multi ruang lingkup. */
+const isMultiLingkup = computed(() => String(request.value.struktur_lingkup ?? '') === 'multi');
+/** Kartu ruang lingkup. */
+const lingkupRows = computed(() => (Array.isArray(request.value.lingkup) ? request.value.lingkup : []));
 /** Jadwal tahapan dan persyaratan untuk tinjauan. */
 const tahapRows = computed(() => (Array.isArray(request.value.tahap) ? request.value.tahap : []));
 const syaratRows = computed(() => (Array.isArray(request.value.persyaratan) ? request.value.persyaratan : []));
@@ -87,6 +91,17 @@ function sumberItem(it) {
   return (it.sources ?? [])
     .map((s) => `${s.request_nomor || s.plan_item_kode || s.plan_item_nama || 'Sumber'} (${Number(s.qty_alokasi)})`)
     .join(', ');
+}
+
+/** Item milik satu ruang lingkup. */
+function itemsForLingkup(lingkupId) {
+  const lid = String(lingkupId ?? '');
+  return itemRows.value.filter((it) => String(it.paket_lingkup_id ?? '') === lid);
+}
+
+/** Label skema PO/SPK. */
+function skemaLabel(v) {
+  return String(v ?? '').toLowerCase() === 'spk' ? 'SPK' : 'PO';
 }
 /** Meta dialog aktif. */
 const meta = computed(() => KEPUTUSAN_META[keputusan.value]);
@@ -202,8 +217,12 @@ defineExpose({ closeDialog });
             <dt v-if="prNomors.length">Purchase Request</dt>
             <dd v-if="prNomors.length">{{ prNomors.join(', ') }}</dd>
             <dt>Metode</dt><dd>{{ dash(request.metode_nama) }}</dd>
-            <dt>Jenis Pengadaan</dt><dd>{{ dash(request.jenis_pengadaan_nama) }}</dd>
-            <dt>Kategori</dt><dd>{{ dash(request.kategori) }}</dd>
+            <dt>Struktur</dt>
+            <dd>{{ isMultiLingkup ? 'Multi ruang lingkup' : 'Satu ruang lingkup' }}</dd>
+            <template v-if="!isMultiLingkup">
+              <dt>Jenis Pengadaan</dt><dd>{{ dash(request.jenis_pengadaan_nama) }}</dd>
+              <dt>Kategori</dt><dd>{{ dash(request.kategori) }}</dd>
+            </template>
             <dt>Sumber Anggaran</dt><dd>{{ dash(request.sumber_anggaran) }}</dd>
             <dt>Pagu</dt><dd>{{ money(request.pagu) }}</dd>
             <dt>HPS</dt><dd>{{ money(request.hps) }}</dd>
@@ -220,7 +239,31 @@ defineExpose({ closeDialog });
           </div>
         </section>
 
-        <section class="pl-d-card">
+        <section v-if="isMultiLingkup" class="pl-d-card">
+          <h2 class="pl-d-card-title"><i class="pi pi-objects-column" aria-hidden="true"></i>Ruang Lingkup</h2>
+          <p v-if="!lingkupRows.length" class="ap-timeline-empty">Belum ada ruang lingkup.</p>
+          <div v-for="(L, li) in lingkupRows" :key="L.paket_lingkup_id || li" class="pl-d-lingkup" style="margin-bottom: 0.75rem">
+            <strong>{{ li + 1 }}. {{ L.nama || 'Ruang lingkup' }}</strong>
+            <p class="pl-sub" style="margin: 0.2rem 0 0.5rem">
+              {{ dash(L.jenis_pengadaan_nama) }} · {{ dash(L.jenis_kontrak) }} · {{ skemaLabel(L.skema_pengikatan) }}
+            </p>
+            <div class="pl-table-scroll">
+              <DataTable :value="itemsForLingkup(L.paket_lingkup_id)" data-key="proc_req_item_id" size="small">
+                <template #empty><p class="ap-timeline-empty">Tidak ada item.</p></template>
+                <Column header="Item">
+                  <template #body="{ data: row }">
+                    {{ row.nama }}
+                    <span v-if="row.spesifikasi" class="pl-sub">{{ row.spesifikasi }}</span>
+                  </template>
+                </Column>
+                <Column header="Qty"><template #body="{ data: row }">{{ Number(row.qty) }} {{ row.satuan || '' }}</template></Column>
+                <Column header="Subtotal"><template #body="{ data: row }">{{ money(row.subtotal) }}</template></Column>
+              </DataTable>
+            </div>
+          </div>
+        </section>
+
+        <section v-else class="pl-d-card">
           <h2 class="pl-d-card-title"><i class="pi pi-list" aria-hidden="true"></i>Sumber &amp; Item</h2>
           <p v-if="!itemRows.length" class="ap-timeline-empty">Belum ada item.</p>
           <div v-else class="pl-table-scroll">

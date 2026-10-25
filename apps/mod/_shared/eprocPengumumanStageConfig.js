@@ -9,6 +9,7 @@ export const METODE_LABEL = {
   tender: 'Tender Umum',
   'tender-terbatas': 'Tender Terbatas',
   'penunjukan-langsung': 'Penunjukan Langsung',
+  'pengadaan-langsung': 'Pengadaan Langsung',
 };
 
 /** Deskripsi singkat metode untuk panduan PIC. */
@@ -16,6 +17,7 @@ export const METODE_HINT = {
   tender: 'Pengumuman dipublikasikan secara terbuka. Penyedia dapat mendaftar tanpa undangan khusus.',
   'tender-terbatas': 'Hanya penyedia yang diundang yang dapat mengikuti. Undangan dan RSVP wajib dicatat.',
   'penunjukan-langsung': 'Penyedia ditunjuk secara langsung. Undangan/pemberitahuan dikirim ke calon terpilih.',
+  'pengadaan-langsung': 'Beberapa penyedia diundang langsung; alur dimulai dari penawaran harga tanpa tender terbuka.',
 };
 
 /** Media publikasi (opsi Select). */

@@ -7,13 +7,14 @@
 
 ## Tujuan Modul
 
-Data perusahaan penyedia yang login: identitas, PIC, alamat, pembayaran, pengalaman, dan ajukan verifikasi. Bukan dokumen kualifikasi.
+Profil penyedia yang login: identitas, **Legalitas** (NIB, Akta, Izin lainnya, Manajerial), **Laporan** (Pajak · Keuangan), PIC, alamat, pembayaran, pengalaman, dan ajukan verifikasi.
 
 ## Flow
 
-1. `profil.get` memuat bundel own-data (`penyediaProfil`).
-2. Ubah membuka `vendor-profile-edit`.
-3. Ajukan verifikasi memakai `profil.submit`. Tiket bantuan memakai `profil.tiket_create`.
+1. `profil.get` memuat bundel own-data (`penyediaProfil`). Bila akun belum terhubung ke penyedia → `belum_terhubung`.
+2. Sidebar langkah: Ringkasan → Identitas → **Legalitas** (tab NIB · Akta · Izin lainnya · Manajerial) → **Laporan** (tab Pajak · Keuangan) → PIC → Alamat → Pembayaran → Pengalaman.
+3. Ubah **NIB** membuka dialog lokal (`NibEditDialog`) dengan pratinjau PDF di kanan. Bagian lain membuka `vendor-profile-edit` pada tab terkait.
+4. Ajukan verifikasi memakai `profil.submit`. Tiket bantuan memakai `profil.tiket_create`.
 
 ### Status / state
 
@@ -28,7 +29,7 @@ Status penyedia tetap di tabel `vendor` (`draft`, `pending`, `active`, `rejected
 
 ## Requirement yang Dicakup
 
-- Lengkapi data non-dokumen dan ajukan verifikasi.
+- Lihat dan lengkapi profil + dokumen kualifikasi; ajukan verifikasi.
 
 ## Tabel DB
 
@@ -42,14 +43,13 @@ Status penyedia tetap di tabel `vendor` (`draft`, `pending`, `active`, `rejected
 
 | Tabel | Pemilik | Alasan |
 |-------|---------|--------|
-| `vendor` dan anak (alamat, bank, pengalaman, user) | vendor | Tampilan profil |
+| `vendor` dan anak (dokumen, pengurus, alamat, bank, pengalaman, user) | vendor | Tampilan profil + kelengkapan |
 
 ## Hubungan dengan Modul Lain
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `vendor-profile-edit` | form | `useVendorProfileEdit`, event `fw:vendor-profile-saved` |
-| `vendor-kualifikasi` | terpisah | dokumen tidak di modul ini |
 
 ## Method Luar yang Tersedia (Action Proxy)
 
@@ -63,6 +63,10 @@ Tidak ada.
 | `profil_get` | `profil` | `get` | Muat profil sendiri | `developer`, `vendor` | 0 |
 | `profil_submit` | `profil` | `submit` | Ajukan verifikasi | `developer`, `vendor` | 1 |
 | `profil_tiket_create` | `profil` | `tiket_create` | Tiket bantuan | `developer`, `vendor` | 1 |
+| `vendor_update` | `vendor` | `update` | Simpan KBLI (dialog NIB) | `developer`, `vendor` | 1 |
+| `vendor_dokumen_insert` / `update` | `vendor_dokumen` | insert, update | NIB di dialog | `developer`, `vendor` | 1 |
+| `vendor_file_upload` | `vendor` | `file_upload` | Unggah berkas NIB | `developer`, `vendor` | 1 |
+| `vendor_kbli_picklist` | `vendor` | `kbli_picklist` | Cari KBLI | `developer`, `vendor` | 0 |
 
 ## Event / Notifikasi
 
@@ -74,5 +78,5 @@ Pengajuan verifikasi mengikuti notifikasi yang sudah ada di `vendorSubmit`.
 
 ## Bukan Tanggung Jawab Modul Ini
 
-- NIB, izin, akta, manajerial (`vendor-kualifikasi`).
 - Menyetujui verifikasi (`vendor-approval`).
+- Modul terpisah `vendor-kualifikasi*` — digabung ke langkah Legalitas (skrip `315`).

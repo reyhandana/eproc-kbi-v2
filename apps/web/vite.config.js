@@ -164,6 +164,9 @@ export default defineConfig(({ mode }) => {
                 'primevue/scrollpanel',
                 'primevue/splitter',
                 'primevue/splitterpanel',
+                '@vue-flow/core',
+                '@vue-flow/background',
+                '@vue-flow/controls',
             ],
         },
         build: {

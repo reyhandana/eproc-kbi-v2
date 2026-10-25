@@ -58,6 +58,7 @@ Baca semua status. Edit/ajukan hanya `draft` / `dikembalikan`. Label `pending` =
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `request` | dibuka dari daftar | `useRequestView` — bukan `module('request')` |
+| `request-monitoring` | dibuka dari pantauan pengadaan | `useRequestView('request-monitoring')`; profil baca saja (tanpa ubah / proses lanjutan / buat paket); tombol kembali mengaktifkan modul itu |
 | `request-edit` | tombol Ubah | `useRequestEdit` + `useRbac('request-edit')` |
 | Tabel domain | baca | Knex `_shared/eprocRequestService` |
 

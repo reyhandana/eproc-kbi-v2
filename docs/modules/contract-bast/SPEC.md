@@ -10,7 +10,9 @@
 
 Modul **`contract-bast`** mengurus Berita Acara Serah Terima: daftar, detail, pengajuan, persetujuan, dan penolakan pada tabel `bast`. Penutupan pengadaan (`bast_jenis = closure`) dan pelaksanaan (`execution`) memakai tabel yang sama. Baris lama tanpa jenis dianggap penutupan.
 
-Modul `kontrak` tetap untuk PO/SPK, Agreement, Kick Off, dan TTE. Aksi BAST tidak lagi dijalankan di sana.
+Penutupan pengadaan (PO/SPK, Agreement, Kick Off) ada di `contract-closure`. Aksi BAST tidak dijalankan di sana.
+
+Tampilan daftar: layout flat rule 25/28 (bukan shell `EprocDomainCard`); detail profil di `contract-bast-view`.
 
 ## Flow
 

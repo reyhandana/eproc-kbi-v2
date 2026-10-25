@@ -1,54 +1,123 @@
-/* Token visual modul Berita Acara Serah Terima */
+/* Token visual modul BAST — halaman datar, dialog di-teleport */
 
 .module-contract-bast {
-  --cb-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
-  --cb-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
-  --cb-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, var(--p-content-border-radius, 0.7rem));
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+  --drc-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
 
   font-family: var(--fw-font, inherit);
-  font-size: var(--cb-font);
+  font-size: var(--drc-font);
+  color: var(--drc-text);
+  background: transparent;
   min-width: 0;
+  min-height: 0;
+  /* Rapat ke tepi .fw-content: batalkan padding horizontal container utama */
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
   height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
+  flex: 1 1 auto;
 }
 
 .module-contract-bast .cb-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  min-height: 0;
+  padding: 0 1rem;
 }
 
-.module-contract-bast .cb-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(18rem, 24rem);
-  gap: 1rem;
-  min-height: 0;
+.module-contract-bast .cb-page > * {
+  flex: 0 0 auto;
+}
+
+.module-contract-bast .cb-crumbs,
+.module-contract-bast .cb-muted,
+.module-contract-bast .cb-hint {
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-contract-bast .cb-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.module-contract-bast .cb-head,
+.module-contract-bast .cb-actions,
+.module-contract-bast .cb-filters,
+.module-contract-bast .cb-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.module-contract-bast .cb-title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.module-contract-bast .cb-sub,
+.module-contract-bast .cb-hint {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+}
+
+.module-contract-bast .cb-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  padding: 0.75rem 1rem;
+}
+
+.module-contract-bast .cb-filters {
+  align-items: flex-end;
+  justify-content: flex-start;
 }
 
 .module-contract-bast .cb-field {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  min-width: 9rem;
 }
 
 .module-contract-bast .cb-field label {
   font-size: 0.75rem;
-  color: var(--cb-text-muted);
+  color: var(--drc-text-muted);
   font-weight: 500;
 }
 
-.module-contract-bast .cb-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: flex-end;
-  margin-bottom: 0.5rem;
+.module-contract-bast .cb-grow {
+  flex: 1 1 14rem;
+  min-width: 12rem;
 }
 
-.module-contract-bast .cb-muted {
-  color: var(--cb-text-muted);
-  font-size: 0.8rem;
+.module-contract-bast .cb-table-scroll {
+  overflow-x: auto;
 }
 
 .module-contract-bast .cb-empty {
@@ -57,31 +126,33 @@
   align-items: center;
   gap: 0.5rem;
   padding: 1.5rem 1rem;
-  color: var(--cb-text-muted);
+  color: var(--drc-text-muted);
   text-align: center;
 }
 
-.module-contract-bast .cb-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+.module-contract-bast .cb-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--drc-primary);
+  font-weight: 650;
+  cursor: pointer;
+  text-align: left;
 }
 
-.module-contract-bast .cb-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
+.module-contract-bast .cb-link:hover {
+  text-decoration: underline;
 }
 
-.module-contract-bast .cb-detail {
-  border: 1px solid var(--cb-border);
-  border-radius: 0.7rem;
-  padding: 0.85rem;
+.module-contract-bast .cb-row-sub {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
 }
 
 .module-contract-bast :deep(.cb-row-selected) {
-  background: color-mix(in srgb, var(--p-primary-color, #2563eb) 8%, transparent);
+  background: color-mix(in srgb, var(--drc-primary) 8%, transparent);
 }
 
 .module-contract-bast .cb-tab {
@@ -94,34 +165,94 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  max-height: calc(100vh - 14rem);
-  overflow: auto;
   padding-top: 0.75rem;
 }
 
-.module-contract-bast .cb-contract {
-  max-width: 22rem;
-  margin-bottom: 0.25rem;
-}
-
-.module-contract-bast .cb-item-row,
-.cb-dialog .cb-item-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr 6rem auto;
-  gap: 0.35rem;
+.module-contract-bast .cb-pager {
+  margin-top: 0.75rem;
   align-items: center;
+  border-top: 1px solid var(--drc-border);
+  padding-top: 0.65rem;
 }
 
-.module-contract-bast .cb-link {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--p-primary-color, var(--fw-accent, #2563eb));
-  font-weight: 650;
+.module-contract-bast .cb-pager-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-contract-bast .cb-page-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.module-contract-bast .cb-page-btn {
+  min-width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.45rem;
+  background: var(--drc-surface);
+  color: var(--drc-text);
   cursor: pointer;
-  text-align: left;
+  font-size: 0.8rem;
 }
 
+.module-contract-bast .cb-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.module-contract-bast .cb-page-btn--on {
+  border-color: var(--drc-primary);
+  background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+  font-weight: 700;
+}
+
+.module-contract-bast .cb-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.module-contract-bast .cb-status-tag i {
+  font-size: 0.75rem;
+}
+
+.module-contract-bast .cb-status-tag--inactive {
+  background: color-mix(in srgb, var(--drc-text-muted) 14%, transparent);
+  color: var(--drc-text-muted);
+}
+
+.module-contract-bast .cb-status-tag--info {
+  background: var(--drc-info-soft);
+  color: var(--drc-info);
+}
+
+.module-contract-bast .cb-status-tag--warn {
+  background: var(--drc-warn-soft);
+  color: var(--drc-warn);
+}
+
+.module-contract-bast .cb-status-tag--active {
+  background: var(--drc-success-soft);
+  color: var(--drc-success);
+}
+
+.module-contract-bast .cb-status-tag--danger {
+  background: var(--drc-danger-soft);
+  color: var(--drc-danger);
+}
+
+/* Dialog (teleport keluar root modul) */
 .cb-dialog .cb-form,
 .cb-dialog .cb-field {
   display: flex;
@@ -146,16 +277,15 @@
   gap: 0.5rem;
 }
 
-.module-contract-bast .cb-lock {
-  margin: 0;
+.cb-dialog .cb-item-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 6rem auto;
+  gap: 0.35rem;
+  align-items: center;
 }
 
 @media (max-width: 900px) {
-  .module-contract-bast .cb-split {
-    grid-template-columns: 1fr;
-  }
-
-  .module-contract-bast .cb-item-row {
+  .cb-dialog .cb-item-row {
     grid-template-columns: 1fr;
   }
 }

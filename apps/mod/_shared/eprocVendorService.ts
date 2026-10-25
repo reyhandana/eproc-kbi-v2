@@ -525,12 +525,57 @@ export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unk
     };
 }
 
+/** Lengkapi kode KBLI penyedia dengan nama dari master `md_kbli` (untuk tampilan NIB). */
+async function resolveKbliRows(knex: Knex, tenantId: string, codes: unknown): Promise<{ kbli_kode: string; kbli_nama: string | null }[]> {
+    const list = (Array.isArray(codes) ? codes : []).map((x) => String(x ?? '').trim()).filter(Boolean);
+    if (!list.length) return [];
+    if (!(await knex.schema.hasTable('md_kbli'))) {
+        return list.map((kbli_kode) => ({ kbli_kode, kbli_nama: null }));
+    }
+    const rows = (await knex('md_kbli')
+        .where({ tenant_id: tenantId })
+        .whereIn('kbli_kode', list)
+        .select('kbli_kode', 'kbli_nama')) as { kbli_kode: string; kbli_nama: string }[];
+    const byKode = new Map(rows.map((r) => [String(r.kbli_kode), String(r.kbli_nama ?? '')]));
+    return list.map((kbli_kode) => ({
+        kbli_kode,
+        kbli_nama: byKode.get(kbli_kode) || null,
+    }));
+}
+
 /**
- * Profil milik penyedia login untuk modul Data Penyedia: bundel `vendorGet` (data sendiri) + kelengkapan per langkah
- * (aturan bersama), verifikasi terakhir, alasan koreksi, dan penanda perlu verifikasi ulang.
+ * Profil milik akun login untuk portal penyedia (`vendor-profile`, termasuk dokumen kelengkapan).
+ * Selalu lewat `vendor_user` — bukan jalur staf yang butuh `vendor_id` di payload.
+ * Bila akun belum terhubung: kembalikan penanda kosong (bukan 422 generik).
  */
 export async function penyediaProfil(knex: Knex, ctx: Ctx) {
-    const bundle = (await vendorGet(knex, ctx, {})) as Record<string, any>;
+    const ownVendorId = await resolveVendorId(knex, ctx.userId);
+    if (!ownVendorId) {
+        return {
+            belum_terhubung: true,
+            pesan: VENDOR_MSG.NOT_LINKED,
+            vendor: null,
+            detail: null,
+            dokumen: [],
+            alamat: [],
+            pengurus: [],
+            bank: [],
+            pengalaman: [],
+            users: [],
+            verifikasi: [],
+            kbli_rows: [],
+            kelengkapan: { sections: [], filled: 0, total: 0, percent: 0 },
+            verifikasi_terakhir: null,
+            alasan_koreksi: '',
+            perlu_verifikasi_ulang: false,
+            boleh_ubah: false,
+            boleh_ajukan: false,
+            editable: false,
+            is_own_data: true,
+        };
+    }
+
+    const bundle = (await vendorGet(knex, ctx, { vendor_id: ownVendorId })) as Record<string, any>;
     const v = (bundle.vendor ?? {}) as Record<string, any>;
     const d = (bundle.detail ?? {}) as Record<string, any>;
     const dokumen = (bundle.dokumen ?? []) as Record<string, any>[];
@@ -551,6 +596,8 @@ export async function penyediaProfil(knex: Knex, ctx: Ctx) {
         izin_count: countKat('izin'),
         akta_count: countKat('akta'),
         pengurus_count: (bundle.pengurus ?? []).length,
+        pajak_count: countKat('pajak'),
+        keuangan_count: countKat('keuangan'),
         bank_count: (bundle.bank ?? []).length,
         pengalaman_count: (bundle.pengalaman ?? []).length,
     });
@@ -561,9 +608,13 @@ export async function penyediaProfil(knex: Knex, ctx: Ctx) {
         terakhir && ((status === 'rejected' && terakhir.vendor_verifikasi_status === 'rejected') || (status === 'draft' && terakhir.vendor_verifikasi_status === 'correction'))
             ? String(terakhir.vendor_verifikasi_alasan ?? '')
             : '';
+    const kbliRows = await resolveKbliRows(knex, tenantOf(ctx), d.vendor_kbli);
     return {
         ...bundle,
+        belum_terhubung: false,
+        pesan: null,
         kelengkapan,
+        kbli_rows: kbliRows,
         verifikasi_terakhir: terakhir,
         alasan_koreksi: alasanKoreksi,
         // Pernah terverifikasi lalu kembali Draft karena data kritis berubah.

@@ -11,6 +11,11 @@
 .module-master-item,
 .module-master-instansi,
 .module-master-level-instansi,
+.module-master-user-instansi,
+.module-master-profil-evaluasi,
+.module-master-pemetaan,
+.module-master-organisasi,
+.module-master-alur-sistem,
 .module-vendor-user {
   --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
   --drc-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--drc-primary) 12%, transparent));
@@ -251,9 +256,14 @@
   cursor: pointer;
 }
 
-.eproc-master-page .pl-icon-btn:hover {
+.eproc-master-page .pl-icon-btn:hover:not(:disabled) {
   background: var(--drc-primary-soft);
   color: var(--drc-primary);
+}
+
+.eproc-master-page .pl-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .eproc-master-page .pl-icon-btn--danger:hover {
@@ -409,4 +419,114 @@ html[data-theme='dark'] .eproc-master-page .pl-bool--yes {
 html.p-dark .eproc-master-page .pl-bool--no,
 html[data-theme='dark'] .eproc-master-page .pl-bool--no {
   color: #cbd5e1;
+}
+
+.eproc-master-page .pl-bool--info {
+  background: var(--drc-info-soft);
+  color: #1d4ed8;
+}
+
+.eproc-master-page .pl-bool--warn {
+  background: var(--drc-warn-soft);
+  color: #b45309;
+}
+
+html.p-dark .eproc-master-page .pl-bool--info,
+html[data-theme='dark'] .eproc-master-page .pl-bool--info {
+  color: #93c5fd;
+}
+
+html.p-dark .eproc-master-page .pl-bool--warn,
+html[data-theme='dark'] .eproc-master-page .pl-bool--warn {
+  color: #fbbf24;
+}
+
+.eproc-master-page .pl-tabs-wrap {
+  min-width: 0;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+  padding: 0.35rem 0.75rem 0;
+}
+
+.eproc-master-page .pl-note {
+  margin: 0;
+}
+
+.eproc-master-page .pl-split {
+  display: grid;
+  grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .eproc-master-page .pl-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.eproc-master-page .pl-pane-title {
+  margin: 0;
+  padding: 0.7rem 1rem 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.eproc-master-page .pl-pane-sub {
+  margin: 0.15rem 0 0;
+  padding: 0 1rem;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.eproc-master-page .pl-pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 1rem 0;
+}
+
+.eproc-master-page .pl-table .emp-row-clickable {
+  cursor: pointer;
+}
+
+.eproc-master-page .pl-table tr.emp-row-selected > td {
+  background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+}
+
+.eproc-master-page .pl-tree {
+  width: 100%;
+  padding: 0.5rem 0.75rem 1rem;
+  background: transparent;
+  border: none;
+}
+
+.eproc-master-page .pl-tree .p-tree-root {
+  padding: 0;
+}
+
+.eproc-master-page .pl-tree .p-tree-node-content {
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.4rem;
+}
+
+.eproc-master-page .pl-tree .p-tree-node-selected > .p-tree-node-content,
+.eproc-master-page .pl-tree .p-tree-node-content.p-tree-node-selected {
+  background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+}
+
+.eproc-master-page .pl-pejabat {
+  font-size: 0.8rem;
+  color: var(--drc-text-muted);
+}
+
+.eproc-master-page .pl-pejabat-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
 }

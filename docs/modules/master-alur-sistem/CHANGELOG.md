@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — layout split seperti stage-pengumuman
+
+### Changed
+
+- Halaman daftar alur + langkah memakai chrome `pl-page` (breadcrumb, judul `fw_modules`, kartu filter, split `DataTable` native, aksi ikon + kebab, pager bernomor). Dialog alur/langkah tetap `AppModalDialog`.
+
 ## 2026-09-29 — seed alur RUP
 
 ### Added

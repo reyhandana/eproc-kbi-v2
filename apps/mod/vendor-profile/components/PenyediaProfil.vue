@@ -2,17 +2,23 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import Menu from 'primevue/menu';
 import Message from 'primevue/message';
+import Tab from 'primevue/tab';
+import TabList from 'primevue/tablist';
+import TabPanel from 'primevue/tabpanel';
+import TabPanels from 'primevue/tabpanels';
+import Tabs from 'primevue/tabs';
 import { useRbac } from '@/composables/useRbac';
 import { useUtils } from '@/composables/useUtils';
 import ApprovalTimeline from './ApprovalTimeline.vue';
 import RefStatusTag from './RefStatusTag.vue';
 import UserAvatar from './UserAvatar.vue';
+import { statusLabel } from './vendorStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -40,14 +46,30 @@ const { formatDate, formatRupiah } = useUtils();
 // ============================================================
 // KONSTANTA
 // ============================================================
-/** Langkah sidebar (id = tab vendor-edit bila ada); `badanOnly` disembunyikan untuk perorangan. */
+/** Langkah sidebar; 3 = Legalitas, 4 = Laporan (tab Pajak / Keuangan). */
 const STEPS = [
   { id: 'ringkasan', label: 'Ringkasan Profil', icon: 'pi pi-chart-pie' },
   { id: 'identitas', label: 'Identitas', icon: 'pi pi-id-card', section: 'identitas' },
+  { id: 'dokumen', label: 'Legalitas', icon: 'pi pi-folder', section: 'dokumen' },
+  { id: 'laporan', label: 'Laporan', icon: 'pi pi-chart-bar', section: 'laporan' },
   { id: 'pic', label: 'PIC', icon: 'pi pi-users', section: 'pic' },
   { id: 'alamat', label: 'Alamat', icon: 'pi pi-map-marker', section: 'alamat' },
   { id: 'pembayaran', label: 'Pembayaran', icon: 'pi pi-credit-card', section: 'pembayaran' },
   { id: 'pengalaman', label: 'Pengalaman', icon: 'pi pi-briefcase', section: 'pengalaman' },
+];
+
+/** Tab di dalam langkah Legalitas. */
+const DOKUMEN_BAGIAN = [
+  { id: 'nib', label: 'NIB', icon: 'pi pi-file', badanOnly: true },
+  { id: 'akta', label: 'Akta', icon: 'pi pi-book', badanOnly: true },
+  { id: 'izin', label: 'Izin lainnya', icon: 'pi pi-verified' },
+  { id: 'manajerial', label: 'Manajerial', icon: 'pi pi-sitemap', badanOnly: true },
+];
+
+/** Tab di dalam langkah Laporan. */
+const LAPORAN_BAGIAN = [
+  { id: 'pajak', label: 'Pajak', icon: 'pi pi-percentage' },
+  { id: 'keuangan', label: 'Keuangan', icon: 'pi pi-wallet' },
 ];
 
 // ============================================================
@@ -55,6 +77,10 @@ const STEPS = [
 // ============================================================
 /** Langkah aktif + menu aksi tambahan. */
 const step = ref('ringkasan');
+/** Tab legalitas aktif (NIB / Akta / Izin lainnya / Manajerial). */
+const dokumenTab = ref('nib');
+/** Tab laporan aktif (Pajak / Keuangan). */
+const laporanTab = ref('pajak');
 const menuRef = ref(null);
 
 // ============================================================
@@ -67,19 +93,78 @@ const status = computed(() => String(v.value.vendor_status ?? ''));
 const perorangan = computed(() => v.value.vendor_tipe === 'perorangan');
 const dokumen = computed(() => props.row.dokumen ?? []);
 const dokNib = computed(() => dokumen.value.filter((x) => x.vendor_dokumen_kategori === 'nib'));
+/** NIB utama (baris pertama) untuk panel baca. */
+const nibRow = computed(() => dokNib.value[0] ?? null);
 const dokIzin = computed(() => dokumen.value.filter((x) => (x.vendor_dokumen_kategori ?? 'izin') === 'izin'));
 const dokAkta = computed(() => dokumen.value.filter((x) => x.vendor_dokumen_kategori === 'akta'));
-const kbli = computed(() => (Array.isArray(d.value.vendor_kbli) ? d.value.vendor_kbli : []));
+const dokPajak = computed(() => dokumen.value.filter((x) => x.vendor_dokumen_kategori === 'pajak'));
+const dokKeuangan = computed(() => dokumen.value.filter((x) => x.vendor_dokumen_kategori === 'keuangan'));
+/** KBLI + nama dari master (fallback ke kode saja). */
+const kbliRows = computed(() => {
+  const enriched = props.row.kbli_rows;
+  if (Array.isArray(enriched) && enriched.length) return enriched;
+  const codes = Array.isArray(d.value.vendor_kbli) ? d.value.vendor_kbli : [];
+  return codes.map((k) => ({ kbli_kode: String(k), kbli_nama: null }));
+});
 const users = computed(() => props.row.users ?? []);
 const kantor = computed(() => (props.row.alamat ?? []).find((a) => a.vendor_alamat_tipe === 'kantor') ?? null);
 const gudang = computed(() => (props.row.alamat ?? []).find((a) => a.vendor_alamat_tipe === 'gudang') ?? null);
 const kel = computed(() => props.row.kelengkapan ?? { sections: [], percent: 0 });
 
-/** Langkah yang berlaku (perorangan menyembunyikan NIB, Akta, Manajerial). */
+/** Langkah yang berlaku. */
 const visibleSteps = computed(() => STEPS.filter((s) => !(s.badanOnly && perorangan.value)));
-/** Status kelengkapan per langkah (kunci section server). */
+/** Tab dokumen yang tampil (perorangan tanpa NIB/akta/manajerial). */
+const dokumenBagian = computed(() => DOKUMEN_BAGIAN.filter((b) => !(b.badanOnly && perorangan.value)));
+/** Tab laporan (Pajak / Keuangan). */
+const laporanBagian = computed(() => LAPORAN_BAGIAN);
+/** Pastikan tab dokumen valid saat tipe/isi berubah. */
+watch(
+  dokumenBagian,
+  (list) => {
+    if (!list.some((b) => b.id === dokumenTab.value)) {
+      dokumenTab.value = list[0]?.id || 'izin';
+    }
+  },
+  { immediate: true },
+);
+/** Gabung kelengkapan beberapa kunci bagian menjadi satu status langkah. */
+function mergeSections(keys) {
+  const parts = keys.map((k) => (kel.value.sections ?? []).find((x) => x.key === k)).filter(Boolean);
+  const filled = parts.reduce((a, p) => a + Number(p.filled ?? 0), 0);
+  const total = parts.reduce((a, p) => a + Number(p.total ?? 0), 0);
+  const missing = parts.flatMap((p) => (Array.isArray(p.missing) ? p.missing : []));
+  return { filled, total, complete: total > 0 && missing.length === 0, missing };
+}
+/** Status kelengkapan per langkah; `dokumen` / `laporan` digabung dari sub-bagian. */
 function sectionOf(s) {
-  return s.section ? (kel.value.sections ?? []).find((x) => x.key === s.section) : null;
+  if (!s.section) return null;
+  if (s.section === 'dokumen') return mergeSections(dokumenBagian.value.map((b) => b.id));
+  if (s.section === 'laporan') return mergeSections(laporanBagian.value.map((b) => b.id));
+  return (kel.value.sections ?? []).find((x) => x.key === s.section) ?? null;
+}
+/** Tab form dari langkah Legalitas (tab aktif, atau bagian belum lengkap). */
+function editDokumenTab() {
+  if (dokumenBagian.value.some((b) => b.id === dokumenTab.value)) return dokumenTab.value;
+  const incomplete = dokumenBagian.value.find((b) => {
+    const sec = (kel.value.sections ?? []).find((x) => x.key === b.id);
+    return sec && !sec.complete;
+  });
+  return incomplete?.id || dokumenBagian.value[0]?.id || 'izin';
+}
+/** Tab form dari langkah Laporan. */
+function editLaporanTab() {
+  if (laporanBagian.value.some((b) => b.id === laporanTab.value)) return laporanTab.value;
+  const incomplete = laporanBagian.value.find((b) => {
+    const sec = (kel.value.sections ?? []).find((x) => x.key === b.id);
+    return sec && !sec.complete;
+  });
+  return incomplete?.id || 'pajak';
+}
+/** Section → tab editor (dokumen/laporan memakai tab aktif). */
+function editSection(section) {
+  if (section === 'dokumen') return editDokumenTab();
+  if (section === 'laporan') return editLaporanTab();
+  return section;
 }
 /** Langkah aktif (objek). */
 const current = computed(() => visibleSteps.value.find((s) => s.id === step.value) ?? visibleSteps.value[0]);
@@ -116,6 +201,33 @@ function fileHref(val) {
   const t = String(val ?? '').trim();
   return t !== '' ? t : null;
 }
+/** Nama berkas dari URL atau path. */
+function fileName(val) {
+  const href = fileHref(val);
+  if (!href) return null;
+  try {
+    const path = href.includes('://') ? new URL(href).pathname : href;
+    const base = path.split('/').filter(Boolean).pop();
+    return base ? decodeURIComponent(base) : 'Berkas';
+  } catch {
+    return 'Berkas';
+  }
+}
+/** Label status verifikasi untuk panel NIB. */
+function nibVerifikasiLabel(st) {
+  if (st === 'active') return 'Terverifikasi Internal';
+  if (st === 'pending') return 'Menunggu Verifikasi';
+  if (st === 'rejected') return 'Ditolak';
+  if (st === 'draft') return 'Belum Diverifikasi';
+  return st ? statusLabel(st) : '—';
+}
+/** Nada badge status NIB. */
+function nibVerifikasiTone(st) {
+  if (st === 'active') return 'active';
+  if (st === 'pending') return 'warn';
+  if (st === 'rejected') return 'danger';
+  return 'inactive';
+}
 /** Buka editor pada langkah tertentu. */
 function edit(section) {
   emit('edit', section);
@@ -144,7 +256,14 @@ function edit(section) {
       </div>
       <div class="pl-d-hero-side">
         <div class="pl-d-actions">
-          <Button v-if="canEdit" label="Ubah Data" icon="pi pi-pencil" outlined size="small" @click="edit(current.section || firstIncomplete || 'identitas')" />
+          <Button
+            v-if="canEdit"
+            label="Ubah Data"
+            icon="pi pi-pencil"
+            outlined
+            size="small"
+            @click="edit(editSection(current.section || firstIncomplete || 'identitas'))"
+          />
           <Button v-if="showSubmit" :label="submitLabel" icon="pi pi-send" size="small" :loading="busy" @click="emit('submit')" />
           <Button v-if="menuItems.length" icon="pi pi-ellipsis-v" severity="secondary" outlined size="small" aria-label="Aksi lainnya" aria-haspopup="true" @click="(e) => menuRef?.toggle(e)" />
           <Menu ref="menuRef" :model="menuItems" popup />
@@ -209,12 +328,19 @@ function edit(section) {
               <div class="pd-check-name">{{ s.label }}</div>
               <div v-if="sectionOf(s) && !sectionOf(s).complete" class="pd-check-miss">Belum lengkap: {{ sectionOf(s).missing.join(', ') }}</div>
             </div>
-            <Button v-if="canEdit && sectionOf(s) && !sectionOf(s).complete" class="ml-auto" label="Lengkapi" size="small" text @click="edit(s.section)" />
+            <Button
+              v-if="canEdit && sectionOf(s) && !sectionOf(s).complete"
+              class="ml-auto"
+              label="Lengkapi"
+              size="small"
+              text
+              @click="edit(editSection(s.section))"
+            />
           </div>
           <h3 class="vd-sub">Perubahan data setelah terverifikasi</h3>
           <ul class="pd-policy">
             <li>Kontak, alamat, rekening, PIC, pengalaman, serta logo/KOP langsung tersimpan.</li>
-            <li>Nama, NPWP, NIB/KBLI, izin, akta, manajerial, dan berkas dokumen yang diubah mengembalikan status ke Draft dan perlu diverifikasi ulang.</li>
+            <li>Nama, NPWP, NIB/KBLI, izin, akta, manajerial, laporan pajak/keuangan, dan berkas dokumen yang diubah mengembalikan status ke Draft dan perlu diverifikasi ulang.</li>
           </ul>
         </section>
 
@@ -259,77 +385,190 @@ function edit(section) {
           </template>
         </section>
 
-        <!-- NIB & KBLI -->
-        <section v-else-if="step === 'nib'" class="pl-d-card">
+        <!-- Legalitas (tab: NIB / Akta / Izin lainnya / Manajerial) -->
+        <section v-else-if="step === 'dokumen'" class="pl-d-card">
           <div class="pd-panel-head">
-            <h2 class="pl-d-card-title"><i class="pi pi-file" aria-hidden="true"></i>NIB &amp; KBLI</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('nib')" />
+            <h2 class="pl-d-card-title"><i class="pi pi-folder" aria-hidden="true"></i>Legalitas</h2>
+            <Button
+              v-if="canEdit && dokumenTab !== 'nib'"
+              class="pd-edit"
+              label="Lengkapi"
+              icon="pi pi-pencil"
+              size="small"
+              outlined
+              @click="edit(editDokumenTab())"
+            />
           </div>
-          <div class="pl-table-scroll">
-            <DataTable :value="dokNib" data-key="vendor_dokumen_id" size="small">
-              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada NIB.</p></div></template>
-              <Column field="vendor_dokumen_nomor" header="Nomor NIB" />
-              <Column field="vendor_dokumen_pemberi" header="Pemberi Izin" />
-              <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-              <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
-            </DataTable>
-          </div>
-          <h3 class="vd-sub">KBLI</h3>
-          <p v-if="!kbli.length" class="ap-timeline-empty">Belum ada KBLI.</p>
-          <ul v-else class="pd-chips"><li v-for="k in kbli" :key="k" class="pd-chip">{{ k }}</li></ul>
+          <Tabs v-model:value="dokumenTab" class="pd-dokumen-tabs">
+            <TabList>
+              <Tab v-for="b in dokumenBagian" :key="b.id" :value="b.id">{{ b.label }}</Tab>
+            </TabList>
+            <TabPanels>
+              <TabPanel v-if="!perorangan" value="nib">
+                <div class="pd-nib">
+                  <div class="pd-nib-head">
+                    <div class="min-w-0">
+                      <h3 class="pd-nib-title">Nomor Induk Berusaha</h3>
+                      <p class="pd-nib-sub">Identitas usaha yang diterbitkan OSS</p>
+                    </div>
+                    <Button
+                      v-if="canEdit"
+                      label="Edit NIB"
+                      icon="pi pi-pencil"
+                      size="small"
+                      rounded
+                      outlined
+                      @click="edit('nib')"
+                    />
+                  </div>
+
+                  <div v-if="!nibRow" class="pl-empty">
+                    <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                    <p>Belum ada NIB.</p>
+                    <Button v-if="canEdit" label="Lengkapi NIB" icon="pi pi-plus" size="small" @click="edit('nib')" />
+                  </div>
+
+                  <template v-else>
+                    <dl class="pd-nib-grid">
+                      <div>
+                        <dt>Nomor NIB</dt>
+                        <dd class="pd-nib-mono">{{ dash(nibRow.vendor_dokumen_nomor) }}</dd>
+                      </div>
+                      <div>
+                        <dt>Tanggal Terbit</dt>
+                        <dd>{{ nibRow.vendor_dokumen_tgl_terbit ? formatDate(nibRow.vendor_dokumen_tgl_terbit, 'DMY') : '—' }}</dd>
+                      </div>
+                      <div>
+                        <dt>Status Verifikasi</dt>
+                        <dd>
+                          <span class="drc-status-tag" :class="`drc-status-tag--${nibVerifikasiTone(status)}`">
+                            {{ nibVerifikasiLabel(status) }}
+                          </span>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Dokumen NIB</dt>
+                        <dd>
+                          <a
+                            v-if="fileHref(nibRow.vendor_dokumen_url)"
+                            :href="fileHref(nibRow.vendor_dokumen_url)"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="pd-nib-file"
+                          >
+                            <i class="pi pi-file-pdf" aria-hidden="true"></i>
+                            {{ fileName(nibRow.vendor_dokumen_url) }}
+                          </a>
+                          <span v-else class="pl-sub">—</span>
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <div class="pd-nib-kbli">
+                      <div class="pd-nib-kbli-head">
+                        <h4 class="pd-nib-kbli-title">Kegiatan Usaha (KBLI)</h4>
+                        <span class="pd-nib-kbli-badge">{{ kbliRows.length }} KBLI</span>
+                      </div>
+                      <div class="pl-table-scroll">
+                        <DataTable :value="kbliRows" data-key="kbli_kode" size="small" class="pd-nib-table">
+                          <template #empty>
+                            <div class="pl-empty">
+                              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                              <p>Belum ada KBLI.</p>
+                            </div>
+                          </template>
+                          <Column field="kbli_kode" header="KBLI" style="width: 7rem" />
+                          <Column header="Bidang Usaha">
+                            <template #body="{ data }">{{ dash(data.kbli_nama) }}</template>
+                          </Column>
+                          <Column header="Risiko" style="width: 8rem">
+                            <template #body>—</template>
+                          </Column>
+                        </DataTable>
+                      </div>
+                      <p class="pd-nib-note">
+                        Tingkat risiko aktual ditentukan dari kegiatan dan parameter perizinan OSS.
+                      </p>
+                    </div>
+                  </template>
+                </div>
+              </TabPanel>
+              <TabPanel v-if="!perorangan" value="akta">
+                <div class="pl-table-scroll">
+                  <DataTable :value="dokAkta" data-key="vendor_dokumen_id" size="small">
+                    <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada akta.</p></div></template>
+                    <Column field="vendor_dokumen_jenis" header="Jenis" />
+                    <Column field="vendor_dokumen_nomor" header="Nomor" />
+                    <Column field="vendor_dokumen_pemberi" header="Notaris" />
+                    <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
+                    <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
+                  </DataTable>
+                </div>
+              </TabPanel>
+              <TabPanel value="izin">
+                <div class="pl-table-scroll">
+                  <DataTable :value="dokIzin" data-key="vendor_dokumen_id" size="small">
+                    <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada izin.</p></div></template>
+                    <Column field="vendor_dokumen_jenis" header="Jenis" />
+                    <Column field="vendor_dokumen_nomor" header="Nomor" />
+                    <Column header="Berlaku s.d."><template #body="{ data }">{{ tgl(data.vendor_dokumen_berlaku_sampai) }}</template></Column>
+                    <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
+                  </DataTable>
+                </div>
+              </TabPanel>
+              <TabPanel v-if="!perorangan" value="manajerial">
+                <div class="pl-table-scroll">
+                  <DataTable :value="row.pengurus ?? []" data-key="vendor_pengurus_id" size="small">
+                    <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada data manajerial.</p></div></template>
+                    <Column field="nama" header="Nama" />
+                    <Column field="jabatan" header="Jabatan" />
+                    <Column field="jenis_kepemilikan" header="Kepemilikan" />
+                    <Column header="Saham"><template #body="{ data }">{{ data.saham == null ? '—' : `${data.saham}%` }}</template></Column>
+                    <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.lampiran_url)" :href="fileHref(data.lampiran_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
+                  </DataTable>
+                </div>
+              </TabPanel>
+            </TabPanels>
+          </Tabs>
         </section>
 
-        <!-- Izin -->
-        <section v-else-if="step === 'izin'" class="pl-d-card">
+        <!-- Laporan (tab: Pajak / Keuangan) -->
+        <section v-else-if="step === 'laporan'" class="pl-d-card">
           <div class="pd-panel-head">
-            <h2 class="pl-d-card-title"><i class="pi pi-verified" aria-hidden="true"></i>Izin &amp; Dokumen</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('izin')" />
+            <h2 class="pl-d-card-title"><i class="pi pi-chart-bar" aria-hidden="true"></i>Laporan</h2>
+            <Button v-if="canEdit" class="pd-edit" label="Lengkapi" icon="pi pi-pencil" size="small" outlined @click="edit(editLaporanTab())" />
           </div>
-          <div class="pl-table-scroll">
-            <DataTable :value="dokIzin" data-key="vendor_dokumen_id" size="small">
-              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada izin.</p></div></template>
-              <Column field="vendor_dokumen_jenis" header="Jenis" />
-              <Column field="vendor_dokumen_nomor" header="Nomor" />
-              <Column header="Berlaku s.d."><template #body="{ data }">{{ tgl(data.vendor_dokumen_berlaku_sampai) }}</template></Column>
-              <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
-            </DataTable>
-          </div>
-        </section>
-
-        <!-- Akta -->
-        <section v-else-if="step === 'akta'" class="pl-d-card">
-          <div class="pd-panel-head">
-            <h2 class="pl-d-card-title"><i class="pi pi-book" aria-hidden="true"></i>Akta</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('akta')" />
-          </div>
-          <div class="pl-table-scroll">
-            <DataTable :value="dokAkta" data-key="vendor_dokumen_id" size="small">
-              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada akta.</p></div></template>
-              <Column field="vendor_dokumen_jenis" header="Jenis" />
-              <Column field="vendor_dokumen_nomor" header="Nomor" />
-              <Column field="vendor_dokumen_pemberi" header="Notaris" />
-              <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-              <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
-            </DataTable>
-          </div>
-        </section>
-
-        <!-- Manajerial -->
-        <section v-else-if="step === 'manajerial'" class="pl-d-card">
-          <div class="pd-panel-head">
-            <h2 class="pl-d-card-title"><i class="pi pi-sitemap" aria-hidden="true"></i>Manajerial</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('manajerial')" />
-          </div>
-          <div class="pl-table-scroll">
-            <DataTable :value="row.pengurus ?? []" data-key="vendor_pengurus_id" size="small">
-              <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada data manajerial.</p></div></template>
-              <Column field="nama" header="Nama" />
-              <Column field="jabatan" header="Jabatan" />
-              <Column field="jenis_kepemilikan" header="Kepemilikan" />
-              <Column header="Saham"><template #body="{ data }">{{ data.saham == null ? '—' : `${data.saham}%` }}</template></Column>
-              <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.lampiran_url)" :href="fileHref(data.lampiran_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
-            </DataTable>
-          </div>
+          <Tabs v-model:value="laporanTab" class="pd-dokumen-tabs">
+            <TabList>
+              <Tab v-for="b in laporanBagian" :key="b.id" :value="b.id">{{ b.label }}</Tab>
+            </TabList>
+            <TabPanels>
+              <TabPanel value="pajak">
+                <div class="pl-table-scroll">
+                  <DataTable :value="dokPajak" data-key="vendor_dokumen_id" size="small">
+                    <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada laporan pajak.</p></div></template>
+                    <Column field="vendor_dokumen_jenis" header="Jenis" />
+                    <Column field="vendor_dokumen_nomor" header="Nomor" />
+                    <Column header="Tahun / Periode"><template #body="{ data }">{{ dash(data.vendor_dokumen_keterangan) }}</template></Column>
+                    <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
+                    <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
+                  </DataTable>
+                </div>
+              </TabPanel>
+              <TabPanel value="keuangan">
+                <div class="pl-table-scroll">
+                  <DataTable :value="dokKeuangan" data-key="vendor_dokumen_id" size="small">
+                    <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada laporan keuangan.</p></div></template>
+                    <Column field="vendor_dokumen_jenis" header="Jenis" />
+                    <Column field="vendor_dokumen_nomor" header="Nomor" />
+                    <Column header="Tahun / Periode"><template #body="{ data }">{{ dash(data.vendor_dokumen_keterangan) }}</template></Column>
+                    <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
+                    <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
+                  </DataTable>
+                </div>
+              </TabPanel>
+            </TabPanels>
+          </Tabs>
         </section>
 
         <!-- Pembayaran -->

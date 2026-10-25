@@ -46,6 +46,8 @@ const props = defineProps({
   valid: { type: Boolean, default: null },
   /** Teks info (kotak biru) di bawah ringkasan; kosong = sembunyikan. */
   info: { type: String, default: '' },
+  /** Kelas tambahan pada root dialog (mis. layout pratinjau lebar). */
+  dialogClass: { type: String, default: '' },
 });
 
 const emit = defineEmits(['update:visible', 'save', 'draft', 'hide']);
@@ -65,10 +67,10 @@ function close() {
     modal
     dismissable-mask
     :closable="true"
-    class="afd"
+    :class="['afd', dialogClass].filter(Boolean)"
     :style="{ width }"
     :pt="{
-      root: { class: 'afd' },
+      root: { class: ['afd', dialogClass].filter(Boolean).join(' ') },
       header: { class: 'afd__header' },
       content: { class: 'afd__content' },
       footer: { class: 'afd__footer' },

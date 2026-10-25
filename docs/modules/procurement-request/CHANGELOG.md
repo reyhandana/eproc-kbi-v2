@@ -1,5 +1,14 @@
 # Changelog: procurement-request
 
+## 2026-10-25 — breakdown multi ruang lingkup
+
+### Added
+- Detail: kartu **Ruang Lingkup** (jenis, kontrak, skema PO/SPK, item + subtotal) bila `struktur_lingkup = multi`.
+- Daftar: hint **Multi lingkup** di sub kolom Metode.
+
+### Changed
+- Mode multi: jenis pengadaan / kategori / jenis kontrak di kartu Informasi diganti ringkasan struktur (detail per lingkup).
+
 ## 2026-10-23 — kolom No menggantikan checklist
 
 ### Changed

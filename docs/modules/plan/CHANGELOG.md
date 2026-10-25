@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — batas dengan plan-rkap
+
+### Changed
+
+- SPEC: pos anggaran dari sistem penganggaran hidup di modul `plan-rkap`, terpisah dari paket RUP.
+
 ## 2026-10-23 — kolom No menggantikan checklist
 
 ### Changed

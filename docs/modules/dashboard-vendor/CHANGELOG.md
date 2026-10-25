@@ -13,7 +13,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Changed
 
-- Peran modul berubah menjadi **Manajemen Penyedia** untuk staf pengadaan, pengelola master, pimpinan, dan administrator.
+- Nama tampilan modul diganti menjadi **Dashboard Penyedia** (`module_id` tetap `dashboard-vendor`).
+- Peran modul untuk staf pengadaan, pengelola master, pimpinan, dan administrator (statistik populasi penyedia).
 - Handler dan facade hanya menyajikan agregat populasi tenant; tidak lagi menyelesaikan identitas vendor akun yang login.
 - UI memakai ApexCharts lokal, metadata `fw_modules`, filter populasi, deep-link shell ke `vendor` dan `contract-vendor-eval`, serta keadaan loading/error/empty.
 - Metadata target menjadi `005;Dashboard`, `onview=tabpanel`, dan `sort_order=4`.

@@ -505,7 +505,17 @@ defineExpose({ reload: loadRows });
           <Column field="metode" header="Metode" sortable style="min-width: 10rem">
             <template #body="{ data }">
               {{ data.metode_nama || '—' }}
-              <span class="pl-sub">{{ [data.unit_nama, `${data.jumlah_item ?? 0} item`].filter(Boolean).join(' • ') }}</span>
+              <span class="pl-sub">
+                {{
+                  [
+                    data.unit_nama,
+                    `${data.jumlah_item ?? 0} item`,
+                    String(data.struktur_lingkup ?? '') === 'multi' ? 'Multi lingkup' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')
+                }}
+              </span>
             </template>
           </Column>
           <Column header="Sumber" style="min-width: 11rem">

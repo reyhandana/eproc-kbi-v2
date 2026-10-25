@@ -5,6 +5,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
+import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
@@ -14,6 +15,7 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useVendorProfileEdit } from '@/composables/useVendorProfileEdit';
 import { useAuthStore } from '@/stores/auth';
+import NibEditDialog from './components/NibEditDialog.vue';
 import PenyediaProfil from './components/PenyediaProfil.vue';
 import './vendor-profile.css';
 
@@ -69,6 +71,8 @@ const saving = ref(false);
 /** Dialog tiket helpdesk. */
 const showTiket = ref(false);
 const tiketForm = reactive({ judul: '', deskripsi: '' });
+/** Dialog ubah/tambah NIB + pratinjau PDF. */
+const showNibDialog = ref(false);
 
 // ============================================================
 // MUAT DATA
@@ -95,9 +99,24 @@ function onVendorSaved() {
 // ============================================================
 // AKSI
 // ============================================================
-/** Buka editor penyedia pada langkah tertentu. */
+/** Baris NIB pertama (untuk dialog). */
+const nibRow = computed(() => {
+  const docs = profil.value?.dokumen ?? [];
+  return docs.find((x) => x.vendor_dokumen_kategori === 'nib') ?? null;
+});
+/** Kode KBLI dari detail. */
+const kbliCodes = computed(() => {
+  const raw = profil.value?.detail?.vendor_kbli;
+  return Array.isArray(raw) ? raw.map((k) => String(k)) : [];
+});
+
+/** Buka editor: NIB = dialog lokal; bagian lain = tab vendor-profile-edit. */
 function handleEdit(section) {
   if (!profil.value?.vendor) return;
+  if (section === 'nib') {
+    showNibDialog.value = true;
+    return;
+  }
   openVendorProfileEdit(profil.value.vendor, { tab: section });
 }
 
@@ -162,20 +181,34 @@ onUnmounted(() => window.removeEventListener('fw:vendor-profile-saved', onVendor
 
 <template>
   <div class="module-vendor-profile">
-    <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
-    <div v-if="loading && !profil" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
+    <div class="pl-page">
+      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+      <div v-if="loading && !profil" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 
-    <PenyediaProfil
-      v-if="profil"
-      :module-id="MODULE_ID"
-      :breadcrumb-group="breadcrumbGroup"
-      :breadcrumb-current="moduleTitle"
-      :row="profil"
-      :busy="saving"
-      @edit="handleEdit"
-      @submit="handleSubmit"
-      @tiket="showTiket = true"
-    />
+      <section v-else-if="profil?.belum_terhubung || (profil && !profil.vendor)" class="pl-table-card vp-unlinked">
+        <header class="pl-head" style="padding: 0.75rem 1rem 0">
+          <div class="min-w-0">
+            <h1 class="pl-title">{{ moduleTitle }}</h1>
+            <p v-if="breadcrumbGroup" class="pl-subtitle">{{ breadcrumbGroup }}</p>
+          </div>
+        </header>
+        <Message severity="warn" :closable="false" class="vp-unlinked-msg">
+          {{ profil?.pesan || 'Akun Anda belum terhubung dengan data penyedia. Hubungi pengelola pengadaan.' }}
+        </Message>
+      </section>
+
+      <PenyediaProfil
+        v-else-if="profil?.vendor"
+        :module-id="MODULE_ID"
+        :breadcrumb-group="breadcrumbGroup"
+        :breadcrumb-current="moduleTitle"
+        :row="profil"
+        :busy="saving"
+        @edit="handleEdit"
+        @submit="handleSubmit"
+        @tiket="showTiket = true"
+      />
+    </div>
 
     <AppModalDialog v-model:visible="showTiket" variant="primary" icon="pi pi-ticket" title="Buat tiket helpdesk" subtitle="Sampaikan kendala Anda ke tim pengadaan" size="md">
       <div class="vd-form">
@@ -189,5 +222,15 @@ onUnmounted(() => window.removeEventListener('fw:vendor-profile-saved', onVendor
         <Button label="Kirim" :loading="saving" @click="submitTiket" />
       </template>
     </AppModalDialog>
+
+    <NibEditDialog
+      v-if="profil?.vendor"
+      v-model:visible="showNibDialog"
+      :module-id="MODULE_ID"
+      :vendor-id="String(profil.vendor.vendor_id)"
+      :nib="nibRow"
+      :kbli="kbliCodes"
+      @saved="loadProfil"
+    />
   </div>
 </template>

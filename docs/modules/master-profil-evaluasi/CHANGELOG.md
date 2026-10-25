@@ -1,5 +1,12 @@
 # Changelog: master-profil-evaluasi
 
+Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
+
+## 2026-10-25 — layout list seperti stage-pengumuman
+
+### Changed
+
+- Halaman daftar memakai chrome `pl-page` (breadcrumb, judul `fw_modules`, kartu filter, `DataTable` native, aksi ikon + kebab, pager bernomor). Tab Profil / Katalog formula / Tipe ronde tetap.
 
 ## 2026-09-10 — Rename module_id
 

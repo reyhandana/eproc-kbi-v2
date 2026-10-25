@@ -8,22 +8,18 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
+import DataTable from 'primevue/datatable';
 import InputNumber from 'primevue/inputnumber';
-import InputText from 'primevue/inputtext';
+import Menu from 'primevue/menu';
 import Select from 'primevue/select';
-import Tag from 'primevue/tag';
 import ToggleSwitch from 'primevue/toggleswitch';
-import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppTable from '@/components/ui/AppTable.vue';
-import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import { useAuthStore } from '@/stores/auth';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 
 // ============================================================
@@ -45,7 +41,9 @@ const { can } = useRbac(props.moduleId);
 const toast = useToast();
 const { confirmDelete } = useSwal();
 const { formatUserFacingError } = useUtils();
-const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions } = useFwTablePagination();
+/** Metadata modul dari pohon boot. */
+const auth = useAuthStore();
 
 // ============================================================
 // LOCAL STATE
@@ -92,6 +90,10 @@ const form = ref({
 });
 /** Menyimpan form pemetaan. */
 const saving = ref(false);
+/** Menu kebab + baris tahap aktif. */
+const rowMenuRef = ref(null);
+/** Baris tahap yang menu kebab-nya sedang dibuka. */
+const menuRow = ref(null);
 
 /** Boleh tambah pemetaan. */
 const canInsert = computed(() => can('metode_tahap_insert'));
@@ -99,8 +101,6 @@ const canInsert = computed(() => can('metode_tahap_insert'));
 const canUpdate = computed(() => can('metode_tahap_update'));
 /** Boleh hapus pemetaan. */
 const canDelete = computed(() => can('metode_tahap_delete'));
-/** Offset nomor baris tabel tahap. */
-const tahapRowOffset = computed(() => first.value);
 /** Label metode terpilih untuk header kanan. */
 const selectedMetodeLabel = computed(() => {
   if (!selectedMetode.value) return '';
@@ -119,6 +119,78 @@ const nextUrutan = computed(() => {
   const nums = tahapRows.value.map((row) => Number(row.metode_tahap_urutan) || 0);
   return nums.length ? Math.max(...nums) + 1 : 1;
 });
+
+/** Cari node modul di pohon boot. */
+function findAuthModuleById(nodes, moduleId) {
+  const id = String(moduleId ?? '').trim();
+  if (!id || !Array.isArray(nodes)) return null;
+  for (const n of nodes) {
+    if (!n || typeof n !== 'object') continue;
+    if (String(n.module_id ?? '') === id) return n;
+    const found = findAuthModuleById(n.children, moduleId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Baris fw_modules untuk layar ini. */
+const fwModule = computed(() => findAuthModuleById(auth.modules, props.moduleId));
+/** Judul halaman dari metadata. */
+const pageTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Pemetaan Metode–Tahap');
+/** Subjudul dari description. */
+const pageSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
+/** Grup breadcrumb (segmen ke-2 menu). */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Label breadcrumb terakhir. */
+const breadcrumbCurrent = computed(() => {
+  const m = pageTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : pageTitle.value;
+});
+
+/** Halaman aktif daftar tahap (1-based). */
+const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
+/** Jumlah halaman daftar tahap. */
+const pageCount = computed(() => Math.max(1, Math.ceil(tahapTotal.value / limit.value)));
+/** Jendela nomor halaman (maks. 5). */
+const pageNumbers = computed(() => {
+  const size = Math.min(5, pageCount.value);
+  let start = Math.max(1, currentPage.value - 2);
+  if (start + size - 1 > pageCount.value) start = pageCount.value - size + 1;
+  return Array.from({ length: size }, (_, i) => start + i);
+});
+/** Teks rentang baris pager tahap. */
+const rangeText = computed(() =>
+  tahapTotal.value === 0 ? '0' : `${first.value + 1}–${Math.min(first.value + limit.value, tahapTotal.value)}`,
+);
+/** Opsi baris per halaman. */
+const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+/** Item menu kebab per baris tahap. */
+const rowMenuItems = computed(() => {
+  const r = menuRow.value;
+  if (!r) return [];
+  const items = [];
+  if (canUpdate.value) {
+    items.push({ label: 'Ubah', icon: 'pi pi-pencil', command: () => openEdit(r) });
+  }
+  if (canDelete.value) {
+    items.push({ label: 'Hapus', icon: 'pi pi-trash', class: 'pl-menu-danger', command: () => handleDelete(r) });
+  }
+  return items;
+});
+
+/** Nomor urut baris tahap lintas halaman. */
+function rowNo(index) {
+  return first.value + index + 1;
+}
+
+/** Nilai boolean kolom default (kosong = ya). */
+function isDefaultTahap(row) {
+  return row.metode_tahap_default === undefined ? true : Boolean(row.metode_tahap_default);
+}
 
 // ============================================================
 // HANDLERS
@@ -204,10 +276,50 @@ function handleTahapSearch() {
   void loadTahapList();
 }
 
-/** Ganti halaman daftar tahap. */
-function onTahapPage(event) {
-  onPaginatorPage(event);
+/** Bersihkan kata kunci metode. */
+function clearMetodeKeyword() {
+  metodeKeyword.value = '';
+  handleMetodeSearch();
+}
+
+/** Bersihkan kata kunci tahap. */
+function clearTahapKeyword() {
+  tahapKeyword.value = '';
+  handleTahapSearch();
+}
+
+/** Enter di kolom cari metode. */
+function onMetodeSearchKeydown(e) {
+  if (e.key === 'Enter') handleMetodeSearch();
+}
+
+/** Enter di kolom cari tahap. */
+function onTahapSearchKeydown(e) {
+  if (e.key === 'Enter') handleTahapSearch();
+}
+
+/** Pindah halaman bernomor daftar tahap. */
+function goPage(p) {
+  const page = Math.min(Math.max(1, p), pageCount.value);
+  first.value = (page - 1) * limit.value;
   void loadTahapList();
+}
+
+/** Ganti baris per halaman daftar tahap. */
+function onRowsChange() {
+  first.value = 0;
+  void loadTahapList();
+}
+
+/** Buka menu kebab baris tahap. */
+function openRowMenu(event, row) {
+  menuRow.value = row;
+  rowMenuRef.value?.toggle(event);
+}
+
+/** Muat ulang kedua panel. */
+async function reloadAll() {
+  await loadMetodeList({ keepSelection: true });
 }
 
 /** Pilih metode dari baris tabel kiri. */
@@ -313,213 +425,259 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
 </script>
 
 <template>
-  <div class="emp-pemetaan">
-    <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+  <div class="eproc-master-page">
+    <div class="pl-page">
+      <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+        <i class="pi pi-home" aria-hidden="true"></i>
+        <template v-if="breadcrumbGroup">
+          <i class="pi pi-angle-right" aria-hidden="true"></i>
+          <span>{{ breadcrumbGroup }}</span>
+        </template>
+        <span class="pl-crumbs-sep">/</span>
+        <strong>{{ breadcrumbCurrent }}</strong>
+      </nav>
 
-    <div class="emp-split">
-      <!-- ── Panel kiri: daftar metode ── -->
-      <section class="emp-pane" aria-label="Daftar metode">
-        <h2 class="emp-pane-title">Metode</h2>
-        <AppTable
-          :items="metodeRows"
-          :loading="metodeLoading"
-          data-key="metode_id"
-          :row-class="metodeRowClass"
-          :fill-viewport="false"
-          :row-numbers="false"
-          @row-click="onMetodeRowClick"
-        >
-          <template #toolbar>
-            <AppTableToolbar>
-              <AppTableSearchBar :loading="metodeLoading" :show-filter="false" @search="handleMetodeSearch">
-                <template #search>
-                  <IconField>
-                    <InputIcon class="pi pi-search" />
-                    <InputText
-                      v-model="metodeKeyword"
-                      size="small"
-                      placeholder="Cari metode…"
-                      style="min-width: 10rem; max-width: 16rem"
-                      @keyup.enter="handleMetodeSearch"
-                    />
-                  </IconField>
-                </template>
-                <template #actions>
-                  <Button
-                    icon="pi pi-refresh"
-                    severity="secondary"
-                    outlined
-                    rounded
-                    size="small"
-                    aria-label="Muat ulang metode"
-                    :loading="metodeLoading"
-                    @click="loadMetodeList({ keepSelection: true })"
-                  />
-                </template>
-              </AppTableSearchBar>
-            </AppTableToolbar>
-          </template>
-
-          <Column field="metode_kode" header="Kode" style="width: 6.5rem">
-            <template #body="{ data }">
-              <AppHighlightText :text="data.metode_kode" :keyword="appliedMetodeKeyword" />
-            </template>
-          </Column>
-          <Column field="metode_nama" header="Nama" style="min-width: 8rem">
-            <template #body="{ data }">
-              <AppHighlightText :text="data.metode_nama" :keyword="appliedMetodeKeyword" />
-            </template>
-          </Column>
-          <Column field="tahap_count" header="Tahap" style="width: 4.5rem" body-class="text-center">
-            <template #body="{ data }">{{ data.tahap_count ?? 0 }}</template>
-          </Column>
-
-          <template #empty>
-            <div class="emp-empty emp-empty--compact" role="status">
-              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-              <h3 class="emp-empty-title">Belum ada metode</h3>
-              <p>Tambahkan metode pengadaan di modul Metode terlebih dahulu.</p>
-            </div>
-          </template>
-        </AppTable>
-      </section>
-
-      <!-- ── Panel kanan: tahap metode terpilih ── -->
-      <section class="emp-pane" aria-label="Daftar tahap metode">
-        <h2 class="emp-pane-title">Tahap</h2>
-
-        <div v-if="!selectedMetode" class="emp-empty" role="status">
-          <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-          <h3 class="emp-empty-title">Pilih metode</h3>
-          <p>Klik satu metode di kiri untuk melihat dan mengatur tahapnya.</p>
+      <header class="pl-head">
+        <div class="min-w-0">
+          <h1 class="pl-title">{{ pageTitle }}</h1>
+          <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
         </div>
+        <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+          <Button
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
+            size="small"
+            aria-label="Muat ulang daftar"
+            :loading="metodeLoading || tahapLoading"
+            @click="reloadAll"
+          />
+          <Button
+            v-if="canInsert"
+            label="Tambah tahap"
+            icon="pi pi-plus"
+            size="small"
+            class="pl-add"
+            :disabled="!selectedMetode"
+            @click="openCreate"
+          />
+        </div>
+      </header>
 
-        <AppTable
-          v-else
-          :items="tahapRows"
-          :loading="tahapLoading"
-          data-key="metode_tahap_id"
-          row-numbers
-          :row-number-offset="tahapRowOffset"
-          :fill-viewport="false"
-        >
-          <template #toolbar>
-            <AppTableToolbar>
-              <AppTableSearchBar :loading="tahapLoading" :show-filter="false" @search="handleTahapSearch">
-                <template #search>
-                  <IconField>
-                    <InputIcon class="pi pi-search" />
-                    <InputText
-                      v-model="tahapKeyword"
-                      size="small"
-                      placeholder="Cari tahap…"
-                      style="min-width: 10rem; max-width: 18rem"
-                      @keyup.enter="handleTahapSearch"
-                    />
-                  </IconField>
+      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+      <div class="pl-split">
+        <section class="pl-table-card" aria-label="Daftar metode">
+          <h2 class="pl-pane-title">Metode</h2>
+          <div class="pl-filters" style="border: 0; box-shadow: none; border-radius: 0">
+            <div class="pl-search">
+              <i class="pi pi-search" aria-hidden="true"></i>
+              <input
+                v-model="metodeKeyword"
+                type="text"
+                placeholder="Cari metode…"
+                aria-label="Cari metode"
+                @keydown="onMetodeSearchKeydown"
+              />
+              <button
+                v-if="metodeKeyword"
+                type="button"
+                class="pl-search-clear"
+                aria-label="Hapus kata kunci"
+                @click="clearMetodeKeyword"
+              >
+                <i class="pi pi-times" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          <div class="pl-table-scroll">
+            <DataTable
+              :value="metodeRows"
+              :loading="metodeLoading"
+              data-key="metode_id"
+              :row-class="metodeRowClass"
+              class="pl-table"
+              @row-click="onMetodeRowClick"
+            >
+              <template #empty>
+                <div class="pl-empty">
+                  <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                  <p>Belum ada metode. Tambahkan di modul Metode terlebih dahulu.</p>
+                </div>
+              </template>
+              <Column header="Kode" style="width: 6.5rem">
+                <template #body="{ data }">
+                  <AppHighlightText :text="data.metode_kode || '—'" :keyword="appliedMetodeKeyword" />
                 </template>
-                <template #actions>
-                  <Button
-                    icon="pi pi-refresh"
-                    severity="secondary"
-                    outlined
-                    rounded
-                    size="small"
-                    aria-label="Muat ulang tahap"
-                    :loading="tahapLoading"
-                    @click="loadTahapList"
-                  />
-                  <Button
-                    v-if="canInsert"
-                    label="Tambah tahap"
-                    icon="pi pi-plus"
-                    size="small"
-                    :disabled="!selectedMetode"
-                    @click="openCreate"
-                  />
+              </Column>
+              <Column header="Nama" style="min-width: 8rem">
+                <template #body="{ data }">
+                  <button type="button" class="pl-link" @click="onMetodeRowClick({ data })">
+                    <AppHighlightText :text="data.metode_nama || '—'" :keyword="appliedMetodeKeyword" />
+                  </button>
                 </template>
-              </AppTableSearchBar>
-            </AppTableToolbar>
-          </template>
+              </Column>
+              <Column header="Tahap" style="width: 4.5rem" header-class="text-center" body-class="text-center">
+                <template #body="{ data }">{{ data.tahap_count ?? 0 }}</template>
+              </Column>
+            </DataTable>
+          </div>
+        </section>
 
-          <Column header="Tahap" style="min-width: 10rem">
-            <template #body="{ data }">
-              <div>
-                <AppHighlightText class="font-semibold" :text="data.tahap_nama" :keyword="appliedTahapKeyword" />
-                <div class="text-color-secondary text-sm">{{ data.tahap_kode }}</div>
-              </div>
-            </template>
-          </Column>
-          <Column field="metode_tahap_urutan" header="Urutan" style="width: 5.5rem" />
-          <Column header="Default" style="width: 5.5rem">
-            <template #body="{ data }">
-              <Tag
-                :value="(data.metode_tahap_default === undefined ? true : data.metode_tahap_default) ? 'Ya' : 'Tidak'"
-                :severity="(data.metode_tahap_default === undefined ? true : data.metode_tahap_default) ? 'success' : 'secondary'"
-              />
-            </template>
-          </Column>
-          <Column header="Wajib" style="width: 5.5rem">
-            <template #body="{ data }">
-              <Tag
-                :value="data.metode_tahap_wajib ? 'Ya' : 'Tidak'"
-                :severity="data.metode_tahap_wajib ? 'success' : 'secondary'"
-              />
-            </template>
-          </Column>
-          <Column header="Tampil vendor" style="width: 7rem">
-            <template #body="{ data }">
-              <Tag
-                :value="data.metode_tahap_tampil_vendor ? 'Ya' : 'Tidak'"
-                :severity="data.metode_tahap_tampil_vendor ? 'info' : 'secondary'"
-              />
-            </template>
-          </Column>
-          <Column header="" style="width: 6.5rem" body-class="text-right">
-            <template #body="{ data }">
-              <div class="emp-row-actions">
-                <Button
-                  v-if="canUpdate"
-                  icon="pi pi-pencil"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Ubah"
-                  @click="openEdit(data)"
-                />
-                <Button
-                  v-if="canDelete"
-                  icon="pi pi-trash"
-                  text
-                  rounded
-                  size="small"
-                  severity="danger"
-                  aria-label="Hapus"
-                  @click="handleDelete(data)"
-                />
-              </div>
-            </template>
-          </Column>
-
-          <template #empty>
-            <div class="emp-empty emp-empty--compact" role="status">
+        <section class="pl-table-card" aria-label="Daftar tahap metode">
+          <div class="pl-pane-head">
+            <div>
+              <h2 class="pl-pane-title" style="padding: 0">Tahap</h2>
+              <p v-if="selectedMetodeLabel" class="pl-pane-sub" style="padding: 0">{{ selectedMetodeLabel }}</p>
+            </div>
+          </div>
+          <template v-if="!selectedMetode">
+            <div class="pl-empty">
               <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-              <h3 class="emp-empty-title">Belum ada tahap</h3>
-              <p>Hubungkan tahap katalog ke metode ini. Atur urutan, default (otomatis saat buat pengadaan), dan kewajiban.</p>
+              <p>Klik satu metode di kiri untuk melihat dan mengatur tahapnya.</p>
             </div>
           </template>
-          <template #footer>
-            <AppPaginatorBar
-              :first="first"
-              :rows="limit"
-              :total-records="tahapTotal"
-              :rows-per-page-options="rowsPerPageOptions"
-              record-label="tahap"
-              @page="onTahapPage"
-            />
+          <template v-else>
+            <div class="pl-filters" style="border: 0; box-shadow: none; border-radius: 0">
+              <div class="pl-search">
+                <i class="pi pi-search" aria-hidden="true"></i>
+                <input
+                  v-model="tahapKeyword"
+                  type="text"
+                  placeholder="Cari tahap…"
+                  aria-label="Cari tahap"
+                  @keydown="onTahapSearchKeydown"
+                />
+                <button
+                  v-if="tahapKeyword"
+                  type="button"
+                  class="pl-search-clear"
+                  aria-label="Hapus kata kunci"
+                  @click="clearTahapKeyword"
+                >
+                  <i class="pi pi-times" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+            <div class="pl-table-scroll">
+              <DataTable :value="tahapRows" :loading="tahapLoading" data-key="metode_tahap_id" lazy class="pl-table">
+                <template #empty>
+                  <div class="pl-empty">
+                    <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                    <p>Belum ada tahap. Hubungkan tahap katalog ke metode ini.</p>
+                  </div>
+                </template>
+                <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+                  <template #body="{ index }">
+                    <span class="pl-row-no">{{ rowNo(index) }}</span>
+                  </template>
+                </Column>
+                <Column header="Tahap" style="min-width: 10rem">
+                  <template #body="{ data }">
+                    <button v-if="canUpdate" type="button" class="pl-link" @click="openEdit(data)">
+                      <AppHighlightText :text="data.tahap_nama || '—'" :keyword="appliedTahapKeyword" />
+                    </button>
+                    <AppHighlightText v-else :text="data.tahap_nama || '—'" :keyword="appliedTahapKeyword" />
+                    <span class="pl-pane-sub" style="padding: 0">{{ data.tahap_kode }}</span>
+                  </template>
+                </Column>
+                <Column field="metode_tahap_urutan" header="Urutan" style="width: 5.5rem" />
+                <Column header="Default" style="width: 5.5rem">
+                  <template #body="{ data }">
+                    <span class="pl-bool" :class="isDefaultTahap(data) ? 'pl-bool--yes' : 'pl-bool--no'">
+                      {{ isDefaultTahap(data) ? 'Ya' : 'Tidak' }}
+                    </span>
+                  </template>
+                </Column>
+                <Column header="Wajib" style="width: 5.5rem">
+                  <template #body="{ data }">
+                    <span class="pl-bool" :class="data.metode_tahap_wajib ? 'pl-bool--yes' : 'pl-bool--no'">
+                      {{ data.metode_tahap_wajib ? 'Ya' : 'Tidak' }}
+                    </span>
+                  </template>
+                </Column>
+                <Column header="Tampil vendor" style="width: 7rem">
+                  <template #body="{ data }">
+                    <span class="pl-bool" :class="data.metode_tahap_tampil_vendor ? 'pl-bool--info' : 'pl-bool--no'">
+                      {{ data.metode_tahap_tampil_vendor ? 'Ya' : 'Tidak' }}
+                    </span>
+                  </template>
+                </Column>
+                <Column v-if="canUpdate || canDelete" header="Aksi" style="width: 7rem">
+                  <template #body="{ data }">
+                    <div class="pl-actions">
+                      <button
+                        v-if="canUpdate"
+                        type="button"
+                        class="pl-icon-btn"
+                        aria-label="Ubah"
+                        @click="openEdit(data)"
+                      >
+                        <i class="pi pi-pencil" aria-hidden="true"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="pl-icon-btn"
+                        aria-label="Aksi lainnya"
+                        aria-haspopup="true"
+                        @click="openRowMenu($event, data)"
+                      >
+                        <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                  </template>
+                </Column>
+              </DataTable>
+            </div>
+            <Menu ref="rowMenuRef" :model="rowMenuItems" popup />
+            <footer class="pl-pager">
+              <div class="pl-pager-left">
+                <span>Baris per halaman</span>
+                <Select
+                  v-model="limit"
+                  :options="rowsOptions"
+                  size="small"
+                  class="pl-pager-select"
+                  aria-label="Baris per halaman"
+                  @change="onRowsChange"
+                />
+                <span>{{ rangeText }} dari <strong>{{ tahapTotal }}</strong> tahap</span>
+              </div>
+              <nav class="pl-pager-right" aria-label="Navigasi halaman">
+                <button
+                  type="button"
+                  class="pl-page-btn"
+                  :disabled="currentPage <= 1"
+                  aria-label="Halaman sebelumnya"
+                  @click="goPage(currentPage - 1)"
+                >
+                  <i class="pi pi-angle-left" aria-hidden="true"></i>
+                </button>
+                <button
+                  v-for="p in pageNumbers"
+                  :key="p"
+                  type="button"
+                  class="pl-page-btn"
+                  :class="{ 'pl-page-btn--on': p === currentPage }"
+                  :aria-current="p === currentPage ? 'page' : undefined"
+                  @click="goPage(p)"
+                >
+                  {{ p }}
+                </button>
+                <button
+                  type="button"
+                  class="pl-page-btn"
+                  :disabled="currentPage >= pageCount"
+                  aria-label="Halaman berikutnya"
+                  @click="goPage(currentPage + 1)"
+                >
+                  <i class="pi pi-angle-right" aria-hidden="true"></i>
+                </button>
+              </nav>
+            </footer>
           </template>
-        </AppTable>
-      </section>
+        </section>
+      </div>
     </div>
 
     <AppModalDialog
@@ -572,75 +730,6 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
 </template>
 
 <style scoped>
-.emp-pemetaan {
-  color: var(--fw-text, var(--p-text-color, #0f172a));
-}
-
-.emp-split {
-  display: grid;
-  grid-template-columns: minmax(17rem, 26rem) minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
-}
-
-@media (max-width: 900px) {
-  .emp-split {
-    grid-template-columns: 1fr;
-  }
-}
-
-.emp-pane {
-  min-width: 0;
-}
-
-.emp-pane-title {
-  margin: 0 0 0.35rem;
-  font-size: 0.95rem;
-  font-weight: 650;
-}
-
-.emp-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.65rem;
-  padding: 2rem 1rem;
-  text-align: center;
-  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
-}
-
-.emp-empty--compact {
-  padding: 1.25rem 0.75rem;
-}
-
-.pl-empty-ico {
-  display: inline-grid;
-  place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: 50%;
-  background: var(--p-surface-200, #e2e8f0);
-  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
-}
-
-.pl-empty-ico .pi {
-  font-size: 1.5rem;
-}
-
-.emp-empty p {
-  margin: 0;
-  max-width: 28rem;
-  font-size: 0.88rem;
-  line-height: 1.45;
-}
-
-.emp-empty-title {
-  margin: 0;
-  color: var(--fw-text, var(--p-text-color, #0f172a));
-  font-size: 1rem;
-}
-
 .emp-form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
@@ -664,19 +753,5 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
 
 .emp-req {
   color: var(--p-red-500, #ef4444);
-}
-
-.emp-row-actions {
-  display: inline-flex;
-  gap: 0.25rem;
-  justify-content: flex-end;
-}
-
-:deep(.emp-row-clickable) {
-  cursor: pointer;
-}
-
-:deep(tr.emp-row-selected) {
-  background: color-mix(in srgb, var(--p-primary-color, #2563eb) 12%, transparent) !important;
 }
 </style>

@@ -2,6 +2,17 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — subkategori bertingkat
+
+### Changed
+- Picklist transaksi menyertakan nomor dan jalur leluhur. `item_tipe=kelompok` untuk induk item baru.
+- Item baru dari form transaksi bisa diletakkan di bawah kelompok dan mengikuti jenis pengadaannya.
+
+### Added
+- Pohon `md_item`: `parent_item_id`, `item_tipe` (`kelompok` / `item`), `item_urut`. Nomor tampilan `1`, `1.1`, `1.1.1` dihitung dari urutan saudara (skrip `327`).
+- Layar pohon: tambah kelompok, tambah item, tambah subkategori. Anak mengikuti jenis pengadaan induk; ubah jenis menurunkan ke seluruh cabang.
+- Picklist transaksi hanya mengembalikan item, bukan kelompok.
+
 ## 2026-10-23 — jenis pengadaan pada item
 
 ### Added

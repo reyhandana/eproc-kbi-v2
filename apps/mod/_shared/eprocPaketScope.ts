@@ -1,5 +1,6 @@
 /**
- * Scope metode untuk modul paket terfilter (tender / tender terbatas / penunjukan).
+ * Scope metode untuk modul paket terfilter
+ * (tender / tender terbatas / penunjukan / pengadaan langsung).
  * Dipakai handler list agar filter metode tidak bisa dilepas dari klien.
  */
 import type { Knex } from 'knex';
@@ -11,6 +12,7 @@ export const PAKET_METODE_KODE = {
     tender: 'tender',
     tenderTerbatas: 'tender-terbatas',
     penunjukan: 'penunjukan-langsung',
+    pengadaanLangsung: 'pengadaan-langsung',
 } as const;
 
 /** Alias tipe kode metode yang dikunci. */

@@ -20,6 +20,10 @@ const props = defineProps({
   saving: { type: Boolean, default: false },
   /** Galat server tampil di dalam dialog. */
   error: { type: String, default: '' },
+  /** Kelompok induk (hasil picklist item_tipe=kelompok). Kosong = pohon belum ada. */
+  kelompokOptions: { type: Array, default: () => [] },
+  /** Nama jenis pengadaan dari form pemanggil, ditampilkan dan dikunci. */
+  jenisNama: { type: String, default: '' },
 });
 const emit = defineEmits(['update:visible', 'save']);
 
@@ -27,7 +31,14 @@ const emit = defineEmits(['update:visible', 'save']);
 const { formatRupiah } = useUtils();
 
 /** Isian master item baru. */
-const form = reactive({ item_kode: '', item_nama: '', item_spesifikasi: '', item_satuan: '', item_harga_satuan: null });
+const form = reactive({
+  parent_item_id: null,
+  item_kode: '',
+  item_nama: '',
+  item_spesifikasi: '',
+  item_satuan: '',
+  item_harga_satuan: null,
+});
 /** Kode sudah diubah manual (berhenti mengikuti nama). */
 const kodeManual = ref(false);
 
@@ -45,6 +56,7 @@ function sarankanKode(nama) {
 /** Kosongkan isian tiap dialog dibuka; nama awal dari pencarian. */
 watch(() => props.visible, (v) => {
   if (!v) return;
+  form.parent_item_id = null;
   form.item_nama = String(props.namaAwal ?? '').trim();
   form.item_kode = sarankanKode(form.item_nama);
   form.item_spesifikasi = '';
@@ -58,19 +70,26 @@ watch(() => form.item_nama, (nama) => {
   if (!kodeManual.value) form.item_kode = sarankanKode(nama);
 });
 
+/** Kelompok yang dipilih, bila ada. */
+const kelompokTerpilih = computed(() => props.kelompokOptions.find((row) => String(row.item_id) === String(form.parent_item_id)) || null);
 /** Wajib: kode, nama, satuan. */
 const valid = computed(() => Boolean(form.item_kode.trim() && form.item_nama.trim() && form.item_satuan.trim()));
-/** Ringkasan kanan. */
+/** Ringkasan kanan. Baris kelompok/jenis hanya bila datanya ada. */
 const summary = computed(() => [
-  { icon: 'pi pi-tag', label: 'Kode', value: form.item_kode },
+  props.kelompokOptions.length
+    ? { icon: 'pi pi-sitemap', label: 'Kelompok', value: kelompokTerpilih.value?.label || 'Level atas' }
+    : null,
+  props.jenisNama ? { icon: 'pi pi-tag', label: 'Jenis pengadaan', value: props.jenisNama } : null,
   { icon: 'pi pi-box', label: 'Nama item', value: form.item_nama },
   { icon: 'pi pi-percentage', label: 'Satuan', value: form.item_satuan },
   { icon: 'pi pi-wallet', label: 'Harga satuan', value: form.item_harga_satuan != null ? formatRupiah(form.item_harga_satuan) : '' },
-]);
+].filter(Boolean));
 
 /** Kirim isian ke modul pemanggil. */
 function onSave() {
   emit('save', {
+    parent_item_id: form.parent_item_id || undefined,
+    jenis_pengadaan_id: kelompokTerpilih.value?.jenis_pengadaan_id || undefined,
     item_kode: form.item_kode.trim(),
     item_nama: form.item_nama.trim(),
     item_spesifikasi: form.item_spesifikasi.trim() || undefined,
@@ -98,7 +117,35 @@ function onSave() {
     @save="onSave"
   >
     <section class="afd-section">
+      <p v-if="jenisNama" class="ib-jenis">Jenis pengadaan: {{ jenisNama }}</p>
       <div class="afd-grid">
+        <div v-if="kelompokOptions.length" class="afd-field" style="grid-column: 1 / -1">
+          <label for="ib-kelompok">Kelompok</label>
+          <Select
+            id="ib-kelompok"
+            v-model="form.parent_item_id"
+            :options="kelompokOptions"
+            option-label="label"
+            option-value="item_id"
+            filter
+            show-clear
+            placeholder="Level atas (tanpa kelompok)"
+            size="small"
+            class="w-full"
+            :filter-fields="['label', 'item_nama', 'item_jalur', 'item_nomor']"
+          >
+            <template #option="{ option }">
+              <div class="ib-opt">
+                <span class="ib-opt-title">
+                  <span v-if="option.item_nomor" class="ib-opt-no">{{ option.item_nomor }}</span>
+                  {{ option.item_nama }}
+                </span>
+                <small v-if="option.item_jalur">{{ option.item_jalur }}</small>
+              </div>
+            </template>
+          </Select>
+          <small>Item mengikuti jenis pengadaan kelompok ini.</small>
+        </div>
         <div class="afd-field" style="grid-column: 1 / -1">
           <label for="ib-nama">Nama item <span class="afd-req">*</span></label>
           <InputText id="ib-nama" v-model="form.item_nama" size="small" class="w-full" maxlength="255" />
@@ -127,3 +174,30 @@ function onSave() {
     </section>
   </AppFormDialog>
 </template>
+
+<style scoped>
+.ib-jenis {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--p-text-muted-color, var(--fw-text-muted, #6b7280));
+}
+.ib-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  line-height: 1.25;
+}
+.ib-opt-title {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+.ib-opt-no {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--p-primary-color, var(--fw-accent));
+}
+.ib-opt small {
+  color: var(--p-text-muted-color, var(--fw-text-muted, #6b7280));
+}
+</style>

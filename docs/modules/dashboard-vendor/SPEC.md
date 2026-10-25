@@ -14,7 +14,7 @@ Beranda akun penyedia tetap menjadi tanggung jawab `vendor-dashboard`. Grup `ven
 
 ## Flow
 
-1. Pengguna membuka **Manajemen Penyedia** dari section `005;Dashboard`.
+1. Pengguna membuka **Dashboard Penyedia** dari section `005;Dashboard`.
 2. UI memanggil `data_list` untuk opsi filter, `stats_summary` untuk seluruh agregat, dan `list_vendor` untuk tabel berhalaman.
 3. Handler mengotorisasi action, menyelesaikan `tenant_id` sesi, lalu facade memilih sumber `live` atau `dummy` yang diizinkan.
 4. Filter nama/kode, status, klasifikasi, provinsi, tipe, dan periode diterapkan pada populasi. Tahun hanya menentukan seri tren pendaftaran.

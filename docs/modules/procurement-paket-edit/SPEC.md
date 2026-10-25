@@ -19,7 +19,7 @@ Form **Buat / Ubah Paket Pengadaan** sebagai tab penuh (rule 26), dibuka dari `p
 2. **Langkah 1 — Konsolidasi:** pilih mode **satu PR** atau **konsolidasi beberapa PR**, pilih PR(-PR), lalu centang item dari daftar gabungan (qty editable ≤ sisa).
 3. **Langkah 2 — Informasi Paket:** identitas paket (nama* dari PR pertama, prioritas*, metode* kartu, **struktur pengadaan*** satu/multi ruang lingkup, sumber dana*, …).
    - **Satu ruang lingkup:** jenis pengadaan* + jenis kontrak di header (seperti sebelumnya); `kategori` diselaraskan dari jenis.
-   - **Multi ruang lingkup:** jenis pengadaan & jenis kontrak diheader disembunyikan; diganti kartu `paket_lingkup` (nama*, jenis pengadaan*, jenis kontrak, skema PO|SPK*, MultiSelect item kebutuhan dari tab 1 — eksklusif antar lingkup). Header `jenis_pengadaan_id` / `jenis_kontrak` disinkron dari lingkup pertama agar list/detail lama tetap terisi. Jadwal/persyaratan/vendor tetap paket-level (fase berikutnya).
+   - **Multi ruang lingkup:** jenis pengadaan & jenis kontrak diheader disembunyikan; diganti kartu `paket_lingkup` (nama*, jenis pengadaan*, jenis kontrak, skema PO|SPK*, **tabel item kebutuhan** dari langkah konsolidasi — centang seperti tabel pool PR; eksklusif antar lingkup). Item yang sudah di lingkup lain: checkbox nonaktif + keterangan pemilik + tautan **Lihat** / **Pindahkan ke sini**. Header `jenis_pengadaan_id` / `jenis_kontrak` disinkron dari lingkup pertama agar list/detail lama tetap terisi. Jadwal/persyaratan/vendor tetap paket-level (fase berikutnya).
 4. **Langkah 3 — Jadwal & Persyaratan Dokumen:** **jadwal tahapan**, **persyaratan**, **dokumen pengadaan** (dialog besar + pratinjau; hak akses: Internal Pengadaan / Unit Pengusul / Vendor / Dipublish).
 5. **Langkah 4 — Tim Pengadaan:** tabel anggota dengan jabatan **Ketua** (hanya satu) atau **Anggota**; tambah lewat dialog dari **user** atau **pembuat paket**.
 6. **Langkah 5 — Vendor:** pilih penyedia lewat **dialog** (detail info di panel kanan). Aturan menurut `metode_kode`:
@@ -39,6 +39,8 @@ Form **Buat / Ubah Paket Pengadaan** sebagai tab penuh (rule 26), dibuka dari `p
 ## Daftar option/action
 
 `data_list`, `proc_req_get`, `proc_req_insert`, `proc_req_update`, **`proc_req_update_published`**, `proc_req_available_items`, picklist: `proc_req_request_picklist`, `proc_req_request_items`, `proc_req_plan_item_picklist`, `proc_req_metode_picklist`, `proc_req_jenis_pengadaan_picklist`, `proc_req_jenis_kontrak_picklist`, `proc_req_kbli_picklist`, `proc_req_vendor_picklist`, `proc_req_user_picklist`, `proc_req_organisasi_picklist`, `proc_req_tahap_default`, `proc_req_persyaratan_default`, `proc_req_file_upload`, `proc_req_dokumen_*`, `data_item_*`. Grup form: `developer`, `tim-pengadaan`; action published: `developer`, `admin-sistem`.
+
+`data_item_picklist` menyaring item menurut jenis pengadaan paket dan mengembalikan nomor serta jalur kelompok. `data_item_insert` menerima `parent_item_id` kelompok sejenis; tanpa kelompok, item baru tetap di level atas dengan jenis paket.
 
 ## Skema terkait
 

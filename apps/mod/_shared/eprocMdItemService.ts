@@ -1,7 +1,8 @@
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
-import { domainTableExists, isPgUniqueViolation, MD_TABLE, mdKnexTable, parseOptionalUuid } from './eprocMdHelpers.js';
+import { domainTableExists, isPgUniqueViolation, MD_TABLE, mdKnexTable, mdPgTableHasColumn, parseOptionalUuid } from './eprocMdHelpers.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { itemPicklistLabel, matchItemKeyword, nextSiblingUrut, stampItemTreeRows, type ItemNodeRef } from './eprocMdItemTree.js';
 import { applyKeywordIlike, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 
@@ -14,6 +15,9 @@ export const MD_ITEM_MSG = {
     DUPLICATE: 'Kode item sudah dipakai. Gunakan kode lain.',
     NOT_AVAILABLE: 'Data master item belum tersedia. Hubungi administrator.',
     TENANT: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
+    PARENT_MISSING: 'Kelompok induk tidak ditemukan.',
+    PARENT_NOT_GROUP: 'Item baru hanya bisa diletakkan di bawah kelompok.',
+    JENIS_MISMATCH: 'Jenis pengadaan harus sama dengan kelompok induk.',
 } as const;
 
 /** Input tambah master item yang sudah dinormalisasi. */
@@ -74,13 +78,18 @@ export type ListMdItemsOpts = {
     picklistLimit?: number;
     /** Filter opsional menurut jenis pengadaan item. */
     jenisPengadaanId?: string | null;
+    /** Hanya baris yang bisa dipilih di transaksi (bukan kelompok). */
+    purchasableOnly?: boolean;
+    /** Hanya kelompok, untuk memilih induk item baru. */
+    kelompokOnly?: boolean;
 };
 
 /** Baris picklist untuk Select di form transaksi. */
 export function mapMdItemPicklistRow(row: Record<string, unknown>) {
     const kode = String(row.item_kode ?? '').trim();
     const nama = String(row.item_nama ?? '').trim();
-    const label = kode && nama ? `${kode} — ${nama}` : nama || kode;
+    const nomor = String(row.item_nomor ?? '').trim();
+    const jalur = String(row.item_jalur ?? '').trim();
     return {
         item_id: row.item_id,
         item_kode: kode,
@@ -88,7 +97,10 @@ export function mapMdItemPicklistRow(row: Record<string, unknown>) {
         item_spesifikasi: row.item_spesifikasi != null ? String(row.item_spesifikasi) : '',
         item_satuan: String(row.item_satuan ?? '').trim(),
         item_harga_satuan: Number(row.item_harga_satuan ?? 0),
-        label,
+        jenis_pengadaan_id: row.jenis_pengadaan_id ?? null,
+        item_nomor: nomor,
+        item_jalur: jalur,
+        label: itemPicklistLabel({ item_nomor: nomor, item_nama: nama, item_kode: kode }),
     };
 }
 
@@ -101,7 +113,8 @@ export async function listMdItems(
     const table = MD_TABLE.item;
     const pickLimit = opts.picklistLimit;
     const { page, limit, offset } = parsePageLimit(opts);
-    const effectiveLimit = pickLimit != null && pickLimit > 0 ? Math.min(pickLimit, 200) : limit;
+    // Picklist memuat cukup baris untuk disaring lagi menurut nomor/jalur di memori.
+    const effectiveLimit = pickLimit != null && pickLimit > 0 ? Math.min(pickLimit, 1000) : limit;
     const effectiveOffset = pickLimit != null ? 0 : offset;
 
     if (!(await domainTableExists(knex, table))) {
@@ -115,6 +128,11 @@ export async function listMdItems(
     const jenisId = opts.jenisPengadaanId != null ? String(opts.jenisPengadaanId).trim() : '';
     if (jenisId !== '') {
         q = q.andWhere({ jenis_pengadaan_id: jenisId });
+    }
+    if (opts.kelompokOnly && (await mdPgTableHasColumn(knex, table, 'item_tipe'))) {
+        q = q.andWhere({ item_tipe: 'kelompok' });
+    } else if (opts.purchasableOnly && (await mdPgTableHasColumn(knex, table, 'item_tipe'))) {
+        q = q.andWhere({ item_tipe: 'item' });
     }
     const kw = String(opts.keyword ?? '').trim();
     if (kw !== '') {
@@ -145,21 +163,72 @@ export async function listMdItems(
     return { rows: rows as Record<string, unknown>[], total, page, limit: effectiveLimit };
 }
 
-/** Picklist item aktif (maks. 100 baris). */
+/** Acuan pohon tenant untuk nomor stabil (kosong bila kolom induk belum ada). */
+async function loadItemTreeRefs(knex: Knex, tenantId: string): Promise<ItemNodeRef[]> {
+    const table = MD_TABLE.item;
+    if (!(await mdPgTableHasColumn(knex, table, 'parent_item_id'))) {
+        return [];
+    }
+    const cols = ['item_id', 'parent_item_id', 'item_nama', 'item_kode'];
+    if (await mdPgTableHasColumn(knex, table, 'item_urut')) {
+        cols.push('item_urut');
+    }
+    const rows = await mdKnexTable(knex, table).where({ tenant_id: tenantId }).select(cols).limit(5000);
+    return (rows as Record<string, unknown>[]).map((row) => ({
+        item_id: String(row.item_id),
+        parent_item_id: row.parent_item_id == null || String(row.parent_item_id).trim() === '' ? null : String(row.parent_item_id),
+        item_urut: Number(row.item_urut ?? 0),
+        item_nama: String(row.item_nama ?? ''),
+        item_kode: String(row.item_kode ?? ''),
+    }));
+}
+
+/** Picklist item aktif (maks. 100 baris). `item_tipe=kelompok` untuk induk item baru. */
 export async function listMdItemPicklist(
     knex: Knex,
     tenantId: string,
     params: Record<string, unknown>,
 ): Promise<ReturnType<typeof mapMdItemPicklistRow>[]> {
+    const kelompokOnly = String(params.item_tipe ?? '').trim().toLowerCase() === 'kelompok';
+    if (kelompokOnly && !(await mdPgTableHasColumn(knex, MD_TABLE.item, 'item_tipe'))) {
+        return [];
+    }
+    const hasTree = await mdPgTableHasColumn(knex, MD_TABLE.item, 'parent_item_id');
+    const keyword = String(params.keyword ?? '').trim();
     const { rows } = await listMdItems(knex, tenantId, {
-        keyword: String(params.keyword ?? ''),
+        keyword: hasTree ? '' : keyword,
         aktifOnly: true,
-        picklistLimit: 100,
+        picklistLimit: hasTree ? 1000 : 100,
         page: 1,
         limit: 100,
         jenisPengadaanId: parseOptionalUuid(params.jenis_pengadaan_id),
+        purchasableOnly: !kelompokOnly,
+        kelompokOnly,
     });
-    return rows.map((r) => mapMdItemPicklistRow(r));
+    let stamped: Record<string, unknown>[] = rows;
+    if (hasTree) {
+        const refs = await loadItemTreeRefs(knex, tenantId);
+        stamped = stampItemTreeRows(rows, refs);
+        if (keyword !== '') {
+            stamped = stamped.filter((row) => matchItemKeyword(row, keyword));
+        }
+        stamped = stamped.slice(0, 100);
+    }
+    return stamped.map((r) => mapMdItemPicklistRow(r));
+}
+
+/** Saudara untuk mengisi urutan item baru. */
+async function siblingRefs(knex: Knex, tenantId: string, parentId: string | null): Promise<ItemNodeRef[]> {
+    let q = mdKnexTable(knex, MD_TABLE.item).where({ tenant_id: tenantId });
+    q = parentId ? q.where({ parent_item_id: parentId }) : q.whereNull('parent_item_id');
+    const rows = await q.select('item_id', 'parent_item_id', 'item_urut', 'item_nama', 'item_kode');
+    return (rows as Record<string, unknown>[]).map((row) => ({
+        item_id: String(row.item_id),
+        parent_item_id: row.parent_item_id == null ? null : String(row.parent_item_id),
+        item_urut: Number(row.item_urut ?? 0),
+        item_nama: String(row.item_nama ?? ''),
+        item_kode: String(row.item_kode ?? ''),
+    }));
 }
 
 /** Satu baris master item milik tenant. */
@@ -195,10 +264,29 @@ export async function insertMdItem(
         throw errValidate(MD_ITEM_MSG.TENANT);
     }
     const input = parseMdItemInput(params);
-    if (input.jenis_pengadaan_id) {
+    const hasParent = await mdPgTableHasColumn(knex, MD_TABLE.item, 'parent_item_id');
+    const parentId = hasParent ? parseOptionalUuid(params.parent_item_id) : null;
+    let jenisId = input.jenis_pengadaan_id;
+    if (parentId) {
+        const parent = await getMdItemById(knex, tenantId, parentId);
+        if (!parent) {
+            throw errValidate(MD_ITEM_MSG.PARENT_MISSING);
+        }
+        if ((await mdPgTableHasColumn(knex, MD_TABLE.item, 'item_tipe')) && String(parent.item_tipe ?? 'item') !== 'kelompok') {
+            throw errValidate(MD_ITEM_MSG.PARENT_NOT_GROUP);
+        }
+        const parentJenis = parent.jenis_pengadaan_id != null ? String(parent.jenis_pengadaan_id).trim() : '';
+        if (parentJenis !== '') {
+            if (jenisId && jenisId !== parentJenis) {
+                throw errValidate(MD_ITEM_MSG.JENIS_MISMATCH);
+            }
+            jenisId = parentJenis;
+        }
+    }
+    if (jenisId) {
         const jenisOk = await domainTableExists(knex, MD_TABLE.jenisPengadaan)
             ? await mdKnexTable(knex, MD_TABLE.jenisPengadaan)
-                  .where({ jenis_pengadaan_id: input.jenis_pengadaan_id, tenant_id: tenantId })
+                  .where({ jenis_pengadaan_id: jenisId, tenant_id: tenantId })
                   .first('jenis_pengadaan_id')
             : null;
         if (!jenisOk) {
@@ -218,13 +306,25 @@ export async function insertMdItem(
             updated_by: ctx.userId,
         };
         if (await knex.schema.hasColumn(MD_TABLE.item, 'jenis_pengadaan_id')) {
-            row.jenis_pengadaan_id = input.jenis_pengadaan_id;
+            row.jenis_pengadaan_id = jenisId;
+        }
+        if (await mdPgTableHasColumn(knex, MD_TABLE.item, 'item_tipe')) {
+            row.item_tipe = 'item';
+        }
+        if (hasParent) {
+            row.parent_item_id = parentId;
+        }
+        if (await mdPgTableHasColumn(knex, MD_TABLE.item, 'item_urut')) {
+            const siblings = await siblingRefs(knex, tenantId, parentId);
+            row.item_urut = nextSiblingUrut(siblings, parentId);
         }
         const [inserted] = (await mdKnexTable(knex, MD_TABLE.item).insert(row).returning('*')) as Record<string, unknown>[];
         if (await knex.schema.hasTable('audit_log')) {
             await writeAudit(knex, { tenantId, entity: 'md_item', id: String(inserted!.item_id), action: 'insert', before: null, after: inserted, userId: ctx.userId });
         }
-        return { result: mapMdItemPicklistRow(inserted!), message: 'Item ditambahkan ke master item.' };
+        const refs = await loadItemTreeRefs(knex, tenantId);
+        const stamped = refs.length > 0 ? stampItemTreeRows([inserted!], refs)[0] : inserted!;
+        return { result: mapMdItemPicklistRow(stamped), message: 'Item ditambahkan ke master item.' };
     } catch (e) {
         if (isPgUniqueViolation(e)) {
             throw errValidate(MD_ITEM_MSG.DUPLICATE);

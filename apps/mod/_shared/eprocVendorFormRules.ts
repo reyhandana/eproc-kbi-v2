@@ -20,6 +20,8 @@ export type VendorFormValues = {
     izin_count?: unknown;
     akta_count?: unknown;
     pengurus_count?: unknown;
+    pajak_count?: unknown;
+    keuangan_count?: unknown;
     bank_count?: unknown;
     pengalaman_count?: unknown;
 };
@@ -57,9 +59,11 @@ export const VENDOR_FORM_SECTIONS: readonly VendorFormSection[] = [
             { key: 'kbli_count', label: 'KBLI' },
         ],
     },
-    { key: 'izin', title: 'Izin & Dokumen', fields: [{ key: 'izin_count', label: 'Minimal satu izin/dokumen' }] },
+    { key: 'izin', title: 'Izin lainnya', fields: [{ key: 'izin_count', label: 'Minimal satu izin lainnya' }] },
     { key: 'akta', title: 'Akta', badanOnly: true, fields: [{ key: 'akta_count', label: 'Akta' }] },
     { key: 'manajerial', title: 'Manajerial', badanOnly: true, fields: [{ key: 'pengurus_count', label: 'Data manajerial' }] },
+    { key: 'pajak', title: 'Pajak', fields: [{ key: 'pajak_count', label: 'Laporan pajak' }] },
+    { key: 'keuangan', title: 'Keuangan', fields: [{ key: 'keuangan_count', label: 'Laporan keuangan' }] },
     { key: 'pembayaran', title: 'Pembayaran', fields: [{ key: 'bank_count', label: 'Rekening bank' }] },
     { key: 'pengalaman', title: 'Pengalaman', fields: [{ key: 'pengalaman_count', label: 'Pengalaman kerja' }] },
 ];

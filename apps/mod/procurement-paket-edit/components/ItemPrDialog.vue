@@ -35,6 +35,8 @@ const draft = reactive({ item_id: null, nama: '', spesifikasi: '', satuan: '', h
 const error = ref('');
 /** Kata kunci terakhir di pencarian master (nama awal master baru). */
 const kataKunci = ref('');
+/** Master yang sedang dipilih, untuk menampilkan jalur kelompok. */
+const masterTerpilih = computed(() => props.mdItemOptions.find((row) => String(row.item_id) === String(draft.item_id)) || null);
 
 /** Isi draf tiap dialog dibuka. */
 watch(() => props.visible, (v) => {
@@ -138,16 +140,27 @@ defineExpose({ pilihMaster });
             placeholder="Pilih master (opsional)"
             size="small"
             class="w-full"
+            :filter-fields="['label', 'item_nama', 'item_kode', 'item_jalur', 'item_nomor']"
             @show="() => onCari('')"
             @filter="(e) => onCari(e.value)"
             @update:model-value="onPick"
           >
+            <template #option="{ option }">
+              <div class="ipd-opt">
+                <span class="ipd-opt-title">
+                  <span v-if="option.item_nomor" class="ipd-opt-no">{{ option.item_nomor }}</span>
+                  {{ option.item_nama || option.label }}
+                </span>
+                <small v-if="option.item_jalur">{{ option.item_jalur }}</small>
+              </div>
+            </template>
             <template v-if="canTambahMaster" #footer>
               <div class="pe-select-footer">
                 <Button label="Tambah item baru" icon="pi pi-plus" text size="small" class="w-full" @click="emit('master-baru', kataKunci)" />
               </div>
             </template>
           </Select>
+          <small v-if="masterTerpilih?.item_jalur">{{ masterTerpilih.item_jalur }}</small>
         </div>
         <div class="afd-field" style="grid-column: 1 / -1">
           <label for="ipd-nama">Nama item <span class="afd-req">*</span></label>
@@ -176,3 +189,25 @@ defineExpose({ pilihMaster });
     </section>
   </AppFormDialog>
 </template>
+
+<style scoped>
+.ipd-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  line-height: 1.25;
+}
+.ipd-opt-title {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+.ipd-opt-no {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--p-primary-color, var(--fw-accent));
+}
+.ipd-opt small {
+  color: var(--p-text-muted-color, var(--fw-text-muted, #6b7280));
+}
+</style>

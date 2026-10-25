@@ -164,6 +164,8 @@ const ruleValues = computed(() => ({
   izin_count: rowsOf('izin').length,
   akta_count: rowsOf('akta').length,
   pengurus_count: rowsOf('manajerial').length,
+  pajak_count: rowsOf('pajak').length,
+  keuangan_count: rowsOf('keuangan').length,
   bank_count: rowsOf('pembayaran').length,
   pengalaman_count: rowsOf('pengalaman').length,
 }));
@@ -497,7 +499,7 @@ function buildDialogValues(def, row) {
 /** Penyedia Aktif yang mengubah datanya sendiri (kebijakan: data kritis → verifikasi ulang). */
 const activeOwnVendor = computed(() => Boolean(bundle.value?.is_own_data) && bundle.value?.vendor?.vendor_status === 'active');
 /** Tab data kritis (legalitas) — mengubahnya mengembalikan status ke Draft. */
-const CRITICAL_TABS = ['nib', 'izin', 'akta', 'manajerial'];
+const CRITICAL_TABS = ['nib', 'izin', 'akta', 'manajerial', 'pajak', 'keuangan'];
 
 /** Buka dialog tambah/ubah baris; penyedia Aktif diminta konfirmasi dulu untuk tab data kritis. */
 async function openRowDialog(tabId, row = null) {

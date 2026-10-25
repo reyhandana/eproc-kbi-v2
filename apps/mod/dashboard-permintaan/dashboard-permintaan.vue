@@ -24,7 +24,7 @@ const { openRequestView } = useRequestView(MODULE_ID);
 const { formatDate, formatNumber, formatRupiah, formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
-  useFwDashboardSource(MODULE_ID, { defaultSource: 'live' });
+  useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
 
 /** Opsi filter dan scope akses dari server. */
 const options = ref({ tahun_options: [], organisasi: [], metode: [], status: [], scope: null });

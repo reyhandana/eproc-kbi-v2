@@ -57,13 +57,13 @@ export function parseApprovalStatus(raw: unknown): ApprovalStatusFilter {
     return 'menunggu';
 }
 
-/** Kolom urut daftar yang diizinkan (kunci UI → kolom SQL). */
+/** Kolom urut daftar yang diizinkan (kunci UI → kolom SQL / tabel paket). */
 export const APPROVAL_SORT_COLUMNS = {
-    judul: 'p.proc_req_judul',
+    judul: 'p.paket_judul',
     unit: 'org.organisasi_nama',
     metode: 'm.metode_nama',
     diajukan: 'i.created_at',
-    hps: 'p.hps',
+    hps: 'p.paket_hps',
     status: 't.approval_tugas_status',
 } as const;
 

@@ -25,7 +25,7 @@ const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const { formatUserFacingError } = useUtils();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
-    useFwDashboardSource(MODULE_ID);
+    useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
 const modulesStore = useModulesStore();
 const { openVendorProfileEdit } = useVendorProfileEdit(MODULE_ID);
 /** Buka kertas kerja tahapan sisi penyedia. */

@@ -35,7 +35,7 @@ const { can } = useRbac(MODULE_ID);
 const { formatCurrency, formatDate, formatNumber, formatUserFacingError } = useUtils();
 const modulesStore = useModulesStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
-    useFwDashboardSource(MODULE_ID);
+    useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
 
 /** Status pemuatan payload dashboard. */
 const loading = ref(false);

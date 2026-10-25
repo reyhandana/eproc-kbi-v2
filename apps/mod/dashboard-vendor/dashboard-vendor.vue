@@ -30,7 +30,7 @@ const { formatCurrency, formatDate, formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const modulesStore = useModulesStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
-  useFwDashboardSource(MODULE_ID, { defaultSource: 'live' });
+  useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
 
 /** Opsi filter dari action data_list. */
 const options = ref({ provinsi: [], tahun: [], status: [], klasifikasi: [], tipe: [] });
@@ -74,7 +74,7 @@ function findModule(nodes, moduleId) {
 /** Metadata fw_modules untuk judul dan subjudul. */
 const fwModule = computed(() => findModule(auth.modules, MODULE_ID));
 /** Judul layar dari metadata dengan fallback stabil. */
-const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Manajemen Penyedia');
+const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Dashboard Penyedia');
 /** Subjudul layar dari metadata dengan fallback informatif. */
 const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim() || 'Statistik populasi penyedia terdaftar.');
 

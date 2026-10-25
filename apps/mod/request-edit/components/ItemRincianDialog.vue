@@ -37,6 +37,8 @@ const draft = reactive({ item_id: null, nama: '', spesifikasi: '', qty: null, sa
 const error = ref('');
 /** Kata kunci terakhir di pencarian master (nama awal master baru). */
 const kataKunci = ref('');
+/** Master yang sedang dipilih, untuk menampilkan jalur kelompok. */
+const masterTerpilih = computed(() => props.mdItemOptions.find((row) => String(row.item_id) === String(draft.item_id)) || null);
 
 /** Isi draf tiap dialog dibuka. */
 watch(() => props.visible, (v) => {
@@ -139,23 +141,34 @@ defineExpose({ pilihMaster });
             id="ird-master"
             :model-value="draft.item_id"
             :options="mdItemOptions"
-            option-label="item_nama"
+            option-label="label"
             option-value="item_id"
             filter
             show-clear
             placeholder="Pilih master (opsional)"
             size="small"
             class="w-full"
+            :filter-fields="['label', 'item_nama', 'item_kode', 'item_jalur', 'item_nomor']"
             @show="() => onCari('')"
             @filter="(e) => onCari(e.value)"
             @update:model-value="onPick"
           >
+            <template #option="{ option }">
+              <div class="ird-opt">
+                <span class="ird-opt-title">
+                  <span v-if="option.item_nomor" class="ird-opt-no">{{ option.item_nomor }}</span>
+                  {{ option.item_nama || option.label }}
+                </span>
+                <small v-if="option.item_jalur">{{ option.item_jalur }}</small>
+              </div>
+            </template>
             <template v-if="canTambahMaster" #footer>
               <div class="ue-select-footer">
                 <Button label="Tambah item baru" icon="pi pi-plus" text size="small" class="w-full" @click="emit('master-baru', kataKunci)" />
               </div>
             </template>
           </Select>
+          <small v-if="masterTerpilih?.item_jalur">{{ masterTerpilih.item_jalur }}</small>
         </div>
         <div class="afd-field afd-span-2">
           <label for="ird-nama">Nama barang/jasa <span class="afd-req">*</span></label>
@@ -192,3 +205,25 @@ defineExpose({ pilihMaster });
     </section>
   </AppFormDialog>
 </template>
+
+<style scoped>
+.ird-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  line-height: 1.25;
+}
+.ird-opt-title {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+.ird-opt-no {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--p-primary-color, var(--fw-accent));
+}
+.ird-opt small {
+  color: var(--p-text-muted-color, var(--fw-text-muted, #6b7280));
+}
+</style>

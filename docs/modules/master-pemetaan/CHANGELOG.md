@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — layout split seperti stage-pengumuman
+
+### Changed
+
+- Halaman master–detail memakai chrome `pl-page` (breadcrumb, judul `fw_modules`, kartu metode/tahap, `DataTable` native, aksi ikon + kebab, pager bernomor). Dialog form tetap `AppModalDialog`.
+
 ## 2026-10-23 — kualifikasi satu slot
 
 ### Changed

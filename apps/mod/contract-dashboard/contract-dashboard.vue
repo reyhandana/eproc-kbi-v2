@@ -22,7 +22,7 @@ const { can } = useRbac(MODULE_ID);
 const { formatNumber, formatRupiah, formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
-  useFwDashboardSource(MODULE_ID, { defaultSource: 'live' });
+  useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
 
 /** Flag loading ringkasan. */
 const loading = ref(false);

@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — Layout list standar + ikon menu
+
+### Changed
+
+- Halaman daftar memakai layout flat (breadcrumb, judul, kartu filter, tab, paginasi bernomor) selaras `contract-progress` / `contract-warranty`; tidak lagi `EprocDomainCard`.
+- Status memakai pil lokal `RefStatusTag`.
+- Ikon modul di menu: `ti ti-clipboard` (subset Tabler); skrip `320_contract-bast_icon_clipboard.sql`.
+
 ## 2026-10-24 — Daftar, dialog, dan profil
 
 ### Changed

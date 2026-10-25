@@ -48,7 +48,7 @@ Verification:
 - Web Vite transformed 1244 modules, then failed in the existing close-bundle hook because `artifact/web` is absent
 - Server build reached unrelated pre-existing TypeScript errors; no dashboard-vendor error reported
 - No `primevue/chart`, `chart.js`, own-data UI, or cross-module API call in dashboard-vendor
-SQL decision: requested number 315 was already occupied and 316 was claimed concurrently, so `docs/database/script/317_dashboard-vendor_rbac_populasi.sql` was created; NOT EXECUTED.
+SQL decision: `docs/database/script/319_dashboard-vendor_rbac_populasi.sql` (renumbered from 317 — bentrok skrip lain); NOT EXECUTED.
 
 ## Wave 5: dashboard-harga
 Plan: docs/superpowers/plans/2026-10-25-dashboard-harga.md
@@ -65,8 +65,6 @@ Verification:
 SQL decision: 316 and 317 were occupied, so `docs/database/script/318_insert_dashboard-harga_module.sql` was created; NOT EXECUTED.
 
 ## Overall
-Status: FINISHED waves 2–5; pending SQL application only.
-Pending SQL from these waves:
-- `docs/database/script/314_insert_dashboard-permintaan_module.sql`
-- `docs/database/script/317_dashboard-vendor_rbac_populasi.sql`
-- `docs/database/script/318_insert_dashboard-harga_module.sql`
+Status: FINISHED waves 2–5; SQL applied 2026-10-25.
+APPLIED: 314 (permintaan), 318 (harga), 319 (vendor populasi) → integra_app/eproc
+Section Dashboard sort: 1 eksekutif · 2 pengadaan · 3 kontrak · 4 penyedia · 5 permintaan · 6 harga

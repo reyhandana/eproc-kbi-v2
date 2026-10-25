@@ -1,5 +1,15 @@
 # Changelog: vendor-profile-edit
 
+## 2026-10-25 — Dokumen Kelengkapan
+
+### Added
+- Tab NIB, Akta, Izin lainnya, Manajerial, Pajak, Keuangan.
+- Action RBAC `vendor_dokumen_*`, `vendor_pengurus_*`, `vendor_kbli_picklist` lewat skrip `315`.
+- Kategori dokumen `pajak` / `keuangan` (skrip `316`).
+
+### Changed
+- Urutan tab: identitas → dokumen → laporan pajak/keuangan → PIC → alamat → pembayaran → pengalaman.
+
 ## 2026-10-25 — v0.1
 
 ### Added

@@ -49,7 +49,7 @@ Dari status **Disetujui**, tim pengadaan memilih:
 
 ## Tabel DB
 
-Ditulis: `proc_req`, `proc_req_item`, `proc_req_item_source`, `proc_req_tahap`, `proc_req_persyaratan`, `proc_req_dokumen`, `proc_req_tim`, `proc_req_vendor`, `proc_req_status_history`. Dibaca: `request*`, `plan_item`, `md_metode`, `md_tahap`, `organisasi`, `vendor`, `approval_*`.
+Ditulis: `paket`, `paket_item`, `paket_item_source`, `paket_tahap`, `paket_persyaratan`, `paket_dokumen`, `paket_tim`, `paket_vendor`, `paket_status_history`, `paket_lingkup` (mode multi). Dibaca: `request*`, `plan_item`, `md_metode`, `md_tahap`, `organisasi`, `vendor`, `approval_*`. API UI tetap memakai alias `proc_req_*`.
 
 ## Daftar option/action
 

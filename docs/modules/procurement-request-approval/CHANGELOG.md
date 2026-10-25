@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — baca tabel paket + breakdown lingkup
+
+### Changed
+- List/get/decide memakai tabel `paket` (bukan `proc_req` yang sudah digabung).
+- Detail memakai `procReqGet` sehingga `lingkup[]` + item per ruang lingkup tampil untuk mode multi.
+
 ## 2026-10-23 — kolom No menggantikan checklist
 
 ### Changed

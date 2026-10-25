@@ -2,12 +2,34 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — item mengikuti subkategori
+
+### Changed
+- Pilihan master item menampilkan nomor dan jalur kelompok (tetap disaring jenis pengadaan paket).
+- Dialog tambah item baru: pilih kelompok sejenis; item mengikuti jenis paket atau jenis kelompok.
+
+## 2026-10-25 — konsolidasi: item default terpilih
+
+### Changed
+- Saat pilih PR di langkah Konsolidasi, semua item sisa **langsung dicentang** (bukan kosong). Muat paket tersimpan tetap hanya mencentang item yang sudah tersimpan.
+
+## 2026-10-25 — keterangan + pindah item antar ruang lingkup
+
+### Added
+- Item yang sudah dipilih di lingkup lain: keterangan “Sudah di Ruang lingkup N”, tautan **Lihat** (gulir ke kartu pemilik) dan **Pindahkan ke sini** (switch assignment).
+
+## 2026-10-25 — tabel item kebutuhan di kartu ruang lingkup
+
+### Changed
+- Assignment **item kebutuhan** per ruang lingkup diganti dari MultiSelect menjadi **tabel centang** (pola sama langkah Konsolidasi: PR/Unit, nama & spesifikasi, jumlah, harga, subtotal; Centang semua / Kosongkan; item yang sudah di lingkup lain dinonaktifkan).
+
 ## 2026-10-25 — multi ruang lingkup (kartu + persist)
 
 ### Added
-- Mode **Multi**: kartu ruang lingkup (nama, jenis pengadaan, jenis kontrak, skema PO/SPK, assignment item kebutuhan eksklusif).
-- Persist `paket_lingkup` + `paket_item.paket_lingkup_id` (skrip `281`); get mengembalikan `lingkup[]`.
+- Mode **Multi**: kartu ruang lingkup (nama, jenis pengadaan, jenis kontrak, skema PO/SPK, assignment item kebutuhan eksklusif via tabel centang + pindah antar lingkup).
+- Persist `paket_lingkup` + `paket_item.paket_lingkup_id` (skrip `281`); get mengembalikan `lingkup[]` (+ nama jenis).
 - Validasi `form-rules` + `lingkupHelpers` (orphan / duplikat item).
+- Detail/daftar Manajemen Paket (`procurement-request`) menampilkan breakdown lingkup.
 
 ### Changed
 - Mode multi: jenis pengadaan & jenis kontrak diheader disembunyikan; nilai header disalin dari lingkup pertama.

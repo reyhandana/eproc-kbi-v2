@@ -7,11 +7,8 @@ import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
-import InputText from 'primevue/inputtext';
+import Menu from 'primevue/menu';
 import Select from 'primevue/select';
-import AppMenuIcon from '@/components/ui/AppMenuIcon.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
@@ -19,7 +16,6 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
-import { iconSeverityToPrimeflexClass, parseIconField } from '@/utils/iconField';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 import AlurFormDialog from './AlurFormDialog.vue';
 import LevelFormDialog from './LevelFormDialog.vue';
@@ -34,6 +30,8 @@ const props = defineProps({
   moduleId: { type: String, required: true },
 });
 const emit = defineEmits(['error']);
+/** Error muat halaman. */
+const pageError = ref('');
 
 // ============================================================
 // COMPOSABLES
@@ -46,7 +44,7 @@ const { confirmDelete } = useSwal();
 const { formatUserFacingError, formatRupiah } = useUtils();
 const auth = useAuthStore();
 /** Paginasi server-side dengan default dari Konfigurasi Tampilan. */
-const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions } = useFwTablePagination();
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -70,14 +68,16 @@ const fwModule = computed(() => findAuthModuleById(auth.modules, props.moduleId)
 const pageTitle = computed(() => String(fwModule.value?.name ?? '').trim() || props.moduleId);
 /** Subjudul = description; kosong = disembunyikan. */
 const pageSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
-/** Props AppMenuIcon dari string icon. */
-const pageIconProps = computed(() => {
-  const { classNames, color, severity } = parseIconField(String(fwModule.value?.icon ?? ''));
-  return {
-    icon: classNames || 'pi pi-fw pi-folder',
-    iconStyle: color ? { color } : null,
-    iconColorClass: severity ? iconSeverityToPrimeflexClass(severity) : '',
-  };
+/** Grup breadcrumb (segmen ke-2 menu). */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Label breadcrumb terakhir. */
+const breadcrumbCurrent = computed(() => {
+  const m = pageTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : pageTitle.value;
 });
 
 // ============================================================
@@ -156,6 +156,14 @@ const levelDialogVisible = ref(false);
 const editingLevel = ref(null);
 /** Sedang menyimpan dari dialog. */
 const saving = ref(false);
+/** Menu kebab daftar alur. */
+const alurMenuRef = ref(null);
+/** Baris alur yang menu kebab-nya sedang dibuka. */
+const alurMenuRow = ref(null);
+/** Menu kebab daftar langkah. */
+const levelMenuRef = ref(null);
+/** Baris langkah yang menu kebab-nya sedang dibuka. */
+const levelMenuRow = ref(null);
 
 // ============================================================
 // COMPUTED
@@ -184,6 +192,94 @@ const flagFilterOptions = computed(() => [{ flag: '' }, ...flagOptions.value]);
 const visibleLevels = computed(() =>
   showInactive.value ? levels.value : levels.value.filter((l) => Number(l.alur_level_active) === 1),
 );
+/** Tampilkan kolom aksi alur. */
+const showAlurActions = computed(() => canUpdate.value || canCopy.value || canDelete.value);
+/** Tampilkan kolom aksi langkah. */
+const showLevelActions = computed(() => canLevelUpdate.value || canLevelDelete.value);
+/** Halaman aktif daftar alur (1-based). */
+const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
+/** Jumlah halaman daftar alur. */
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / limit.value)));
+/** Jendela nomor halaman (maks. 5). */
+const pageNumbers = computed(() => {
+  const size = Math.min(5, pageCount.value);
+  let start = Math.max(1, currentPage.value - 2);
+  if (start + size - 1 > pageCount.value) start = pageCount.value - size + 1;
+  return Array.from({ length: size }, (_, i) => start + i);
+});
+/** Teks rentang baris pager alur. */
+const rangeText = computed(() =>
+  total.value === 0 ? '0' : `${first.value + 1}–${Math.min(first.value + limit.value, total.value)}`,
+);
+/** Opsi baris per halaman. */
+const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+/** Item menu kebab per baris alur. */
+const alurMenuItems = computed(() => {
+  const r = alurMenuRow.value;
+  if (!r) return [];
+  const items = [];
+  if (canUpdate.value) {
+    items.push({ label: 'Ubah', icon: 'pi pi-pencil', command: () => openAlurEdit(r) });
+  }
+  if (canCopy.value) {
+    items.push({ label: 'Salin', icon: 'pi pi-copy', command: () => handleAlurCopy(r) });
+  }
+  if (canDelete.value) {
+    items.push({ label: 'Hapus', icon: 'pi pi-trash', class: 'pl-menu-danger', command: () => handleAlurDelete(r) });
+  }
+  return items;
+});
+/** Item menu kebab per baris langkah. */
+const levelMenuItems = computed(() => {
+  const r = levelMenuRow.value;
+  if (!r) return [];
+  const items = [];
+  if (canLevelUpdate.value) {
+    items.push({ label: 'Ubah', icon: 'pi pi-pencil', command: () => openLevelEdit(r) });
+  }
+  if (canLevelDelete.value) {
+    items.push({ label: 'Hapus', icon: 'pi pi-trash', class: 'pl-menu-danger', command: () => handleLevelDelete(r) });
+  }
+  return items;
+});
+/** Label alur terpilih untuk header panel kanan. */
+const selectedAlurLabel = computed(() => selectedAlur.value?.alur_nama || '');
+
+/** Nomor urut baris alur lintas halaman. */
+function rowNo(index) {
+  return first.value + index + 1;
+}
+
+/** Buka menu kebab baris alur. */
+function openAlurMenu(event, row) {
+  alurMenuRow.value = row;
+  alurMenuRef.value?.toggle(event);
+}
+
+/** Buka menu kebab baris langkah. */
+function openLevelMenu(event, row) {
+  levelMenuRow.value = row;
+  levelMenuRef.value?.toggle(event);
+}
+
+/** Pindah halaman bernomor daftar alur. */
+function goPage(p) {
+  const page = Math.min(Math.max(1, p), pageCount.value);
+  first.value = (page - 1) * limit.value;
+  void loadRows();
+}
+
+/** Ganti baris per halaman daftar alur. */
+function onRowsChange() {
+  first.value = 0;
+  void loadRows();
+}
+
+/** Muat ulang daftar alur dan langkah terpilih. */
+async function reloadAll() {
+  await loadRows();
+  if (selectedAlur.value) await loadLevels();
+}
 
 // ============================================================
 // HANDLERS — PICKLIST
@@ -230,6 +326,7 @@ async function loadRows() {
     });
     rows.value = unwrapList(res.result);
     total.value = Number(res.total ?? 0);
+    pageError.value = '';
     emit('error', '');
     // Pertahankan pilihan bila alur masih ada di halaman; jika tidak, kosongkan panel langkah.
     const still = rows.value.find((r) => r.alur_id === selectedAlur.value?.alur_id);
@@ -240,7 +337,8 @@ async function loadRows() {
       levels.value = [];
     }
   } catch (e) {
-    emit('error', formatUserFacingError(e));
+    pageError.value = formatUserFacingError(e);
+    emit('error', pageError.value);
   } finally {
     loading.value = false;
   }
@@ -261,12 +359,6 @@ function clearKeyword() {
 /** Enter di kolom cari = terapkan. */
 function onSearchKeydown(e) {
   if (e.key === 'Enter') applyFilters();
-}
-
-/** Event paginator. */
-function onPage(event) {
-  onPaginatorPage(event);
-  void loadRows();
 }
 
 // ============================================================
@@ -463,9 +555,9 @@ function rangeLabel(row) {
   return min != null ? `≥ ${f(min)}` : `< ${f(max)}`;
 }
 
-/** Kelas baris alur: sorot yang dipilih. */
+/** Kelas baris alur: klik + sorot yang dipilih. */
 function alurRowClass(row) {
-  return row.alur_id === selectedAlur.value?.alur_id ? 'mas-row-selected' : '';
+  return row.alur_id === selectedAlur.value?.alur_id ? 'emp-row-clickable emp-row-selected' : 'emp-row-clickable';
 }
 
 /** Kelas baris langkah: nonaktif redup, tembusan kuning. */
@@ -481,7 +573,8 @@ onMounted(async () => {
   try {
     await loadPicklists();
   } catch (e) {
-    emit('error', formatUserFacingError(e));
+    pageError.value = formatUserFacingError(e);
+    emit('error', pageError.value);
   }
   await loadRows();
 });
@@ -490,107 +583,128 @@ defineExpose({ reload: loadRows });
 </script>
 
 <template>
-  <div class="drc-list-root" style="display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column">
-    <div class="drc-shell">
-      <!-- ── Header modul (dari fw_modules) ── -->
-      <header class="drc-shell-header">
-        <div class="drc-shell-header-text min-w-0">
-          <h1 class="drc-page-title">
-            <AppMenuIcon v-bind="pageIconProps" aria-hidden="true" />
-            <span>{{ pageTitle }}</span>
-          </h1>
-          <p v-if="pageSubtitle" class="drc-page-subtitle">{{ pageSubtitle }}</p>
+  <div class="eproc-master-page">
+    <div class="pl-page">
+      <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+        <i class="pi pi-home" aria-hidden="true"></i>
+        <template v-if="breadcrumbGroup">
+          <i class="pi pi-angle-right" aria-hidden="true"></i>
+          <span>{{ breadcrumbGroup }}</span>
+        </template>
+        <span class="pl-crumbs-sep">/</span>
+        <strong>{{ breadcrumbCurrent }}</strong>
+      </nav>
+
+      <header class="pl-head">
+        <div class="min-w-0">
+          <h1 class="pl-title">{{ pageTitle }}</h1>
+          <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
         </div>
-        <div class="drc-shell-header-actions flex flex-wrap align-items-center gap-2">
-          <Button v-if="canInsert" label="Tambah alur" icon="pi pi-plus" size="small" @click="openAlurCreate" />
+        <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+          <Button
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
+            size="small"
+            aria-label="Muat ulang daftar"
+            :loading="loading || levelsLoading"
+            @click="reloadAll"
+          />
+          <Button
+            v-if="canInsert"
+            label="Tambah alur"
+            icon="pi pi-plus"
+            size="small"
+            class="pl-add"
+            @click="openAlurCreate"
+          />
         </div>
       </header>
 
-      <!-- ── Body: daftar alur + langkah ── -->
-      <div class="drc-shell-body">
-        <div class="mas-grid">
-          <!-- Panel alur -->
-          <section class="drc-card mas-panel" aria-label="Daftar alur">
-            <div class="mas-panel-head">
-              <h2 class="mas-panel-title"><i class="ti ti-route" aria-hidden="true" /> Daftar alur</h2>
-              <Button
-                icon="pi pi-refresh"
-                severity="secondary"
-                outlined
-                rounded
-                size="small"
-                aria-label="Muat ulang daftar alur"
-                :loading="loading"
-                @click="loadRows"
-              />
-            </div>
-            <div class="mas-filters">
-              <Select
-                v-model="filterInstansi"
-                :options="instansiFilterOptions"
-                option-label="instansi_nama"
-                option-value="instansi_id"
-                filter
-                size="small"
-                class="mas-filter-field"
-                aria-label="Filter instansi"
-                @change="applyFilters"
-              />
-              <Select
-                v-model="filterFlag"
-                :options="flagFilterOptions"
-                option-label="flag"
-                option-value="flag"
-                size="small"
-                class="mas-filter-field"
-                placeholder="Semua flag"
-                show-clear
-                aria-label="Filter flag"
-                @change="applyFilters"
-              />
-              <IconField class="mas-filter-field" style="flex: 2 1 12rem">
-                <InputIcon class="pi pi-search" />
-                <InputText
-                  v-model="keyword"
-                  class="w-full"
-                  size="small"
-                  placeholder="Cari nama atau keterangan alur…"
-                  @keydown="onSearchKeydown"
-                />
-                <InputIcon
-                  v-if="keyword"
-                  class="pi pi-times"
-                  role="button"
-                  tabindex="0"
-                  aria-label="Hapus kata kunci"
-                  style="cursor: pointer"
-                  @click="clearKeyword"
-                  @keydown.enter.prevent="clearKeyword"
-                />
-              </IconField>
-            </div>
+      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
 
+      <section class="pl-filters">
+        <div class="pl-filter">
+          <label for="mas-f-ins">Instansi</label>
+          <Select
+            id="mas-f-ins"
+            v-model="filterInstansi"
+            :options="instansiFilterOptions"
+            option-label="instansi_nama"
+            option-value="instansi_id"
+            filter
+            size="small"
+            class="w-full"
+            aria-label="Filter instansi"
+            @change="applyFilters"
+          />
+        </div>
+        <div class="pl-filter">
+          <label for="mas-f-flag">Flag</label>
+          <Select
+            id="mas-f-flag"
+            v-model="filterFlag"
+            :options="flagFilterOptions"
+            option-label="flag"
+            option-value="flag"
+            size="small"
+            class="w-full"
+            placeholder="Semua flag"
+            show-clear
+            aria-label="Filter flag"
+            @change="applyFilters"
+          />
+        </div>
+        <div class="pl-search">
+          <i class="pi pi-search" aria-hidden="true"></i>
+          <input
+            v-model="keyword"
+            type="text"
+            placeholder="Cari nama atau keterangan alur…"
+            aria-label="Cari nama atau keterangan alur"
+            @keydown="onSearchKeydown"
+          />
+          <button
+            v-if="keyword"
+            type="button"
+            class="pl-search-clear"
+            aria-label="Hapus kata kunci"
+            @click="clearKeyword"
+          >
+            <i class="pi pi-times" aria-hidden="true"></i>
+          </button>
+        </div>
+      </section>
+
+      <div class="pl-split">
+        <section class="pl-table-card" aria-label="Daftar alur">
+          <h2 class="pl-pane-title">Daftar alur</h2>
+          <div class="pl-table-scroll">
             <DataTable
               :value="rows"
               :loading="loading"
               data-key="alur_id"
               lazy
-              scrollable
-              scroll-height="flex"
-              selection-mode="single"
               :row-class="alurRowClass"
-              class="p-datatable-sm"
+              class="pl-table"
               @row-click="(e) => selectAlur(e.data)"
             >
               <template #empty>
-                <div class="mas-empty">
+                <div class="pl-empty">
                   <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
                   <p>Belum ada alur. Tambahkan alur baru untuk mulai mengatur langkahnya.</p>
                 </div>
               </template>
-              <Column header="Alur">
+              <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+                <template #body="{ index }">
+                  <span class="pl-row-no">{{ rowNo(index) }}</span>
+                </template>
+              </Column>
+              <Column header="Alur" style="min-width: 12rem">
                 <template #body="{ data }">
-                  <strong><RefHighlightText :text="data.alur_nama" :keyword="appliedKeyword" /></strong>
+                  <button type="button" class="pl-link" @click.stop="selectAlur(data)">
+                    <RefHighlightText :text="data.alur_nama || '—'" :keyword="appliedKeyword" />
+                  </button>
                   <span v-if="data.alur_keterangan" class="mas-sub">
                     <RefHighlightText :text="data.alur_keterangan" :keyword="appliedKeyword" />
                   </span>
@@ -614,189 +728,212 @@ defineExpose({ reload: loadRows });
                   </div>
                 </template>
               </Column>
-              <Column header="Status" style="width: 6rem">
+              <Column header="Status" style="width: 6.5rem">
                 <template #body="{ data }"><RefStatusTag :active="data.alur_active" /></template>
               </Column>
-              <Column header="" style="width: 9.5rem">
+              <Column v-if="showAlurActions" header="Aksi" style="width: 7rem">
                 <template #body="{ data }">
-                  <div class="flex gap-1 justify-content-end" @click.stop>
-                    <Button
+                  <div class="pl-actions" @click.stop>
+                    <button
                       v-if="canUpdate"
-                      icon="pi pi-pencil"
-                      severity="secondary"
-                      text
-                      rounded
-                      size="small"
+                      type="button"
+                      class="pl-icon-btn"
                       aria-label="Ubah alur"
                       @click="openAlurEdit(data)"
-                    />
-                    <Button
-                      v-if="canCopy"
-                      icon="pi pi-copy"
-                      severity="secondary"
-                      text
-                      rounded
-                      size="small"
-                      aria-label="Salin alur"
-                      @click="handleAlurCopy(data)"
-                    />
-                    <Button
-                      v-if="canDelete"
-                      icon="pi pi-trash"
-                      severity="danger"
-                      text
-                      rounded
-                      size="small"
-                      aria-label="Hapus alur"
-                      @click="handleAlurDelete(data)"
-                    />
+                    >
+                      <i class="pi pi-pencil" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="pl-icon-btn"
+                      aria-label="Aksi lainnya"
+                      aria-haspopup="true"
+                      @click="openAlurMenu($event, data)"
+                    >
+                      <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+                    </button>
                   </div>
                 </template>
               </Column>
             </DataTable>
-          </section>
-
-          <!-- Panel langkah -->
-          <section class="drc-card mas-panel" aria-label="Langkah alur">
-            <div class="mas-panel-head">
-              <h2 class="mas-panel-title">
-                <i class="ti ti-list-details" aria-hidden="true" />
-                {{ selectedAlur ? `Langkah: ${selectedAlur.alur_nama}` : 'Langkah alur' }}
-              </h2>
-              <div v-if="selectedAlur" class="flex flex-wrap align-items-center gap-2">
-                <label class="inline-flex align-items-center gap-2 text-sm">
-                  <Checkbox v-model="showInactive" binary input-id="mas-show-inactive" />
-                  Tampilkan nonaktif
-                </label>
-                <Button
-                  v-if="canReorder && orderDirty"
-                  label="Simpan urutan"
-                  icon="pi pi-save"
-                  size="small"
-                  :loading="saving"
-                  @click="handleSaveOrder"
-                />
-                <Button
-                  v-if="canLevelInsert"
-                  label="Tambah langkah"
-                  icon="pi pi-plus"
-                  size="small"
-                  severity="secondary"
-                  outlined
-                  @click="openLevelCreate"
-                />
-              </div>
+          </div>
+          <Menu ref="alurMenuRef" :model="alurMenuItems" popup />
+          <footer class="pl-pager">
+            <div class="pl-pager-left">
+              <span>Baris per halaman</span>
+              <Select
+                v-model="limit"
+                :options="rowsOptions"
+                size="small"
+                class="pl-pager-select"
+                aria-label="Baris per halaman"
+                @change="onRowsChange"
+              />
+              <span>{{ rangeText }} dari <strong>{{ total }}</strong> alur</span>
             </div>
+            <nav class="pl-pager-right" aria-label="Navigasi halaman">
+              <button
+                type="button"
+                class="pl-page-btn"
+                :disabled="currentPage <= 1"
+                aria-label="Halaman sebelumnya"
+                @click="goPage(currentPage - 1)"
+              >
+                <i class="pi pi-angle-left" aria-hidden="true"></i>
+              </button>
+              <button
+                v-for="p in pageNumbers"
+                :key="p"
+                type="button"
+                class="pl-page-btn"
+                :class="{ 'pl-page-btn--on': p === currentPage }"
+                :aria-current="p === currentPage ? 'page' : undefined"
+                @click="goPage(p)"
+              >
+                {{ p }}
+              </button>
+              <button
+                type="button"
+                class="pl-page-btn"
+                :disabled="currentPage >= pageCount"
+                aria-label="Halaman berikutnya"
+                @click="goPage(currentPage + 1)"
+              >
+                <i class="pi pi-angle-right" aria-hidden="true"></i>
+              </button>
+            </nav>
+          </footer>
+        </section>
 
-            <div v-if="!selectedAlur" class="mas-empty">
+        <section class="pl-table-card" aria-label="Langkah alur">
+          <div class="pl-pane-head">
+            <div>
+              <h2 class="pl-pane-title" style="padding: 0">Langkah</h2>
+              <p class="pl-pane-sub" style="padding: 0">{{ selectedAlurLabel || 'Pilih alur di kiri' }}</p>
+            </div>
+            <div v-if="selectedAlur" class="pl-actions flex flex-wrap align-items-center gap-2">
+              <label class="inline-flex align-items-center gap-2 text-sm">
+                <Checkbox v-model="showInactive" binary input-id="mas-show-inactive" />
+                Tampilkan nonaktif
+              </label>
+              <Button
+                v-if="canReorder && orderDirty"
+                label="Simpan urutan"
+                icon="pi pi-save"
+                size="small"
+                :loading="saving"
+                @click="handleSaveOrder"
+              />
+              <Button
+                v-if="canLevelInsert"
+                label="Tambah langkah"
+                icon="pi pi-plus"
+                size="small"
+                @click="openLevelCreate"
+              />
+            </div>
+          </div>
+          <template v-if="!selectedAlur">
+            <div class="pl-empty">
               <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-              <p>Pilih salah satu alur di sebelah kiri untuk melihat langkahnya.</p>
+              <p>Pilih salah satu alur di kiri untuk melihat langkahnya.</p>
             </div>
-            <DataTable
-              v-else
-              :value="visibleLevels"
-              :loading="levelsLoading"
-              data-key="alur_level_id"
-              scrollable
-              scroll-height="flex"
-              :row-class="levelRowClass"
-              class="p-datatable-sm"
-            >
-              <template #empty>
-                <div class="mas-empty">
-                  <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-                  <p>Alur ini belum punya langkah.</p>
-                </div>
-              </template>
-              <Column header="" style="width: 5rem">
-                <template #body="{ index }">
-                  <div v-if="canReorder" class="flex gap-1">
-                    <Button
-                      icon="pi pi-arrow-up"
-                      severity="secondary"
-                      text
-                      rounded
-                      size="small"
-                      :disabled="index === 0"
-                      aria-label="Naikkan langkah"
-                      @click="moveLevel(index, -1)"
-                    />
-                    <Button
-                      icon="pi pi-arrow-down"
-                      severity="secondary"
-                      text
-                      rounded
-                      size="small"
-                      :disabled="index === visibleLevels.length - 1"
-                      aria-label="Turunkan langkah"
-                      @click="moveLevel(index, 1)"
-                    />
+          </template>
+          <template v-else>
+            <div class="pl-table-scroll">
+              <DataTable
+                :value="visibleLevels"
+                :loading="levelsLoading"
+                data-key="alur_level_id"
+                :row-class="levelRowClass"
+                class="pl-table"
+              >
+                <template #empty>
+                  <div class="pl-empty">
+                    <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                    <p>Alur ini belum punya langkah.</p>
                   </div>
                 </template>
-              </Column>
-              <Column header="No" style="width: 3rem">
-                <template #body="{ index }">{{ index + 1 }}</template>
-              </Column>
-              <Column header="Langkah">
-                <template #body="{ data }">
-                  <strong>{{ data.alur_level_deskripsi }}</strong>
-                  <span class="mas-sub">{{ STEP_LABEL[data.alur_step] || data.alur_step }}: {{ recipientLabel(data) }}</span>
-                  <span v-if="data.alur_keterangan" class="mas-sub">{{ data.alur_keterangan }}</span>
-                </template>
-              </Column>
-              <Column header="Sifat" style="width: 7rem">
-                <template #body="{ data }">
-                  <span v-if="Number(data.approval) === 1" class="mas-mark" title="Persetujuan">A</span>
-                  <span v-if="Number(data.edit_all) === 1" class="mas-mark" title="Boleh mengubah isi">E</span>
-                  <span v-if="Number(data.tembusan) === 1" class="mas-mark" title="Hanya tembusan">T</span>
-                  <span v-if="Number(data.sign) === 1" class="mas-mark" title="Penandatangan">S</span>
-                </template>
-              </Column>
-              <Column header="Aksi" style="width: 5.5rem">
-                <template #body="{ data }">{{ AKSI_LABEL[data.alur_aksi] || data.alur_aksi }}</template>
-              </Column>
-              <Column header="" style="width: 6rem">
-                <template #body="{ data }">
-                  <div class="flex gap-1 justify-content-end">
-                    <Button
-                      v-if="canLevelUpdate"
-                      icon="pi pi-pencil"
-                      severity="secondary"
-                      text
-                      rounded
-                      size="small"
-                      aria-label="Ubah langkah"
-                      @click="openLevelEdit(data)"
-                    />
-                    <Button
-                      v-if="canLevelDelete"
-                      icon="pi pi-trash"
-                      severity="danger"
-                      text
-                      rounded
-                      size="small"
-                      aria-label="Hapus langkah"
-                      @click="handleLevelDelete(data)"
-                    />
-                  </div>
-                </template>
-              </Column>
-            </DataTable>
-          </section>
-        </div>
+                <Column v-if="canReorder" header="" style="width: 5rem">
+                  <template #body="{ index }">
+                    <div class="pl-actions">
+                      <button
+                        type="button"
+                        class="pl-icon-btn"
+                        :disabled="index === 0"
+                        aria-label="Naikkan langkah"
+                        @click="moveLevel(index, -1)"
+                      >
+                        <i class="pi pi-arrow-up" aria-hidden="true"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="pl-icon-btn"
+                        :disabled="index === visibleLevels.length - 1"
+                        aria-label="Turunkan langkah"
+                        @click="moveLevel(index, 1)"
+                      >
+                        <i class="pi pi-arrow-down" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                  </template>
+                </Column>
+                <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+                  <template #body="{ index }">
+                    <span class="pl-row-no">{{ index + 1 }}</span>
+                  </template>
+                </Column>
+                <Column header="Langkah" style="min-width: 10rem">
+                  <template #body="{ data }">
+                    <button v-if="canLevelUpdate" type="button" class="pl-link" @click="openLevelEdit(data)">
+                      {{ data.alur_level_deskripsi || '—' }}
+                    </button>
+                    <strong v-else>{{ data.alur_level_deskripsi }}</strong>
+                    <span class="mas-sub">{{ STEP_LABEL[data.alur_step] || data.alur_step }}: {{ recipientLabel(data) }}</span>
+                    <span v-if="data.alur_keterangan" class="mas-sub">{{ data.alur_keterangan }}</span>
+                  </template>
+                </Column>
+                <Column header="Sifat" style="width: 7rem">
+                  <template #body="{ data }">
+                    <span v-if="Number(data.approval) === 1" class="mas-mark" title="Persetujuan">A</span>
+                    <span v-if="Number(data.edit_all) === 1" class="mas-mark" title="Boleh mengubah isi">E</span>
+                    <span v-if="Number(data.tembusan) === 1" class="mas-mark" title="Hanya tembusan">T</span>
+                    <span v-if="Number(data.sign) === 1" class="mas-mark" title="Penandatangan">S</span>
+                  </template>
+                </Column>
+                <Column header="Setelahnya" style="width: 6.5rem">
+                  <template #body="{ data }">{{ AKSI_LABEL[data.alur_aksi] || data.alur_aksi }}</template>
+                </Column>
+                <Column v-if="showLevelActions" header="Aksi" style="width: 7rem">
+                  <template #body="{ data }">
+                    <div class="pl-actions">
+                      <button
+                        v-if="canLevelUpdate"
+                        type="button"
+                        class="pl-icon-btn"
+                        aria-label="Ubah langkah"
+                        @click="openLevelEdit(data)"
+                      >
+                        <i class="pi pi-pencil" aria-hidden="true"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="pl-icon-btn"
+                        aria-label="Aksi lainnya"
+                        aria-haspopup="true"
+                        @click="openLevelMenu($event, data)"
+                      >
+                        <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                  </template>
+                </Column>
+              </DataTable>
+            </div>
+            <Menu ref="levelMenuRef" :model="levelMenuItems" popup />
+          </template>
+        </section>
       </div>
-
-      <!-- ── Footer: paginasi daftar alur ── -->
-      <footer class="drc-shell-footer">
-        <AppPaginatorBar
-          :first="first"
-          :rows="limit"
-          :total-records="total"
-          :rows-per-page-options="rowsPerPageOptions"
-          record-label="alur"
-          @page="onPage"
-        />
-      </footer>
     </div>
 
     <AlurFormDialog

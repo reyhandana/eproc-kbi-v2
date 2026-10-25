@@ -1111,8 +1111,26 @@ export async function procReqGet(knex: Knex, ctx: Ctx, params: Params) {
         const lingkupRows = (await knex('paket_lingkup')
             .where({ paket_id: id })
             .orderBy('urutan', 'asc')) as Record<string, unknown>[];
+        /** Nama jenis pengadaan per id (label detail). */
+        const jenisNamaById = new Map<string, string>();
+        const jenisIds = [
+            ...new Set(
+                lingkupRows
+                    .map((L) => (L.jenis_pengadaan_id != null ? String(L.jenis_pengadaan_id) : ''))
+                    .filter(Boolean),
+            ),
+        ];
+        if (jenisIds.length && (await knex.schema.hasTable(MD_TABLE.jenisPengadaan))) {
+            const jn = (await knex(MD_TABLE.jenisPengadaan)
+                .whereIn('jenis_pengadaan_id', jenisIds)
+                .select('jenis_pengadaan_id', 'jenis_pengadaan_nama')) as Record<string, unknown>[];
+            for (const j of jn) {
+                jenisNamaById.set(String(j.jenis_pengadaan_id), String(j.jenis_pengadaan_nama ?? ''));
+            }
+        }
         lingkup = lingkupRows.map((L) => {
             const lid = String(L.paket_lingkup_id);
+            const jid = L.jenis_pengadaan_id != null ? String(L.jenis_pengadaan_id) : '';
             const itemKeys = items
                 .filter((it) => String(it.paket_lingkup_id ?? '') === lid)
                 .map((it) => String(it.paket_item_id));
@@ -1120,10 +1138,12 @@ export async function procReqGet(knex: Knex, ctx: Ctx, params: Params) {
                 paket_lingkup_id: lid,
                 nama: L.paket_lingkup_nama ?? '',
                 jenis_pengadaan_id: L.jenis_pengadaan_id ?? null,
+                jenis_pengadaan_nama: jid ? (jenisNamaById.get(jid) || null) : null,
                 jenis_kontrak: L.jenis_kontrak ?? null,
                 skema_pengikatan: L.skema_pengikatan === 'spk' ? 'spk' : 'po',
                 urutan: L.urutan,
                 item_keys: itemKeys,
+                item_count: itemKeys.length,
             };
         });
     }

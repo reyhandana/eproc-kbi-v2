@@ -20,12 +20,18 @@
   font-family: var(--fw-font, inherit);
   font-size: var(--drc-font);
   color: var(--drc-text);
+  background: transparent;
   min-width: 0;
   min-height: 0;
+  /* Rapat ke tepi .fw-content: batalkan padding horizontal container utama */
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
   height: 100%;
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  flex: 1 1 auto;
 }
 
 .module-contract-vendor-eval .cve-page {
@@ -35,7 +41,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0.75rem 1rem 1.25rem;
+  padding: 0 1rem;
 }
 
 .module-contract-vendor-eval .cve-page > * {

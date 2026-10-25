@@ -22,7 +22,7 @@ const { can } = useRbac(MODULE_ID);
 const { formatDate, formatNumber, formatRupiah, formatUserFacingError } = useUtils();
 const router = useRouter();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
-  useFwDashboardSource(MODULE_ID, { defaultSource: 'live' });
+  useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
 
 /** Opsi seluruh filter tender. */
 const options = ref({

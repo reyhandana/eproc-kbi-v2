@@ -46,7 +46,7 @@ BEGIN
             'Dashboard Permintaan',
             'Monitoring Purchase Request berdasarkan status, metode, nilai, dan organisasi.',
             '005;Dashboard;ti ti-layout-dashboard/',
-            'ti ti-file-description',
+            'ti ti-file-text',
             1,
             1,
             'tabpanel',

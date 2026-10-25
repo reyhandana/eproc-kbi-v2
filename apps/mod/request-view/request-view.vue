@@ -76,21 +76,26 @@ const menuRef = ref(null);
 // ============================================================
 /** Status request saat ini. */
 const status = computed(() => String(detail.value?.request_status ?? ''));
+/** Dibuka dari monitoring pengadaan — kembali ke daftar itu. */
+const backToMonitoring = computed(() => String(props.payload?.from_module_id ?? '').trim() === 'request-monitoring');
 /** Form mandiri aktif. */
 const standaloneActive = computed(
   () => summary.value?.standalone_active !== false && summary.value?.request_form !== 'embedded_in_letter',
 );
-/** Tombol Ubah hanya untuk draft/revisi. */
-const showEdit = computed(() => standaloneActive.value && canEdit('request_update') && canEditStatus(status.value));
+/** Tombol Ubah hanya untuk draft/revisi, dan tidak dari pantauan baca-saja. */
+const showEdit = computed(
+  () => !backToMonitoring.value && standaloneActive.value && canEdit('request_update') && canEditStatus(status.value),
+);
 /** Tampilkan "tidak ditemukan" bila tab dibuka tanpa id. */
 const showNotFound = computed(() => !loading.value && !requestId.value);
 /** Boleh buat Procurement Request setelah disetujui + hak form ProcReq. */
 const canBuatProcReq = computed(
-  () => status.value === 'disetujui' && canProcReq('proc_req_insert'),
+  () => !backToMonitoring.value && status.value === 'disetujui' && canProcReq('proc_req_insert'),
 );
 
 /** Aksi menu Proses Lanjutan menurut status + hak akses. */
 const menuItems = computed(() => {
+  if (backToMonitoring.value) return [];
   const items = [];
   if (can('request_submit') && standaloneActive.value && canSubmitStatus(status.value)) {
     items.push({
@@ -220,11 +225,12 @@ function toggleMenu(event) {
   menuRef.value?.toggle(event);
 }
 
-/** Tutup tab detail ini lalu aktifkan modul daftar Purchase Request (navigasi tab, bukan panggilan API). */
+/** Tutup tab detail lalu aktifkan daftar asal (monitoring) atau daftar Purchase Request. */
 async function goBack() {
   const tabId = modulesStore.activeTab;
+  const target = backToMonitoring.value ? 'request-monitoring' : LIST_MODULE_ID;
   if (tabId) modulesStore.closeTab(tabId);
-  await modulesStore.openModule(LIST_MODULE_ID);
+  await modulesStore.openModule(target);
 }
 
 /** Cetak halaman detail. */
@@ -345,7 +351,15 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
             <h1 class="rv-page-title">Detail Purchase Request</h1>
           </div>
           <div class="rv-page-actions">
-            <Button label="Purchase Request" icon="pi pi-arrow-left" severity="secondary" outlined size="small" aria-label="Kembali ke daftar Purchase Request" @click="goBack" />
+            <Button
+              :label="backToMonitoring ? 'Kembali' : 'Purchase Request'"
+              icon="pi pi-arrow-left"
+              severity="secondary"
+              outlined
+              size="small"
+              :aria-label="backToMonitoring ? 'Kembali ke monitoring Purchase Request' : 'Kembali ke daftar Purchase Request'"
+              @click="goBack"
+            />
             <Button label="Cetak" icon="pi pi-print" size="small" class="rv-btn-primary" @click="printDetail" />
             <Button v-if="showEdit" label="Ubah" icon="pi pi-pencil" outlined size="small" @click="openRequestEdit(detail)" />
             <Button
@@ -637,7 +651,7 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
         </div>
 
         <!-- ── Footer aksi ProcReq ── -->
-        <footer class="rv-footer">
+        <footer v-if="!backToMonitoring" class="rv-footer">
           <Button
             label="Buat Procurement Requisition"
             icon="pi pi-plus"

@@ -4,6 +4,9 @@ import { errValidate } from './fwUserFacingErrors.js';
 /** Pesan validasi domain vendor untuk pengguna. */
 export const VENDOR_MSG = {
     NOT_FOUND: 'Data vendor tidak ditemukan.',
+    /** Akun login belum punya baris vendor_user. */
+    NOT_LINKED:
+        'Akun Anda belum terhubung dengan data penyedia. Hubungi pengelola pengadaan.',
     NOT_AVAILABLE: 'Data vendor belum tersedia. Hubungi administrator.',
     REQUIRED_FIELD: 'Lengkapi isian yang wajib.',
     TENANT: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
@@ -195,7 +198,7 @@ export function resolveTargetVendorId(opts: {
 }): string {
     if (opts.isOwnData) {
         if (!opts.ownVendorId) {
-            throw errValidate(VENDOR_MSG.NOT_FOUND);
+            throw errValidate(VENDOR_MSG.NOT_LINKED);
         }
         if (
             opts.requestedVendorId &&
@@ -386,16 +389,16 @@ export function parseOptionalNumber(value: unknown): number | null {
     return n;
 }
 
-/** Kategori dokumen vendor yang dikenal. */
-export const VENDOR_DOKUMEN_KATEGORI = ['nib', 'izin', 'akta'] as const;
+/** Kategori dokumen vendor yang dikenal (termasuk laporan pajak/keuangan). */
+export const VENDOR_DOKUMEN_KATEGORI = ['nib', 'izin', 'akta', 'pajak', 'keuangan'] as const;
 
 /** Kategori dokumen valid atau error. */
-export function requireDokumenKategori(value: unknown): 'nib' | 'izin' | 'akta' {
+export function requireDokumenKategori(value: unknown): (typeof VENDOR_DOKUMEN_KATEGORI)[number] {
     const k = String(value ?? '').trim().toLowerCase();
     if (!(VENDOR_DOKUMEN_KATEGORI as readonly string[]).includes(k)) {
         throw errValidate(VENDOR_MSG.TIPE_INVALID);
     }
-    return k as 'nib' | 'izin' | 'akta';
+    return k as (typeof VENDOR_DOKUMEN_KATEGORI)[number];
 }
 
 /** Kelengkapan minimum sebelum diajukan verifikasi; daftar bagian yang belum terpenuhi. */

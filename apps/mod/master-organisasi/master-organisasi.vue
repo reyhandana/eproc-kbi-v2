@@ -4,20 +4,21 @@
 // ============================================================
 import { computed, onMounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
-import Card from 'primevue/card';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import InputText from 'primevue/inputtext';
+import Menu from 'primevue/menu';
 import Select from 'primevue/select';
 import Tree from 'primevue/tree';
-import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useInstansiToolbar } from '@/composables/useInstansiToolbar';
+import { useAuthStore } from '@/stores/auth';
+import '../_shared/eprocMasterPage.css';
 import './master-organisasi.css';
 
 // ============================================================
@@ -31,6 +32,8 @@ const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError } = useUtils();
+/** Metadata modul dari pohon boot. */
+const auth = useAuthStore();
 /** Picklist instansi: boot `user_context` dulu, lalu action modul ini. */
 const {
   instansiOptions: toolbarInstansiOptions,
@@ -93,6 +96,10 @@ const parentOptions = ref([]);
 const userOptions = ref([]);
 /** Keyword user. */
 const userKeyword = ref('');
+/** Menu kebab + baris jabatan aktif. */
+const rowMenuRef = ref(null);
+/** Baris jabatan yang menu kebab-nya sedang dibuka. */
+const menuRow = ref(null);
 
 // ============================================================
 // COMPUTED / HELPERS
@@ -100,6 +107,81 @@ const userKeyword = ref('');
 /** Payload list. */
 function unwrapList(data) {
   return Array.isArray(data) ? data : (data?.result ?? []);
+}
+
+/** Cari node modul di pohon boot. */
+function findAuthModuleById(nodes, moduleId) {
+  const id = String(moduleId ?? '').trim();
+  if (!id || !Array.isArray(nodes)) return null;
+  for (const n of nodes) {
+    if (!n || typeof n !== 'object') continue;
+    if (String(n.module_id ?? '') === id) return n;
+    const found = findAuthModuleById(n.children, moduleId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Baris fw_modules untuk layar ini. */
+const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
+/** Judul halaman dari metadata. */
+const pageTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Organisasi');
+/** Subjudul dari description. */
+const pageSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
+/** Grup breadcrumb (segmen ke-2 menu). */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Label breadcrumb terakhir. */
+const breadcrumbCurrent = computed(() => {
+  const m = pageTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : pageTitle.value;
+});
+/** Boleh tambah unit. */
+const canInsert = computed(() => can('data_insert'));
+/** Boleh ubah unit. */
+const canUpdate = computed(() => can('data_update'));
+/** Boleh hapus unit. */
+const canDelete = computed(() => can('data_delete'));
+/** Boleh tambah jabatan. */
+const canJabInsert = computed(() => can('jabatan_insert'));
+/** Boleh ubah jabatan. */
+const canJabUpdate = computed(() => can('jabatan_update'));
+/** Boleh hapus jabatan. */
+const canJabDelete = computed(() => can('jabatan_delete'));
+/** Boleh tugaskan pejabat. */
+const canAssign = computed(() => can('user_jabatan_insert'));
+/** Tampilkan kolom aksi jabatan. */
+const showJabActions = computed(() => canJabUpdate.value || canJabDelete.value || canAssign.value);
+/** Item menu kebab per baris jabatan. */
+const rowMenuItems = computed(() => {
+  const r = menuRow.value;
+  if (!r) return [];
+  const items = [];
+  if (canJabUpdate.value) {
+    items.push({ label: 'Ubah', icon: 'pi pi-pencil', command: () => openJabEdit(r) });
+  }
+  if (canAssign.value) {
+    items.push({ label: 'Tugaskan pejabat', icon: 'pi pi-user-plus', command: () => openAssign(r) });
+  }
+  if (canJabDelete.value) {
+    items.push({ label: 'Hapus', icon: 'pi pi-trash', class: 'pl-menu-danger', command: () => deleteJab(r) });
+  }
+  return items;
+});
+
+/** Buka menu kebab baris jabatan. */
+function openRowMenu(event, row) {
+  menuRow.value = row;
+  rowMenuRef.value?.toggle(event);
+}
+
+/** Muat ulang pohon unit dan jabatan unit terpilih. */
+async function reloadAll() {
+  await loadOrg();
+  if (selectedOrg.value) await loadJabatan();
 }
 
 /** Bangun pohon PrimeVue Tree dari daftar flat. */
@@ -387,87 +469,111 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="module-master-organisasi" style="font-size: var(--fw-font-size-md)">
-    <Card>
-      <template #title>
-        <span class="inline-flex align-items-center gap-2">
-          <i class="ti ti-building-community" aria-hidden="true" />
-          Organisasi
-        </span>
-      </template>
-      <template #content>
-        <div class="mo-toolbar flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-          <Select
-            v-if="instansiOptions.length > 1"
-            v-model="curInstansi"
-            :options="instansiOptions"
-            option-label="instansi_nama"
-            placeholder="Instansi"
-            size="small"
-            style="min-width: 12rem"
-          />
-          <span v-else />
-          <div class="flex gap-2 align-items-center">
+  <div class="module-master-organisasi">
+    <div class="eproc-master-page">
+      <div class="pl-page">
+        <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+          <i class="pi pi-home" aria-hidden="true"></i>
+          <template v-if="breadcrumbGroup">
+            <i class="pi pi-angle-right" aria-hidden="true"></i>
+            <span>{{ breadcrumbGroup }}</span>
+          </template>
+          <span class="pl-crumbs-sep">/</span>
+          <strong>{{ breadcrumbCurrent }}</strong>
+        </nav>
+
+        <header class="pl-head">
+          <div class="min-w-0">
+            <h1 class="pl-title">{{ pageTitle }}</h1>
+            <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
+          </div>
+          <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
             <Button
               icon="pi pi-refresh"
               severity="secondary"
               outlined
-              rounded
               size="small"
-              aria-label="Muat ulang"
+              aria-label="Muat ulang daftar"
               :loading="loading"
-              @click="loadOrg"
+              @click="reloadAll"
             />
             <Button
-              v-if="can('data_insert')"
+              v-if="canInsert"
               label="Unit baru"
               icon="pi pi-plus"
               size="small"
+              class="pl-add"
+              :disabled="!instansiId"
               @click="openOrgCreate"
             />
           </div>
-        </div>
+        </header>
 
-        <div class="mo-split">
-          <div class="mo-pane mo-pane-tree">
-            <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+        <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+        <section v-if="instansiOptions.length > 1" class="pl-filters">
+          <div class="pl-filter">
+            <label for="mo-f-ins">Instansi</label>
+            <Select
+              id="mo-f-ins"
+              v-model="curInstansi"
+              :options="instansiOptions"
+              option-label="instansi_nama"
+              placeholder="Instansi"
+              size="small"
+              class="w-full"
+            />
+          </div>
+        </section>
+
+        <div class="pl-split">
+          <section class="pl-table-card" aria-label="Pohon unit kerja">
+            <h2 class="pl-pane-title">Unit kerja</h2>
+            <div v-if="!treeNodes.length && !loading" class="pl-empty">
+              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-sitemap"></i></span>
+              <p>Belum ada unit kerja pada instansi ini.</p>
+            </div>
             <Tree
+              v-else
               v-model:selection-keys="selectedKey"
               :value="treeNodes"
               selection-mode="single"
               :loading="loading"
-              class="w-full"
+              class="pl-tree"
               @node-select="onTreeSelect"
             />
-          </div>
-          <div class="mo-pane">
-            <div class="flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+          </section>
+
+          <section class="pl-table-card" aria-label="Daftar jabatan unit">
+            <div class="pl-pane-head">
               <div>
-                <strong>{{ selectedOrgLabel }}</strong>
-                <p v-if="selectedOrg" class="mo-muted">{{ selectedOrg.organisasi_kode }}</p>
+                <h2 class="pl-pane-title" style="padding: 0">Jabatan</h2>
+                <p class="pl-pane-sub" style="padding: 0">
+                  {{ selectedOrgLabel }}
+                  <template v-if="selectedOrg"> · {{ selectedOrg.organisasi_kode }}</template>
+                </p>
               </div>
-              <div class="flex gap-1 align-items-center">
-                <Button
-                  v-if="selectedOrg && can('data_update')"
-                  icon="pi pi-pencil"
-                  text
-                  rounded
-                  size="small"
+              <div v-if="selectedOrg" class="pl-actions">
+                <button
+                  v-if="canUpdate"
+                  type="button"
+                  class="pl-icon-btn"
                   aria-label="Ubah unit"
                   @click="openOrgEdit"
-                />
-                <Button
-                  v-if="selectedOrg && can('data_delete')"
-                  icon="pi pi-trash"
-                  text
-                  rounded
-                  size="small"
-                  severity="danger"
+                >
+                  <i class="pi pi-pencil" aria-hidden="true"></i>
+                </button>
+                <button
+                  v-if="canDelete"
+                  type="button"
+                  class="pl-icon-btn pl-icon-btn--danger"
                   aria-label="Hapus unit"
                   @click="deleteOrg"
-                />
+                >
+                  <i class="pi pi-trash" aria-hidden="true"></i>
+                </button>
                 <Button
-                  v-if="selectedOrg && can('jabatan_insert')"
+                  v-if="canJabInsert"
                   label="Jabatan"
                   icon="pi pi-plus"
                   size="small"
@@ -475,67 +581,91 @@ onMounted(async () => {
                 />
               </div>
             </div>
-            <DataTable :value="jabatanRows" data-key="jabatan_id" size="small" striped-rows>
-              <Column field="jabatan_kode" header="Kode" />
-              <Column field="jabatan_nama" header="Jabatan" />
-              <Column header="Kepala">
-                <template #body="{ data }">
-                  {{ Number(data.status_kepala) === 1 ? 'Ya' : '' }}
-                </template>
-              </Column>
-              <Column header="Pejabat">
-                <template #body="{ data }">
-                  <div class="mo-pejabat">{{ pejabatLabel(data) }}</div>
-                  <Button
-                    v-for="p in data.pejabat || []"
-                    :key="p.user_jabatan_id"
-                    icon="pi pi-times"
-                    text
-                    rounded
-                    size="small"
-                    severity="danger"
-                    :aria-label="'Akhiri ' + (p.nama || '')"
-                    @click="endAssign(p)"
-                  />
-                </template>
-              </Column>
-              <Column style="width: 8rem" body-class="text-right">
-                <template #body="{ data }">
-                  <Button
-                    v-if="can('jabatan_update')"
-                    icon="pi pi-pencil"
-                    text
-                    rounded
-                    size="small"
-                    aria-label="Ubah jabatan"
-                    @click="openJabEdit(data)"
-                  />
-                  <Button
-                    v-if="can('user_jabatan_insert')"
-                    icon="pi pi-user-plus"
-                    text
-                    rounded
-                    size="small"
-                    aria-label="Assign pejabat"
-                    @click="openAssign(data)"
-                  />
-                  <Button
-                    v-if="can('jabatan_delete')"
-                    icon="pi pi-trash"
-                    text
-                    rounded
-                    size="small"
-                    severity="danger"
-                    aria-label="Hapus jabatan"
-                    @click="deleteJab(data)"
-                  />
-                </template>
-              </Column>
-            </DataTable>
-          </div>
+            <template v-if="!selectedOrg">
+              <div class="pl-empty">
+                <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                <p>Pilih unit di kiri untuk melihat dan mengatur jabatan.</p>
+              </div>
+            </template>
+            <template v-else>
+              <div class="pl-table-scroll">
+                <DataTable :value="jabatanRows" data-key="jabatan_id" class="pl-table">
+                  <template #empty>
+                    <div class="pl-empty">
+                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                      <p>Belum ada jabatan pada unit ini.</p>
+                    </div>
+                  </template>
+                  <Column header="Kode" style="width: 7rem">
+                    <template #body="{ data }">{{ data.jabatan_kode || '—' }}</template>
+                  </Column>
+                  <Column header="Jabatan" style="min-width: 10rem">
+                    <template #body="{ data }">
+                      <button v-if="canJabUpdate" type="button" class="pl-link" @click="openJabEdit(data)">
+                        {{ data.jabatan_nama || '—' }}
+                      </button>
+                      <span v-else>{{ data.jabatan_nama || '—' }}</span>
+                    </template>
+                  </Column>
+                  <Column header="Kepala" style="width: 5.5rem">
+                    <template #body="{ data }">
+                      <span
+                        class="pl-bool"
+                        :class="Number(data.status_kepala) === 1 ? 'pl-bool--yes' : 'pl-bool--no'"
+                      >
+                        {{ Number(data.status_kepala) === 1 ? 'Ya' : 'Tidak' }}
+                      </span>
+                    </template>
+                  </Column>
+                  <Column header="Pejabat" style="min-width: 10rem">
+                    <template #body="{ data }">
+                      <div class="pl-pejabat-row">
+                        <span class="pl-pejabat">{{ pejabatLabel(data) }}</span>
+                        <button
+                          v-for="p in data.pejabat || []"
+                          :key="p.user_jabatan_id"
+                          type="button"
+                          class="pl-icon-btn pl-icon-btn--danger"
+                          :aria-label="'Akhiri ' + (p.nama || '')"
+                          @click="endAssign(p)"
+                        >
+                          <i class="pi pi-times" aria-hidden="true"></i>
+                        </button>
+                      </div>
+                    </template>
+                  </Column>
+                  <Column v-if="showJabActions" header="Aksi" style="width: 7rem">
+                    <template #body="{ data }">
+                      <div class="pl-actions">
+                        <button
+                          v-if="canJabUpdate"
+                          type="button"
+                          class="pl-icon-btn"
+                          aria-label="Ubah jabatan"
+                          @click="openJabEdit(data)"
+                        >
+                          <i class="pi pi-pencil" aria-hidden="true"></i>
+                        </button>
+                        <button
+                          type="button"
+                          class="pl-icon-btn"
+                          aria-label="Aksi lainnya"
+                          aria-haspopup="true"
+                          @click="openRowMenu($event, data)"
+                        >
+                          <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+                        </button>
+                      </div>
+                    </template>
+                  </Column>
+                </DataTable>
+              </div>
+              <Menu ref="rowMenuRef" :model="rowMenuItems" popup />
+            </template>
+          </section>
         </div>
-      </template>
-    </Card>
+      </div>
+    </div>
 
     <AppModalDialog v-model:visible="showOrgForm" variant="primary" :title="orgForm.organisasi_id ? 'Ubah unit' : 'Unit kerja baru'" size="form">
       <div class="mo-field">

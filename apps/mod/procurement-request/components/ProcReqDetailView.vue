@@ -89,6 +89,10 @@ const menuItems = computed(() => {
 
 /** Daftar anak dari bundel. */
 const items = computed(() => props.row.items ?? []);
+/** True bila paket memakai multi ruang lingkup. */
+const isMultiLingkup = computed(() => String(props.row.struktur_lingkup ?? '') === 'multi');
+/** Kartu ruang lingkup dari proc_req_get. */
+const lingkupRows = computed(() => (Array.isArray(props.row.lingkup) ? props.row.lingkup : []));
 const tahap = computed(() => props.row.tahap ?? []);
 const persyaratan = computed(() => props.row.persyaratan ?? []);
 const dokumen = computed(() => props.row.dokumen ?? []);
@@ -96,6 +100,22 @@ const vendors = computed(() => props.row.vendors ?? []);
 const timUser = computed(() => (props.row.tim ?? []).filter((t) => t.peran === 'user'));
 const timPengadaan = computed(() => (props.row.tim ?? []).filter((t) => t.peran === 'pengadaan'));
 const aktivitas = computed(() => props.row.aktivitas ?? []);
+
+/** Item yang di-assign ke satu ruang lingkup. */
+function itemsForLingkup(lingkupId) {
+  const lid = String(lingkupId ?? '');
+  return items.value.filter((it) => String(it.paket_lingkup_id ?? '') === lid);
+}
+
+/** Label skema PO/SPK. */
+function skemaLabel(v) {
+  return String(v ?? '').toLowerCase() === 'spk' ? 'SPK' : 'PO';
+}
+
+/** Subtotal HPS satu lingkup. */
+function lingkupSubtotal(lingkupId) {
+  return itemsForLingkup(lingkupId).reduce((a, it) => a + Number(it.subtotal || 0), 0);
+}
 
 /** Jumlah sumber berbeda (PR atau paket RUP) untuk kartu angka. */
 const jumlahSumber = computed(() => {
@@ -252,9 +272,13 @@ function toggleMenu(event) {
             <dt>Unit Kerja</dt><dd>{{ dash(row.unit_nama) }}</dd>
             <dt>Tahun Anggaran</dt><dd>{{ tahun || '—' }}</dd>
             <dt>Metode Pengadaan</dt><dd>{{ dash(row.metode_nama) }}</dd>
-            <dt>Jenis Pengadaan</dt><dd>{{ dash(row.jenis_pengadaan_nama) }}</dd>
-            <dt>Kategori</dt><dd>{{ dash(row.kategori) }}</dd>
-            <dt>Jenis Kontrak</dt><dd>{{ dash(row.jenis_kontrak) }}</dd>
+            <dt>Struktur Pengadaan</dt>
+            <dd>{{ isMultiLingkup ? 'Multi ruang lingkup' : 'Satu ruang lingkup' }}</dd>
+            <template v-if="!isMultiLingkup">
+              <dt>Jenis Pengadaan</dt><dd>{{ dash(row.jenis_pengadaan_nama) }}</dd>
+              <dt>Kategori</dt><dd>{{ dash(row.kategori) }}</dd>
+              <dt>Jenis Kontrak</dt><dd>{{ dash(row.jenis_kontrak) }}</dd>
+            </template>
             <dt>Lokasi Pekerjaan</dt><dd>{{ dash(row.lokasi) }}</dd>
             <dt>TKDN</dt><dd>{{ row.tkdn == null ? '—' : `${row.tkdn}%` }}</dd>
             <dt>KBLI</dt><dd>{{ list(row.kbli) }}</dd>
@@ -280,7 +304,46 @@ function toggleMenu(event) {
           </div>
         </section>
 
-        <section class="pl-d-card">
+        <section v-if="isMultiLingkup" class="pl-d-card">
+          <h2 class="pl-d-card-title"><i class="pi pi-objects-column" aria-hidden="true"></i>Ruang Lingkup</h2>
+          <div v-if="!lingkupRows.length" class="pl-empty">
+            <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+            <p>Belum ada ruang lingkup tersimpan.</p>
+          </div>
+          <div
+            v-for="(L, li) in lingkupRows"
+            :key="L.paket_lingkup_id || li"
+            class="pl-d-lingkup"
+          >
+            <h3>{{ li + 1 }}. {{ L.nama || 'Ruang lingkup' }}</h3>
+            <dl class="pl-d-dl pl-d-dl--compact">
+              <dt>Jenis pengadaan</dt><dd>{{ dash(L.jenis_pengadaan_nama) }}</dd>
+              <dt>Jenis kontrak</dt><dd>{{ dash(L.jenis_kontrak) }}</dd>
+              <dt>Skema</dt><dd>{{ skemaLabel(L.skema_pengikatan) }}</dd>
+            </dl>
+            <div class="pl-table-scroll">
+              <DataTable :value="itemsForLingkup(L.paket_lingkup_id)" data-key="proc_req_item_id" size="small">
+                <template #empty>
+                  <div class="pl-empty"><p>Belum ada item di lingkup ini.</p></div>
+                </template>
+                <Column header="No" style="width: 3rem"><template #body="{ index }">{{ index + 1 }}</template></Column>
+                <Column header="Item">
+                  <template #body="{ data }">
+                    {{ data.nama }}
+                    <span v-if="data.spesifikasi" class="pl-sub">{{ data.spesifikasi }}</span>
+                  </template>
+                </Column>
+                <Column header="Qty"><template #body="{ data }">{{ Number(data.qty) }} {{ data.satuan || '' }}</template></Column>
+                <Column header="Subtotal"><template #body="{ data }"><strong>{{ money(data.subtotal) }}</strong></template></Column>
+                <Column header="Sumber"><template #body="{ data }"><span class="pl-sub">{{ sumberItem(data) || '—' }}</span></template></Column>
+              </DataTable>
+            </div>
+            <p class="pl-d-lingkup-total">Subtotal: <strong>{{ money(lingkupSubtotal(L.paket_lingkup_id)) }}</strong></p>
+          </div>
+          <p class="pl-d-lingkup-total">Total HPS: <strong>{{ money(row.hps) }}</strong></p>
+        </section>
+
+        <section v-else class="pl-d-card">
           <h2 class="pl-d-card-title"><i class="pi pi-list" aria-hidden="true"></i>Sumber &amp; Item</h2>
           <div class="pl-table-scroll">
             <DataTable :value="items" data-key="proc_req_item_id" size="small">

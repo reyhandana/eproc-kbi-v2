@@ -1,6 +1,6 @@
 <script setup>
 /**
- * Profil evaluasi: daftar profil (Card/AppTable), komponen, set default, katalog baca.
+ * Profil evaluasi: daftar profil (pl-page), komponen, set default, katalog baca.
  */
 // ============================================================
 // IMPORTS
@@ -8,28 +8,22 @@
 import { computed, onMounted, ref } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
+import DataTable from 'primevue/datatable';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
+import Menu from 'primevue/menu';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tab from 'primevue/tab';
 import TabList from 'primevue/tablist';
-import TabPanel from 'primevue/tabpanel';
-import TabPanels from 'primevue/tabpanels';
 import Tabs from 'primevue/tabs';
-import Tag from 'primevue/tag';
-import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import AppTable from '@/components/ui/AppTable.vue';
-import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import emptyTableImg from '@/assets/fw-empty-table.png';
+import { useAuthStore } from '@/stores/auth';
 import { profilBolehDitawarkanSebagaiDefault, unwrapList } from '../../_shared/eprocMdHelpers.ts';
 
 // ============================================================
@@ -51,7 +45,9 @@ const { can } = useRbac(props.moduleId);
 const toast = useToast();
 const { confirmDelete } = useSwal();
 const { formatUserFacingError } = useUtils();
-const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions } = useFwTablePagination();
+/** Metadata modul dari pohon boot. */
+const auth = useAuthStore();
 
 // ============================================================
 // LOCAL STATE
@@ -102,6 +98,10 @@ const komponenFormMode = ref('create');
 const komponenForm = ref({});
 /** Menyimpan komponen. */
 const komponenSaving = ref(false);
+/** Menu kebab + baris aktif. */
+const rowMenuRef = ref(null);
+/** Baris yang menu kebab-nya sedang dibuka. */
+const menuRow = ref(null);
 /** Dialog set default. */
 const showDefault = ref(false);
 /** Draft set default. */
@@ -140,19 +140,94 @@ const canKomponenUpdate = computed(() => can('evaluasi_metode_komponen_update'))
 const canKomponenDelete = computed(() => can('evaluasi_metode_komponen_delete'));
 /** RBAC set default. */
 const canSetDefault = computed(() => can('evaluasi_metode_set_default'));
-/** Offset nomor baris profil. */
-const rowNumberOffset = computed(() => first.value);
+
+/** Cari node modul di pohon boot. */
+function findAuthModuleById(nodes, moduleId) {
+  const id = String(moduleId ?? '').trim();
+  if (!id || !Array.isArray(nodes)) return null;
+  for (const n of nodes) {
+    if (!n || typeof n !== 'object') continue;
+    if (String(n.module_id ?? '') === id) return n;
+    const found = findAuthModuleById(n.children, moduleId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Baris fw_modules untuk layar ini. */
+const fwModule = computed(() => findAuthModuleById(auth.modules, props.moduleId));
+/** Judul halaman dari metadata. */
+const pageTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Profil Evaluasi');
+/** Subjudul dari description. */
+const pageSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
+/** Grup breadcrumb (segmen ke-2 menu). */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Label breadcrumb terakhir. */
+const breadcrumbCurrent = computed(() => {
+  const m = pageTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : pageTitle.value;
+});
+
+/** Halaman aktif (1-based). */
+const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
+/** Jumlah halaman. */
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / limit.value)));
+/** Jendela nomor halaman (maks. 5). */
+const pageNumbers = computed(() => {
+  const size = Math.min(5, pageCount.value);
+  let start = Math.max(1, currentPage.value - 2);
+  if (start + size - 1 > pageCount.value) start = pageCount.value - size + 1;
+  return Array.from({ length: size }, (_, i) => start + i);
+});
+/** Teks rentang baris di pager. */
+const rangeText = computed(() =>
+  total.value === 0 ? '0' : `${first.value + 1}–${Math.min(first.value + limit.value, total.value)}`,
+);
+/** Opsi baris per halaman. */
+const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+/** Label status profil untuk pil. */
+const statusLabel = {
+  draft: 'Draft',
+  aktif: 'Aktif',
+  nonaktif: 'Nonaktif',
+};
+/** Kelas pil status profil. */
+function statusPillClass(status) {
+  if (status === 'aktif') return 'pl-bool--yes';
+  if (status === 'nonaktif') return 'pl-bool--no';
+  return 'pl-bool--warn';
+}
+/** Item menu kebab per baris profil. */
+const rowMenuItems = computed(() => {
+  const r = menuRow.value;
+  if (!r) return [];
+  const items = [
+    { label: 'Komponen', icon: 'pi pi-percentage', command: () => openKomponen(r) },
+  ];
+  if (canSetDefault.value && profilBolehDitawarkanSebagaiDefault(r.evaluasi_metode_status)) {
+    items.push({ label: 'Jadikan default', icon: 'pi pi-bookmark', command: () => openDefault(r) });
+  }
+  if (canUpdate.value) {
+    items.push({ label: 'Ubah', icon: 'pi pi-pencil', command: () => openEdit(r) });
+  }
+  if (canDelete.value) {
+    items.push({ label: 'Hapus', icon: 'pi pi-trash', class: 'pl-menu-danger', command: () => handleDelete(r) });
+  }
+  return items;
+});
+
+/** Nomor urut baris lintas halaman. */
+function rowNo(index) {
+  return first.value + index + 1;
+}
 
 // ============================================================
 // HANDLERS
 // ============================================================
-/** Severity tag status profil. */
-function statusSeverity(status) {
-  if (status === 'aktif') return 'success';
-  if (status === 'nonaktif') return 'secondary';
-  return 'warn';
-}
-
 /** Muat katalog formula & tipe ronde (baca). */
 async function loadCatalogs() {
   const [fRes, rRes] = await Promise.all([
@@ -193,10 +268,44 @@ function handleSearch() {
   void loadList();
 }
 
-/** Ganti halaman daftar profil. */
-function onPage(event) {
-  onPaginatorPage(event);
+/** Bersihkan kata kunci lalu muat ulang. */
+function clearKeyword() {
+  keyword.value = '';
+  handleSearch();
+}
+
+/** Enter di kolom cari. */
+function onSearchKeydown(e) {
+  if (e.key === 'Enter') handleSearch();
+}
+
+/** Pindah halaman bernomor. */
+function goPage(p) {
+  const page = Math.min(Math.max(1, p), pageCount.value);
+  first.value = (page - 1) * limit.value;
   void loadList();
+}
+
+/** Ganti baris per halaman. */
+function onRowsChange() {
+  first.value = 0;
+  void loadList();
+}
+
+/** Buka menu kebab baris. */
+function openRowMenu(event, row) {
+  menuRow.value = row;
+  rowMenuRef.value?.toggle(event);
+}
+
+/** Muat ulang daftar + katalog. */
+async function reloadAll() {
+  try {
+    await loadCatalogs();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  }
+  await loadList();
 }
 
 /** Form profil kosong. */
@@ -399,169 +508,237 @@ defineExpose({ reload: loadList });
 </script>
 
 <template>
-  <div class="emp-profil">
-    <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+  <div class="eproc-master-page">
+    <div class="pl-page">
+      <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+        <i class="pi pi-home" aria-hidden="true"></i>
+        <template v-if="breadcrumbGroup">
+          <i class="pi pi-angle-right" aria-hidden="true"></i>
+          <span>{{ breadcrumbGroup }}</span>
+        </template>
+        <span class="pl-crumbs-sep">/</span>
+        <strong>{{ breadcrumbCurrent }}</strong>
+      </nav>
 
-    <Message class="emp-info" severity="info" :closable="false">
-      Rumus pemenang tidak dihitung di sini. Katalog formula hanya dibaca; komponen berbobot disimpan sebagai data.
-      Total bobot skor harus 100. Harga otomatis tidak memakai skor evaluator.
-    </Message>
-
-    <Tabs v-model:value="subView">
-      <TabList>
-        <Tab value="profil"><span class="emp-tab"><i class="pi pi-sliders-h" aria-hidden="true" /> Profil</span></Tab>
-        <Tab value="formula"><span class="emp-tab"><i class="pi pi-book" aria-hidden="true" /> Katalog formula</span></Tab>
-        <Tab value="ronde"><span class="emp-tab"><i class="pi pi-replay" aria-hidden="true" /> Tipe ronde</span></Tab>
-      </TabList>
-      <TabPanels>
-        <TabPanel value="profil">
-          <AppTable
-            :items="rows"
+      <header class="pl-head">
+        <div class="min-w-0">
+          <h1 class="pl-title">{{ pageTitle }}</h1>
+          <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
+        </div>
+        <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+          <Button
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
+            size="small"
+            aria-label="Muat ulang daftar"
             :loading="loading"
-            data-key="evaluasi_metode_id"
-            row-numbers
-            :row-number-offset="rowNumberOffset"
-            :fill-viewport="false"
-          >
-            <template #toolbar>
-              <AppTableToolbar>
-                <AppTableSearchBar :loading="loading" :show-filter="false" @search="handleSearch">
-                  <template #search>
-                    <IconField>
-                      <InputIcon class="pi pi-search" />
-                      <InputText
-                        v-model="keyword"
-                        size="small"
-                        placeholder="Cari nama profil atau formula…"
-                        style="min-width: 14rem; max-width: 22rem"
-                        @keyup.enter="handleSearch"
-                      />
-                    </IconField>
-                  </template>
-                  <template #actions>
-                    <Button
-                      icon="pi pi-refresh"
-                      severity="secondary"
-                      outlined
-                      rounded
-                      size="small"
-                      aria-label="Muat ulang"
-                      :loading="loading"
-                      @click="loadList"
-                    />
-                    <Button v-if="canInsert" label="Tambah profil" icon="pi pi-plus" size="small" @click="openCreate" />
-                  </template>
-                </AppTableSearchBar>
-              </AppTableToolbar>
-            </template>
+            @click="reloadAll"
+          />
+          <Button
+            v-if="canInsert && subView === 'profil'"
+            label="Tambah profil"
+            icon="pi pi-plus"
+            size="small"
+            class="pl-add"
+            @click="openCreate"
+          />
+        </div>
+      </header>
 
+      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+      <Message class="pl-note" severity="info" :closable="false">
+        Rumus pemenang tidak dihitung di sini. Katalog formula hanya dibaca; komponen berbobot disimpan sebagai data.
+        Total bobot skor harus 100. Harga otomatis tidak memakai skor evaluator.
+      </Message>
+
+      <section v-if="subView === 'profil'" class="pl-filters">
+        <div class="pl-search">
+          <i class="pi pi-search" aria-hidden="true"></i>
+          <input
+            v-model="keyword"
+            type="text"
+            placeholder="Cari nama profil atau formula…"
+            aria-label="Cari nama profil atau formula"
+            @keydown="onSearchKeydown"
+          />
+          <button
+            v-if="keyword"
+            type="button"
+            class="pl-search-clear"
+            aria-label="Hapus kata kunci"
+            @click="clearKeyword"
+          >
+            <i class="pi pi-times" aria-hidden="true"></i>
+          </button>
+        </div>
+      </section>
+
+      <section class="pl-tabs-wrap">
+        <Tabs v-model:value="subView">
+          <TabList>
+            <Tab value="profil">
+              <span class="emp-tab"><i class="pi pi-sliders-h" aria-hidden="true" /> Profil</span>
+            </Tab>
+            <Tab value="formula">
+              <span class="emp-tab"><i class="pi pi-book" aria-hidden="true" /> Katalog formula</span>
+            </Tab>
+            <Tab value="ronde">
+              <span class="emp-tab"><i class="pi pi-replay" aria-hidden="true" /> Tipe ronde</span>
+            </Tab>
+          </TabList>
+        </Tabs>
+      </section>
+
+      <section v-if="subView === 'profil'" class="pl-table-card">
+        <div class="pl-table-scroll">
+          <DataTable :value="rows" :loading="loading" data-key="evaluasi_metode_id" lazy class="pl-table">
+            <template #empty>
+              <div class="pl-empty">
+                <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                <p>Belum ada profil untuk filter ini. Susun profil dari katalog formula, lalu atur komponen berbobot bila diperlukan.</p>
+              </div>
+            </template>
+            <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+              <template #body="{ index }">
+                <span class="pl-row-no">{{ rowNo(index) }}</span>
+              </template>
+            </Column>
             <Column header="Profil" style="min-width: 10rem">
               <template #body="{ data }">
-                <AppHighlightText :text="data.evaluasi_metode_nama" :keyword="appliedKeyword" />
+                <button v-if="canUpdate" type="button" class="pl-link" @click="openEdit(data)">
+                  <AppHighlightText :text="data.evaluasi_metode_nama || '—'" :keyword="appliedKeyword" />
+                </button>
+                <AppHighlightText v-else :text="data.evaluasi_metode_nama || '—'" :keyword="appliedKeyword" />
               </template>
             </Column>
             <Column header="Formula" style="min-width: 9rem">
               <template #body="{ data }">
-                <AppHighlightText :text="data.evaluasi_formula_nama" :keyword="appliedKeyword" />
+                <AppHighlightText :text="data.evaluasi_formula_nama || '—'" :keyword="appliedKeyword" />
               </template>
             </Column>
-            <Column header="Status" style="width: 7rem">
+            <Column header="Status" style="width: 7.5rem">
               <template #body="{ data }">
-                <Tag :value="data.evaluasi_metode_status" :severity="statusSeverity(data.evaluasi_metode_status)" />
+                <span class="pl-bool" :class="statusPillClass(data.evaluasi_metode_status)">
+                  {{ statusLabel[data.evaluasi_metode_status] || data.evaluasi_metode_status || '—' }}
+                </span>
               </template>
             </Column>
-            <Column header="" style="width: 10rem" body-class="text-right">
+            <Column header="Aksi" style="width: 9rem">
               <template #body="{ data }">
-                <div class="emp-row-actions">
-                  <Button
-                    icon="pi pi-percentage"
-                    text
-                    rounded
-                    size="small"
-                    aria-label="Komponen"
-                    @click="openKomponen(data)"
-                  />
-                  <Button
-                    v-if="canSetDefault && profilBolehDitawarkanSebagaiDefault(data.evaluasi_metode_status)"
-                    icon="pi pi-bookmark"
-                    text
-                    rounded
-                    size="small"
-                    aria-label="Jadikan default"
-                    @click="openDefault(data)"
-                  />
-                  <Button
+                <div class="pl-actions">
+                  <button type="button" class="pl-icon-btn" aria-label="Komponen" @click="openKomponen(data)">
+                    <i class="pi pi-percentage" aria-hidden="true"></i>
+                  </button>
+                  <button
                     v-if="canUpdate"
-                    icon="pi pi-pencil"
-                    text
-                    rounded
-                    size="small"
+                    type="button"
+                    class="pl-icon-btn"
                     aria-label="Ubah"
                     @click="openEdit(data)"
-                  />
-                  <Button
-                    v-if="canDelete"
-                    icon="pi pi-trash"
-                    text
-                    rounded
-                    size="small"
-                    severity="danger"
-                    aria-label="Hapus"
-                    @click="handleDelete(data)"
-                  />
+                  >
+                    <i class="pi pi-pencil" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="pl-icon-btn"
+                    aria-label="Aksi lainnya"
+                    aria-haspopup="true"
+                    @click="openRowMenu($event, data)"
+                  >
+                    <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+                  </button>
                 </div>
               </template>
             </Column>
+          </DataTable>
+        </div>
+        <Menu ref="rowMenuRef" :model="rowMenuItems" popup />
+        <footer class="pl-pager">
+          <div class="pl-pager-left">
+            <span>Baris per halaman</span>
+            <Select
+              v-model="limit"
+              :options="rowsOptions"
+              size="small"
+              class="pl-pager-select"
+              aria-label="Baris per halaman"
+              @change="onRowsChange"
+            />
+            <span>{{ rangeText }} dari <strong>{{ total }}</strong> profil</span>
+          </div>
+          <nav class="pl-pager-right" aria-label="Navigasi halaman">
+            <button
+              type="button"
+              class="pl-page-btn"
+              :disabled="currentPage <= 1"
+              aria-label="Halaman sebelumnya"
+              @click="goPage(currentPage - 1)"
+            >
+              <i class="pi pi-angle-left" aria-hidden="true"></i>
+            </button>
+            <button
+              v-for="p in pageNumbers"
+              :key="p"
+              type="button"
+              class="pl-page-btn"
+              :class="{ 'pl-page-btn--on': p === currentPage }"
+              :aria-current="p === currentPage ? 'page' : undefined"
+              @click="goPage(p)"
+            >
+              {{ p }}
+            </button>
+            <button
+              type="button"
+              class="pl-page-btn"
+              :disabled="currentPage >= pageCount"
+              aria-label="Halaman berikutnya"
+              @click="goPage(currentPage + 1)"
+            >
+              <i class="pi pi-angle-right" aria-hidden="true"></i>
+            </button>
+          </nav>
+        </footer>
+      </section>
 
+      <section v-else-if="subView === 'formula'" class="pl-table-card">
+        <div class="pl-table-scroll">
+          <DataTable :value="formulaRows" data-key="evaluasi_formula_id" class="pl-table">
             <template #empty>
-              <div class="emp-empty" role="status">
-                <img :src="emptyTableImg" alt="" class="emp-empty-illust" width="220" height="140" />
-                <h3 class="emp-empty-title">Belum ada profil</h3>
-                <p>Susun profil evaluasi dari katalog formula, lalu atur komponen berbobot bila formula memerlukannya.</p>
+              <div class="pl-empty">
+                <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                <p>Katalog formula belum tersedia.</p>
               </div>
             </template>
-            <template #footer>
-              <AppPaginatorBar
-                :first="first"
-                :rows="limit"
-                :total-records="total"
-                :rows-per-page-options="rowsPerPageOptions"
-                record-label="profil"
-                @page="onPage"
-              />
-            </template>
-          </AppTable>
-        </TabPanel>
-
-        <TabPanel value="formula">
-          <AppTable :items="formulaRows" data-key="evaluasi_formula_id" :fill-viewport="false">
             <Column field="evaluasi_formula_kode" header="Kode" style="min-width: 10rem" />
             <Column field="evaluasi_formula_nama" header="Nama" style="min-width: 12rem" />
-            <Column header="Butuh komponen" style="width: 8rem">
+            <Column header="Butuh komponen" style="width: 9rem">
               <template #body="{ data }">
-                <Tag
-                  :value="data.evaluasi_formula_butuh_komponen ? 'Ya' : 'Tidak'"
-                  :severity="data.evaluasi_formula_butuh_komponen ? 'info' : 'secondary'"
-                />
+                <span class="pl-bool" :class="data.evaluasi_formula_butuh_komponen ? 'pl-bool--info' : 'pl-bool--no'">
+                  {{ data.evaluasi_formula_butuh_komponen ? 'Ya' : 'Tidak' }}
+                </span>
               </template>
             </Column>
-            <template #empty>
-              <p class="emp-empty-inline">Katalog formula belum tersedia.</p>
-            </template>
-          </AppTable>
-        </TabPanel>
+          </DataTable>
+        </div>
+      </section>
 
-        <TabPanel value="ronde">
-          <AppTable :items="rondeRows" data-key="bidding_tipe_ronde_id" :fill-viewport="false">
+      <section v-else class="pl-table-card">
+        <div class="pl-table-scroll">
+          <DataTable :value="rondeRows" data-key="bidding_tipe_ronde_id" class="pl-table">
+            <template #empty>
+              <div class="pl-empty">
+                <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                <p>Katalog tipe ronde belum tersedia.</p>
+              </div>
+            </template>
             <Column field="bidding_tipe_ronde_kode" header="Kode" style="min-width: 8rem" />
             <Column field="bidding_tipe_ronde_nama" header="Nama" style="min-width: 10rem" />
-            <template #empty>
-              <p class="emp-empty-inline">Katalog tipe ronde belum tersedia.</p>
-            </template>
-          </AppTable>
-        </TabPanel>
-      </TabPanels>
-    </Tabs>
+          </DataTable>
+        </div>
+      </section>
+    </div>
 
     <AppModalDialog
       v-model:visible="showForm"
@@ -647,15 +824,15 @@ defineExpose({ reload: loadList });
             @click="openKomponenCreate"
           />
         </div>
-        <AppTable :items="komponenRows" data-key="evaluasi_metode_komponen_id" :fill-viewport="false">
+        <DataTable :value="komponenRows" data-key="evaluasi_metode_komponen_id" class="pl-table">
           <Column field="evaluasi_metode_komponen_urutan" header="Urutan" style="width: 5rem" />
           <Column field="evaluasi_metode_komponen_nama" header="Nama" />
           <Column field="evaluasi_metode_komponen_tipe" header="Tipe" />
           <Column field="evaluasi_metode_komponen_sumber" header="Sumber" />
           <Column field="evaluasi_metode_komponen_bobot" header="Bobot" />
-          <Column header="" style="width: 6.5rem" body-class="text-right">
+          <Column header="Aksi" style="width: 6.5rem">
             <template #body="{ data }">
-              <div class="emp-row-actions">
+              <div class="emp-nested-actions">
                 <Button
                   v-if="canKomponenUpdate"
                   icon="pi pi-pencil"
@@ -681,7 +858,7 @@ defineExpose({ reload: loadList });
           <template #empty>
             <p class="emp-empty-inline">Belum ada komponen. Formula tanpa komponen skor tidak wajib diisi.</p>
           </template>
-        </AppTable>
+        </DataTable>
       </div>
     </AppModalDialog>
 
@@ -791,38 +968,10 @@ defineExpose({ reload: loadList });
 </template>
 
 <style scoped>
-.emp-profil {
-  color: var(--fw-text, var(--p-text-color, #0f172a));
-}
-
-.emp-info {
-  margin-bottom: 0.75rem;
-}
-
 .emp-tab {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-}
-
-.emp-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 2rem 1rem;
-  text-align: center;
-  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
-}
-
-.emp-empty-illust {
-  opacity: 0.92;
-}
-
-.emp-empty-title {
-  margin: 0;
-  color: var(--fw-text, var(--p-text-color, #0f172a));
-  font-size: 1rem;
 }
 
 .emp-empty-inline {
@@ -855,16 +1004,15 @@ defineExpose({ reload: loadList });
   color: var(--p-red-500, #ef4444);
 }
 
-.emp-row-actions {
-  display: inline-flex;
-  gap: 0.25rem;
-  justify-content: flex-end;
-}
-
 .emp-nested {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
   min-height: 16rem;
+}
+
+.emp-nested-actions {
+  display: inline-flex;
+  gap: 0.25rem;
 }
 </style>

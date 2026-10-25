@@ -1,5 +1,10 @@
 <script setup>
-import { computed } from 'vue';
+/**
+ * Pratinjau berkas (gambar / PDF) untuk panel detail & dialog.
+ * PDF dimaterialkan ke blob:application/pdf agar penampil bawaan peramban
+ * menampilkan isi (bukan kotak kosong) — termasuk URL /storage dan unggahan lokal.
+ */
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps({
   /** URL berkas untuk pratinjau dan unduh. */
@@ -9,6 +14,13 @@ const props = defineProps({
   /** MIME type atau ekstensi (mis. application/pdf, .png) untuk deteksi pratinjau. */
   mimeOrExt: { type: String, default: '' },
 });
+
+/** URL sumber yang sudah siap ditampilkan (boleh blob: hasil fetch). */
+const displaySrc = ref('');
+/** Sedang memuat PDF dari URL server. */
+const loading = ref(false);
+/** Blob URL yang dibuat komponen ini (harus di-revoke). */
+let ownedBlobUrl = '';
 
 /** URL trim; kosong = tidak ada berkas. */
 const src = computed(() => String(props.url || '').trim());
@@ -37,18 +49,74 @@ const typeHint = computed(() => {
 const previewKind = computed(() => {
   if (!src.value) return 'empty';
   const h = typeHint.value;
-  if (h.includes('pdf') || /\.pdf(\?|$)/.test(h)) return 'pdf';
+  const mime = String(props.mimeOrExt || '').toLowerCase();
+  if (mime === 'application/pdf' || h.includes('pdf') || /\.pdf(\?|$)/.test(h)) return 'pdf';
   if (
-    /^image\//.test(String(props.mimeOrExt || '')) ||
+    /^image\//.test(mime) ||
     /\.(png|jpe?g|webp|gif|bmp|svg)(\?|$)/i.test(h)
   ) {
     return 'image';
   }
+  // blob: tanpa ekstensi di URL — anggap PDF bila mime kosong (unggah dokumen)
+  if (src.value.startsWith('blob:') && !mime) return 'pdf';
   return 'other';
 });
 
 /** Judul aksesibilitas pratinjau PDF. */
 const pdfTitle = computed(() => `Pratinjau PDF: ${displayName.value}`);
+
+/** Lepas blob yang dimiliki komponen. */
+function revokeOwnedBlob() {
+  if (ownedBlobUrl) {
+    URL.revokeObjectURL(ownedBlobUrl);
+    ownedBlobUrl = '';
+  }
+}
+
+/**
+ * Siapkan src tampilan: gambar/blob langsung; PDF dari server di-fetch
+ * lalu dibuat ulang sebagai blob agar Content-Type pasti application/pdf.
+ */
+async function prepareDisplay(url, kind) {
+  revokeOwnedBlob();
+  displaySrc.value = '';
+  loading.value = false;
+  if (!url || kind === 'empty' || kind === 'other') {
+    if (kind === 'other') displaySrc.value = url;
+    return;
+  }
+  if (kind === 'image' || url.startsWith('blob:')) {
+    displaySrc.value = url;
+    return;
+  }
+  // PDF dari /storage atau URL http(s)
+  loading.value = true;
+  try {
+    const res = await fetch(url, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = await res.arrayBuffer();
+    const blob = new Blob([buf], { type: 'application/pdf' });
+    ownedBlobUrl = URL.createObjectURL(blob);
+    displaySrc.value = ownedBlobUrl;
+  } catch {
+    // Fallback: URL asli + parameter penampil bawaan
+    displaySrc.value = url.includes('#') ? url : `${url}#view=FitH&navpanes=0`;
+  } finally {
+    loading.value = false;
+  }
+}
+
+watch(
+  [src, previewKind],
+  ([u, k]) => {
+    prepareDisplay(u, k);
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  revokeOwnedBlob();
+});
 </script>
 
 <template>
@@ -64,34 +132,47 @@ const pdfTitle = computed(() => `Pratinjau PDF: ${displayName.value}`);
         <a
           class="p-button p-component p-button-sm p-button-outlined p-button-secondary app-doc-preview__dl"
           :href="src"
-          :download="displayName !== 'Berkas' ? displayName : undefined"
+          target="_blank"
           rel="noopener noreferrer"
-          :aria-label="`Unduh ${displayName}`"
+          :aria-label="`Buka ${displayName}`"
         >
-          <span class="p-button-icon pi pi-download" aria-hidden="true"></span>
-          <span class="p-button-label">Unduh</span>
+          <span class="p-button-icon pi pi-external-link" aria-hidden="true"></span>
+          <span class="p-button-label">Buka</span>
         </a>
       </div>
 
+      <div v-if="loading" class="app-doc-preview__empty">
+        <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+        <p>Memuat pratinjau…</p>
+      </div>
+
       <img
-        v-if="previewKind === 'image'"
-        :src="src"
+        v-else-if="previewKind === 'image' && displaySrc"
+        :src="displaySrc"
         :alt="`Pratinjau gambar: ${displayName}`"
         class="app-doc-preview__img"
       />
+
+      <!-- object + iframe: object sering lebih andal menampilkan isi PDF di dalam dialog -->
       <object
-        v-else-if="previewKind === 'pdf'"
-        :data="`${src}#view=FitH`"
+        v-else-if="previewKind === 'pdf' && displaySrc"
+        :key="displaySrc"
+        :data="displaySrc"
         type="application/pdf"
         class="app-doc-preview__frame"
         :aria-label="pdfTitle"
       >
-        <iframe :src="src" class="app-doc-preview__frame" :title="pdfTitle"></iframe>
+        <iframe
+          :src="displaySrc"
+          class="app-doc-preview__frame app-doc-preview__frame--inner"
+          :title="pdfTitle"
+        />
       </object>
-      <div v-else class="app-doc-preview__empty app-doc-preview__empty--other">
+
+      <div v-else-if="previewKind === 'other'" class="app-doc-preview__empty app-doc-preview__empty--other">
         <i class="pi pi-file" aria-hidden="true"></i>
         <p>Pratinjau langsung tidak tersedia untuk jenis berkas ini.</p>
-        <p class="app-doc-preview__hint">Gunakan tombol Unduh untuk membuka berkas.</p>
+        <p class="app-doc-preview__hint">Gunakan tombol Buka untuk membuka berkas.</p>
       </div>
     </template>
   </div>
@@ -103,6 +184,7 @@ const pdfTitle = computed(() => `Pratinjau PDF: ${displayName.value}`);
   flex-direction: column;
   gap: 0.5rem;
   min-height: 0;
+  flex: 1 1 auto;
   font-size: var(--fw-font-size-sm, 0.85rem);
   color: var(--fw-text, var(--p-text-color));
 }
@@ -123,8 +205,7 @@ const pdfTitle = computed(() => `Pratinjau PDF: ${displayName.value}`);
   white-space: nowrap;
 }
 
-.app-doc-preview__img,
-.app-doc-preview__frame {
+.app-doc-preview__img {
   width: 100%;
   max-height: min(70vh, 32rem);
   min-height: 12rem;
@@ -136,6 +217,18 @@ const pdfTitle = computed(() => `Pratinjau PDF: ${displayName.value}`);
 
 .app-doc-preview__frame {
   display: block;
+  width: 100%;
+  height: min(55vh, 28rem);
+  min-height: 22rem;
+  border: 1px solid var(--fw-border, var(--p-content-border-color));
+  border-radius: var(--fw-radius, 0.5rem);
+  background: var(--p-content-background, #fff);
+}
+
+.app-doc-preview__frame--inner {
+  border: 0;
+  min-height: 22rem;
+  height: 100%;
 }
 
 .app-doc-preview__empty {
@@ -149,6 +242,7 @@ const pdfTitle = computed(() => `Pratinjau PDF: ${displayName.value}`);
   border: 1px dashed var(--fw-border, var(--p-content-border-color));
   border-radius: var(--fw-radius, 0.5rem);
   color: var(--p-text-muted-color, #64748b);
+  min-height: 12rem;
 }
 
 .app-doc-preview__empty .pi {

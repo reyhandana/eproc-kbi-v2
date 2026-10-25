@@ -143,7 +143,7 @@ const formTitle = computed(() => (hasId.value ? 'Ubah Penyedia' : 'Tambah Penyed
 /** Perorangan menyembunyikan tab NIB, Akta, Manajerial. */
 const perorangan = computed(() => form.vendor_tipe === 'perorangan');
 /** Tab yang tampil. */
-const PROFILE_TABS = new Set(['identitas', 'pic', 'alamat', 'pembayaran', 'pengalaman']);
+const PROFILE_TABS = new Set(['identitas', 'nib', 'izin', 'akta', 'manajerial', 'pajak', 'keuangan', 'pic', 'alamat', 'pembayaran', 'pengalaman']);
 const tabs = computed(() => TAB_ORDER.filter((t) => PROFILE_TABS.has(t.id) && !(t.badanOnly && perorangan.value)));
 
 /** Daftar baris per tab (dari bundel). */
@@ -165,6 +165,8 @@ const ruleValues = computed(() => ({
   izin_count: rowsOf('izin').length,
   akta_count: rowsOf('akta').length,
   pengurus_count: rowsOf('manajerial').length,
+  pajak_count: rowsOf('pajak').length,
+  keuangan_count: rowsOf('keuangan').length,
   bank_count: rowsOf('pembayaran').length,
   pengalaman_count: rowsOf('pengalaman').length,
 }));
@@ -497,7 +499,7 @@ function buildDialogValues(def, row) {
 /** Penyedia Aktif yang mengubah datanya sendiri (kebijakan: data kritis → verifikasi ulang). */
 const activeOwnVendor = computed(() => Boolean(bundle.value?.is_own_data) && bundle.value?.vendor?.vendor_status === 'active');
 /** Tab data kritis (legalitas) — mengubahnya mengembalikan status ke Draft. */
-const CRITICAL_TABS = ['nib', 'izin', 'akta', 'manajerial'];
+const CRITICAL_TABS = ['nib', 'izin', 'akta', 'manajerial', 'pajak', 'keuangan'];
 
 /** Buka dialog tambah/ubah baris; penyedia Aktif diminta konfirmasi dulu untuk tab data kritis. */
 async function openRowDialog(tabId, row = null) {
@@ -654,7 +656,7 @@ onMounted(boot);
       <div v-if="loading" class="re-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
       <Message v-if="formError" severity="error" :closable="false">{{ formError }}</Message>
       <Message v-if="activeOwnVendor" severity="warn" :closable="false">
-        Penyedia Anda berstatus Aktif. Mengubah data legalitas (nama, NPWP, NIB/KBLI, izin, akta, manajerial, dan berkas dokumen) mengembalikan status ke Draft dan perlu diverifikasi ulang. Perubahan kontak, alamat, rekening, PIC, pengalaman, serta logo/KOP langsung tersimpan.
+        Penyedia Anda berstatus Aktif. Mengubah data legalitas (nama, NPWP, NIB/KBLI, izin, akta, manajerial, laporan pajak/keuangan, dan berkas dokumen) mengembalikan status ke Draft dan perlu diverifikasi ulang. Perubahan kontak, alamat, rekening, PIC, pengalaman, serta logo/KOP langsung tersimpan.
       </Message>
       <Message v-if="!editable" severity="info" :closable="false">
         Data penyedia sedang diverifikasi atau tidak dapat diubah pada status ini.

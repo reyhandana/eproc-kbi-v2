@@ -31,24 +31,28 @@
 
 ## 2. Section menu
 
-Nomor section mengikuti skrip yang sudah jalan (`208`, `275`, `254`, `151`).
+**Keputusan 2026-10-25 (override peta awal):** semua dashboard produk digabung di section **`005;Dashboard`**. Skrip: `docs/database/script/312_menu_dashboard_section_unify.sql`.
 
 ```text
-005 Dashboard                  009 Requisition
-  dashboard-eksekutif            dashboard-permintaan
-  dashboard-vendor               request, plan, …
+005 Dashboard
+  1 dashboard-eksekutif
+  2 dashboard-procurement
+  3 contract-dashboard
+  4 dashboard-vendor
+  5 dashboard-permintaan   (gelombang 3, belum ada)
+  6 dashboard-harga        (gelombang 5, belum ada)
 
-011 Procurement                012 Contract Management
-  dashboard-procurement          contract-dashboard
-  dashboard-harga                contract, contract-view, …
-  paket, …
+009 Requisition            011 Procurement / 012 Contract / 013 Vendor Mgmt
+  request, plan, …           paket, contract, vendor, … (tanpa dashboard)
 
-013 Vendor Management          015 Vendor
-  vendor, vendor-edit, …         vendor-dashboard
-                                 paket-pekerjaan, paket-saya, …
+015 Vendor
+  vendor-dashboard           ← beranda akun penyedia (tetap di sini)
+  paket-pekerjaan, paket-saya, …
 ```
 
-`first_load_module` grup `executive` diarahkan ke `dashboard-eksekutif` pada gelombang 1. Grup `vendor` tetap `vendor-dashboard`.
+`dashboard` (FW welcome) tetap `onmenu=0`. `dev-ref-dashboard-customer` tetap di Developer.
+
+`first_load_module` grup `executive` → `dashboard-eksekutif`. Grup `vendor` tetap `vendor-dashboard`.
 
 ## 3. Aturan bersama
 

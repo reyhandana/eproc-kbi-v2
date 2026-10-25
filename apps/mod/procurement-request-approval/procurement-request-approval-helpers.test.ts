@@ -47,13 +47,13 @@ describe('parseApprovalStatus', () => {
 
 describe('resolveApprovalSort', () => {
     it('kunci whitelist + arah', () => {
-        assert.deepEqual(resolveApprovalSort('hps', 'desc', true), { column: 'p.hps', dir: 'desc' });
+        assert.deepEqual(resolveApprovalSort('hps', 'desc', true), { column: 'p.paket_hps', dir: 'desc' });
         assert.deepEqual(resolveApprovalSort('DIAJUKAN', 'x', true), { column: 'i.created_at', dir: 'asc' });
-        assert.deepEqual(resolveApprovalSort('judul', 'asc', false), { column: 'p.proc_req_judul', dir: 'asc' });
+        assert.deepEqual(resolveApprovalSort('judul', 'asc', false), { column: 'p.paket_judul', dir: 'asc' });
         assert.deepEqual(resolveApprovalSort('unit', 'asc', false), { column: 'org.organisasi_nama', dir: 'asc' });
     });
     it('kunci asing → null', () => {
-        assert.equal(resolveApprovalSort('p.proc_req_judul; drop table x', 'asc', true), null);
+        assert.equal(resolveApprovalSort('p.paket_judul; drop table x', 'asc', true), null);
         assert.equal(resolveApprovalSort('', 'asc', true), null);
     });
     it('metode tanpa join master → null', () => {

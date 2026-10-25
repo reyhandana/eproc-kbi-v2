@@ -150,7 +150,7 @@ module_id  dashboard-permintaan
 module     DashboardPermintaan
 name       Dashboard Permintaan
 menu       005;Dashboard;ti ti-layout-dashboard/
-icon       ti ti-file-description
+icon       ti ti-file-text
 onmenu     1
 onview     tabpanel
 sort_order 5

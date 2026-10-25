@@ -49,7 +49,7 @@ Tidak menulis.
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `vendor-profile` / `vendor-kualifikasi` / `paket-pekerjaan` / `paket-saya` | buka tab | `openModule` dari shell, bukan `module()` lintas modul |
+| `vendor-profile` / `paket-pekerjaan` / `paket-saya` | buka tab | `openModule` dari shell, bukan `module()` lintas modul |
 | `vendor-profile-edit` | buka form | composable `useVendorProfileEdit` |
 | `procurement-process-vendor` | buka kertas kerja | composable `useProcurementProcessVendor` |
 | `dashboard-vendor` | terpisah | tidak dipindah; bukan beranda ini |

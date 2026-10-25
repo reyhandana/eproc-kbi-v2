@@ -92,6 +92,10 @@ const detail = ref(null);
 const organisasiOptions = ref([]);
 /** Opsi master item (picklist modul ini). */
 const mdItemOptions = ref([]);
+/** Jenis pengadaan tenant, untuk menyelaraskan kategori kebutuhan dengan katalog item. */
+const jenisPengadaanOptions = ref([]);
+/** Kelompok induk untuk dialog tambah item (kosong bila pohon belum tersedia). */
+const kelompokOptions = ref([]);
 /** Dialog "Tambah item baru" ke master item: terbuka, indeks baris rincian tujuan, nama awal, simpan, galat. */
 const itemBaru = reactive({ visible: false, namaAwal: '', saving: false, error: '' });
 /** Dialog isi rincian (tambah / ubah): terbuka, mode, indeks baris yang diubah (null = baru), baris awal. */
@@ -600,12 +604,46 @@ function cloneLingkup(row) {
   };
 }
 
-/** Muat / cari master item di server (filter Select). */
+/** Id jenis yang cocok dengan teks kategori; kategori bebas tidak memakai id lama. */
+function jenisIdUntukItem() {
+  const text = String(form.request_kategori ?? '').trim().toLowerCase();
+  if (text && jenisPengadaanOptions.value.length) {
+    const hit = jenisPengadaanOptions.value.find(
+      (row) => String(row.jenis_pengadaan_nama ?? '').trim().toLowerCase() === text,
+    );
+    return hit?.jenis_pengadaan_id ?? null;
+  }
+  return form.jenis_pengadaan_id || null;
+}
+
+/** Nama jenis untuk dialog item baru. */
+function jenisNamaUntukItem() {
+  const id = jenisIdUntukItem();
+  const hit = jenisPengadaanOptions.value.find((row) => String(row.jenis_pengadaan_id) === String(id));
+  return hit?.jenis_pengadaan_nama || (id ? String(form.request_kategori ?? '').trim() : '');
+}
+
+/** Samakan jenis tersimpan dengan kategori kebutuhan. Teks yang tidak cocok mengosongkan jenis. */
+function syncJenisDariKategori() {
+  if (!jenisPengadaanOptions.value.length) return;
+  const text = String(form.request_kategori ?? '').trim().toLowerCase();
+  if (!text) return;
+  const hit = jenisPengadaanOptions.value.find(
+    (row) => String(row.jenis_pengadaan_nama ?? '').trim().toLowerCase() === text,
+  );
+  form.jenis_pengadaan_id = hit?.jenis_pengadaan_id ?? null;
+}
+
+/** Muat / cari master item di server (filter Select), disaring jenis bila kategori cocok. */
 async function searchMdItem(keyword) {
   try {
     const kw = String(keyword ?? '').trim();
     lastItemKeyword.value = kw;
-    const res = await module(MODULE_ID, 'data', 'item_picklist', { keyword: kw || undefined });
+    const jenisId = jenisIdUntukItem();
+    const res = await module(MODULE_ID, 'data', 'item_picklist', {
+      keyword: kw || undefined,
+      jenis_pengadaan_id: jenisId || undefined,
+    });
     const found = unwrapList(res.result);
     const selectedIds = new Set(
       (lingkupDraft.value?.items ?? [])
@@ -629,11 +667,26 @@ async function searchMdItem(keyword) {
   }
 }
 
+/** Kelompok sejenis untuk induk item baru. */
+async function muatKelompokItem() {
+  try {
+    const jenisId = jenisIdUntukItem();
+    const res = await module(MODULE_ID, 'data', 'item_picklist', {
+      item_tipe: 'kelompok',
+      jenis_pengadaan_id: jenisId || undefined,
+    });
+    kelompokOptions.value = unwrapList(res.result);
+  } catch {
+    kelompokOptions.value = [];
+  }
+}
+
 /** Buka dialog tambah master item baru (dari pilihan master di dialog rincian). */
 function bukaItemBaru(keyword) {
   itemBaru.namaAwal = String(keyword || lastItemKeyword.value || '');
   itemBaru.error = '';
   itemBaru.visible = true;
+  void muatKelompokItem();
 }
 
 /** Simpan master item baru lalu pilih di dialog item. */
@@ -642,7 +695,10 @@ async function simpanItemBaru(payload) {
   itemBaru.saving = true;
   itemBaru.error = '';
   try {
-    const res = await module(MODULE_ID, 'data', 'item_insert', payload);
+    const res = await module(MODULE_ID, 'data', 'item_insert', {
+      ...payload,
+      jenis_pengadaan_id: payload?.jenis_pengadaan_id || jenisIdUntukItem() || undefined,
+    });
     const dibuat = res.result?.result ?? res.result;
     mdItemOptions.value = [dibuat, ...mdItemOptions.value.filter((o) => String(o.item_id) !== String(dibuat.item_id))];
     itemDialogRef.value?.pilihMaster(dibuat);
@@ -763,6 +819,7 @@ function applyDetail(row) {
     String(row.request_kategori || '').trim() ||
     String(row.jenis_pengadaan?.jenis_pengadaan_nama || '').trim() ||
     '';
+  syncJenisDariKategori();
   form.request_tanggal_dibutuhkan = row.request_tanggal_dibutuhkan
     ? parseDateInput(row.request_tanggal_dibutuhkan)
     : null;
@@ -958,6 +1015,13 @@ async function loadPicklists() {
   } catch {
     jenisKontrakOptions.value = [];
   }
+  try {
+    const res = await module(MODULE_ID, 'request', 'jenis_pengadaan_picklist', {});
+    jenisPengadaanOptions.value = unwrapList(res.result);
+  } catch {
+    jenisPengadaanOptions.value = [];
+  }
+  syncJenisDariKategori();
   await searchMdItem('');
   try {
     const res = await module(MODULE_ID, 'request', 'organisasi_picklist', {});
@@ -1168,6 +1232,15 @@ watch(
   () => props.payload?.request_id,
   (id) => {
     if (id) boot();
+  },
+);
+
+watch(
+  () => form.request_kategori,
+  () => {
+    syncJenisDariKategori();
+    if (itemDlg.visible) void searchMdItem(lastItemKeyword.value);
+    if (itemBaru.visible) void muatKelompokItem();
   },
 );
 
@@ -1702,6 +1775,8 @@ onMounted(() => {
       :nama-awal="itemBaru.namaAwal"
       :saving="itemBaru.saving"
       :error="itemBaru.error"
+      :kelompok-options="kelompokOptions"
+      :jenis-nama="jenisNamaUntukItem()"
       @save="simpanItemBaru"
     />
 

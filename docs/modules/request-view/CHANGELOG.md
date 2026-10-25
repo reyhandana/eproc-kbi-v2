@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — kembali dari monitoring
+
+### Changed
+
+- Profil yang dibuka dari `request-monitoring` menampilkan tombol **Kembali** ke daftar monitoring, dan menyembunyikan ubah, proses lanjutan, serta buat procurement request.
+
 ## 2026-10-22 — keadaan kosong + kembali ke daftar
 
 ### Changed

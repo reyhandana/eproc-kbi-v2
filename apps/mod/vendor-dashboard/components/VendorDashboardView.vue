@@ -96,7 +96,7 @@ const quickLinks = [
         name: 'Paket Saya',
         moduleIcon: 'ti ti-briefcase',
     },
-    { key: 'dokumen', label: 'Unggah Dokumen', icon: 'pi pi-upload', variant: 'dv-quick-btn--orange', moduleId: 'vendor-kualifikasi', name: 'Kualifikasi', moduleIcon: 'ti ti-file' },
+    { key: 'dokumen', label: 'Unggah Dokumen', icon: 'pi pi-upload', variant: 'dv-quick-btn--orange', moduleId: 'vendor-profile', name: 'Profil', moduleIcon: 'ti ti-id' },
     { key: 'kontrak', label: 'Riwayat Kontrak', icon: 'pi pi-briefcase', variant: 'dv-quick-btn--blue', moduleId: 'contract-closure', name: 'Penutupan Kontrak', moduleIcon: 'ti ti-file-text' },
 ];
 </script>
@@ -379,7 +379,7 @@ const quickLinks = [
                         <button
                             type="button"
                             class="dv-card-link"
-                            @click="emit('open-module', 'vendor-kualifikasi', 'Kualifikasi', 'ti ti-file')"
+                            @click="emit('open-module', 'vendor-profile', 'Profil', 'ti ti-id')"
                         >
                             Kelola dokumen <i
                                 class="pi pi-arrow-right"

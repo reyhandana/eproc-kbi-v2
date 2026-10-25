@@ -104,6 +104,7 @@ DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`; status approval:
 | `plan-approval` | keputusan approver | Modul terpisah; sama-sama memakai `_shared/eprocPlanApproval.ts` |
 | `paket` | tulis saldo; **Final nanti** | Knex ke `plan_item` (bukan `module('plan')`) |
 | `prakondisi` | terpisah | Bukan modul ini |
+| `plan-rkap` | terpisah | Cermin pos anggaran CAPEX/OPEX dari sistem penganggaran. Bukan `plan_item`. |
 
 Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue.
 
@@ -154,5 +155,6 @@ Helper lokal: `apps/mod/plan/helpers.ts` (status paket, gate pagu, kirim lengkap
 - Konfigurasi alur persetujuan — `master-alur-sistem` (flag `plan`); keputusan approver — `plan-approval`
 - Mengonsumsi saldo saat request/paket (kecuali menolak ubah pagu bila saldo beda)
 - Izin prinsip — `prakondisi`
-- Impor file E-RKAP — Fase 2
+- Cermin rencana anggaran dari sistem penganggaran — modul `plan-rkap`
+- Impor file ke paket RUP — stub `plan_import`
 - Master unit / FK PIC ke `fw_users`

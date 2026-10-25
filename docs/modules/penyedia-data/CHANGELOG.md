@@ -3,7 +3,7 @@
 ## 2026-10-25 — digantikan portal penyedia
 
 ### Changed
-- Untuk grup `vendor`, pintu ini disembunyikan (`onmenu=0`, skrip `308`). Data perusahaan pindah ke `vendor-profile`. Dokumen pindah ke `vendor-kualifikasi`.
+- Untuk grup `vendor`, pintu ini disembunyikan (`onmenu=0`, skrip `308`). Data perusahaan dan dokumen kelengkapan pindah ke `vendor-profile` / `vendor-profile-edit`.
 - Staf tetap memakai `vendor-edit`. Modul ini tidak dihapus.
 
 ## 2026-10-05

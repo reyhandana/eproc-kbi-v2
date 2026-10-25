@@ -1,0 +1,88 @@
+/* Pohon master item — melengkapi chrome pl-* dari eprocMasterPage.css */
+
+.module-master-item .mi-filter-jenis {
+  flex: 1 1 14rem;
+  max-width: 18rem;
+}
+
+.module-master-item .mi-legend {
+  margin: -0.25rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-master-item .mi-name {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.module-master-item .mi-name-line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.module-master-item .mi-nomor {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-master-item .mi-kode {
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+}
+
+.module-master-item .mi-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.module-master-item .mi-pill--kelompok {
+  background: var(--drc-info-soft);
+  color: var(--drc-info);
+}
+
+.module-master-item .mi-pill--item {
+  background: var(--drc-success-soft);
+  color: var(--drc-success);
+}
+
+.module-master-item .mi-on {
+  color: var(--drc-success);
+}
+
+.module-master-item .mi-off {
+  color: var(--drc-text-muted);
+}
+
+.module-master-item .pl-link:disabled {
+  color: var(--drc-text);
+  cursor: default;
+  font-weight: 600;
+}
+
+.module-master-item .mi-tree :deep(.p-treetable-thead > tr > th),
+.module-master-item .mi-tree :deep(.p-treetable-tbody > tr > td) {
+  padding: 0.6rem 0.7rem;
+  vertical-align: middle;
+  font-size: 0.85rem;
+}
+
+.module-master-item .mi-tree :deep(.p-treetable-thead > tr > th) {
+  font-weight: 700;
+}
+
+.module-master-item .mi-tree :deep(.p-treetable-node-toggle-button) {
+  width: 1.6rem;
+  height: 1.6rem;
+}
