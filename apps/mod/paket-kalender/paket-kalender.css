@@ -1,0 +1,207 @@
+.module-paket-kalender {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, #fff));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-50, #f4f7fe));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, 0.5rem);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --pk-cols: 2.5rem 16rem 8rem 7.5rem minmax(20rem, 1fr);
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--drc-text);
+  font-size: var(--fw-font-size-md, 0.875rem);
+}
+
+.module-paket-kalender .pk-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.module-paket-kalender .pk-page > * { flex: 0 0 auto; }
+
+.module-paket-kalender .pk-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-kalender .pk-title { margin: 0; font-size: 1.4rem; font-weight: 700; }
+.module-paket-kalender .pk-subtitle { margin: 0.15rem 0 0; font-size: 0.85rem; color: var(--drc-text-muted); }
+
+.module-paket-kalender .pk-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  padding: 0.75rem 1rem;
+}
+
+.module-paket-kalender .pk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.module-paket-kalender .pk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-kalender .pk-field-grow { flex: 1; min-width: 14rem; }
+.module-paket-kalender .pk-cap { margin: 0; font-size: 0.8rem; color: var(--drc-text-muted); }
+
+.module-paket-kalender .pk-gantt-scroll { overflow-x: auto; }
+.module-paket-kalender .pk-gantt { display: flex; flex-direction: column; font-size: 0.82rem; }
+
+.module-paket-kalender .pk-row {
+  display: grid;
+  grid-template-columns: var(--pk-cols);
+  border-bottom: 1px solid var(--drc-border);
+  min-height: 2.7rem;
+}
+
+.module-paket-kalender .pk-row--head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: color-mix(in srgb, var(--drc-page-bg) 55%, var(--drc-surface));
+  font-weight: 700;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-kalender .pk-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.55rem;
+  min-width: 0;
+  background: var(--drc-surface);
+}
+
+.module-paket-kalender .pk-row--head .pk-cell { background: transparent; }
+
+.module-paket-kalender .pk-sticky { position: sticky; z-index: 2; }
+.module-paket-kalender .pk-sticky-no { left: 0; justify-content: center; z-index: 3; }
+.module-paket-kalender .pk-sticky-paket { left: 2.5rem; }
+.module-paket-kalender .pk-sticky-metode { left: 18.5rem; }
+.module-paket-kalender .pk-sticky-status { left: 26.5rem; }
+
+.module-paket-kalender .pk-name { flex-direction: column; align-items: flex-start; gap: 0; }
+.module-paket-kalender .pk-name small { color: var(--drc-text-muted); }
+
+.module-paket-kalender .pk-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--drc-primary);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.module-paket-kalender .pk-axis {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  border-left: 1px solid var(--drc-border);
+}
+
+.module-paket-kalender .pk-months,
+.module-paket-kalender .pk-weeks { display: grid; }
+
+.module-paket-kalender .pk-months span,
+.module-paket-kalender .pk-weeks span {
+  padding: 0.2rem 0.15rem;
+  border-left: 1px solid var(--drc-border);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.module-paket-kalender .pk-track {
+  position: relative;
+  padding: 0;
+  border-left: 1px solid var(--drc-border);
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--drc-border) 70%, transparent) 1px, transparent 1px);
+  background-size: calc(100% / var(--pk-weeks, 53)) 100%;
+}
+
+.module-paket-kalender .pk-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--drc-danger);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.module-paket-kalender .pk-bar {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 1.35rem;
+  min-width: 4px;
+  border-radius: 0.4rem;
+  z-index: 1;
+}
+
+.module-paket-kalender .pk-bar.is-fade { opacity: 0.4; }
+.module-paket-kalender .pk-bar.is-hatch {
+  background-image: repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(255, 255, 255, 0.45) 5px, rgba(255, 255, 255, 0.45) 10px);
+}
+
+.module-paket-kalender .pk-bar--pengumuman { background-color: #2563eb; }
+.module-paket-kalender .pk-bar--aanwijzing { background-color: #0891b2; }
+.module-paket-kalender .pk-bar--kualifikasi { background-color: #4f46e5; }
+.module-paket-kalender .pk-bar--bidding { background-color: #d97706; }
+.module-paket-kalender .pk-bar--beauty_contest { background-color: #db2777; }
+.module-paket-kalender .pk-bar--negosiasi { background-color: #ea580c; }
+.module-paket-kalender .pk-bar--evaluasi { background-color: #7c3aed; }
+.module-paket-kalender .pk-bar--penetapan { background-color: #16a34a; }
+.module-paket-kalender .pk-bar--sanggah { background-color: #e11d48; }
+.module-paket-kalender .pk-bar--kontrak { background-color: #0f766e; }
+.module-paket-kalender .pk-bar--lelang { background-color: #b91c1c; }
+.module-paket-kalender .pk-bar--lain { background-color: #64748b; }
+
+.module-paket-kalender .pk-unset {
+  padding: 0 0.6rem;
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-kalender .pk-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+  border-top: 1px solid var(--drc-border);
+}
+
+.module-paket-kalender .pk-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.module-paket-kalender .pk-dot { width: 0.8rem; height: 0.8rem; border-radius: 0.2rem; display: inline-block; }
+.module-paket-kalender .pk-dot--today { width: 2px; height: 0.9rem; border-radius: 0; background: var(--drc-danger); }
