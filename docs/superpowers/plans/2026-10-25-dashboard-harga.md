@@ -27,8 +27,8 @@
 - Live default; dummy hanya dev dan tidak boleh aktif di production.
 - SPEC dan CHANGELOG wajib melalui `eproc-module-spec`.
 - Komentar satu baris wajib pada fungsi bernama dan state utama.
-- SQL SSOT: `docs/database/script/316_insert_dashboard-harga_module.sql`.
-- Jangan menjalankan SQL 316. Eksekusi hanya setelah target + nama skrip ditampilkan dan pengguna mengonfirmasi pada chat terpisah.
+- SQL SSOT: `docs/database/script/318_insert_dashboard-harga_module.sql` (316 dan 317 sudah terpakai saat implementasi).
+- Jangan menjalankan SQL 318. Eksekusi hanya setelah target + nama skrip ditampilkan dan pengguna mengonfirmasi pada chat terpisah.
 
 ## File map
 
@@ -36,7 +36,7 @@
 |------|-------|
 | `docs/modules/dashboard-harga/SPEC.md` | Batas analitik, action, tabel, aktor |
 | `docs/modules/dashboard-harga/CHANGELOG.md` | Riwayat modul |
-| `docs/database/script/316_insert_dashboard-harga_module.sql` | Registrasi modul/action/RBAC |
+| `docs/database/script/318_insert_dashboard-harga_module.sql` | Registrasi modul/action/RBAC |
 | `apps/mod/dashboard-harga/helpers.ts` | Kunci item, median, cakupan, filter, sort |
 | `apps/mod/dashboard-harga/helpers.test.ts` | Tes aturan murni |
 | `apps/mod/dashboard-harga/dashboardHargaSource.ts` | Guard live/dummy |
@@ -144,7 +144,7 @@ Expected: PASS.
 ### Task 3: Registrasi SQL — jangan dijalankan
 
 **Files:**
-- Create: `docs/database/script/316_insert_dashboard-harga_module.sql`
+- Create: `docs/database/script/318_insert_dashboard-harga_module.sql`
 
 - [ ] **Step 1: Tulis header aman**
 
@@ -174,7 +174,7 @@ Seluruh action kepada `developer`, `tim-pengadaan`, `executive` dengan `WHERE EX
 
 - [ ] **Step 5: Jangan eksekusi**
 
-Jangan menjalankan skrip 316 dalam implementasi.
+Jangan menjalankan skrip 318 dalam implementasi.
 
 ---
 
@@ -312,4 +312,4 @@ Tombol ikon punya `aria-label`, tabel bisa dinavigasi, chart memiliki judul teks
 - [ ] Uji item tanpa acuan menampilkan kalimat, bukan Rp0.
 - [ ] Uji disclaimer penghematan dan pemeriksaan spesifikasi selalu terlihat di detail.
 - [ ] Verifikasi menu rencana = section `005`, sort `6`.
-- [ ] Laporkan SQL 316 dibuat tetapi belum dijalankan; minta konfirmasi terpisah bila akan diterapkan.
+- [ ] Laporkan SQL 318 dibuat tetapi belum dijalankan; minta konfirmasi terpisah bila akan diterapkan.
