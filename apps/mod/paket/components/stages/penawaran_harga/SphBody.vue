@@ -142,7 +142,7 @@ defineExpose({ reload: load });
     <Message v-else-if="loadError" severity="error" :closable="false">{{ loadError }}</Message>
 
     <template v-else-if="data">
-      <div class="aw-tabs" role="tablist" aria-label="Pemasukan SPH">
+      <div class="aw-tabs" role="tablist" aria-label="Bidding">
         <button type="button" role="tab" class="aw-tab" :class="{ 'aw-tab--active': tab === 'peserta' }" :aria-selected="tab === 'peserta'" @click="tab = 'peserta'"><i class="pi pi-users" aria-hidden="true"></i>Peserta &amp; Pemeriksaan</button>
         <button type="button" role="tab" class="aw-tab" :class="{ 'aw-tab--active': tab === 'ronde' }" :aria-selected="tab === 'ronde'" @click="tab = 'ronde'"><i class="pi pi-history" aria-hidden="true"></i>Ronde</button>
       </div>

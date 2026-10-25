@@ -1,5 +1,5 @@
 -- =============================================================================
--- 157 — Penilaian teknis dinamis per paket (acuan eproc-pid EvaluasiTeknisTender)
+-- 157 — Penilaian teknis dinamis per paket (acuan eproc-pid StageEvaluasiTender)
 --
 -- Schema target: DB_PG_SCHEMA di apps/api/.env (v_schema_default: eproc)
 -- Prasyarat: 049 (evaluasi_hasil), 153 (modul paket-detail)

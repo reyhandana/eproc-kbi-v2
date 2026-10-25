@@ -1,9 +1,13 @@
 import { errValidate } from './fwUserFacingErrors.js';
 
-/** Kode tahap kualifikasi (satu mesin, dua tahap: sebelum dan sesudah harga diketahui). */
-export const KUALIFIKASI_KODE = ['prakualifikasi', 'pascakualifikasi'] as const;
+/** Kode tahap kualifikasi katalog (+ alias legacy pra/pasca). */
+export const KUALIFIKASI_KODE = ['kualifikasi', 'prakualifikasi', 'pascakualifikasi'] as const;
 /** Kode tahap kualifikasi. */
 export type KualifikasiKode = (typeof KUALIFIKASI_KODE)[number];
+/** Kode katalog aktif (satu tahap). */
+export const KUALIFIKASI_KODE_AKTIF: KualifikasiKode = 'kualifikasi';
+/** Kode tahap Bidding — acuan posisi (legacy). */
+export const PENAWARAN_HARGA_KODE = 'penawaran_harga';
 
 /** Pesan pengguna fitur kualifikasi. */
 export const KUAL_MSG = {
@@ -26,6 +30,7 @@ export const KUAL_MSG = {
     BELUM_DIPUTUSKAN: 'Masih ada penyedia yang belum diputuskan lolos atau tidak lolos.',
     BELUM_BERJALAN: 'Ubah status penilaian menjadi Berjalan sebelum memutuskan lolos atau tidak lolos.',
     SUDAH_ADA: 'Pengaturan kualifikasi untuk tahap ini sudah dibuat. Muat ulang halaman.',
+    HANYA_SATU: 'Tahap kualifikasi hanya boleh satu per paket.',
     BELUM_ADA_PESERTA: 'Belum ada penyedia yang dinilai.',
     BUKAN_PESERTA: 'Anda tidak terdaftar sebagai peserta paket ini.',
     OWN_ONLY: 'Anda hanya dapat mengelola data penyedia Anda sendiri.',
@@ -48,6 +53,31 @@ export const KUAL_HASIL = ['menunggu', 'lolos', 'gugur'] as const;
 export const DEFAULT_PASSING_GRADE = 70;
 /** Batas dokumen kualifikasi per penyedia. */
 export const MAX_DOKUMEN_PER_VENDOR = 30;
+
+/** True bila kode adalah tahap kualifikasi (katalog atau alias legacy). */
+export function isKualifikasiKode(kode: unknown): kode is KualifikasiKode {
+    return (KUALIFIKASI_KODE as readonly string[]).includes(String(kode ?? '').trim());
+}
+
+/** Label pengguna tahap kualifikasi. */
+export function kualifikasiJudul(_kode?: KualifikasiKode): string {
+    return 'Kualifikasi';
+}
+
+/**
+ * Jenis kualifikasi saat sisip — selalu katalog `kualifikasi` (pra/pasca digabung).
+ * Argumen urutan dipertahankan agar pemanggil lama tetap kompilasi.
+ */
+export function resolveKualifikasiJenis(_kualUrutan?: number, _penawaranUrutan?: number | null): KualifikasiKode {
+    return KUALIFIKASI_KODE_AKTIF;
+}
+
+/**
+ * Jenis yang dipakai saat sisip tahap ke paket — selalu `kualifikasi`.
+ */
+export function pilihKualifikasiUntukSisip(_insertAt?: number, _penawaranUrutanLama?: number | null): KualifikasiKode {
+    return KUALIFIKASI_KODE_AKTIF;
+}
 
 /** Kode tahap dikenal; selain itu galat pengguna. */
 export function parseKode(value: unknown): KualifikasiKode {
@@ -88,9 +118,9 @@ export function parseSkorOpsional(value: unknown): number | null {
     return parseSkala(value, KUAL_MSG.NILAI_INVALID, true);
 }
 
-/** Ambang lulus bawaan dari konfigurasi tenant (`passing_grade_{kode}`), selain itu 70. */
+/** Ambang lulus bawaan dari konfigurasi tenant (`passing_grade_kualifikasi` / legacy pra), selain itu 70. */
 export function passingGradeFromConfig(cfg: Record<string, unknown> | null | undefined, kode: KualifikasiKode): number {
-    const raw = cfg?.[`passing_grade_${kode}`];
+    const raw = cfg?.[`passing_grade_${kode}`] ?? cfg?.passing_grade_kualifikasi ?? cfg?.passing_grade_prakualifikasi;
     const n = Number(raw);
     return raw !== undefined && raw !== null && String(raw).trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 100 ? n : DEFAULT_PASSING_GRADE;
 }
@@ -175,14 +205,14 @@ export function parseKualFilter(value: unknown): (typeof KUAL_FILTER_STATUS)[num
     return v as (typeof KUAL_FILTER_STATUS)[number];
 }
 
-/** Nomor: PRA-{tahun}-{urut 4 digit} atau PASCA-{tahun}-{urut 4 digit}. */
-export function formatKualifikasiNomor(kode: KualifikasiKode, tahun: number, urut: number): string {
-    return `${kode === 'prakualifikasi' ? 'PRA' : 'PASCA'}-${String(tahun)}-${String(urut).padStart(4, '0')}`;
+/** Nomor: KUAL-{tahun}-{urut 4 digit} (legacy PRA/PASCA tetap dikenali lewat awalanNomorLegacy bila perlu). */
+export function formatKualifikasiNomor(_kode: KualifikasiKode, tahun: number, urut: number): string {
+    return `KUAL-${String(tahun)}-${String(urut).padStart(4, '0')}`;
 }
 
-/** Awalan nomor per kode tahap (dipakai pencarian urutan). */
-export function awalanNomor(kode: KualifikasiKode, tahun: number): string {
-    return `${kode === 'prakualifikasi' ? 'PRA' : 'PASCA'}-${String(tahun)}-`;
+/** Awalan nomor katalog aktif (pencarian urutan nomor baru). */
+export function awalanNomor(_kode: KualifikasiKode, tahun: number): string {
+    return `KUAL-${String(tahun)}-`;
 }
 
 /** Kolom urut daftar (whitelist → kolom SQL). */

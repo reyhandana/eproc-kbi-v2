@@ -71,7 +71,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 - Handler `apps/mod/evaluasi/evaluasi.ts` — semua action 050; `computeAndSnapshotResults` overwrite `evaluasi_hasil`; tolak skor manual `harga_otomatis`; stub Fase 2 `mpv_*` / `fppmkl_*` / `sanggah_*`; negosiasi + BA (`startApproval` bila `require_ba_approval`).
 - Formula plugins: `formulas/hargaOtomatis.ts`, `lowestPrice.ts`, `weightedScoring.ts`, `registry.ts` + unit test di `helpers.test.ts`.
 - UI `evaluasi.vue` + CSS — matriks skor, hitung hasil, ranking, negosiasi/BA; hanya `module('evaluasi')`.
-- Stage `_shared/paketStages/evaluasi` — `evaluasi_teknis` soft-close (tidak blokir keras tanpa hasil).
+- Stage `_shared/paketStages/evaluasi` — `evaluasi` soft-close (tidak blokir keras tanpa hasil).
 
 ### Changed
 

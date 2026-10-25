@@ -7,20 +7,19 @@
 | Requirement | FSD-4.2 (tahap Masa Sanggah) |
 
 ## Tujuan Modul
-Menu sendiri untuk tahap **Masa Sanggah**: daftar masa sanggah per paket (status masa, jumlah sanggah, sanggah belum diputuskan) dengan kolom aksi, lalu detail untuk mencatat/mengajukan sanggah, mengelola dokumen pendukung, dan memutuskan sanggah. Satu modul melayani **panitia** (`tim-pengadaan`) dan **penyedia** (`vendor`, own-data).
+Menu sendiri untuk tahap **Masa Sanggah**: daftar masa sanggah per paket (status masa, jumlah sanggah, sanggah belum diputuskan) dengan kolom aksi, lalu detail untuk mencatat sanggah atas nama penyedia, mengelola dokumen pendukung, dan memutuskan sanggah. **UI modul ini hanya panitia** (`tim-pengadaan` / `developer`); pengajuan sanggah oleh penyedia dilakukan lewat modul lain (mis. panel tahap di `paket-pekerjaan`), bukan layar ini.
 
 ## Aktor
 | `group_id` | Peran |
 |------------|-------|
-| `developer`, `tim-pengadaan` | Daftar, detail, catat sanggah atas nama penyedia, tinjau, dokumen, putuskan (termasuk opsi membatalkan penetapan pemenang) |
-| `vendor` | Own-data: hanya paket yang diikuti dan sanggah miliknya; ajukan sanggah (peserta pengadaan, satu aktif), tambah/hapus dokumen selama masa berjalan dan belum diputuskan |
+| `developer`, `tim-pengadaan` | Daftar, detail, catat sanggah atas nama penyedia, tinjau, dokumen, putuskan (termasuk opsi membatalkan penetapan pemenang) — **satu-satunya peran yang memakai UI modul ini** |
+| `vendor` | Backend/RBAC action `masa_sanggah_ajukan` / dokumen own-data tetap ada; **tanpa UI di modul `stage-masa-sanggah`** (gunakan kanal penyedia di paket/tahap terkait) |
 
 ## Flow
-1. **Daftar** (`masa_sanggah_list`): satu baris = satu tahap `masa_sanggah` pada paket diumumkan. Kartu ringkasan (total paket, masa berjalan, sanggah belum diputuskan, selesai), filter tahun + status tahap + cari (paket, kode), urut server (whitelist), paginasi, export CSV. Penyedia hanya melihat paket yang diikuti (tahap sudah dimulai) dan hitungan sanggah miliknya.
-2. **Detail** (`masa_sanggah_get` per `paket_tahap_id`): panitia melihat seluruh sanggah + hitungan status; penyedia melihat sanggah sendiri berikut dokumen dan keputusan.
-3. Panitia: Catat sanggah (hanya saat tahap `ongoing` dan penyedia adalah peserta), Tinjau (`detail`: identitas penyedia, alasan, dokumen), tambah/hapus dokumen, Putuskan (diproses/diterima/ditolak; diterima/ditolak wajib keterangan; opsi batalkan penetapan bila belum ada kontrak). Penyedia diberi tahu.
-4. Penyedia: Ajukan (alasan wajib), unggah/hapus dokumen sampai diputuskan.
-5. Dibuka dari detail paket lewat "Buka Masa Sanggah" (payload `paket_tahap_id` membuka detail langsung).
+1. **Daftar** (`masa_sanggah_list`): satu baris = satu tahap `masa_sanggah` pada paket diumumkan. Kartu ringkasan (total paket, masa berjalan, sanggah belum diputuskan, selesai), filter tahun + status tahap + cari (paket, kode), urut server (whitelist), paginasi, export CSV. Aksi cepat selalu **Catat sanggah** (panitia).
+2. **Detail** (`masa_sanggah_get` per `paket_tahap_id`): seluruh sanggah + hitungan status; catat/tinjau lewat `SanggahDialog`.
+3. Catat sanggah (hanya saat tahap `ongoing` dan penyedia adalah peserta), Tinjau (`detail`: identitas penyedia, alasan, dokumen), tambah/hapus dokumen, Putuskan (diproses/diterima/ditolak; diterima/ditolak wajib keterangan; opsi batalkan penetapan bila belum ada kontrak). Penyedia diberi tahu.
+4. Dibuka dari detail paket lewat "Buka Masa Sanggah" (payload `paket_tahap_id` membuka detail langsung).
 
 ### Aturan server (bukan hanya UI)
 - RBAC per action; `vendor_id` penyedia selalu dari `vendor_user`; penyedia wajib terdaftar pada paket (`tender_undangan`) untuk membuka detail.

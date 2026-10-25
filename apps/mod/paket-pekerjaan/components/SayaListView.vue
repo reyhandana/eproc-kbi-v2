@@ -24,7 +24,7 @@ const props = defineProps({
   /** ID modul = folder / RBAC / dispatcher. */
   moduleId: { type: String, required: true },
 });
-const emit = defineEmits(['view', 'error']);
+const emit = defineEmits(['view', 'ikuti', 'error']);
 
 // ============================================================
 // COMPOSABLES
@@ -204,7 +204,7 @@ defineExpose({ reload: loadRows });
           <Column header="Aksi" style="width: 11rem">
             <template #body="{ data }">
               <div class="pl-actions">
-                <Button label="Ikuti Tahapan" icon="pi pi-sitemap" size="small" outlined @click="emit('view', data)" />
+                <Button label="Ikuti Tahapan" icon="pi pi-sitemap" size="small" outlined @click="emit('ikuti', data)" />
               </div>
             </template>
           </Column>

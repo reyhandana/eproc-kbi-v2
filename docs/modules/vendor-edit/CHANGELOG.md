@@ -1,5 +1,16 @@
 # Changelog: vendor-edit
 
+## 2026-10-25 — tetap layar staf
+
+### Changed
+- Grant grup `vendor` pada modul ini dicabut (skrip `308`). Penyedia mengubah data lewat `vendor-profile-edit` dan dokumen lewat `vendor-kualifikasi-edit`.
+- Layar staf dan kebijakan data kritis (Aktif kembali ke Draft) tidak berubah.
+
+## 2026-10-23 — peran pasca-usulan
+
+### Changed
+- Form penuh tetap untuk lengkapi data internal / penyedia aktif. Entry usulan unit baru memakai `vendor-usulan-edit`; Manajemen Vendor tidak lagi mengandalkan create draft di sini sebagai pintu utama.
+
 ## 2026-10-05 — dibuka dari Data Penyedia
 
 ### Added

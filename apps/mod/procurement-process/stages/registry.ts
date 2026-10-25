@@ -1,10 +1,10 @@
 import { aanwijzingStage } from './aanwijzing.js';
 import { beautyContestStage } from './beauty_contest.js';
-import { evaluasiTeknisStage } from './evaluasi_teknis.js';
+import { evaluasiStage } from './evaluasi.js';
 import { penawaranStage } from './penawaran_harga.js';
 import { negosiasiStage } from './klarifikasi_negosiasi.js';
 import { reverseAuctionStage } from './reverse_auction.js';
-import { pascakualifikasiStage, prakualifikasiStage } from './kualifikasi.js';
+import { kualifikasiStage, pascakualifikasiStage, prakualifikasiStage } from './kualifikasi.js';
 import { penetapanStage } from './penetapan_pemenang.js';
 import { masaSanggahStage } from './masa_sanggah.js';
 import { kontrakStage, poSpkStage } from './po_spk_kontrak.js';
@@ -17,13 +17,15 @@ const STAGE_HANDLERS: Record<string, StageHandler> = {
     [aanwijzingStage.kode]: aanwijzingStage,
     [beautyContestStage.kode]: beautyContestStage,
     [penawaranStage.kode]: penawaranStage,
-    [evaluasiTeknisStage.kode]: evaluasiTeknisStage,
+    bidding: penawaranStage,
+    [evaluasiStage.kode]: evaluasiStage,
     [negosiasiStage.kode]: negosiasiStage,
     [reverseAuctionStage.kode]: reverseAuctionStage,
     [penetapanStage.kode]: penetapanStage,
     [masaSanggahStage.kode]: masaSanggahStage,
     [poSpkStage.kode]: poSpkStage,
     [kontrakStage.kode]: kontrakStage,
+    [kualifikasiStage.kode]: kualifikasiStage,
     [prakualifikasiStage.kode]: prakualifikasiStage,
     [pascakualifikasiStage.kode]: pascakualifikasiStage,
 };

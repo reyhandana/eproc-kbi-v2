@@ -73,8 +73,6 @@ const verificationModel = ref('drt_simple');
 /** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
 const sortField = ref(null);
 const sortOrder = ref(null);
-/** Baris yang dicentang. */
-const selected = ref([]);
 /** Menu aksi lain (kebab) + baris aktifnya. */
 const rowMenuRef = ref(null);
 const menuRow = ref(null);
@@ -96,7 +94,7 @@ const canCompliance = computed(() => can('vendor_compliance_verify'));
 
 /** Opsi Select status dan kategori dengan pilihan "Semua". */
 const statusSelect = computed(() => [
-  { label: 'Semua Status', value: '' },
+  { label: 'Semua status', value: '' },
   ...STATUS_ORDER.map((s) => ({ label: statusLabel(s), value: s })),
 ]);
 const kategoriSelect = computed(() => [
@@ -104,13 +102,12 @@ const kategoriSelect = computed(() => [
   ...kategoriList.value.map((k) => ({ label: k, value: k })),
 ]);
 
-/** Kartu ringkasan. */
+/** Kartu ringkasan — status operasional (bukan status data verifikasi). */
 const jumlahTotal = computed(() => Object.values(statusCounts.value).reduce((a, b) => a + Number(b), 0));
 const jumlahAktif = computed(() => Number(statusCounts.value.active ?? 0));
-const jumlahMenunggu = computed(() => Number(statusCounts.value.pending ?? 0));
-const jumlahDraftDitolak = computed(
-  () => Number(statusCounts.value.draft ?? 0) + Number(statusCounts.value.rejected ?? 0),
-);
+const jumlahBlacklist = computed(() => Number(statusCounts.value.blacklisted ?? 0));
+/** Nonaktif = hanya deactivated (draft/pending tidak ada di manajemen). */
+const jumlahNonaktif = computed(() => Number(statusCounts.value.deactivated ?? 0));
 
 /** Halaman aktif, jumlah halaman, dan jendela nomor halaman (maks. 5). */
 const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
@@ -128,6 +125,11 @@ const rangeText = computed(() => {
 });
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+
+/** Nomor urut baris (lintas halaman). */
+function rowNo(index) {
+  return first.value + index + 1;
+}
 
 /** Item menu kebab untuk baris aktif. */
 const rowMenuItems = computed(() => {
@@ -198,7 +200,6 @@ async function loadRows() {
     statusCounts.value = res.summary?.status_counts ?? {};
     kategoriList.value = res.summary?.kategori_options ?? [];
     verificationModel.value = res.summary?.verification_model ?? 'drt_simple';
-    selected.value = [];
     emit('error', '');
   } catch (e) {
     emit('error', formatUserFacingError(e));
@@ -343,7 +344,7 @@ defineExpose({ reload: loadRows });
         <Menu ref="exportMenuRef" :model="exportItems" popup />
         <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
         <Button v-if="canBlast" label="Pemberitahuan" icon="pi pi-megaphone" severity="secondary" outlined size="small" @click="emit('blast')" />
-        <Button v-if="canInsert" label="Tambah Penyedia" icon="pi pi-plus" size="small" class="pl-add" @click="emit('add')" />
+        <Button v-if="canInsert" label="Usulkan Penyedia" icon="pi pi-plus" size="small" class="pl-add" @click="emit('add')" />
       </div>
     </header>
 
@@ -364,17 +365,17 @@ defineExpose({ reload: loadRows });
         </div>
       </article>
       <article class="pl-kpi">
-        <span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-clock" aria-hidden="true"></i></span>
+        <span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-minus-circle" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Menunggu Verifikasi</span>
-          <strong class="pl-kpi-value">{{ jumlahMenunggu }}</strong>
+          <span class="pl-kpi-label">Nonaktif</span>
+          <strong class="pl-kpi-value">{{ jumlahNonaktif }}</strong>
         </div>
       </article>
       <article class="pl-kpi">
-        <span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-file-edit" aria-hidden="true"></i></span>
+        <span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-ban" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Draft &amp; Ditolak</span>
-          <strong class="pl-kpi-value">{{ jumlahDraftDitolak }}</strong>
+          <span class="pl-kpi-label">Blacklist</span>
+          <strong class="pl-kpi-value">{{ jumlahBlacklist }}</strong>
         </div>
       </article>
     </section>
@@ -382,8 +383,8 @@ defineExpose({ reload: loadRows });
     <!-- ── Filter ── -->
     <section class="pl-filters">
       <div class="pl-filter">
-        <label for="pl-f-status">Status</label>
-        <Select id="pl-f-status" v-model="filterStatus" :options="statusSelect" option-label="label" option-value="value" size="small" placeholder="Semua Status" class="w-full" @change="applyFilters" />
+        <label for="pl-f-status">Status penyedia</label>
+        <Select id="pl-f-status" v-model="filterStatus" :options="statusSelect" option-label="label" option-value="value" size="small" placeholder="Semua status" class="w-full" @change="applyFilters" />
       </div>
       <div class="pl-filter">
         <label for="pl-f-kategori">Kategori</label>
@@ -408,7 +409,6 @@ defineExpose({ reload: loadRows });
     <section class="pl-table-card">
       <div class="pl-table-scroll">
         <DataTable
-          v-model:selection="selected"
           :value="rows"
           :loading="loading"
           data-key="vendor_id"
@@ -427,7 +427,11 @@ defineExpose({ reload: loadRows });
               <p>Belum ada penyedia untuk filter ini.</p>
             </div>
           </template>
-          <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />
+          <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+            <template #body="{ index }">
+              <span class="pl-row-no">{{ rowNo(index) }}</span>
+            </template>
+          </Column>
           <Column field="nama" header="Penyedia" sortable style="min-width: 15rem">
             <template #body="{ data }">
               <button type="button" class="pl-link" @click="emit('view', data)">

@@ -1,5 +1,10 @@
 # CHANGELOG: stage-beauty-contest-edit
 
+## 2026-10-23 — jadwal ulang sesi selesai
+
+### Changed
+- Penyedia boleh dijadwalkan lagi selama tahap belum ditutup (sesi lama selesai atau dibatalkan; tidak boleh dua sesi aktif sekaligus).
+
 ## 2026-10-23 — metode E-Beauty Contest, bahan paparan, lampiran
 
 ### Changed

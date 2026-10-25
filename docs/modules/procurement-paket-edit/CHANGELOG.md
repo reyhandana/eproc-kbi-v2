@@ -2,6 +2,41 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — multi ruang lingkup (kartu + persist)
+
+### Added
+- Mode **Multi**: kartu ruang lingkup (nama, jenis pengadaan, jenis kontrak, skema PO/SPK, assignment item kebutuhan eksklusif).
+- Persist `paket_lingkup` + `paket_item.paket_lingkup_id` (skrip `281`); get mengembalikan `lingkup[]`.
+- Validasi `form-rules` + `lingkupHelpers` (orphan / duplikat item).
+
+### Changed
+- Mode multi: jenis pengadaan & jenis kontrak diheader disembunyikan; nilai header disalin dari lingkup pertama.
+
+## 2026-10-24 — struktur pengadaan (satu / multi lingkup)
+
+### Added
+- Di Informasi Paket (bawah metode): pilihan **Satu Ruang Lingkup** / **Multi Ruang Lingkup** (`paket_struktur_lingkup`, skrip `280`).
+
+## 2026-10-24 — vendor dialog + aturan metode
+
+### Added
+- Dialog **Pilih Vendor** menampilkan informasi detail penyedia di panel ringkasan.
+- Aturan undangan: tender → filter KBLI/syarat; tender-terbatas/pengadaan-langsung → multi; penunjukan → 1 vendor.
+- Picklist vendor mendukung filter `kbli`.
+
+## 2026-10-24 — wizard 6 langkah
+
+### Changed
+- Jadwal tahapan, persyaratan, dan dokumen pengadaan dipindah ke langkah **03 · Jadwal & Persyaratan**.
+- Vendor menjadi langkah **05** (setelah Tim Pengadaan); label tab **Vendor**.
+- Urutan: Konsolidasi → Informasi → Jadwal & Persyaratan → Tim → Vendor → Dokumen & Simpan.
+
+## 2026-10-23 — jenis pengadaan Barang/Jasa wajib
+
+### Changed
+- Field **Jenis pengadaan** (dari master: Barang, Jasa Lainnya, Jasa Konsultansi, Pekerjaan Konstruksi) wajib di langkah Informasi; kolom teks `kategori` diselaraskan otomatis.
+- Tambah master item dari form paket membawa `jenis_pengadaan_id` paket.
+
 ## 2026-10-23 — Tim Pengadaan: Ketua & Anggota
 
 ### Changed

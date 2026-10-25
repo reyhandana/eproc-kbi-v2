@@ -286,12 +286,25 @@
   gap: 0.7rem;
 }
 
-.module-procurement-paket-edit .bp-metode-field {
+.module-procurement-paket-edit .bp-metode-field,
+.module-procurement-paket-edit .bp-struktur-field {
   margin-bottom: 1rem;
 }
 
-.module-procurement-paket-edit .bp-metode-grid {
-  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+/* Kartu metode / struktur: lebar tetap, tidak meregang full-width. */
+.module-procurement-paket-edit .bp-metode-grid,
+.module-procurement-paket-edit .bp-struktur-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.module-procurement-paket-edit .bp-metode-grid .bp-mode-card,
+.module-procurement-paket-edit .bp-struktur-grid .bp-mode-card {
+  width: min(16.5rem, 100%);
+  flex: 0 0 auto;
 }
 
 .module-procurement-paket-edit .bp-mode-card {
@@ -371,6 +384,75 @@
   border-color: var(--drc-primary);
   background:
     radial-gradient(circle at center, #fff 0 0.22rem, var(--drc-primary) 0.24rem 100%);
+}
+
+/* Kartu multi ruang lingkup */
+.module-procurement-paket-edit .bp-lingkup-section {
+  margin-top: 1.15rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--drc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.module-procurement-paket-edit .bp-lingkup-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.module-procurement-paket-edit .bp-lingkup-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--drc-text);
+}
+
+.module-procurement-paket-edit .bp-lingkup-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-paket-edit .bp-lingkup-card {
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  padding: 0.85rem 0.95rem 1rem;
+  background: color-mix(in srgb, var(--drc-page-bg) 55%, var(--drc-surface));
+}
+
+.module-procurement-paket-edit .bp-lingkup-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-procurement-paket-edit .bp-lingkup-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--drc-primary);
+  background: color-mix(in srgb, var(--drc-primary) 14%, #ffffff);
+  flex-shrink: 0;
+}
+
+.module-procurement-paket-edit .bp-lingkup-card-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.88rem;
+}
+
+.module-procurement-paket-edit .bp-lingkup-card-head .p-button {
+  margin-left: auto;
 }
 
 .module-procurement-paket-edit .bp-sumber-pr {

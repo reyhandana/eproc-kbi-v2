@@ -484,3 +484,10 @@ html[data-theme='dark'] .module-request .drc-hl-match {
 .module-request .pl-table .p-datatable-emptymessage td {
   text-align: center !important;
 }
+
+/* Nomor urut baris daftar */
+.module-request .pl-row-no {
+  font-variant-numeric: tabular-nums;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+  font-size: 0.8rem;
+}

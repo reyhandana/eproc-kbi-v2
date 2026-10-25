@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Menampilkan **jadwal rencana** paket pengadaan yang sudah **diumumkan** (`published`) atau **sedang berjalan** (`berjalan`) dalam satu **tahun kalender**, dengan **satu baris per paket** dan segmen warna per tahap pada sumbu minggu (Senin–Minggu). Modul hanya membaca data; tidak mengubah jadwal atau status.
+Menampilkan **jadwal rencana vs realisasi** paket pengadaan yang sudah **diumumkan** (`published`) atau **sedang berjalan** (`berjalan`) dalam satu **tahun kalender**, dengan **satu baris per paket** dan **dua jalur batang** (Target = `mulai`/`selesai`, Realisasi = `dibuka`/`ditutup`; tahap `ongoing` memakai hari ini sebagai akhir) pada sumbu minggu (Senin–Minggu). Modul hanya membaca data; tidak mengubah jadwal atau status.
 
 ## Flow
 
@@ -22,7 +22,7 @@ Menampilkan **jadwal rencana** paket pengadaan yang sudah **diumumkan** (`publis
 | Lapisan | Nilai | Peran di layar |
 |---------|-------|----------------|
 | Status **paket** (filter) | `published`, `berjalan` | Hanya paket ini yang dimuat |
-| Status **tahap** (`paket_tahap_status`) | `pending`, `ongoing`, `closed`, `skipped` | Hanya **tampilan** batang: pudar / solid / garis miring — tidak memfilter baris |
+| Status **tahap** (`paket_tahap_status`) | `pending`, `ongoing`, `closed`, `skipped` | Hanya **tampilan** batang: solid (termasuk belum mulai) / garis miring (dilewati) — tidak memfilter baris |
 
 **Urutan baris:** tanggal paling awal di antara tahap yang punya `mulai` atau `selesai`; paket **tanpa tanggal** di bawah yang ber tanggal; tie-break **`paket_judul`** (locale `id`). Maks. **200** baris setelah urut; `total` = jumlah sebelum potong.
 
@@ -54,7 +54,7 @@ Read-only; tidak ada workflow persetujuan di modul ini.
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
 | `paket` | paket / procurement | Judul, kode, status, tenant, metode |
-| `paket_tahap` | paket | Jadwal rencana dan status tahap |
+| `paket_tahap` | paket | Jadwal rencana (`mulai`/`selesai`), realisasi (`dibuka`/`ditutup`), status tahap |
 | `md_tahap` | master-data | `tahap_kode`, `tahap_nama` |
 | `md_metode` | master-data | `metode_nama` |
 

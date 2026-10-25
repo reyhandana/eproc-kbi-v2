@@ -108,11 +108,20 @@ const bukaLabel = computed(() => (sesi.value === 'ditutup' ? 'Buka Lagi' : 'Buka
 /** Riwayat periode sesi (urut lama → baru). */
 const riwayatSesi = computed(() => data.value?.riwayat_sesi ?? []);
 const canTutupSesi = computed(() => eAanwijzing.value && can('sesi_tutup') && meetingAktif.value && sesi.value === 'dibuka');
+/** Sesi sudah ditandai selesai: E-Aanwijzing = ditutup; tatap muka/daring = Tandai Selesai (atau status selesai). */
+const sesiSelesai = computed(() => sesi.value === 'ditutup' || String(aw.value?.status || '') === 'selesai');
+/** Jadwal acara sudah lewat waktu mulai (syarat Tandai Selesai). */
+const jadwalSudahMulai = computed(() => {
+  const t = aw.value?.mulai ? new Date(aw.value.mulai).getTime() : NaN;
+  return Number.isFinite(t) && t <= Date.now();
+});
+/** Tandai selesai (tatap muka/daring) setelah jadwal mulai. */
+const canTandaiSelesai = computed(() => !eAanwijzing.value && can('sesi_tandai_selesai') && meetingAktif.value && !sesiSelesai.value && jadwalSudahMulai.value);
 /**
- * Berita acara: E-Aanwijzing setelah sesi ditutup; offline/online selama aanwijzing aktif.
+ * Berita acara hanya setelah sesi ditandai selesai.
  * Modul penyusunan berita acara (stage-aanwijzing-ba) harus dapat diakses pengguna.
  */
-const bisaBa = computed(() => canModule('stage-aanwijzing-ba') && meetingAktif.value && (!eAanwijzing.value || sesi.value === 'ditutup'));
+const bisaBa = computed(() => canModule('stage-aanwijzing-ba') && sesiSelesai.value);
 /** Label tombol berita acara menurut keberadaan dokumen. */
 const baLabel = computed(() => (beritaAcara.value.ada ? 'Ubah Berita Acara' : 'Buat Berita Acara'));
 
@@ -319,8 +328,28 @@ async function onBukaSesi() {
   }
 }
 
+/** Tandai selesai (tatap muka/daring): berita acara baru dapat disusun. */
+async function onTandaiSelesai() {
+  if (!aw.value?.aanwijzing_id) return;
+  const ok = await swal.confirm(
+    'Tandai sesi aanwijzing selesai?',
+    'Setelah ditandai selesai, berita acara dapat disusun. Pastikan acara sudah berakhir.',
+    'Ya, Tandai Selesai',
+  );
+  if (!ok) return;
+  busy.value = true;
+  try {
+    const res = await module(MODULE_ID, 'sesi', 'tandai_selesai', { aanwijzing_id: aw.value.aanwijzing_id });
+    toast.success(res?.message || 'Sesi ditandai selesai.');
+    await load(true);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    busy.value = false;
+  }
+}
+
 /** Tutup sesi: forum terkunci untuk semua orang, waktu tutup tercatat (tidak dapat dibuka lagi). */
-async function onTutupSesi() {
   if (!aw.value?.aanwijzing_id) return;
   const ok = await swal.confirm(
     'Tutup sesi E-Aanwijzing?',
@@ -410,6 +439,15 @@ watch(paketId, () => {
               size="small"
               :loading="busy"
               @click="onTutupSesi"
+            />
+            <Button
+              v-if="canTandaiSelesai"
+              label="Tandai Selesai"
+              icon="pi pi-check-circle"
+              severity="success"
+              size="small"
+              :loading="busy"
+              @click="onTandaiSelesai"
             />
             <Button
               v-if="bisaBa"

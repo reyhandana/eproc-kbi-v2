@@ -8,14 +8,10 @@ import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
-import { useSwal } from '@/composables/useSwal';
-import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import './masa-sanggah-dialog.css';
 import RefStatusTag from './RefStatusTag.vue';
 import SanggahDialog from './SanggahDialog.vue';
-import SanggahDokumenDialog from './SanggahDokumenDialog.vue';
-import SanggahFormDialog from './SanggahFormDialog.vue';
 import { STATUS_LABEL, STATUS_TONE, bisaCatat } from './sanggahStatus.js';
 
 // ============================================================
@@ -29,7 +25,7 @@ const props = defineProps({
   /** Grup menu + label breadcrumb dari metadata fw_modules. */
   breadcrumbGroup: { type: String, default: '' },
   breadcrumbCurrent: { type: String, default: '' },
-  /** Buka dialog catat/ajukan otomatis setelah data termuat (aksi cepat dari daftar). */
+  /** Buka dialog catat otomatis setelah data termuat (aksi cepat dari daftar). */
   autoOpenCatat: { type: Boolean, default: false },
 });
 const emit = defineEmits(['back', 'changed']);
@@ -37,28 +33,21 @@ const emit = defineEmits(['back', 'changed']);
 // ============================================================
 // COMPOSABLES
 // ============================================================
-// Dispatcher API + RBAC modul ini + toast + konfirmasi + formatter
-const { module, moduleWithFiles } = useApi();
+// Dispatcher API + RBAC modul ini + formatter
+const { module } = useApi();
 const { can } = useRbac(props.moduleId);
-const toast = useToast();
-const { confirm } = useSwal();
 const { formatDate, formatUserFacingError } = useUtils();
 
 // ============================================================
 // STATE
 // ============================================================
-/** Hasil masa_sanggah.get (bentuk berbeda untuk panitia dan penyedia). */
+/** Hasil masa_sanggah.get (tampilan panitia). */
 const data = ref(null);
 /** Spinner muat + galat muat. */
 const loading = ref(true);
 const loadError = ref('');
-/** Sedang menyimpan + galat di dialog penyedia. */
-const saving = ref(false);
-const dlgError = ref('');
 /** Dialog panitia: terbuka + sanggah yang ditinjau ('' = catat baru). */
 const staf = reactive({ visible: false, sanggahId: '' });
-/** Dialog penyedia: ajukan + dokumen (dengan sanggah sasaran). */
-const vendor = reactive({ ajukan: false, dokumen: false, sanggahId: '' });
 /** Dialog otomatis sudah dibuka sekali (hindari muncul lagi saat muat ulang). */
 const opened = ref(false);
 
@@ -67,18 +56,16 @@ const opened = ref(false);
 // ============================================================
 /** Ringkas paket (judul, kode, status). */
 const paket = computed(() => data.value?.paket ?? null);
-/** Pemanggil penyedia (own-data). */
-const isPenyedia = computed(() => data.value?.peran === 'penyedia');
 /** Daftar sanggah. */
 const sanggah = computed(() => data.value?.sanggah ?? []);
-/** Hitungan per status (panitia). */
+/** Hitungan per status. */
 const counts = computed(() => data.value?.status_counts ?? {});
-/** Masa sanggah sedang berjalan (pencatatan/pengajuan baru diizinkan). */
+/** Masa sanggah sedang berjalan (pencatatan baru diizinkan). */
 const masaBerjalan = computed(() => bisaCatat(data.value?.tahap_status));
 /** Paket sudah diumumkan dan belum selesai/dibatalkan. */
 const paketAktif = computed(() => ['published', 'berjalan', 'evaluasi'].includes(String(paket.value?.paket_status ?? '')));
 /** Panitia boleh mencatat sanggah baru. */
-const bisaCatatBaru = computed(() => !isPenyedia.value && paketAktif.value && masaBerjalan.value && can('masa_sanggah_catat'));
+const bisaCatatBaru = computed(() => paketAktif.value && masaBerjalan.value && can('masa_sanggah_catat'));
 
 // ============================================================
 // HELPERS
@@ -109,8 +96,7 @@ async function load() {
     data.value = unwrap(await call('get'));
     if (props.autoOpenCatat && !opened.value) {
       opened.value = true;
-      if (isPenyedia.value && data.value?.bisa_ajukan) bukaAjukan();
-      else if (bisaCatatBaru.value) catat();
+      if (bisaCatatBaru.value) catat();
     }
   } catch (e) {
     loadError.value = formatUserFacingError(e);
@@ -139,53 +125,6 @@ function tinjau(row) {
 async function onCreated(id) {
   await onChanged();
   Object.assign(staf, { visible: true, sanggahId: id });
-}
-
-/** Penyedia: buka dialog ajukan. */
-function bukaAjukan() {
-  dlgError.value = '';
-  vendor.ajukan = true;
-}
-
-/** Penyedia: jalankan aksi tulis; galat tampil di dialog bila `closeKey`, selain itu toast. */
-async function run(fn, closeKey) {
-  saving.value = true;
-  dlgError.value = '';
-  try {
-    const res = await fn();
-    toast.success(res?.message || 'Tersimpan');
-    if (closeKey) vendor[closeKey] = false;
-    await onChanged();
-  } catch (e) {
-    const msg = formatUserFacingError(e);
-    if (closeKey) dlgError.value = msg;
-    else toast.error(msg);
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Penyedia: ajukan sanggah baru. */
-async function ajukan(values) {
-  await run(() => call('ajukan', values), 'ajukan');
-}
-
-/** Penyedia: buka dialog dokumen untuk satu sanggah. */
-function bukaDokumen(s) {
-  dlgError.value = '';
-  Object.assign(vendor, { dokumen: true, sanggahId: s.id });
-}
-
-/** Penyedia: unggah dokumen sanggah. */
-async function unggah({ file, ...rest }) {
-  await run(() => moduleWithFiles(props.moduleId, 'masa_sanggah', 'dokumen_upload', { paket_tahap_id: props.paketTahapId, sanggah_id: vendor.sanggahId, ...rest }, { file }), 'dokumen');
-}
-
-/** Penyedia: hapus dokumen setelah konfirmasi. */
-async function hapus(d) {
-  const ok = await confirm('Hapus dokumen?', d.nama || 'Dokumen sanggah', 'Ya, hapus');
-  if (!ok) return;
-  await run(() => call('dokumen_delete', { sanggah_dokumen_id: d.sanggah_dokumen_id }), null);
 }
 
 // ============================================================
@@ -232,41 +171,6 @@ watch(() => props.paketTahapId, () => {
         <div v-if="loading" class="pl-loading"><ProgressSpinner style="width: 1.75rem; height: 1.75rem" /></div>
         <Message v-else-if="loadError" severity="error" :closable="false">{{ loadError }}</Message>
 
-        <!-- ── Penyedia: sanggah saya ── -->
-        <template v-else-if="data && isPenyedia">
-          <Message v-if="!masaBerjalan" severity="info" :closable="false">Masa sanggah sedang tidak berjalan. Sanggah hanya dapat diajukan selama masa sanggah dibuka panitia.</Message>
-          <Message v-else-if="!data.adalah_peserta" severity="info" :closable="false">Sanggah hanya dapat diajukan oleh penyedia peserta pengadaan ini.</Message>
-
-          <div class="pd-panel-head">
-            <p class="pd-sub" style="margin: 0">{{ sanggah.length }} sanggah Anda pada paket ini</p>
-            <Button v-if="data.bisa_ajukan && can('masa_sanggah_ajukan')" label="Ajukan Sanggah" icon="pi pi-plus" size="small" @click="bukaAjukan" />
-          </div>
-          <p v-if="!sanggah.length" class="pd-empty">Anda belum mengajukan sanggah.</p>
-          <section v-for="s in sanggah" :key="s.id" class="pl-d-card">
-            <h2 class="pl-d-card-title">
-              <i class="pi pi-megaphone" aria-hidden="true"></i>Sanggah
-              <span class="drc-status-tag" :class="`drc-status-tag--${STATUS_TONE[s.status] || 'inactive'}`">{{ STATUS_LABEL[s.status] || s.status }}</span>
-            </h2>
-            <p class="pd-empty">Diajukan {{ formatDate(s.diajukan_pada, 'HARI_DMY_JAM') }}</p>
-            <p style="white-space: pre-wrap; font-size: 0.85rem">{{ s.alasan }}</p>
-            <Message v-if="s.keputusan" severity="info" :closable="false">Keputusan panitia: {{ s.keputusan }}</Message>
-            <p class="pd-sub">Dokumen ({{ s.dokumen.length }})</p>
-            <p v-if="!s.dokumen.length" class="pd-empty">Belum ada dokumen.</p>
-            <table v-else class="pd-table">
-              <thead><tr><th>Jenis</th><th>Nama</th><th>Nomor</th><th></th></tr></thead>
-              <tbody>
-                <tr v-for="d in s.dokumen" :key="d.sanggah_dokumen_id">
-                  <td>{{ d.jenis }}</td>
-                  <td><a :href="d.url" target="_blank" rel="noopener">{{ d.nama || 'Lihat berkas' }}</a></td>
-                  <td>{{ d.nomor || '—' }}</td>
-                  <td class="aw-row-actions"><Button v-if="s.bisa_diubah" icon="pi pi-trash" text rounded size="small" severity="danger" :aria-label="`Hapus dokumen ${d.nama || ''}`" @click="hapus(d)" /></td>
-                </tr>
-              </tbody>
-            </table>
-            <div class="pd-panel-head"><span></span><Button v-if="s.bisa_diubah && can('masa_sanggah_dokumen_upload')" label="Tambah Dokumen" icon="pi pi-upload" size="small" @click="bukaDokumen(s)" /></div>
-          </section>
-        </template>
-
         <!-- ── Panitia: seluruh sanggah ── -->
         <template v-else-if="data">
           <div class="pd-panel-head">
@@ -302,8 +206,6 @@ watch(() => props.paketTahapId, () => {
 
         <!-- ── Dialog ── -->
         <SanggahDialog v-model:visible="staf.visible" :module-id="moduleId" :paket-tahap-id="paketTahapId" :sanggah-id="staf.sanggahId" :peserta="data?.peserta || []" @created="onCreated" @changed="onChanged" />
-        <SanggahFormDialog v-model:visible="vendor.ajukan" :saving="saving" :error="dlgError" @save="ajukan" />
-        <SanggahDokumenDialog v-model:visible="vendor.dokumen" :saving="saving" :error="dlgError" @save="unggah" />
       </div>
     </section>
   </div>

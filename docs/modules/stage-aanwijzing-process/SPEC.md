@@ -25,7 +25,14 @@ Penutupan sesi **tidak** mengubah `aanwijzing_status` (tetap `berlangsung`), sup
 
 ### Berita Acara
 
-Penyusunan berita acara dipisah ke modul **`stage-aanwijzing-ba`** (dialog; lihat `docs/modules/stage-aanwijzing-ba/SPEC.md`). Hero ruang menampilkan tombol *Buat/Ubah Berita Acara* (E-Aanwijzing: setelah sesi ditutup; offline/online: selama aktif) dan kartu unduh bila dokumen sudah ada; ruang memuat ulang saat event `fw:aanwijzing-ba-saved`.
+Penyusunan berita acara dipisah ke modul **`stage-aanwijzing-ba`** (dialog; lihat `docs/modules/stage-aanwijzing-ba/SPEC.md`). Hero ruang menampilkan tombol *Buat/Ubah Berita Acara* **hanya setelah sesi ditandai selesai**:
+
+| Metode | Cara menandai selesai |
+|--------|------------------------|
+| E-Aanwijzing | **Tutup Sesi** di ruang |
+| Tatap muka / daring | **Tandai Selesai** (jadwal sudah mulai) |
+
+Kartu unduh tampil bila dokumen sudah ada; ruang memuat ulang saat event `fw:aanwijzing-ba-saved`.
 
 Presensi otomatis E-Aanwijzing: penyedia yang **membuka ruang saat sesi dibuka** (ping/masuk, atau sudah online saat sesi dibuka) atau **bertanya** dicatat `hadir` (keterangan "E-Aanwijzing (otomatis)"). Status `tidak_hadir`/`ditolak` hasil keputusan admin tidak ditimpa; `menunggu` dinaikkan ke `hadir`. Cache in-memory per proses mencegah query tiap ping.
 
@@ -65,6 +72,7 @@ Mode offline/online di ruang kerja menampilkan satu kolom (tanpa chat/sesi/riway
 | `pesan_kirim` | pesan | kirim | Pesan bebas panitia di chat — hanya saat sesi dibuka |
 | `sesi_buka` | sesi | buka | Buka sesi (panitia); sekali per aanwijzing |
 | `sesi_tutup` | sesi | tutup | Tutup sesi (panitia); forum terkunci |
+| `sesi_tandai_selesai` | sesi | tandai_selesai | Tandai selesai (tatap muka/daring); syarat berita acara |
 
 ## Batas Tanggung Jawab
 
@@ -78,6 +86,7 @@ Mode offline/online di ruang kerja menampilkan satu kolom (tanpa chat/sesi/riway
 - `docs/database/script/238_insert_stage-aanwijzing-process_module.sql`
 - Prasyarat: `236`, `237`
 - `docs/database/script/247_aanwijzing_sesi_buka_tutup.sql` — kolom jejak sesi + action `sesi_buka` / `sesi_tutup`
+- `docs/database/script/260_aanwijzing_tandai_selesai.sql` — action `sesi_tandai_selesai` + `aanwijzing_tandai_selesai`
 - `docs/database/script/248_aanwijzing_pesan_panitia.sql` — tabel `aanwijzing_pesan` + action `pesan_kirim`
 - `docs/database/script/249_aanwijzing_presence_ping.sql` — action `presence_ping` (tanpa tabel)
 

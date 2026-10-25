@@ -73,8 +73,6 @@ const summary = ref({ status_counts: {}, hps_menunggu: 0, tahun_options: [], uni
 const sortField = ref(null);
 /** Arah PrimeVue (1 asc, -1 desc). */
 const sortOrder = ref(null);
-/** Baris yang dicentang. */
-const selected = ref([]);
 /** Menu ekspor. */
 const exportMenuRef = ref(null);
 /** Sedang mengekspor. */
@@ -141,6 +139,11 @@ const rangeText = computed(() => {
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
 
+/** Nomor urut baris (lintas halaman). */
+function rowNo(index) {
+  return first.value + index + 1;
+}
+
 /** Item menu ekspor. */
 const exportItems = [{ label: 'Ekspor CSV', icon: 'pi pi-file', command: () => void exportCsv() }];
 
@@ -181,7 +184,6 @@ async function loadRows() {
     rows.value = unwrapList(res.result);
     total.value = Number(res.total ?? 0);
     if (res.summary) summary.value = res.summary;
-    selected.value = [];
     emit('error', '');
   } catch (e) {
     emit('error', formatUserFacingError(e));
@@ -392,7 +394,6 @@ defineExpose({ reload: loadRows });
     <section class="pl-table-card">
       <div class="pl-table-scroll">
         <DataTable
-          v-model:selection="selected"
           :value="rows"
           :loading="loading"
           data-key="approval_tugas_id"
@@ -411,7 +412,11 @@ defineExpose({ reload: loadRows });
               <p>{{ filterStatus === 'menunggu' ? 'Tidak ada Purchase Request yang menunggu persetujuan Anda.' : 'Tidak ada data untuk filter ini.' }}</p>
             </div>
           </template>
-          <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />
+          <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+            <template #body="{ index }">
+              <span class="pl-row-no">{{ rowNo(index) }}</span>
+            </template>
+          </Column>
           <Column field="judul" header="Purchase Request" sortable style="min-width: 14rem">
             <template #body="{ data }">
               <button type="button" class="pl-link" @click="emit('view', data)">

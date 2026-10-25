@@ -126,11 +126,13 @@ export async function loadKualInput(c: StageContext): Promise<KualInput> {
 }
 
 /** Pabrik handler untuk satu kode kualifikasi. */
-function makeKualStage(kode: 'prakualifikasi' | 'pascakualifikasi', judul: string): StageHandler {
+function makeKualStage(kode: 'kualifikasi' | 'prakualifikasi' | 'pascakualifikasi', judul: string): StageHandler {
     return { kode, evaluate: async (c) => evaluateKual(await loadKualInput(c), judul) };
 }
 
-/** Handler tahap Prakualifikasi. */
-export const prakualifikasiStage = makeKualStage('prakualifikasi', 'Prakualifikasi');
-/** Handler tahap Pascakualifikasi. */
-export const pascakualifikasiStage = makeKualStage('pascakualifikasi', 'Pascakualifikasi');
+/** Handler tahap Kualifikasi (katalog remap 268). */
+export const kualifikasiStage = makeKualStage('kualifikasi', 'Kualifikasi');
+/** Alias legacy Prakualifikasi. */
+export const prakualifikasiStage = makeKualStage('prakualifikasi', 'Kualifikasi');
+/** Alias legacy Pascakualifikasi. */
+export const pascakualifikasiStage = makeKualStage('pascakualifikasi', 'Kualifikasi');

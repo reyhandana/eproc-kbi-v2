@@ -17,6 +17,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useVendorEdit } from '@/composables/useVendorEdit';
+import { useVendorUsulanEdit } from '@/composables/useVendorUsulanEdit';
 import { useAuthStore } from '@/stores/auth';
 import VendorDetailView from './components/VendorDetailView.vue';
 import VendorListView from './components/VendorListView.vue';
@@ -35,7 +36,9 @@ const toast = useToast();
 const { confirm, confirmDelete } = useSwal();
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
-const { openVendorCreate, openVendorEdit } = useVendorEdit(MODULE_ID);
+const { openVendorEdit } = useVendorEdit(MODULE_ID);
+/** Entry baru lewat usulan unit (satu pintu; draft tidak tampil di manajemen sampai disetujui). */
+const { openUsulanCreate } = useVendorUsulanEdit(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -429,7 +432,7 @@ onUnmounted(() => window.removeEventListener('fw:vendor-saved', onVendorSaved));
       :module-subtitle="moduleSubtitle"
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
-      @add="openVendorCreate()"
+      @add="openUsulanCreate({ title: 'Usulan Vendor' })"
       @view="goDetail"
       @edit="openVendorEdit"
       @submit="handleSubmit"

@@ -496,7 +496,7 @@ async function paketUbahEvaluasiMetode(
     const evaluasiRows = await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .where({ 'pt.paket_id': paketId, 'pt.tenant_id': tenantId })
-        .where('t.tahap_kode', 'evaluasi_teknis')
+        .where('t.tahap_kode', 'evaluasi')
         .whereIn('pt.paket_tahap_status', ['ongoing', 'closed'])
         .count({ c: '*' })
         .first();

@@ -1,5 +1,21 @@
 # Changelog: vendor-approval
 
+## 2026-10-23 — ikon menu
+
+### Fixed
+- Ikon menu diganti ke `ti ti-file-check` (subset Tabler fw); `ti-user-check` tidak ada di webfont → ikon kosong.
+
+## 2026-10-23 — Onboarding Penyedia (usulan + registrasi)
+
+### Changed
+- Metadata modul: nama **Onboarding Penyedia**; deskripsi mencakup usulan unit dan registrasi mandiri.
+- Antrian menerima submit dari `vendor-usulan` (`usulan_submit`) selain `vendor_submit`.
+
+## 2026-10-23 — kolom No menggantikan checklist
+
+### Changed
+- Kolom centang di daftar diganti kolom **No** (nomor urut lintas halaman).
+
 ## 2026-10-05
 
 ### Added

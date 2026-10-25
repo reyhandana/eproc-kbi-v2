@@ -1,5 +1,10 @@
 # CHANGELOG: stage-aanwijzing-ba
 
+## 2026-10-23 — tandai selesai wajib (tatap muka/daring)
+
+### Changed
+- Berita acara tatap muka/daring tidak lagi muncul hanya karena jadwal terlewat. Sesi harus **ditandai selesai** (tombol di kertas kerja / ruang). E-Aanwijzing tetap: setelah **Tutup Sesi**.
+
 ## 2026-10-23 — syarat sesi selesai untuk semua metode
 
 ### Changed

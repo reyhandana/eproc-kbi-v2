@@ -22,6 +22,7 @@ import {
   needsUndangan,
 } from '../../../_shared/eprocPengumumanStageConfig.js';
 import TahapAktualDialog from '../TahapAktualDialog.vue';
+import TahapSummaryAction from '../TahapSummaryAction.vue';
 import TahapTutupDialog from '../TahapTutupDialog.vue';
 import { useTahapLifecycle } from '../useTahapLifecycle.js';
 
@@ -204,6 +205,18 @@ onUnmounted(() => {
         <div class="pp-pg-info-actions">
           <Button v-if="canOpenBtn" label="Buka Tahap" icon="pi pi-play" size="small" :loading="busy" @click="onBuka" />
           <Button v-if="canCloseBtn" label="Tutup Tahap" icon="pi pi-check" size="small" :loading="busy" severity="success" @click="onTutup(aksi.close_blockers || [])" />
+          <TahapSummaryAction
+            v-if="tahapStatus === 'closed'"
+            title="Pengumuman"
+            icon="pi pi-megaphone"
+            :checklist="closeChecklist"
+            :info="showUndangan ? 'Termasuk undangan vendor' : ''"
+            :catatan="tahap.keterangan"
+            :dibuka-pada="ringkas?.tahap?.dibuka_pada || tahap.dibuka_pada"
+            :ditutup-pada="ringkas?.tahap?.ditutup_pada || tahap.ditutup_pada"
+            :tahap-nomor="tahapNomor"
+            :tahap-total="tahapTotal"
+          />
           <Button
             v-if="showPengumuman"
             label="Ubah Pengumuman"

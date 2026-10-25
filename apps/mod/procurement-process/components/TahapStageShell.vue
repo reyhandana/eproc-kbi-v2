@@ -7,6 +7,7 @@ import { computed } from 'vue';
 import Button from 'primevue/button';
 import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
+import TahapSummaryAction from './TahapSummaryAction.vue';
 
 const props = defineProps({
   /** Sedang memuat ringkasan tahap. */
@@ -31,6 +32,22 @@ const props = defineProps({
   canClose: { type: Boolean, default: false },
   /** Aksi sedang berjalan. */
   busy: { type: Boolean, default: false },
+  /** Judul dialog ringkasan tahap selesai. */
+  summaryTitle: { type: String, default: '' },
+  /** Catatan penutupan tahap. */
+  summaryCatatan: { type: String, default: '' },
+  /** Checklist yang ditampilkan di ringkasan. */
+  summaryChecklist: { type: Array, default: () => [] },
+  /** Info singkat di dialog ringkasan. */
+  summaryInfo: { type: String, default: '' },
+  /** Waktu aktual dibuka (ringkasan). */
+  dibukaPada: { type: [String, Date], default: null },
+  /** Waktu aktual ditutup (ringkasan). */
+  ditutupPada: { type: [String, Date], default: null },
+  /** Indeks tahap 1-based. */
+  tahapNomor: { type: Number, default: 1 },
+  /** Total tahap paket. */
+  tahapTotal: { type: Number, default: 1 },
 });
 
 const emit = defineEmits(['buka', 'tutup']);
@@ -69,6 +86,17 @@ const warning = computed(() => {
             severity="success"
             :loading="busy"
             @click="emit('tutup')"
+          />
+          <TahapSummaryAction
+            v-if="status === 'closed'"
+            :title="summaryTitle || 'Ringkasan tahap'"
+            :checklist="summaryChecklist"
+            :info="summaryInfo"
+            :catatan="summaryCatatan"
+            :dibuka-pada="dibukaPada"
+            :ditutup-pada="ditutupPada"
+            :tahap-nomor="tahapNomor"
+            :tahap-total="tahapTotal"
           />
           <slot name="actions" />
         </div>

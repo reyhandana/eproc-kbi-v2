@@ -67,11 +67,10 @@ async function assertStaff(knex: Knex, ctx: KualCtx): Promise<void> {
     }
 }
 
-/** module_id UI daftar kualifikasi (bukan tahap_kode). */
-function kualifikasiModuleId(kode: KualifikasiKode): string {
-    return `stage-${kode}`;
+/** module_id UI daftar kualifikasi (satu modul untuk semua kode/legacy). */
+function kualifikasiModuleId(_kode?: KualifikasiKode): string {
+    return 'stage-kualifikasi';
 }
-
 /** Notifikasi non-kritis ke penyedia; tautan membuka modul sesuai kode tahap. */
 async function notifyVendor(knex: Knex, kode: KualifikasiKode, vendorId: string, judul: string, pesan: string, entityId: string): Promise<void> {
     await notifyVendorUser(knex, { vendorId, moduleId: kualifikasiModuleId(kode), entityType: 'kualifikasi', entityId, judul, pesan });
@@ -546,7 +545,7 @@ export async function keputusanSet(knex: Knex, ctx: KualCtx, params: Record<stri
     });
     await audit(knex, ctx, tenantId, 'kualifikasi_peserta', pid, 'keputusan', { hasil: row.kualifikasi_peserta_hasil }, { hasil: k.hasil, alasan: k.alasan, skor });
     if (!menunggu) {
-        await notifyVendor(knex, kode, vendorId, kode === 'prakualifikasi' ? 'Hasil prakualifikasi' : 'Hasil pascakualifikasi', `Anda dinyatakan ${k.hasil === 'lolos' ? 'lolos' : 'tidak lolos'}${k.alasan ? ` — ${k.alasan}` : ''}`, pid);
+        await notifyVendor(knex, kode, vendorId, 'Hasil kualifikasi', `Anda dinyatakan ${k.hasil === 'lolos' ? 'lolos' : 'tidak lolos'}${k.alasan ? ` — ${k.alasan}` : ''}`, pid);
     }
     return { result: { ok: true, kualifikasi_peserta_id: pid, hasil: k.hasil }, message: 'Keputusan disimpan.' };
 }

@@ -223,7 +223,7 @@ BEGIN
 
     v_urut := 0;
     FOREACH v_kode IN ARRAY ARRAY[
-        'aanwijzing', 'e_bidding', 'evaluasi_teknis', 'penetapan_pemenang',
+        'aanwijzing', 'e_bidding', 'evaluasi', 'penetapan_pemenang',
         'po_spk', 'agreement', 'bast'
     ]
     LOOP
@@ -352,7 +352,7 @@ BEGIN
 
     v_urut := 0;
     FOREACH v_kode IN ARRAY ARRAY[
-        'aanwijzing', 'e_bidding', 'evaluasi_teknis', 'penetapan_pemenang',
+        'aanwijzing', 'e_bidding', 'evaluasi', 'penetapan_pemenang',
         'po_spk', 'agreement', 'bast'
     ]
     LOOP

@@ -77,8 +77,6 @@ const jenisList = ref([]);
 /** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
 const sortField = ref(null);
 const sortOrder = ref(null);
-/** Baris yang dicentang. */
-const selected = ref([]);
 /** Menu aksi lain (kebab) + baris aktifnya. */
 const rowMenuRef = ref(null);
 const menuRow = ref(null);
@@ -146,6 +144,11 @@ const rangeText = computed(() => {
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
 
+/** Nomor urut baris (lintas halaman). */
+function rowNo(index) {
+  return first.value + index + 1;
+}
+
 /** Item menu kebab untuk baris aktif. */
 const rowMenuItems = computed(() => {
   const r = menuRow.value;
@@ -210,7 +213,6 @@ async function loadRows() {
     tahunList.value = res.summary?.tahun_options ?? [];
     unitList.value = res.summary?.unit_options ?? [];
     jenisList.value = res.summary?.jenis_options ?? [];
-    selected.value = [];
     emit('meta', res.summary ?? null);
     emit('error', '');
   } catch (e) {
@@ -426,7 +428,6 @@ defineExpose({ reload: loadRows });
     <section class="pl-table-card">
       <div class="pl-table-scroll">
       <DataTable
-        v-model:selection="selected"
         :value="rows"
         :loading="loading"
         data-key="request_id"
@@ -445,7 +446,11 @@ defineExpose({ reload: loadRows });
               <p>Belum ada request untuk filter ini.</p>
             </div>
           </template>
-        <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />
+          <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+            <template #body="{ index }">
+              <span class="pl-row-no">{{ rowNo(index) }}</span>
+            </template>
+          </Column>
         <Column field="judul" header="Request" sortable style="min-width: 15rem">
           <template #body="{ data }">
             <button type="button" class="pl-link" @click="emit('view', data)">

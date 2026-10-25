@@ -18,6 +18,7 @@ import { useStageBeautyContestView } from '@/composables/useStageBeautyContestVi
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import TahapAktualDialog from '../TahapAktualDialog.vue';
+import TahapSummaryAction from '../TahapSummaryAction.vue';
 import TahapTutupDialog from '../TahapTutupDialog.vue';
 import { useTahapLifecycle } from '../useTahapLifecycle.js';
 
@@ -68,22 +69,58 @@ const aktif = computed(() => (Array.isArray(ringkas.value?.aktif) ? ringkas.valu
 const riwayat = computed(() => (Array.isArray(ringkas.value?.riwayat) ? ringkas.value.riwayat : []));
 /** Penyedia peserta yang belum punya sesi aktif. */
 const pesertaBelum = computed(() => (Array.isArray(ringkas.value?.peserta_belum) ? ringkas.value.peserta_belum : []));
-/** Daftar penyedia peserta: sesi aktif (dengan detail) + penyedia yang belum dijadwalkan, urut nama. */
-const daftarPenyedia = computed(() => {
-  const rows = [
-    ...aktif.value.map((s) => ({ kind: 'sesi', key: s.beauty_contest_sesi_id, vendor_id: s.vendor_id, nama: s.vendor_nama || 'Penyedia', sesi: s })),
-    ...pesertaBelum.value.map((p) => ({ kind: 'belum', key: `v-${p.vendor_id}`, vendor_id: p.vendor_id, nama: p.nama || 'Penyedia', pernah: !!p.pernah })),
-  ];
-  return rows.sort((a, b) => String(a.nama).localeCompare(String(b.nama), 'id'));
-});
-/** Angka ringkasan. */
-const rk = computed(() => ringkas.value?.ringkasan ?? {});
-/** Aksi yang diizinkan server. */
-const aksi = computed(() => ringkas.value?.aksi ?? {});
 /** Status tahap. */
 const tahapStatus = computed(() => String(ringkas.value?.tahap?.status || props.tahap?.status || 'pending'));
 /** Tahap ditutup: sesi hanya tampil di riwayat. */
 const tahapDitutup = computed(() => tahapStatus.value === 'closed');
+/** Sesi aktif diurut nama — kartu Sesi Aktif hanya ini. */
+const sesiAktif = computed(() =>
+  [...aktif.value].sort((a, b) => String(a.vendor_nama || '').localeCompare(String(b.vendor_nama || ''), 'id')),
+);
+/** Semua penyedia paket + status sesi (untuk kartu Status Vendor). */
+const statusVendor = computed(() => {
+  const rows = new Map();
+  for (const s of aktif.value) {
+    rows.set(s.vendor_id, {
+      vendor_id: s.vendor_id,
+      nama: s.vendor_nama || 'Penyedia',
+      status: s.status,
+      bisaJadwal: false,
+    });
+  }
+  for (const r of riwayat.value) {
+    if (rows.has(r.vendor_id)) continue;
+    rows.set(r.vendor_id, {
+      vendor_id: r.vendor_id,
+      nama: r.vendor_nama || 'Penyedia',
+      status: r.status,
+      bisaJadwal: !tahapDitutup.value,
+    });
+  }
+  for (const p of pesertaBelum.value) {
+    if (rows.has(p.vendor_id)) continue;
+    rows.set(p.vendor_id, {
+      vendor_id: p.vendor_id,
+      nama: p.nama || 'Penyedia',
+      status: 'belum',
+      bisaJadwal: !tahapDitutup.value,
+    });
+  }
+  return [...rows.values()].sort((a, b) => String(a.nama).localeCompare(String(b.nama), 'id'));
+});
+/** Label status di tabel Status Vendor. */
+const VENDOR_STATUS_LABEL = { ...STATUS_LABEL, belum: 'Belum dijadwalkan' };
+
+/** Nada badge status penyedia. */
+function vendorStatusBadgeClass(status) {
+  if (status === 'selesai' || status === 'berlangsung' || status === 'dijadwalkan') return 'pp-pg-info-badge--ok';
+  if (status === 'dibatalkan') return 'pp-pg-info-badge--danger';
+  return '';
+}
+/** Angka ringkasan. */
+const rk = computed(() => ringkas.value?.ringkasan ?? {});
+/** Aksi yang diizinkan server. */
+const aksi = computed(() => ringkas.value?.aksi ?? {});
 /** Hambatan tutup yang ditampilkan sebagai peringatan. */
 const closeBlockers = computed(() => aksi.value.close_blockers || []);
 
@@ -169,7 +206,7 @@ function onLihat(s) {
 
 /** Berita acara hanya untuk sesi yang sudah dimulai. */
 function bisaBa(s) {
-  return ['berlangsung', 'selesai'].includes(s.status) && canModule('stage-beauty-contest-ba');
+  return s.status === 'selesai' && canModule('stage-beauty-contest-ba');
 }
 
 /** Buka dialog batalkan sesi. */
@@ -250,6 +287,17 @@ onUnmounted(() => window.removeEventListener('fw:beauty-contest-saved', onSavedE
         <div class="pp-pg-info-actions">
           <Button v-if="canOpenBtn" label="Buka Tahap" icon="pi pi-play" size="small" :loading="busy" @click="onBuka" />
           <Button v-if="canCloseBtn" label="Tutup Tahap" icon="pi pi-check" size="small" severity="success" :loading="busy" @click="onTutup(aksi.close_blockers || [])" />
+          <TahapSummaryAction
+            v-if="tahapDitutup"
+            title="Beauty Contest"
+            icon="pi pi-trophy"
+            :checklist="closeChecklist"
+            :catatan="tahap.keterangan"
+            :dibuka-pada="ringkas?.tahap?.dibuka_pada || tahap.dibuka_pada"
+            :ditutup-pada="ringkas?.tahap?.ditutup_pada || tahap.ditutup_pada"
+            :tahap-nomor="tahapNomor"
+            :tahap-total="tahapTotal"
+          />
         </div>
       </section>
 
@@ -261,164 +309,164 @@ onUnmounted(() => window.removeEventListener('fw:beauty-contest-saved', onSavedE
         {{ closeBlockers.join(' ') }}
       </Message>
 
-      <!-- Sesi aktif: satu kartu per penyedia -->
-      <section v-if="!tahapDitutup" class="pp-pg-info-card pp-pg-setup-card" aria-label="Sesi beauty contest aktif">
+      <!-- Sesi aktif: hanya sesi yang masih dijadwalkan / berlangsung -->
+      <section v-if="!tahapDitutup && sesiAktif.length" class="pp-pg-info-card pp-pg-setup-card" aria-label="Sesi beauty contest aktif">
         <header class="pp-pg-info-card-head">
           <h4><i class="pi pi-trophy" aria-hidden="true"></i> Sesi Aktif</h4>
-          <span class="pp-pg-info-muted">{{ aktif.length }} dijadwalkan · {{ pesertaBelum.length }} belum</span>
+          <span class="pp-pg-info-muted">{{ sesiAktif.length }} sesi</span>
         </header>
 
-        <div v-if="!daftarPenyedia.length" class="pp-pg-info-empty">
-          <span class="pp-pg-info-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-          <p>Belum ada penyedia peserta pada paket ini.</p>
-        </div>
-
-        <ul v-else class="pp-pg-riwayat-list">
-          <li v-for="row in daftarPenyedia" :key="row.key" class="pp-pg-riwayat-item">
-            <!-- Penyedia belum punya sesi aktif -->
-            <div v-if="row.kind === 'belum'" class="pp-pg-setup-badge-row">
-              <strong>{{ row.nama }}</strong>
-              <span class="pp-pg-info-badge">{{ row.pernah ? 'Sesi sebelumnya sudah di riwayat' : 'Belum dijadwalkan' }}</span>
-              <Button
-                v-if="canTambah"
-                class="pp-pg-riwayat-view"
-                label="Jadwalkan Sesi"
-                icon="pi pi-calendar-plus"
-                size="small"
-                :aria-label="`Jadwalkan sesi untuk ${row.nama}`"
-                @click="onJadwalkan(row.vendor_id)"
-              />
-            </div>
-
-            <template v-else>
+        <ul class="pp-pg-riwayat-list">
+          <li v-for="s in sesiAktif" :key="s.beauty_contest_sesi_id" class="pp-pg-riwayat-item">
             <div class="pp-pg-setup-badge-row">
-              <strong>{{ row.sesi.vendor_nama || 'Penyedia' }}</strong>
-              <span class="pp-pg-info-badge pp-pg-info-badge--ok">{{ STATUS_LABEL[row.sesi.status] || row.sesi.status }}</span>
-              <span class="pp-pg-info-badge">{{ METODE_LABEL[row.sesi.metode] || row.sesi.metode }}</span>
-              <span v-if="row.sesi.nomor" class="pp-pg-info-muted">{{ row.sesi.nomor }}</span>
+              <strong>{{ s.vendor_nama || 'Penyedia' }}</strong>
+              <span class="pp-pg-info-badge pp-pg-info-badge--ok">{{ STATUS_LABEL[s.status] || s.status }}</span>
+              <span class="pp-pg-info-badge">{{ METODE_LABEL[s.metode] || s.metode }}</span>
+              <span v-if="s.nomor" class="pp-pg-info-muted">{{ s.nomor }}</span>
             </div>
             <dl class="pp-pg-setup-dl">
               <div>
                 <dt>Jadwal</dt>
-                <dd>{{ tgl(row.sesi.mulai) }} – {{ tgl(row.sesi.selesai) }}</dd>
+                <dd>{{ tgl(s.mulai) }} – {{ tgl(s.selesai) }}</dd>
               </div>
-              <div v-if="row.sesi.link">
+              <div v-if="s.link">
                 <dt>Tautan meet</dt>
-                <dd><a :href="row.sesi.link" target="_blank" rel="noopener">{{ row.sesi.link }}</a></dd>
+                <dd><a :href="s.link" target="_blank" rel="noopener">{{ s.link }}</a></dd>
               </div>
-              <div v-if="row.sesi.lokasi">
+              <div v-if="s.lokasi">
                 <dt>Lokasi</dt>
                 <dd>
-                  {{ row.sesi.lokasi }}
-                  <a v-if="row.sesi.map_url" :href="row.sesi.map_url" target="_blank" rel="noopener"> · Buka di Maps</a>
+                  {{ s.lokasi }}
+                  <a v-if="s.map_url" :href="s.map_url" target="_blank" rel="noopener"> · Buka di Maps</a>
                 </dd>
               </div>
               <div>
                 <dt>PIC</dt>
-                <dd>{{ row.sesi.pic || '—' }}<template v-if="row.sesi.pic_wa"> · {{ row.sesi.pic_wa }}</template></dd>
+                <dd>{{ s.pic || '—' }}<template v-if="s.pic_wa"> · {{ s.pic_wa }}</template></dd>
               </div>
               <div>
                 <dt>Kehadiran</dt>
-                <dd>{{ HADIR_LABEL[row.sesi.presensi] || 'Belum presensi' }}</dd>
+                <dd>{{ HADIR_LABEL[s.presensi] || 'Belum presensi' }}</dd>
               </div>
               <div>
                 <dt>Skor</dt>
-                <dd>{{ row.sesi.skor ?? '—' }}</dd>
+                <dd>{{ s.skor ?? '—' }}</dd>
               </div>
-              <div v-if="row.sesi.keterangan" class="pp-pg-setup-dl-wide">
+              <div v-if="s.keterangan" class="pp-pg-setup-dl-wide">
                 <dt>Keterangan</dt>
-                <dd>{{ row.sesi.keterangan }}</dd>
+                <dd>{{ s.keterangan }}</dd>
               </div>
             </dl>
             <div class="pp-pg-info-actions" style="margin-top: 0.5rem">
-              <Button v-if="canModule('stage-beauty-contest-process')" label="Ruang Kerja" icon="pi pi-desktop" size="small" @click="onRuangKerja(row.sesi)" />
-              <Button v-if="canModule('stage-beauty-contest-edit')" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="onUbah(row.sesi)" />
-              <Button v-if="bisaBa(row.sesi)" label="Berita Acara" icon="pi pi-file-edit" size="small" severity="success" outlined @click="onBa(row.sesi)" />
+              <Button v-if="canModule('stage-beauty-contest-process')" label="Ruang Kerja" icon="pi pi-desktop" size="small" @click="onRuangKerja(s)" />
+              <Button v-if="canModule('stage-beauty-contest-edit')" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="onUbah(s)" />
+              <Button v-if="bisaBa(s)" label="Berita Acara" icon="pi pi-file-edit" size="small" severity="success" outlined @click="onBa(s)" />
               <Button
-                v-if="row.sesi.status === 'dijadwalkan' && can('beauty_contest_batal')"
+                v-if="s.status === 'dijadwalkan' && can('beauty_contest_batal')"
                 label="Batalkan"
                 icon="pi pi-times"
                 size="small"
                 severity="danger"
                 outlined
                 :loading="busy"
-                @click="onBatalOpen(row.sesi)"
+                @click="onBatalOpen(s)"
               />
             </div>
-            </template>
           </li>
         </ul>
-
       </section>
 
-      <!-- Riwayat sesi: selesai / dibatalkan -->
+      <!-- Status seluruh penyedia paket -->
+      <section v-if="statusVendor.length" class="pp-pg-info-card" aria-label="Status vendor beauty contest">
+        <header class="pp-pg-info-card-head">
+          <h4><i class="pi pi-users" aria-hidden="true"></i> Status Vendor</h4>
+          <span class="pp-pg-info-muted">{{ statusVendor.length }} penyedia</span>
+        </header>
+        <div class="pp-pg-table-wrap">
+          <table class="pp-pg-info-table">
+            <thead>
+              <tr>
+                <th>Vendor</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="v in statusVendor" :key="v.vendor_id">
+                <td>{{ v.nama }}</td>
+                <td>
+                  <span class="pp-pg-info-badge" :class="vendorStatusBadgeClass(v.status)">
+                    {{ VENDOR_STATUS_LABEL[v.status] || v.status }}
+                  </span>
+                </td>
+                <td>
+                  <Button
+                    v-if="v.bisaJadwal && canTambah"
+                    label="Jadwalkan"
+                    icon="pi pi-calendar-plus"
+                    size="small"
+                    :aria-label="`Jadwalkan sesi untuk ${v.nama}`"
+                    @click="onJadwalkan(v.vendor_id)"
+                  />
+                  <span v-else class="pp-pg-info-muted">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Riwayat sesi: satu baris per entri; detail di Lihat -->
       <section v-if="riwayat.length" class="pp-pg-info-card pp-pg-riwayat-card" aria-label="Riwayat beauty contest">
         <header class="pp-pg-info-card-head">
           <h4><i class="pi pi-history" aria-hidden="true"></i> Riwayat Beauty Contest</h4>
           <span class="pp-pg-info-muted">{{ riwayat.length }} entri</span>
         </header>
-        <ul class="pp-pg-riwayat-list">
-          <li v-for="r in riwayat" :key="r.beauty_contest_sesi_id" class="pp-pg-riwayat-item">
-            <div class="pp-pg-setup-badge-row">
-              <strong>{{ r.vendor_nama || 'Penyedia' }}</strong>
-              <span class="pp-pg-info-badge" :class="{ 'pp-pg-info-badge--danger': r.status === 'dibatalkan', 'pp-pg-info-badge--ok': r.status === 'selesai' }">
-                {{ STATUS_LABEL[r.status] || r.status || '—' }}
-              </span>
-              <span v-if="r.metode" class="pp-pg-info-badge">{{ METODE_LABEL[r.metode] || r.metode }}</span>
-              <span v-if="r.nomor" class="pp-pg-info-muted">{{ r.nomor }}</span>
-              <Button
-                v-if="canModule('stage-beauty-contest-view')"
-                class="pp-pg-riwayat-view"
-                label="Lihat"
-                icon="pi pi-eye"
-                size="small"
-                severity="secondary"
-                outlined
-                :aria-label="`Lihat detail sesi ${r.vendor_nama || ''} ${r.nomor || ''}`"
-                @click="onLihat(r)"
-              />
+        <ul class="pp-pg-riwayat-list pp-pg-riwayat-list--compact">
+          <li v-for="r in riwayat" :key="r.beauty_contest_sesi_id" class="pp-pg-riwayat-item pp-pg-riwayat-item--compact">
+            <div class="pp-pg-riwayat-compact">
+              <div class="pp-pg-riwayat-compact-text">
+                <div class="pp-pg-setup-badge-row">
+                  <strong>{{ r.vendor_nama || 'Penyedia' }}</strong>
+                  <span class="pp-pg-info-badge" :class="{ 'pp-pg-info-badge--danger': r.status === 'dibatalkan', 'pp-pg-info-badge--ok': r.status === 'selesai' }">
+                    {{ STATUS_LABEL[r.status] || r.status || '—' }}
+                  </span>
+                  <span v-if="r.metode" class="pp-pg-info-badge">{{ METODE_LABEL[r.metode] || r.metode }}</span>
+                </div>
+                <p class="pp-pg-riwayat-meta">
+                  <template v-if="r.status === 'dibatalkan'">
+                    Dibatalkan {{ tgl(r.dibatalkan_pada) }}
+                    <template v-if="r.dibatalkan_alasan"> — {{ r.dibatalkan_alasan }}</template>
+                  </template>
+                  <template v-else>
+                    {{ tgl(r.mulai) }}
+                    <template v-if="r.presensi"> · {{ HADIR_LABEL[r.presensi] || r.presensi }}</template>
+                    <template v-if="r.skor != null"> · Skor {{ r.skor }}</template>
+                  </template>
+                </p>
+              </div>
+              <div class="pp-pg-riwayat-compact-aksi">
+                <Button
+                  v-if="canModule('stage-beauty-contest-view')"
+                  icon="pi pi-eye"
+                  size="small"
+                  severity="secondary"
+                  outlined
+                  :aria-label="`Lihat detail sesi ${r.vendor_nama || ''}`"
+                  @click="onLihat(r)"
+                />
+                <Button
+                  v-if="bisaBa(r)"
+                  :label="r.berita_acara ? 'Ubah BA' : 'BA'"
+                  icon="pi pi-file-edit"
+                  size="small"
+                  severity="success"
+                  outlined
+                  :aria-label="`Berita acara sesi ${r.vendor_nama || ''}`"
+                  @click="onBa(r)"
+                />
+              </div>
             </div>
-
-            <!-- Terlaksana: data ringkas lengkap; yang dibatalkan hanya jadwal + alasan -->
-            <dl v-if="r.status === 'selesai'" class="pp-pg-setup-dl">
-              <div>
-                <dt>Jadwal</dt>
-                <dd>{{ tgl(r.mulai) }} – {{ tgl(r.selesai) }}</dd>
-              </div>
-              <div v-if="r.link">
-                <dt>Tautan meet</dt>
-                <dd><a :href="r.link" target="_blank" rel="noopener">{{ r.link }}</a></dd>
-              </div>
-              <div v-if="r.lokasi">
-                <dt>Lokasi</dt>
-                <dd>{{ r.lokasi }}</dd>
-              </div>
-              <div>
-                <dt>PIC</dt>
-                <dd>{{ r.pic || '—' }}<template v-if="r.pic_wa"> · {{ r.pic_wa }}</template></dd>
-              </div>
-              <div>
-                <dt>Kehadiran</dt>
-                <dd>
-                  {{ HADIR_LABEL[r.presensi] || 'Belum presensi' }}
-                  <template v-if="r.berita_acara"> · {{ r.berita_acara }} berita acara</template>
-                </dd>
-              </div>
-              <div>
-                <dt>Skor</dt>
-                <dd>{{ r.skor ?? '—' }}</dd>
-              </div>
-              <div v-if="r.penilaian_catatan" class="pp-pg-setup-dl-wide">
-                <dt>Catatan penilaian</dt>
-                <dd>{{ r.penilaian_catatan }}</dd>
-              </div>
-            </dl>
-            <template v-else>
-              <p class="pp-pg-riwayat-meta">{{ tgl(r.mulai) }} – {{ tgl(r.selesai) }}<template v-if="r.lokasi"> · {{ r.lokasi }}</template></p>
-              <p v-if="r.status === 'dibatalkan'" class="pp-pg-riwayat-batal">
-                Dibatalkan {{ tgl(r.dibatalkan_pada) }}<template v-if="r.dibatalkan_alasan"> — {{ r.dibatalkan_alasan }}</template>
-              </p>
-            </template>
           </li>
         </ul>
       </section>

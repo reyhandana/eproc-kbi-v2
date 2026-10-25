@@ -1,39 +1,55 @@
-/** Label status vendor untuk pengguna. */
+/**
+ * Status penyedia di UI dibedakan:
+ * - Status vendor (operasional, ditampilkan): aktif | nonaktif | blacklist
+ * - Status data (siklus verifikasi, tidak ditampilkan di badge): draft | pending | rejected
+ * Nilai DB tetap `vendor_status` (satu kolom); tampilan memetakan ke status operasional.
+ */
+
+/** Status data (verifikasi/onboarding) — tidak ditampilkan sebagai badge. */
+export const DATA_STATUSES = ['draft', 'pending', 'rejected'];
+
+/** Status operasional yang ditampilkan di daftar/detail. */
+export const OPERATIONAL_ORDER = ['active', 'deactivated', 'blacklisted'];
+
+/** Label status operasional untuk pengguna. */
 export const STATUS_LABEL = {
-  draft: 'Draft',
-  pending: 'Menunggu Verifikasi',
   active: 'Aktif',
-  rejected: 'Ditolak',
-  blacklisted: 'Blacklist',
   deactivated: 'Nonaktif',
+  blacklisted: 'Blacklist',
 };
 
-/** Nada warna badge per status. */
+/** Nada warna badge per status operasional. */
 export const STATUS_TONE = {
-  draft: 'inactive',
-  pending: 'warn',
   active: 'active',
-  rejected: 'danger',
-  blacklisted: 'danger',
   deactivated: 'inactive',
+  blacklisted: 'danger',
 };
 
-/** Ikon PrimeIcons di dalam badge status. */
+/** Ikon PrimeIcons di dalam badge status operasional. */
 export const STATUS_ICON = {
-  draft: 'pi pi-file',
-  pending: 'pi pi-clock',
   active: 'pi pi-check-circle',
-  rejected: 'pi pi-times-circle',
-  blacklisted: 'pi pi-ban',
   deactivated: 'pi pi-minus-circle',
+  blacklisted: 'pi pi-ban',
 };
 
-/** Urutan status untuk filter. */
-export const STATUS_ORDER = ['draft', 'pending', 'active', 'rejected', 'blacklisted', 'deactivated'];
+/** Urutan filter status (hanya operasional). */
+export const STATUS_ORDER = OPERATIONAL_ORDER;
 
-/** Label status (fallback ke nilai mentah). */
+/**
+ * Petakan vendor_status DB → status operasional untuk tampilan.
+ * Di Manajemen Vendor hanya active/deactivated/blacklisted; nilai lain dipetakan ke Nonaktif.
+ */
+export function toOperationalStatus(status) {
+  const s = String(status ?? '').trim();
+  if (s === 'active') return 'active';
+  if (s === 'blacklisted') return 'blacklisted';
+  return 'deactivated';
+}
+
+/** Label status operasional (dari nilai DB atau sudah operasional). */
 export function statusLabel(status) {
-  return STATUS_LABEL[status] || status || '—';
+  const op = OPERATIONAL_ORDER.includes(status) ? status : toOperationalStatus(status);
+  return STATUS_LABEL[op] || status || '—';
 }
 
 /** Boleh diubah: draft/ditolak semua; aktif hanya role internal (selaras server). */
@@ -49,4 +65,16 @@ export function canSubmitStatus(status) {
 /** Boleh dihapus (hanya draft). */
 export function canDeleteStatus(status) {
   return status === 'draft';
+}
+
+/** Nilai filter operasional → daftar vendor_status DB (untuk API). Manajemen: Nonaktif = deactivated saja. */
+export function expandOperationalFilter(filterValue) {
+  const v = String(filterValue ?? '').trim();
+  if (v === '' || v === 'semua') return null;
+  if (v === 'active') return ['active'];
+  if (v === 'blacklisted') return ['blacklisted'];
+  if (v === 'deactivated' || v === 'nonaktif') {
+    return ['deactivated'];
+  }
+  return [v];
 }

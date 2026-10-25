@@ -64,7 +64,7 @@ const breadcrumbCurrent = computed(() => {
 const currentView = ref(props.payload?.paket_tahap_id ? 'detail' : 'list');
 /** paket_tahap_id yang sedang dibuka di detail. */
 const activeTahapId = ref(String(props.payload?.paket_tahap_id ?? ''));
-/** Buka dialog catat/ajukan sanggah otomatis di detail (aksi cepat dari daftar). */
+/** Buka dialog catat sanggah otomatis di detail (aksi cepat dari daftar). */
 const autoOpenCatat = ref(false);
 /** Error muat halaman (AppPageAlert). */
 const pageError = ref('');
@@ -76,7 +76,7 @@ const listRef = ref(null);
 // ============================================================
 // NAVIGASI
 // ============================================================
-/** Buka detail satu masa sanggah; `edit` = langsung buka dialog catat/ajukan. */
+/** Buka detail satu masa sanggah; `edit` = langsung buka dialog catat. */
 function goDetail(row, edit = false) {
   activeTahapId.value = String(row.paket_tahap_id);
   autoOpenCatat.value = edit;

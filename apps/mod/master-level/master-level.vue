@@ -63,7 +63,7 @@ const fields = [
 </script>
 
 <template>
-  <div class="module-master-level" style="font-size: var(--fw-font-size-md)">
+  <div class="module-master-level">
     <EprocMasterPage
       :module-id="MODULE_ID"
       title="Level"

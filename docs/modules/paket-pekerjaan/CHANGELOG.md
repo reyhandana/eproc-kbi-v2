@@ -1,5 +1,18 @@
 # Changelog: paket-pekerjaan
 
+## 2026-10-25 — portal penyedia
+
+### Changed
+- Layar ini hanya pengumuman. Paket Saya pindah ke `paket-saya`. Apply pindah ke tab `paket-pekerjaan-edit`. Detail pengumuman pindah ke `paket-pekerjaan-view`.
+- Service, aturan, dan tahap pindah ke `apps/mod/_shared/eprocPaketPekerjaan` agar modul portal memakai layanan yang sama tanpa impor lintas modul.
+- Panel tahap penyedia (Bidding, Masa Sanggah, dan host kertas kerja) hidup di `procurement-process-vendor`.
+
+## 2026-10-23 — kertas kerja penyedia
+
+### Changed
+- Tombol **Ikuti Tahapan** (daftar) dan **Kertas Kerja** (detail) membuka tab `procurement-process-vendor` lewat `useProcurementProcessVendor`.
+- Nama tahap penyedia `penawaran_harga` ditampilkan sebagai **Bidding** (sebelumnya Pemasukan SPH).
+
 ## 2026-10-22
 
 ### Changed

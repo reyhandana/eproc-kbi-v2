@@ -120,6 +120,12 @@ function openLegacy() {
     :can-open="canOpen"
     :can-close="canClose"
     :busy="busy"
+    :summary-title="tahap.tahap_nama"
+    :summary-catatan="tahap.keterangan"
+    :dibuka-pada="tahap.dibuka_pada"
+    :ditutup-pada="tahap.ditutup_pada"
+    :tahap-nomor="tahapNomor"
+    :tahap-total="tahapTotal"
     @buka="onBuka"
     @tutup="onTutup([])"
   >

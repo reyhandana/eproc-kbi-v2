@@ -15,7 +15,7 @@ Profil metode (`evaluasi_metode` + komponen + katalog `evaluasi_formula`) sudah 
 ## Flow
 
 1. Paket punya `paket.evaluasi_metode_id` (resolusi/override di `paket`; **`paket_ubah_evaluasi_metode` milik paket** — hanya boleh sebelum tahap evaluasi berjalan).
-2. Tahap evaluasi dibuka Stage Engine (`evaluasi_teknis` / terkait — hook Stage di `_shared/paketStages/evaluasi`: **soft close** — `validateCanClose` selalu `ok: true`; alasan informatif jika skor/hasil belum ada, tidak memblokir tutup tahap).
+2. Tahap evaluasi dibuka Stage Engine (`evaluasi` / terkait — hook Stage di `_shared/paketStages/evaluasi`: **soft close** — `validateCanClose` selalu `ok: true`; alasan informatif jika skor/hasil belum ada, tidak memblokir tutup tahap).
 3. Panitia `evaluasi_skor_submit` — skor manual per `(paket, vendor, evaluasi_metode_komponen_id)`; **tolak** jika komponen `sumber = harga_otomatis`.
 4. Panitia `evaluasi_hasil_hitung` → `computeAndSnapshotResults` (Task 2):
    - Baca harga unsealed dari `bidding_submission` (ronde harga terakhir).
@@ -93,7 +93,7 @@ Profil metode (`evaluasi_metode` + komponen + katalog `evaluasi_formula`) sudah 
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `paket` | baca `paket` / tahap; Stage hook `evaluasi_teknis` + `masa_sanggah` (soft-close) | Knex + file stages di paket — **bukan** `module('paket')` dari Vue |
+| `paket` | baca `paket` / tahap; Stage hook `evaluasi` + `masa_sanggah` (soft-close) | Knex + file stages di paket — **bukan** `module('paket')` dari Vue |
 | `master-data` | baca formula/metode/komponen | Knex — CRUD profil di master, bukan di modul ini |
 | `bidding` | baca `bidding_submission` (unsealed) | Knex |
 | `penetapan` | **membaca** `evaluasi_hasil` | Penetapan query Knex sendiri — bukan panggil handler evaluasi dari Vue penetapan |

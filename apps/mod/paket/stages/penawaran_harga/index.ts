@@ -6,7 +6,7 @@ import { dokumenVerifikasi, hargaKoreksi, periksaGet, periksaSet, rincianSet, su
 
 /** Dasar SPH: stub lifecycle + ronde standar otomatis saat dibuka dan ditutup bersama tahap. */
 function createPenawaranHargaBase(): StageModule {
-    const base = createStubStage({ code: 'penawaran_harga', name: 'Pemasukan Surat Penawaran Harga (SPH)', category: 'submission' });
+    const base = createStubStage({ code: 'bidding', name: 'Bidding', category: 'submission' });
     return {
         ...base,
         /** Buka tahap: siapkan ronde standar agar penyedia dapat mengirim penawaran. */

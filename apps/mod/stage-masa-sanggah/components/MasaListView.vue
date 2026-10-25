@@ -67,10 +67,9 @@ const appliedKeyword = ref('');
 /** Filter tahun anggaran (0 = semua) dan status ('' = semua). */
 const filterTahun = ref(0);
 const filterStatus = ref('');
-/** Ringkasan server: jumlah per status, tahun tersedia, peran pemanggil. */
+/** Ringkasan server: jumlah per status, tahun tersedia. */
 const statusCounts = ref({});
 const tahunList = ref([]);
-const peran = ref('panitia');
 /** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
 const sortField = ref(null);
 const sortOrder = ref(null);
@@ -83,10 +82,8 @@ const exporting = ref(false);
 // ============================================================
 // COMPUTED
 // ============================================================
-/** Izin tombol. */
-const canAksi = computed(() => can('masa_sanggah_catat') || can('masa_sanggah_ajukan'));
-/** Penyedia: halaman hanya menampilkan paket yang diikuti dan sanggah miliknya. */
-const isPenyedia = computed(() => peran.value === 'penyedia');
+/** Izin tombol catat sanggah (panitia). */
+const canAksi = computed(() => can('masa_sanggah_catat'));
 
 /** Opsi Select tahun + "Semua Tahun". */
 const tahunOptions = computed(() => [{ label: 'Semua Tahun', value: 0 }, ...tahunList.value.map((t) => ({ label: String(t), value: t }))]);
@@ -97,10 +94,10 @@ const statusSelect = computed(() => [{ label: 'Semua Status', value: '' }, ...MA
 const jumlahTotal = computed(() => Object.values(statusCounts.value).reduce((a, b) => a + Number(b), 0));
 const jumlahBerjalan = computed(() => Number(statusCounts.value.ongoing ?? 0));
 const jumlahSelesai = computed(() => Number(statusCounts.value.closed ?? 0) + Number(statusCounts.value.skipped ?? 0));
-/** Sanggah yang masih diajukan/ditinjau (milik sendiri bagi penyedia). */
+/** Sanggah yang masih diajukan/ditinjau. */
 const sanggahTerbuka = ref(0);
-/** Label aksi cepat sesuai peran. */
-const aksiLabel = computed(() => (isPenyedia.value ? 'Ajukan sanggah' : 'Catat sanggah'));
+/** Label aksi cepat panitia. */
+const aksiLabel = 'Catat sanggah';
 
 /** Halaman aktif, jumlah halaman, dan jendela nomor halaman (maks. 5). */
 const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
@@ -152,7 +149,7 @@ const rowMenuItems = computed(() => {
     items.push({ label: 'Buka kertas kerja', icon: 'pi pi-play-circle', command: () => openProcurementProcess(r) });
   }
   if (canAksi.value && bisaCatat(r.paket_tahap_status)) {
-    items.push({ label: aksiLabel.value, icon: 'pi pi-megaphone', command: () => emit('edit', r) });
+    items.push({ label: aksiLabel, icon: 'pi pi-megaphone', command: () => emit('edit', r) });
   }
   return items;
 });
@@ -203,7 +200,6 @@ async function loadRows() {
     statusCounts.value = res.summary?.status_counts ?? {};
     tahunList.value = res.summary?.tahun_options ?? [];
     sanggahTerbuka.value = Number(res.summary?.sanggah_terbuka ?? 0);
-    peran.value = res.summary?.peran ?? 'panitia';
     emit('error', '');
   } catch (e) {
     emit('error', formatUserFacingError(e));
@@ -386,7 +382,7 @@ defineExpose({ reload: loadRows });
           <template #empty>
             <div class="pl-empty">
               <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-              <p>{{ isPenyedia ? 'Belum ada masa sanggah untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap masa sanggah untuk filter ini.' }}</p>
+              <p>Belum ada paket pada tahap masa sanggah untuk filter ini.</p>
             </div>
           </template>
           <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
@@ -414,7 +410,7 @@ defineExpose({ reload: loadRows });
           </Column>
           <Column header="Sanggah" style="min-width: 10rem">
             <template #body="{ data }">
-              <strong>{{ data.jumlah_sanggah }}</strong> {{ isPenyedia ? 'sanggah Anda' : 'sanggah' }}
+              <strong>{{ data.jumlah_sanggah }}</strong> sanggah
               <span v-if="data.jumlah_terbuka > 0" class="pl-sub">{{ data.jumlah_terbuka }} belum diputuskan</span>
             </template>
           </Column>

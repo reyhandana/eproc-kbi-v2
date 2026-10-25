@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-23 — kualifikasi satu slot
+
+### Changed
+- Pemetaan metode–tahap menolak pra dan pasca sekaligus pada metode yang sama. Sementara hanya satu tahap kualifikasi (jenis mengikuti posisi vs Bidding di paket).
+
 ## 2026-09-10 — Flag default tahap
 
 ### Added

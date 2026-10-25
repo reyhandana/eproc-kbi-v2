@@ -7,7 +7,7 @@
 -- Isi:
 --   0. Akun baru dummy.legal (grup legal) dan dummy.pemeriksa-bast (grup pemeriksa-bast)
 --   0. Metode contoh: "Tender Prakualifikasi" dan "Seleksi Pascakualifikasi" (pemetaan tahap prakualifikasi/pascakualifikasi/reverse_auction)
---   0. Kriteria evaluasi master untuk evaluasi_teknis, prakualifikasi, pascakualifikasi
+--   0. Kriteria evaluasi master untuk evaluasi, prakualifikasi, pascakualifikasi
 --   1. Paket skenario (tiap paket dibentuk dari item "Dummy PR n" → ProcReq → Paket):
 --        T1 Tender Terbatas          — undangan + aanwijzing selesai, Beauty Contest berjalan (sesi, presensi, skor)
 --        T2 Tender Prakualifikasi    — Prakualifikasi berjalan (peserta, nilai per kriteria, dokumen)
@@ -92,7 +92,7 @@ BEGIN
     SELECT v_tenant, k.mid, t.tahap_id, k.urutan, k.wajib, k.vendor, true, v_actor
       FROM (VALUES
         (v_prak, 'pengumuman', 1, true, true), (v_prak, 'prakualifikasi', 2, true, true), (v_prak, 'aanwijzing', 3, true, true), (v_prak, 'penawaran_harga', 4, true, true),
-        (v_prak, 'evaluasi_teknis', 5, true, false), (v_prak, 'klarifikasi_negosiasi', 6, true, true), (v_prak, 'penetapan_pemenang', 7, true, true),
+        (v_prak, 'evaluasi', 5, true, false), (v_prak, 'klarifikasi_negosiasi', 6, true, true), (v_prak, 'penetapan_pemenang', 7, true, true),
         (v_prak, 'masa_sanggah', 8, true, true), (v_prak, 'po_spk', 9, true, true), (v_prak, 'kontrak', 10, true, true),
         (v_pasca, 'pengumuman', 1, true, true), (v_pasca, 'aanwijzing', 2, true, true), (v_pasca, 'penawaran_harga', 3, true, true), (v_pasca, 'pascakualifikasi', 4, true, true),
         (v_pasca, 'reverse_auction', 5, true, true), (v_pasca, 'klarifikasi_negosiasi', 6, true, true), (v_pasca, 'penetapan_pemenang', 7, true, true),
@@ -106,7 +106,7 @@ BEGIN
     SELECT v_tenant, t.tahap_id, c.nama, c.bobot, c.kategori, v_actor
       FROM md_tahap t
       JOIN (VALUES ('Administrasi', 30, 'administrasi'), ('Teknis', 40, 'teknis'), ('Pengalaman', 30, 'pengalaman')) AS c(nama, bobot, kategori) ON true
-     WHERE t.tahap_kode IN ('evaluasi_teknis', 'prakualifikasi', 'pascakualifikasi')
+     WHERE t.tahap_kode IN ('evaluasi', 'prakualifikasi', 'pascakualifikasi')
        AND NOT EXISTS (SELECT 1 FROM md_kriteria_evaluasi x WHERE x.tenant_id = v_tenant AND x.tahap_id = t.tahap_id AND x.kriteria_nama = c.nama);
 
     SELECT jenis_pengadaan_id INTO v_jenis FROM md_jenis_pengadaan WHERE tenant_id = v_tenant ORDER BY jenis_pengadaan_id LIMIT 1;
@@ -380,7 +380,7 @@ BEGIN
         END IF;
 
         -- ── Evaluasi teknis (hanya bila tahapnya sudah selesai: T6) ──
-        v_idx := array_position(v_kodes, 'evaluasi_teknis');
+        v_idx := array_position(v_kodes, 'evaluasi');
         IF v_idx IS NOT NULL AND v_idx < v_cur THEN
             INSERT INTO evaluasi_penilaian (tenant_id, paket_id, penilaian_status, penilaian_catatan, difinalkan_oleh, difinalkan_pada, created_by, updated_by)
             VALUES (v_tenant, v_paket, 'final', 'Data uji', v_kasub, now() - interval '10 days', v_actor, v_actor);

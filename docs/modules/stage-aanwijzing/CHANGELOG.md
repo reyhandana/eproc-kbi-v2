@@ -1,5 +1,10 @@
 # Changelog: stage-aanwijzing
 
+## 2026-10-23 — UI daftar khusus panitia
+
+### Changed
+- `AanwijzingListView`: cabang UI peran penyedia dihapus; teks keadaan kosong khusus panitia. Backend `summary.peran` tidak lagi dibaca di daftar.
+
 ## 2026-10-22 — tampilan detail dihapus
 
 ### Removed

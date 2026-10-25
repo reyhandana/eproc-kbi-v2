@@ -45,7 +45,7 @@ Plug-and-play tahap = sub-handler di `apps/mod/_shared/paketStages/` yang di-res
 ### Publish & jalankan tahap
 
 1. `paket_publish`: set `paket_status = published`, isi `paket_detail.paket_tanggal_publish` (+ mulai).
-2. `stage.open` (authorize `stage_{kode}_open`): hanya dari `pending` → `ongoing` + `paket_tahap_dibuka_pada`; paket `published`/`draft` → `berjalan`; buka `evaluasi_teknis` → `paket_status = evaluasi`. Panggil `StageModule.onOpen` (stub no-op di MVP).
+2. `stage.open` (authorize `stage_{kode}_open`): hanya dari `pending` → `ongoing` + `paket_tahap_dibuka_pada`; paket `published`/`draft` → `berjalan`; buka `evaluasi` → `paket_status = evaluasi`. Panggil `StageModule.onOpen` (stub no-op di MVP).
 3. `stage.submit` — payload echo di stub MVP.
 4. `stage.close` (`log=1`): `validateCanClose` → `onClose` → `closed` + `paket_tahap_ditutup_pada`; notifikasi `eprocNotify`; **`activateNextStage`** = kembalikan info tahap `pending` berikutnya **tanpa auto-open**.
 5. **Skip opsional:** `stage.close` dengan `skip=true` pada tahap `metode_tahap_wajib=false` yang masih `pending` → status `skipped` (tanpa wajib open). Flag wajib/tampil dibaca lewat join `metode_tahap` (kolom tidak diduplikasi ke `paket_tahap`).
@@ -60,7 +60,7 @@ Plug-and-play tahap = sub-handler di `apps/mod/_shared/paketStages/` yang di-res
 
 ### Ubah profil evaluasi
 
-- `paket_ubah_evaluasi_metode` ditolak `422` bila `paket_status` ∈ `{evaluasi, selesai}` **atau** ada tahap `evaluasi_teknis` berstatus `ongoing`/`closed`.
+- `paket_ubah_evaluasi_metode` ditolak `422` bila `paket_status` ∈ `{evaluasi, selesai}` **atau** ada tahap `evaluasi` berstatus `ongoing`/`closed`.
 
 ### Mapping stub Stage (Task 2) ↔ `tahap.tahap_kode` seed FSD-4.2
 
@@ -71,7 +71,7 @@ Stub registry memakai **kode underscore seed**, bukan kebab:
 | aanwijzing | `aanwijzing` | `stage_aanwijzing_*` | `StageStubPanel` |
 | e-bidding | `e_bidding` | `stage_e_bidding_*` | `StageStubPanel` |
 | reverse auction | `reverse_auction` | `stage_reverse_auction_*` | `StageStubPanel` (hook nyata: ringkasan/validasi lelang) |
-| evaluasi teknis | `evaluasi_teknis` | `stage_evaluasi_teknis_*` | `StageStubPanel` |
+| evaluasi | `evaluasi` | `stage_evaluasi_*` | `StageStubPanel` |
 | klarifikasi / negosiasi | `klarifikasi_negosiasi` | `stage_klarifikasi_negosiasi_*` | `StageStubPanel` |
 | penetapan pemenang | `penetapan_pemenang` | `stage_penetapan_pemenang_*` | `StageStubPanel` (hook nyata: hard-close bila `penetapan` status `ditetapkan`) |
 | po / spk | `po_spk` | `stage_po_spk_*` | `StageStubPanel` (hook nyata: hard-close bila baris `po_spk` ada untuk kontrak paket) |
@@ -178,7 +178,7 @@ Routing HTTP: `POST /api/m/paket/stage/{open\|submit\|close\|summary}` dengan `p
 | `stage_{kode}_close` | `stage` | `close` | sama | **1** |
 | `stage_{kode}_summary` | `stage` | `summary` | sama | 0 |
 
-`{kode}` MVP + Fase 3: `aanwijzing`, `e_bidding`, `reverse_auction`, `evaluasi_teknis`, `klarifikasi_negosiasi`, `penetapan_pemenang`, `po_spk`, `agreement`, `bast`.
+`{kode}` MVP + Fase 3: `aanwijzing`, `e_bidding`, `reverse_auction`, `evaluasi`, `klarifikasi_negosiasi`, `penetapan_pemenang`, `po_spk`, `agreement`, `bast`.
 
 ## Event / Notifikasi
 
@@ -215,7 +215,7 @@ Routing HTTP: `POST /api/m/paket/stage/{open\|submit\|close\|summary}` dengan `p
 | aanwijzing | upsert, presensi_set, presensi_verifikasi, tanya_insert, jawab, finalisasi_set, berkas_upload, berkas_delete | get |
 | beauty_contest | upsert, presensi_set, presensi_verifikasi, skor_set, berkas_upload, berkas_delete | get |
 | penawaran_harga | submission_buka, dokumen_verifikasi, rincian_set, harga_koreksi, periksa_set | get, periksa |
-| evaluasi_teknis | simpan, final, buka | get |
+| evaluasi | simpan, final, buka | get |
 | klarifikasi_negosiasi | simpan, ba_upload, ba_ajukan | get, detail |
 | penetapan_pemenang | rekomendasi, spp_upload, tetapkan, batal | get |
 | masa_sanggah | catat, dokumen_upload, dokumen_delete, putuskan | get, detail |
@@ -233,7 +233,7 @@ Tim pengadaan (kelola tahap), executive & pemeriksa BAST (baca), developer.
 1. Dibuka dari modul `paket` (aksi "Detail Proses") lewat `usePaketDetail().openPaketDetail(row)` — tab per paket, payload `paket_id`, opsional `initial_tahap`.
 2. `proses.get` memuat header, tahapan, dan KPI; `tahap.get` memuat ringkasan tahap terpilih.
 3. Aksi tahap dilayani stage engine bersama (`_shared/paketStages`, `eprocPaketStageService.handleStage`); tahap berikutnya tidak dibuka otomatis.
-4. "Buka {modul}" membuka modul tahap yang ditautkan di `md_tahap_module` (Master Tahap; nama dari `fw_modules`), dengan payload `paket_id` dan `paket_tahap_id`; bila tahap belum punya tautan di DB dipakai peta bawaan di `proses-service.ts` (mis. `tender`, `bidding`, `penetapan`, `kontrak`). Modul tahap terpisah: `aanwijzing`, `beauty-contest`, `masa-sanggah`, `pemasukan-penawaran`, `prakualifikasi`, `pascakualifikasi`, `evaluasi-teknis`, `negosiasi`, `reverse-auction`.
+4. "Buka {modul}" membuka modul tahap yang ditautkan di `md_tahap_module` (Master Tahap; nama dari `fw_modules`), dengan payload `paket_id` dan `paket_tahap_id`; bila tahap belum punya tautan di DB dipakai peta bawaan di `proses-service.ts` (mis. `tender`, `stage-bidding`, `penetapan`, `kontrak`). Modul tahap terpisah: `stage-aanwijzing`, `stage-beauty-contest`, `stage-masa-sanggah`, `stage-bidding`, `stage-kualifikasi`, `stage-evaluasi`, `stage-negosiasi`, `stage-reverse-auction`.
 5. Umumkan paket (`paket.publish`) memakai `eprocPaketProsesService.publishPaket`.
 
 ### Tahap Aanwijzing (interaktif)
@@ -243,12 +243,12 @@ Tabel ditulis: `aanwijzing`, `aanwijzing_presensi`, `aanwijzing_tanya_jawab`, `a
 ### Tahap Beauty Contest (interaktif)
 Panel `components/stages/beauty_contest/BcSesiBody.vue` (tab Detail, Daftar Hadir, Berita Acara) memakai layanan `paket/stages/beauty_contest/service.ts`; spesifikasi lengkap di `docs/modules/beauty-contest/SPEC.md`. Komponen tab/dialog disalin dari modul `beauty-contest` (isolasi modul).
 
-### Tahap Pemasukan SPH (interaktif)
+### Tahap Bidding (interaktif)
 Panel `components/stages/penawaran_harga/SphBody.vue` + wizard pemeriksaan memakai `paket/stages/penawaran_harga/service.ts`; spesifikasi lengkap di `docs/modules/penawaran-harga/SPEC.md` (penawaran tetap tersegel sampai dibuka).
 
-### Tahap Evaluasi Teknis — penilaian teknis dinamis (acuan eproc-pid `EvaluasiTeknisTender`)
-Panel `components/stages/evaluasi_teknis/PenilaianBody.vue` menampilkan **matriks penilaian**: parameter berbobot % → sub-penilaian (nilai referensi) → nilai 0–100 per penyedia, dengan baris **Hasil Akhir** dan **Rekomendasi** (I, II, …). Toolbar: Tambah Parameter, Template Harga Penawaran (bobot 40: >11% di bawah HPS=30, 1–10% di bawah=25, =HPS=20, 1–10% di atas=15, >11% di atas=10), Refresh, Ekspor CSV, Simpan (draf), Finalisasi, Buka Kembali.
-- **Rumus** (`paket/stages/evaluasi_teknis/math.ts`, dipakai server dan browser): nilai parameter = rata-rata nilai sub terisi; skor parameter = nilai parameter × bobot ÷ 100; hasil akhir = jumlah skor parameter; peringkat 1 = tertinggi (nilai sama berperingkat sama). Berbeda dari acuan bila satu parameter punya banyak sub (acuan menjumlahkan semua sub × bobot parameter).
+### Tahap Evaluasi — penilaian teknis dinamis (acuan eproc-pid `EvaluasiTeknisTender`)
+Panel `components/stages/evaluasi/PenilaianBody.vue` menampilkan **matriks penilaian**: parameter berbobot % → sub-penilaian (nilai referensi) → nilai 0–100 per penyedia, dengan baris **Hasil Akhir** dan **Rekomendasi** (I, II, …). Toolbar: Tambah Parameter, Template Harga Penawaran (bobot 40: >11% di bawah HPS=30, 1–10% di bawah=25, =HPS=20, 1–10% di atas=15, >11% di atas=10), Refresh, Ekspor CSV, Simpan (draf), Finalisasi, Buka Kembali.
+- **Rumus** (`paket/stages/evaluasi/math.ts`, dipakai server dan browser): nilai parameter = rata-rata nilai sub terisi; skor parameter = nilai parameter × bobot ÷ 100; hasil akhir = jumlah skor parameter; peringkat 1 = tertinggi (nilai sama berperingkat sama). Berbeda dari acuan bila satu parameter punya banyak sub (acuan menjumlahkan semua sub × bobot parameter).
 - **Peserta**: penyedia yang mengirim penawaran dan tidak dinyatakan "tidak lengkap" pada pemeriksaan SPH (hanya nama; harga tersegel tidak dibaca).
 - **Finalisasi** (draf → final) mensyaratkan total bobot 100%, tiap parameter punya sub, dan semua nilai terisi; data terkunci dan peringkat + hasil akhir disalin ke `evaluasi_hasil` (detail `sumber = penilaian_teknis`). **Buka Kembali** menghapus snapshot tersebut dan ditolak bila pemenang sudah ditetapkan. Catatan: aksi Hitung di modul `evaluasi` menimpa snapshot `evaluasi_hasil`.
 - Tabel: `evaluasi_penilaian`, `evaluasi_penilaian_head`, `evaluasi_penilaian_sub`, `evaluasi_penilaian_nilai` (skrip `157_create_evaluasi_penilaian_teknis.sql`); aksi `penilaian.get|simpan|final|buka` (RBAC `penilaian_*`). Penilaian per pemeriksa dan approval BA di luar cakupan.

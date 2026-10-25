@@ -1,5 +1,13 @@
 # CHANGELOG: stage-aanwijzing-process
 
+## 2026-10-23 — berita acara setelah sesi ditandai selesai
+
+### Added
+- Tombol **Tandai Selesai** untuk sesi tatap muka/daring (`sesi_tandai_selesai`).
+
+### Changed
+- Tombol Berita Acara hanya tampil setelah sesi ditandai selesai (E-Aanwijzing: Tutup Sesi; tatap muka/daring: Tandai Selesai). Tidak lagi muncul selama sesi masih aktif.
+
 ## 2026-10-22 — berita acara (modul terpisah) + tata letak
 
 ### Added

@@ -46,6 +46,7 @@ Status tahap dari `paket_tahap.paket_tahap_status`: `pending` | `ongoing` | `clo
 |-------|----------|
 | `procurement-paket-view` | Pembuka (tombol Proses Pengadaan); tombol **Detail Paket** di modul ini membuka kembali view lewat composable shell |
 | `procurement-request` | Daftar paket — tujuan tombol kembali (navigasi tab) |
+| `procurement-process-vendor` | Cerminan kertas kerja untuk penyedia (own-data); lifecycle buka/tutup tetap hanya di modul ini |
 | `paket` | Stage registry lama (`paket/stages/*`) — logika tahap akan dipindah/dipakai ulang bertahap |
 
 ## Option / Action
@@ -57,15 +58,18 @@ Status tahap dari `paket_tahap.paket_tahap_status`: `pending` | `ongoing` | `clo
 | `aanwijzing_ringkas` | aanwijzing | ringkas | Jadwal aktif, `riwayat[]`, kehadiran/BA + flag buka/tutup/batal/buat baru |
 | `aanwijzing_batal` | aanwijzing | batal | Batalkan meeting aktif (alasan wajib) → status `dibatalkan` (riwayat); boleh buat baru |
 | `beauty_contest_ringkas` | beauty_contest | ringkas | `aktif[]` (banyak sesi, 1 per penyedia), `riwayat[]`, `peserta_belum[]`, ringkasan, checklist tutup tahap, flag aksi |
-| `beauty_contest_batal` | beauty_contest | batal | Batalkan satu sesi `dijadwalkan` (alasan wajib) → `dibatalkan` (riwayat); penyedia boleh dibuatkan sesi baru |
+| `beauty_contest_batal` | beauty_contest | batal | Batalkan satu sesi `dijadwalkan` (alasan wajib) → `dibatalkan` (riwayat); penyedia boleh dijadwalkan lagi selama tahap belum ditutup |
 | `tahap_buka` | tahap | buka | Buka tahap (pending→ongoing); wajib `dibuka_pada`; **sequential** — tahap sebelumnya harus `closed`/`skipped`; tidak ada ongoing lain |
 | `tahap_tutup` | tahap | tutup | Tutup tahap (ongoing→closed); wajib `ditutup_pada` (aktual); `catatan` opsional → `paket_tahap_keterangan`; syarat kelengkapan per kode (mis. pengumuman harus diterbitkan) |
 | `tahap_skip` | tahap | skip | Lewati tahap (`pending`→`skipped`); alasan wajib → `paket_tahap_keterangan`; tetap di timeline |
 | `tahap_unskip` | tahap | unskip | Batalkan lewati (`skipped`→`pending`) |
 | `tahap_kembali` | tahap | kembali | Kembali ke tahap sebelumnya: hapus **semua data tahap aktif** (transaksi), tahap aktif → `pending` (aktual dibersihkan), tahap `closed` terdekat sebelumnya → `ongoing` (data dipertahankan). Hanya dari tahap aktif (`ongoing`, atau `pending` pertama); ditolak bila tidak ada tahap selesai sebelumnya / ada tahap setelahnya yang sudah berjalan. `alasan` opsional → audit |
-| `tahap_sisip` | tahap | sisip | Sisip tahap dari `md_tahap` setelah posisi tertentu; renumber urutan; jadwal null; tolak duplikat `tahap_id` |
-| `tahap_katalog` | tahap | katalog | Picklist `md_tahap` + flag `sudah_dipakai` untuk dialog sisip |
+| `tahap_sisip` | tahap | sisip | Sisip tahap dari `md_tahap` setelah posisi tertentu; renumber urutan; jadwal null; tolak duplikat `tahap_id`. Kualifikasi hanya satu: sebelum Bidding = prakualifikasi, sesudah = pascakualifikasi (kode di-remap) |
+| `tahap_katalog` | tahap | katalog | Picklist `md_tahap` + flag `sudah_dipakai`; pra dan pasca saling menandai terpakai |
 | `tahap_ringkas` | tahap | ringkas | Ringkasan generik satu tahap: info tahap + paket, `kpi[]`, `tabel`, `checklist[]` (keras/saran), `aksi` (can_open/can_close, open_blockers, close_blockers, close_saran). Data dari `StageHandler.evaluate` |
+| `penawaran_ringkas` | penawaran | ringkas | Pengaturan jadwal Bidding, register pembukaan (tersegel), partisipasi, checklist tutup |
+| `penawaran_simpan` | penawaran | simpan | Simpan skema amplop, kerahasiaan, jadwal pemasukan (override default metode) |
+| `penawaran_buka` | penawaran | buka | Finalisasi pembukaan (subproses tahap Bidding, bukan tahap timeline) |
 | `proses_get` | proses | get | Paket + tahapan + tahap aktif default + `ringkasan` (panduan PIC: identitas, anggaran, lingkup, penyedia diundang/mendaftar, persyaratan, dokumen, tim, posisi tahapan) |
 
 ## Arsitektur per-tahap
@@ -88,7 +92,7 @@ Aksi di header kertas kerja (`TahapWorkspace`, menu ⋮) — berlaku untuk **sem
 
 Menu **Kembali ke tahap sebelumnya…** (merah, di menu ⋮ Kelola tahap bersama Sisipkan/Lewati) hanya tampil di tab **tahap aktif** (berjalan / menunggu pertama), bila ada tahap selesai sebelumnya, paket aktif, dan hak `tahap_kembali`. Dialog konfirmasi mewajibkan centang persetujuan; alasan opsional.
 
-- **Yang dihapus (tahap aktif):** generik per `paket_tahap_id` — `aanwijzing`, `beauty_contest(_sesi)`, `bidding_ronde`, `penawaran_pemeriksaan`, `kualifikasi`, `lelang`, `paket_pengumuman` (anak tabel ikut cascade). Per kode tahap (data per paket): `evaluasi_teknis` → penilaian, skor, hasil evaluasi; `klarifikasi_negosiasi` → `negosiasi`; `penetapan_pemenang` → `penetapan`; `masa_sanggah` → `sanggah`; `po_spk` → `po_spk`; `kontrak` → `kontrak` + turunan + `tte_dokumen`. Sumber: `stages/reset.ts`.
+- **Yang dihapus (tahap aktif):** generik per `paket_tahap_id` — `aanwijzing`, `beauty_contest(_sesi)`, `bidding_pengaturan`, `bidding_ronde`, `penawaran_pemeriksaan`, `kualifikasi`, `lelang`, `paket_pengumuman` (anak tabel ikut cascade). Per kode tahap (data per paket): `evaluasi` → penilaian, skor, hasil evaluasi; `klarifikasi_negosiasi` → `negosiasi`; `penetapan_pemenang` → `penetapan`; `masa_sanggah` → `sanggah`; `po_spk` → `po_spk`; `kontrak` → `kontrak` + turunan + `tte_dokumen`. Sumber: `stages/reset.ts`.
 - **Tidak dihapus:** data tahap sebelumnya, undangan/penyedia paket (`tender_undangan`, `paket_vendor`), berkas fisik di penyimpanan (menjadi yatim), status paket.
 - **Tahap dilewati** di antara tidak dibuka ulang; jadwal rencana tidak digeser.
 - Jejak audit: entitas `paket_tahap`, aksi `kembali` (data dihapus per tabel + alasan). Skrip RBAC: `255_procurement-process_tahap_kembali_action.sql`.
@@ -102,29 +106,40 @@ Tombol **Ringkasan** di header (di samping Detail Paket) membuka dialog panduan 
 Panel di kertas kerja (`PengumumanStage.vue`): status tayang, undangan, tombol **Buka/Tutup Tahap**, **Ubah Pengumuman**.
 
 - **Ubah** → modal `stage-pengumuman-edit` (`useStagePengumumanEdit`).
-- **Tutup** → form penyelesaian (`PengumumanTutupDialog`): **checklist tahap**, catatan opsional, badge «BA tidak diperlukan», tombol **Selesaikan Tahap**. Tanggal aktual penutupan diisi otomatis (saat submit).
+- **Tutup** → form penyelesaian (`TahapTutupDialog`): **checklist tahap**, catatan opsional, badge «BA tidak diperlukan», tombol **Selesaikan Tahap**. Tanggal aktual penutupan diisi otomatis (saat submit); catatan tersimpan di `paket_tahap_keterangan`.
 - **Buka** → `TahapAktualDialog` (tanggal aktual wajib).
+- **Ringkasan** (tahap `closed`) → dialog baca: checklist, catatan penutupan, waktu aktual buka/tutup. Tombol yang sama ada di semua panel tahap selesai.
 
 Konfigurasi metode/checklist: `_shared/eprocPengumumanStageConfig.js`. Checklist tidak ditampilkan di badan panel — hanya saat penutupan.
 
 ## Panel tahap berbasis ringkasan (`StagePanel.vue`)
 
-Tahap selain Pengumuman & Aanwijzing memakai `StagePanel` (hero + KPI + tabel peserta + "Syarat menutup tahap" + jalan pintas ke modul kerja). Setiap tahap hanya menyuplai teks hero + daftar aksi (`components/stages/{X}Stage.vue`); data & aturan datang dari server (`stages/{kode}.ts`, fungsi murni `…Checklist` + `evaluate…` dites di `stages/*.test.ts`). Ringkasan dimuat ulang otomatis (`useTahapRingkas.js`): saat tahap berganti, saat event `fw:*-saved` / `fw:tahap-saved`, dan saat pengguna kembali ke tab kertas kerja. Modul kerja dibuka sebagai tab dengan payload `{ paket_id, paket_tahap_id }`.
+Tahap selain Pengumuman, Aanwijzing, Beauty Contest, dan Bidding memakai `StagePanel` (hero + KPI + tabel peserta + "Syarat menutup tahap" + jalan pintas ke modul kerja). Setiap tahap hanya menyuplai teks hero + daftar aksi (`components/stages/{X}Stage.vue`); data & aturan datang dari server (`stages/{kode}.ts`, fungsi murni `…Checklist` + `evaluate…` dites di `stages/*.test.ts`). Ringkasan dimuat ulang otomatis (`useTahapRingkas.js`): saat tahap berganti, saat event `fw:*-saved` / `fw:tahap-saved`, dan saat pengguna kembali ke tab kertas kerja. Modul kerja dibuka sebagai tab dengan payload `{ paket_id, paket_tahap_id }`.
 
 | Kode tahap | Panel | Modul kerja | Syarat tutup keras | Saran |
 |------------|-------|-------------|--------------------|-------|
 | `beauty_contest` | `BeautyContestStage` | `stage-beauty-contest` | sesi terjadwal; kehadiran terkirim sudah diverifikasi; sesi selesai; semua penyedia hadir sudah diskor | berita acara sesi |
-| `penawaran_harga` | `PenawaranStage` | `stage-pemasukan-penawaran` | ada penawaran; tidak ada ronde berjalan; sampul terbuka; semua penawaran diputuskan (lengkap/tidak lengkap) | ada penawaran lengkap |
-| `evaluasi_teknis` | `EvaluasiTeknisStage` | `stage-evaluasi-teknis` | parameter (bobot 100%); ada penyedia dinilai; semua nilai terisi; penilaian final | — |
+| `penawaran_harga` | `PenawaranStage` (panel khusus) | `stage-bidding` | ada penawaran; tidak ada ronde berjalan; pembukaan sudah dilakukan; semua penawaran diputuskan (lengkap/tidak lengkap) | ada penawaran lengkap |
+| `evaluasi` | `EvaluasiStage` | `stage-evaluasi` | parameter (bobot 100%); ada penyedia dinilai; semua nilai terisi; penilaian final | — |
 | `klarifikasi_negosiasi` | `NegosiasiStage` | `stage-negosiasi` | ada peserta; semua berstatus hadir/tidak hadir; BA diajukan untuk yang lanjut | ada yang lanjut; semua BA disetujui |
 | `reverse_auction` | `ReverseAuctionStage` | `stage-reverse-auction` | lelang dikonfigurasi; lelang selesai (closed / waktu habis) | ada penawaran |
-| `prakualifikasi` / `pascakualifikasi` | `KualifikasiStage` | `stage-prakualifikasi` / `stage-pascakualifikasi` | penilaian dimulai (bukan draf); ada peserta; semua diputuskan | ada yang lolos; status selesai |
+| `kualifikasi` (legacy `prakualifikasi` / `pascakualifikasi`) | `KualifikasiStage` | `stage-kualifikasi` | Satu slot kualifikasi. Penilaian dimulai (bukan draf); ada peserta; semua diputuskan | ada yang lolos; status selesai |
 | `penetapan_pemenang` | `PenetapanStage` | `penetapan` | ada hasil evaluasi; pemenang direkomendasikan; penetapan disetujui | — |
 | `masa_sanggah` | `MasaSanggahStage` | `stage-masa-sanggah` | tidak ada sanggahan `diajukan`/`diproses` | tidak ada sanggahan diterima |
 | `po_spk` | `KontrakStage` | `kontrak` | kontrak dibuat; PO/SPK terbit (issued/aktif/selesai) | nominal terisi |
 | `kontrak` | `KontrakStage` | `kontrak` | kontrak dibuat; sudah TTE, atau pola `simple_spk` sudah ditutup | nomor+nilai; dokumen diunggah |
 
 Daftar tiap modul `stage-*` memiliki aksi kebab **Buka kertas kerja** (`useProcurementProcess`). Perubahan status paket otomatis (mis. `evaluasi`, `selesai`) **belum** diterapkan.
+
+## Tahap Bidding
+
+Panel khusus (`PenawaranStage.vue`), isi sama dengan modul `stage-bidding` (bekas pemasukan penawaran). Bukan mesin ronde e-Bidding lama.
+
+1. **Pengaturan** — default skema amplop & kerahasiaan dari metode paket (Tender/Tender Terbatas → 2 amplop + tersegel; Penunjukan/Pengadaan Langsung → 1 amplop + terbuka). Hero menampilkan ringkasan; ubah lewat tombol **Ubah Pengaturan** (dialog: skema, kerahasiaan, jadwal). Tanpa field petunjuk.
+2. **Monitoring** — status kirim tanpa membuka isi (mode tersegel). **Pembukaan Penawaran** adalah subproses di dalam tahap (bukan tahap timeline); disembunyikan bila mode terbuka. Register: vendor, waktu submit, status, nilai (terkunci bila tersegel). Satu amplop: finalisasi membuka harga. Dua amplop: finalisasi hanya teknis; harga terkunci sampai evaluasi teknis / gate Evaluasi Harga.
+3. **Partisipasi** — persen kirim + tabel status / revisi / pengiriman terakhir. **Lihat Status** membuka `stage-bidding`.
+
+Tabel `bidding_pengaturan` (skema, kerahasiaan, pembukaan, jadwal) + aksi `penawaran_*`: skrip `263` + `264_bidding_pengaturan_kerahasiaan.sql`.
 
 ## Tahap Aanwijzing
 

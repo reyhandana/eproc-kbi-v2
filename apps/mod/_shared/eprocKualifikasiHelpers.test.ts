@@ -25,14 +25,15 @@ import {
 } from './eprocKualifikasiHelpers.js';
 
 describe('parseKode / nomor', () => {
-    it('hanya dua kode tahap', () => {
+    it('kualifikasi + alias legacy', () => {
+        assert.equal(parseKode('kualifikasi'), 'kualifikasi');
         assert.equal(parseKode('prakualifikasi'), 'prakualifikasi');
         assert.equal(parseKode('pascakualifikasi'), 'pascakualifikasi');
         assert.throws(() => parseKode('aanwijzing'));
     });
-    it('nomor per kode', () => {
-        assert.equal(formatKualifikasiNomor('prakualifikasi', 2026, 7), 'PRA-2026-0007');
-        assert.equal(formatKualifikasiNomor('pascakualifikasi', 2026, 12), 'PASCA-2026-0012');
+    it('nomor KUAL-tahun-urut', () => {
+        assert.equal(formatKualifikasiNomor('kualifikasi', 2026, 7), 'KUAL-2026-0007');
+        assert.equal(formatKualifikasiNomor('prakualifikasi', 2026, 12), 'KUAL-2026-0012');
     });
 });
 
@@ -56,11 +57,12 @@ describe('nilai dan ambang lulus', () => {
         assert.equal(parsePassingGrade(undefined, 60), 60);
         assert.throws(() => parsePassingGrade(150));
     });
-    it('passingGradeFromConfig: per kode, bawaan 70', () => {
-        assert.equal(passingGradeFromConfig({ passing_grade_prakualifikasi: 80 }, 'prakualifikasi'), 80);
-        assert.equal(passingGradeFromConfig({ passing_grade_prakualifikasi: 80 }, 'pascakualifikasi'), 70);
+    it('passingGradeFromConfig: kualifikasi / legacy pra, bawaan 70', () => {
+        assert.equal(passingGradeFromConfig({ passing_grade_kualifikasi: 80 }, 'kualifikasi'), 80);
+        assert.equal(passingGradeFromConfig({ passing_grade_prakualifikasi: 80 }, 'kualifikasi'), 80);
+        assert.equal(passingGradeFromConfig({ passing_grade_prakualifikasi: 80 }, 'pascakualifikasi'), 80);
         assert.equal(passingGradeFromConfig({ passing_grade_prakualifikasi: 'x' }, 'prakualifikasi'), 70);
-        assert.equal(passingGradeFromConfig(null, 'prakualifikasi'), 70);
+        assert.equal(passingGradeFromConfig(null, 'kualifikasi'), 70);
     });
 });
 

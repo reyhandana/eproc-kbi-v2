@@ -83,17 +83,19 @@ export const PAKET_MSG = {
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
 } as const;
 
-/** Kode tahap MVP yang punya stub + RBAC di 044. */
+/** Kode tahap katalog kanonik (remap 268) yang punya mesin/stub di paket. */
 export const MVP_STAGE_CODES = [
+    'pengumuman',
+    'kualifikasi',
     'aanwijzing',
-    'e_bidding',
-    'reverse_auction',
-    'evaluasi_teknis',
+    'beauty_contest',
+    'bidding',
+    'evaluasi',
     'klarifikasi_negosiasi',
+    'reverse_auction',
     'penetapan_pemenang',
-    'po_spk',
-    'agreement',
-    'bast',
+    'masa_sanggah',
+    'kontrak',
 ] as const;
 
 /** UUID string wajib. */

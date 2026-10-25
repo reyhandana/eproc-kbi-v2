@@ -23,6 +23,12 @@ export type ProcReqFormValues = {
     persyaratan_count?: unknown;
     tim_count?: unknown;
     vendor_count?: unknown;
+    /** satu | multi — struktur ruang lingkup. */
+    struktur_lingkup?: unknown;
+    /** Mode multi: true bila validateMultiLingkup lolos. */
+    lingkup_ok?: unknown;
+    /** Mode multi: pesan error dari validateMultiLingkup (null = OK). */
+    lingkup_error?: unknown;
 };
 
 /** Satu bagian (langkah wizard) penilaian. */
@@ -32,7 +38,7 @@ export type ProcReqFormSection = {
     fields: { key: keyof ProcReqFormValues; label: string }[];
 };
 
-/** Bagian form per langkah wizard (konsolidasi → informasi → tim → review). */
+/** Bagian form per langkah wizard (konsolidasi → informasi → jadwal → tim → vendor → review). */
 export const PROC_REQ_FORM_SECTIONS: readonly ProcReqFormSection[] = [
     {
         key: 'konsolidasi',
@@ -47,15 +53,20 @@ export const PROC_REQ_FORM_SECTIONS: readonly ProcReqFormSection[] = [
         title: 'Informasi Paket',
         fields: [
             { key: 'proc_req_judul', label: 'Nama paket' },
-            { key: 'kategori', label: 'Kategori paket' },
+            { key: 'jenis_pengadaan_id', label: 'Jenis pengadaan' },
             { key: 'proc_req_prioritas', label: 'Prioritas' },
             { key: 'metode_id', label: 'Metode pengadaan' },
             { key: 'sumber_anggaran', label: 'Sumber dana / RKAT' },
             { key: 'tahun_anggaran', label: 'Tahun anggaran' },
             { key: 'organisasi_id', label: 'Unit kerja' },
+        ],
+    },
+    {
+        key: 'jadwal',
+        title: 'Jadwal & Persyaratan',
+        fields: [
             { key: 'tahap_count', label: 'Jadwal tahapan' },
             { key: 'persyaratan_count', label: 'Persyaratan' },
-            { key: 'vendor_count', label: 'Penyedia diundang' },
         ],
     },
     {
@@ -64,12 +75,14 @@ export const PROC_REQ_FORM_SECTIONS: readonly ProcReqFormSection[] = [
         fields: [{ key: 'pic_user_id', label: 'Ketua' }],
     },
     {
+        key: 'vendor',
+        title: 'Vendor',
+        fields: [{ key: 'vendor_count', label: 'Vendor diundang' }],
+    },
+    {
         key: 'review',
         title: 'Review & Lanjutan',
-        fields: [
-            { key: 'jenis_pengadaan_id', label: 'Jenis pengadaan' },
-            { key: 'hps', label: 'Estimasi HPS (dari item)' },
-        ],
+        fields: [{ key: 'hps', label: 'Estimasi HPS (dari item)' }],
     },
 ];
 
@@ -97,6 +110,14 @@ function isFilled(key: keyof ProcReqFormValues, value: unknown): boolean {
     return String(value).trim() !== '';
 }
 
+/** Nilai efektif field: mode multi memakai lingkup_ok untuk jenis pengadaan. */
+function fieldValue(key: keyof ProcReqFormValues, values: ProcReqFormValues): unknown {
+    if (key === 'jenis_pengadaan_id' && String(values.struktur_lingkup ?? '') === 'multi') {
+        return values.lingkup_ok === true;
+    }
+    return values[key];
+}
+
 /** Evaluasi kelengkapan per langkah + persen total. */
 export function evaluateForm(values: ProcReqFormValues): {
     sections: ProcReqSectionStatus[];
@@ -110,10 +131,14 @@ export function evaluateForm(values: ProcReqFormValues): {
         const missing: string[] = [];
         let f = 0;
         for (const field of s.fields) {
-            if (isFilled(field.key, values[field.key])) {
+            const label =
+                field.key === 'jenis_pengadaan_id' && String(values.struktur_lingkup ?? '') === 'multi'
+                    ? 'Ruang lingkup lengkap'
+                    : field.label;
+            if (isFilled(field.key, fieldValue(field.key, values))) {
                 f += 1;
             } else {
-                missing.push(field.label);
+                missing.push(label);
             }
         }
         filled += f;
@@ -128,8 +153,13 @@ export function validateStepInformasi(values: ProcReqFormValues): string | null 
     if (!isFilled('proc_req_judul', values.proc_req_judul)) {
         return 'Nama paket wajib diisi.';
     }
-    if (!isFilled('kategori', values.kategori)) {
-        return 'Kategori paket wajib dipilih.';
+    if (String(values.struktur_lingkup ?? '') === 'multi') {
+        const err = values.lingkup_error;
+        if (typeof err === 'string' && err.trim() !== '') {
+            return err;
+        }
+    } else if (!isFilled('jenis_pengadaan_id', values.jenis_pengadaan_id)) {
+        return 'Jenis pengadaan wajib dipilih (Barang, Jasa, atau konstruksi).';
     }
     if (!isFilled('proc_req_prioritas', values.proc_req_prioritas)) {
         return 'Prioritas wajib dipilih.';

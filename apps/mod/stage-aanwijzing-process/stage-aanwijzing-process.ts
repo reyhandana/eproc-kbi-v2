@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { dataList, jawabDiRuang, pesanKirim, presencePing, prosesGet, sesiBuka, sesiTutup, tanyaDiRuang } from './process-service.js';
+import { dataList, jawabDiRuang, pesanKirim, presencePing, prosesGet, sesiBuka, sesiTandaiSelesai, sesiTutup, tanyaDiRuang } from './process-service.js';
 
 /** Context dispatcher modul. */
 type Ctx = {
@@ -37,6 +37,8 @@ export async function handle(
             return sesiBuka(knex, ctx, params);
         case 'sesi_tutup':
             return sesiTutup(knex, ctx, params);
+        case 'sesi_tandai_selesai':
+            return sesiTandaiSelesai(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

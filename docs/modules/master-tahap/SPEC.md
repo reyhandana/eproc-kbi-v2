@@ -10,11 +10,13 @@
 
 Modul ini mengelola **katalog tahap pengadaan** (global, tanpa `tenant_id`) dan **kriteria evaluasi** per tahap (scoped tenant). Merupakan pecahan dari monolit `master-data` agar Admin Master Data dapat mengelola tahap & kriteria tanpa membuka tab master lain.
 
+**Katalog kanonik (setelah skrip 268):** `pengumuman` · `kualifikasi` · `aanwijzing` · `beauty_contest` · `bidding` · `evaluasi` · `klarifikasi_negosiasi` · `reverse_auction` · `penetapan_pemenang` · `masa_sanggah` · `kontrak`.
+
 ## Flow
 
 1. Admin membuka modul `master-tahap` (`data_list`).
-2. Admin melihat daftar tahap katalog global (paginasi, pencarian kode/nama, kolom **Default hari**).
-3. Admin menambah/mengubah tahap — kode, nama, opsional **default_day** (hari, patokan SLA). Kategori & tautan modul tidak diisi dari UI (insert: kategori default `Konfigurabel`; update mempertahankan nilai lama / tautan `md_tahap_module`).
+2. Admin melihat daftar tahap katalog global (paginasi, pencarian kode/nama), diurutkan **`tahap_urutan`** lalu nama; kolom **Urutan** + **Default hari**.
+3. Admin menambah/mengubah tahap — kode, nama, **urutan**, opsional **default_day** (hari, patokan SLA). Kategori & tautan modul tidak diisi dari UI (insert: kategori default `Konfigurabel`; update mempertahankan nilai lama / tautan `md_tahap_module`).
 4. Admin membuka dialog **Kriteria evaluasi tahap** dari baris tahap untuk CRUD kriteria tenant.
 5. Penghapusan tahap ditolak bila masih dirujuk pemetaan metode–tahap, kriteria evaluasi, atau `paket_tahap`. Tautan `md_tahap_module` ikut terhapus (CASCADE).
 
@@ -43,7 +45,7 @@ Tahap katalog global; kriteria evaluasi per tenant. Tidak ada status draft/aktif
 
 | Tabel (`MD_TABLE`) | Fungsi | Isolasi |
 |--------------------|--------|---------|
-| `md_tahap` | Katalog tahap pengadaan (+ `default_day` patokan SLA hari) | **Global** (tanpa `tenant_id`) |
+| `md_tahap` | Katalog tahap pengadaan (+ `tahap_urutan` tampilan, `default_day` SLA) | **Global** (tanpa `tenant_id`) |
 | `md_tahap_module` | Relasi N:N tahap ↔ `fw_modules.module_id` | **Global** |
 | `md_kriteria_evaluasi` | Kriteria evaluasi per tahap | `tenant_id` |
 

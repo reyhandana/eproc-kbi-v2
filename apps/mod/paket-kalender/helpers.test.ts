@@ -76,12 +76,12 @@ describe('clipRange', () => {
 });
 
 describe('tampilan dan warna', () => {
-    it('memetakan status ke pudar, solid, atau garis miring', () => {
-        assert.equal(tampilanStatus('pending'), 'fade');
+    it('memetakan status ke solid atau garis miring; pending tidak dipudar', () => {
+        assert.equal(tampilanStatus('pending'), 'solid');
         assert.equal(tampilanStatus('ongoing'), 'solid');
         assert.equal(tampilanStatus('closed'), 'solid');
         assert.equal(tampilanStatus('skipped'), 'hatch');
-        assert.equal(tampilanStatus('aneh'), 'fade');
+        assert.equal(tampilanStatus('aneh'), 'solid');
     });
     it('kode dikenal punya kelas; yang lain jatuh ke lain', () => {
         assert.equal(warnaTahap('pengumuman'), 'pengumuman');

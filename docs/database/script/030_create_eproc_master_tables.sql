@@ -512,7 +512,7 @@ BEGIN
             VALUES
                 ('prakualifikasi', 'Prakualifikasi', 'Pluggable'),
                 ('aanwijzing', 'Aanwijzing', 'Inti'),
-                ('evaluasi_teknis', 'Evaluasi Teknis', 'Inti'),
+                ('evaluasi', 'Evaluasi', 'Inti'),
                 ('e_bidding', 'e-Bidding', 'Inti'),
                 ('beauty_contest', 'Beauty Contest', 'Konfigurabel'),
                 ('koreksi_aritmatik', 'Koreksi Aritmatik', 'Konfigurabel'),

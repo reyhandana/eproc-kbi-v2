@@ -15,7 +15,7 @@ export const STAGE_SAVED_EVENTS = [
   'fw:aanwijzing-saved',
   'fw:beauty-contest-saved',
   'fw:penawaran-saved',
-  'fw:evaluasi-teknis-saved',
+  'fw:evaluasi-saved',
   'fw:negosiasi-saved',
   'fw:lelang-saved',
   'fw:kualifikasi-saved',

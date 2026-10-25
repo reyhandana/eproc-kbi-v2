@@ -10,7 +10,7 @@
 --   log = 1 pada close; 0 selainnya
 --
 -- Kode tahap MVP (selaras seed FSD-4.2 di 030, underscore — bukan kebab):
---   aanwijzing, e_bidding, evaluasi_teknis, klarifikasi_negosiasi,
+--   aanwijzing, e_bidding, evaluasi, klarifikasi_negosiasi,
 --   penetapan_pemenang, po_spk, agreement, bast
 --
 -- Assign:
@@ -55,7 +55,7 @@ BEGIN
     FOREACH v_code IN ARRAY ARRAY[
         'aanwijzing',
         'e_bidding',
-        'evaluasi_teknis',
+        'evaluasi',
         'klarifikasi_negosiasi',
         'penetapan_pemenang',
         'po_spk',

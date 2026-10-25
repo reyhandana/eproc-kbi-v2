@@ -2,7 +2,7 @@
 /**
  * Ruang kerja satu sesi Beauty Contest (per penyedia): mulai/selesai, kehadiran, penilaian, berkas, berita acara.
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import DatePicker from 'primevue/datepicker';
 import FileUpload from 'primevue/fileupload';
@@ -15,11 +15,13 @@ import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
+import { useFwRealtime } from '@/composables/useFwRealtime';
 import { useStageBeautyContestBa } from '@/composables/useStageBeautyContestBa';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
+import ChatPanel from './components/ChatPanel.vue';
 import './stage-beauty-contest-process.css';
 
 /** Payload tab: beauty_contest_sesi_id (wajib), paket_id, paket_tahap_id. */
@@ -29,6 +31,13 @@ const props = defineProps({
 
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'stage-beauty-contest-process';
+
+/** Interval poll cadangan saat realtime tidak tersambung (ms). */
+const POLL_MS = 8000;
+/** Interval poll cadangan saat realtime tersambung (ms). */
+const POLL_REALTIME_MS = 30000;
+/** Interval heartbeat kehadiran online (ms). */
+const PING_MS = 20000;
 
 /** Label metode, status sesi, kehadiran, dan jenis berkas. */
 const METODE_LABEL = { offline: 'Onsite', online: 'Online', hybrid: 'E-Beauty Contest' };
@@ -50,6 +59,17 @@ const swal = useSwal();
 const toast = useToast();
 const { formatDate, formatUserFacingError } = useUtils();
 const modulesStore = useModulesStore();
+// Realtime: event ruang (chat/sesi/presence) + status koneksi
+const { on: onRealtime, connected: rtConnected } = useFwRealtime();
+
+/** Timer poll cadangan. */
+let pollTimer = null;
+/** Timer heartbeat kehadiran online. */
+let pingTimer = null;
+/** Timer debounce muat ulang dari event realtime. */
+let reloadTimer = null;
+/** Unsubscribe handler realtime ruang. */
+let offRealtime = null;
 
 /** Hasil beauty_contest_get. */
 const data = ref(null);
@@ -102,12 +122,26 @@ const canSelesai = computed(() => can('beauty_contest_selesai') && status.value 
 const aktif = computed(() => ['dijadwalkan', 'berlangsung'].includes(status.value));
 /** Penilaian boleh diisi selama bukan dibatalkan. */
 const bisaNilai = computed(() => status.value !== 'dibatalkan' && can('beauty_contest_skor_set'));
-/** Berita acara dapat disusun saat sesi berlangsung / selesai. */
-const bisaBa = computed(() => canModule('stage-beauty-contest-ba') && ['berlangsung', 'selesai'].includes(status.value));
+/** Berita acara dapat disusun setelah sesi ditandai selesai. */
+const bisaBa = computed(() => canModule('stage-beauty-contest-ba') && status.value === 'selesai');
 /** Label tombol berita acara menurut keberadaan dokumen. */
 const baLabel = computed(() => (baBerkas.value ? 'Ubah Berita Acara' : 'Buat Berita Acara'));
 /** Label metode. */
 const metodeLabel = computed(() => METODE_LABEL[sesi.value?.sesi_metode] || '—');
+/** Pemirsa adalah penyedia pemilik sesi (tanpa panel penilaian/verifikasi). */
+const sebagaiPenyedia = computed(() => String(data.value?.saya?.vendor_id ?? '') !== '');
+/** Keadaan chat dari server: aktif | belum | selesai | dibatalkan | tidak_tersedia. */
+const chatState = computed(() => String(data.value?.chat?.state ?? 'tidak_tersedia'));
+/** Chat hanya tampil pada sesi E-Beauty Contest. */
+const adaChat = computed(() => isEBc.value && chatState.value !== 'tidak_tersedia');
+/** Chat sedang aktif (sesi E-Beauty Contest berlangsung). */
+const chatAktif = computed(() => chatState.value === 'aktif');
+/** Hak kirim di chat (hak akses + chat aktif). */
+const canTanya = computed(() => can('chat_tanya') && chatAktif.value);
+const canJawab = computed(() => can('chat_jawab') && chatAktif.value);
+const canPesan = computed(() => can('chat_pesan') && chatAktif.value);
+/** Peserta yang sedang membuka ruang ini (dari server). */
+const online = computed(() => data.value?.online ?? []);
 
 /** Tanggal singkat. */
 function tgl(v) {
@@ -124,8 +158,8 @@ function seedNilai() {
   verifAlasan.value = String(h?.alasan ?? '');
 }
 
-/** Muat ruang kerja; `diam` = tanpa spinner. */
-async function load(diam = false) {
+/** Muat ruang kerja; `diam` = tanpa spinner; `isiForm` = isi ulang form penilaian (false untuk poll/realtime agar ketikan tidak tertimpa). */
+async function load(diam = false, isiForm = true) {
   await nextTick();
   if (!sesiId.value) {
     data.value = null;
@@ -138,7 +172,7 @@ async function load(diam = false) {
   try {
     const res = await module(MODULE_ID, 'beauty_contest', 'get', { beauty_contest_sesi_id: sesiId.value });
     data.value = res?.result?.result ?? res?.result ?? res;
-    seedNilai();
+    if (isiForm) seedNilai();
   } catch (e) {
     if (!diam) {
       pageError.value = formatUserFacingError(e);
@@ -262,9 +296,103 @@ function onClose() {
   if (tabId) modulesStore.closeTab(tabId);
 }
 
+/** Muat ulang senyap (poll/realtime): tanpa spinner dan tanpa menimpa isian form penilaian. */
+function muatSenyap() {
+  void load(true, false);
+}
+
+/** Muat ulang ringan setelah event realtime (gabungkan event beruntun). */
+function scheduleReload() {
+  if (reloadTimer) return;
+  reloadTimer = setTimeout(() => {
+    reloadTimer = null;
+    muatSenyap();
+  }, 250);
+}
+
+/** Kirim aksi chat (tanya/jawab/pesan) lalu muat ulang senyap; galat tampil sebagai toast. */
+async function kirimChat(action, payload) {
+  if (!sesiId.value) return;
+  busy.value = true;
+  try {
+    await module(MODULE_ID, 'chat', action, { beauty_contest_sesi_id: sesiId.value, ...payload });
+    muatSenyap();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** Penyedia mengajukan pertanyaan. */
+function onTanya(teks) {
+  return kirimChat('tanya', { pesan: teks });
+}
+
+/** Panitia menjawab satu pertanyaan (`{ balas_ke, pesan }`). */
+function onJawab(payload) {
+  return kirimChat('jawab', payload);
+}
+
+/** Panitia mengirim pesan bebas. */
+function onPesan(teks) {
+  return kirimChat('pesan', { pesan: teks });
+}
+
+/** Heartbeat kehadiran online; `aktif=false` = keluar ruang. Galat diabaikan (fitur tambahan). */
+async function ping(aktif = true) {
+  if (!sesiId.value || !adaChat.value) return;
+  try {
+    const res = await module(MODULE_ID, 'presence', 'ping', { beauty_contest_sesi_id: sesiId.value, aktif });
+    const r = res?.result?.result ?? res?.result ?? res;
+    if (aktif && data.value && Array.isArray(r?.online)) data.value = { ...data.value, online: r.online };
+  } catch {
+    /* abaikan — poll tetap berjalan */
+  }
+}
+
+/** Atur poll cadangan: selama sesi E-Beauty Contest masih aktif (status & chat segar). */
+function syncPoll() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  if (adaChat.value && aktif.value) {
+    pollTimer = setInterval(() => {
+      if (!document.hidden) muatSenyap();
+    }, rtConnected.value ? POLL_REALTIME_MS : POLL_MS);
+  }
+}
+
+/** Atur heartbeat kehadiran saat ruang chat tersedia. */
+function syncPing() {
+  if (pingTimer) {
+    clearInterval(pingTimer);
+    pingTimer = null;
+  }
+  if (!sesiId.value || !adaChat.value) return;
+  void ping(true);
+  pingTimer = setInterval(() => void ping(true), PING_MS);
+}
+
+watch([adaChat, aktif, rtConnected], () => syncPoll());
+watch([sesiId, adaChat], () => syncPing());
+
 onMounted(() => {
   void load();
   window.addEventListener('fw:beauty-contest-ba-saved', onBaSaved);
+  // Event realtime ruang ini → muat ulang (chat/sesi/presence)
+  offRealtime = onRealtime('beauty-contest', 'beauty-contest.room.changed', (d) => {
+    if (d?.beauty_contest_sesi_id && d.beauty_contest_sesi_id === sesiId.value) scheduleReload();
+  });
+});
+onUnmounted(() => {
+  void ping(false);
+  window.removeEventListener('fw:beauty-contest-ba-saved', onBaSaved);
+  if (offRealtime) offRealtime();
+  if (reloadTimer) clearTimeout(reloadTimer);
+  if (pingTimer) clearInterval(pingTimer);
+  if (pollTimer) clearInterval(pollTimer);
 });
 watch(sesiId, () => void load());
 </script>
@@ -280,7 +408,9 @@ watch(sesiId, () => void load());
         <p>Buka ruang kerja dari kertas kerja tahap Beauty Contest.</p>
       </div>
 
-      <template v-else-if="data && sesi">
+      <!-- Dua kolom (E-Beauty Contest): kiri = info sesi, kanan = chat; metode lain: satu kolom -->
+      <div v-else-if="data && sesi" class="sbp-cols" :class="{ 'sbp-cols--single': !adaChat }">
+       <div class="sbp-col sbp-col--info">
         <header class="sbp-hero">
           <div>
             <span class="sbp-eyebrow">Beauty Contest · {{ metodeLabel }}</span>
@@ -377,8 +507,8 @@ watch(sesiId, () => void load());
             </div>
           </section>
 
-          <!-- Penilaian -->
-          <section class="sbp-panel">
+          <!-- Penilaian (khusus panitia) -->
+          <section v-if="!sebagaiPenyedia" class="sbp-panel">
             <header class="sbp-panel-head"><h3><i class="pi pi-star" aria-hidden="true"></i> Penilaian</h3></header>
             <div class="sbp-form">
               <label class="sbp-field">
@@ -454,7 +584,29 @@ watch(sesiId, () => void load());
             />
           </section>
         </div>
-      </template>
+       </div>
+
+        <!-- Chat sesi (E-Beauty Contest): aktif saat sesi berlangsung -->
+        <div v-if="adaChat" class="sbp-col sbp-col--chat">
+          <ChatPanel
+            :items="data?.pesan ?? []"
+            :can-tanya="canTanya"
+            :can-jawab="canJawab"
+            :can-pesan="canPesan"
+            :state="chatState"
+            :sesi-dimulai="sesi.sesi_dimulai_pada"
+            :sesi-selesai="sesi.sesi_diselesaikan_pada"
+            :saya="data?.saya ?? {}"
+            :vendor-nama="sesi.vendor_nama || ''"
+            :vendor-logo="data?.chat?.vendor_logo_url || ''"
+            :online="online"
+            :busy="busy"
+            @tanya="onTanya"
+            @jawab="onJawab"
+            @pesan="onPesan"
+          />
+        </div>
+      </div>
     </div>
   </div>
 </template>

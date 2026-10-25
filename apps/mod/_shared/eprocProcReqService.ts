@@ -376,11 +376,22 @@ async function alokasiAktif(
 /** Bentuk item masukan form: sumber alokasi + data item. */
 type ItemInput = {
     item_id: string | null;
+    /** Kunci klien (_key) untuk assignment ruang lingkup. */
+    client_key: string | null;
     nama: string;
     spesifikasi: string | null;
     satuan: string | null;
     harga_satuan: number;
     sources: { request_lingkup_item_id: string | null; plan_item_id: string | null; qty_alokasi: number }[];
+};
+
+/** Satu ruang lingkup dari payload multi. */
+type LingkupInput = {
+    nama: string;
+    jenis_pengadaan_id: string | null;
+    jenis_kontrak: string | null;
+    skema_pengikatan: 'po' | 'spk';
+    item_keys: string[];
 };
 
 /** Baca daftar item dari payload (tiap item membawa sumber alokasi). */
@@ -404,13 +415,39 @@ function parseItems(raw: unknown): ItemInput[] {
                 qty_alokasi: Number(x.qty_alokasi),
             };
         });
+        const clientKey = String(r._key ?? r.client_key ?? '').trim();
         return {
             item_id: parseOptionalUuid(r.item_id),
+            client_key: clientKey || null,
             nama,
             spesifikasi: optText(r.spesifikasi),
             satuan: optText(r.satuan),
             harga_satuan: harga,
             sources,
+        };
+    });
+}
+
+/** Baca payload lingkup (mode multi). */
+function parseLingkupList(raw: unknown): LingkupInput[] {
+    if (!Array.isArray(raw)) return [];
+    return raw.map((row, idx) => {
+        const r = row as Record<string, unknown>;
+        const nama = String(r.nama ?? r.paket_lingkup_nama ?? '').trim();
+        const skemaRaw = String(r.skema_pengikatan ?? 'po').trim().toLowerCase();
+        const skema = skemaRaw === 'spk' ? 'spk' : 'po';
+        const itemKeys = Array.isArray(r.item_keys)
+            ? [...new Set(r.item_keys.map((k) => String(k).trim()).filter(Boolean))]
+            : [];
+        if (!nama) {
+            throw errValidate(`Nama ruang lingkup #${idx + 1} wajib diisi.`);
+        }
+        return {
+            nama,
+            jenis_pengadaan_id: parseOptionalUuid(r.jenis_pengadaan_id),
+            jenis_kontrak: optText(r.jenis_kontrak),
+            skema_pengikatan: skema,
+            item_keys: itemKeys,
         };
     });
 }
@@ -1067,12 +1104,37 @@ export async function procReqGet(knex: Knex, ctx: Ctx, params: Params) {
 
     const approval = await loadProcReqApprovalTimeline(knex, tenantId, id);
     const aktivitas = await loadProcReqAktivitas(knex, tenantId, id, approval.steps);
+
+    /** Ruang lingkup + assignment item (mode multi). */
+    let lingkup: Record<string, unknown>[] = [];
+    if (await knex.schema.hasTable('paket_lingkup')) {
+        const lingkupRows = (await knex('paket_lingkup')
+            .where({ paket_id: id })
+            .orderBy('urutan', 'asc')) as Record<string, unknown>[];
+        lingkup = lingkupRows.map((L) => {
+            const lid = String(L.paket_lingkup_id);
+            const itemKeys = items
+                .filter((it) => String(it.paket_lingkup_id ?? '') === lid)
+                .map((it) => String(it.paket_item_id));
+            return {
+                paket_lingkup_id: lid,
+                nama: L.paket_lingkup_nama ?? '',
+                jenis_pengadaan_id: L.jenis_pengadaan_id ?? null,
+                jenis_kontrak: L.jenis_kontrak ?? null,
+                skema_pengikatan: L.skema_pengikatan === 'spk' ? 'spk' : 'po',
+                urutan: L.urutan,
+                item_keys: itemKeys,
+            };
+        });
+    }
+
     return {
         ...row,
         metode_nama: (metode as { metode_nama?: string } | null)?.metode_nama ?? null,
         jenis_pengadaan_nama: (jenis as { jenis_pengadaan_nama?: string } | null)?.jenis_pengadaan_nama ?? null,
         unit_nama: (org as { organisasi_nama?: string } | null)?.organisasi_nama ?? null,
         items: itemsOut,
+        lingkup,
         tahap,
         persyaratan,
         dokumen,
@@ -1192,6 +1254,39 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
+    // Struktur ruang lingkup (satu | multi) — kolom opsional skrip 280.
+    const strukturLingkup =
+        String(params.struktur_lingkup ?? '').trim().toLowerCase() === 'multi' ? 'multi' : 'satu';
+    if (await knex.schema.hasColumn('paket', 'paket_struktur_lingkup')) {
+        header.paket_struktur_lingkup = strukturLingkup;
+    }
+    const lingkupIn = strukturLingkup === 'multi' ? parseLingkupList(params.lingkup) : [];
+    if (strukturLingkup === 'multi') {
+        if (lingkupIn.length === 0) {
+            throw errValidate('Minimal satu ruang lingkup wajib diisi.');
+        }
+        for (const [i, L] of lingkupIn.entries()) {
+            if (!L.jenis_pengadaan_id) {
+                throw errValidate(`Jenis pengadaan pada ruang lingkup #${i + 1} wajib dipilih.`);
+            }
+        }
+        const seenKeys = new Set<string>();
+        for (const L of lingkupIn) {
+            for (const k of L.item_keys) {
+                if (seenKeys.has(k)) {
+                    throw errValidate('Satu item kebutuhan hanya boleh masuk ke satu ruang lingkup.');
+                }
+                seenKeys.add(k);
+            }
+        }
+        // Sinkron header dari lingkup pertama agar list/detail lama tetap terisi.
+        if (lingkupIn[0]?.jenis_pengadaan_id) {
+            header.jenis_pengadaan_id = lingkupIn[0].jenis_pengadaan_id;
+        }
+        if (lingkupIn[0]?.jenis_kontrak) {
+            header.jenis_kontrak = lingkupIn[0].jenis_kontrak;
+        }
+    }
     const detailPatch: Record<string, unknown> = {
         paket_tanggal_mulai: parseOptionalDate(params.tgl_mulai),
         paket_tanggal_selesai: parseOptionalDate(params.tgl_selesai),
@@ -1224,6 +1319,9 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
                     });
                 }
                 await trx('paket_item').where({ paket_id: procReqId }).del();
+                if (await trx.schema.hasTable('paket_lingkup')) {
+                    await trx('paket_lingkup').where({ paket_id: procReqId }).del();
+                }
                 for (const t of ['paket_tahap', 'paket_persyaratan', 'paket_dokumen', 'paket_tim', 'paket_vendor']) {
                     await trx(t).where({ paket_id: procReqId }).del();
                 }
@@ -1249,9 +1347,41 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
                 await writeHistory(trx, tenantId, procReqId, null, 'draft', ctx.userId);
             }
 
+            /** client_key item → paket_lingkup_id (mode multi). */
+            const keyToLingkupId = new Map<string, string>();
+            const hasLingkupTable = await trx.schema.hasTable('paket_lingkup');
+            if (strukturLingkup === 'multi' && hasLingkupTable) {
+                let lu = 0;
+                for (const L of lingkupIn) {
+                    lu += 1;
+                    const lingkupId = randomUUID();
+                    await trx('paket_lingkup').insert({
+                        paket_lingkup_id: lingkupId,
+                        tenant_id: tenantId,
+                        paket_id: procReqId,
+                        paket_lingkup_nama: L.nama,
+                        jenis_pengadaan_id: L.jenis_pengadaan_id,
+                        jenis_kontrak: L.jenis_kontrak,
+                        skema_pengikatan: L.skema_pengikatan,
+                        urutan: lu,
+                        created_by: ctx.userId,
+                        updated_by: ctx.userId,
+                        created_at: trx.fn.now(),
+                        updated_at: trx.fn.now(),
+                    });
+                    for (const k of L.item_keys) {
+                        keyToLingkupId.set(k, lingkupId);
+                    }
+                }
+            }
+
             const hasProcMdItemCol = await trx.schema.hasColumn('paket_item', 'item_id');
+            const hasLingkupCol = await trx.schema.hasColumn('paket_item', 'paket_lingkup_id');
             for (const r of itemRows) {
                 const itemId = randomUUID();
+                const fallbackKey = `idx:${r.idx}`;
+                const ckey = r.it.client_key || fallbackKey;
+                const lingkupId = keyToLingkupId.get(ckey) ?? null;
                 const procItemRow: Record<string, unknown> = {
                     paket_item_id: itemId,
                     tenant_id: tenantId,
@@ -1267,6 +1397,7 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
                     updated_by: ctx.userId,
                 };
                 if (hasProcMdItemCol) procItemRow.item_id = r.it.item_id;
+                if (hasLingkupCol) procItemRow.paket_lingkup_id = lingkupId;
                 await trx('paket_item').insert(procItemRow);
                 for (const s of r.it.sources) {
                     await trx('paket_item_source').insert({
@@ -1986,8 +2117,36 @@ export async function procReqVendorPicklist(knex: Knex, ctx: Ctx, params: Params
     await assertTable(knex, 'vendor');
     const tenantId = tenantOf(ctx);
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex('vendor').where({ tenant_id: tenantId, vendor_status: 'active' });
-    q = applyKeywordIlike(q, keyword, ['vendor_nama', 'vendor_npwp', 'vendor_email', 'vendor_kode']);
+    const kbliCodes = Array.isArray(params.kbli)
+        ? (params.kbli as unknown[]).map((x) => String(x).trim()).filter(Boolean)
+        : String(params.kbli ?? '')
+              .split(',')
+              .map((x) => x.trim())
+              .filter(Boolean);
+    let q = knex('vendor as v').where({ 'v.tenant_id': tenantId, 'v.vendor_status': 'active' });
+    q = applyKeywordIlike(q, keyword, [
+        'v.vendor_nama',
+        'v.vendor_npwp',
+        'v.vendor_email',
+        'v.vendor_kode',
+        'v.vendor_alamat',
+        'v.vendor_jenis',
+        'v.vendor_klasifikasi_usaha',
+    ]);
+    // Filter overlap KBLI di vendor_detail (bila diminta).
+    if (kbliCodes.length > 0 && (await knex.schema.hasTable('vendor_detail'))) {
+        q = q.whereExists(function existsKbli() {
+            void this.select(knex.raw('1'))
+                .from('vendor_detail as vd')
+                .whereRaw('vd.vendor_id = v.vendor_id')
+                .andWhere('vd.tenant_id', tenantId)
+                .where(function overlap() {
+                    for (const kode of kbliCodes) {
+                        void this.orWhereRaw('? = ANY(vd.vendor_kbli)', [kode]);
+                    }
+                });
+        });
+    }
     const cols = [
         'vendor_id',
         'vendor_kode',
@@ -2006,9 +2165,9 @@ export async function procReqVendorPicklist(knex: Knex, ctx: Ctx, params: Params
     ];
     const available: string[] = [];
     for (const c of cols) {
-        if (await knex.schema.hasColumn('vendor', c)) available.push(c);
+        if (await knex.schema.hasColumn('vendor', c)) available.push(`v.${c}`);
     }
-    return q.clone().orderBy('vendor_nama', 'asc').limit(100).select(available);
+    return q.clone().orderBy('v.vendor_nama', 'asc').limit(100).select(available);
 }
 
 /** Picklist master item aktif untuk baris item ProcReq. */

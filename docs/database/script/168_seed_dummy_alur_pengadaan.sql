@@ -31,7 +31,7 @@ DECLARE
     v_beta uuid := 'a19e0010-0000-4000-8000-000000000002';
     v_gamma uuid := 'a19e0010-0000-4000-8000-000000000003';
     v_epsilon uuid := 'a19e0010-0000-4000-8000-000000000005';
-    v_tender uuid; v_terbatas uuid; v_actor text; v_kode_tahap text[] := ARRAY['pengumuman','aanwijzing','beauty_contest','penawaran_harga','evaluasi_teknis','klarifikasi_negosiasi','penetapan_pemenang','masa_sanggah','po_spk','kontrak'];
+    v_tender uuid; v_terbatas uuid; v_actor text; v_kode_tahap text[] := ARRAY['pengumuman','aanwijzing','beauty_contest','penawaran_harga','evaluasi','klarifikasi_negosiasi','penetapan_pemenang','masa_sanggah','po_spk','kontrak'];
     sc record; v_req record; v_it record; v_pr uuid; v_item uuid; v_paket uuid; v_judul text; v_nomor text; v_kode text; v_max int; v_hps numeric; v_eval uuid; v_jenis uuid;
     v_t0 timestamptz := date_trunc('day', now()) - interval '20 days';
     v_status text; v_cur int; i int; v_pt uuid; v_peng uuid; v_ap uuid; v_vend uuid; v_vendors uuid[]; v_pers record;
@@ -55,7 +55,7 @@ BEGIN
     INSERT INTO md_metode_tahap (tenant_id, metode_id, tahap_id, metode_tahap_urutan, metode_tahap_wajib, metode_tahap_tampil_vendor, metode_tahap_default, created_by)
     SELECT v_tenant, v_tender, t.tahap_id, k.urutan, k.wajib, k.vendor, true, v_actor
       FROM (VALUES ('pengumuman', 1, true, true), ('aanwijzing', 2, true, true), ('beauty_contest', 3, false, true), ('penawaran_harga', 4, true, true),
-                   ('evaluasi_teknis', 5, true, false), ('klarifikasi_negosiasi', 6, true, true), ('penetapan_pemenang', 7, true, true),
+                   ('evaluasi', 5, true, false), ('klarifikasi_negosiasi', 6, true, true), ('penetapan_pemenang', 7, true, true),
                    ('masa_sanggah', 8, true, true), ('po_spk', 9, true, true), ('kontrak', 10, true, true)) AS k(kode, urutan, wajib, vendor)
       JOIN md_tahap t ON t.tahap_kode = k.kode
      WHERE NOT EXISTS (SELECT 1 FROM md_metode_tahap x WHERE x.tenant_id = v_tenant AND x.metode_id = v_tender AND x.tahap_id = t.tahap_id);

@@ -1,42 +1,50 @@
-/** Label status vendor untuk pengguna. */
+/**
+ * Status penyedia di UI: hanya operasional (Aktif / Nonaktif / Blacklist).
+ * Status data (draft/pending/rejected) dipetakan ke Nonaktif — tidak ditampilkan terpisah.
+ */
+
+/** Status operasional yang ditampilkan. */
+export const OPERATIONAL_ORDER = ['active', 'deactivated', 'blacklisted'];
+
+/** Label status operasional. */
 export const STATUS_LABEL = {
-  draft: 'Draft',
-  pending: 'Menunggu Verifikasi',
   active: 'Aktif',
-  rejected: 'Ditolak',
-  blacklisted: 'Blacklist',
   deactivated: 'Nonaktif',
+  blacklisted: 'Blacklist',
 };
 
-/** Nada warna badge per status. */
+/** Nada warna badge. */
 export const STATUS_TONE = {
-  draft: 'inactive',
-  pending: 'warn',
   active: 'active',
-  rejected: 'danger',
-  blacklisted: 'danger',
   deactivated: 'inactive',
+  blacklisted: 'danger',
 };
 
-/** Ikon PrimeIcons di dalam badge status. */
+/** Ikon badge. */
 export const STATUS_ICON = {
-  draft: 'pi pi-file',
-  pending: 'pi pi-clock',
   active: 'pi pi-check-circle',
-  rejected: 'pi pi-times-circle',
-  blacklisted: 'pi pi-ban',
   deactivated: 'pi pi-minus-circle',
+  blacklisted: 'pi pi-ban',
 };
 
-/** Urutan status untuk filter. */
-export const STATUS_ORDER = ['draft', 'pending', 'active', 'rejected', 'blacklisted', 'deactivated'];
+/** Urutan filter (bila dipakai). */
+export const STATUS_ORDER = OPERATIONAL_ORDER;
 
-/** Label status (fallback ke nilai mentah). */
-export function statusLabel(status) {
-  return STATUS_LABEL[status] || status || '—';
+/** Petakan vendor_status DB → operasional. */
+export function toOperationalStatus(status) {
+  const s = String(status ?? '').trim();
+  if (s === 'active') return 'active';
+  if (s === 'blacklisted') return 'blacklisted';
+  return 'deactivated';
 }
 
-/** Boleh diubah: draft/ditolak semua; aktif hanya role internal (selaras server). */
+/** Label status operasional. */
+export function statusLabel(status) {
+  const op = OPERATIONAL_ORDER.includes(status) ? status : toOperationalStatus(status);
+  return STATUS_LABEL[op] || status || '—';
+}
+
+/** Boleh diubah: draft/ditolak semua; aktif hanya role internal. */
 export function canEditStatus(status, internal = true) {
   return ['draft', 'rejected'].includes(status) || (status === 'active' && internal);
 }

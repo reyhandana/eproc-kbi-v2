@@ -34,7 +34,7 @@ describe('evaluateForm', () => {
     it('kosong → 0%, lengkap → 100%', () => {
         const kosong = evaluateForm({});
         assert.equal(kosong.percent, 0);
-        assert.equal(kosong.total, 15); // 2 + 1 + 7 + 5
+        assert.equal(kosong.total, 14); // konsolidasi 2 + informasi 7 + jadwal 2 + pic 1 + vendor 1 + review 1
         assert.ok(kosong.sections.every((s) => !s.complete));
         const penuh = evaluateForm(FULL);
         assert.equal(penuh.percent, 100);
@@ -53,11 +53,39 @@ describe('evaluateForm', () => {
 describe('validateStepInformasi', () => {
     it('menolak field wajib kosong', () => {
         assert.match(String(validateStepInformasi({})), /Nama paket/);
-        assert.match(String(validateStepInformasi({ proc_req_judul: 'A' })), /Kategori/);
+        assert.match(String(validateStepInformasi({ proc_req_judul: 'A' })), /Jenis pengadaan/);
         assert.equal(
             validateStepInformasi({
                 proc_req_judul: 'A',
+                jenis_pengadaan_id: 'j1',
                 kategori: 'Barang',
+                proc_req_prioritas: 'Sedang',
+                metode_id: 'm1',
+                sumber_anggaran: 'RKAT',
+            }),
+            null,
+        );
+    });
+    it('mode multi: wajib lingkup lengkap, jenis header diabaikan', () => {
+        assert.match(
+            String(
+                validateStepInformasi({
+                    proc_req_judul: 'A',
+                    struktur_lingkup: 'multi',
+                    lingkup_error: 'Minimal satu ruang lingkup wajib ada.',
+                    proc_req_prioritas: 'Sedang',
+                    metode_id: 'm1',
+                    sumber_anggaran: 'RKAT',
+                }),
+            ),
+            /ruang lingkup/,
+        );
+        assert.equal(
+            validateStepInformasi({
+                proc_req_judul: 'A',
+                struktur_lingkup: 'multi',
+                lingkup_error: null,
+                lingkup_ok: true,
                 proc_req_prioritas: 'Sedang',
                 metode_id: 'm1',
                 sumber_anggaran: 'RKAT',
@@ -80,6 +108,7 @@ describe('validateForSave', () => {
             validateForSave(
                 {
                     proc_req_judul: 'A',
+                    jenis_pengadaan_id: 'j1',
                     kategori: 'Barang',
                     proc_req_prioritas: 'Sedang',
                     metode_id: 'm1',

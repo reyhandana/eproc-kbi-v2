@@ -7,21 +7,21 @@
 | Requirement | FSD-4.2, FSD-5.7 (Reverse Auction / Lelang) |
 
 ## Tujuan Modul
-Menu sendiri untuk tahap **Reverse Auction** (`tahap_kode = reverse_auction`): daftar lelang per paket, konfigurasi/buka/tutup lelang oleh panitia, dan penawaran harga turun oleh penyedia dengan leaderboard yang diperbarui otomatis (polling). Satu modul melayani **panitia** (`tim-pengadaan`) dan **penyedia** (`vendor`, own-data).
+Menu sendiri untuk tahap **Reverse Auction** (`tahap_kode = reverse_auction`): daftar lelang per paket, konfigurasi/buka/tutup lelang, dan leaderboard (nama peserta + waktu bid) yang diperbarui otomatis (polling). **UI modul ini hanya panitia** (`tim-pengadaan` / `developer`); kirim bid penyedia dilakukan lewat modul/kanal penyedia terpisah, bukan layar ini.
 
 ## Aktor
 | `group_id` | Peran |
 |------------|-------|
-| `developer`, `tim-pengadaan` | Daftar, detail, konfigurasi (selama terjadwal), buka, tutup |
-| `vendor` | Own-data: hanya paket yang diikuti dan sudah dikonfigurasi; kirim bid saat lelang berjalan bila lolos evaluasi |
-| `executive` | Baca saja: daftar dan detail |
+| `developer`, `tim-pengadaan` | Daftar, detail, konfigurasi (selama terjadwal), buka, tutup — **satu-satunya peran yang memakai UI modul ini** |
+| `vendor` | Backend/RBAC `lelang_bid_submit` tetap ada; **tanpa UI bid di modul `stage-reverse-auction`** |
+| `executive` | Baca saja: daftar dan detail (bila diberi akses modul) |
 
 ## Flow
-1. **Daftar** (`lelang_list`): kartu ringkasan, filter tahun + status (belum/terjadwal/berjalan/selesai) + cari, urut server, paginasi, export CSV. Penyedia tidak menerima jumlah bid maupun harga terendah pesaing.
-2. **Detail** (`lelang_get`, dipanggil berkala): konfigurasi, leaderboard menurut visibilitas (`harga_penuh` / `rank_saja` / `anonim`), hitung mundur memakai jam server, izin bid.
-3. **Konfigurasi** (`lelang_konfigurasi`): format, harga pembuka, harga reserve (rahasia dari penyedia), penurunan minimal (nominal/persen), jadwal, perpanjangan anti-sniping, visibilitas. Hanya saat belum ada atau `scheduled`.
+1. **Daftar** (`lelang_list`): kartu ringkasan, filter tahun + status (belum/terjadwal/berjalan/selesai) + cari, urut server, paginasi, export CSV. Kolom bid menampilkan jumlah penawar/bid dan harga terendah. Aksi cepat selalu **Atur lelang**.
+2. **Detail** (`lelang_get`, dipanggil berkala): konfigurasi (termasuk harga reserve), leaderboard dengan **nama vendor** dan kolom **waktu** bid, hitung mundur memakai jam server.
+3. **Konfigurasi** (`lelang_konfigurasi`): format, harga pembuka, harga reserve (rahasia dari penyedia di kanal mereka), penurunan minimal (nominal/persen), jadwal, perpanjangan anti-sniping, visibilitas. Hanya saat belum ada atau `scheduled`.
 4. **Buka / Tutup** (`lelang_buka`, `lelang_tutup`): terjadwal → berjalan → selesai. Lelang berjalan yang waktunya habis otomatis ditutup saat dibaca atau saat bid.
-5. **Bid** (`lelang_bid_submit`, penyedia): dalam transaksi dengan kunci baris lelang — harus lebih rendah dari harga terendah saat ini dikurangi penurunan minimal; bid di menit terakhir memperpanjang waktu; peringkat dihitung ulang.
+5. **Bid** (`lelang_bid_submit`, penyedia): tetap di server; UI kirim bid **bukan** di modul ini.
 
 ### Aturan server
 - RBAC per action; `vendor_id` dari `vendor_user`; penyedia wajib terdaftar pada paket dan lolos evaluasi (bila hasil evaluasi ada).

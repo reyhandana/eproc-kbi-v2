@@ -17,7 +17,10 @@ export const AANWIJZING_MSG = {
     BATAL_ALASAN: 'Alasan pembatalan wajib diisi.',
     BATAL_TIDAK_AKTIF: 'Hanya aanwijzing yang masih dijadwalkan atau berlangsung yang dapat dibatalkan.',
     BATAL_SUDAH_MULAI: 'Aanwijzing yang sudah dimulai tidak dapat dibatalkan.',
-    TUTUP_SESI_BELUM_SELESAI: 'Sesi aanwijzing belum selesai. Tutup sesi (E-Aanwijzing) atau tunggu jadwal selesai sebelum menutup tahap.',
+    TUTUP_SESI_BELUM_SELESAI: 'Sesi aanwijzing belum ditandai selesai. Tutup sesi (E-Aanwijzing) atau tandai selesai (tatap muka/daring) sebelum menutup tahap.',
+    SELESAI_LEWAT_RUANG: 'Sesi E-Aanwijzing diselesaikan dengan menutup sesi di ruang E-Aanwijzing.',
+    SESI_SUDAH_SELESAI: 'Sesi aanwijzing sudah ditandai selesai.',
+    SELESAI_BELUM_MULAI: 'Sesi aanwijzing belum dimulai menurut jadwal, sehingga belum dapat ditandai selesai.',
     UBAH_SUDAH_MULAI: 'Aanwijzing yang sudah dimulai tidak dapat diubah setupnya.',
     SESI_BELUM_DIBUKA: 'Sesi E-Aanwijzing belum dibuka. Forum dapat dipakai setelah sesi dibuka.',
     SESI_DITUTUP: 'Sesi E-Aanwijzing sudah ditutup. Forum dapat dipakai lagi setelah sesi dibuka kembali.',
@@ -196,19 +199,35 @@ export function assertBolehDiubah(meeting: Record<string, unknown>): void {
 }
 
 /**
- * Sesi aanwijzing sudah selesai (syarat membuat berita acara): E-Aanwijzing = sesi ditutup;
- * tatap muka/daring = status selesai atau waktu akhir jadwal (cadangan: waktu mulai) sudah lewat.
- * Meeting dibatalkan tidak pernah dianggap selesai.
+ * Sesi aanwijzing sudah ditandai selesai (syarat membuat berita acara dan menutup tahap), untuk semua metode:
+ * E-Aanwijzing = sesi ditutup di ruang; tatap muka/daring = tombol "Tandai Selesai" (mengisi penutup sesi).
+ * Lewatnya jadwal TIDAK otomatis dianggap selesai. Meeting dibatalkan tidak pernah dianggap selesai.
  */
-export function isSesiSelesai(meeting: Record<string, unknown>, now: Date = new Date()): boolean {
+export function isSesiSelesai(meeting: Record<string, unknown>): boolean {
     const st = String(meeting.aanwijzing_status ?? '');
     if (st === 'dibatalkan') return false;
     if (st === 'selesai') return true;
-    if (String(meeting.aanwijzing_metode ?? '') === 'hybrid') return sesiStatusOf(meeting) === 'ditutup';
-    const akhir = meeting.aanwijzing_selesai ?? meeting.aanwijzing_mulai;
-    if (!akhir) return false;
-    const t = new Date(akhir as string | number | Date).getTime();
-    return Number.isFinite(t) && t <= now.getTime();
+    return sesiStatusOf(meeting) === 'ditutup';
+}
+
+/**
+ * Tandai selesai (tatap muka/daring) hanya untuk aanwijzing aktif yang jadwalnya sudah mulai dan belum ditandai.
+ * E-Aanwijzing diselesaikan lewat tutup sesi di ruangnya; selain itu galat pengguna.
+ */
+/** True bila tombol Tandai Selesai (tatap muka/daring) boleh tampil. */
+export function canTandaiSelesai(meeting: Record<string, unknown>, now: Date = new Date()): boolean {
+    if (!isAanwijzingAktif(meeting.aanwijzing_status)) return false;
+    if (String(meeting.aanwijzing_metode ?? '') === 'hybrid') return false;
+    if (isSesiSelesai(meeting)) return false;
+    const mulai = meeting.aanwijzing_mulai ? new Date(meeting.aanwijzing_mulai as string | number | Date).getTime() : NaN;
+    return Number.isFinite(mulai) && mulai <= now.getTime();
+}
+
+export function assertBolehDitandaiSelesai(meeting: Record<string, unknown>, now: Date = new Date()): void {
+    if (!isAanwijzingAktif(meeting.aanwijzing_status)) throw errValidate(AANWIJZING_MSG.SESI_BUKA_TIDAK_VALID);
+    if (String(meeting.aanwijzing_metode ?? '') === 'hybrid') throw errValidate(AANWIJZING_MSG.SELESAI_LEWAT_RUANG);
+    if (isSesiSelesai(meeting)) throw errValidate(AANWIJZING_MSG.SESI_SUDAH_SELESAI);
+    if (!canTandaiSelesai(meeting, now)) throw errValidate(AANWIJZING_MSG.SELESAI_BELUM_MULAI);
 }
 
 /** Forum ruang E-Aanwijzing hanya terbuka saat sesi dibuka dan belum ditutup; selain itu galat pengguna. */

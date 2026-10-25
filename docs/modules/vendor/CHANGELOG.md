@@ -1,5 +1,22 @@
 # Changelog: vendor
 
+## 2026-10-23 — Manajemen hanya penyedia disetujui + usulan
+
+### Changed
+- `vendor_list` membatasi status ke `active` / `deactivated` / `blacklisted`; KPI/filter Nonaktif = `deactivated` saja.
+- Tombol entry daftar → `vendor-usulan-edit` (label Usulkan Penyedia).
+- Entry admin/`vendor-edit` boleh buat draft (`vendor_sumber=admin`) tetapi tidak tampil di manajemen sampai `active`.
+
+## 2026-10-23 — status operasional vs status data
+
+### Changed
+- Badge, filter, dan KPI daftar/detail hanya menampilkan **status penyedia** operasional: Aktif / Nonaktif / Blacklist.
+
+## 2026-10-23 — kolom No menggantikan checklist
+
+### Changed
+- Kolom centang di daftar diganti kolom **No** (nomor urut lintas halaman).
+
 ## 2026-10-05 — penyedia Aktif memperbarui data
 
 ### Changed

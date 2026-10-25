@@ -1,12 +1,11 @@
 /**
- * Handler modul dashboard-vendor — ringkasan halaman utama vendor setelah login (own-data).
+ * Handler dashboard populasi penyedia (pengadaan). Bukan beranda akun vendor.
  */
 
 import type { Knex } from 'knex';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
-import { resolveVendorId } from '../_shared/eprocVendorHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
-import { getDashboardVendorSummary } from './dashboardVendorService.js';
+import { getPopulasiOptions, getPopulasiSummary, listPopulasiVendor } from './dashboardVendorService.js';
 
 /** Context dispatcher modul. */
 type Ctx = {
@@ -17,30 +16,27 @@ type Ctx = {
 };
 
 const dashboardVendorModule = {
-    /** Otorisasi lalu dispatch option/action dashboard vendor. */
+    /** Otorisasi lalu agregat populasi pada tenant sesi. */
     async handle(knex: Knex, ctx: Ctx, option: string, action: string, params: Record<string, unknown>) {
         const actionId = `${option}_${action}`;
         await ctx.authorize(ctx.moduleId, actionId);
-
         const key = `${option}.${action}`;
-        if (key !== 'data.list' && key !== 'stats.summary') {
+        if (key !== 'data.list' && key !== 'stats.summary' && key !== 'list.vendor') {
             throw new Error(`ERR_ACTION_404: ${actionId}`);
         }
-
         let tenantId: string;
         try {
             tenantId = resolveTenantId(ctx as unknown as EprocCtx);
         } catch {
-            throw errValidate('Data sesi tenant tidak ditemukan. Silakan login ulang.');
+            throw errValidate('Data sesi tidak ditemukan. Silakan login ulang.');
         }
-
         try {
-            // Dashboard ini hanya menampilkan data milik vendor yang sedang login.
-            const vendorId = await resolveVendorId(knex, ctx.userId);
-            return await getDashboardVendorSummary(knex, tenantId, vendorId, params ?? {});
+            if (key === 'data.list') return await getPopulasiOptions(knex, tenantId, params ?? {});
+            if (key === 'list.vendor') return await listPopulasiVendor(knex, tenantId, params ?? {});
+            return await getPopulasiSummary(knex, tenantId, params ?? {});
         } catch (caught) {
             const error = caught as Error & { code?: string };
-            if (error.code === 'ERR_VALIDATE_422' || String(error.message || '').includes('dummy')) {
+            if (error.code === 'ERR_VALIDATE_422' || String(error.message || '').includes('demo')) {
                 throw errValidate(error.message);
             }
             throw caught;

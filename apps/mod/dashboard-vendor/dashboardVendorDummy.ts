@@ -1,217 +1,106 @@
 /**
- * Data contoh (demo) dashboard vendor — dipakai hanya saat data_source=dummy (non-production).
+ * Data demo populasi penyedia. Bentuk field sama dengan query live.
  */
 
-/** Satu bagian kelengkapan profil (Identitas, PIC, dst). */
-export type VendorDashCompletionSection = {
-    key: string;
-    title: string;
-    percent: number;
-    complete: boolean;
-};
+import { parsePopulasiFilter, type PopulasiSummary } from './helpers.js';
 
-/** Satu baris "Perlu Tindakan". */
-export type VendorDashAction = {
-    key: string;
-    title: string;
-    desc: string;
-    badge: string;
-    severity: 'danger' | 'warn' | 'info';
-};
+const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-/** Satu baris tabel tender & aanwijzing terbaru. */
-export type VendorDashTenderRow = {
-    paket_id: string;
-    kode: string;
-    judul: string;
-    tahap: string;
-    batas_waktu: string | null;
-    status: string;
-    status_severity: 'success' | 'info' | 'warn' | 'secondary';
-    action_label: string;
-};
-
-/** Satu baris tabel dokumen & legalitas. */
-export type VendorDashDokumenRow = {
-    jenis: string;
-    status: string;
-    status_severity: 'success' | 'warn' | 'danger' | 'info' | 'secondary';
-    berlaku_sampai: string | null;
-};
-
-/** Satu baris aktivitas terakhir. */
-export type VendorDashActivityRow = {
-    title: string;
-    desc: string;
-    waktu: string;
-    severity: 'success' | 'info' | 'warn';
-};
-
-/** Payload lengkap dashboard vendor. */
-export type VendorDashboardSummary = {
-    data_source: 'live' | 'dummy';
-    is_dummy: boolean;
-    vendor: {
-        vendor_id: string | null;
-        nama: string;
-        kode: string;
-        status_label: string;
-        status_severity: 'success' | 'warn' | 'danger' | 'info';
-    };
-    stats: {
-        undangan_minggu_ini: number;
-        undangan_total: number;
-        tender_aktif: number;
-        tender_aktif_segera: number;
-        dokumen_kedaluwarsa: number;
-        dokumen_kedaluwarsa_hari: number;
-        kontrak_berjalan: number;
-        kontrak_nilai_label: string;
-    };
-    completeness: {
-        percent: number;
-        sections: VendorDashCompletionSection[];
-    };
-    perlu_tindakan: VendorDashAction[];
-    tender_terbaru: VendorDashTenderRow[];
-    dokumen: VendorDashDokumenRow[];
-    aktivitas: VendorDashActivityRow[];
-};
-
-/** Ringkasan dashboard vendor — data contoh statis (tanpa Knex). */
-export function getDashboardVendorSummaryDummy(
-    _params: Record<string, unknown>,
-): VendorDashboardSummary {
+/** Ringkasan demo untuk meninjau tata letak. */
+export function getPopulasiSummaryDummy(params: Record<string, unknown>): PopulasiSummary {
+    const filter = parsePopulasiFilter(params);
     return {
         data_source: 'dummy',
         is_dummy: true,
-        vendor: {
-            vendor_id: 'dummy-vendor-0004',
-            nama: 'PT Jaya Merdeka',
-            kode: 'VND-0004',
-            status_label: 'Perlu Dilengkapi',
-            status_severity: 'warn',
+        filter,
+        kartu: {
+            total: 48,
+            terverifikasi: 30,
+            dalam_verifikasi: 8,
+            nonaktif: 6,
+            blacklist: 4,
+            persen: { terverifikasi: 63, dalam_verifikasi: 17, nonaktif: 13, blacklist: 8 },
         },
-        stats: {
-            undangan_minggu_ini: 2,
-            undangan_total: 5,
-            tender_aktif: 3,
-            tender_aktif_segera: 2,
-            dokumen_kedaluwarsa: 2,
-            dokumen_kedaluwarsa_hari: 30,
-            kontrak_berjalan: 4,
-            kontrak_nilai_label: 'Rp3,45 M',
-        },
-        completeness: {
-            percent: 62,
-            sections: [
-                { key: 'identitas', title: 'Identitas', percent: 100, complete: true },
-                { key: 'pic', title: 'PIC', percent: 100, complete: true },
-                { key: 'alamat', title: 'Alamat', percent: 100, complete: true },
-                { key: 'nib', title: 'NIB & KBLI', percent: 75, complete: false },
-                { key: 'izin', title: 'Izin & Dokumen', percent: 40, complete: false },
-                { key: 'akta', title: 'Akta', percent: 60, complete: false },
-                { key: 'manajerial', title: 'Manajerial', percent: 30, complete: false },
-                { key: 'pembayaran', title: 'Pembayaran', percent: 0, complete: false },
+        insight: [
+            '30 dari 48 penyedia sudah terverifikasi (63%).',
+            '8 penyedia masih dalam proses verifikasi.',
+            'Kelompok usaha terbanyak adalah Kecil (22 penyedia).',
+        ],
+        donut_klasifikasi: [
+            { label: 'Kecil', jumlah: 22 },
+            { label: 'Menengah', jumlah: 14 },
+            { label: 'Besar', jumlah: 8 },
+            { label: 'Lainnya', jumlah: 4 },
+        ],
+        donut_status: [
+            { label: 'Terverifikasi', jumlah: 30 },
+            { label: 'Draf', jumlah: 5 },
+            { label: 'Menunggu', jumlah: 3 },
+            { label: 'Nonaktif', jumlah: 6 },
+            { label: 'Daftar hitam', jumlah: 4 },
+        ],
+        tren_daftar: BULAN.map((bulan, i) => ({ bulan, jumlah: [2, 3, 4, 6, 5, 8, 4, 3, 5, 2, 4, 2][i] ?? 0 })),
+        tren_puncak: { bulan: 'Jun', jumlah: 8 },
+        top_kontrak: [
+            { vendor_id: 'v1', nama: 'Sumber Rejeki', nilai: 18000000000, jumlah: 4 },
+            { vendor_id: 'v2', nama: 'Mitra Karya', nilai: 9200000000, jumlah: 2 },
+        ],
+        kinerja: {
+            tampil: true,
+            top: [
+                { vendor_id: 'v1', nama: 'Sumber Rejeki', skor: 88, predikat: 'Sangat Baik' },
+                { vendor_id: 'v2', nama: 'Mitra Karya', skor: 74, predikat: 'Baik' },
+            ],
+            donut: [
+                { label: 'Sangat Baik', jumlah: 6 },
+                { label: 'Baik', jumlah: 10 },
+                { label: 'Cukup', jumlah: 4 },
+                { label: 'Perlu Perbaikan', jumlah: 2 },
             ],
         },
-        perlu_tindakan: [
-            {
-                key: 'kategori',
-                title: 'Lengkapi kategori & klasifikasi usaha',
-                desc: 'Lengkapi data kategori dan klasifikasi usaha.',
-                badge: 'Hari ini',
-                severity: 'danger',
-            },
-            {
-                key: 'npwp',
-                title: 'Unggah NPWP perusahaan',
-                desc: 'NPWP diperlukan untuk verifikasi.',
-                badge: 'Wajib',
-                severity: 'danger',
-            },
-            {
-                key: 'izin-usaha',
-                title: 'Perbarui izin usaha',
-                desc: 'Izin usaha akan kedaluwarsa.',
-                badge: '12 hari lagi',
-                severity: 'warn',
-            },
-            {
-                key: 'rekening',
-                title: 'Tambahkan rekening pembayaran',
-                desc: 'Lengkapi informasi rekening untuk pembayaran.',
-                badge: 'Belum lengkap',
-                severity: 'warn',
-            },
+        peta: {
+            tanpa_koordinat: 12,
+            titik: [
+                { vendor_id: 'v1', nama: 'Sumber Rejeki', tipe: 'badan', klasifikasi: 'Kecil', jumlah_kontrak: 4, predikat: 'Sangat Baik', lat: -6.2, lng: 106.8 },
+                { vendor_id: 'v2', nama: 'Mitra Karya', tipe: 'badan', klasifikasi: 'Menengah', jumlah_kontrak: 2, predikat: 'Baik', lat: -7.8, lng: 110.4 },
+            ],
+        },
+        provinsi: [
+            { label: 'DKI Jakarta', jumlah: 18 },
+            { label: 'Jawa Barat', jumlah: 11 },
+            { label: 'Provinsi belum diisi', jumlah: 3 },
         ],
-        tender_terbaru: [
-            {
-                paket_id: 'dummy-1',
-                kode: 'TND-2026-0108',
-                judul: 'Pengadaan Perangkat Jaringan',
-                tahap: 'Pemasukan Penawaran',
-                batas_waktu: '08 Okt 2026, 14:00',
-                status: 'Aktif',
-                status_severity: 'success',
-                action_label: 'Lihat',
-            },
-            {
-                paket_id: 'dummy-2',
-                kode: 'TND-2026-0105',
-                judul: 'Jasa Pemeliharaan Gedung',
-                tahap: 'Aanwijzing',
-                batas_waktu: '06 Okt 2026, 10:00',
-                status: 'Terjadwal',
-                status_severity: 'info',
-                action_label: 'Gabung',
-            },
-            {
-                paket_id: 'dummy-3',
-                kode: 'TND-2026-0097',
-                judul: 'Pengadaan ATK Tahunan',
-                tahap: 'Evaluasi',
-                batas_waktu: '10 Okt 2026',
-                status: 'Dalam Evaluasi',
-                status_severity: 'warn',
-                action_label: 'Detail',
-            },
-            {
-                paket_id: 'dummy-4',
-                kode: 'TND-2026-0091',
-                judul: 'Renovasi Ruang Rapat',
-                tahap: 'Pengumuman',
-                batas_waktu: '12 Okt 2026',
-                status: 'Diundang',
-                status_severity: 'secondary',
-                action_label: 'Lihat',
-            },
-        ],
-        dokumen: [
-            { jenis: 'NIB', status: 'Valid', status_severity: 'success', berlaku_sampai: '12 Des 2027' },
-            { jenis: 'NPWP', status: 'Belum Diunggah', status_severity: 'secondary', berlaku_sampai: null },
-            { jenis: 'Izin Usaha', status: 'Kedaluwarsa', status_severity: 'danger', berlaku_sampai: '17 hari lagi' },
-            { jenis: 'Akta Perusahaan', status: 'Dalam Verifikasi', status_severity: 'info', berlaku_sampai: null },
+        kbli: {
+            rows: [
+                { kode: '41011', nama: 'Konstruksi gedung hunian', jumlah: 9 },
+                { kode: '43211', nama: 'Instalasi listrik', jumlah: 6 },
+            ],
+            total: 2,
+            page: 1,
+            limit: 8,
+        },
+        terbaru: [
+            { vendor_id: 'v3', nama: 'Sinar Abadi', status: 'Draf', dibuat: '2026-10-20' },
         ],
         aktivitas: [
-            {
-                title: 'Penawaran berhasil dikirim',
-                desc: 'TND-2026-0108 — Pengadaan Perangkat Jaringan',
-                waktu: 'Hari ini, 10:24',
-                severity: 'success',
-            },
-            {
-                title: 'Undangan tender baru diterima',
-                desc: 'TND-2026-0091 — Renovasi Ruang Rapat',
-                waktu: 'Kemarin, 16:15',
-                severity: 'info',
-            },
-            {
-                title: 'Data PIC diperbarui',
-                desc: 'Perubahan informasi kontak PIC',
-                waktu: '02 Okt 2026, 09:12',
-                severity: 'info',
-            },
+            { kejadian: 'Dokumen diperbarui', catatan: 'NIB diunggah', waktu: '2026-10-21T08:00:00', vendor_nama: 'Sinar Abadi' },
         ],
+        transaksi: [
+            { vendor_id: 'v1', nama: 'Sumber Rejeki', jumlah: 4, nilai: 18000000000, predikat: 'Sangat Baik', tren: [1, 2, 2, 4, 3, 6] },
+        ],
+        opsi: { provinsi: ['DKI Jakarta', 'Jawa Barat'], tahun: [2026, 2025] },
+    };
+}
+
+/** Daftar demo. */
+export function listVendorDummy(params: Record<string, unknown>) {
+    return {
+        rows: [
+            { vendor_id: 'v1', kode: 'V-001', nama: 'Sumber Rejeki', status: 'Terverifikasi', tipe: 'badan', provinsi: 'DKI Jakarta' },
+            { vendor_id: 'v2', kode: 'V-002', nama: 'Mitra Karya', status: 'Terverifikasi', tipe: 'badan', provinsi: 'Jawa Barat' },
+        ],
+        total: 2,
+        page: Number(params.page ?? 1) || 1,
+        limit: Number(params.limit ?? 10) || 10,
     };
 }

@@ -18,22 +18,25 @@ export type ProsesCtx = {
 /** Modul proses yang menangani tahap (tombol "Buka modul proses"). */
 export type ModuleLink = { module_id: string; label: string };
 
-/** Peta kode tahap → modul proses yang sudah ada. */
+/** Peta kode tahap → modul proses yang sudah ada (katalog remap 268). */
 const MODULE_LINKS: Record<string, ModuleLink> = {
-    undangan: { module_id: 'tender', label: 'Tender & Aanwijzing' },
+    pengumuman: { module_id: 'stage-pengumuman', label: 'Pengumuman' },
+    undangan: { module_id: 'stage-pengumuman', label: 'Pengumuman' }, // legacy alias
     aanwijzing: { module_id: 'stage-aanwijzing', label: 'Aanwijzing' },
     beauty_contest: { module_id: 'stage-beauty-contest', label: 'Beauty Contest' },
-    prakualifikasi: { module_id: 'stage-prakualifikasi', label: 'Prakualifikasi' },
-    pascakualifikasi: { module_id: 'stage-pascakualifikasi', label: 'Pascakualifikasi' },
-    penawaran_harga: { module_id: 'stage-pemasukan-penawaran', label: 'Pemasukan Penawaran' },
-    e_bidding: { module_id: 'stage-bidding', label: 'e-Bidding & Lelang' },
+    kualifikasi: { module_id: 'stage-kualifikasi', label: 'Kualifikasi' },
+    prakualifikasi: { module_id: 'stage-kualifikasi', label: 'Kualifikasi' }, // legacy
+    pascakualifikasi: { module_id: 'stage-kualifikasi', label: 'Kualifikasi' }, // legacy
+    bidding: { module_id: 'stage-bidding', label: 'Bidding' },
+    penawaran_harga: { module_id: 'stage-bidding', label: 'Bidding' }, // legacy
+    e_bidding: { module_id: 'stage-bidding', label: 'Bidding' }, // legacy
     reverse_auction: { module_id: 'stage-reverse-auction', label: 'Reverse Auction' },
-    evaluasi_teknis: { module_id: 'stage-evaluasi-teknis', label: 'Evaluasi Teknis' },
+    evaluasi: { module_id: 'stage-evaluasi', label: 'Evaluasi' },
     klarifikasi_negosiasi: { module_id: 'stage-negosiasi', label: 'Negosiasi' },
     masa_sanggah: { module_id: 'stage-masa-sanggah', label: 'Masa Sanggah' },
     penetapan_pemenang: { module_id: 'penetapan', label: 'Penetapan Pemenang' },
     kontrak: { module_id: 'contract-closure', label: 'Penutupan Kontrak' },
-    po_spk: { module_id: 'contract-closure', label: 'Penutupan Kontrak' },
+    po_spk: { module_id: 'contract-closure', label: 'Penutupan Kontrak' }, // legacy
     agreement: { module_id: 'contract-closure', label: 'Penutupan Kontrak' },
     bast: { module_id: 'contract-bast', label: 'BAST' },
     kick_off: { module_id: 'contract-closure', label: 'Penutupan Kontrak' },
@@ -256,6 +259,7 @@ export async function tahapGet(knex: Knex, ctx: ProsesCtx, params: Record<string
             return { ...base, paket_status: paket.paket_status, deskripsi: paket.paket_deskripsi, detail: detail ?? null, persyaratan, dokumen, status_pengumuman: peng?.pengumuman_status ?? null, nomor_pengumuman: peng?.pengumuman_nomor ?? null };
         }
         case 'undangan': {
+            // Legacy: undangan digabung ke pengumuman; tetap sediakan daftar undangan bila dibuka.
             const diundang = (await has(knex, 'tender_undangan'))
                 ? await knex('tender_undangan as tu')
                       .join('vendor as v', 'v.vendor_id', 'tu.vendor_id')
@@ -296,7 +300,9 @@ export async function tahapGet(knex: Knex, ctx: ProsesCtx, params: Record<string
                 tanya_jawab: tanyaJawab,
             };
         }
-        case 'penawaran_harga': {
+        case 'bidding':
+        case 'penawaran_harga':
+        case 'e_bidding': {
             if (!(await has(knex, 'bidding_ronde'))) {
                 return { ...base, ronde: [] };
             }
@@ -316,7 +322,7 @@ export async function tahapGet(knex: Knex, ctx: ProsesCtx, params: Record<string
             }
             return { ...base, ronde: out };
         }
-        case 'evaluasi_teknis': {
+        case 'evaluasi': {
             const hasil = (await has(knex, 'evaluasi_hasil'))
                 ? await knex('evaluasi_hasil as h')
                       .join('vendor as v', 'v.vendor_id', 'h.vendor_id')

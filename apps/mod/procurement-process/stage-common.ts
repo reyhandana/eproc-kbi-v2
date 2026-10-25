@@ -21,6 +21,7 @@ export const PROCESS_MSG = {
     TAHAP_WAJIB_SKIP: 'Tahap wajib tidak dapat dilewati.',
     TAHAP_SKIP_ALASAN: 'Alasan melewati tahap wajib diisi.',
     TAHAP_DUPLIKAT: 'Tahap ini sudah ada pada paket. Pilih tahap lain.',
+    TAHAP_KUAL_SATU: 'Tahap kualifikasi hanya boleh satu. Bila sebelum Bidding berarti Prakualifikasi; bila sesudah berarti Pascakualifikasi.',
     TAHAP_KATALOG_NOT_FOUND: 'Tahap dari katalog tidak ditemukan.',
     TAHAP_AFTER_NOT_FOUND: 'Posisi sisip tidak valid pada paket ini.',
     TAHAP_PREV_BELUM: 'Tahap sebelumnya harus ditutup dulu sebelum membuka tahap ini.',

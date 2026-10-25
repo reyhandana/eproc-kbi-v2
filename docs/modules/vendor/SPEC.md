@@ -8,9 +8,13 @@
 
 ## Tujuan Modul
 
-Modul ini mengelola **siklus hidup penyedia** (vendor): registrasi mandiri, profil & dokumen kualifikasi, verifikasi sesuai model tenant, blacklist, penilaian kinerja pasca pekerjaan, helpdesk, dan riwayat kejadian. Identitas login tetap `fw_users` (group `vendor`); badan usaha diikat lewat `vendor_user` (Tech Spec §6.2.1).
+Modul ini mengelola **siklus hidup penyedia** (vendor) yang sudah masuk operasional: profil & dokumen kualifikasi, verifikasi (model lain selain antrian onboarding utama), blacklist, penilaian kinerja, helpdesk, dan riwayat. Identitas login tetap `fw_users` (group `vendor`); badan usaha diikat lewat `vendor_user` (Tech Spec §6.2.1).
 
 Modul ini adalah SSOT data vendor yang dibaca modul undangan/paket/kontrak lewat tabel domain — **bukan** lewat pemanggilan handler antar-modul.
+
+### Manajemen Vendor — cakupan daftar (2026-10-23)
+
+`vendor_list` hanya menampilkan status **`active` / `deactivated` / `blacklisted`**. Status pra-manajemen (`draft` / `pending` / `rejected`) tidak muncul di sini; mereka hidup di **Usulan Vendor** (`vendor-usulan`) dan **Onboarding Penyedia** (`vendor-approval`). KPI Nonaktif = hanya `deactivated`. Tombol entry baru diarahkan ke **`vendor-usulan-edit`** (satu pintu usulan). Kolom `vendor_sumber`: `usulan` | `registrasi` | `admin`.
 
 ## Model verifikasi (2026-10-05)
 
@@ -20,7 +24,7 @@ Tombol dan alur verifikasi di Manajemen Vendor mengikuti `verification_model` pa
 |-------|----------|
 | `drt_simple` | Penyedia Menunggu Verifikasi punya tombol **Verifikasi** (konfirmasi → Aktif) dan **Tolak** (alasan wajib → Ditolak) di detail dan menu daftar. Aksi `vendor_verify`. |
 | `compliance_review` | Tombol **Verifikasi Kepatuhan**: checklist 4 butir (dokumen, NPWP/NIB, bebas blacklist, pengurus/alamat); setuju wajib semua butir → Aktif (terverifikasi), tolak wajib alasan. Aksi `vendor_compliance_verify` (grup `kepatuhan`, `tim-pengadaan`, `admin-master-data`, `developer`). |
-| `staged_onboarding` | `vendor_submit` memulai approval (tipe dokumen `vendor_onboarding`, alur master berflag `vendor_onboarding`); keputusan di modul `vendor-approval` (menu Approval Vendor). Setuju → Aktif, tolak → Ditolak, kembalikan → Draft (verifikasi `correction`). Alur dummy "Onboarding Penyedia" memakai langkah **Jabatan** agar PIC penyedia tanpa jabatan tetap dapat mengajukan. |
+| `staged_onboarding` | `vendor_submit` (dan `usulan_submit` dari unit) memulai approval (tipe `vendor_onboarding`); keputusan di modul `vendor-approval` (**Onboarding Penyedia**). Setuju → Aktif (masuk Manajemen Vendor), tolak → Ditolak, kembalikan → Draft. |
 
 Aksi lintas model ditolak server dengan pesan ramah (`assertVerificationModelIs`). Skrip: `148_insert_vendor_approval_module_dan_alur.sql`.
 
@@ -164,6 +168,7 @@ Kolom kunci: Tech Spec §6.1; audit `created_by` / `updated_by` / `approved_by` 
 | `paket` | dibaca / tulis silang nanti | `paket_id` di skor/riwayat; kunci update profil |
 | `fw-notifikasi` | tulis peristiwa | Status verifikasi, tiket (Task 2+) |
 | `_shared` | baca | `eprocFlags`, `eprocTenant`, error user-facing |
+| `vendor-user` | tulis silang | Admin pairing lintas vendor lewat modul `vendor-user` (tabel `vendor_user` yang sama); tab PIC di `vendor-edit` tetap untuk entry per vendor |
 
 Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue.
 

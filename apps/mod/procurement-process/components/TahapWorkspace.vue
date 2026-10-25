@@ -13,7 +13,7 @@ import { useUtils } from '@/composables/useUtils';
 import BeautyContestStage from './stages/BeautyContestStage.vue';
 import AanwijzingStage from './stages/AanwijzingStage.vue';
 import PenawaranStage from './stages/PenawaranStage.vue';
-import EvaluasiTeknisStage from './stages/EvaluasiTeknisStage.vue';
+import EvaluasiStage from './stages/EvaluasiStage.vue';
 import NegosiasiStage from './stages/NegosiasiStage.vue';
 import ReverseAuctionStage from './stages/ReverseAuctionStage.vue';
 import KualifikasiStage from './stages/KualifikasiStage.vue';
@@ -83,7 +83,7 @@ const STAGE_PANELS = {
   aanwijzing: AanwijzingStage,
   beauty_contest: BeautyContestStage,
   penawaran_harga: PenawaranStage,
-  evaluasi_teknis: EvaluasiTeknisStage,
+  evaluasi: EvaluasiStage,
   klarifikasi_negosiasi: NegosiasiStage,
   reverse_auction: ReverseAuctionStage,
   prakualifikasi: KualifikasiStage,

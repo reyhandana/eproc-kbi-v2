@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Form tambah/ubah **penyedia** sebagai tab penuh (rule 26). Tidak tampil di menu (`onmenu=0`, `onview=panel`); dibuka dari modul `vendor` lewat `useVendorEdit` → `openModule('vendor-edit', false, payload, true)`. Dipakai internal (admin master data, tim pengadaan, developer) dan akun `vendor` untuk datanya sendiri (dijaga `resolveTargetVendorId`).
+Form tambah/ubah **penyedia** sebagai tab penuh (rule 26) untuk **melengkapi data** (dokumen, PIC berakun, bank, dll.). Tidak tampil di menu (`onmenu=0`, `onview=panel`); dibuka dari detail Manajemen Vendor atau Data Penyedia lewat `useVendorEdit`. **Usulan baru dari unit** memakai modul terpisah `vendor-usulan-edit` (tombol Usulkan di Manajemen Vendor).
 
 Logika domain di `_shared/eprocVendorService.ts`.
 
@@ -61,7 +61,7 @@ Semua untuk `developer`, `admin-master-data`, `tim-pengadaan`, `vendor` (skrip `
 
 ## Bukan Tanggung Jawab Modul Ini
 
-Daftar, detail, verifikasi, blacklist, kinerja, helpdesk, pemberitahuan massal — modul `vendor`. Unggah berkas nyata, master wilayah/bank/bidang usaha, tab Tenaga Ahli/Peralatan/Pajak/Keuangan/Sertifikat — belum ada.
+Daftar, detail, verifikasi, blacklist, kinerja, helpdesk, pemberitahuan massal — modul `vendor`. Pairing admin lintas vendor (tautkan user existing ke banyak vendor) — modul `vendor-user`. Unggah berkas nyata, master wilayah/bank/bidang usaha, tab Tenaga Ahli/Peralatan/Pajak/Keuangan/Sertifikat — belum ada.
 
 ## Unggah berkas (2026-10-05)
 

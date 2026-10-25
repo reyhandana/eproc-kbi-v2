@@ -47,7 +47,7 @@ const jenisFields = [
 </script>
 
 <template>
-  <div class="module-master-jenis-dokumen" style="font-size: var(--fw-font-size-md)">
+  <div class="module-master-jenis-dokumen">
     <EprocMasterPage
       :module-id="MODULE_ID"
       title="Jenis Dokumen"

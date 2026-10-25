@@ -200,7 +200,7 @@ Ditegakkan di **handler** (Task 2; diulang di `evaluasi` plan 12 untuk skor runt
 
 **`bidding_tipe_ronde`:** `informasi`, `dokumen`, `harga`, `final`.
 
-**`tahap`** (FSD-4.2): `prakualifikasi`, `aanwijzing`, `evaluasi_teknis`, `e_bidding`, `beauty_contest`, `koreksi_aritmatik`, `pascakualifikasi`, `klarifikasi_negosiasi`, `reverse_auction`, `mpv`, `fppmkl`, `penetapan_pemenang`, `masa_sanggah`, `assign_pic`, `po_spk`, `agreement`, `bast`, `kick_off`.
+**`tahap`** (FSD-4.2): `prakualifikasi`, `aanwijzing`, `evaluasi`, `e_bidding`, `beauty_contest`, `koreksi_aritmatik`, `pascakualifikasi`, `klarifikasi_negosiasi`, `reverse_auction`, `mpv`, `fppmkl`, `penetapan_pemenang`, `masa_sanggah`, `assign_pic`, `po_spk`, `agreement`, `bast`, `kick_off`.
 
 Tidak ada seed `metode`, `metode_tahap`, `jenis_pengadaan`, `kbli`, atau profil evaluasi.
 

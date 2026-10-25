@@ -1,22 +1,34 @@
 /**
- * Facade ringkasan dashboard vendor — resolve live vs dummy.
+ * Facade dashboard populasi penyedia — memilih live atau dummy.
  */
 
 import type { Knex } from 'knex';
-import { getDashboardVendorSummaryDummy, type VendorDashboardSummary } from './dashboardVendorDummy.js';
-import { getDashboardVendorSummaryLive } from './dashboardVendorServiceLive.js';
+import { listResponse } from '../_shared/fwModuleHelpers.js';
+import { listVendorDummy, getPopulasiSummaryDummy } from './dashboardVendorDummy.js';
+import { getPopulasiSummaryLive, listVendorLive, opsiFilter } from './dashboardVendorServiceLive.js';
 import { resolveDashboardVendorDataSource } from './dashboardVendorSource.js';
 
-/** Ambil ringkasan dashboard vendor sesuai sumber data (own-data vendor yang login). */
-export async function getDashboardVendorSummary(
-    knex: Knex,
-    tenantId: string,
-    vendorId: string | null,
-    params: Record<string, unknown>,
-): Promise<VendorDashboardSummary> {
+/** Opsi filter tahun dan provinsi. */
+export async function getPopulasiOptions(knex: Knex, tenantId: string, params: Record<string, unknown>) {
     const source = resolveDashboardVendorDataSource(params);
     if (source === 'dummy') {
-        return getDashboardVendorSummaryDummy(params);
+        const demo = getPopulasiSummaryDummy(params);
+        return { provinsi: demo.opsi.provinsi, tahun: demo.opsi.tahun, data_source: 'dummy', is_dummy: true };
     }
-    return getDashboardVendorSummaryLive(knex, tenantId, vendorId);
+    const opsi = await opsiFilter(knex, tenantId);
+    return { ...opsi, data_source: 'live' as const, is_dummy: false };
+}
+
+/** KPI, chart, dan daftar pendek populasi. */
+export async function getPopulasiSummary(knex: Knex, tenantId: string, params: Record<string, unknown>) {
+    const source = resolveDashboardVendorDataSource(params);
+    if (source === 'dummy') return getPopulasiSummaryDummy(params);
+    return getPopulasiSummaryLive(knex, tenantId, params);
+}
+
+/** Tabel penyedia berhalaman. */
+export async function listPopulasiVendor(knex: Knex, tenantId: string, params: Record<string, unknown>) {
+    const source = resolveDashboardVendorDataSource(params);
+    const data = source === 'dummy' ? listVendorDummy(params) : await listVendorLive(knex, tenantId, params);
+    return listResponse(data.rows, data.total, data.page, data.limit);
 }

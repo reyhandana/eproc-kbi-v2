@@ -6,6 +6,8 @@
 | Plan | `docs/plans/20-modul-tahap-terpisah.md` (Task 1 + gelombang A, tahap pertama) |
 | Requirement | FSD-4.2 (tahap Aanwijzing), FSD-5.3 |
 
+> **UI daftar panitia (2026-10-23):** `AanwijzingListView` tidak membedakan peran di UI; teks keadaan kosong dan aksi mengikuti panitia. Filter own-data penyedia tetap di server bila grup `vendor` membuka modul.
+
 ## Tujuan Modul
 Menu sendiri untuk tahap **Aanwijzing**: **daftar** aanwijzing per paket dengan kolom aksi. Tampilan detail dihapus (2026-10-22): pekerjaan tulis dilakukan di kertas kerja `procurement-process`, form setup `stage-aanwijzing-edit` (dialog), ruang `stage-aanwijzing-process`, dan berita acara `stage-aanwijzing-ba`.
 

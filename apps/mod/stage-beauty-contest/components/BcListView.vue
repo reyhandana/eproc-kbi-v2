@@ -20,11 +20,9 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
-import BcPaparanDialog from './BcPaparanDialog.vue';
-import BcPresensiFormDialog from './BcPresensiFormDialog.vue';
 import RefHighlightText from './RefHighlightText.vue';
 import RefStatusTag from './RefStatusTag.vue';
-import { LIST_STATUS, LIST_STATUS_ORDER, METODE_LABEL, PRESENSI_LABEL, canKehadiranRow, canSetupRow, listStatusKey } from './bcStatus.js';
+import { LIST_STATUS, LIST_STATUS_ORDER, METODE_LABEL, PRESENSI_LABEL, canSetupRow, listStatusKey } from './bcStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -49,7 +47,7 @@ const emit = defineEmits(['error']);
 // COMPOSABLES
 // ============================================================
 // Dispatcher API + RBAC + toast + formatter
-const { module, moduleWithFiles } = useApi();
+const { module } = useApi();
 const { can, canModule } = useRbac(props.moduleId);
 const toast = useToast();
 const { formatUserFacingError, formatDate } = useUtils();
@@ -73,10 +71,9 @@ const appliedKeyword = ref('');
 /** Filter tahun anggaran (0 = semua) dan status ('' = semua). */
 const filterTahun = ref(0);
 const filterStatus = ref('');
-/** Ringkasan server: jumlah per status, tahun tersedia, peran pemanggil. */
+/** Ringkasan server: jumlah per status dan tahun tersedia. */
 const statusCounts = ref({});
 const tahunList = ref([]);
-const peran = ref('panitia');
 /** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
 const sortField = ref(null);
 const sortOrder = ref(null);
@@ -85,23 +82,10 @@ const rowMenuRef = ref(null);
 const menuRow = ref(null);
 /** Sedang mengekspor. */
 const exporting = ref(false);
-/** Dialog kehadiran penyedia: tampil, baris aktif, sedang simpan/unggah, galat, ref dialog. */
-const showPresensi = ref(false);
-const presensiRow = ref(null);
-const saving = ref(false);
-const uploadingBukti = ref(false);
-const dlgError = ref('');
-const presensiRef = ref(null);
 
 // ============================================================
 // COMPUTED
 // ============================================================
-/** Izin tombol. */
-/** Penyedia mengirim kehadiran sesinya sendiri. */
-const canPresensi = computed(() => can('beauty_contest_presensi_set'));
-/** Penyedia: halaman hanya menampilkan beauty contest paket yang diikuti. */
-const isPenyedia = computed(() => peran.value === 'penyedia');
-
 /** Opsi Select tahun + "Semua Tahun". */
 const tahunOptions = computed(() => [{ label: 'Semua Tahun', value: 0 }, ...tahunList.value.map((t) => ({ label: String(t), value: t }))]);
 /** Opsi Select status + "Semua Status". */
@@ -169,17 +153,17 @@ const rowMenuItems = computed(() => {
   const r = menuRow.value;
   if (!r) return [];
   const items = [];
-  if (!isPenyedia.value && canModule('stage-beauty-contest-view')) {
+  if (canModule('stage-beauty-contest-view')) {
     items.push({ label: 'Lihat detail', icon: 'pi pi-eye', command: () => openStageBeautyContestView(rowCtx(r)) });
   }
-  if (r.paket_id && !isPenyedia.value) {
+  if (r.paket_id) {
     items.push({ label: 'Buka kertas kerja', icon: 'pi pi-play-circle', command: () => openProcurementProcess(r) });
   }
-  if (!isPenyedia.value && canSetupRow(r.paket_status, r.sesi_status)) {
+  if (canSetupRow(r.paket_status, r.sesi_status)) {
     if (canModule('stage-beauty-contest-edit')) items.push({ label: 'Ubah jadwal', icon: 'pi pi-calendar-plus', command: () => openStageBeautyContestEdit(rowCtx(r)) });
     if (canModule('stage-beauty-contest-process')) items.push({ label: 'Ruang kerja', icon: 'pi pi-desktop', command: () => openStageBeautyContestProcess(rowCtx(r)) });
   }
-  if (!isPenyedia.value && ['berlangsung', 'selesai'].includes(r.sesi_status) && canModule('stage-beauty-contest-ba')) {
+  if (r.sesi_status === 'selesai' && canModule('stage-beauty-contest-ba')) {
     items.push({ label: 'Berita acara', icon: 'pi pi-file-edit', command: () => openStageBeautyContestBa(rowCtx(r)) });
   }
   return items;
@@ -196,62 +180,6 @@ function waktuText(row) {
 /** Jam mulai (HH.mm) atau kosong. */
 function jamText(row) {
   const s = tgl(row.sesi_mulai, 'JAM'); return s === '—' ? '' : s;
-}
-
-/** Dialog bahan paparan (penyedia, sesi E-Beauty Contest): visibilitas + baris terpilih. */
-const showPaparan = ref(false);
-const paparanRow = ref(null);
-
-/** Penyedia boleh mengelola bahan paparan pada sesi E-Beauty Contest yang masih aktif. */
-function canPaparanRow(row) {
-  return isPenyedia.value && row.sesi_metode === 'hybrid' && canKehadiranRow(row.sesi_status) && can('beauty_contest_berkas_upload');
-}
-
-/** Buka dialog bahan paparan. */
-function openPaparan(row) {
-  paparanRow.value = row;
-  showPaparan.value = true;
-}
-
-/** Buka dialog kirim kehadiran (penyedia). */
-function openPresensi(row) {
-  presensiRow.value = row;
-  dlgError.value = '';
-  showPresensi.value = true;
-}
-
-/** Unggah bukti kehadiran lalu teruskan URL ke dialog. */
-async function uploadBukti(file) {
-  uploadingBukti.value = true;
-  try {
-    const res = await moduleWithFiles(props.moduleId, 'beauty_contest', 'berkas_upload', { beauty_contest_sesi_id: presensiRow.value?.beauty_contest_sesi_id, untuk: 'bukti' }, { file });
-    const r = res?.result?.result ?? res?.result ?? res;
-    presensiRef.value?.setBukti(String(r?.url ?? ''), file.size);
-  } catch (e) {
-    dlgError.value = formatUserFacingError(e);
-  } finally {
-    uploadingBukti.value = false;
-  }
-}
-
-/** Simpan kehadiran penyedia untuk sesi aktif. */
-async function savePresensi(values) {
-  saving.value = true;
-  dlgError.value = '';
-  try {
-    const res = await module(props.moduleId, 'beauty_contest', 'presensi_set', {
-      beauty_contest_sesi_id: presensiRow.value?.beauty_contest_sesi_id,
-      keterangan: values.keterangan?.value ?? values.keterangan,
-      bukti_url: values.bukti_url?.value ?? values.bukti_url,
-    });
-    toast.success(res?.message || 'Kehadiran terkirim');
-    showPresensi.value = false;
-    await loadRows();
-  } catch (e) {
-    dlgError.value = formatUserFacingError(e);
-  } finally {
-    saving.value = false;
-  }
 }
 
 /** Parameter filter yang dikirim ke server. */
@@ -287,7 +215,6 @@ async function loadRows() {
     total.value = Number(res.total ?? 0);
     statusCounts.value = res.summary?.status_counts ?? {};
     tahunList.value = res.summary?.tahun_options ?? [];
-    peran.value = res.summary?.peran ?? 'panitia';
     emit('error', '');
   } catch (e) {
     emit('error', formatUserFacingError(e));
@@ -473,7 +400,7 @@ defineExpose({ reload: loadRows });
           <template #empty>
             <div class="pl-empty">
               <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-              <p>{{ isPenyedia ? 'Belum ada sesi beauty contest untuk Anda.' : 'Belum ada sesi beauty contest untuk filter ini.' }}</p>
+              <p>Belum ada sesi beauty contest untuk filter ini.</p>
             </div>
           </template>
           <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
@@ -484,7 +411,7 @@ defineExpose({ reload: loadRows });
           <Column field="paket" header="Paket" sortable style="min-width: 15rem">
             <template #body="{ data }">
               <div class="pl-paket-cell">
-                <button type="button" class="pl-link" :disabled="isPenyedia || !canModule('stage-beauty-contest-view')" @click="openStageBeautyContestView(rowCtx(data))">
+                <button type="button" class="pl-link" :disabled="!canModule('stage-beauty-contest-view')" @click="openStageBeautyContestView(rowCtx(data))">
                   <RefHighlightText :text="data.paket_judul || '—'" :keyword="appliedKeyword" />
                 </button>
                 <span class="pl-sub">
@@ -509,7 +436,7 @@ defineExpose({ reload: loadRows });
           <Column header="Kehadiran / Skor" style="min-width: 10rem">
             <template #body="{ data }">
               {{ PRESENSI_LABEL[data.presensi_status] || 'Belum presensi' }}
-              <span v-if="!isPenyedia" class="pl-sub">Skor: {{ data.skor ?? '—' }}</span>
+              <span class="pl-sub">Skor: {{ data.skor ?? '—' }}</span>
             </template>
           </Column>
           <Column field="status" header="Status" sortable style="min-width: 10rem">
@@ -518,19 +445,13 @@ defineExpose({ reload: loadRows });
           <Column header="Aksi" style="width: 9rem">
             <template #body="{ data }">
               <div class="pl-actions">
-                <button v-if="!isPenyedia && canModule('stage-beauty-contest-view')" type="button" class="pl-icon-btn" aria-label="Lihat detail sesi beauty contest" @click="openStageBeautyContestView(rowCtx(data))">
+                <button v-if="canModule('stage-beauty-contest-view')" type="button" class="pl-icon-btn" aria-label="Lihat detail sesi beauty contest" @click="openStageBeautyContestView(rowCtx(data))">
                   <i class="pi pi-eye" aria-hidden="true"></i>
                 </button>
-                <button v-if="isPenyedia && canPresensi && canKehadiranRow(data.sesi_status)" type="button" class="pl-icon-btn" aria-label="Kirim kehadiran" @click="openPresensi(data)">
-                  <i class="pi pi-user-plus" aria-hidden="true"></i>
-                </button>
-                <button v-if="canPaparanRow(data)" type="button" class="pl-icon-btn" aria-label="Bahan paparan" @click="openPaparan(data)">
-                  <i class="pi pi-upload" aria-hidden="true"></i>
-                </button>
-                <button v-if="!isPenyedia && canModule('stage-beauty-contest-edit') && canSetupRow(data.paket_status, data.sesi_status)" type="button" class="pl-icon-btn" aria-label="Ubah jadwal sesi beauty contest" @click="openStageBeautyContestEdit(rowCtx(data))">
+                <button v-if="canModule('stage-beauty-contest-edit') && canSetupRow(data.paket_status, data.sesi_status)" type="button" class="pl-icon-btn" aria-label="Ubah jadwal sesi beauty contest" @click="openStageBeautyContestEdit(rowCtx(data))">
                   <i class="pi pi-pencil" aria-hidden="true"></i>
                 </button>
-                <button v-if="!isPenyedia" type="button" class="pl-icon-btn" aria-label="Aksi lainnya" aria-haspopup="true" @click="openRowMenu($event, data)">
+                <button type="button" class="pl-icon-btn" aria-label="Aksi lainnya" aria-haspopup="true" @click="openRowMenu($event, data)">
                   <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
                 </button>
               </div>
@@ -560,27 +481,5 @@ defineExpose({ reload: loadRows });
         </nav>
       </footer>
     </section>
-  
-    <BcPaparanDialog
-      v-model:visible="showPaparan"
-      :module-id="moduleId"
-      :sesi-id="String(paparanRow?.beauty_contest_sesi_id || '')"
-      :paket-judul="paparanRow?.paket_judul || ''"
-      :editable="paparanRow ? canKehadiranRow(paparanRow.sesi_status) : false"
-      :can-delete="can('beauty_contest_berkas_delete')"
-    />
-
-    <BcPresensiFormDialog
-      ref="presensiRef"
-      v-model:visible="showPresensi"
-      :value="presensiRow ? { keterangan: presensiRow.presensi_keterangan, bukti_url: presensiRow.presensi_bukti_url } : null"
-      :vendor-nama="presensiRow?.vendor_nama || ''"
-      :saving="saving"
-      :uploading="uploadingBukti"
-      :error="dlgError"
-      @upload="uploadBukti"
-      @invalid="(m) => (dlgError = m)"
-      @save="savePresensi"
-    />
   </div>
 </template>

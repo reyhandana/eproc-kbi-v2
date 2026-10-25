@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-23 — kolom No menggantikan checklist
+
+### Changed
+- Kolom centang di daftar diganti kolom **No** (nomor urut lintas halaman).
+
 ## 2026-10-21 — Show Summary
 
 ### Changed

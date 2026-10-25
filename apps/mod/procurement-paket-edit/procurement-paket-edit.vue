@@ -29,7 +29,6 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import { useModulesStore } from '@/stores/modules';
-import { EPROC_KATEGORI_OPTIONS } from '../_shared/eprocKategoriOptions.ts';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import DokumenProcDialog from './components/DokumenProcDialog.vue';
 import ItemBaruDialog from './components/ItemBaruDialog.vue';
@@ -38,6 +37,7 @@ import PersyaratanDialog from './components/PersyaratanDialog.vue';
 import ProcReqDokumenPreview from './components/ProcReqDokumenPreview.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
 import TimPengadaanDialog from './components/TimPengadaanDialog.vue';
+import VendorPilihDialog from './components/VendorPilihDialog.vue';
 import { dokumenAksesLabel, normalizeDokumenAkses } from './components/dokumenAkses.js';
 import { canEditPublishedStatus, canEditStatus, POLA_LABEL, polaLabel } from './components/procReqStatus.js';
 import {
@@ -45,6 +45,18 @@ import {
   validateStepInformasi,
   validateStepKonsolidasi,
 } from './form-rules.ts';
+import {
+  assignItemKeysExclusive,
+  emptyLingkup,
+  toLingkupPayload,
+  usedItemKeysExcept,
+  validateMultiLingkup,
+} from './lingkupHelpers.ts';
+import {
+  clampVendorIds,
+  resolveVendorInviteMode,
+  vendorInviteHint,
+} from './vendorMetodeRules.js';
 import './procurement-paket-edit.css';
 
 // ============================================================
@@ -78,13 +90,23 @@ const { openRequestView } = useRequestView(MODULE_ID);
 const STEPS = [
   { id: 'konsolidasi', label: 'Konsolidasi Item PR', icon: 'pi pi-objects-column' },
   { id: 'informasi', label: 'Informasi Paket', icon: 'pi pi-file' },
+  { id: 'jadwal', label: 'Jadwal & Persyaratan', icon: 'pi pi-calendar' },
   { id: 'pic', label: 'Tim Pengadaan', icon: 'pi pi-users' },
+  { id: 'vendor', label: 'Vendor', icon: 'pi pi-building' },
   { id: 'review', label: 'Dokumen & Simpan', icon: 'pi pi-verified' },
 ];
-/** Opsi kategori — SSOT `_shared/eprocKategoriOptions`. */
-const KATEGORI_OPTIONS = [...EPROC_KATEGORI_OPTIONS];
 /** Prioritas paket (kolom proc_req_prioritas). */
 const PRIORITAS_OPTIONS = ['Rendah', 'Sedang', 'Tinggi'];
+/** Opsi struktur ruang lingkup di Informasi Paket. */
+const STRUKTUR_LINGKUP_OPTIONS = [
+  { value: 'satu', label: 'Satu Ruang Lingkup', icon: 'pi pi-file' },
+  { value: 'multi', label: 'Multi Ruang Lingkup', icon: 'pi pi-objects-column' },
+];
+/** Skema pengikatan per ruang lingkup. */
+const SKEMA_PENGIKATAN_OPTIONS = [
+  { label: 'PO', value: 'po' },
+  { label: 'SPK', value: 'spk' },
+];
 
 // ============================================================
 // STATE
@@ -114,6 +136,8 @@ const form = reactive({
   proc_req_catatan: '',
   kategori: '',
   proc_req_prioritas: 'Sedang',
+  /** satu | multi — struktur ruang lingkup pengadaan. */
+  struktur_lingkup: 'satu',
   metode_id: null,
   jenis_pengadaan_id: null,
   jenis_kontrak: null,
@@ -135,6 +159,10 @@ const form = reactive({
 const tanggalPembuatan = ref(new Date());
 /** Item Paket (tiap item membawa sumber alokasi + metadata tampilan). */
 const items = ref([]);
+/** Kartu ruang lingkup (hanya mode multi). */
+const lingkupRows = ref([]);
+/** Hindari watch struktur saat applyBundle / reset. */
+const skipStrukturWatch = ref(false);
 /** Jadwal tahapan, persyaratan, dokumen. */
 const tahap = ref([]);
 const persyaratan = ref([]);
@@ -158,6 +186,8 @@ const kontrakOptions = ref([]);
 const userOptions = ref([]);
 const vendorOptions = ref([]);
 const kbliOptions = ref([]);
+/** Dialog pilih vendor. */
+const vendorDlg = reactive({ visible: false });
 /** Opsi master item (picklist modul ini). */
 const mdItemOptions = ref([]);
 /** Dialog "Tambah item baru" ke master item. */
@@ -221,11 +251,23 @@ const formTitle = computed(() => (hasId.value ? 'Ubah Paket Pengadaan' : 'Buat P
 const nomorPaket = computed(() => bundle.value?.proc_req_nomor || 'Otomatis saat disimpan');
 /** Indeks langkah aktif (0-based). */
 const stepIndex = computed(() => STEPS.findIndex((s) => s.id === activeStep.value));
+/** Kode metode terpilih (dari picklist). */
+const metodeKodeAktif = computed(() => {
+  const m = metodeOptions.value.find((o) => String(o.value) === String(form.metode_id ?? ''));
+  return m?.kode != null ? String(m.kode) : '';
+});
+/** Mode undangan vendor menurut metode. */
+const vendorInviteMode = computed(() => resolveVendorInviteMode(metodeKodeAktif.value));
+/** Petunjuk undangan vendor. */
+const vendorInviteHintText = computed(() => vendorInviteHint(vendorInviteMode.value));
+
 /** Label tombol lanjut di header. */
 const lanjutLabel = computed(() => {
   if (activeStep.value === 'konsolidasi') return 'Informasi Paket';
-  if (activeStep.value === 'informasi') return 'Tim Pengadaan';
-  if (activeStep.value === 'pic') return 'Dokumen Paket';
+  if (activeStep.value === 'informasi') return 'Jadwal & Persyaratan';
+  if (activeStep.value === 'jadwal') return 'Tim Pengadaan';
+  if (activeStep.value === 'pic') return 'Vendor';
+  if (activeStep.value === 'vendor') return 'Dokumen Paket';
   return 'Simpan & Lanjutkan';
 });
 /** User_id Ketua dari tabel tim. */
@@ -333,6 +375,15 @@ const selectedVendorRows = computed(() => {
   });
 });
 
+/** Pesan error multi-lingkup (null = OK / mode satu). */
+const lingkupError = computed(() => {
+  if (form.struktur_lingkup !== 'multi') return null;
+  return validateMultiLingkup(
+    lingkupRows.value,
+    items.value.map((it) => String(it._key)),
+  );
+});
+
 /** Nilai untuk aturan validasi (form-rules.ts). */
 const ruleValues = computed(() => ({
   ...form,
@@ -344,7 +395,18 @@ const ruleValues = computed(() => ({
   persyaratan_count: persyaratan.value.length,
   tim_count: timRows.value.length + timUser.value.length,
   vendor_count: vendorIds.value.length,
+  struktur_lingkup: form.struktur_lingkup,
+  lingkup_ok: lingkupError.value == null,
+  lingkup_error: lingkupError.value,
 }));
+
+/** Opsi MultiSelect kebutuhan: label dari nama item tab 1. */
+const itemKebutuhanOptions = computed(() =>
+  items.value.map((it) => ({
+    label: String(it.nama || 'Item').trim() || 'Item',
+    value: String(it._key),
+  })),
+);
 
 /** Tahun anggaran: tahun ini −1 … +2 beserta tahun tersimpan. */
 const tahunOptions = computed(() => {
@@ -365,6 +427,80 @@ watch(sumberMode, (mode) => {
 
 /** Sinkron item paket dari baris pool yang dicentang. */
 watch(poolRows, () => syncItemsFromPool(), { deep: true });
+
+/** Prune assignment lingkup bila item tab 1 berubah. */
+watch(
+  items,
+  () => {
+    if (form.struktur_lingkup !== 'multi' || !lingkupRows.value.length) return;
+    const alive = new Set(items.value.map((it) => String(it._key)));
+    lingkupRows.value = lingkupRows.value.map((r) => ({
+      ...r,
+      item_keys: (r.item_keys ?? []).filter((k) => alive.has(String(k))),
+    }));
+  },
+  { deep: true },
+);
+
+/** Sinkron header jenis dari lingkup pertama (mode multi). */
+watch(
+  lingkupRows,
+  () => {
+    if (form.struktur_lingkup !== 'multi') return;
+    const first = lingkupRows.value[0];
+    if (!first) return;
+    form.jenis_pengadaan_id = first.jenis_pengadaan_id || null;
+    form.jenis_kontrak = first.jenis_kontrak || null;
+    syncKategoriDariJenis();
+  },
+  { deep: true },
+);
+
+/** Beralih satu ↔ multi: seed / fold kartu lingkup. */
+watch(
+  () => form.struktur_lingkup,
+  async (next, prev) => {
+    if (skipStrukturWatch.value || !editable.value) return;
+    if (next === prev) return;
+    if (next === 'multi') {
+      if (!lingkupRows.value.length) {
+        const keys = items.value.map((it) => String(it._key));
+        lingkupRows.value = [
+          emptyLingkup(newKey(), {
+            nama: String(form.proc_req_judul ?? '').trim() || 'Ruang lingkup 1',
+            jenis_pengadaan_id: form.jenis_pengadaan_id || null,
+            jenis_kontrak: form.jenis_kontrak || null,
+            skema_pengikatan: 'po',
+            item_keys: keys,
+          }),
+        ];
+      }
+      return;
+    }
+    // → satu
+    if (lingkupRows.value.length > 1) {
+      const ok = await confirm(
+        'Ubah ke satu ruang lingkup?',
+        'Hanya data ruang lingkup pertama yang dipertahankan di header paket.',
+        'Ya, ubah',
+      );
+      if (!ok) {
+        skipStrukturWatch.value = true;
+        form.struktur_lingkup = 'multi';
+        await nextTick();
+        skipStrukturWatch.value = false;
+        return;
+      }
+    }
+    const first = lingkupRows.value[0];
+    if (first) {
+      form.jenis_pengadaan_id = first.jenis_pengadaan_id || form.jenis_pengadaan_id;
+      form.jenis_kontrak = first.jenis_kontrak || form.jenis_kontrak;
+      syncKategoriDariJenis();
+    }
+    lingkupRows.value = [];
+  },
+);
 
 /**
  * Bila tab sudah mounted lalu payload `request_ids` datang/berganti
@@ -409,6 +545,15 @@ async function pilihMetode(metodeId) {
   const next = metodeId || null;
   const changed = String(form.metode_id ?? '') !== String(next ?? '');
   form.metode_id = next;
+  // Sesuaikan jumlah vendor undangan dengan aturan metode baru.
+  const mode = resolveVendorInviteMode(
+    metodeOptions.value.find((o) => String(o.value) === String(next ?? ''))?.kode,
+  );
+  const before = (vendorIds.value ?? []).length;
+  vendorIds.value = clampVendorIds(vendorIds.value, mode);
+  if (before > vendorIds.value.length && mode === 'single') {
+    toast.info('Metode penunjukan langsung hanya mengizinkan satu penyedia. Daftar undangan disesuaikan.');
+  }
   if (!next || !changed) return;
   await loadSyaratDefault();
   if (!tahap.value.length) await loadTahapDefault();
@@ -416,6 +561,53 @@ async function pilihMetode(metodeId) {
 
 function labelOf(options, value, key = 'value') {
   return options.find((o) => o[key] === value)?.label ?? '';
+}
+
+/** Samakan kolom teks `kategori` dengan nama jenis pengadaan (Barang / Jasa / …). */
+function syncKategoriDariJenis() {
+  const nama = labelOf(jenisOptions.value, form.jenis_pengadaan_id);
+  if (nama) form.kategori = nama;
+}
+
+/** Opsi kebutuhan untuk satu kartu: item yang dipakai lingkup lain disabled. */
+function itemOptionsForLingkup(lingkupKey) {
+  const used = usedItemKeysExcept(lingkupRows.value, lingkupKey);
+  return itemKebutuhanOptions.value.map((o) => ({
+    ...o,
+    disabled: used.has(String(o.value)),
+  }));
+}
+
+/** Tambah kartu ruang lingkup kosong. */
+function tambahLingkup() {
+  if (!editable.value) return;
+  const n = lingkupRows.value.length + 1;
+  lingkupRows.value = [
+    ...lingkupRows.value,
+    emptyLingkup(newKey(), { nama: `Ruang lingkup ${n}`, skema_pengikatan: 'po' }),
+  ];
+}
+
+/** Hapus kartu lingkup (minimal satu tetap ada). */
+async function hapusLingkup(index) {
+  if (!editable.value || lingkupRows.value.length <= 1) return;
+  const row = lingkupRows.value[index];
+  const ok = await confirm('Hapus ruang lingkup?', row?.nama || `Ruang lingkup ${index + 1}`);
+  if (!ok) return;
+  lingkupRows.value = lingkupRows.value.filter((_, i) => i !== index);
+}
+
+/** Set assignment kebutuhan (eksklusif antar kartu). */
+function onLingkupItemsChange(lingkupKey, keys) {
+  lingkupRows.value = assignItemKeysExclusive(lingkupRows.value, lingkupKey, keys ?? []);
+}
+
+/** Sinkron kategori dari jenis pengadaan di kartu lingkup. */
+function onLingkupJenisChange(row) {
+  const nama = labelOf(jenisOptions.value, row.jenis_pengadaan_id);
+  if (nama && lingkupRows.value[0]?._key === row._key) {
+    form.kategori = nama;
+  }
 }
 
 /** Subtotal item = qty (Σ alokasi) × harga satuan. */
@@ -564,10 +756,32 @@ async function loadPicklists() {
       icon: iconForMetode(kode),
     };
   });
-  jenisOptions.value = jen.map((j) => ({ label: j.jenis_pengadaan_nama, value: j.jenis_pengadaan_id }));
+  jenisOptions.value = jen.map((j) => ({
+    label: String(j.jenis_pengadaan_nama || '').trim(),
+    value: j.jenis_pengadaan_id,
+  }));
+  // Bila header sudah punya jenis: sinkronkan teks kategori. Bila hanya kategori teks: cocokkan ke opsi jenis.
+  if (form.jenis_pengadaan_id) {
+    syncKategoriDariJenis();
+  } else if (form.kategori) {
+    const hit = jenisOptions.value.find(
+      (o) => String(o.label).toLowerCase() === String(form.kategori).trim().toLowerCase(),
+    );
+    if (hit) {
+      form.jenis_pengadaan_id = hit.value;
+      form.kategori = hit.label;
+    }
+  }
   kontrakOptions.value = kon.map((k) => ({ label: k.jenis_kontrak, value: k.jenis_kontrak_kode }));
   userOptions.value = usr.map((u) => ({ label: u.nama || u.username, value: u.user_id }));
-  vendorOptions.value = ven.map((v) => {
+  vendorOptions.value = mapVendorOptions(ven);
+  kbliOptions.value = kbl.map((k) => ({ label: `${k.kbli_kode} — ${k.kbli_nama}`, value: k.kbli_kode }));
+  await searchMdItem('');
+}
+
+/** Petakan baris API vendor → opsi tabel/dialog. */
+function mapVendorOptions(rows) {
+  return (rows ?? []).map((v) => {
     const nama = String(v.vendor_nama || '').trim() || 'Penyedia';
     const npwp = String(v.vendor_npwp || '').trim();
     const lokasi = [v.vendor_kabupaten, v.vendor_provinsi].map((x) => String(x || '').trim()).filter(Boolean).join(', ');
@@ -590,8 +804,35 @@ async function loadPicklists() {
       vendor_status: v.vendor_status != null ? String(v.vendor_status) : 'active',
     };
   });
-  kbliOptions.value = kbl.map((k) => ({ label: `${k.kbli_kode} — ${k.kbli_nama}`, value: k.kbli_kode }));
-  await searchMdItem('');
+}
+
+/** Muat ulang picklist vendor (filter KBLI / kata kunci dari dialog). */
+async function reloadVendorOptions(filter = {}) {
+  try {
+    const rows = await pick('vendor_picklist', {
+      keyword: filter.keyword || undefined,
+      kbli: filter.filter_mode === 'kbli' && Array.isArray(filter.kbli) && filter.kbli.length ? filter.kbli : undefined,
+    });
+    vendorOptions.value = mapVendorOptions(rows);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  }
+}
+
+/** Buka dialog pilih vendor. */
+function bukaVendorDialog() {
+  if (!editable.value) return;
+  if (!form.metode_id) {
+    toast.info('Pilih metode pengadaan di langkah Informasi Paket terlebih dahulu.');
+    return;
+  }
+  vendorDlg.visible = true;
+}
+
+/** Terapkan id dari dialog pilih vendor. */
+function terapkanVendorDialog(ids) {
+  vendorIds.value = clampVendorIds(ids, vendorInviteMode.value);
+  vendorDlg.visible = false;
 }
 
 /** Muat / cari master item di server (filter Select). */
@@ -599,7 +840,10 @@ async function searchMdItem(keyword) {
   try {
     const kw = String(keyword ?? '').trim();
     lastItemKeyword.value = kw;
-    const res = await module(MODULE_ID, 'data', 'item_picklist', { keyword: kw || undefined });
+    const res = await module(MODULE_ID, 'data', 'item_picklist', {
+      keyword: kw || undefined,
+      jenis_pengadaan_id: form.jenis_pengadaan_id || undefined,
+    });
     const found = unwrapList(res.result);
     const selectedIds = new Set(
       (items.value ?? [])
@@ -1042,10 +1286,17 @@ function bukaItemBaru(keyword) {
 /** Simpan master item baru lalu dipilihkan pada dialog ubah item. */
 async function simpanItemBaru(payload) {
   if (!can('data_item_insert')) return;
+  if (!form.jenis_pengadaan_id) {
+    itemBaru.error = 'Pilih jenis pengadaan paket dulu (Barang / Jasa / …), lalu tambah item.';
+    return;
+  }
   itemBaru.saving = true;
   itemBaru.error = '';
   try {
-    const res = await module(MODULE_ID, 'data', 'item_insert', payload);
+    const res = await module(MODULE_ID, 'data', 'item_insert', {
+      ...payload,
+      jenis_pengadaan_id: form.jenis_pengadaan_id,
+    });
     const dibuat = res.result?.result ?? res.result;
     mdItemOptions.value = [dibuat, ...mdItemOptions.value.filter((o) => String(o.item_id) !== String(dibuat.item_id))];
     itemDialogRef.value?.pilihMaster(dibuat);
@@ -1157,6 +1408,7 @@ function labelSumberTim(sumber) {
 
 /** Isi form dari bundel proc_req_get. */
 async function applyBundle(b) {
+  skipStrukturWatch.value = true;
   bundle.value = b;
   procReqId.value = b.proc_req_id;
   for (const key of Object.keys(form)) {
@@ -1164,6 +1416,7 @@ async function applyBundle(b) {
   }
   if (form.proc_req_pola === 'rup_langsung') form.proc_req_pola = 'pr_langsung';
   if (!PRIORITAS_OPTIONS.includes(form.proc_req_prioritas)) form.proc_req_prioritas = 'Sedang';
+  if (form.struktur_lingkup !== 'multi') form.struktur_lingkup = 'satu';
   form.pagu = b.pagu != null ? Number(b.pagu) : null;
   form.tkdn = b.tkdn != null ? Number(b.tkdn) : null;
   form.tgl_mulai = fromIso(b.tgl_mulai);
@@ -1203,6 +1456,31 @@ async function applyBundle(b) {
       };
     }),
   }));
+  // Mode multi: kartu lingkup + assignment item (item_keys = paket_item_id = _key).
+  if (form.struktur_lingkup === 'multi') {
+    const loaded = Array.isArray(b.lingkup) ? b.lingkup : [];
+    lingkupRows.value = loaded.length
+      ? loaded.map((L) =>
+          emptyLingkup(String(L.paket_lingkup_id || newKey()), {
+            paket_lingkup_id: L.paket_lingkup_id || null,
+            nama: String(L.nama ?? ''),
+            jenis_pengadaan_id: L.jenis_pengadaan_id || null,
+            jenis_kontrak: L.jenis_kontrak || null,
+            skema_pengikatan: L.skema_pengikatan === 'spk' ? 'spk' : 'po',
+            item_keys: Array.isArray(L.item_keys) ? L.item_keys.map(String) : [],
+          }),
+        )
+      : [
+          emptyLingkup(newKey(), {
+            nama: String(form.proc_req_judul ?? '').trim() || 'Ruang lingkup 1',
+            jenis_pengadaan_id: form.jenis_pengadaan_id || null,
+            jenis_kontrak: form.jenis_kontrak || null,
+            item_keys: items.value.map((it) => String(it._key)),
+          }),
+        ];
+  } else {
+    lingkupRows.value = [];
+  }
   tahap.value = (b.tahap ?? []).map((t) => ({
     _key: t.proc_req_tahap_id,
     tahap_id: t.tahap_id,
@@ -1297,6 +1575,8 @@ async function applyBundle(b) {
     });
   }
   await loadPoolFromSelectedPrs({ keepSelection: false, preselectMap });
+  await nextTick();
+  skipStrukturWatch.value = false;
 }
 
 /** Muat ulang bundel dari server. */
@@ -1388,6 +1668,7 @@ async function resetForm() {
     toast.info('Formulir dikembalikan ke data tersimpan.');
     return;
   }
+  skipStrukturWatch.value = true;
   Object.assign(form, {
     proc_req_pola: 'pr_langsung',
     proc_req_judul: '',
@@ -1397,6 +1678,7 @@ async function resetForm() {
     proc_req_catatan: '',
     kategori: '',
     proc_req_prioritas: 'Sedang',
+    struktur_lingkup: 'satu',
     metode_id: null,
     jenis_pengadaan_id: null,
     jenis_kontrak: null,
@@ -1415,6 +1697,7 @@ async function resetForm() {
   });
   tanggalPembuatan.value = new Date();
   items.value = [];
+  lingkupRows.value = [];
   tahap.value = [];
   persyaratan.value = [];
   dokumen.value = [];
@@ -1429,6 +1712,8 @@ async function resetForm() {
   activeStep.value = 'konsolidasi';
   formError.value = '';
   await loadPrOptions();
+  await nextTick();
+  skipStrukturWatch.value = false;
 }
 
 /** Buka modul PR Masuk (request-inbox). */
@@ -1463,10 +1748,18 @@ async function goLanjut() {
       formError.value = err;
       return;
     }
+    activeStep.value = 'jadwal';
+    return;
+  }
+  if (activeStep.value === 'jadwal') {
     activeStep.value = 'pic';
     return;
   }
   if (activeStep.value === 'pic') {
+    activeStep.value = 'vendor';
+    return;
+  }
+  if (activeStep.value === 'vendor') {
     activeStep.value = 'review';
     return;
   }
@@ -1677,11 +1970,13 @@ function buildPayload() {
     ...form,
     kode_anggaran: null,
     proc_req_judul: String(form.proc_req_judul ?? '').trim(),
+    struktur_lingkup: form.struktur_lingkup === 'multi' ? 'multi' : 'satu',
     tgl_mulai: toIso(form.tgl_mulai)?.slice(0, 10) ?? null,
     tgl_selesai: toIso(form.tgl_selesai)?.slice(0, 10) ?? null,
     tgl_publish: toIso(form.tgl_publish)?.slice(0, 10) ?? null,
     aanwijzing_batas: null,
     items: items.value.map((it) => ({
+      _key: it._key,
       item_id: it.item_id || null,
       nama: it.nama,
       spesifikasi: it.spesifikasi,
@@ -1693,6 +1988,7 @@ function buildPayload() {
         qty_alokasi: s.qty_alokasi,
       })),
     })),
+    lingkup: form.struktur_lingkup === 'multi' ? toLingkupPayload(lingkupRows.value) : [],
     tahap: tahap.value.map((t) => ({
       tahap_id: t.tahap_id,
       mulai: toIso(t.mulai),
@@ -1889,6 +2185,31 @@ onMounted(boot);
                   </button>
                 </div>
               </div>
+              <div class="bp-field bp-struktur-field">
+                <label>Struktur Pengadaan <span class="bp-req">*</span></label>
+                <div class="bp-mode-grid bp-struktur-grid" role="radiogroup" aria-label="Struktur pengadaan">
+                  <button
+                    v-for="opt in STRUKTUR_LINGKUP_OPTIONS"
+                    :key="opt.value"
+                    type="button"
+                    class="bp-mode-card bp-struktur-card"
+                    role="radio"
+                    :aria-checked="form.struktur_lingkup === opt.value"
+                    :class="{ 'bp-mode-card--on': form.struktur_lingkup === opt.value }"
+                    :disabled="!editable"
+                    @click="form.struktur_lingkup = opt.value"
+                  >
+                    <span class="bp-mode-icon" aria-hidden="true"><i :class="opt.icon"></i></span>
+                    <span class="bp-mode-body">
+                      <strong>{{ opt.label }}</strong>
+                    </span>
+                    <span class="bp-mode-radio" aria-hidden="true"></span>
+                  </button>
+                </div>
+                <Message v-if="form.struktur_lingkup === 'multi'" severity="info" :closable="false" class="mt-2">
+                  Isi kartu ruang lingkup di bawah. Jenis pengadaan, jenis kontrak, dan skema (PO/SPK) diatur per lingkup; tiap item kebutuhan hanya masuk ke satu lingkup.
+                </Message>
+              </div>
               <div class="bp-fields bp-fields--2">
                 <div class="bp-field">
                   <label for="bp-nomor">Nomor Paket</label>
@@ -1918,18 +2239,22 @@ onMounted(boot);
                     :disabled="!editable"
                   />
                 </div>
-                <div class="bp-field">
-                  <label for="bp-kategori">Kategori Paket <span class="bp-req">*</span></label>
+                <div v-if="form.struktur_lingkup !== 'multi'" class="bp-field">
+                  <label for="bp-jenis">Jenis Pengadaan <span class="bp-req">*</span></label>
                   <Select
-                    id="bp-kategori"
-                    v-model="form.kategori"
-                    :options="KATEGORI_OPTIONS"
+                    id="bp-jenis"
+                    v-model="form.jenis_pengadaan_id"
+                    :options="jenisOptions"
+                    option-label="label"
+                    option-value="value"
+                    filter
                     show-clear
-                    editable
-                    placeholder="Pilih / ketik kategori"
+                    placeholder="Barang, Jasa Lainnya, Jasa Konsultansi, …"
                     size="small"
                     class="w-full"
                     :disabled="!editable"
+                    @change="syncKategoriDariJenis"
+                    @update:model-value="syncKategoriDariJenis"
                   />
                 </div>
                 <div class="bp-field">
@@ -1984,23 +2309,7 @@ onMounted(boot);
                     :disabled="!editable"
                   />
                 </div>
-                <div class="bp-field">
-                  <label for="bp-jenis">Jenis Pengadaan</label>
-                  <Select
-                    id="bp-jenis"
-                    v-model="form.jenis_pengadaan_id"
-                    :options="jenisOptions"
-                    option-label="label"
-                    option-value="value"
-                    filter
-                    show-clear
-                    placeholder="Pilih jenis"
-                    size="small"
-                    class="w-full"
-                    :disabled="!editable"
-                  />
-                </div>
-                <div class="bp-field">
+                <div v-if="form.struktur_lingkup !== 'multi'" class="bp-field">
                   <label for="bp-kontrak">Jenis Kontrak</label>
                   <Select
                     id="bp-kontrak"
@@ -2032,6 +2341,133 @@ onMounted(boot);
                     class="w-full"
                     :disabled="!editable"
                   />
+                </div>
+              </div>
+
+              <div v-if="form.struktur_lingkup === 'multi'" class="bp-lingkup-section">
+                <div class="bp-lingkup-head">
+                  <div>
+                    <h3 class="bp-lingkup-title">Ruang Lingkup</h3>
+                    <p class="bp-lingkup-sub">Setiap lingkup punya jenis pengadaan, kontrak, skema, dan item kebutuhan sendiri.</p>
+                  </div>
+                  <Button
+                    v-if="editable"
+                    label="Tambah ruang lingkup"
+                    icon="pi pi-plus"
+                    size="small"
+                    outlined
+                    @click="tambahLingkup"
+                  />
+                </div>
+                <div
+                  v-for="(L, li) in lingkupRows"
+                  :key="L._key"
+                  class="bp-lingkup-card"
+                >
+                  <div class="bp-lingkup-card-head">
+                    <span class="bp-lingkup-badge">{{ li + 1 }}</span>
+                    <strong class="bp-lingkup-card-label">Ruang lingkup {{ li + 1 }}</strong>
+                    <Button
+                      v-if="editable && lingkupRows.length > 1"
+                      icon="pi pi-trash"
+                      severity="danger"
+                      text
+                      rounded
+                      size="small"
+                      aria-label="Hapus ruang lingkup"
+                      @click="hapusLingkup(li)"
+                    />
+                  </div>
+                  <div class="bp-fields bp-fields--2">
+                    <div class="bp-field bp-span-2">
+                      <label :for="`bp-lingkup-nama-${L._key}`">Nama lingkup <span class="bp-req">*</span></label>
+                      <InputText
+                        :id="`bp-lingkup-nama-${L._key}`"
+                        v-model="L.nama"
+                        maxlength="255"
+                        size="small"
+                        class="w-full"
+                        placeholder="Mis. Pengadaan perangkat keras"
+                        :disabled="!editable"
+                      />
+                    </div>
+                    <div class="bp-field">
+                      <label :for="`bp-lingkup-jenis-${L._key}`">Jenis pengadaan <span class="bp-req">*</span></label>
+                      <Select
+                        :id="`bp-lingkup-jenis-${L._key}`"
+                        v-model="L.jenis_pengadaan_id"
+                        :options="jenisOptions"
+                        option-label="label"
+                        option-value="value"
+                        filter
+                        show-clear
+                        placeholder="Pilih jenis"
+                        size="small"
+                        class="w-full"
+                        :disabled="!editable"
+                        @change="onLingkupJenisChange(L)"
+                        @update:model-value="onLingkupJenisChange(L)"
+                      />
+                    </div>
+                    <div class="bp-field">
+                      <label :for="`bp-lingkup-kontrak-${L._key}`">Jenis kontrak</label>
+                      <Select
+                        :id="`bp-lingkup-kontrak-${L._key}`"
+                        v-model="L.jenis_kontrak"
+                        :options="kontrakOptions"
+                        option-label="label"
+                        option-value="value"
+                        show-clear
+                        placeholder="Pilih jenis kontrak"
+                        size="small"
+                        class="w-full"
+                        :disabled="!editable"
+                      />
+                    </div>
+                    <div class="bp-field">
+                      <label :for="`bp-lingkup-skema-${L._key}`">Skema pengikatan <span class="bp-req">*</span></label>
+                      <Select
+                        :id="`bp-lingkup-skema-${L._key}`"
+                        v-model="L.skema_pengikatan"
+                        :options="SKEMA_PENGIKATAN_OPTIONS"
+                        option-label="label"
+                        option-value="value"
+                        size="small"
+                        class="w-full"
+                        :disabled="!editable"
+                      />
+                    </div>
+                    <div class="bp-field bp-span-2">
+                      <label :for="`bp-lingkup-items-${L._key}`">Item kebutuhan</label>
+                      <MultiSelect
+                        :id="`bp-lingkup-items-${L._key}`"
+                        :model-value="L.item_keys"
+                        :options="itemOptionsForLingkup(L._key)"
+                        option-label="label"
+                        option-value="value"
+                        option-disabled="disabled"
+                        display="chip"
+                        filter
+                        placeholder="Pilih item dari konsolidasi"
+                        size="small"
+                        class="w-full"
+                        :disabled="!editable || !items.length"
+                        @update:model-value="(v) => onLingkupItemsChange(L._key, v)"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </template>
+
+          <!-- Step 3: Jadwal & Persyaratan Dokumen -->
+          <template v-else-if="activeStep === 'jadwal'">
+            <section class="bp-card">
+              <div class="bp-card-head">
+                <div>
+                  <h2 class="bp-card-title">03 · Jadwal &amp; Persyaratan Dokumen</h2>
+                  <p class="bp-card-sub">Atur jadwal tahapan, persyaratan, dan dokumen pengadaan.</p>
                 </div>
               </div>
             </section>
@@ -2110,85 +2546,6 @@ onMounted(boot);
                 </DataTable>
               </div>
             </section>
-
-            <section class="bp-card">
-              <div class="bp-card-head">
-                <div>
-                  <h2 class="bp-card-title"><i class="pi pi-building" aria-hidden="true"></i>Penyedia Diundang</h2>
-                  <p class="bp-card-sub">Pilih penyedia aktif; detail tampil di tabel di bawah.</p>
-                </div>
-              </div>
-              <div class="bp-field">
-                <label for="bp-vendor">Penyedia aktif</label>
-                <MultiSelect
-                  id="bp-vendor"
-                  v-model="vendorIds"
-                  :options="vendorOptions"
-                  option-label="label"
-                  option-value="value"
-                  filter
-                  :max-selected-labels="0"
-                  selected-items-label="{0} penyedia dipilih"
-                  placeholder="Pilih penyedia"
-                  size="small"
-                  class="w-full"
-                  :disabled="!editable"
-                />
-                <small class="bp-hint">Hanya penyedia berstatus aktif yang dapat diundang.</small>
-              </div>
-              <div class="bp-table-scroll" style="margin-top: 0.75rem">
-                <DataTable :value="selectedVendorRows" data-key="value" size="small">
-                  <template #empty>
-                    <div class="bp-empty">Belum ada penyedia diundang. Pilih di atas untuk menambahkan.</div>
-                  </template>
-                  <Column header="No" style="width: 3rem">
-                    <template #body="{ index }">{{ index + 1 }}</template>
-                  </Column>
-                  <Column header="Penyedia" style="min-width: 12rem">
-                    <template #body="{ data }">
-                      <strong>{{ data.vendor_nama || '—' }}</strong>
-                      <span v-if="data.vendor_kode" class="bp-sub">{{ data.vendor_kode }}</span>
-                    </template>
-                  </Column>
-                  <Column header="NPWP" style="min-width: 9rem">
-                    <template #body="{ data }">{{ data.vendor_npwp || '—' }}</template>
-                  </Column>
-                  <Column header="Kontak" style="min-width: 11rem">
-                    <template #body="{ data }">
-                      <span>{{ data.vendor_email || '—' }}</span>
-                      <span v-if="data.vendor_telp" class="bp-sub">{{ data.vendor_telp }}</span>
-                    </template>
-                  </Column>
-                  <Column header="Lokasi" style="min-width: 9rem">
-                    <template #body="{ data }">{{ data.vendor_lokasi || '—' }}</template>
-                  </Column>
-                  <Column header="Kategori / Jenis" style="min-width: 10rem">
-                    <template #body="{ data }">
-                      <span>{{ data.vendor_kategori || '—' }}</span>
-                      <span v-if="data.vendor_jenis || data.vendor_klasifikasi" class="bp-sub">
-                        {{ [data.vendor_jenis, data.vendor_klasifikasi].filter(Boolean).join(' · ') }}
-                      </span>
-                    </template>
-                  </Column>
-                  <Column header="Alamat" style="min-width: 12rem">
-                    <template #body="{ data }">{{ data.vendor_alamat || '—' }}</template>
-                  </Column>
-                  <Column v-if="editable" header="Aksi" style="width: 4.5rem">
-                    <template #body="{ data }">
-                      <Button
-                        icon="pi pi-trash"
-                        severity="danger"
-                        text
-                        rounded
-                        size="small"
-                        aria-label="Hapus penyedia dari undangan"
-                        @click="hapusVendorTerpilih(data.value)"
-                      />
-                    </template>
-                  </Column>
-                </DataTable>
-              </div>
-            </section>
           </template>
 
           <!-- Step 1: Konsolidasi Item PR -->
@@ -2201,6 +2558,8 @@ onMounted(boot);
                     <span class="bp-sumber-mini-num">01</span>
                     <span class="bp-sumber-mini-track">
                       <i class="bp-sumber-mini-dot bp-sumber-mini-dot--on"></i>
+                      <i class="bp-sumber-mini-dot"></i>
+                      <i class="bp-sumber-mini-dot"></i>
                       <i class="bp-sumber-mini-dot"></i>
                       <i class="bp-sumber-mini-dot"></i>
                       <i class="bp-sumber-mini-dot"></i>
@@ -2357,12 +2716,12 @@ onMounted(boot);
             </section>
           </template>
 
-          <!-- Step 3: Tim Pengadaan -->
+          <!-- Step 4: Tim Pengadaan -->
           <template v-else-if="activeStep === 'pic'">
             <section class="bp-card">
               <div class="bp-card-head">
                 <div>
-                  <h2 class="bp-card-title">03 · Tim Pengadaan</h2>
+                  <h2 class="bp-card-title">04 · Tim Pengadaan</h2>
                   <p class="bp-card-sub">Tambahkan anggota tim dengan jabatan Ketua (hanya satu) atau Anggota.</p>
                 </div>
                 <Button
@@ -2430,7 +2789,84 @@ onMounted(boot);
             </section>
           </template>
 
-          <!-- Step 4: Dokumen paket (model cetak / PDF) -->
+          <!-- Step 5: Vendor -->
+          <template v-else-if="activeStep === 'vendor'">
+            <section class="bp-card">
+              <div class="bp-card-head">
+                <div>
+                  <h2 class="bp-card-title">05 · Vendor</h2>
+                  <p class="bp-card-sub">{{ vendorInviteHintText }}</p>
+                </div>
+                <Button
+                  v-if="editable"
+                  :label="vendorInviteMode === 'single' ? 'Pilih Vendor' : 'Pilih Vendor…'"
+                  icon="pi pi-building"
+                  size="small"
+                  @click="bukaVendorDialog"
+                />
+              </div>
+              <Message severity="info" :closable="false" class="mb-3">
+                Informasi detail penyedia ditampilkan saat memilih di dialog.
+                <span v-if="vendorInviteMode === 'single'"> Maksimal satu penyedia (penunjukan langsung).</span>
+                <span v-else-if="vendorInviteMode === 'tender'"> Untuk tender, Anda dapat memfilter menurut KBLI atau syarat lain.</span>
+                <span v-else> Undangan multi-penyedia (tender terbatas / pengadaan langsung).</span>
+              </Message>
+              <div class="bp-table-scroll" style="margin-top: 0.75rem">
+                <DataTable :value="selectedVendorRows" data-key="value" size="small">
+                  <template #empty>
+                    <div class="bp-empty">Belum ada vendor. Klik Pilih Vendor untuk menambah.</div>
+                  </template>
+                  <Column header="No" style="width: 3rem">
+                    <template #body="{ index }">{{ index + 1 }}</template>
+                  </Column>
+                  <Column header="Penyedia" style="min-width: 12rem">
+                    <template #body="{ data }">
+                      <strong>{{ data.vendor_nama || '—' }}</strong>
+                      <span v-if="data.vendor_kode" class="bp-sub">{{ data.vendor_kode }}</span>
+                    </template>
+                  </Column>
+                  <Column header="NPWP" style="min-width: 9rem">
+                    <template #body="{ data }">{{ data.vendor_npwp || '—' }}</template>
+                  </Column>
+                  <Column header="Kontak" style="min-width: 11rem">
+                    <template #body="{ data }">
+                      <span>{{ data.vendor_email || '—' }}</span>
+                      <span v-if="data.vendor_telp" class="bp-sub">{{ data.vendor_telp }}</span>
+                    </template>
+                  </Column>
+                  <Column header="Lokasi" style="min-width: 9rem">
+                    <template #body="{ data }">{{ data.vendor_lokasi || '—' }}</template>
+                  </Column>
+                  <Column header="Kategori / Jenis" style="min-width: 10rem">
+                    <template #body="{ data }">
+                      <span>{{ data.vendor_kategori || '—' }}</span>
+                      <span v-if="data.vendor_jenis || data.vendor_klasifikasi" class="bp-sub">
+                        {{ [data.vendor_jenis, data.vendor_klasifikasi].filter(Boolean).join(' · ') }}
+                      </span>
+                    </template>
+                  </Column>
+                  <Column header="Alamat" style="min-width: 12rem">
+                    <template #body="{ data }">{{ data.vendor_alamat || '—' }}</template>
+                  </Column>
+                  <Column v-if="editable" header="Aksi" style="width: 4.5rem">
+                    <template #body="{ data }">
+                      <Button
+                        icon="pi pi-trash"
+                        severity="danger"
+                        text
+                        rounded
+                        size="small"
+                        aria-label="Hapus penyedia dari undangan"
+                        @click="hapusVendorTerpilih(data.value)"
+                      />
+                    </template>
+                  </Column>
+                </DataTable>
+              </div>
+            </section>
+          </template>
+
+          <!-- Step 6: Dokumen paket (model cetak / PDF) -->
           <template v-else-if="activeStep === 'review'">
             <ProcReqDokumenPreview
               :nomor="nomorPaket"
@@ -2593,6 +3029,17 @@ onMounted(boot);
       :saving="dokumenSaving"
       :error="dokumenError"
       @save="simpanDokumen"
+    />
+    <VendorPilihDialog
+      v-model:visible="vendorDlg.visible"
+      :options="vendorOptions"
+      :selected-ids="vendorIds"
+      :mode="vendorInviteMode"
+      :kbli-options="kbliOptions"
+      :paket-kbli="form.kbli"
+      :editable="editable"
+      @filter-change="reloadVendorOptions"
+      @confirm="terapkanVendorDialog"
     />
   </div>
 </template>

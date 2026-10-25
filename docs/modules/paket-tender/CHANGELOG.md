@@ -1,5 +1,15 @@
 # Changelog: paket-tender
 
+## 2026-10-23 — tombol play proses pengadaan
+
+### Added
+- Tombol play di kolom Aksi daftar untuk membuka kertas kerja pengadaan (`procurement-process`); tampil bila user punya akses modul itu dan paket bukan draft.
+
+## 2026-10-23 — kolom No menggantikan checklist
+
+### Changed
+- Kolom centang di daftar diganti kolom **No** (nomor urut lintas halaman).
+
 ## 2026-10-22 — kolom Progress (donut) di daftar
 
 ### Added

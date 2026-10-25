@@ -74,7 +74,7 @@ const fields = [
 </script>
 
 <template>
-  <div class="module-master-jenis-kontrak" style="font-size: var(--fw-font-size-md)">
+  <div class="module-master-jenis-kontrak">
     <EprocMasterPage
       :module-id="MODULE_ID"
       title="Jenis kontrak"

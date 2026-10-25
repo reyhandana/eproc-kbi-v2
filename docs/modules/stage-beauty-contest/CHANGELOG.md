@@ -1,5 +1,21 @@
 # Changelog: stage-beauty-contest
 
+## 2026-10-23 — UI daftar khusus panitia
+
+### Changed
+- `BcListView`: daftar tidak lagi membedakan peran penyedia/panitia di UI; aksi panitia (detail, jadwal, menu kebab) selalu tampil sesuai RBAC; teks keadaan kosong khusus panitia.
+- Tombol/dialog kehadiran penyedia, bahan paparan, dan ruang chat dihapus dari daftar (penyedia memakai modul/alur lain bila ada).
+
+## 2026-10-23 — berita acara setelah sesi selesai
+
+### Changed
+- Menu kebab **Berita acara** hanya untuk sesi yang sudah ditandai selesai.
+
+## 2026-10-23 — akses penyedia ke chatroom
+
+### Added
+- Daftar (tampilan penyedia): ikon **Buka ruang sesi E-Beauty Contest** pada sesi E-Beauty Contest yang tidak dibatalkan; membuka `stage-beauty-contest-process` (chat panitia ↔ penyedia). Lihat `docs/modules/stage-beauty-contest-process/SPEC.md`.
+
 ## 2026-10-23 — metode E-Beauty Contest, bahan paparan, lampiran
 
 ### Changed

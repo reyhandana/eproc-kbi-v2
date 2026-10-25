@@ -2,7 +2,7 @@ import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
 /** Pesan pengguna berita acara beauty contest. */
 export const BA_MSG = {
-    SESI_BELUM_MULAI: 'Berita acara dapat dibuat setelah sesi dimulai.',
+    SESI_BELUM_SELESAI: 'Berita acara dapat dibuat setelah sesi ditandai selesai.',
     SESI_DIBATALKAN: 'Berita acara tidak dapat dibuat karena sesi sudah dibatalkan.',
     SESI_REQUIRED: 'Pilih sesi beauty contest terlebih dahulu.',
     SESI_NOT_FOUND: 'Sesi beauty contest tidak ditemukan.',
@@ -14,8 +14,8 @@ export const BA_MSG = {
 /** Batas panjang isian bebas (karakter). */
 export const BA_TEKS_MAX = 5000;
 
-/** Status sesi yang boleh dibuatkan berita acara. */
-export const BA_STATUS_BOLEH = ['berlangsung', 'selesai'] as const;
+/** Status sesi yang boleh dibuatkan berita acara (harus sudah ditandai selesai). */
+export const BA_STATUS_BOLEH = ['selesai'] as const;
 
 /** Isian form berita acara yang sudah divalidasi. */
 export type BaInput = { nomor: string; tempat: string; pembahasan: string; kesimpulan: string };
@@ -39,7 +39,7 @@ export function bolehDibuat(status: unknown): { ok: boolean; alasan: string | nu
     const s = String(status ?? '');
     if (s === 'dibatalkan') return { ok: false, alasan: BA_MSG.SESI_DIBATALKAN };
     if ((BA_STATUS_BOLEH as readonly string[]).includes(s)) return { ok: true, alasan: null };
-    return { ok: false, alasan: BA_MSG.SESI_BELUM_MULAI };
+    return { ok: false, alasan: BA_MSG.SESI_BELUM_SELESAI };
 }
 
 /** Nomor berita acara bawaan dari nomor sesi. */

@@ -68,10 +68,9 @@ const appliedKeyword = ref('');
 /** Filter tahun anggaran (0 = semua) dan status ('' = semua). */
 const filterTahun = ref(0);
 const filterStatus = ref('');
-/** Ringkasan server: jumlah per status, tahun tersedia, peran pemanggil. */
+/** Ringkasan server: jumlah per status dan tahun tersedia. */
 const statusCounts = ref({});
 const tahunList = ref([]);
-const peran = ref('panitia');
 /** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
 const sortField = ref(null);
 const sortOrder = ref(null);
@@ -86,8 +85,6 @@ const exporting = ref(false);
 // ============================================================
 /** Izin tombol. */
 const canUpdate = computed(() => canModule('stage-aanwijzing-edit'));
-/** Penyedia: halaman hanya menampilkan aanwijzing paket yang diikuti. */
-const isPenyedia = computed(() => peran.value === 'penyedia');
 
 /** Opsi Select tahun + "Semua Tahun". */
 const tahunOptions = computed(() => [{ label: 'Semua Tahun', value: 0 }, ...tahunList.value.map((t) => ({ label: String(t), value: t }))]);
@@ -212,7 +209,6 @@ async function loadRows() {
     total.value = Number(res.total ?? 0);
     statusCounts.value = res.summary?.status_counts ?? {};
     tahunList.value = res.summary?.tahun_options ?? [];
-    peran.value = res.summary?.peran ?? 'panitia';
     emit('error', '');
   } catch (e) {
     emit('error', formatUserFacingError(e));
@@ -406,7 +402,7 @@ defineExpose({ reload: loadRows });
           <template #empty>
             <div class="pl-empty">
               <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-              <p>{{ isPenyedia ? 'Belum ada aanwijzing untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap aanwijzing untuk filter ini.' }}</p>
+              <p>Belum ada paket pada tahap aanwijzing untuk filter ini.</p>
             </div>
           </template>
           <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">

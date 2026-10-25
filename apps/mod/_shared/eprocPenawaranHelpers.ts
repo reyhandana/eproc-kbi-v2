@@ -3,8 +3,8 @@ import { errValidate } from './fwUserFacingErrors.js';
 
 /** Pesan pengguna pemeriksaan SPH. */
 export const PNW_MSG = {
-    TAHAP_NOT_FOUND: 'Tahap pemasukan SPH tidak ditemukan.',
-    NOT_AVAILABLE: 'Data pemasukan SPH belum tersedia. Hubungi administrator.',
+    TAHAP_NOT_FOUND: 'Tahap Bidding tidak ditemukan.',
+    NOT_AVAILABLE: 'Data Bidding belum tersedia. Hubungi administrator.',
     REQUIRED_FIELD: 'Lengkapi isian yang wajib.',
     STAFF_ONLY: 'Fitur ini hanya untuk panitia pengadaan.',
     NO_SUBMISSION: 'Penyedia ini belum mengirim penawaran.',
@@ -29,6 +29,43 @@ export const PEMERIKSAAN_STATUS = ['menunggu', 'lengkap', 'tidak_lengkap', 'revi
 export const DOKUMEN_STATUS = ['menunggu', 'terverifikasi', 'ditolak'] as const;
 /** Status tahap SPH untuk daftar. */
 export const TAHAP_SPH_STATUS = ['belum', 'diperiksa', 'selesai'] as const;
+
+/** Kerahasiaan penawaran: tersegel sampai pembukaan, atau terbuka (live). */
+export type BiddingKerahasiaan = 'tersegel' | 'terbuka';
+
+/** Skema amplop (nilai DB): satu_file = 1 amplop, dua_file = 2 amplop. */
+export type BiddingSkemaAmplop = 'satu_file' | 'dua_file';
+
+/** Kode metode yang default kerahasiaannya terbuka (alur C / harga satuan). */
+const METODE_DEFAULT_TERBUKA = new Set([
+    'penunjukan-langsung',
+    'penunjukan-langsung-mitra-bisnis',
+    'pengadaan-langsung',
+]);
+
+/** Kode metode yang default 2 amplop (kompetisi terbuka/terbatas). */
+const METODE_DEFAULT_DUA_AMPLOP = new Set(['tender', 'tender-terbatas']);
+
+/** Normalisasi kerahasiaan dari payload/DB. */
+export function parseKerahasiaan(raw: unknown): BiddingKerahasiaan {
+    return String(raw ?? '').trim() === 'terbuka' ? 'terbuka' : 'tersegel';
+}
+
+/** Default kerahasiaan dari kode metode pengadaan (override tetap per paket). */
+export function defaultKerahasiaanDariMetode(metodeKode: unknown): BiddingKerahasiaan {
+    const k = String(metodeKode ?? '')
+        .trim()
+        .toLowerCase();
+    return METODE_DEFAULT_TERBUKA.has(k) ? 'terbuka' : 'tersegel';
+}
+
+/** Default skema amplop dari kode metode (override tetap per paket di Bidding). */
+export function defaultSkemaDariMetode(metodeKode: unknown): BiddingSkemaAmplop {
+    const k = String(metodeKode ?? '')
+        .trim()
+        .toLowerCase();
+    return METODE_DEFAULT_DUA_AMPLOP.has(k) ? 'dua_file' : 'satu_file';
+}
 
 /** Kolom urut daftar tahap (whitelist → kolom hasil query). */
 const SORT_COLUMNS = { paket: 'paket_judul', kode: 'paket_kode', tahun: 'tahun_anggaran', masuk: 'penyedia_masuk', hps: 'paket_hps' } as const;

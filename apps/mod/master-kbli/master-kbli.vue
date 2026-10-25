@@ -55,7 +55,7 @@ const kbliFields = [
 </script>
 
 <template>
-  <div class="module-master-kbli" style="font-size: var(--fw-font-size-md)">
+  <div class="module-master-kbli">
     <EprocMasterPage
       :module-id="MODULE_ID"
       title="KBLI"

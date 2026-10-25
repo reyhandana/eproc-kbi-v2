@@ -14,6 +14,7 @@ import { useStageAanwijzingBa } from '@/composables/useStageAanwijzingBa';
 import { useStageAanwijzingEdit } from '@/composables/useStageAanwijzingEdit';
 import { useStageAanwijzingProcess } from '@/composables/useStageAanwijzingProcess';
 import { useStageAanwijzingView } from '@/composables/useStageAanwijzingView';
+import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import {
@@ -23,6 +24,7 @@ import {
   evaluateCloseChecklist,
 } from '../../../_shared/eprocAanwijzingStageConfig.js';
 import TahapAktualDialog from '../TahapAktualDialog.vue';
+import TahapSummaryAction from '../TahapSummaryAction.vue';
 import TahapTutupDialog from '../TahapTutupDialog.vue';
 import { useTahapLifecycle } from '../useTahapLifecycle.js';
 
@@ -46,6 +48,7 @@ const { openStageAanwijzingProcess } = useStageAanwijzingProcess(MODULE_ID);
 const { openStageAanwijzingBa } = useStageAanwijzingBa(MODULE_ID);
 const { openStageAanwijzingView } = useStageAanwijzingView(MODULE_ID);
 const toast = useToast();
+const swal = useSwal();
 const { formatDate, formatUserFacingError } = useUtils();
 
 /** Hasil aanwijzing_ringkas. */
@@ -82,7 +85,9 @@ const canOpenBtn = computed(() => aksi.value.can_open && can('tahap_buka'));
 const canCloseBtn = computed(() => aksi.value.can_close && can('tahap_tutup'));
 /** Ubah setup hanya sebelum sesi berlangsung. */
 const canUbahBtn = computed(() => !!aksi.value.can_ubah);
-/** Berita acara hanya setelah sesi selesai. */
+/** Tandai selesai (tatap muka/daring) — syarat berita acara. */
+const canTandaiSelesaiBtn = computed(() => !!aksi.value.can_tandai_selesai && can('aanwijzing_tandai_selesai'));
+/** Berita acara hanya setelah sesi ditandai selesai. */
 const canBuatBaBtn = computed(() => !!aksi.value.can_buat_ba && canModule('stage-aanwijzing-ba'));
 /** Label tombol berita acara: buat, atau ubah bila sudah ada. */
 const baBtnLabel = computed(() => ((berkas.value.berita_acara || 0) > 0 ? 'Ubah BA' : 'Buat BA'));
@@ -168,6 +173,28 @@ function openProcess() {
     paket_kode: props.paket?.paket_kode,
     paket_judul: props.paket?.paket_judul,
   });
+}
+
+/** Tandai sesi tatap muka/daring selesai (syarat berita acara). */
+async function onTandaiSelesai() {
+  if (!aw.value?.aanwijzing_id) return;
+  const ok = await swal.confirm(
+    'Tandai sesi aanwijzing selesai?',
+    'Setelah ditandai selesai, berita acara dapat disusun. Pastikan acara sudah berakhir.',
+    'Ya, Tandai Selesai',
+  );
+  if (!ok) return;
+  busy.value = true;
+  try {
+    const res = await module(MODULE_ID, 'aanwijzing', 'tandai_selesai', { aanwijzing_id: aw.value.aanwijzing_id });
+    toast.success(res?.message || 'Sesi ditandai selesai.');
+    emit('changed');
+    await loadRingkas();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    busy.value = false;
+  }
 }
 
 /** Buka dialog berita acara aanwijzing (modul stage-aanwijzing-ba; semua metode). */
@@ -282,6 +309,18 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
         <div class="pp-pg-info-actions">
           <Button v-if="canOpenBtn" label="Buka Tahap" icon="pi pi-play" size="small" :loading="busy" @click="onBuka" />
           <Button v-if="canCloseBtn" label="Tutup Tahap" icon="pi pi-check" size="small" severity="success" :loading="busy" @click="onTutup(aksi.close_blockers || [])" />
+          <TahapSummaryAction
+            v-if="tahapDitutup"
+            title="Aanwijzing"
+            icon="pi pi-comments"
+            :checklist="closeChecklist"
+            :info="metodeLabel"
+            :catatan="tahap.keterangan"
+            :dibuka-pada="ringkas?.tahap?.dibuka_pada || tahap.dibuka_pada"
+            :ditutup-pada="ringkas?.tahap?.ditutup_pada || tahap.ditutup_pada"
+            :tahap-nomor="tahapNomor"
+            :tahap-total="tahapTotal"
+          />
         </div>
       </section>
 
@@ -314,6 +353,15 @@ onUnmounted(() => window.removeEventListener('fw:aanwijzing-saved', onSavedEvent
               icon="pi pi-desktop"
               size="small"
               @click="openProcess"
+            />
+            <Button
+              v-if="canTandaiSelesaiBtn"
+              label="Tandai Selesai"
+              icon="pi pi-check-circle"
+              size="small"
+              severity="success"
+              :loading="busy"
+              @click="onTandaiSelesai"
             />
             <Button
               v-if="canBuatBaBtn"

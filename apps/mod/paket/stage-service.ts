@@ -275,7 +275,7 @@ export async function handleStage(
 
         const paketStatus = String(instance.paket_status);
         let nextPaketStatus: string | null = null;
-        if (tahapKode === 'evaluasi_teknis') {
+        if (tahapKode === 'evaluasi') {
             nextPaketStatus = 'evaluasi';
         } else if (paketStatus === 'published' || paketStatus === 'draft') {
             nextPaketStatus = 'berjalan';

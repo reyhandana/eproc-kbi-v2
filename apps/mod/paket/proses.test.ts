@@ -5,16 +5,19 @@ import { buildModuleLinks, maskPenawaran, moduleLinkFor, summarizeTahapan } from
 describe('moduleLinkFor', () => {
     it('memetakan kode tahap ke modul proses', () => {
         assert.equal(moduleLinkFor('aanwijzing')?.module_id, 'stage-aanwijzing');
-        assert.equal(moduleLinkFor('undangan')?.module_id, 'tender');
-        assert.equal(moduleLinkFor('penawaran_harga')?.module_id, 'stage-pemasukan-penawaran');
+        assert.equal(moduleLinkFor('pengumuman')?.module_id, 'stage-pengumuman');
+        assert.equal(moduleLinkFor('undangan')?.module_id, 'stage-pengumuman');
+        assert.equal(moduleLinkFor('bidding')?.module_id, 'stage-bidding');
+        assert.equal(moduleLinkFor('penawaran_harga')?.module_id, 'stage-bidding');
         assert.equal(moduleLinkFor('beauty_contest')?.module_id, 'stage-beauty-contest');
         assert.equal(moduleLinkFor('e_bidding')?.module_id, 'stage-bidding');
         assert.equal(moduleLinkFor('reverse_auction')?.module_id, 'stage-reverse-auction');
-        assert.equal(moduleLinkFor('evaluasi_teknis')?.module_id, 'stage-evaluasi-teknis');
+        assert.equal(moduleLinkFor('evaluasi')?.module_id, 'stage-evaluasi');
         assert.equal(moduleLinkFor('klarifikasi_negosiasi')?.module_id, 'stage-negosiasi');
         assert.equal(moduleLinkFor('masa_sanggah')?.module_id, 'stage-masa-sanggah');
-        assert.equal(moduleLinkFor('prakualifikasi')?.module_id, 'stage-prakualifikasi');
-        assert.equal(moduleLinkFor('pascakualifikasi')?.module_id, 'stage-pascakualifikasi');
+        assert.equal(moduleLinkFor('kualifikasi')?.module_id, 'stage-kualifikasi');
+        assert.equal(moduleLinkFor('prakualifikasi')?.module_id, 'stage-kualifikasi');
+        assert.equal(moduleLinkFor('pascakualifikasi')?.module_id, 'stage-kualifikasi');
         assert.equal(moduleLinkFor('penetapan_pemenang')?.module_id, 'penetapan');
         assert.equal(moduleLinkFor('po_spk')?.module_id, 'contract-closure');
         assert.equal(moduleLinkFor('kontrak')?.module_id, 'contract-closure');
@@ -22,8 +25,7 @@ describe('moduleLinkFor', () => {
         assert.equal(moduleLinkFor('agreement')?.module_id, 'contract-closure');
         assert.equal(moduleLinkFor('bast')?.module_id, 'contract-bast');
     });
-    it('pengumuman dan kode asing tidak punya modul proses', () => {
-        assert.equal(moduleLinkFor('pengumuman'), null);
+    it('kode asing tidak punya modul proses', () => {
         assert.equal(moduleLinkFor('xyz'), null);
     });
 });

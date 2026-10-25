@@ -1069,3 +1069,10 @@ html[data-theme='dark'] .module-plan-approval .drc-hl-match {
 .module-plan-approval .pl-table .p-datatable-emptymessage td {
   text-align: center !important;
 }
+
+/* Nomor urut baris daftar */
+.module-plan-approval .pl-row-no {
+  font-variant-numeric: tabular-nums;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+  font-size: 0.8rem;
+}

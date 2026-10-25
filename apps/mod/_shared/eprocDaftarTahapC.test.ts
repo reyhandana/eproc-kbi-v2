@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parsePnlFilter, resolvePnlSort } from './eprocEvaluasiTeknisService.js';
+import { parsePnlFilter, resolvePnlSort } from './eprocStageEvaluasiService.js';
 import { rondeBolehDisimpan, urlBaSah } from './eprocNegosiasiHelpers.js';
 import { parseNegoFilter, resolveNegoSort, statusNegoPaket } from './eprocNegosiasiService.js';
 
-describe('daftar evaluasi teknis', () => {
+describe('daftar evaluasi', () => {
     it('urut: hanya kunci whitelist; arah default asc', () => {
         assert.deepEqual(resolvePnlSort('final', 'desc'), { column: 'ep.difinalkan_pada', dir: 'desc' });
         assert.deepEqual(resolvePnlSort('paket', ''), { column: 'p.paket_judul', dir: 'asc' });

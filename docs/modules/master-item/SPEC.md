@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Modul ini mengelola **katalog item** per tenant: kode, nama, spesifikasi default, satuan, dan harga referensi. Data dipakai sebagai nilai awal saat pengguna memilih baris di form Purchase Request (ruang lingkup) dan Procurement Request (item pengadaan), tanpa memanggil modul ini langsung dari Vue modul transaksi.
+Modul ini mengelola **katalog item** per tenant: kode, nama, **jenis pengadaan**, spesifikasi default, satuan, dan harga referensi. Data dipakai sebagai nilai awal saat pengguna memilih baris di form Purchase Request (ruang lingkup) dan Procurement Request (item pengadaan), tanpa memanggil modul ini langsung dari Vue modul transaksi.
 
 ## Flow
 
@@ -36,12 +36,13 @@ Picklist transaksi: grup yang sudah boleh mengedit PR / ProcReq (`tim-pengadaan`
 
 | Tabel | Fungsi |
 |-------|--------|
-| `md_item` | Katalog item tenant-scoped |
+| `md_item` | Katalog item tenant-scoped (`jenis_pengadaan_id` opsional di DB, wajib di form) |
 
 ### Dibaca
 
 | Tabel | Pemilik | Alasan |
 |-------|---------|--------|
+| `md_jenis_pengadaan` | master-jenis-pengadaan | Label + picklist form |
 | `fw_users` | framework | Audit |
 | `audit_log` | framework | Jejak audit opsional |
 
@@ -71,6 +72,7 @@ Tidak boleh: `module('master-item', …)` dari Vue modul transaksi.
 | `data_update` | data | update | Ubah item |
 | `data_delete` | data | delete | Hapus item |
 | `data_picklist` | data | picklist | Picklist aktif (modul master) |
+| `picklist_jenis_pengadaan` | picklist | jenis_pengadaan | Opsi Select jenis pengadaan |
 
 ## Dependensi Helper `_shared`
 

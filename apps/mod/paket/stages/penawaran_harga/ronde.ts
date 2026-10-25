@@ -3,7 +3,7 @@ import { MD_TABLE } from '../../../_shared/eprocMdHelpers.js';
 import type { StageContext } from '../types.js';
 
 /**
- * Saat tahap SPH dibuka: bila belum ada ronde, buat satu ronde standar (tipe harga, wajib harga + dokumen)
+ * Saat tahap Bidding dibuka: bila belum ada ronde, buat satu ronde standar (tipe harga, wajib harga + dokumen)
  * dan ikutsertakan penyedia undangan/apply/kandidat sebagai peserta, agar penyedia dapat memasukkan penawaran.
  */
 export async function ensureRondeStandar(ctx: StageContext): Promise<void> {
@@ -27,7 +27,7 @@ export async function ensureRondeStandar(ctx: StageContext): Promise<void> {
         tenant_id: ctx.tenantId,
         paket_tahap_id: ctx.paketTahapId,
         bidding_ronde_urutan: 1,
-        bidding_ronde_label: 'Pemasukan SPH',
+        bidding_ronde_label: 'Bidding',
         bidding_tipe_ronde_id: tipe.bidding_tipe_ronde_id,
         bidding_ronde_wajib_dokumen: true,
         bidding_ronde_wajib_harga: true,

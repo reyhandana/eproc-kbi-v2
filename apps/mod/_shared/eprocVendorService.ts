@@ -341,7 +341,11 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
     const hasKode = await knex.schema.hasColumn('vendor', 'vendor_kode');
     const hasEmail = await knex.schema.hasColumn('vendor', 'vendor_email');
 
-    let q = knex('vendor as v').where('v.tenant_id', tenantId);
+    // Manajemen Vendor: hanya penyedia yang sudah disetujui (bukan draft/pending/rejected).
+    const MANAGED_STATUSES = ['active', 'deactivated', 'blacklisted'] as const;
+    let q = knex('vendor as v')
+        .where('v.tenant_id', tenantId)
+        .whereIn('v.vendor_status', [...MANAGED_STATUSES]);
     if (kategori !== '') {
         q = q.whereRaw('? = ANY(v.vendor_kategori)', [kategori]);
     }
@@ -350,7 +354,7 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
     if (hasEmail) kwCols.push('v.vendor_email');
     q = applyKeywordIlike(q, keyword, kwCols);
 
-    // Hitungan per status untuk kartu ringkasan (tanpa filter status).
+    // Hitungan per status untuk kartu ringkasan (tanpa filter status; subset managed).
     const countsRaw = (await q
         .clone()
         .clearSelect()
@@ -358,13 +362,23 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
         .groupBy('v.vendor_status')
         .select('v.vendor_status')
         .count({ c: '*' })) as Record<string, unknown>[];
-    const statusCounts: Record<string, number> = {};
+    const statusCounts: Record<string, number> = {
+        active: 0,
+        deactivated: 0,
+        blacklisted: 0,
+    };
     for (const r of countsRaw) {
         statusCounts[String(r.vendor_status)] = countNum(r);
     }
 
+    // Filter status operasional dalam subset managed.
     if (status !== '') {
-        q = q.andWhere('v.vendor_status', status);
+        if (status === 'active' || status === 'blacklisted' || status === 'deactivated') {
+            q = q.andWhere('v.vendor_status', status);
+        } else if (status === 'nonaktif') {
+            q = q.andWhere('v.vendor_status', 'deactivated');
+        }
+        // Status data (draft/pending/rejected) diabaikan — tidak ada di manajemen.
     }
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
@@ -874,7 +888,7 @@ export async function vendorSelfRegister(
                 updated_at: now,
             });
             await trx('fw_group_has_users').insert({ group_id: 'vendor', user_id: userId, created_at: now, updated_at: now });
-            await trx('vendor').insert({
+            const regVendor: Record<string, unknown> = {
                 vendor_id: vendorId,
                 tenant_id: tenantId,
                 vendor_kode: await nextVendorKode(trx, tenantId),
@@ -888,7 +902,11 @@ export async function vendorSelfRegister(
                 updated_by: userId,
                 created_at: now,
                 updated_at: now,
-            });
+            };
+            if (await trx.schema.hasColumn('vendor', 'vendor_sumber')) {
+                regVendor.vendor_sumber = 'registrasi';
+            }
+            await trx('vendor').insert(regVendor);
             await trx('vendor_user').insert({
                 vendor_user_id: randomUUID(),
                 tenant_id: tenantId,
@@ -1576,7 +1594,7 @@ async function vendorEntryInsert(
     try {
         await knex.transaction(async (trx) => {
             const kode = (patch.vendor_kode as string | null | undefined) ?? (await nextVendorKode(trx, tenantId));
-            await trx('vendor').insert({
+            const row: Record<string, unknown> = {
                 vendor_status: 'draft',
                 ...patch,
                 vendor_id: vendorId,
@@ -1586,7 +1604,11 @@ async function vendorEntryInsert(
                 updated_by: ctx.userId,
                 created_at: now,
                 updated_at: now,
-            });
+            };
+            if (await trx.schema.hasColumn('vendor', 'vendor_sumber')) {
+                row.vendor_sumber = 'admin';
+            }
+            await trx('vendor').insert(row);
             if (await trx.schema.hasTable('vendor_detail')) {
                 await trx('vendor_detail').insert({
                     vendor_id: vendorId,

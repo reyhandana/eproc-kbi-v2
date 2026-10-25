@@ -1,75 +1,69 @@
 # Changelog: stage-bidding
 
+## 2026-10-23 — UI panitia only
+
+### Changed
+- List dan detail bawaan hanya alur **panitia** (cabang UI penyedia dihapus). Kirim penawaran vendor → `vendor-bidding-edit` / `paket-pekerjaan` (modul `vendor-bidding` dihapus).
+
+### Removed
+- `SphFormDialog` dan prop `autoOpenKirim` dari detail stage (khusus alur vendor).
+
+## 2026-10-23 — arsitektur pecah modul + kerahasiaan
+
+### Changed
+- Arsitektur target: panitia di `stage-bidding` (+ pemeriksaan di `stage-bidding-edit`); vendor di `paket-pekerjaan` / `procurement-process-vendor` (+ form `vendor-bidding-edit`); jadwal/skema/kerahasiaan di `procurement-process`.
+- Mode **terbuka** (`bidding_pengaturan_kerahasiaan`): penawaran tidak disegel saat submit; isi terlihat panitia tanpa ritual pembukaan.
+- Evaluasi: 1 amplop → satu evaluasi setelah Bidding; 2 amplop → Evaluasi lalu Evaluasi Harga (gate unseal harga di awal Evaluasi Harga) — gelombang evaluasi terpisah.
+
+## 2026-10-23 — module_id stage-bidding
+
+### Changed
+- `module_id` diganti dari `stage-pemasukan-penawaran` menjadi **`stage-bidding`**. Modul mesin ronde e-Bidding lama dihapus — satu modul Bidding. Data lama di-update skrip `262_rename_stage-pemasukan-penawaran_to_stage-bidding.sql`.
+
+## 2026-10-23 — nama tahap Bidding
+
+### Changed
+- Nama tahap `penawaran_harga` dan judul modul diubah dari Pemasukan SPH / Pemasukan Penawaran menjadi **Bidding** (skrip `261_rename_tahap_pemasukan_sph_to_bidding.sql`). `module_id` tetap `stage-pemasukan-penawaran`.
+
+## 2026-10-22 — tautan ke kertas kerja
+
+### Added
+- Aksi kebab **Buka kertas kerja** pada daftar (membuka `procurement-process` untuk paket baris). Modul tetap menerima `payload.paket_tahap_id` dari panel kertas kerja.
+
+
+## 2026-10-22 — nomor baris daftar
+
+### Added
+- Kolom **No** (nomor urut lintas halaman) pada daftar tahap.
+
+### Changed
+- Rapikan atribut `DataTable` / pemisah teks sekunder (·).
+
+
 ## 2026-10-22
 
 ### Changed
-- `module_id` diganti menjadi `stage-bidding` (label menu tidak berubah).
-- Daftar ronde: kolom Paket bertumpuk (judul + kode/tahun), jadwal memakai format `DM3Y_JAM`, empty state ikon lingkaran; API list/picklist ikut mengembalikan `paket_kode` + `tahun_anggaran`.
-- Layout disamakan dengan stage lain: `pl-page` (breadcrumb dari `fw_modules`, judul, KPI toggle, filter, `DataTable`, paginasi bernomor); detail pakai hero + kartu tabel; shell `EprocDomainCard` / `AppTable` dihapus dari list.
+- `module_id` diganti menjadi `stage-pemasukan-penawaran` (label menu tidak berubah).
 
-## 2026-10-12
-
-### Changed
-- Aturan murni harga/jendela ronde dipindah ke `_shared/eprocBiddingRules.ts` (dipakai bersama `paket-pekerjaan`); `bidding/helpers.ts` meneruskan ekspor.
-
-## 2026-10-05
-
-### Changed
-- Pemeriksaan kelengkapan penawaran (verifikasi dokumen, rincian harga, keputusan) dikelola modul `penawaran-harga`; `bidding` tetap pemilik ronde dan pengiriman penawaran tersegel.
-
-
-## 2026-09-08
-
-### Changed
-- UI list/detail memakai `EprocDomainCard` + `AppTable` (pola master-metode); shell custom `eb-shell` dihapus.
-
-## 2026-09-07
+## 2026-10-14 (rincian harga penyedia)
 
 ### Added
-- Reverse Auction (Fase 3): handler `lelang_*` (konfigurasi, buka/tutup, bid + anti-sniping, leaderboard), UI tab Lelang, Stage `_shared/paketStages/lelang`, formula `reverse_auction_lowest`.
+- Penyedia dapat mengisi rincian harga (nama, spesifikasi, wilayah, qty, satuan, harga satuan) saat kirim penawaran: isi dari item paket (tanpa HPS), tambah baris, impor Excel/CSV, unduh template. Bila rincian diisi, harga penawaran = total rincian dihitung server; tanpa rincian, harga manual seperti sebelumnya. Rincian sendiri tampil di detail penawaran penyedia.
+- Aksi `penawaran_rincian_import` dan `penawaran_rincian_template` (khusus vendor) + skrip `179_pemasukan_penawaran_rincian_penyedia.sql`.
 
-### Changed
-- module_id diganti: hapus prefiks `eproc-` (folder, handler, Vue, registrasi RBAC, SPEC). Migrasi live: `docs/database/script/055_rename_module_id_drop_eproc_prefix.sql`.
-
-Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
-
-## 2026-09-07 — Plan 11 Task 2
+## 2026-10-14
 
 ### Added
-
-- Handler `apps/mod/stage-bidding/stage-bidding.ts` — `data_list`, `bidding_ronde_*`, `bidding_submission_*`, picklist; validasi submit (peserta included, jendela waktu, ceiling, perbaikan harga, wajib dokumen/harga, sealed); stub `lelang_*` → "Lelang belum aktif (Fase 3)".
-- UI `bidding.vue` + CSS — panitia (konfigurasi/buka/tutup/filter peserta/unseal) + vendor (submit sealed).
-- Helpers + tes: `helpers.ts` / `helpers.test.ts` (`resolveVendorId` lokal, ceiling/perbaikan, jendela waktu).
-- Stage hook di `_shared/paketStages/bidding/` — `validateCanClose` semua ronde `closed` (query Knex, tanpa impor handler bidding).
+- Modul baru `pemasukan-penawaran` (menu sendiri): daftar tahap SPH per paket (kartu ringkasan, filter tahun/status/cari, urut server, paginasi, export CSV, kolom aksi) + detail untuk panitia (peserta, buka penawaran, wizard pemeriksaan) dan penyedia (ronde, kirim/perbarui penawaran, status pemeriksaan).
+- Skrip `173_register_pemasukan_penawaran_module.sql`: registrasi modul, aksi, hak (developer + tim-pengadaan tanpa `submit`/`dokumen_upload`, vendor own-data), tautan `md_tahap_module`.
 
 ### Changed
-
-- `SPEC.md` — status Implemented Task 2.
+- Logika SPH panitia dipindah dari `paket/stages/penawaran_harga/{service,helpers}.ts` ke `_shared/eprocPenawaranService.ts` / `eprocPenawaranHelpers.ts` (file lama re-export). Layanan kini juga melayani penyedia (daftar, detail, kirim penawaran, unggah dokumen) dengan validasi yang sama seperti sisi penyedia lama.
+- Tautan "Buka Pemasukan Penawaran" di panel tahap detail paket (sebelumnya ke modul `stage-bidding`).
+- Notifikasi penawaran masuk membuka modul `stage-pemasukan-penawaran`.
 
 ### Fixed
-
-- Action `lelang_leaderboard` diselaraskan ke konvensi FW `option_action` (bukan `lelang_leaderboard_get`) di skrip 048 + SPEC + handler.
-
-### Removed
-
-- (kosong)
-
-## 2026-09-07 — Plan 11 Task 1
-
-### Added
-
-- `SPEC.md` — flow e-Bidding multi-ronde (tiga ilustrasi konfigurasi), validasi submit, own-data vendor, matriks action/RBAC; lelang Fase 3 (DDL + stub actions); batas vs evaluasi/tender/paket.
-- Skrip `docs/database/script/047_create_bidding_tables.sql` — DDL `bidding_ronde`, `bidding_ronde_peserta`, `bidding_submission`, `bidding_submission_dokumen`, `lelang`, `lelang_bid` (FK ke `bidding_tipe_ronde` yang sudah ada di 030 — tidak di-CREATE ulang).
-- Skrip `docs/database/script/048_insert_bidding_module.sql` — registrasi modul + action MVP + stub lelang Fase 3 + RBAC `developer` / `tim-pengadaan` / `vendor` / `executive`.
-
-### Changed
-
-- (kosong)
-
-### Fixed
-
 - (kosong)
 
 ### Removed
-
 - (kosong)

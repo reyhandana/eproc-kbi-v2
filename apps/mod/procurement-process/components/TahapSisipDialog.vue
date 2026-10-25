@@ -92,7 +92,7 @@ function submit() {
   >
     <p class="pp-sisip-lead">
       Setelah disisipkan, jadwal tahap yang belum dibuka akan disusun ulang berantai (durasi dari katalog /
-      jadwal lama).
+      jadwal lama). Kualifikasi hanya satu: sebelum Bidding = Prakualifikasi, sesudah = Pascakualifikasi.
     </p>
 
     <label class="pp-sisip-label" for="pp-sisip-tahap">Tahap <span aria-hidden="true">*</span></label>

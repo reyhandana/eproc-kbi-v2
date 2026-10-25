@@ -1,0 +1,61 @@
+# SPEC: vendor-usulan
+
+| Field | Nilai |
+|-------|-------|
+| Status | Implementasi |
+| Plan | Vendor usulan + onboarding (via vendor-approval) |
+| Requirement | Tech Spec §6.2; alur usulan unit → onboarding → Manajemen Vendor |
+
+## Tujuan Modul
+
+Daftar dan aksi **usulan penyedia dari unit**. Data ditulis ke tabel `vendor` dengan `vendor_sumber = 'usulan'` dan status awal `draft`. Form ringkas di modul `vendor-usulan-edit`. Setelah diajukan (`usulan_submit`) status menjadi `pending` dan masuk antrian **Onboarding Penyedia** (`vendor-approval`). Penyedia yang disetujui (`active`) baru tampil di **Manajemen Vendor**.
+
+## Flow
+
+1. Unit membuka daftar → **Usulkan penyedia** → form `vendor-usulan-edit` (identitas + PIC tanpa akun).
+2. Simpan draft; boleh ubah selama `draft` / `rejected`.
+3. **Ajukan** → `pending` + instance approval `vendor_onboarding`.
+4. Keputusan di `vendor-approval`: setuju → `active` (muncul di manajemen); tolak → `rejected`; kembalikan → `draft`.
+
+## Aktor
+
+| `group_id` | Peran |
+|------------|-------|
+| `developer` | Penuh |
+| `unit-pemohon` | Usulan milik sendiri |
+| `tim-pengadaan` / `admin-master-data` | Semua usulan |
+
+## Tabel DB
+
+### Ditulis
+
+| Tabel | Fungsi |
+|-------|--------|
+| `vendor` | Baris usulan (`vendor_sumber`, PIC teks, status) |
+| `vendor_verifikasi` / `vendor_riwayat` | Saat submit |
+| `approval_*` | Via `startVendorOnboarding` |
+
+### Dibaca
+
+`fw_users` / `fw_group_has_users` (scope own-data unit).
+
+## Hubungan modul
+
+| Modul | Mekanisme |
+|-------|-----------|
+| `vendor-usulan-edit` | Form tab; event `fw:vendor-usulan-saved` |
+| `vendor-approval` | Antrian onboarding setelah submit |
+| `vendor` | Hanya menampilkan status managed (bukan draft/pending) |
+
+## option/action
+
+| action_id | Deskripsi | log |
+|-----------|-----------|-----|
+| `data_list` | Daftar usulan | 0 |
+| `data_get` | Detail | 0 |
+| `usulan_submit` | Ajukan onboarding | 1 |
+| `usulan_delete` | Hapus draft | 1 |
+
+## Bukan tanggung jawab
+
+Lengkapi dokumen/akun PIC penuh (`vendor-edit` / `penyedia-data`); keputusan approval (`vendor-approval`).

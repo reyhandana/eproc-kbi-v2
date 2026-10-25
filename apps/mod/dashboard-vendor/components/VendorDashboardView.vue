@@ -21,7 +21,7 @@ const props = defineProps({
     dummySelectable: { type: Boolean, default: false },
     isDummyActive: { type: Boolean, default: false },
 });
-const emit = defineEmits(['update:dataSource', 'complete-profile', 'open-module']);
+const emit = defineEmits(['update:dataSource', 'complete-profile', 'open-module', 'open-process-vendor']);
 
 // ============================================================
 // COMPOSABLES
@@ -87,6 +87,15 @@ function completionIconClass(section) {
 const quickLinks = [
     { key: 'profil', label: 'Perbarui Profil', icon: 'pi pi-user', variant: 'dv-quick-btn--blue', moduleId: 'penyedia-data', name: 'Data Penyedia', moduleIcon: 'ti ti-briefcase' },
     { key: 'tender', label: 'Lihat Tender', icon: 'pi pi-file', variant: 'dv-quick-btn--green', moduleId: 'tender', name: 'Tender', moduleIcon: 'ti ti-gavel' },
+    {
+        key: 'ikuti',
+        label: 'Ikuti Tahapan',
+        icon: 'pi pi-sitemap',
+        variant: 'dv-quick-btn--green',
+        moduleId: 'paket-pekerjaan',
+        name: 'Paket Pekerjaan',
+        moduleIcon: 'ti ti-briefcase',
+    },
     { key: 'dokumen', label: 'Unggah Dokumen', icon: 'pi pi-upload', variant: 'dv-quick-btn--orange', moduleId: 'penyedia-data', name: 'Data Penyedia', moduleIcon: 'ti ti-briefcase' },
     { key: 'kontrak', label: 'Riwayat Kontrak', icon: 'pi pi-briefcase', variant: 'dv-quick-btn--blue', moduleId: 'contract-closure', name: 'Penutupan Kontrak', moduleIcon: 'ti ti-file-text' },
 ];
@@ -340,7 +349,11 @@ const quickLinks = [
                                             :label="row.action_label"
                                             size="small"
                                             outlined
-                                            @click="emit('open-module', 'tender', 'Tender', 'ti ti-gavel')"
+                                            @click="
+                                              row.paket_id
+                                                ? emit('open-process-vendor', row)
+                                                : emit('open-module', 'tender', 'Tender', 'ti ti-gavel')
+                                            "
                                         />
                                     </td>
                                 </tr>

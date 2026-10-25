@@ -8,15 +8,17 @@
 
 ## Tujuan Modul
 
-Halaman ringkasan ("dashboard") yang ditampilkan pertama kali setelah user grup `vendor` login — menampilkan status kelengkapan profil penyedia, undangan/tender aktif, dokumen yang akan kedaluwarsa, kontrak berjalan, daftar tender & aanwijzing terbaru, daftar dokumen & legalitas, akses cepat ke modul terkait, dan aktivitas terakhir. Seluruh data bersifat **own-data** — vendor hanya melihat data miliknya sendiri (resolve `vendor_id` dari `vendor_user` berdasarkan user yang login).
+Dashboard **pengadaan** untuk statistik populasi penyedia terdaftar: jumlah, status, klasifikasi, provinsi, nilai kontrak, dan kinerja. Bukan beranda akun grup `vendor` — beranda itu adalah `vendor-dashboard`.
+
+Menu tetap di section Dashboard (`005`), nama **Manajemen Penyedia**, `onview=tabpanel`. Grup `vendor` tidak punya akses (skrip `309`).
 
 ## Flow
 
-1. User grup `vendor` login → `fw_groups.meta.first_load_module = 'dashboard-vendor'` membuka modul ini sebagai tab awal (tidak bisa ditutup).
+1. Tim pengadaan membuka Manajemen Penyedia. Handler menghitung seluruh penyedia pada tenant, bukan data satu akun.
 2. Modul memanggil `stats.summary` (atau `data.list` bila RBAC hanya mengizinkan itu) dengan `data_source=live` (default).
 3. Handler resolve `tenant_id` (meta user) dan `vendor_id` (lewat `vendor_user`, shared helper `resolveVendorId`).
 4. Bila `vendor_id` belum ada (user belum menyelesaikan registrasi penyedia) → tampilkan ringkasan kosong dengan ajakan melengkapi registrasi, bukan error.
-5. UI menampilkan KPI, kelengkapan profil (reuse `evaluateForm` dari `_shared/eprocVendorFormRules.ts` — SSOT yang sama dengan form `vendor-edit`), daftar tindakan yang perlu dilakukan, tender/aanwijzing terbaru, dokumen & legalitas, akses cepat (navigasi tab ke `penyedia-data` / `tender` / `kontrak`), dan aktivitas terakhir (`vendor_riwayat`).
+5. UI menampilkan KPI, kelengkapan profil (reuse `evaluateForm` dari `_shared/eprocVendorFormRules.ts` — SSOT yang sama dengan form `vendor-edit`), daftar tindakan yang perlu dilakukan, tender/aanwijzing terbaru, dokumen & legalitas, akses cepat (navigasi tab ke `penyedia-data` / `tender` / `paket-pekerjaan` / `kontrak`), dan aktivitas terakhir (`vendor_riwayat`). Aksi pada baris tender terbaru membuka kertas kerja `procurement-process-vendor` (composable shell) bila `paket_id` ada.
 
 ### Status / state
 
@@ -54,7 +56,8 @@ Tidak ada — modul ini murni baca (read-only).
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `vendor`, `tender`, `kontrak`, `paket` | baca tabel bersama | Knex langsung dari handler `dashboard-vendor.ts` — **bukan** memanggil handler modul lain |
-| `penyedia-data`, `tender`, `kontrak` | navigasi UI | `modulesStore.openModule({ module_id, name, icon })` dari Vue — membuka tab modul lain, bukan memanggil API-nya |
+| `penyedia-data`, `tender`, `kontrak`, `paket-pekerjaan` | navigasi UI | `modulesStore.openModule({ module_id, name, icon })` dari Vue — membuka tab modul lain, bukan memanggil API-nya |
+| `procurement-process-vendor` | navigasi UI | `useProcurementProcessVendor` dari aksi tender terbaru (payload `paket_id`) |
 | `vendor-edit` | navigasi UI | `useVendorEdit()` (composable shell `apps/web`) untuk tombol "Lanjutkan Pembaruan Data" |
 
 Tidak boleh: impor `vendor.ts` / `tender.ts` / `kontrak.ts` lain, atau `module('vendor', …)` dari Vue modul ini.

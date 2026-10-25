@@ -1,5 +1,97 @@
 # CHANGELOG: procurement-process
 
+## 2026-10-23 — modul stage-kualifikasi
+
+### Changed
+- Panel kualifikasi dan `stageModules` menaut ke **`stage-kualifikasi`** (bukan pra/pasca terpisah).
+
+## 2026-10-23 — remap kode tahap katalog
+
+### Changed
+- Handler/registry memakai kode **`bidding`** (bekas `penawaran_harga` / `e_bidding`) dan **`kualifikasi`** (bekas pra/pasca); alias legacy tetap dilayani.
+- `stageModules` + tautan modul proses selaras katalog 268.
+
+## 2026-10-23 — cerminan vendor
+
+### Changed
+- SPEC: hubungan ke modul tetangga `procurement-process-vendor` (kertas kerja penyedia; lifecycle tetap di modul ini).
+
+## 2026-10-23 — tahap Evaluasi (rename)
+
+### Changed
+- Kode tahap **evaluasi_teknis** → **evaluasi**; panel `EvaluasiStage`; modul kerja `stage-evaluasi`.
+- Handler `stages/evaluasi.ts` + event `fw:evaluasi-saved`.
+
+## 2026-10-23 — Ringkasan tahap selesai
+
+### Added
+- Tombol **Ringkasan** pada tahap yang sudah ditutup: checklist, catatan penutupan, waktu aktual buka/tutup (`TahapSummaryAction`).
+
+## 2026-10-23 — Status Vendor Beauty Contest
+
+### Changed
+- Kartu **Sesi Aktif** hanya sesi yang masih dijadwalkan/berlangsung.
+- Daftar penyedia dipindah ke kartu **Status Vendor** berupa tabel (Vendor · Status · Aksi).
+- **Jadwalkan** tampil selama tahap belum ditutup bila penyedia tidak punya sesi aktif (belum, selesai, atau dibatalkan).
+
+## 2026-10-23 — riwayat Beauty Contest ringkas
+
+### Changed
+- Kartu **Riwayat Beauty Contest** satu baris per sesi (penyedia, status, jadwal/kehadiran/skor atau alasan batal) + tombol Lihat / BA. Detail lengkap tetap di `stage-beauty-contest-view`.
+
+## 2026-10-23 — pengaturan Bidding di dialog + default skema
+
+### Changed
+- Default **skema amplop** dari metode (Tender/Tender Terbatas → 2 amplop; lainnya → 1 amplop), sama seperti kerahasiaan.
+- Form pengaturan Bidding disembunyikan di tombol **Ubah Pengaturan** + dialog (hero hanya ringkasan).
+- Field **petunjuk** dihapus dari UI/simpan.
+
+## 2026-10-23 — kerahasiaan + label amplop
+
+### Added
+- Kolom `bidding_pengaturan_kerahasiaan` (`tersegel` | `terbuka`) — skrip `264_bidding_pengaturan_kerahasiaan.sql`.
+- Default kerahasiaan dari metode (Tender/Tender Terbatas → tersegel; Penunjukan/Pengadaan Langsung → terbuka) + override di panel Bidding.
+- Mode **terbuka**: blok Finalisasi Pembukaan disembunyikan; checklist tutup tidak menuntut pembukaan; submit vendor tidak menyegel.
+
+### Changed
+- Label skema UI: **1 Amplop / 2 Amplop** (nilai DB tetap `satu_file` / `dua_file`).
+- Skema 2 amplop: harga tetap terkunci setelah pembukaan teknis; unseal harga penuh direncanakan di gate tahap Evaluasi Harga (gelombang terpisah).
+
+## 2026-10-23 — panel Bidding sesuai kertas kerja
+
+### Added
+- Panel tahap Bidding (`PenawaranStage`): pengaturan & jadwal (skema satu/dua file, mulai/batas akhir, petunjuk), monitoring vendor tersegel, **pembukaan sebagai subproses** (register, catatan, finalisasi), partisipasi vendor.
+- Aksi `penawaran_ringkas` / `penawaran_simpan` / `penawaran_buka` + tabel `bidding_pengaturan` (skrip `263_procurement-process_penawaran_bidding.sql`).
+- Skema dua file: finalisasi hanya membuka sisi teknis; harga tetap terkunci sampai evaluasi teknis.
+
+### Changed
+- `PenawaranStage` tidak lagi memakai `StagePanel` generik; syarat tutup “sampul” mengikuti status pembukaan (dua file: teknis cukup).
+
+## 2026-10-23 — modul Bidding
+
+### Changed
+- Tautan tahap `penawaran_harga` ke modul **`stage-bidding`** (sebelumnya `stage-pemasukan-penawaran`).
+
+## 2026-10-23 — kualifikasi satu slot
+
+### Changed
+- Tahap kualifikasi sementara hanya **satu** per paket: sebelum Bidding = Prakualifikasi, sesudah = Pascakualifikasi (sisip meremap kode). Katalog menyembunyikan pasangan pra/pasca bila salah satu sudah ada.
+
+## 2026-10-23 — nama tahap Bidding
+
+### Changed
+- Label tahap `penawaran_harga` di kertas kerja menjadi **Bidding** (sebelumnya Pemasukan Penawaran).
+
+## 2026-10-23 — tandai selesai sesi sebelum berita acara
+
+### Added
+- Tombol **Tandai Selesai** pada kartu Aanwijzing tatap muka/daring (action `aanwijzing_tandai_selesai`). Setelah ditandai, tombol Berita Acara muncul. E-Aanwijzing tetap memakai Tutup Sesi di ruang.
+- Tombol **Buat/Ubah BA** pada riwayat sesi Beauty Contest yang sudah selesai.
+
+### Changed
+- Berita Acara Beauty Contest hanya setelah sesi ditandai selesai (kartu aktif + kebab daftar).
+- Tutup tahap Aanwijzing: sesi harus ditandai selesai (bukan karena jadwal terlewat).
+
 ## 2026-10-23 — tutup tahap Aanwijzing butuh sesi selesai
 
 ### Changed
@@ -64,9 +156,9 @@
 
 ### Added
 - Aksi `tahap_ringkas` (generik) + kontrak server `StageHandler.evaluate` (`{ data, checklist }`) + hook opsional `afterOpen`/`afterClose` (belum dipakai).
-- `StagePanel.vue`, `useTahapRingkas.js` (muat ulang otomatis), dan panel per tahap: `BeautyContestStage`, `PenawaranStage`, `EvaluasiTeknisStage`, `NegosiasiStage`, `ReverseAuctionStage`, `KualifikasiStage` (pra & pasca), `PenetapanStage`, `MasaSanggahStage`, `KontrakStage` (PO/SPK & Kontrak).
-- Handler server `stages/{beauty_contest,penawaran_harga,evaluasi_teknis,klarifikasi_negosiasi,reverse_auction,kualifikasi,penetapan_pemenang,masa_sanggah,po_spk_kontrak}.ts` + tes aturan tutup (`stages/*.test.ts`; glob ditambahkan ke `apps/api` `npm test`).
-- Aksi kebab "Buka kertas kerja" di daftar `stage-aanwijzing`, `stage-beauty-contest`, `stage-pemasukan-penawaran`, `stage-evaluasi-teknis`, `stage-negosiasi`, `stage-reverse-auction`, `stage-prakualifikasi`, `stage-pascakualifikasi`, `stage-masa-sanggah`.
+- `StagePanel.vue`, `useTahapRingkas.js` (muat ulang otomatis), dan panel per tahap: `BeautyContestStage`, `PenawaranStage`, `EvaluasiStage`, `NegosiasiStage`, `ReverseAuctionStage`, `KualifikasiStage` (pra & pasca), `PenetapanStage`, `MasaSanggahStage`, `KontrakStage` (PO/SPK & Kontrak).
+- Handler server `stages/{beauty_contest,penawaran_harga,evaluasi,klarifikasi_negosiasi,reverse_auction,kualifikasi,penetapan_pemenang,masa_sanggah,po_spk_kontrak}.ts` + tes aturan tutup (`stages/*.test.ts`; glob ditambahkan ke `apps/api` `npm test`).
+- Aksi kebab "Buka kertas kerja" di daftar `stage-aanwijzing`, `stage-beauty-contest`, `stage-pemasukan-penawaran`, `stage-evaluasi`, `stage-negosiasi`, `stage-reverse-auction`, `stage-prakualifikasi`, `stage-pascakualifikasi`, `stage-masa-sanggah`.
 - Skrip `246_add_procurement-process_tahap_ringkas_action.sql`.
 
 ### Changed

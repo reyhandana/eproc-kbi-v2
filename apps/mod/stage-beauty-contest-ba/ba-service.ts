@@ -100,7 +100,7 @@ export async function baSimpan(knex: Knex, ctx: TahapCtx, params: Record<string,
     const tenantId = tenantOf(ctx);
     const b = await muatBahan(knex, ctx, params.beauty_contest_sesi_id);
     const syarat = bolehDibuat(b.sesi.sesi_status);
-    if (!syarat.ok) throw errValidate(syarat.alasan ?? BA_MSG.SESI_BELUM_MULAI);
+    if (!syarat.ok) throw errValidate(syarat.alasan ?? BA_MSG.SESI_BELUM_SELESAI);
 
     const input = normalizeBaInput(params);
     const sid = String(b.sesi.beauty_contest_sesi_id);

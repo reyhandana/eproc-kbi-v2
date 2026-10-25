@@ -1133,6 +1133,42 @@
   margin-left: auto;
 }
 
+.module-procurement-process .pp-pg-riwayat-list--compact {
+  gap: 0.4rem;
+}
+
+.module-procurement-process .pp-pg-riwayat-item--compact {
+  padding: 0.45rem 0.6rem;
+}
+
+.module-procurement-process .pp-pg-riwayat-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.module-procurement-process .pp-pg-riwayat-compact-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.module-procurement-process .pp-pg-riwayat-compact-text .pp-pg-setup-badge-row {
+  margin-bottom: 0;
+}
+
+.module-procurement-process .pp-pg-riwayat-compact .pp-pg-riwayat-meta {
+  margin: 0.15rem 0 0;
+}
+
+.module-procurement-process .pp-pg-riwayat-compact-aksi {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+}
+
 .module-procurement-process .pp-pg-riwayat-meta {
   margin: 0.35rem 0 0;
   font-size: 0.82rem;
@@ -1283,4 +1319,172 @@
 .p-menu-item.pp-menu-danger .p-menu-item-label,
 .p-menu-item.pp-menu-danger .p-menu-item-icon {
   color: var(--p-red-600, #dc2626);
+}
+
+/* ── Tahap Bidding (pengaturan, register, partisipasi) ── */
+.module-procurement-process .pp-pg-info-badge--warn {
+  background: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  color: var(--drc-warn);
+}
+
+.module-procurement-process .pp-bd-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+  margin: 0.35rem 0 0.25rem;
+}
+
+.module-procurement-process .pp-bd-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.module-procurement-process .pp-bd-field label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-bd-ro {
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--drc-page-bg) 70%, var(--drc-surface));
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.module-procurement-process .pp-bd-span {
+  grid-column: 1 / -1;
+}
+
+.module-procurement-process .pp-bd-lock,
+.module-procurement-process .pp-bd-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0.85rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--drc-primary) 7%, var(--drc-surface));
+  border: 1px solid color-mix(in srgb, var(--drc-primary) 16%, transparent);
+  font-size: 0.8rem;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-bd-lock .pi,
+.module-procurement-process .pp-bd-hint .pi {
+  margin-top: 0.12rem;
+  color: var(--drc-primary);
+}
+
+.module-procurement-process .pp-bd-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+}
+
+.module-procurement-process .pp-bd-sub {
+  margin-top: 0.35rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.6rem;
+  background: var(--drc-surface);
+}
+
+.module-procurement-process .pp-bd-sub-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.module-procurement-process .pp-bd-sub-head h5 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.module-procurement-process .pp-bd-sub-head p {
+  margin: 0.2rem 0 0;
+  font-size: 0.78rem;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-bd-stat {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin: 0.75rem 0;
+}
+
+.module-procurement-process .pp-bd-stat article {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--drc-page-bg) 60%, var(--drc-surface));
+}
+
+.module-procurement-process .pp-bd-stat span {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--drc-text-muted);
+}
+
+.module-procurement-process .pp-bd-stat strong {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.95rem;
+}
+
+.module-procurement-process .pp-bd-reg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin: 0.35rem 0 0.45rem;
+}
+
+.module-procurement-process .pp-bd-reg-head h6 {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.module-procurement-process .pp-bd-kunci {
+  color: var(--drc-text-muted);
+  font-size: 0.82rem;
+}
+
+.module-procurement-process .pp-bd-kunci .pi {
+  margin-right: 0.25rem;
+}
+
+.module-procurement-process .pp-bd-pct {
+  font-size: 0.95rem;
+}
+
+.module-procurement-process .pp-bd-bar {
+  margin: 0.15rem 0 0.75rem;
+  height: 0.45rem;
+}
+
+.module-procurement-process .pp-pg-table-wrap {
+  overflow-x: auto;
+}
+
+@media (max-width: 760px) {
+  .module-procurement-process .pp-bd-form,
+  .module-procurement-process .pp-bd-stat {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

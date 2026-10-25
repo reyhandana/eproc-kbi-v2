@@ -6,7 +6,7 @@
 | Requirement | FSD-5.1 (halaman vendor, apply terbuka filter KBLI); acuan eproc-pid `PenyediaPaket` + `BiddingAdd` |
 
 ## Tujuan Modul
-Antarmuka **penyedia** untuk (1) melihat paket **tender terbuka yang sedang diumumkan**, (2) **Apply** lewat wizard (persyaratan, pakta integritas), dan (3) memantau paket yang diikuti/diundang (**Paket Saya**). Modul ini tidak dipakai panitia.
+Antarmuka **penyedia** untuk melihat paket **tender terbuka yang sedang diumumkan**. Sejak 2026-10-25: Apply dibuka di `paket-pekerjaan-edit`, detail di `paket-pekerjaan-view`, daftar yang diikuti di `paket-saya`, dan panel tahap di `procurement-process-vendor`. Handler modul ini masih melayani aksi lama (`pengumuman`, `apply`, `saya`, `tahap`) lewat layanan bersama `apps/mod/_shared/eprocPaketPekerjaan`. Modul ini tidak dipakai panitia.
 
 ## Flow
 ### Tab Pengumuman
@@ -22,7 +22,10 @@ Langkah: Pengumuman → Persyaratan (tiap persyaratan terpilih: unggah berkas / 
 ### Tab Paket Saya
 Paket dari `tender_undangan` milik penyedia (undangan atau apply): sumber, tahap berjalan, status (`mengikuti|menang|tidak_lolos|selesai|dibatalkan` dari status paket + `penetapan`), ringkasan; detail: persyaratan terkirim, persetujuan pakta, progres tahapan. Tanpa HPS.
 
-### Ikuti Tahapan (Paket Saya › detail)
+### Ikuti Tahapan (Paket Saya)
+Tombol **Ikuti Tahapan** di `paket-saya` (dan **Kertas Kerja** di `paket-saya-view`) membuka tab `procurement-process-vendor`. Panel tahap tidak lagi ditampilkan di detail Paket Saya.
+
+### Panel tahap inline (Paket Saya › detail)
 Detail Paket Saya menampilkan **stepper tahapan** dan panel tahap terpilih. Backend memakai **Vendor Stage Registry** (struktur dok 05): `stages/{types,registry,bootstrap}.ts` + `stages/<kode>/{index,schema,service,helpers}.ts`; UI `components/stages/` (`TahapVendorPanel` memilih komponen menurut `ui_component`).
 - Aksi: `tahap.list` `{paket_id}`, `tahap.get` `{paket_tahap_id}`, `tahap.act` `{paket_tahap_id, op, …}` (multipart didukung). RBAC dua lapis: gerbang dispatcher `tahap_get` / `tahap_act` (dicek sebelum handler, skrip 169) lalu granular `tahap_{kode}_get` / `tahap_{kode}_act` (+ `tahap_list`) di `tahap-service.ts`; op di luar `ops` ditolak.
 - Own-data: penyedia harus ada di `tender_undangan` paket; tahap tampil bila `md_metode_tahap.metode_tahap_tampil_vendor` bukan false atau tahap interaktif. Tanpa HPS, tanpa data/pertanyaan/harga penyedia lain; berkas yang dikirim wajib berada di folder penyedia sendiri (`/storage/vendor/{vendor_id}/`).

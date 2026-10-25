@@ -26,8 +26,10 @@ import {
     cekSelisih,
     evaluasiPengiriman,
     maskTersegel,
+    defaultKerahasiaanDariMetode,
     parseHarga,
     parseCsvRincian,
+    parseKerahasiaan,
     parseRincian,
     parseSphStatus,
     parseTabelRincian,
@@ -45,9 +47,9 @@ import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
 /** Context dispatcher modul (sama dengan modul tahap lain). */
 export type PnwCtx = AanwijzingCtx;
 
-/** Notifikasi non-kritis ke penyedia; tautan membuka modul pemasukan-penawaran. */
+/** Notifikasi non-kritis ke penyedia; tautan membuka modul Bidding. */
 async function notifyVendor(knex: Knex, vendorId: string, judul: string, pesan: string, entityId: string): Promise<void> {
-    await notifyVendorUser(knex, { vendorId, moduleId: 'stage-pemasukan-penawaran', entityType: 'penawaran', entityId, judul, pesan });
+    await notifyVendorUser(knex, { vendorId, moduleId: 'stage-bidding', entityType: 'penawaran', entityId, judul, pesan });
 }
 
 /** vendor_id penyedia pemanggil (galat bila akun belum terhubung ke penyedia). */
@@ -412,15 +414,31 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
         if (galat) {
             throw errValidate(galat);
         }
+        // Mode terbuka: penawaran tidak disegel (terlihat panitia + boleh revisi sampai deadline).
+        let disegel = true;
+        if (await trx.schema.hasTable('bidding_pengaturan')) {
+            const cfg = (await trx('bidding_pengaturan').where({ paket_tahap_id: tahap.paket_tahap_id, tenant_id: tenantId }).first('bidding_pengaturan_kerahasiaan')) as
+                | { bidding_pengaturan_kerahasiaan?: string }
+                | undefined;
+            if (cfg && Object.prototype.hasOwnProperty.call(cfg, 'bidding_pengaturan_kerahasiaan')) {
+                disegel = parseKerahasiaan(cfg.bidding_pengaturan_kerahasiaan) !== 'terbuka';
+            } else {
+                const metode = (await trx('paket as p')
+                    .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
+                    .where({ 'p.paket_id': tahap.paket_id, 'p.tenant_id': tenantId })
+                    .first('m.metode_kode')) as { metode_kode?: string } | undefined;
+                disegel = defaultKerahasiaanDariMetode(metode?.metode_kode) !== 'terbuka';
+            }
+        }
         const now = new Date();
         const ada = (await trx('bidding_submission').where({ bidding_ronde_id: rondeId, vendor_id: own }).first('bidding_submission_id')) as { bidding_submission_id?: string } | undefined;
         if (ada?.bidding_submission_id) {
             submissionId = ada.bidding_submission_id;
-            await trx('bidding_submission').where({ bidding_submission_id: submissionId }).update({ bidding_submission_harga: harga, bidding_submission_tkdn: tkdn, bidding_submission_disegel: true, bidding_submission_dikirim_pada: now, updated_by: ctx.userId, updated_at: now });
+            await trx('bidding_submission').where({ bidding_submission_id: submissionId }).update({ bidding_submission_harga: harga, bidding_submission_tkdn: tkdn, bidding_submission_disegel: disegel, bidding_submission_dikirim_pada: now, updated_by: ctx.userId, updated_at: now });
             await trx('bidding_submission_dokumen').where({ bidding_submission_id: submissionId }).del();
         } else {
             submissionId = randomUUID();
-            await trx('bidding_submission').insert({ bidding_submission_id: submissionId, tenant_id: tenantId, bidding_ronde_id: rondeId, vendor_id: own, bidding_submission_harga: harga, bidding_submission_tkdn: tkdn, bidding_submission_disegel: true, bidding_submission_dikirim_pada: now, created_by: ctx.userId, updated_by: ctx.userId, created_at: now, updated_at: now });
+            await trx('bidding_submission').insert({ bidding_submission_id: submissionId, tenant_id: tenantId, bidding_ronde_id: rondeId, vendor_id: own, bidding_submission_harga: harga, bidding_submission_tkdn: tkdn, bidding_submission_disegel: disegel, bidding_submission_dikirim_pada: now, created_by: ctx.userId, updated_by: ctx.userId, created_at: now, updated_at: now });
         }
         if (dokumen.length > 0) {
             await trx('bidding_submission_dokumen').insert(
@@ -456,7 +474,7 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
         }
         await audit(trx, ctx, tenantId, 'bidding_submission', submissionId, 'submit_vendor', null, { bidding_ronde_id: rondeId, vendor_id: own, jumlah_dokumen: dokumen.length, jumlah_rincian: rincian.length });
     });
-    await notifyPaketPic(knex, { paketId: tahap.paket_id, fallbackUserId: ctx.userId, moduleId: 'stage-pemasukan-penawaran', entityType: 'penawaran', entityId: submissionId, judul: 'Penawaran SPH masuk', pesan: 'Ada penyedia yang mengirim atau memperbarui penawaran SPH.' });
+    await notifyPaketPic(knex, { paketId: tahap.paket_id, fallbackUserId: ctx.userId, moduleId: 'stage-bidding', entityType: 'penawaran', entityId: submissionId, judul: 'Penawaran SPH masuk', pesan: 'Ada penyedia yang mengirim atau memperbarui penawaran SPH.' });
     return { result: { ok: true, bidding_submission_id: submissionId }, message: 'Penawaran terkirim.' };
 }
 

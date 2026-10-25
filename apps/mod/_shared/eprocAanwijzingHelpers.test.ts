@@ -4,6 +4,7 @@ import {
     assertBolehDibatalkan,
     assertBolehDiubah,
     isSesiSelesai,
+    canTandaiSelesai,
     isAanwijzingDimulai,
     assertSesiBolehDibuka,
     assertSesiBolehDitutup,
@@ -147,12 +148,25 @@ describe('isSesiSelesai', () => {
         assert.equal(isSesiSelesai({ ...base, aanwijzing_sesi_dibuka_pada: '2026-10-22T01:00:00Z', aanwijzing_sesi_ditutup_pada: '2026-10-22T02:00:00Z' }, now), true);
     });
 
-    it('tatap muka/daring: status selesai atau waktu akhir terlewat', () => {
+    it('tatap muka/daring: hanya setelah ditandai selesai (bukan karena jadwal lewat)', () => {
         assert.equal(isSesiSelesai({ aanwijzing_metode: 'offline', aanwijzing_status: 'selesai' }, now), true);
-        assert.equal(isSesiSelesai({ aanwijzing_metode: 'online', aanwijzing_status: 'dijadwalkan', aanwijzing_selesai: '2026-10-22T10:00:00Z' }, now), true);
-        assert.equal(isSesiSelesai({ aanwijzing_metode: 'online', aanwijzing_status: 'dijadwalkan', aanwijzing_selesai: '2026-10-22T14:00:00Z' }, now), false);
-        assert.equal(isSesiSelesai({ aanwijzing_metode: 'offline', aanwijzing_status: 'dijadwalkan', aanwijzing_mulai: '2026-10-22T10:00:00Z' }, now), true);
-        assert.equal(isSesiSelesai({ aanwijzing_metode: 'offline', aanwijzing_status: 'dijadwalkan' }, now), false);
+        assert.equal(isSesiSelesai({ aanwijzing_metode: 'online', aanwijzing_status: 'dijadwalkan', aanwijzing_selesai: '2026-10-22T10:00:00Z' }, now), false);
+        assert.equal(isSesiSelesai({ aanwijzing_metode: 'offline', aanwijzing_status: 'dijadwalkan', aanwijzing_mulai: '2026-10-22T10:00:00Z' }, now), false);
+        assert.equal(
+            isSesiSelesai(
+                { aanwijzing_metode: 'offline', aanwijzing_status: 'berlangsung', aanwijzing_sesi_ditutup_pada: '2026-10-22T11:00:00Z' },
+                now,
+            ),
+            true,
+        );
+    });
+
+    it('canTandaiSelesai: tatap muka/daring setelah jadwal mulai, belum ditandai', () => {
+        const mulai = { aanwijzing_metode: 'offline', aanwijzing_status: 'dijadwalkan', aanwijzing_mulai: '2026-10-22T10:00:00Z' };
+        assert.equal(canTandaiSelesai(mulai, now), true);
+        assert.equal(canTandaiSelesai({ ...mulai, aanwijzing_mulai: '2026-10-22T14:00:00Z' }, now), false);
+        assert.equal(canTandaiSelesai({ ...mulai, aanwijzing_metode: 'hybrid' }, now), false);
+        assert.equal(canTandaiSelesai({ ...mulai, aanwijzing_sesi_ditutup_pada: '2026-10-22T11:00:00Z' }, now), false);
     });
 
     it('dibatalkan tidak pernah selesai', () => {

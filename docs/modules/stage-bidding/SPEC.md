@@ -1,167 +1,82 @@
 # SPEC: stage-bidding
 
+Isi modul ini adalah **Pemasukan Penawaran** (dulu `stage-pemasukan-penawaran`). Bukan mesin ronde e-Bidding lama.
+
 | Field | Nilai |
 |-------|-------|
-| Status | Implemented Task 2 (handler + UI + Stage hook e_bidding; prasyarat DDL/RBAC Task 1) |
-| Plan | `docs/plans/11-bidding.md` |
-| Requirement | FSD-5.2, FSD-5.7 (Fase 3); PRD §5 (e-Bidding multi-ronde); Tech Spec §4 / §6.1 (`bidding_*`, `lelang*`) / §7.2; Stage Architecture §6.3 |
+| Status | Implemented |
+| Plan | `docs/plans/20-modul-tahap-terpisah.md` (gelombang B, tahap pertama) |
+| Requirement | FSD-4.2 (tahap Bidding) |
 
 ## Tujuan Modul
+Menu panitia untuk tahap **Bidding** (`tahap_kode = penawaran_harga`): daftar/detail tahap per paket, buka penawaran tersegel, dan tautan ke form pemeriksaan.
 
-Modul ini adalah **mesin ronde e-Bidding dinamis**: Tim Pengadaan mengonfigurasi rangkaian `bidding_ronde` per `paket_tahap` (tahap `e_bidding`), menyaring peserta, membuka/menutup ronde, dan Vendor mengirim submission tersegel (dokumen dan/atau harga). Perilaku ronde **data-driven** dari master `bidding_tipe_ronde` (sudah di seed 030) + flag per ronde — **bukan** enum hardcoded jumlah/label ronde di kode.
+**Arsitektur target (pecah modul):**
+| Modul | Peran |
+|-------|-------|
+| `procurement-process` (panel Bidding) | Jadwal, skema 1/2 amplop, kerahasiaan (default metode + override), monitoring, Finalisasi Pembukaan (hanya mode tersegel) |
+| `stage-bidding` | Daftar/detail **panitia** |
+| `stage-bidding-edit` | Wizard pemeriksaan panitia |
+| `vendor-bidding-edit` | Form kirim/revisi penawaran vendor |
+| `procurement-process-vendor` / `paket-pekerjaan` | Pintasan & panel tahap Bidding sisi penyedia (modul `vendor-bidding` dihapus) |
 
-**Reverse Auction / lelang** (FSD-5.7) masuk kepemilikan modul yang sama (domain harga kompetitif). **Fase 3 implemented**: English Reverse Auction, validasi penurunan, anti-sniping, leaderboard visibilitas, Stage `reverse_auction`.
-
-Status tahap paket tetap SSOT di `paket_tahap` (`paket`). Handler bidding **boleh** baca/tulis tabel domain via Knex; **jangan** memanggil handler `paket` / `module('paket', …)`. Hook Stage (`onOpen` / `validateCanClose` / `getSummary`) di `_shared/paketStages/bidding/` (Task 2).
-
-## Flow
-
-### Konfigurasi ronde (ilustrasi — bukan enum)
-
-Jumlah dan label ronde bebas. Tiga contoh konfigurasi Tim Pengadaan:
-
-1. **Satu ronde harga** — 1 baris `bidding_ronde`, tipe master `harga`, `bidding_ronde_wajib_harga = true` (setara SPH langsung).
-2. **Dua amplop teknis + harga** — Ronde 1 tipe `dokumen` (`wajib_dokumen`, tanpa harga); Ronde 2 tipe `harga` (hanya setelah Ronde 1 `closed`, peserta di-filter).
-3. **RFI–RFP–RFQ–BAFO** — 4 ronde: `informasi` → `dokumen` → `harga` (sering `ceiling_otomatis`) → `final` (`wajib_perbaikan_harga`).
-
-### Alur utama
-
-1. Tahap `e_bidding` dibuka di Stage Engine `paket` (`paket_tahap` → `ongoing`).
-2. Panitia `bidding_ronde_konfigurasi` — insert/ubah ronde `draft` (urutan, label, tipe FK, flag, jadwal). Ronde berikutnya hanya boleh dibuka setelah ronde sebelumnya `closed`; boleh menambah ronde baru selama ronde berikutnya belum `ongoing`.
-3. Panitia `bidding_ronde_peserta_filter` — set `included` / `excluded` / `withdrawn` per vendor (UNIQUE per ronde).
-4. Panitia `bidding_ronde_buka` → status `ongoing` (jendela `mulai`/`selesai`).
-5. Vendor `bidding_submission_submit` (own-data via `vendor_user`) — harga/TKDN/dokumen; harga disimpan `bidding_submission_disegel = true` sampai ronde ditutup.
-6. Panitia `bidding_ronde_tutup` → `closed`; unseal via `bidding_submission_buka` (panitia setelah tutup).
-7. Hasil harga/TKDN dibaca modul `evaluasi` (bukan ditulis di sini).
-
-### Validasi submit (handler Task 2 — bukan hanya UI)
-
-1. User ∈ `bidding_ronde_peserta` dengan status `included`.
-2. Ronde `bidding_ronde_status = ongoing` dan dalam jendela waktu.
-3. Jika `bidding_ronde_ceiling_otomatis`: harga ≤ min harga ronde sebelumnya (yang `closed`).
-4. Jika `bidding_ronde_wajib_perbaikan_harga`: harga < harga sendiri di ronde sebelumnya.
-5. Jika `bidding_ronde_wajib_dokumen` / `wajib_harga`: dokumen / harga wajib ada.
-6. Sealed sampai tutup ronde.
-
-### Lelang (Fase 3)
-
-1. Tahap `reverse_auction` — satu baris `lelang` per `paket_tahap`.
-2. Panitia `lelang_konfigurasi` (scheduled) → `lelang_buka` → vendor `lelang_bid_submit` (row-lock, penurunan minimal, anti-sniping) → `lelang_tutup` atau auto-close saat waktu habis.
-3. `lelang_leaderboard` menyesuaikan `lelang_mode_visibilitas`; harga reserve tidak dikirim ke vendor.
-4. Hanya vendor yang punya baris `evaluasi_hasil` (jika snapshot sudah ada) yang boleh bid.
-
-### Status / state
-
-| Entitas | Nilai |
-|---------|-------|
-| `bidding_ronde_status` | `draft` → `ongoing` → `closed` |
-| `bidding_ronde_peserta_status` | `included` \| `excluded` \| `withdrawn` |
-| `lelang_status` (Fase 3) | `scheduled` → `ongoing` → `closed` |
+### Tiga alur kanonik
+- **2 amplop + tersegel:** buka teknis → Evaluasi (vendor bisa gugur, harga belum dibuka) → Evaluasi Harga unseal harga hanya yang lulus.
+- **1 amplop + tersegel:** setelah Bidding (+ pembukaan) → satu evaluasi.
+- **Terbuka (live):** isi terlihat selama Bidding; revisi (termasuk harga satuan) sampai deadline; tanpa Finalisasi Pembukaan.
 
 ## Aktor
+| `group_id` | Peran |
+|------------|-------|
+| `developer`, `tim-pengadaan` | Daftar, detail, buka penawaran, periksa (atau buka `stage-bidding-edit`) |
+| `vendor` | *(bukan UI modul ini)* Layar vendor → `procurement-process-vendor` / `paket-pekerjaan` + form `vendor-bidding-edit` |
 
-| `group_id` | Peran di modul ini |
-|------------|-------------------|
-| `developer` | Akses penuh semua action (wajib) |
-| `tim-pengadaan` | Konfigurasi/buka/tutup ronde, filter peserta, list/unseal submission, picklist, lelang panitia |
-| `vendor` | Own-data: list ronde/submission, submit, leaderboard lelang |
-| `executive` | Baca opsional (list ronde/submission, leaderboard) |
+## Flow
+1. **Daftar** (`penawaran_list`): satu baris = satu tahap `penawaran_harga`. Kartu ringkasan, filter tahun + status + cari, urut server, paginasi, export CSV. Kolom jumlah penyedia masuk/lengkap/perlu revisi dan HPS.
+2. **Detail** (`penawaran_get`): tab Peserta & Pemeriksaan (harga disamarkan selama tersegel) dan Ronde — **UI panitia only**.
+3. **Buka Penawaran** (unseal), lalu **Periksa** per penyedia (`stage-bidding-edit` atau wizard lokal).
+4. Kirim/revisi penawaran penyedia **bukan** di modul ini (lihat `vendor-bidding-edit` / `paket-pekerjaan`).
+5. Dibuka dari detail paket / kertas kerja lewat payload `paket_tahap_id`.
 
-## Requirement yang Dicakup
-
-- FSD-5.2 — e-Bidding multi-ronde dinamis (konfigurasi, filter peserta, sealed, ceiling, wajib perbaikan harga)
-- FSD-5.7 — Reverse Auction / lelang (runtime Fase 3 implemented)
-- Tech Spec §6.1 / §7.2 — katalog tabel + matriks action bidding/lelang
-- Stage Architecture §6.3 — flow ronde data-driven; Stage hook di Task 2
+### Aturan server (bukan hanya UI)
+- RBAC per action; `vendor_id` penyedia selalu dari `vendor_user`; penyedia wajib terdaftar pada paket (`tender_undangan`).
+- Kirim penawaran divalidasi di server: peserta ronde `included`, ronde `ongoing` dalam jendela waktu, wajib dokumen/harga, ceiling dan wajib perbaikan harga (`_shared/eprocBiddingRules.ts`).
+- Berkas penyedia hanya dari `/storage/vendor/{vendor_id}/`; harga/TKDN/dokumen tidak terlihat selama tersegel; HPS tidak pernah dikirim ke penyedia.
+- **Pembuatan ronde standar saat tahap dibuka dan penutupan ronde saat tahap ditutup tetap di modul `paket`** (`stages/penawaran_harga/ronde.ts`); modul ini tidak mengubah `paket_tahap`.
 
 ## Tabel DB
-
-### Ditulis (milik modul ini)
-
-| Tabel | Fungsi | Isolasi |
-|-------|--------|---------|
-| `bidding_ronde` | Ronde per `paket_tahap`; UNIQUE `(paket_tahap_id, bidding_ronde_urutan)` | `tenant_id` |
-| `bidding_ronde_peserta` | Include/exclude/withdrawn per vendor per ronde | `tenant_id` |
-| `bidding_submission` | Satu submission per vendor per ronde (harga/TKDN sealed) | `tenant_id` |
-| `bidding_submission_dokumen` | Lampiran dokumen submission | `tenant_id` |
-| `lelang` | Konfigurasi reverse auction per `paket_tahap` (Fase 3) | `tenant_id` |
-| `lelang_bid` | Bid vendor pada lelang (Fase 3) | `tenant_id` |
-
-### Dibaca (milik modul lain / fw) — tidak di-CREATE di 047
-
-| Tabel | Pemilik | Alasan baca |
-|-------|---------|-------------|
-| `bidding_tipe_ronde` | `master-data` (DDL 030) | FK tipe ronde; picklist |
-| `paket`, `paket_tahap` | `paket` | FK tahap `e_bidding` / `reverse_auction`; Stage hook |
-| `tender_undangan` | `tender` | Kandidat peserta awal (opsional) |
-| `vendor`, `vendor_user` | `vendor` | Own-data vendor |
-| `fw_users` | framework | Audit FK |
-
-## Hubungan dengan Modul Lain
-
-| Modul | Arah | Mekanisme |
-|-------|------|-----------|
-| `paket` | baca `paket_tahap`; Stage hook Task 2 | Knex + file `stages/bidding/*` di paket — **bukan** panggil handler paket dari Vue stage-bidding |
-| `master-data` | baca `bidding_tipe_ronde` | Knex / picklist lokal |
-| `tender` | baca undangan (kandidat) | Knex — bukan submission harga |
-| `vendor` | baca `vendor_user` | Own-data |
-| `evaluasi` | evaluasi **membaca** `bidding_submission` | Evaluasi tidak menulis submission |
-
-Tidak boleh: impor `{module_id}.ts` lain, `module('modul-lain', …)` dari Vue.
-
-## Method Luar yang Tersedia (Action Proxy)
-
-| action_id | Untuk siapa (konsep) | Isi |
-|-----------|----------------------|-----|
-| `bidding_tipe_ronde_picklist` | Panitia | Proxy baca master tipe ronde (bukan panggil `master-data`) |
-| `bidding_paket_tahap_picklist` | Panitia | Picklist `paket_tahap` tahap bidding untuk konfigurasi |
+### Ditulis
+`bidding_submission`, `bidding_submission_dokumen`, `penawaran_pemeriksaan`, `penawaran_rincian`, `audit_log`.
+> Dualitas: tabel `bidding_*` juga ditulis tahap di `paket` dan `paket-pekerjaan`. Logika bersama: `_shared/eprocPenawaranService.ts`.
+### Dibaca
+`paket`, `paket_tahap`, `paket_item`, `md_tahap`, `bidding_ronde`, `bidding_ronde_peserta`, `tender_undangan`, `paket_vendor`, `vendor`, `vendor_detail`, `vendor_user`.
 
 ## Daftar option/action
+| action_id | Deskripsi | Group |
+|---|---|---|
+| `data_list` | Buka modul | developer, tim-pengadaan, vendor |
+| `penawaran_list` / `penawaran_get` | Daftar + ringkasan / detail | idem |
+| `penawaran_submission_buka` (log) | Buka penawaran | developer, tim-pengadaan |
+| `penawaran_periksa_get` | Detail pemeriksaan penyedia | developer, tim-pengadaan |
+| `penawaran_dokumen_verifikasi` (log) | Verifikasi dokumen | developer, tim-pengadaan |
+| `penawaran_rincian_set` (log) | Rincian harga | developer, tim-pengadaan |
+| `penawaran_harga_koreksi` (log) | Koreksi harga/TKDN | developer, tim-pengadaan |
+| `penawaran_periksa_set` (log) | Keputusan pemeriksaan | developer, tim-pengadaan |
+| `penawaran_submit` (log) | Kirim penawaran | vendor |
+| `penawaran_dokumen_upload` (log) | Unggah dokumen penawaran | vendor |
+| `penawaran_rincian_import` | Baca rincian dari berkas xlsx/csv (tidak menyimpan) | vendor |
+| `penawaran_rincian_template` | Template Excel rincian berisi item paket tanpa harga | vendor |
 
-| action_id | option | action | Deskripsi | Group | log |
-|-----------|--------|--------|-----------|-------|-----|
-| `data_list` | `data` | `list` | Akses modul stage-bidding | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
-| `bidding_ronde_list` | `bidding_ronde` | `list` | Daftar ronde per tahap/paket | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
-| `bidding_ronde_konfigurasi` | `bidding_ronde` | `konfigurasi` | Buat/ubah ronde draft | `developer`, `tim-pengadaan` | 1 |
-| `bidding_ronde_buka` | `bidding_ronde` | `buka` | Buka ronde → ongoing | `developer`, `tim-pengadaan` | 1 |
-| `bidding_ronde_tutup` | `bidding_ronde` | `tutup` | Tutup ronde → closed | `developer`, `tim-pengadaan` | 1 |
-| `bidding_ronde_peserta_filter` | `bidding_ronde_peserta` | `filter` | Include/exclude/withdrawn peserta | `developer`, `tim-pengadaan` | 1 |
-| `bidding_submission_submit` | `bidding_submission` | `submit` | Vendor submit sealed (own-data) | `developer`, `vendor` | 1 |
-| `bidding_submission_list` | `bidding_submission` | `list` | Daftar submission (vendor: own) | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
-| `bidding_submission_buka` | `bidding_submission` | `buka` | Unseal submission setelah ronde closed | `developer`, `tim-pengadaan` | 1 |
-| `bidding_tipe_ronde_picklist` | `bidding_tipe_ronde` | `picklist` | Picklist tipe ronde master | `developer`, `tim-pengadaan` | 0 |
-| `bidding_paket_tahap_picklist` | `bidding` | `paket_tahap_picklist` | Picklist tahap paket bidding | `developer`, `tim-pengadaan` | 0 |
-| `lelang_konfigurasi` | `lelang` | `konfigurasi` | Konfigurasi lelang | `developer`, `tim-pengadaan` | 1 |
-| `lelang_buka` | `lelang` | `buka` | Buka lelang | `developer`, `tim-pengadaan` | 1 |
-| `lelang_tutup` | `lelang` | `tutup` | Tutup lelang | `developer`, `tim-pengadaan` | 1 |
-| `lelang_bid_submit` | `lelang_bid` | `submit` | Submit bid (vendor own-data) | `developer`, `vendor` | 1 |
-| `lelang_leaderboard` | `lelang` | `leaderboard` | Leaderboard | `developer`, `tim-pengadaan`, `vendor`, `executive` | 0 |
+Registrasi + RBAC + tautan `md_tahap_module`: `docs/database/script/173_register_pemasukan_penawaran_module.sql`.
 
-## Event / Notifikasi
-
-| Peristiwa | Kanal | Penerima |
-|-----------|-------|----------|
-| Ronde dibuka | `fw-notifikasi` (Task 2) | Vendor `included` |
-| Ronde ditutup / unseal | `fw_log_activity` (`log=1`) | Audit |
-| Submission diterima | `fw_log_activity` (`log=1`) | Audit |
-| Lelang (Fase 3) | TBD realtime / polling | Vendor + panitia |
+## Event/Notifikasi
+Penawaran masuk/diperbarui → notifikasi ke PIC paket; keputusan pemeriksaan → notifikasi ke penyedia (non-kritis, tautan modul `stage-bidding`).
 
 ## Dependensi Helper `_shared`
-
-- `fwModuleHelpers` (`listResponse`) — list paginasi
-- `fwUserFacingErrors` — pesan validasi submit/ceiling/jendela waktu
-- (Task 2) pola notifikasi domain bila sudah ada helper eproc notify
-- UI: `EprocDomainCard` (chrome Card), `AppTable` / `AppTableToolbar` (ronde, lelang, detail)
+`eprocPenawaranService`, `eprocPenawaranHelpers` (+tes), `eprocBiddingRules`, `eprocAanwijzingHelpers` (parser teks/enum), `eprocTahapContext`, `fwModuleHelpers`, `vendorFileStorage`, `eprocMdHelpers`.
 
 ## Bukan Tanggung Jawab Modul Ini
+Konfigurasi ronde e-Bidding dan filter peserta (`bidding`), buka/tutup tahap dan pembuatan ronde standar (`paket`), evaluasi dan penetapan pemenang.
 
-- Orkestrasi open/close tahap paket (`paket` Stage Engine) — modul ini hanya data ronde + hook Stage di folder paket
-- Evaluasi teknis/biaya, MPV, FPPMKL, penetapan (`evaluasi`)
-- Aanwijzing, undangan/apply, beauty contest (`tender`)
-- Master tipe ronde CRUD admin (`master-data` — tabel `bidding_tipe_ronde` sudah di 030)
-- Membuat ulang tabel `bidding_tipe_ronde`
-- Penetapan pemenang otomatis dari harga lelang (tetap lewat `penetapan`)
-
-## Catatan (2026-10-12)
-Aturan murni harga/jendela ronde (`isWithinRoundWindow`, `validateCeilingHarga`, `validatePerbaikanHarga`, parse harga/TKDN) dipindah ke `_shared/eprocBiddingRules.ts` karena dipakai juga modul `paket-pekerjaan` (penyedia mengirim penawaran SPH ke `bidding_submission`). Tabel `bidding_submission` ditulis dua modul; ronde pada tahap `penawaran_harga` dibuat otomatis oleh tahap SPH di `paket`.
-
+## Rincian harga penyedia
+`penawaran_submit` menerima `rincian[]`; bila ada, server menimpa seluruh `penawaran_rincian` penawaran itu dan menetapkan harga = total subtotal (klien tidak menentukan harga). Kunci `rincian` tidak dikirim → rincian lama dipertahankan. `paket_item_id` yang bukan milik paket diabaikan. Penyedia hanya menerima kerangka item paket tanpa HPS.

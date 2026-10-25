@@ -9,12 +9,12 @@ import {
     MASTER_DATA_MSG,
     MD_TABLE,
     mdKnexTable,
+    parseOptionalUuid,
     requireText,
     requireUuid,
 } from '../_shared/eprocMdHelpers.js';
-import { applyKeywordIlike, parsePageLimit } from '../_shared/fwModuleHelpers.js';
+import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
-import { listResponse } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
@@ -134,6 +134,22 @@ async function getTenantRow(knex: Knex, id: string, tenantId: string): Promise<R
     return row as Record<string, unknown>;
 }
 
+/** Pastikan jenis pengadaan milik tenant (bila diisi). */
+async function assertJenisPengadaan(knex: Knex, tenantId: string, jenisId: string | null): Promise<void> {
+    if (!jenisId) {
+        return;
+    }
+    if (!(await domainTableExists(knex, MD_TABLE.jenisPengadaan))) {
+        throw errValidate(MASTER_DATA_MSG.NOT_AVAILABLE);
+    }
+    const row = await mdKnexTable(knex, MD_TABLE.jenisPengadaan)
+        .where({ jenis_pengadaan_id: jenisId, tenant_id: tenantId })
+        .first('jenis_pengadaan_id');
+    if (!row) {
+        throw errValidate('Jenis pengadaan tidak ditemukan.');
+    }
+}
+
 /** Payload insert/update. */
 function parsePayload(params: Record<string, unknown>) {
     const kode = normalizeKode(params.item_kode);
@@ -143,6 +159,10 @@ function parsePayload(params: Record<string, unknown>) {
     const nama = requireText(params.item_nama, 'Nama item wajib diisi.');
     const satuan = requireText(params.item_satuan, 'Satuan wajib diisi.');
     const spesifikasi = String(params.item_spesifikasi ?? '').trim() || null;
+    const jenisPengadaanId = parseOptionalUuid(params.jenis_pengadaan_id);
+    if (!jenisPengadaanId) {
+        throw errValidate('Jenis pengadaan wajib dipilih.');
+    }
     return {
         item_kode: kode,
         item_nama: nama,
@@ -150,6 +170,7 @@ function parsePayload(params: Record<string, unknown>) {
         item_satuan: satuan,
         item_harga_satuan: parseHarga(params.item_harga_satuan),
         item_aktif: parseFlag01(params.item_aktif ?? 1),
+        jenis_pengadaan_id: jenisPengadaanId,
     };
 }
 
@@ -162,27 +183,45 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
         return listResponse([], 0, page, limit);
     }
     const { page, limit, offset } = parsePageLimit(params);
-    const q = mdKnexTable(knex, table).where({ tenant_id: tenantId });
+    const hasJenis = await domainTableExists(knex, MD_TABLE.jenisPengadaan);
+    let q = mdKnexTable(knex, table).where({ [`${table}.tenant_id`]: tenantId });
+    if (hasJenis) {
+        q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as jp`, function joinJenis() {
+            this.on('jp.jenis_pengadaan_id', '=', `${table}.jenis_pengadaan_id`).andOn(
+                'jp.tenant_id',
+                '=',
+                `${table}.tenant_id`,
+            );
+        });
+    }
     const kw = keywordOf(params);
     if (kw !== '') {
-        applyKeywordIlike(q, kw, ['item_kode', 'item_nama', 'item_satuan']);
+        const cols = [`${table}.item_kode`, `${table}.item_nama`, `${table}.item_satuan`];
+        if (hasJenis) cols.push('jp.jenis_pengadaan_nama');
+        applyKeywordIlike(q, kw, cols);
     }
-    const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
+    const jenisFilter = parseOptionalUuid(params.jenis_pengadaan_id);
+    if (jenisFilter) {
+        q.andWhere({ [`${table}.jenis_pengadaan_id`]: jenisFilter });
+    }
+    const countRow = await q.clone().clearSelect().clearOrder().countDistinct({ c: `${table}.item_id` }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
     const rows = await q
         .clone()
         .select(
-            'item_id',
-            'item_kode',
-            'item_nama',
-            'item_spesifikasi',
-            'item_satuan',
-            'item_harga_satuan',
-            'item_aktif',
-            'created_at',
-            'updated_at',
+            `${table}.item_id`,
+            `${table}.item_kode`,
+            `${table}.item_nama`,
+            `${table}.item_spesifikasi`,
+            `${table}.item_satuan`,
+            `${table}.item_harga_satuan`,
+            `${table}.item_aktif`,
+            `${table}.jenis_pengadaan_id`,
+            hasJenis ? 'jp.jenis_pengadaan_nama' : knex.raw('NULL::text AS jenis_pengadaan_nama'),
+            `${table}.created_at`,
+            `${table}.updated_at`,
         )
-        .orderBy('item_nama', 'asc')
+        .orderBy(`${table}.item_nama`, 'asc')
         .offset(offset)
         .limit(limit);
     return listResponse(rows, total, page, limit);
@@ -194,11 +233,30 @@ async function dataPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown
     return listMdItemPicklist(knex, tenantId, params);
 }
 
+/** Picklist jenis pengadaan tenant (form item). */
+async function picklistJenisPengadaan(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const tenantId = tenantOf(ctx);
+    if (!(await domainTableExists(knex, MD_TABLE.jenisPengadaan))) {
+        return [];
+    }
+    const kw = keywordOf(params);
+    const q = mdKnexTable(knex, MD_TABLE.jenisPengadaan)
+        .where({ tenant_id: tenantId })
+        .select('jenis_pengadaan_id', 'jenis_pengadaan_nama')
+        .orderBy('jenis_pengadaan_nama', 'asc')
+        .limit(100);
+    if (kw !== '') {
+        applyKeywordIlike(q, kw, ['jenis_pengadaan_nama']);
+    }
+    return q;
+}
+
 /** Tambah master item. */
 async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.item);
     const tenantId = tenantOf(ctx);
     const payload = parsePayload(params);
+    await assertJenisPengadaan(knex, tenantId, payload.jenis_pengadaan_id);
     const row = {
         tenant_id: tenantId,
         ...payload,
@@ -220,6 +278,7 @@ async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     const id = requireUuid(params.item_id, 'Item belum dipilih.');
     const before = await getTenantRow(knex, id, tenantId);
     const payload = parsePayload(params);
+    await assertJenisPengadaan(knex, tenantId, payload.jenis_pengadaan_id);
     const patch = {
         ...payload,
         updated_by: ctx.userId,
@@ -285,6 +344,8 @@ const masterItemModule = {
                 return dataDelete(knex, ctx, params);
             case 'data.picklist':
                 return dataPicklist(knex, ctx, params);
+            case 'picklist.jenis_pengadaan':
+                return picklistJenisPengadaan(knex, ctx, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

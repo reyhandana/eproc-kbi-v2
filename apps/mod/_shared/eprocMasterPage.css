@@ -1,0 +1,412 @@
+/* Chrome list master CRUD — pola stage-pengumuman / plan (pl-*). Dark via --fw-* / --p-*. */
+
+.eproc-master-host,
+.module-master-metode,
+.module-master-tahap,
+.module-master-jenis-pengadaan,
+.module-master-jenis-kontrak,
+.module-master-jenis-dokumen,
+.module-master-kbli,
+.module-master-level,
+.module-master-item,
+.module-master-instansi,
+.module-master-level-instansi,
+.module-vendor-user {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--drc-primary) 12%, transparent));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --drc-shadow: 0 1px 2px color-mix(in srgb, var(--fw-text, #0f172a) 4%, transparent);
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+  --drc-font: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--drc-font);
+  color: var(--drc-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.eproc-master-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.eproc-master-page .pl-page {
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 1rem;
+  background: var(--drc-page-bg);
+}
+
+.eproc-master-page .pl-page > * {
+  flex: 0 0 auto;
+}
+
+.eproc-master-page .pl-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.eproc-master-page .pl-crumbs strong {
+  color: var(--drc-text);
+}
+
+.eproc-master-page .pl-crumbs-sep {
+  opacity: 0.6;
+}
+
+.eproc-master-page .pl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.eproc-master-page .pl-title {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.eproc-master-page .pl-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.eproc-master-page .pl-add {
+  font-weight: 600;
+}
+
+.eproc-master-page .pl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+}
+
+.eproc-master-page .pl-filter {
+  flex: 0 1 9.5rem;
+  min-width: 7.5rem;
+}
+
+.eproc-master-page .pl-filter label {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+}
+
+.eproc-master-page .pl-search {
+  position: relative;
+  flex: 1 1 12rem;
+  min-width: 10rem;
+}
+
+.eproc-master-page .pl-search .pi-search {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.eproc-master-page .pl-search input {
+  width: 100%;
+  height: 2.1rem;
+  padding: 0 2rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.5rem;
+  background: var(--drc-surface);
+  color: var(--drc-text);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.eproc-master-page .pl-search input:focus {
+  outline: 2px solid var(--drc-primary-soft);
+  border-color: var(--drc-primary);
+}
+
+.eproc-master-page .pl-search-clear {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--drc-text-muted);
+  cursor: pointer;
+}
+
+.eproc-master-page .pl-table-card {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+  overflow: hidden;
+}
+
+.eproc-master-page .pl-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.eproc-master-page .pl-table {
+  font-size: 0.85rem;
+}
+
+.eproc-master-page .pl-table .p-datatable-column-header-content {
+  font-weight: 700;
+}
+
+.eproc-master-page .pl-table .p-datatable-thead > tr > th {
+  padding: 0.6rem 0.7rem;
+}
+
+.eproc-master-page .pl-table .p-datatable-tbody > tr > td {
+  padding: 0.6rem 0.7rem;
+  vertical-align: middle;
+}
+
+.eproc-master-page .pl-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--drc-primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.eproc-master-page .pl-link:hover {
+  text-decoration: underline;
+}
+
+.eproc-master-page .pl-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.eproc-master-page .pl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--drc-text-muted);
+  cursor: pointer;
+}
+
+.eproc-master-page .pl-icon-btn:hover {
+  background: var(--drc-primary-soft);
+  color: var(--drc-primary);
+}
+
+.eproc-master-page .pl-icon-btn--danger:hover {
+  background: var(--drc-danger-soft);
+  color: var(--drc-danger);
+}
+
+.eproc-master-page .pl-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--drc-border);
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.eproc-master-page .pl-pager-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.eproc-master-page .pl-pager-left strong {
+  color: var(--drc-text);
+}
+
+.eproc-master-page .pl-pager-select {
+  min-width: 4.5rem;
+}
+
+.eproc-master-page .pl-pager-right {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.eproc-master-page .pl-page-btn {
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--drc-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.eproc-master-page .pl-page-btn:first-child,
+.eproc-master-page .pl-page-btn:last-child {
+  border-color: var(--drc-border);
+}
+
+.eproc-master-page .pl-page-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.eproc-master-page .pl-page-btn--on {
+  background: var(--drc-primary);
+  border-color: var(--drc-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.p-menu .pl-menu-danger .p-menu-item-label,
+.p-menu .pl-menu-danger .p-menu-item-icon {
+  color: var(--p-red-500, #ef4444);
+}
+
+.eproc-master-page .pl-row-no {
+  font-variant-numeric: tabular-nums;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+  font-size: 0.8rem;
+}
+
+.eproc-master-page .pl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.eproc-master-page .pl-empty-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--p-surface-200, var(--drc-surface-2, #e2e8f0));
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.eproc-master-page .pl-empty-ico .pi {
+  font-size: 1.5rem;
+}
+
+.eproc-master-page .pl-empty p {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.eproc-master-page .pl-table .p-datatable-tbody > tr.p-datatable-emptymessage > td,
+.eproc-master-page .pl-table .p-datatable-emptymessage td {
+  text-align: center !important;
+}
+
+.eproc-master-page .drc-hl-match {
+  background: color-mix(in srgb, #fde047 55%, transparent);
+  border-radius: 0.15rem;
+  padding: 0 0.1rem;
+}
+
+html.p-dark .eproc-master-page .drc-hl-match,
+html[data-theme='dark'] .eproc-master-page .drc-hl-match {
+  background: color-mix(in srgb, #ca8a04 45%, transparent);
+}
+
+.eproc-master-page .pl-bool {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.eproc-master-page .pl-bool--yes {
+  background: var(--drc-success-soft);
+  color: #15803d;
+}
+
+.eproc-master-page .pl-bool--no {
+  background: color-mix(in srgb, #64748b 14%, transparent);
+  color: #475569;
+}
+
+html.p-dark .eproc-master-page .pl-bool--yes,
+html[data-theme='dark'] .eproc-master-page .pl-bool--yes {
+  color: #4ade80;
+}
+
+html.p-dark .eproc-master-page .pl-bool--no,
+html[data-theme='dark'] .eproc-master-page .pl-bool--no {
+  color: #cbd5e1;
+}

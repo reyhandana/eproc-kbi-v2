@@ -12,6 +12,7 @@ const MODULE_ID = 'master-tahap';
 
 /** Kolom tabel tahap katalog. */
 const tahapColumns = [
+  { field: 'tahap_urutan', header: 'Urutan', style: 'width: 5.5rem' },
   { field: 'tahap_kode', header: 'Kode', highlight: true },
   { field: 'tahap_nama', header: 'Nama', highlight: true },
   { field: 'default_day', header: 'Default hari', style: 'width: 7rem' },
@@ -21,6 +22,7 @@ const tahapColumns = [
 const tahapFields = [
   { key: 'tahap_kode', label: 'Kode', required: true },
   { key: 'tahap_nama', label: 'Nama', required: true },
+  { key: 'tahap_urutan', label: 'Urutan', type: 'number', min: 0, max: 9999, default: 0 },
   {
     key: 'default_day',
     label: 'Default hari (SLA)',
@@ -53,7 +55,7 @@ const kriteriaChild = {
 </script>
 
 <template>
-  <div class="module-master-tahap" style="font-size: var(--fw-font-size-md)">
+  <div class="module-master-tahap">
     <EprocMasterPage
       :module-id="MODULE_ID"
       title="Tahap"

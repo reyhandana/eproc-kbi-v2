@@ -7,7 +7,7 @@
 -- Pemetaan kode eproc-pid → md_tahap (kode sudah ada dipakai ulang, agar stage engine paket tetap cocok):
 --   announcement → pengumuman (baru)        propose → penawaran_harga (baru)
 --   invitation   → undangan (baru)          aanwijzing → aanwijzing
---   evaluation   → evaluasi_teknis          negotiation → klarifikasi_negosiasi
+--   evaluation   → evaluasi          negotiation → klarifikasi_negosiasi
 --   final-evaluation → penetapan_pemenang   sanggah → masa_sanggah
 --   beauty-contest → beauty_contest         contract (SPK) → po_spk
 --   contract-2 (Kontrak) → kontrak (baru)
@@ -44,7 +44,7 @@ BEGIN
     EXECUTE format($q$
         UPDATE %1$I.md_tahap SET default_day = 5
         WHERE default_day IS NULL
-          AND tahap_kode IN ('aanwijzing','evaluasi_teknis','klarifikasi_negosiasi','penetapan_pemenang','masa_sanggah','beauty_contest','po_spk')
+          AND tahap_kode IN ('aanwijzing','evaluasi','klarifikasi_negosiasi','penetapan_pemenang','masa_sanggah','beauty_contest','po_spk')
     $q$, v_schema);
 
     -- 3) Metode baru per tenant.
@@ -65,7 +65,7 @@ BEGIN
             ('tender-terbatas','aanwijzing',2,true,true),
             ('tender-terbatas','beauty_contest',3,false,true),
             ('tender-terbatas','penawaran_harga',4,true,true),
-            ('tender-terbatas','evaluasi_teknis',5,true,false),
+            ('tender-terbatas','evaluasi',5,true,false),
             ('tender-terbatas','klarifikasi_negosiasi',6,true,true),
             ('tender-terbatas','penetapan_pemenang',7,true,true),
             ('tender-terbatas','masa_sanggah',8,false,true),

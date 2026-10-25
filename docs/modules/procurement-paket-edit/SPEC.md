@@ -11,15 +11,22 @@
 
 ## Tujuan Modul
 
-Form **Buat / Ubah Paket Pengadaan** sebagai tab penuh (rule 26), dibuka dari `procurement-request` lewat `useProcReqEdit`. Tidak tampil di menu (`onmenu=0`, `onview=panel`). UI wizard 4 langkah: **Konsolidasi Item PR → Informasi Paket → Tim Pengadaan → Dokumen & Simpan**. Pola pembentukan (`pr_langsung` / `konsolidasi`) mengikuti mode sumber yang dipilih.
+Form **Buat / Ubah Paket Pengadaan** sebagai tab penuh (rule 26), dibuka dari `procurement-request` lewat `useProcReqEdit`. Tidak tampil di menu (`onmenu=0`, `onview=panel`). UI wizard 6 langkah: **Konsolidasi Item PR → Informasi Paket → Jadwal & Persyaratan Dokumen → Tim Pengadaan → Vendor → Dokumen & Simpan**. Pola pembentukan (`pr_langsung` / `konsolidasi`) mengikuti mode sumber yang dipilih.
 
 ## Flow
 
 1. Tombol **Buat Paket** membuka form; payload `{ mode }` (ubah: `proc_req_id`). Dari PR Masuk: `request_seed` (objek PR lengkap) + `request_ids` — Select langsung menampilkan dan memilih PR tersebut, pool item terisi, sisa dicentang.
 2. **Langkah 1 — Konsolidasi:** pilih mode **satu PR** atau **konsolidasi beberapa PR**, pilih PR(-PR), lalu centang item dari daftar gabungan (qty editable ≤ sisa).
-3. **Langkah 2 — Informasi Paket:** identitas paket (nama* dari PR pertama, kategori*, prioritas*, metode* kartu, sumber dana*, …) plus **jadwal tahapan**, **persyaratan**, **dokumen pengadaan** (dialog besar + pratinjau; hak akses: Internal Pengadaan / Unit Pengusul / Vendor / Dipublish), dan **penyedia diundang** (tabel detail).
-4. **Langkah 3 — Tim Pengadaan:** tabel anggota dengan jabatan **Ketua** (hanya satu) atau **Anggota**; tambah lewat dialog dari **user** atau **pembuat paket**.
-5. **Langkah 4 — Dokumen & Simpan:** pratinjau **dokumen paket pengadaan** (identitas, PR sumber, item, jadwal, persyaratan, dokumen, penyedia, tim + area tanda tangan). Tombol **Cetak** (`window.print`); unduh PDF menyusul.
+3. **Langkah 2 — Informasi Paket:** identitas paket (nama* dari PR pertama, prioritas*, metode* kartu, **struktur pengadaan*** satu/multi ruang lingkup, sumber dana*, …).
+   - **Satu ruang lingkup:** jenis pengadaan* + jenis kontrak di header (seperti sebelumnya); `kategori` diselaraskan dari jenis.
+   - **Multi ruang lingkup:** jenis pengadaan & jenis kontrak diheader disembunyikan; diganti kartu `paket_lingkup` (nama*, jenis pengadaan*, jenis kontrak, skema PO|SPK*, MultiSelect item kebutuhan dari tab 1 — eksklusif antar lingkup). Header `jenis_pengadaan_id` / `jenis_kontrak` disinkron dari lingkup pertama agar list/detail lama tetap terisi. Jadwal/persyaratan/vendor tetap paket-level (fase berikutnya).
+4. **Langkah 3 — Jadwal & Persyaratan Dokumen:** **jadwal tahapan**, **persyaratan**, **dokumen pengadaan** (dialog besar + pratinjau; hak akses: Internal Pengadaan / Unit Pengusul / Vendor / Dipublish).
+5. **Langkah 4 — Tim Pengadaan:** tabel anggota dengan jabatan **Ketua** (hanya satu) atau **Anggota**; tambah lewat dialog dari **user** atau **pembuat paket**.
+6. **Langkah 5 — Vendor:** pilih penyedia lewat **dialog** (detail info di panel kanan). Aturan menurut `metode_kode`:
+   - `tender` — filter calon (Semua / KBLI / syarat lain), multi;
+   - `tender-terbatas` / `pengadaan-langsung` — multi;
+   - `penunjukan-langsung` — tepat satu penyedia.
+7. **Langkah 6 — Dokumen & Simpan:** pratinjau **dokumen paket pengadaan** (identitas, PR sumber, item, jadwal, persyaratan, dokumen, penyedia, tim + area tanda tangan). Tombol **Cetak** (`window.print`); unduh PDF menyusul.
 6. **Simpan Draft** (tetap di form) / **Simpan & Lanjutkan** (tutup tab → buka detail via `fw:proc-req-saved`). Validasi `form-rules.ts`; server memvalidasi ulang.
 
 ### Hak ubah menurut status
@@ -36,6 +43,8 @@ Form **Buat / Ubah Paket Pengadaan** sebagai tab penuh (rule 26), dibuka dari `p
 ## Skema terkait
 
 - Kolom opsional `proc_req.proc_req_prioritas` (`Rendah` | `Sedang` | `Tinggi`) — skrip `215_alter_proc_req_prioritas_available_items.sql`.
+- `paket.paket_struktur_lingkup` (`satu` | `multi`) — skrip `280`.
+- Tabel `paket_lingkup` + `paket_item.paket_lingkup_id` — skrip `281`.
 
 ## Event
 

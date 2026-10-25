@@ -67,10 +67,9 @@ const appliedKeyword = ref('');
 /** Filter tahun anggaran (0 = semua) dan status ('' = semua). */
 const filterTahun = ref(0);
 const filterStatus = ref('');
-/** Ringkasan server: jumlah per status, tahun tersedia, peran pemanggil. */
+/** Ringkasan server: jumlah per status, tahun tersedia. */
 const statusCounts = ref({});
 const tahunList = ref([]);
-const peran = ref('panitia');
 /** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
 const sortField = ref(null);
 const sortOrder = ref(null);
@@ -83,12 +82,8 @@ const exporting = ref(false);
 // ============================================================
 // COMPUTED
 // ============================================================
-/** Izin tombol. */
-/** Panitia: boleh mengatur lelang; penyedia: boleh mengirim bid. */
+/** Izin tombol konfigurasi lelang (panitia). */
 const canAtur = computed(() => can(`${KODE}_konfigurasi`));
-const canBid = computed(() => can(`${KODE}_bid_submit`));
-/** Penyedia: halaman hanya menampilkan paket yang diikuti. */
-const isPenyedia = computed(() => peran.value === 'penyedia');
 
 /** Opsi Select tahun + "Semua Tahun". */
 const tahunOptions = computed(() => [{ label: 'Semua Tahun', value: 0 }, ...tahunList.value.map((t) => ({ label: String(t), value: t }))]);
@@ -101,8 +96,8 @@ const jumlahBelum = computed(() => Number(statusCounts.value.belum ?? 0));
 const jumlahTerjadwal = computed(() => Number(statusCounts.value.scheduled ?? 0));
 const jumlahBerjalan = computed(() => Number(statusCounts.value.ongoing ?? 0));
 const jumlahSelesai = computed(() => Number(statusCounts.value.closed ?? 0));
-/** Label aksi cepat sesuai peran. */
-const aksiLabel = computed(() => (isPenyedia.value ? 'Ikut lelang' : 'Atur lelang'));
+/** Label aksi cepat panitia. */
+const aksiLabel = 'Atur lelang';
 
 /** Halaman aktif, jumlah halaman, dan jendela nomor halaman (maks. 5). */
 const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
@@ -154,7 +149,7 @@ const rowMenuItems = computed(() => {
     items.push({ label: 'Buka kertas kerja', icon: 'pi pi-play-circle', command: () => openProcurementProcess(r) });
   }
   if (aksiTersedia(r)) {
-    items.push({ label: aksiLabel.value, icon: isPenyedia.value ? 'pi pi-hammer' : 'pi pi-cog', command: () => emit('edit', r) });
+    items.push({ label: aksiLabel, icon: 'pi pi-cog', command: () => emit('edit', r) });
   }
   return items;
 });
@@ -162,9 +157,9 @@ const rowMenuItems = computed(() => {
 // ============================================================
 // HELPERS
 // ============================================================
-/** Aksi cepat tersedia: panitia bila boleh mengonfigurasi; penyedia saat lelang berjalan. */
+/** Aksi cepat tersedia bila panitia boleh mengonfigurasi baris ini. */
 function aksiTersedia(row) {
-  return isPenyedia.value ? canBid.value && row.lelang_status === 'ongoing' : canAtur.value && canKonfigurasiRow(row.paket_status, row.lelang_status);
+  return canAtur.value && canKonfigurasiRow(row.paket_status, row.lelang_status);
 }
 
 /** Rentang waktu lelang atau strip. */
@@ -205,7 +200,6 @@ async function loadRows() {
     total.value = Number(res.total ?? 0);
     statusCounts.value = res.summary?.status_counts ?? {};
     tahunList.value = res.summary?.tahun_options ?? [];
-    peran.value = res.summary?.peran ?? 'panitia';
     emit('error', '');
   } catch (e) {
     emit('error', formatUserFacingError(e));
@@ -390,7 +384,7 @@ defineExpose({ reload: loadRows });
           <template #empty>
             <div class="pl-empty">
               <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-              <p>{{ isPenyedia ? 'Belum ada lelang untuk paket yang Anda ikuti.' : 'Belum ada paket pada tahap reverse auction untuk filter ini.' }}</p>
+              <p>Belum ada paket pada tahap reverse auction untuk filter ini.</p>
             </div>
           </template>
           <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
@@ -420,10 +414,9 @@ defineExpose({ reload: loadRows });
               <template v-else>—</template>
             </template>
           </Column>
-          <Column :header="isPenyedia ? 'Peringkat Saya' : 'Bid'" style="min-width: 11rem">
+          <Column header="Bid" style="min-width: 11rem">
             <template #body="{ data }">
-              <template v-if="isPenyedia">{{ data.saya_rank ? `Peringkat ${data.saya_rank}` : 'Belum ada bid' }}</template>
-              <template v-else-if="data.lelang_id">
+              <template v-if="data.lelang_id">
                 <strong>{{ data.jumlah_penawar }}</strong> penawar · {{ data.jumlah_bid }} bid
                 <span v-if="data.harga_terendah != null" class="pl-sub">Terendah {{ formatRupiah(Number(data.harga_terendah)) }}</span>
               </template>
@@ -440,7 +433,7 @@ defineExpose({ reload: loadRows });
                   <i class="pi pi-eye" aria-hidden="true"></i>
                 </button>
                 <button v-if="aksiTersedia(data)" type="button" class="pl-icon-btn" :aria-label="aksiLabel" @click="emit('edit', data)">
-                  <i :class="isPenyedia ? 'pi pi-hammer' : 'pi pi-cog'" aria-hidden="true"></i>
+                  <i class="pi pi-cog" aria-hidden="true"></i>
                 </button>
                 <button type="button" class="pl-icon-btn" aria-label="Aksi lainnya" aria-haspopup="true" @click="openRowMenu($event, data)">
                   <i class="pi pi-ellipsis-v" aria-hidden="true"></i>

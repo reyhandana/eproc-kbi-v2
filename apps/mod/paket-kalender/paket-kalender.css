@@ -65,6 +65,12 @@
 .module-paket-kalender .pk-field-grow { flex: 1; min-width: 14rem; }
 .module-paket-kalender .pk-cap { margin: 0; font-size: 0.8rem; color: var(--drc-text-muted); }
 
+.module-paket-kalender .pk-gantt-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .module-paket-kalender .pk-gantt-scroll { overflow-x: auto; }
 .module-paket-kalender .pk-gantt { display: flex; flex-direction: column; font-size: 0.82rem; }
 
@@ -72,14 +78,14 @@
   display: grid;
   grid-template-columns: var(--pk-cols);
   border-bottom: 1px solid var(--drc-border);
-  min-height: 2.7rem;
+  min-height: 0;
 }
 
 .module-paket-kalender .pk-row--head {
   position: sticky;
   top: 0;
-  z-index: 4;
-  background: color-mix(in srgb, var(--drc-page-bg) 55%, var(--drc-surface));
+  z-index: 5;
+  background: color-mix(in srgb, var(--drc-page-bg) 70%, var(--drc-surface));
   font-weight: 700;
   font-size: 0.75rem;
   color: var(--drc-text-muted);
@@ -89,18 +95,35 @@
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.35rem 0.55rem;
+  padding: 0.25rem 0.55rem;
   min-width: 0;
   background: var(--drc-surface);
 }
 
-.module-paket-kalender .pk-row--head .pk-cell { background: transparent; }
+/* Hanya No + Paket menempel; Metode/Status ikut scroll horizontal. */
+.module-paket-kalender .pk-sticky {
+  position: sticky;
+  z-index: 2;
+  background: var(--drc-surface);
+  box-shadow: 1px 0 0 var(--drc-border);
+}
 
-.module-paket-kalender .pk-sticky { position: sticky; z-index: 2; }
-.module-paket-kalender .pk-sticky-no { left: 0; justify-content: center; z-index: 3; }
+.module-paket-kalender .pk-sticky-no {
+  left: 0;
+  justify-content: center;
+  z-index: 3;
+}
+
 .module-paket-kalender .pk-sticky-paket { left: 2.5rem; }
-.module-paket-kalender .pk-sticky-metode { left: 18.5rem; }
-.module-paket-kalender .pk-sticky-status { left: 26.5rem; }
+
+.module-paket-kalender .pk-row--head .pk-sticky {
+  z-index: 6;
+  background: color-mix(in srgb, var(--drc-page-bg) 70%, var(--drc-surface));
+}
+
+.module-paket-kalender .pk-row--head .pk-cell:not(.pk-sticky):not(.pk-axis) {
+  background: color-mix(in srgb, var(--drc-page-bg) 70%, var(--drc-surface));
+}
 
 .module-paket-kalender .pk-name { flex-direction: column; align-items: flex-start; gap: 0; }
 .module-paket-kalender .pk-name small { color: var(--drc-text-muted); }
@@ -131,16 +154,25 @@
 
 .module-paket-kalender .pk-months span,
 .module-paket-kalender .pk-weeks span {
-  padding: 0.2rem 0.15rem;
+  padding: 0.15rem 0.1rem;
   border-left: 1px solid var(--drc-border);
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: clip;
+  line-height: 1.2;
+}
+
+.module-paket-kalender .pk-weeks span {
+  font-size: 0.62rem;
+  font-weight: 500;
 }
 
 .module-paket-kalender .pk-track {
+  display: flex;
+  align-items: stretch;
   position: relative;
-  padding: 0;
+  padding: 0.2rem 0;
   border-left: 1px solid var(--drc-border);
   background-image: linear-gradient(to right, color-mix(in srgb, var(--drc-border) 70%, transparent) 1px, transparent 1px);
   background-size: calc(100% / var(--pk-weeks, 53)) 100%;
@@ -157,19 +189,59 @@
   pointer-events: none;
 }
 
-.module-paket-kalender .pk-bar {
+.module-paket-kalender .pk-lanes {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+  padding-right: 0.35rem;
+  overflow: visible;
+}
+
+.module-paket-kalender .pk-lane {
+  position: relative;
+  height: 0.7rem;
+  min-width: 0;
+  overflow: visible;
+}
+
+/* Label T/R sedikit di kiri awal batang pertama jalur. */
+.module-paket-kalender .pk-lane-tag {
   position: absolute;
   top: 50%;
-  transform: translateY(-50%);
-  height: 1.35rem;
+  transform: translate(-100%, -50%);
+  margin-left: -0.3rem;
+  font-size: 0.52rem;
+  font-weight: 700;
+  color: var(--drc-text-muted);
+  line-height: 1;
+  z-index: 3;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Bila batang menempel tepi kiri, letakkan label di dalam awal batang dengan jarak kecil. */
+.module-paket-kalender .pk-lane-tag.is-flush {
+  transform: translate(0, -50%);
+  margin-left: 0.3rem;
+  color: #fff;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
+}
+
+/* Tanpa radius antar tahap agar segmen menyambung jadi satu batang. */
+.module-paket-kalender .pk-bar {
+  position: absolute;
+  top: 0;
+  height: 100%;
   min-width: 4px;
-  border-radius: 0.4rem;
+  border-radius: 0;
   z-index: 1;
 }
 
-.module-paket-kalender .pk-bar.is-fade { opacity: 0.4; }
 .module-paket-kalender .pk-bar.is-hatch {
-  background-image: repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(255, 255, 255, 0.45) 5px, rgba(255, 255, 255, 0.45) 10px);
+  background-image: repeating-linear-gradient(45deg, transparent, transparent 4px, rgba(255, 255, 255, 0.45) 4px, rgba(255, 255, 255, 0.45) 8px);
 }
 
 .module-paket-kalender .pk-bar--pengumuman { background-color: #2563eb; }
@@ -186,10 +258,16 @@
 .module-paket-kalender .pk-bar--lain { background-color: #64748b; }
 
 .module-paket-kalender .pk-unset {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
   padding: 0 0.6rem;
   font-size: 0.75rem;
   font-style: italic;
   color: var(--drc-text-muted);
+  z-index: 1;
+  pointer-events: none;
 }
 
 .module-paket-kalender .pk-legend {

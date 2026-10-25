@@ -7,6 +7,7 @@ import Button from 'primevue/button';
 import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
 import { useApi } from '@/composables/useApi';
+import { useProcurementProcessVendor } from '@/composables/useProcurementProcessVendor';
 import { useUtils } from '@/composables/useUtils';
 import RefStatusTag from './RefStatusTag.vue';
 import TahapVendorPanel from './TahapVendorPanel.vue';
@@ -30,9 +31,10 @@ const emit = defineEmits(['back']);
 // ============================================================
 // COMPOSABLES
 // ============================================================
-// Dispatcher API + formatter
+// Dispatcher API + formatter + buka kertas kerja tahapan
 const { module } = useApi();
 const { formatUserFacingError, formatDate } = useUtils();
+const { openProcurementProcessVendor } = useProcurementProcessVendor(props.moduleId);
 
 // ============================================================
 // STATE
@@ -133,7 +135,15 @@ onMounted(load);
           </div>
         </div>
         <div class="pl-d-hero-side">
-          <div class="pl-d-actions"><Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="emit('back')" /></div>
+          <div class="pl-d-actions">
+            <Button
+              label="Kertas Kerja"
+              icon="pi pi-sitemap"
+              size="small"
+              @click="openProcurementProcessVendor({ paket_id: paketId, paket_judul: data.paket_judul, paket_kode: data.paket_kode })"
+            />
+            <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="emit('back')" />
+          </div>
         </div>
       </section>
 

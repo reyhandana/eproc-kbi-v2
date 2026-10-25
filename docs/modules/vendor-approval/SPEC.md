@@ -4,29 +4,47 @@
 |-------|-------|
 | Status | Implemented |
 | Requirement | BRD: model verifikasi vendor — onboarding bertahap dengan approval |
+| Plan | Vendor usulan + onboarding (via vendor-approval) |
 
 ## Tujuan Modul
 
-Daftar tugas dan keputusan approver untuk onboarding penyedia (model `staged_onboarding`), varian tugas/persetujuan standar rule 25 (acuan `plan-approval` / `procurement-request-approval`). Menu **Approval Vendor** di grup Vendor Management.
+Antrian **Onboarding Penyedia**: daftar tugas dan keputusan approver untuk kelengkapan data penyedia (model `staged_onboarding`), sebelum masuk **Manajemen Vendor**. Menu di grup Vendor Management (nama modul: Onboarding Penyedia).
+
+Sumber masuk antrian:
+
+1. Registrasi mandiri / penyedia yang `vendor_submit` (modul vendor / penyedia-data).
+2. Usulan unit yang diajukan (`usulan_submit` di `vendor-usulan`) → status `pending` + instance `vendor_onboarding`.
 
 ## Flow
 
-1. Penyedia diajukan (`vendor_submit` di modul vendor) saat model verifikasi = `staged_onboarding` → status Menunggu Verifikasi, instance approval tipe `vendor_onboarding` dibuat dari alur master berflag `vendor_onboarding`.
-2. Approver membuka daftar (default "Menunggu Anda"), meninjau profil, dokumen legalitas, PIC/pengurus/rekening + timeline persetujuan, lalu **Setujui / Tolak / Kembalikan** (catatan wajib ≥ 3 karakter untuk tolak/kembalikan).
-3. Keputusan dan sinkron status penyedia dalam satu transaksi (`syncVendorOnboarding`): disetujui → `active` (terverifikasi), ditolak → `rejected`, dikembalikan → `draft`. Baris `vendor_verifikasi` model `staged_onboarding` + `vendor_riwayat` dicatat.
+1. Penyedia/usulan diajukan → status Menunggu Verifikasi (`pending`), instance approval tipe `vendor_onboarding` dari alur master berflag `vendor_onboarding`.
+2. Approver membuka daftar (default "Menunggu Anda"), meninjau profil/dokumen/PIC bila sudah dilengkapi, lalu **Setujui / Tolak / Kembalikan**.
+3. Sinkron (`syncVendorOnboarding`): setuju → `active` (tampil di Manajemen Vendor); tolak → `rejected`; kembalikan → `draft`.
 
-## Daftar option/action
+## Aktor
 
-`data_list`, `approval_list`, `approval_get`, `approval_decide`. Grup: `developer`, `approver`.
+Grup: `developer`, `approver` (+ assignment lewat alur).
 
-## Tabel dibaca/ditulis
+## option/action
 
-`approval_instance`, `approval_tugas`, `vendor` (status), `vendor_verifikasi`, `vendor_riwayat`, `vendor_user`, `vendor_dokumen`, `vendor_pengurus`, `vendor_bank`, `md_alur*`.
+`data_list`, `approval_list`, `approval_get`, `approval_decide`.
 
-## Dependensi Helper `_shared`
+## Tabel
 
-`eprocVendorApproval.ts`, `eprocApproval.ts`, `eprocAlurResolver.ts` (langkah Jabatan/Organisasi tidak lagi mensyaratkan penempatan pemohon).
+`approval_instance`, `approval_tugas`, `vendor` (status), `vendor_verifikasi`, `vendor_riwayat`, terkait dokumen/PIC bila ada, `md_alur*`.
 
-## Bukan Tanggung Jawab Modul Ini
+## Hubungan modul
 
-Pengajuan, verifikasi sederhana, dan review kepatuhan — modul `vendor`.
+| Modul | Mekanisme |
+|-------|-----------|
+| `vendor-usulan` | Submit usulan → pending + start onboarding |
+| `vendor` / `penyedia-data` | `vendor_submit` registrasi/lengkapi |
+| `vendor` (Manajemen) | Hanya menampilkan `active` / `deactivated` / `blacklisted` |
+
+## Konfigurasi
+
+Tenant harus punya alur master berflag `vendor_onboarding` (model `staged_onboarding`). Tanpa alur, submit usulan/registrasi gagal dengan pesan konfigurasi.
+
+## Bukan tanggung jawab
+
+Entry usulan ringkas (`vendor-usulan-edit`); CRUD operasional pasca-aktif (`vendor` / `vendor-edit`).

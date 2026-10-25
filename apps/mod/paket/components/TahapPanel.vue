@@ -12,7 +12,7 @@ import PengumumanBody from './stages/pengumuman/PengumumanBody.vue';
 import AanwijzingPanel from './stages/aanwijzing/AanwijzingPanel.vue';
 import NegoBody from './stages/klarifikasi_negosiasi/NegoBody.vue';
 import PenetapanBody from './stages/penetapan_pemenang/PenetapanBody.vue';
-import PenilaianBody from './stages/evaluasi_teknis/PenilaianBody.vue';
+import PenilaianBody from './stages/evaluasi/PenilaianBody.vue';
 import SanggahBody from './stages/masa_sanggah/SanggahBody.vue';
 import SpkBody from './stages/po_spk/SpkBody.vue';
 import BcSesiBody from './stages/beauty_contest/BcSesiBody.vue';
@@ -91,10 +91,10 @@ function tgl(v) {
     <AanwijzingPanel v-else-if="kode === 'aanwijzing'" :module-id="moduleId" :tahap="tahap" :paket-aktif="paketAktif" @changed="emit('changed')" />
     <!-- Beauty contest: sesi, daftar hadir, berita acara -->
     <BcSesiBody v-else-if="kode === 'beauty_contest'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" :paket-aktif="paketAktif" @changed="emit('changed')" />
-    <!-- Pemasukan SPH: peserta, pemeriksaan, ronde -->
+    <!-- Bidding: peserta, pemeriksaan, ronde -->
     <SphBody v-else-if="kode === 'penawaran_harga'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" @changed="emit('changed')" />
     <!-- Evaluasi teknis: matriks penilaian dinamis -->
-    <PenilaianBody v-else-if="kode === 'evaluasi_teknis'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" :paket-aktif="paketAktif" @changed="emit('changed')" />
+    <PenilaianBody v-else-if="kode === 'evaluasi'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" :paket-aktif="paketAktif" @changed="emit('changed')" />
     <!-- Klarifikasi/negosiasi: peserta, detail negosiasi, berita acara -->
     <NegoBody v-else-if="kode === 'klarifikasi_negosiasi'" :module-id="moduleId" :paket-tahap-id="tahap.paket_tahap_id" :paket-aktif="paketAktif" @changed="emit('changed')" />
     <!-- Penetapan pemenang: ranking, rekomendasi, penetapan, detail pemenang -->

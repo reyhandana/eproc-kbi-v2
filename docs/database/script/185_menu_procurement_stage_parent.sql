@@ -22,6 +22,7 @@ BEGIN
             'pemasukan-penawaran',
             'prakualifikasi',
             'pascakualifikasi',
+            'stage-evaluasi',
             'evaluasi-teknis',
             'negosiasi',
             'masa-sanggah',

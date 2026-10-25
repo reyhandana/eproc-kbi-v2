@@ -10,6 +10,8 @@
 
 > **Bahan paparan (2026-10-23):** pada sesi **E-Beauty Contest** (metode `hybrid`) yang masih aktif, penyedia mengunggah/menghapus bahan paparan sendiri dari daftar ini (ikon *Bahan paparan*; action `beauty_contest_berkas_upload` jenis `paparan` + `beauty_contest_berkas_delete`, skrip `258`). Guard di server: sesi milik sendiri, metode `hybrid`, status dijadwalkan/berlangsung.
 
+> **UI daftar panitia (2026-10-23):** `BcListView` tidak lagi menampilkan cabang UI penyedia (kehadiran, paparan, chat dari daftar). Daftar ini ditujukan tampilan panitia; filter data penyedia tetap di server bila grup `vendor` membuka modul.
+
 ## Tujuan Modul
 Menu sendiri untuk tahap **Beauty Contest**: daftar sesi per paket dengan kolom aksi, lalu detail untuk menjadwalkan sesi presentasi, memverifikasi kehadiran penyedia, mengisi penilaian, dan mengelola berita acara. Satu modul melayani **panitia** (`tim-pengadaan`) dan **penyedia** (`vendor`, own-data).
 

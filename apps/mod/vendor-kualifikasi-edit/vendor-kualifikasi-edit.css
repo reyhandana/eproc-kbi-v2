@@ -1,0 +1,482 @@
+/* Form penyedia (satu tab penuh) — standar UI rule 25, acuan modul plan */
+
+@import '../_shared/eprocTransactionEditShell.css';
+
+.module-vendor-kualifikasi-edit {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --ue-text-muted: var(--drc-text-muted);
+  --ue-border: var(--drc-border);
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-info: var(--p-blue-500, #3b82f6);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+  --drc-info-soft: color-mix(in srgb, var(--drc-info) 14%, transparent);
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--fw-font-size-md, var(--fw-font-size-base, 0.875rem));
+  color: var(--drc-text);
+  position: absolute;
+  inset: 0;
+  left: calc(-1 * var(--fw-content-padding, 1rem));
+  right: calc(-1 * var(--fw-content-padding, 1rem));
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Header putih: tile ikon + judul + status */
+.module-vendor-kualifikasi-edit .re-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: var(--drc-surface);
+  border-bottom: 1px solid var(--drc-border);
+}
+
+.module-vendor-kualifikasi-edit .re-head-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  font-size: 1.2rem;
+  background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+  color: var(--drc-primary);
+}
+
+.module-vendor-kualifikasi-edit .re-title { margin: 0; font-size: 1.15rem; font-weight: 700; }
+.module-vendor-kualifikasi-edit .re-subtitle { margin: 0.1rem 0 0; color: var(--drc-text-muted); font-size: 0.82rem; }
+.module-vendor-kualifikasi-edit .re-head-status { margin-left: auto; }
+
+/* Badan bisa di-scroll; anak tidak menyusut */
+.module-vendor-kualifikasi-edit .re-body {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-block: 0.75rem 1.25rem;
+  background: var(--drc-page-bg);
+}
+
+.module-vendor-kualifikasi-edit .re-body > * { flex: 0 0 auto; }
+
+/* Footer aksi tetap di bawah */
+.module-vendor-kualifikasi-edit .re-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-block: 0.6rem;
+  background: var(--drc-surface);
+  border-top: 1px solid var(--drc-border);
+}
+
+.module-vendor-kualifikasi-edit .pld-span-2 { grid-column: span 2; }
+@media (max-width: 640px) { .module-vendor-kualifikasi-edit .pld-span-2 { grid-column: auto; } }
+.module-vendor-kualifikasi-edit .pld-card { background: var(--drc-surface); border: 1px solid var(--drc-border); border-radius: 0.75rem; padding: 0.9rem 1rem; }
+.module-vendor-kualifikasi-edit .pld-side { position: sticky; top: 0; }
+
+/* Badge status */
+.module-vendor-kualifikasi-edit .drc-status-tag { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.22rem 0.65rem 0.22rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.module-vendor-kualifikasi-edit .drc-status-tag--active { background: var(--drc-success-soft); color: #15803d; }
+.module-vendor-kualifikasi-edit .drc-status-tag--warn { background: var(--drc-warn-soft); color: #b45309; }
+.module-vendor-kualifikasi-edit .drc-status-tag--danger { background: var(--drc-danger-soft); color: #b91c1c; }
+.module-vendor-kualifikasi-edit .drc-status-tag--info { background: var(--drc-info-soft); color: #1d4ed8; }
+.module-vendor-kualifikasi-edit .drc-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+
+/* ── Bagian form (kartu, ringkasan, kelengkapan) ── */
+.module-vendor-kualifikasi-edit .pld-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .module-vendor-kualifikasi-edit .pld-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-vendor-kualifikasi-edit .pld-main,
+.module-vendor-kualifikasi-edit .pld-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.module-vendor-kualifikasi-edit .pld-side {
+  position: sticky;
+  top: 0;
+}
+
+.module-vendor-kualifikasi-edit .pld-card {
+  background: var(--fw-bg2, var(--p-content-background, #fff));
+  border: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  border-radius: 0.75rem;
+  padding: 0.9rem 1rem;
+}
+
+.module-vendor-kualifikasi-edit .pld-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.module-vendor-kualifikasi-edit .pld-card-title .pi {
+  color: var(--p-primary-color, #2563eb);
+  font-size: 1.1rem;
+}
+
+.module-vendor-kualifikasi-edit .pld-fields {
+  display: grid;
+  gap: 0.75rem 1rem;
+}
+
+.module-vendor-kualifikasi-edit .pld-fields--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.module-vendor-kualifikasi-edit .pld-fields--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .module-vendor-kualifikasi-edit .pld-fields--2,
+  .module-vendor-kualifikasi-edit .pld-fields--3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-vendor-kualifikasi-edit .pld-field label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.module-vendor-kualifikasi-edit .pld-req {
+  color: #ef4444;
+}
+
+.module-vendor-kualifikasi-edit .pld-hint {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-vendor-kualifikasi-edit .pld-textarea {
+  position: relative;
+}
+
+.module-vendor-kualifikasi-edit .pld-counter {
+  position: absolute;
+  right: 0.7rem;
+  bottom: 0.45rem;
+  font-size: 0.75rem;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  pointer-events: none;
+}
+
+.module-vendor-kualifikasi-edit .pld-summary-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 0.8rem;
+}
+
+.module-vendor-kualifikasi-edit .pld-tile {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--p-primary-color, #2563eb) 12%, transparent);
+  color: var(--p-primary-color, #2563eb);
+}
+
+.module-vendor-kualifikasi-edit .pld-summary-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.module-vendor-kualifikasi-edit .pld-summary-sub {
+  margin: 0.1rem 0 0;
+  font-size: 0.75rem;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-vendor-kualifikasi-edit .pld-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 0;
+}
+
+.module-vendor-kualifikasi-edit .pld-summary-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: start;
+  font-size: 0.8rem;
+}
+
+.module-vendor-kualifikasi-edit .pld-summary-row dt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-vendor-kualifikasi-edit .pld-summary-row dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.module-vendor-kualifikasi-edit .pld-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.module-vendor-kualifikasi-edit .pld-progress-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.module-vendor-kualifikasi-edit .pld-bar {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  overflow: hidden;
+}
+
+.module-vendor-kualifikasi-edit .pld-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #16a34a;
+  transition: width 0.2s ease;
+}
+
+.module-vendor-kualifikasi-edit .pld-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.module-vendor-kualifikasi-edit .pld-check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.3rem 0.1rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.module-vendor-kualifikasi-edit .pld-check-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, #64748b 20%, transparent);
+  color: #64748b;
+  font-size: 0.6rem;
+}
+
+.module-vendor-kualifikasi-edit .pld-check-dot--ok {
+  background: #16a34a;
+  color: #fff;
+}
+
+.module-vendor-kualifikasi-edit .pld-check-name {
+  flex: 1;
+  text-align: left;
+}
+
+.module-vendor-kualifikasi-edit .pld-check-count {
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-vendor-kualifikasi-edit .pld-check-detail {
+  margin: 0.1rem 0 0.35rem 1.9rem;
+  font-size: 0.75rem;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-vendor-kualifikasi-edit .pld-doc-warn {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid color-mix(in srgb, #f59e0b 35%, transparent);
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+  font-size: 0.75rem;
+}
+
+.module-vendor-kualifikasi-edit .pld-doc-warn > .pi:first-child {
+  color: #f59e0b;
+  font-size: 1.1rem;
+}
+
+.module-vendor-kualifikasi-edit .pld-doc-warn div {
+  flex: 1;
+}
+
+.module-vendor-kualifikasi-edit .pld-doc-warn strong {
+  display: block;
+  font-size: 0.8rem;
+  color: #b45309;
+}
+
+.module-vendor-kualifikasi-edit .pld-doc-warn span {
+  color: #b45309;
+}
+
+html.p-dark .pld-doc-warn strong,
+html.p-dark .pld-doc-warn span,
+html[data-theme='dark'] .pld-doc-warn strong,
+html[data-theme='dark'] .pld-doc-warn span {
+  color: #fbbf24;
+}
+
+/* ── Tambahan khas form penyedia ── */
+.module-vendor-kualifikasi-edit .pld-hint { display: block; margin-top: 0.3rem; color: var(--drc-text-muted); }
+.module-vendor-kualifikasi-edit .re-loading { display: flex; justify-content: center; padding: 2rem; }
+.module-vendor-kualifikasi-edit .re-footer-spacer { flex: 1; }
+.module-vendor-kualifikasi-edit .re-footer { align-items: center; }
+.module-vendor-kualifikasi-edit .pl-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%; overflow-x: auto; }
+
+/* Strip tab bernomor (gaya pil, mengikuti token RUP) */
+.module-vendor-kualifikasi-edit .ve-tabs {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+}
+
+.module-vendor-kualifikasi-edit .ve-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 0 0 auto;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 999px;
+  background: var(--drc-surface);
+  color: var(--drc-text);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.module-vendor-kualifikasi-edit .ve-tab--on {
+  border-color: var(--drc-primary);
+  background: color-mix(in srgb, var(--drc-primary) 10%, var(--drc-surface));
+  color: var(--drc-primary);
+  font-weight: 700;
+}
+
+.module-vendor-kualifikasi-edit .ve-tab--lock { opacity: 0.55; }
+
+.module-vendor-kualifikasi-edit .ve-tab-num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, #64748b 18%, transparent);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.module-vendor-kualifikasi-edit .ve-tab--on .ve-tab-num { background: var(--drc-primary); color: #fff; }
+.module-vendor-kualifikasi-edit .ve-toolbar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+.module-vendor-kualifikasi-edit .ve-actions { display: flex; gap: 0.1rem; }
+.module-vendor-kualifikasi-edit .ve-empty { padding: 1rem; text-align: center; color: var(--drc-text-muted); }
+.module-vendor-kualifikasi-edit .ve-check { display: flex; align-items: center; gap: 0.5rem; }
+.module-vendor-kualifikasi-edit .ve-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+.module-vendor-kualifikasi-edit .ve-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.3rem 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--drc-primary) 10%, transparent);
+  font-size: 0.8rem;
+}
+
+.module-vendor-kualifikasi-edit .ve-chip-x { border: 0; background: transparent; cursor: pointer; color: var(--drc-text-muted); }
+
+/* Isi dialog baris (di-teleport keluar root modul → gaya global .ve-dialog) */
+.ve-dialog .ve-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; }
+.ve-dialog .ve-field label { display: block; margin-bottom: 0.3rem; font-size: 0.8rem; font-weight: 600; }
+.ve-dialog .ve-span-2 { grid-column: span 2; }
+.ve-dialog .ve-check { display: flex; align-items: center; gap: 0.5rem; }
+.ve-dialog .pld-req { color: #ef4444; }
+@media (max-width: 640px) { .ve-dialog .ve-form-grid { grid-template-columns: minmax(0, 1fr); } .ve-dialog .ve-span-2 { grid-column: auto; } }
+
+/* Pratinjau gambar logo / KOP hasil unggah */
+.module-vendor-kualifikasi-edit .ve-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 6rem;
+  margin-top: 0.5rem;
+  border: 1px solid var(--drc-border, var(--fw-border, #e2e8f0));
+  border-radius: 0.4rem;
+  object-fit: contain;
+  background: var(--drc-surface, #fff);
+}
+
+/* Tautan "Lihat berkas" di bawah pratinjau logo / KOP */
+.module-vendor-kualifikasi-edit .ve-view-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--drc-primary, var(--fw-accent, #2563eb));
+  text-decoration: none;
+}

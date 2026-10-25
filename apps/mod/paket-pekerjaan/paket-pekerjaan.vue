@@ -4,12 +4,10 @@
 // ============================================================
 import { computed, ref } from 'vue';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { usePaketPekerjaanEdit } from '@/composables/usePaketPekerjaanEdit';
+import { usePaketPekerjaanView } from '@/composables/usePaketPekerjaanView';
 import { useAuthStore } from '@/stores/auth';
-import ApplyWizard from './components/ApplyWizard.vue';
-import PengumumanDetailView from './components/PengumumanDetailView.vue';
 import PengumumanListView from './components/PengumumanListView.vue';
-import SayaDetailView from './components/SayaDetailView.vue';
-import SayaListView from './components/SayaListView.vue';
 import './paket-pekerjaan.css';
 
 // ============================================================
@@ -18,6 +16,8 @@ import './paket-pekerjaan.css';
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'paket-pekerjaan';
 const auth = useAuthStore();
+const { openPaketPekerjaanView } = usePaketPekerjaanView(MODULE_ID);
+const { openPaketPekerjaanEdit } = usePaketPekerjaanEdit(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -55,59 +55,29 @@ const breadcrumbCurrent = computed(() => {
 // ============================================================
 // STATE
 // ============================================================
-/** Layar aktif: list | detail | apply | saya-detail. */
-const currentView = ref('list');
-/** Tab daftar aktif: pengumuman | saya. */
-const tab = ref('pengumuman');
-/** paket_id layar detail/apply/saya-detail. */
-const activePaketId = ref('');
 /** Error muat halaman (AppPageAlert). */
 const pageError = ref('');
 /** Ref daftar agar bisa reload tanpa remount. */
 const pengumumanRef = ref(null);
-const sayaRef = ref(null);
 
 // ============================================================
 // NAVIGASI
 // ============================================================
-/** Kembali ke daftar; muat ulang kedua tab karena status Apply berubah. */
-function goList() {
-  currentView.value = 'list';
-  pageError.value = '';
-  void pengumumanRef.value?.reload?.();
-  void sayaRef.value?.reload?.();
-}
-
-/** Buka detail pengumuman satu paket. */
+/** Buka detail pengumuman. */
 function goDetail(row) {
-  activePaketId.value = String(row.paket_id);
-  currentView.value = 'detail';
+  openPaketPekerjaanView(row);
 }
 
 /** Buka wizard Apply. */
 function goApply(row) {
-  activePaketId.value = String(row.paket_id);
-  currentView.value = 'apply';
-}
-
-/** Buka detail keikutsertaan di Paket Saya. */
-function goSaya(row) {
-  activePaketId.value = String(row.paket_id);
-  currentView.value = 'saya-detail';
-}
-
-/** Apply berhasil: tampilkan Paket Saya dengan detail paket tersebut. */
-function onApplied(paketId) {
-  activePaketId.value = String(paketId);
-  tab.value = 'saya';
-  currentView.value = 'saya-detail';
+  openPaketPekerjaanEdit(row);
 }
 </script>
 
 <template>
-  <div class="module-paket-pekerjaan">
+  <div class="module-paket-pekerjaan pp-portal">
     <!-- ── Daftar (tetap mounted agar filter tidak hilang) ── -->
-    <div v-show="currentView === 'list'" class="pl-page">
+    <div class="pl-page">
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
       <nav class="pl-crumbs" aria-label="Breadcrumb">
         <i class="pi pi-home" aria-hidden="true"></i>
@@ -122,17 +92,7 @@ function onApplied(paketId) {
         </div>
       </header>
 
-      <nav class="pp-tabs" role="tablist" aria-label="Tampilan paket pekerjaan">
-        <button type="button" role="tab" class="pp-tab" :class="{ 'pp-tab--on': tab === 'pengumuman' }" :aria-selected="tab === 'pengumuman'" @click="tab = 'pengumuman'">Pengumuman</button>
-        <button type="button" role="tab" class="pp-tab" :class="{ 'pp-tab--on': tab === 'saya' }" :aria-selected="tab === 'saya'" @click="tab = 'saya'">Paket Saya</button>
-      </nav>
-
-      <PengumumanListView v-show="tab === 'pengumuman'" ref="pengumumanRef" :module-id="MODULE_ID" @view="goDetail" @apply="goApply" @error="(m) => (pageError = m)" />
-      <SayaListView v-show="tab === 'saya'" ref="sayaRef" :module-id="MODULE_ID" @view="goSaya" @error="(m) => (pageError = m)" />
+      <PengumumanListView ref="pengumumanRef" :module-id="MODULE_ID" @view="goDetail" @apply="goApply" @error="(m) => (pageError = m)" />
     </div>
-
-    <PengumumanDetailView v-if="currentView === 'detail'" :key="activePaketId" :module-id="MODULE_ID" :paket-id="activePaketId" :breadcrumb-group="breadcrumbGroup" :breadcrumb-current="breadcrumbCurrent" @back="goList" @apply="goApply" />
-    <ApplyWizard v-if="currentView === 'apply'" :key="activePaketId" :module-id="MODULE_ID" :paket-id="activePaketId" :breadcrumb-group="breadcrumbGroup" :breadcrumb-current="breadcrumbCurrent" @back="goList" @done="onApplied" />
-    <SayaDetailView v-if="currentView === 'saya-detail'" :key="activePaketId" :module-id="MODULE_ID" :paket-id="activePaketId" :breadcrumb-group="breadcrumbGroup" :breadcrumb-current="breadcrumbCurrent" @back="goList" />
   </div>
 </template>

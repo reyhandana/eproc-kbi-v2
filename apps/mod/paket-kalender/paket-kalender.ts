@@ -69,6 +69,8 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
                 't.tahap_nama',
                 'pt.paket_tahap_mulai as mulai',
                 'pt.paket_tahap_selesai as selesai',
+                'pt.paket_tahap_dibuka_pada as dibuka',
+                'pt.paket_tahap_ditutup_pada as ditutup',
                 'pt.paket_tahap_status',
                 'pt.paket_tahap_urutan as urutan',
             )) as KalenderTahapIn[];

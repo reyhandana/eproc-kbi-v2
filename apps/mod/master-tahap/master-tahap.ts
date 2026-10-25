@@ -9,6 +9,7 @@ import {
     parseModuleIds,
     parseOptionalBobot,
     parseOptionalNumber,
+    requireInt,
     requireText,
     requireUuid,
     TAHAP_KATEGORI,
@@ -35,6 +36,19 @@ function parseOptionalDefaultDay(value: unknown): number | null {
         throw errValidate('Default hari harus bilangan bulat 0 atau lebih.');
     }
     return n;
+}
+
+/** Urutan tampilan katalog; kosong → 0. */
+function parseTahapUrutan(value: unknown, fallback = 0): number {
+    if (value === undefined || value === null || value === '') {
+        return fallback;
+    }
+    return requireInt(value, 'Urutan tahap tidak valid.');
+}
+
+/** True bila kolom tahap_urutan sudah ada (skrip 267). */
+async function hasTahapUrutan(knex: Knex): Promise<boolean> {
+    return knex.schema.hasColumn(MD_TABLE.tahap, 'tahap_urutan');
 }
 
 /** tenant_id sesi — pesan ramah bila meta kosong. */
@@ -284,8 +298,9 @@ async function tahapList(knex: Knex, params: Record<string, unknown>) {
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: 't.tahap_id' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
     const hasLink = await knex.schema.hasTable(MD_TABLE.tahapModule);
-    const rows = hasLink
-        ? await q
+    const orderUrutan = await hasTahapUrutan(knex);
+    let listQ = hasLink
+        ? q
               .clone()
               .leftJoin(`${MD_TABLE.tahapModule} as tm`, 'tm.tahap_id', 't.tahap_id')
               .leftJoin('fw_modules as m', 'm.module_id', 'tm.module_id')
@@ -297,10 +312,13 @@ async function tahapList(knex: Knex, params: Record<string, unknown>) {
                   knex.raw("string_agg(m.name, ', ' ORDER BY m.name) as module_nama"),
               )
               .groupBy('t.tahap_id')
-              .orderBy('t.tahap_kode', 'asc')
-              .offset(offset)
-              .limit(limit)
-        : await q.clone().select('t.*').orderBy('t.tahap_kode', 'asc').offset(offset).limit(limit);
+        : q.clone().select('t.*');
+    if (orderUrutan) {
+        listQ = listQ.orderBy('t.tahap_urutan', 'asc').orderBy('t.tahap_nama', 'asc');
+    } else {
+        listQ = listQ.orderBy('t.tahap_kode', 'asc');
+    }
+    const rows = await listQ.offset(offset).limit(limit);
     const mapped = (rows as Array<Record<string, unknown>>).map((row) => ({
         ...row,
         module_ids: parseModuleIds(row.module_ids),
@@ -313,6 +331,7 @@ async function tahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     await assertTable(knex, MD_TABLE.tahap);
     const tenantId = tenantOf(ctx);
     const hasDefaultDay = await knex.schema.hasColumn(MD_TABLE.tahap, 'default_day');
+    const withUrutan = await hasTahapUrutan(knex);
     const row: Record<string, unknown> = {
         tahap_kode: requireText(params.tahap_kode, 'Kode tahap wajib diisi.'),
         tahap_nama: requireText(params.tahap_nama, 'Nama tahap wajib diisi.'),
@@ -322,6 +341,9 @@ async function tahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     };
     if (hasDefaultDay) {
         row.default_day = parseOptionalDefaultDay(params.default_day);
+    }
+    if (withUrutan) {
+        row.tahap_urutan = parseTahapUrutan(params.tahap_urutan, 0);
     }
     try {
         const inserted = firstReturning(await knex(MD_TABLE.tahap).insert(row).returning('*'));
@@ -341,6 +363,7 @@ async function tahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     const id = requireUuid(params.tahap_id, 'Tahap belum dipilih.');
     const before = await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', id);
     const hasDefaultDay = await knex.schema.hasColumn(MD_TABLE.tahap, 'default_day');
+    const withUrutan = await hasTahapUrutan(knex);
     const patch: Record<string, unknown> = {
         tahap_kode: requireText(params.tahap_kode, 'Kode tahap wajib diisi.'),
         tahap_nama: requireText(params.tahap_nama, 'Nama tahap wajib diisi.'),
@@ -350,6 +373,9 @@ async function tahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     };
     if (hasDefaultDay) {
         patch.default_day = parseOptionalDefaultDay(params.default_day);
+    }
+    if (withUrutan) {
+        patch.tahap_urutan = parseTahapUrutan(params.tahap_urutan, Number(before.tahap_urutan ?? 0));
     }
     try {
         const after = firstReturning(
@@ -405,13 +431,14 @@ async function kriteriaList(knex: Knex, ctx: Ctx, params: Record<string, unknown
     }
     const countRow = await q.clone().clearSelect().clearOrder().countDistinct({ c: 'ke.kriteria_evaluasi_id' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
-    const rows = await q
-        .clone()
-        .select('ke.*', 't.tahap_kode', 't.tahap_nama')
-        .orderBy('t.tahap_kode', 'asc')
-        .orderBy('ke.kriteria_nama', 'asc')
-        .offset(offset)
-        .limit(limit);
+    const orderUrutan = await hasTahapUrutan(knex);
+    let listQ = q.clone().select('ke.*', 't.tahap_kode', 't.tahap_nama');
+    if (orderUrutan) {
+        listQ = listQ.orderBy('t.tahap_urutan', 'asc').orderBy('t.tahap_nama', 'asc');
+    } else {
+        listQ = listQ.orderBy('t.tahap_kode', 'asc');
+    }
+    const rows = await listQ.orderBy('ke.kriteria_nama', 'asc').offset(offset).limit(limit);
     return listResponse(rows, total, page, limit);
 }
 

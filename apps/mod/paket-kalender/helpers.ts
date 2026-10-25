@@ -49,6 +49,10 @@ export type KalenderTahapIn = {
     tahap_nama: string;
     mulai: unknown;
     selesai: unknown;
+    /** Aktual buka tahap. */
+    dibuka?: unknown;
+    /** Aktual tutup tahap. */
+    ditutup?: unknown;
     paket_tahap_status: string;
     urutan: number;
 };
@@ -59,6 +63,8 @@ export type KalenderTahapOut = {
     tahap_nama: string;
     mulai: string | null;
     selesai: string | null;
+    dibuka: string | null;
+    ditutup: string | null;
     paket_tahap_status: string;
     urutan: number;
 };
@@ -163,12 +169,11 @@ export function clipRange(mulai: unknown, selesai: unknown, tahun: number): { st
     return { start, end };
 }
 
-/** Kelas ketebalan batang menurut status tahap. Status lain dianggap belum mulai. */
+/** Kelas batang menurut status tahap: solid (termasuk pending) atau garis miring (dilewati). */
 export function tampilanStatus(status: unknown): 'fade' | 'solid' | 'hatch' {
     const s = String(status ?? '').trim().toLowerCase();
-    if (s === 'ongoing' || s === 'closed') return 'solid';
     if (s === 'skipped') return 'hatch';
-    return 'fade';
+    return 'solid';
 }
 
 /** Sufiks kelas warna. Kode tak dikenal → `lain`. */
@@ -238,6 +243,8 @@ export function assembleKalenderRows(
             tahap_nama: String(t.tahap_nama ?? ''),
             mulai: toYmd(t.mulai),
             selesai: toYmd(t.selesai),
+            dibuka: toYmd(t.dibuka),
+            ditutup: toYmd(t.ditutup),
             paket_tahap_status: String(t.paket_tahap_status ?? 'pending'),
             urutan: Number(t.urutan ?? 0),
         });

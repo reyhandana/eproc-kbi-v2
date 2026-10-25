@@ -1,35 +1,34 @@
 <script setup>
 /**
- * Shell UI master data eProcurement: Card + AppTable + dialog CRUD (pola sipuka, perilaku CatalogPane).
+ * Shell UI master data eProcurement: list pl-page (pola stage-pengumuman) + dialog CRUD.
  */
 import { computed, onMounted, ref } from 'vue';
-import Button from 'primevue/button';
-import Card from 'primevue/card';
-import Column from 'primevue/column';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
 import AutoComplete from 'primevue/autocomplete';
+import Button from 'primevue/button';
+import Column from 'primevue/column';
+import DataTable from 'primevue/datatable';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
+import Menu from 'primevue/menu';
 import MultiSelect from 'primevue/multiselect';
 import Select from 'primevue/select';
-import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import ToggleSwitch from 'primevue/toggleswitch';
-import AppTable from '@/components/ui/AppTable.vue';
-import AppTableToolbar from '@/components/ui/AppTableToolbar.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import { useAuthStore } from '@/stores/auth';
 import EprocMasterChildPane from './EprocMasterChildPane.vue';
 import { profilBolehDitawarkanSebagaiDefault, unwrapList } from './eprocMdHelpers.ts';
+import './eprocMasterPage.css';
 
 const props = defineProps({
   moduleId: { type: String, required: true },
   title: { type: String, required: true },
+  /** Ikon fallback pemanggil; header halaman memakai metadata fw_modules. */
   icon: { type: String, default: 'ti ti-database' },
   option: { type: String, required: true },
   pk: { type: String, required: true },
@@ -51,7 +50,9 @@ const { can } = useRbac(props.moduleId);
 const toast = useToast();
 const { confirmDelete } = useSwal();
 const { formatUserFacingError } = useUtils();
-const { first, limit, rowsPerPageOptions, onPaginatorPage } = useFwTablePagination();
+const { first, limit, rowsPerPageOptions } = useFwTablePagination();
+/** Metadata modul dari pohon boot. */
+const auth = useAuthStore();
 
 /** Baris halaman ini. */
 const rows = ref([]);
@@ -87,6 +88,10 @@ const toolbarSelectOptions = ref({});
 const showChild = ref(false);
 /** Baris induk untuk CRUD anak. */
 const childParent = ref(null);
+/** Menu kebab + baris aktif. */
+const rowMenuRef = ref(null);
+/** Baris yang menu kebab-nya sedang dibuka. */
+const menuRow = ref(null);
 
 /** Boleh tambah baris. */
 const canInsert = computed(() => can(`${props.option}_insert`));
@@ -103,8 +108,85 @@ const addDisabled = computed(() => {
   }
   return false;
 });
-/** Offset nomor baris untuk paginator. */
-const rowNumberOffset = computed(() => first.value);
+/** Tampilkan kolom aksi bila ada izin atau child pane. */
+const showRowActions = computed(() => Boolean(props.child) || canUpdate.value || canDelete.value);
+/** Field highlight pertama — judul biru yang membuka form ubah. */
+const primaryField = computed(() => (props.columns || []).find((col) => col.highlight)?.field || props.columns?.[0]?.field || '');
+
+/** Cari node modul di pohon boot. */
+function findAuthModuleById(nodes, moduleId) {
+  const id = String(moduleId ?? '').trim();
+  if (!id || !Array.isArray(nodes)) return null;
+  for (const n of nodes) {
+    if (!n || typeof n !== 'object') continue;
+    if (String(n.module_id ?? '') === id) return n;
+    const found = findAuthModuleById(n.children, moduleId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Baris fw_modules untuk layar ini. */
+const fwModule = computed(() => findAuthModuleById(auth.modules, props.moduleId));
+/** Judul halaman dari metadata; fallback prop title. */
+const pageTitle = computed(() => String(fwModule.value?.name ?? '').trim() || props.title);
+/** Subjudul dari description; kosong = disembunyikan. */
+const pageSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
+/** Grup breadcrumb (segmen ke-2 menu). */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Label breadcrumb terakhir (singkatan dalam kurung, atau judul). */
+const breadcrumbCurrent = computed(() => {
+  const m = pageTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : pageTitle.value;
+});
+
+/** Halaman aktif (1-based). */
+const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
+/** Jumlah halaman. */
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / limit.value)));
+/** Jendela nomor halaman (maks. 5). */
+const pageNumbers = computed(() => {
+  const size = Math.min(5, pageCount.value);
+  let start = Math.max(1, currentPage.value - 2);
+  if (start + size - 1 > pageCount.value) start = pageCount.value - size + 1;
+  return Array.from({ length: size }, (_, i) => start + i);
+});
+/** Teks rentang baris di pager. */
+const rangeText = computed(() =>
+  total.value === 0 ? '0' : `${first.value + 1}–${Math.min(first.value + limit.value, total.value)}`,
+);
+/** Opsi baris per halaman (5/10 + opsi ≥25). */
+const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+/** Item menu kebab per baris. */
+const rowMenuItems = computed(() => {
+  const r = menuRow.value;
+  if (!r) return [];
+  const items = [];
+  if (props.child) {
+    items.push({ label: props.child.title || 'Data terkait', icon: 'pi pi-list', command: () => openChild(r) });
+  }
+  if (canUpdate.value) {
+    items.push({ label: 'Ubah', icon: 'pi pi-pencil', command: () => openEdit(r) });
+  }
+  if (canDelete.value) {
+    items.push({
+      label: 'Hapus',
+      icon: 'pi pi-trash',
+      class: 'pl-menu-danger',
+      command: () => handleDelete(r),
+    });
+  }
+  return items;
+});
+
+/** Nomor urut baris lintas halaman. */
+function rowNo(index) {
+  return first.value + index + 1;
+}
 
 /** Nilai default satu field form. */
 function defaultFieldValue(field) {
@@ -399,10 +481,34 @@ function handleSearch() {
   void loadList();
 }
 
-/** Ganti halaman paginator. */
-function onPage(event) {
-  onPaginatorPage(event);
+/** Bersihkan kata kunci lalu muat ulang. */
+function clearKeyword() {
+  keyword.value = '';
+  handleSearch();
+}
+
+/** Enter di kolom cari. */
+function onSearchKeydown(e) {
+  if (e.key === 'Enter') handleSearch();
+}
+
+/** Pindah halaman bernomor. */
+function goPage(p) {
+  const page = Math.min(Math.max(1, p), pageCount.value);
+  first.value = (page - 1) * limit.value;
   void loadList();
+}
+
+/** Ganti baris per halaman. */
+function onRowsChange() {
+  first.value = 0;
+  void loadList();
+}
+
+/** Buka menu kebab baris. */
+function openRowMenu(event, row) {
+  menuRow.value = row;
+  rowMenuRef.value?.toggle(event);
 }
 
 /** Buka form tambah. */
@@ -492,172 +598,232 @@ defineExpose({ reload: reloadAll });
 </script>
 
 <template>
-  <div class="eproc-master-page" style="font-size: var(--fw-font-size-md)">
-    <Card>
-      <template #title>
-        <div class="emp-card-head flex flex-wrap align-items-center gap-2 w-full">
-          <span class="inline-flex align-items-center gap-2">
-            <i :class="icon" aria-hidden="true" />
-            {{ title }}
-          </span>
+  <div class="eproc-master-page">
+    <div class="pl-page">
+      <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+        <i class="pi pi-home" aria-hidden="true"></i>
+        <template v-if="breadcrumbGroup">
+          <i class="pi pi-angle-right" aria-hidden="true"></i>
+          <span>{{ breadcrumbGroup }}</span>
+        </template>
+        <span class="pl-crumbs-sep">/</span>
+        <strong>{{ breadcrumbCurrent }}</strong>
+      </nav>
+
+      <header class="pl-head">
+        <div class="min-w-0">
+          <h1 class="pl-title">{{ pageTitle }}</h1>
+          <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
         </div>
-      </template>
-      <template #content>
-        <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+        <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+          <Button
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
+            size="small"
+            aria-label="Muat ulang daftar"
+            :loading="loading"
+            @click="reloadAll"
+          />
+          <Button
+            v-if="canInsert"
+            :label="addLabel"
+            icon="pi pi-plus"
+            size="small"
+            class="pl-add"
+            :disabled="addDisabled"
+            @click="openCreate"
+          />
+        </div>
+      </header>
 
-        <AppTable
-          :items="rows"
-          :loading="loading"
-          :data-key="pk"
-          row-numbers
-          :row-number-offset="rowNumberOffset"
-        >
-          <template #toolbar>
-            <AppTableToolbar>
-              <AppTableSearchBar :loading="loading" :show-filter="false" @search="handleSearch">
-                <template #search>
-                  <IconField>
-                    <InputIcon class="pi pi-search" />
-                    <InputText
-                      v-model="keyword"
-                      size="small"
-                      :placeholder="searchPlaceholder"
-                      style="min-width: 12rem; max-width: 22rem"
-                      @keyup.enter="handleSearch"
-                    />
-                  </IconField>
-                </template>
-                <template #actions>
-                  <div
-                    v-for="filter in toolbarFilters"
-                    :key="filter.key"
-                    class="emp-toolbar-filter"
-                  >
-                    <label :for="`emp-filter-${filter.key}`">{{ filter.label }}</label>
-                    <Select
-                      v-if="filter.type === 'select'"
-                      :id="`emp-filter-${filter.key}`"
-                      v-model="toolbarFilterValues[filter.key]"
-                      :options="toolbarSelectOptions[filter.key] || filter.options || []"
-                      :option-label="filter.optionLabel || 'label'"
-                      :option-value="filter.optionValue || 'value'"
-                      :placeholder="filter.placeholder || 'Pilih'"
-                      :show-clear="filter.clearable !== false"
-                      size="small"
-                      style="min-width: 7rem"
-                      @update:model-value="onToolbarFilterChange"
-                    />
-                    <InputNumber
-                      v-else
-                      :id="`emp-filter-${filter.key}`"
-                      v-model="toolbarFilterValues[filter.key]"
-                      :min="filter.min"
-                      :max="filter.max"
-                      :placeholder="filter.placeholder"
-                      size="small"
-                      :use-grouping="false"
-                      input-style="width: 6rem"
-                      @update:model-value="onToolbarFilterChange"
-                    />
-                  </div>
-                  <Button
-                    icon="pi pi-refresh"
-                    severity="secondary"
-                    outlined
-                    rounded
-                    size="small"
-                    aria-label="Muat ulang"
-                    :loading="loading"
-                    @click="reloadAll"
-                  />
-                  <Button
-                    v-if="canInsert"
-                    :label="addLabel"
-                    icon="pi pi-plus"
-                    size="small"
-                    :disabled="addDisabled"
-                    @click="openCreate"
-                  />
-                </template>
-              </AppTableSearchBar>
-            </AppTableToolbar>
-          </template>
+      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
 
-          <Column
-            v-for="col in columns"
-            :key="col.field"
-            :field="col.field"
-            :header="col.header"
-            :style="col.style || 'min-width: 8rem'"
+      <section class="pl-filters">
+        <div v-for="filter in toolbarFilters" :key="filter.key" class="pl-filter">
+          <label :for="`emp-filter-${filter.key}`">{{ filter.label }}</label>
+          <Select
+            v-if="filter.type === 'select'"
+            :id="`emp-filter-${filter.key}`"
+            v-model="toolbarFilterValues[filter.key]"
+            :options="toolbarSelectOptions[filter.key] || filter.options || []"
+            :option-label="filter.optionLabel || 'label'"
+            :option-value="filter.optionValue || 'value'"
+            :placeholder="filter.placeholder || 'Semua …'"
+            :show-clear="filter.clearable !== false"
+            size="small"
+            class="w-full"
+            @update:model-value="onToolbarFilterChange"
+          />
+          <InputNumber
+            v-else
+            :id="`emp-filter-${filter.key}`"
+            v-model="toolbarFilterValues[filter.key]"
+            :min="filter.min"
+            :max="filter.max"
+            :placeholder="filter.placeholder"
+            size="small"
+            class="w-full"
+            :use-grouping="false"
+            @update:model-value="onToolbarFilterChange"
+          />
+        </div>
+        <div class="pl-search">
+          <i class="pi pi-search" aria-hidden="true"></i>
+          <input
+            v-model="keyword"
+            type="text"
+            :placeholder="searchPlaceholder"
+            :aria-label="searchPlaceholder"
+            @keydown="onSearchKeydown"
+          />
+          <button
+            v-if="keyword"
+            type="button"
+            class="pl-search-clear"
+            aria-label="Hapus kata kunci"
+            @click="clearKeyword"
           >
-            <template #body="{ data }">
-              <Tag
-                v-if="col.boolean"
-                :value="cellText(data, col)"
-                :severity="data[col.field] ? 'success' : 'secondary'"
-              />
-              <AppHighlightText
-                v-else-if="col.highlight"
-                :text="cellText(data, col)"
-                :keyword="appliedKeyword"
-              />
-              <span v-else>{{ cellText(data, col) }}</span>
-            </template>
-          </Column>
-          <Column header="" style="width: 8.5rem" body-class="text-right">
-            <template #body="{ data }">
-              <div class="emp-row-actions">
-                <Button
-                  v-if="child"
-                  icon="pi pi-list"
-                  text
-                  rounded
-                  size="small"
-                  :aria-label="child.title"
-                  @click="openChild(data)"
-                />
-                <Button
-                  v-if="canUpdate"
-                  icon="pi pi-pencil"
-                  text
-                  rounded
-                  size="small"
-                  aria-label="Ubah"
-                  @click="openEdit(data)"
-                />
-                <Button
-                  v-if="canDelete"
-                  icon="pi pi-trash"
-                  text
-                  rounded
-                  size="small"
-                  severity="danger"
-                  aria-label="Hapus"
-                  @click="handleDelete(data)"
-                />
+            <i class="pi pi-times" aria-hidden="true"></i>
+          </button>
+        </div>
+      </section>
+
+      <section class="pl-table-card">
+        <div class="pl-table-scroll">
+          <DataTable
+            :value="rows"
+            :loading="loading"
+            :data-key="pk"
+            lazy
+            class="pl-table"
+          >
+            <template #empty>
+              <div class="pl-empty">
+                <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                <p>Belum ada {{ recordLabel }} untuk filter ini.</p>
               </div>
             </template>
-          </Column>
+            <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+              <template #body="{ index }">
+                <span class="pl-row-no">{{ rowNo(index) }}</span>
+              </template>
+            </Column>
+            <Column
+              v-for="col in columns"
+              :key="col.field"
+              :field="col.field"
+              :header="col.header"
+              :style="col.style || 'min-width: 8rem'"
+            >
+              <template #body="{ data }">
+                <span
+                  v-if="col.boolean"
+                  class="pl-bool"
+                  :class="data[col.field] ? 'pl-bool--yes' : 'pl-bool--no'"
+                >
+                  {{ cellText(data, col) }}
+                </span>
+                <button
+                  v-else-if="col.field === primaryField && canUpdate"
+                  type="button"
+                  class="pl-link"
+                  @click="openEdit(data)"
+                >
+                  <AppHighlightText :text="cellText(data, col)" :keyword="appliedKeyword" />
+                </button>
+                <AppHighlightText
+                  v-else-if="col.highlight"
+                  :text="cellText(data, col)"
+                  :keyword="appliedKeyword"
+                />
+                <span v-else>{{ cellText(data, col) }}</span>
+              </template>
+            </Column>
+            <Column v-if="showRowActions" header="Aksi" style="width: 9rem">
+              <template #body="{ data }">
+                <div class="pl-actions">
+                  <button
+                    v-if="child"
+                    type="button"
+                    class="pl-icon-btn"
+                    :aria-label="child.title"
+                    @click="openChild(data)"
+                  >
+                    <i class="pi pi-list" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    v-if="canUpdate"
+                    type="button"
+                    class="pl-icon-btn"
+                    aria-label="Ubah"
+                    @click="openEdit(data)"
+                  >
+                    <i class="pi pi-pencil" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="pl-icon-btn"
+                    aria-label="Aksi lainnya"
+                    aria-haspopup="true"
+                    @click="openRowMenu($event, data)"
+                  >
+                    <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </template>
+            </Column>
+          </DataTable>
+        </div>
+        <Menu ref="rowMenuRef" :model="rowMenuItems" popup />
 
-          <template #empty>
-            <div class="emp-empty" role="status">
-              <i class="pi pi-inbox emp-empty-icon" aria-hidden="true" />
-              <p class="emp-empty-title">Belum ada data</p>
-            </div>
-          </template>
-          <template #footer>
-            <AppPaginatorBar
-              :first="first"
-              :rows="limit"
-              :total-records="total"
-              :rows-per-page-options="rowsPerPageOptions"
-              :record-label="recordLabel"
-              @page="onPage"
+        <footer class="pl-pager">
+          <div class="pl-pager-left">
+            <span>Baris per halaman</span>
+            <Select
+              v-model="limit"
+              :options="rowsOptions"
+              size="small"
+              class="pl-pager-select"
+              aria-label="Baris per halaman"
+              @change="onRowsChange"
             />
-          </template>
-        </AppTable>
-      </template>
-    </Card>
+            <span>{{ rangeText }} dari <strong>{{ total }}</strong> {{ recordLabel }}</span>
+          </div>
+          <nav class="pl-pager-right" aria-label="Navigasi halaman">
+            <button
+              type="button"
+              class="pl-page-btn"
+              :disabled="currentPage <= 1"
+              aria-label="Halaman sebelumnya"
+              @click="goPage(currentPage - 1)"
+            >
+              <i class="pi pi-angle-left" aria-hidden="true"></i>
+            </button>
+            <button
+              v-for="p in pageNumbers"
+              :key="p"
+              type="button"
+              class="pl-page-btn"
+              :class="{ 'pl-page-btn--on': p === currentPage }"
+              :aria-current="p === currentPage ? 'page' : undefined"
+              @click="goPage(p)"
+            >
+              {{ p }}
+            </button>
+            <button
+              type="button"
+              class="pl-page-btn"
+              :disabled="currentPage >= pageCount"
+              aria-label="Halaman berikutnya"
+              @click="goPage(currentPage + 1)"
+            >
+              <i class="pi pi-angle-right" aria-hidden="true"></i>
+            </button>
+          </nav>
+        </footer>
+      </section>
+    </div>
 
     <AppModalDialog
       v-model:visible="showForm"
@@ -818,39 +984,6 @@ defineExpose({ reload: reloadAll });
 </template>
 
 <style scoped>
-.eproc-master-page {
-  color: var(--fw-text, var(--p-text-color, #0f172a));
-}
-
-.emp-card-head {
-  width: 100%;
-}
-
-.emp-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 2.5rem 1rem;
-  text-align: center;
-  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
-}
-
-.emp-empty-icon {
-  font-size: 2.25rem;
-  line-height: 1;
-  color: var(--fw-text-muted, var(--p-text-muted-color, #94a3b8));
-}
-
-.emp-empty-title {
-  margin: 0;
-  letter-spacing: normal;
-  word-spacing: normal;
-  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
-  font-size: 0.9rem;
-  font-weight: 500;
-}
-
 .emp-form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
@@ -897,23 +1030,6 @@ defineExpose({ reload: reloadAll });
 
 .emp-req {
   color: var(--p-red-500, #ef4444);
-}
-
-.emp-row-actions {
-  display: inline-flex;
-  gap: 0.25rem;
-  justify-content: flex-end;
-}
-
-.emp-toolbar-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.emp-toolbar-filter label {
-  font-weight: 600;
-  font-size: 0.8rem;
 }
 
 .emp-repeater {

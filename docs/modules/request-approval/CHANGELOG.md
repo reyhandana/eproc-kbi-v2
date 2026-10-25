@@ -1,5 +1,10 @@
 # Changelog: request-approval
 
+## 2026-10-23 — kolom No menggantikan checklist
+
+### Changed
+- Kolom centang di daftar diganti kolom **No** (nomor urut lintas halaman).
+
 ## 2026-10-19 — detail tinjau selaras PR
 
 ### Changed

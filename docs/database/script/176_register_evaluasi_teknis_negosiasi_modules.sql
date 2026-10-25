@@ -1,16 +1,17 @@
 -- =============================================================================
--- 176 — Modul evaluasi-teknis + negosiasi (daftar per paket + penilaian teknis / negosiasi penyedia)
+-- 176 — Modul stage-evaluasi + negosiasi (daftar per paket + penilaian / negosiasi penyedia)
 --
 -- Schema target: DB_PG_SCHEMA di apps/api/.env (v_schema_default: eproc)
 -- Prasyarat: tabel evaluasi_penilaian* (157), negosiasi + negosiasi_rincian (049/158), md_tahap, md_tahap_module (078), modul tender terdaftar
 -- Perubahan (untuk SETIAP modul):
 --   fw_modules        modul (menu mengikuti tender, onmenu=1, setelah tender)
---   fw_actions / hak  evaluasi-teknis: data_list, evaluasi_teknis_list|get|simpan|final|buka
+--   fw_actions / hak  stage-evaluasi: data_list, evaluasi_list|get|simpan|final|buka
 --                     negosiasi      : data_list, negosiasi_list|get|detail|simpan|ba_upload|ba_ajukan
 --                     → developer + tim-pengadaan: semua aksi
 --                     → executive (baca saja): data_list, *_list, *_get (+ negosiasi_detail)
 --                     → vendor: tidak diberi hak (fitur khusus panitia)
---   md_tahap_module   tautan tahap evaluasi_teknis ↔ evaluasi-teknis, klarifikasi_negosiasi ↔ negosiasi
+--   md_tahap_module   tautan tahap evaluasi ↔ stage-evaluasi, klarifikasi_negosiasi ↔ negosiasi
+-- Catatan: live DB lama mungkin masih evaluasi_teknis_* / stage-evaluasi-teknis → jalankan skrip 266.
 -- Tidak ada tabel baru. Idempoten.
 -- Eksekusi (setelah konfirmasi, rule 23):
 --   ./script/run-pg-sql.sh docs/database/script/176_register_evaluasi_teknis_negosiasi_modules.sql
@@ -24,16 +25,16 @@ DECLARE
     );
     -- Definisi modul: module_id, nama kelas, nama tampil, deskripsi, ikon, kode tahap, aksi [action_id, option, action, deskripsi, log, baca(1=executive boleh)]
     v_defs jsonb := $json$[
-      {"id": "evaluasi-teknis", "kelas": "EvaluasiTeknis", "nama": "Evaluasi Teknis",
+      {"id": "stage-evaluasi", "kelas": "StageEvaluasi", "nama": "Evaluasi",
        "desc": "Isi matriks penilaian teknis penyedia, finalisasi peringkat, dan buka kembali penilaian bila perlu.",
-       "icon": "pi pi-star", "tahap": "evaluasi_teknis",
+       "icon": "pi pi-star", "tahap": "evaluasi",
        "aksi": [
-         ["data_list", "data", "list", "Buka Evaluasi Teknis", 0, 1],
-         ["evaluasi_teknis_list", "evaluasi_teknis", "list", "Daftar evaluasi teknis per paket", 0, 1],
-         ["evaluasi_teknis_get", "evaluasi_teknis", "get", "Detail penilaian teknis satu paket", 0, 1],
-         ["evaluasi_teknis_simpan", "evaluasi_teknis", "simpan", "Simpan penilaian teknis (draf)", 1, 0],
-         ["evaluasi_teknis_final", "evaluasi_teknis", "final", "Finalisasi penilaian teknis", 1, 0],
-         ["evaluasi_teknis_buka", "evaluasi_teknis", "buka", "Buka kembali penilaian teknis", 1, 0]
+         ["data_list", "data", "list", "Buka Evaluasi", 0, 1],
+         ["evaluasi_list", "evaluasi", "list", "Daftar evaluasi per paket", 0, 1],
+         ["evaluasi_get", "evaluasi", "get", "Detail penilaian satu paket", 0, 1],
+         ["evaluasi_simpan", "evaluasi", "simpan", "Simpan penilaian (draf)", 1, 0],
+         ["evaluasi_final", "evaluasi", "final", "Finalisasi penilaian", 1, 0],
+         ["evaluasi_buka", "evaluasi", "buka", "Buka kembali penilaian", 1, 0]
        ]},
       {"id": "negosiasi", "kelas": "Negosiasi", "nama": "Negosiasi",
        "desc": "Catat klarifikasi dan negosiasi harga dengan penyedia per ronde, unggah dan ajukan berita acara.",

@@ -2,6 +2,26 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — populasi penyedia
+
+### Changed
+- Layar dan query diganti agregat populasi: kartu status, klasifikasi, tren pendaftaran, provinsi, kontrak, kinerja, dan daftar.
+- Grup `vendor` dicabut lewat skrip `309`. Beranda akun penyedia tetap `vendor-dashboard`.
+
+## 2026-10-25 — tetap dashboard pengadaan
+
+### Changed
+- Modul ini tidak menjadi beranda akun penyedia. Beranda grup `vendor` pindah ke `vendor-dashboard` (skrip `308`, menimpa `first_load_module`).
+- Layar saat ini masih ringkasan own-data (profil, tender, dokumen, kontrak milik satu penyedia). Statistik agregat penyedia terdaftar belum menggantikan query ini.
+
+## 2026-10-23 — kertas kerja penyedia
+
+### Added
+- Akses cepat **Ikuti Tahapan** → `paket-pekerjaan`; aksi pada tender terbaru membuka `procurement-process-vendor` bila ada `paket_id`.
+
+### Changed
+- Data demo memakai nama tahap **Bidding** (bukan Pemasukan Penawaran).
+
 ## 2026-10-05 — v0.1
 
 ### Added

@@ -1,5 +1,13 @@
 # Changelog: stage-reverse-auction
 
+## 2026-10-23 — UI panitia saja
+
+### Changed
+- Daftar dan detail hanya alur panitia: konfigurasi/buka/tutup lelang, leaderboard dengan nama peserta dan kolom waktu; teks aksi **Atur lelang**; kolom bid agregat di daftar.
+
+### Removed
+- UI bid penyedia di `LelangListView` / `LelangDetailView` (backend/RBAC `lelang_bid_submit` tidak diubah).
+
 ## 2026-10-22 — tautan ke kertas kerja
 
 ### Added

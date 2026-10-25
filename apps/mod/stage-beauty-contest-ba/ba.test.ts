@@ -96,8 +96,9 @@ describe('normalizeBaInput', () => {
 });
 
 describe('bolehDibuat', () => {
-    it('hanya berlangsung / selesai', () => {
+    it('hanya setelah sesi ditandai selesai', () => {
         for (const s of BA_STATUS_BOLEH) assert.equal(bolehDibuat(s).ok, true);
+        assert.equal(bolehDibuat('berlangsung').ok, false);
         assert.equal(bolehDibuat('dijadwalkan').ok, false);
         assert.equal(bolehDibuat('dibatalkan').ok, false);
         assert.ok(bolehDibuat('dibatalkan').alasan);

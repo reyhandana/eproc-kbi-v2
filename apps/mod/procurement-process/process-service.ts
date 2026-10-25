@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
+import {
+    isKualifikasiKode,
+    kualifikasiJudul,
+    pilihKualifikasiUntukSisip,
+    type KualifikasiKode,
+    PENAWARAN_HARGA_KODE,
+} from '../_shared/eprocKualifikasiHelpers.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
@@ -728,10 +735,13 @@ export async function tahapKatalog(knex: Knex, ctx: EprocCtx, params: Record<str
         | undefined;
     if (!paket) throw errValidate(PROCESS_MSG.PAKET_NOT_FOUND);
 
-    const dipakai = (await knex('paket_tahap').where({ paket_id: paketId }).select('tahap_id')) as {
-        tahap_id: string;
-    }[];
+    const dipakai = (await knex('paket_tahap as pt')
+        .leftJoin(`${MD_TABLE.tahap} as mt`, 'mt.tahap_id', 'pt.tahap_id')
+        .where('pt.paket_id', paketId)
+        .select('pt.tahap_id', 'mt.tahap_kode')) as { tahap_id: string; tahap_kode?: string }[];
     const used = new Set(dipakai.map((r) => String(r.tahap_id)));
+    /** Pra dan pasca memakai satu slot; salah satu sudah ada → keduanya tidak bisa disisip lagi. */
+    const kualDipakai = dipakai.some((r) => isKualifikasiKode(r.tahap_kode));
 
     const rows = (await knex(MD_TABLE.tahap)
         .orderBy('tahap_nama', 'asc')
@@ -740,14 +750,17 @@ export async function tahapKatalog(knex: Knex, ctx: EprocCtx, params: Record<str
         unknown
     >[];
 
-    return rows.map((r) => ({
-        tahap_id: String(r.tahap_id),
-        tahap_kode: String(r.tahap_kode ?? ''),
-        tahap_nama: String(r.tahap_nama ?? ''),
-        tahap_kategori: r.tahap_kategori != null ? String(r.tahap_kategori) : null,
-        default_day: r.default_day != null ? Number(r.default_day) : null,
-        sudah_dipakai: used.has(String(r.tahap_id)),
-    }));
+    return rows.map((r) => {
+        const kode = String(r.tahap_kode ?? '');
+        return {
+            tahap_id: String(r.tahap_id),
+            tahap_kode: kode,
+            tahap_nama: String(r.tahap_nama ?? ''),
+            tahap_kategori: r.tahap_kategori != null ? String(r.tahap_kategori) : null,
+            default_day: r.default_day != null ? Number(r.default_day) : null,
+            sudah_dipakai: used.has(String(r.tahap_id)) || (isKualifikasiKode(kode) && kualDipakai),
+        };
+    });
 }
 
 /**
@@ -774,20 +787,55 @@ export async function tahapSisip(knex: Knex, ctx: EprocCtx, params: Record<strin
         .first('tahap_id', 'tahap_kode', 'tahap_nama', 'default_day')) as Record<string, unknown> | undefined;
     if (!master) throw errValidate(PROCESS_MSG.TAHAP_KATALOG_NOT_FOUND);
 
-    const dup = (await knex('paket_tahap')
-        .where({ paket_id: paketId, tahap_id: masterTahapId })
-        .first('paket_tahap_id')) as { paket_tahap_id?: string } | undefined;
-    if (dup?.paket_tahap_id) throw errValidate(PROCESS_MSG.TAHAP_DUPLIKAT);
+    const existing = (await knex('paket_tahap as pt')
+        .leftJoin(`${MD_TABLE.tahap} as mt`, 'mt.tahap_id', 'pt.tahap_id')
+        .where('pt.paket_id', paketId)
+        .orderBy('pt.paket_tahap_urutan', 'asc')
+        .select('pt.paket_tahap_id', 'pt.tahap_id', 'mt.tahap_kode', 'pt.paket_tahap_urutan')) as {
+        paket_tahap_id: string;
+        tahap_id: string;
+        tahap_kode?: string;
+        paket_tahap_urutan?: number;
+    }[];
 
+    const dup = existing.find((r) => String(r.tahap_id) === masterTahapId);
+    if (dup) throw errValidate(PROCESS_MSG.TAHAP_DUPLIKAT);
+
+    let targetMaster = master;
+    const masterKode = String(master.tahap_kode ?? '');
+    if (isKualifikasiKode(masterKode)) {
+        if (existing.some((r) => isKualifikasiKode(r.tahap_kode))) {
+            throw errValidate(PROCESS_MSG.TAHAP_KUAL_SATU);
+        }
+        let insertAt = 0;
+        if (afterId) {
+            const idx = existing.findIndex((r) => String(r.paket_tahap_id) === afterId);
+            if (idx < 0) throw errValidate(PROCESS_MSG.TAHAP_AFTER_NOT_FOUND);
+            insertAt = idx + 1;
+        }
+        const penawaran = existing.find((r) => String(r.tahap_kode ?? '') === PENAWARAN_HARGA_KODE);
+        const jenis = pilihKualifikasiUntukSisip(
+            insertAt,
+            penawaran ? Number(penawaran.paket_tahap_urutan ?? existing.indexOf(penawaran) + 1) : null,
+        );
+        if (jenis !== masterKode) {
+            const ganti = (await knex(MD_TABLE.tahap)
+                .where({ tahap_kode: jenis })
+                .first('tahap_id', 'tahap_kode', 'tahap_nama', 'default_day')) as Record<string, unknown> | undefined;
+            if (!ganti) throw errValidate(PROCESS_MSG.TAHAP_KATALOG_NOT_FOUND);
+            targetMaster = ganti;
+        }
+    }
+
+    const targetTahapId = String(targetMaster.tahap_id);
     const newId = randomUUID();
-    const nama = String(master.tahap_nama ?? master.tahap_kode ?? 'tahap');
+    const nama = isKualifikasiKode(String(targetMaster.tahap_kode ?? ''))
+        ? kualifikasiJudul(String(targetMaster.tahap_kode) as KualifikasiKode)
+        : String(targetMaster.tahap_nama ?? targetMaster.tahap_kode ?? 'tahap');
     let jadwalUpdated = 0;
 
     await knex.transaction(async (trx) => {
-        const rows = (await trx('paket_tahap')
-            .where({ paket_id: paketId })
-            .orderBy('paket_tahap_urutan', 'asc')
-            .select('paket_tahap_id')) as { paket_tahap_id: string }[];
+        const rows = existing.map((r) => ({ paket_tahap_id: r.paket_tahap_id }));
 
         let insertAt = 0;
         if (afterId) {
@@ -801,7 +849,7 @@ export async function tahapSisip(knex: Knex, ctx: EprocCtx, params: Record<strin
             paket_tahap_id: newId,
             tenant_id: tenantId,
             paket_id: paketId,
-            tahap_id: masterTahapId,
+            tahap_id: targetTahapId,
             paket_tahap_urutan: rows.length + 1,
             paket_tahap_status: 'pending',
             paket_tahap_wajib: false,
@@ -833,8 +881,8 @@ export async function tahapSisip(knex: Knex, ctx: EprocCtx, params: Record<strin
         result: {
             ok: true,
             paket_tahap_id: newId,
-            tahap_id: masterTahapId,
-            tahap_kode: String(master.tahap_kode ?? ''),
+            tahap_id: targetTahapId,
+            tahap_kode: String(targetMaster.tahap_kode ?? ''),
             status: 'pending',
             jadwal_disesuaikan: jadwalUpdated,
         },

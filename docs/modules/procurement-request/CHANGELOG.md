@@ -1,5 +1,10 @@
 # Changelog: procurement-request
 
+## 2026-10-23 — kolom No menggantikan checklist
+
+### Changed
+- Kolom centang di daftar diganti kolom **No** (nomor urut lintas halaman).
+
 ## 2026-10-22 — daftar: kolom Pola dihapus, Sumber berupa list
 
 ### Changed

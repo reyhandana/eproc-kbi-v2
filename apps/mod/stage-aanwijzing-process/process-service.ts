@@ -8,7 +8,7 @@ import {
     assertSesiForumTerbuka,
     sesiStatusOf,
 } from '../_shared/eprocAanwijzingHelpers.js';
-import { aanwijzingGet, jawab, tanyaInsert } from '../_shared/eprocAanwijzingService.js';
+import { aanwijzingGet, jawab, sesiTandaiSelesai as tandaiSelesaiShared, tanyaInsert } from '../_shared/eprocAanwijzingService.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { auditSafe, isVendorActor, ownVendorId, requireUuid, type TahapCtx } from '../_shared/eprocTahapContext.js';
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
@@ -363,6 +363,14 @@ export async function sesiTutup(knex: Knex, ctx: EprocCtx, params: Record<string
     await auditSafe(knex, ctx as TahapCtx, tenantId, 'aanwijzing', id, 'sesi_tutup', meeting, patch);
     notifyRoom(id, 'sesi', ctx.userId);
     return { result: { ok: true, aanwijzing_id: id, sesi: 'ditutup' }, message: 'Sesi ditutup. Forum tidak dapat dipakai sampai sesi dibuka lagi.' };
+}
+
+/** Tandai selesai (tatap muka/daring) dari ruang kerja; berita acara baru dapat dibuat. */
+export async function sesiTandaiSelesai(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
+    const hasil = await tandaiSelesaiShared(knex, ctx as TahapCtx, params);
+    const id = String((hasil as { result?: { aanwijzing_id?: string } })?.result?.aanwijzing_id ?? params.aanwijzing_id ?? '');
+    if (id) notifyRoom(id, 'sesi', ctx.userId);
+    return hasil;
 }
 
 /** Pertanyaan di ruang: hanya saat sesi dibuka. */

@@ -1,5 +1,25 @@
 # Changelog: paket
 
+## 2026-10-23 — tautan modul Bidding
+
+### Changed
+- Fallback tautan tahap `penawaran_harga` dan `e_bidding` → satu modul **`stage-bidding`**. Modul mesin ronde e-Bidding lama dihapus.
+
+## 2026-10-23 — nama tahap Bidding
+
+### Changed
+- Label tahap `penawaran_harga` (Pemasukan SPH) diganti **Bidding**; fallback tautan modul dan ronde standar memakai nama yang sama.
+
+## 2026-10-23 — kolom No menggantikan checklist
+
+### Changed
+- Kolom centang di daftar paket diganti kolom **No** (nomor urut lintas halaman).
+
+## 2026-10-23 — tombol play ke kertas kerja
+
+### Added
+- Ikon **play** di kolom Aksi daftar paket → membuka `procurement-process` untuk paket (tidak untuk draft; hanya bila user punya akses modul kertas kerja).
+
 ## 2026-10-22 — kolom Progress (donut) di daftar
 
 ### Added
@@ -60,7 +80,7 @@
 ## 2026-10-14
 
 ### Added
-- Tahap Evaluasi Teknis, Klarifikasi/Negosiasi, dan Reverse Auction punya modul sendiri (`evaluasi-teknis`, `negosiasi`, `reverse-auction`); logika penilaian/negosiasi dipindah ke `_shared` (`stages/evaluasi_teknis`, `stages/klarifikasi_negosiasi` kini re-export) dan tautan panel tahap diarahkan ke modul baru. Buka/tutup tahap tetap di modul ini.
+- Tahap Evaluasi, Klarifikasi/Negosiasi, dan Reverse Auction punya modul sendiri (`evaluasi-teknis`, `negosiasi`, `reverse-auction`); logika penilaian/negosiasi dipindah ke `_shared` (`stages/evaluasi`, `stages/klarifikasi_negosiasi` kini re-export) dan tautan panel tahap diarahkan ke modul baru. Buka/tutup tahap tetap di modul ini.
 - StageModule `prakualifikasi` dan `pascakualifikasi` (`stages/kualifikasi`): lifecycle ringan; tutup tahap mensyaratkan semua penyedia dinilai sudah diputuskan (`cekBisaTutup` dari `_shared/eprocKualifikasiService.ts`). Modul sendiri `prakualifikasi` dan `pascakualifikasi`; tautan di panel tahap.
 
 ### Changed
@@ -92,7 +112,7 @@
 
 ### Changed
 - Arsitektur tahap diselaraskan dengan dok. 05: mesin tahap (`types/registry/bootstrap`), layanan, helper, dan tes tiap tahap dipindah dari `_shared` ke `apps/mod/paket/stages/<kode>/`; `_shared` kembali hanya berisi fungsi reusable.
-- Semua tahap interaktif (aanwijzing, beauty_contest, penawaran_harga, evaluasi_teknis, klarifikasi_negosiasi, penetapan_pemenang, masa_sanggah, po_spk) memakai `StageModule` penuh dengan `ops`/`views`; tulis lewat `stage/submit` (`op`), baca lewat `stage/summary` (`view`).
+- Semua tahap interaktif (aanwijzing, beauty_contest, penawaran_harga, evaluasi, klarifikasi_negosiasi, penetapan_pemenang, masa_sanggah, po_spk) memakai `StageModule` penuh dengan `ops`/`views`; tulis lewat `stage/submit` (`op`), baca lewat `stage/summary` (`view`).
 - RBAC pola dokumen: `stage_{kode}_{open|submit|close|summary}` untuk semua `md_tahap` (skrip `162_register_paket_stage_actions_all.sql`); operasi dalam `submit` dibatasi per grup di kode tahap.
 - Layar Detail Proses menjadi tampilan ketiga di `paket.vue` (Paket › Detail › Proses) — `ProsesView.vue`, komponen tahap di `components/stages/<kode>/`, satu stylesheet dialog `stage-dialog.css`.
 
@@ -219,11 +239,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Added
 
-- `stages/evaluasi/index.ts` — StageModule `evaluasi_teknis`: soft `validateCanClose` (selalu ok; alasan informatif bila skor/hasil kosong), `getSummary` counts skor/hasil.
+- `stages/evaluasi/index.ts` — StageModule `evaluasi`: soft `validateCanClose` (selalu ok; alasan informatif bila skor/hasil kosong), `getSummary` counts skor/hasil.
 
 ### Changed
 
-- `stages/bootstrap.ts` — daftar `createEvaluasiStage()` menggantikan stub `evaluasi_teknis`.
+- `stages/bootstrap.ts` — daftar `createEvaluasiStage()` menggantikan stub `evaluasi`.
 
 ### Fixed
 
@@ -255,7 +275,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Added
 
-- Stage registry internal: `stages/types.ts`, `registry.ts`, `createStub.ts`, `bootstrap.ts` — stub MVP untuk `aanwijzing`, `e_bidding`, `evaluasi_teknis`, `klarifikasi_negosiasi`, `penetapan_pemenang`, `po_spk`, `agreement`, `bast`.
+- Stage registry internal: `stages/types.ts`, `registry.ts`, `createStub.ts`, `bootstrap.ts` — stub MVP untuk `aanwijzing`, `e_bidding`, `evaluasi`, `klarifikasi_negosiasi`, `penetapan_pemenang`, `po_spk`, `agreement`, `bast`.
 - Dispatcher `paket.ts` — `paket_*`, dokumen, picklist, `stage.open|submit|close|summary` dengan authorize `stage_{tahap_kode}_{action}`; `activateNextStage` tanpa auto-open; skip opsional via `skip=true`; notifikasi `eprocNotify`.
 - Helper + tes: resolusi evaluasi metode, materialisasi urutan, builder action_id, skip optional, selesai paket.
 - UI `paket.vue` + CSS + `StageStubPanel` — list, ruang kerja timeline, form insert/dokumen/evaluasi.

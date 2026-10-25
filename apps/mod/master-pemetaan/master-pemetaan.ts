@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
+import { isKualifikasiKode, KUAL_MSG, KUALIFIKASI_KODE } from '../_shared/eprocKualifikasiHelpers.js';
 import {
     isPgCheckViolation,
     isPgForeignKeyViolation,
@@ -187,11 +188,13 @@ async function picklistTahap(knex: Knex, params: Record<string, unknown>) {
         return [];
     }
     const { limit, offset } = parsePageLimit(params);
-    return knex(MD_TABLE.tahap)
-        .select('tahap_id', 'tahap_kode', 'tahap_nama', 'tahap_kategori')
-        .orderBy('tahap_kode', 'asc')
-        .offset(offset)
-        .limit(limit);
+    const q = knex(MD_TABLE.tahap).select('tahap_id', 'tahap_kode', 'tahap_nama', 'tahap_kategori');
+    if (await knex.schema.hasColumn(MD_TABLE.tahap, 'tahap_urutan')) {
+        void q.orderBy('tahap_urutan', 'asc').orderBy('tahap_nama', 'asc');
+    } else {
+        void q.orderBy('tahap_kode', 'asc');
+    }
+    return q.offset(offset).limit(limit);
 }
 
 /** Daftar pemetaan metode–tahap. */
@@ -248,6 +251,28 @@ function metodeTahapPayload(params: Record<string, unknown>, tenantId: string, u
     };
 }
 
+/** Tolak bila metode sudah punya pra atau pasca — kualifikasi sementara hanya satu slot. */
+async function assertKualifikasiTunggal(
+    knex: Knex,
+    tenantId: string,
+    metodeId: string,
+    tahapId: string,
+    exceptId: string | null = null,
+): Promise<void> {
+    const tahap = (await knex(MD_TABLE.tahap).where({ tahap_id: tahapId }).first('tahap_kode')) as
+        | { tahap_kode?: string }
+        | undefined;
+    if (!isKualifikasiKode(tahap?.tahap_kode)) return;
+    const q = knex(`${MD_TABLE.metodeTahap} as mt`)
+        .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'mt.tahap_id')
+        .where('mt.metode_id', metodeId)
+        .where('mt.tenant_id', tenantId)
+        .whereIn('t.tahap_kode', [...KUALIFIKASI_KODE]);
+    if (exceptId) q.whereNot('mt.metode_tahap_id', exceptId);
+    const ada = await q.first('mt.metode_tahap_id');
+    if (ada) throw errValidate(KUAL_MSG.HANYA_SATU);
+}
+
 /** Tambah pemetaan tahap ke metode. */
 async function metodeTahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.metodeTahap);
@@ -255,6 +280,7 @@ async function metodeTahapInsert(knex: Knex, ctx: Ctx, params: Record<string, un
     await getTenantRow(knex, MD_TABLE.metode, 'metode_id', requireUuid(params.metode_id, 'Metode belum dipilih.'), tenantId);
     await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', requireUuid(params.tahap_id, 'Tahap belum dipilih.'));
     const row = metodeTahapPayload(params, tenantId, ctx.userId);
+    await assertKualifikasiTunggal(knex, tenantId, row.metode_id, row.tahap_id);
     const hasDefault = await knex.schema.hasColumn(MD_TABLE.metodeTahap, 'metode_tahap_default');
     if (!hasDefault) {
         delete (row as { metode_tahap_default?: boolean }).metode_tahap_default;
@@ -276,6 +302,7 @@ async function metodeTahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
     const hasDefault = await knex.schema.hasColumn(MD_TABLE.metodeTahap, 'metode_tahap_default');
     const metodeId = requireUuid(params.metode_id ?? before.metode_id, 'Metode belum dipilih.');
     const tahapId = requireUuid(params.tahap_id ?? before.tahap_id, 'Tahap belum dipilih.');
+    await assertKualifikasiTunggal(knex, tenantId, metodeId, tahapId, id);
     const patch: Record<string, unknown> = {
         metode_id: metodeId,
         tahap_id: tahapId,

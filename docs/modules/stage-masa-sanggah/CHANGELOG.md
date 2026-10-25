@@ -1,5 +1,14 @@
 # Changelog: stage-masa-sanggah
 
+## 2026-10-23 — UI panitia saja
+
+### Changed
+- Daftar dan detail hanya alur panitia: catat/tinjau sanggah (`SanggahDialog`); teks aksi **Catat sanggah**; empty state panitia.
+- Dihapus blok UI penyedia (ajukan sanggah, dokumen) serta komponen `SanggahFormDialog` / `SanggahDokumenDialog` dari modul ini (salinan tetap ada di `paket-pekerjaan`).
+
+### Removed
+- UI vendor/penyedia di `MasaListView` / `MasaDetailView` (backend/RBAC penyedia tidak diubah).
+
 ## 2026-10-22 — tautan ke kertas kerja
 
 ### Added

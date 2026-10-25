@@ -19,7 +19,7 @@ Payload: `aanwijzing_id` (wajib), `paket_id`, `paket_tahap_id`, `paket_kode`, `p
 | Metode | Kapan | Isi |
 |--------|-------|-----|
 | **E-Aanwijzing** (`hybrid`) | Setelah sesi **ditutup** | Panitia **menyortir** pertanyaan/jawaban forum (hanya yang sudah dijawab; bawaan terpilih semua). Butir terpilih ditandai final (`aanwijzing_final` + teks final), sisanya dicabut. Peserta **otomatis** (lihat presensi otomatis di SPEC `stage-aanwijzing-process`) |
-| **Offline / Online** | Selama aanwijzing aktif | Panitia menulis tempat, pembahasan, tanya-jawab, kesimpulan; admin **menandai kehadiran** tiap penyedia (`aanwijzing_presensi`: `hadir`/`tidak_hadir`, diverifikasi admin) |
+| **Offline / Online** | Setelah **Tandai Selesai** | Panitia menulis tempat, pembahasan, tanya-jawab, kesimpulan; admin **menandai kehadiran** tiap penyedia (`aanwijzing_presensi`: `hadir`/`tidak_hadir`, diverifikasi admin) |
 
 Dokumen: judul, nomor, paragraf pembuka (hari/tanggal WIB, tempat, metode, paket), tabel peserta, pembahasan, tabel tanya-jawab, kesimpulan, penutup, blok tanda tangan tim pengadaan (`paket_tim` peran `pengadaan`; cadangan PIC aanwijzing).
 

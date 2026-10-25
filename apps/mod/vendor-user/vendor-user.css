@@ -1,0 +1,202 @@
+/* Modul vendor-user — chrome list memakai eprocMasterPage.css (host .module-vendor-user). */
+
+.module-vendor-user .vu-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-vendor-user .vu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-vendor-user .vu-field label {
+  font-size: 0.8rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+}
+
+.module-vendor-user .vu-field .req {
+  color: var(--drc-danger, #ef4444);
+}
+
+.module-vendor-user .vu-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .module-vendor-user .vu-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.module-vendor-user .vu-avatar {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  text-align: center;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.module-vendor-user .vu-avatar--sm {
+  width: 1.55rem;
+  height: 1.55rem;
+  font-size: 0.62rem;
+}
+
+.module-vendor-user .vu-avatar--md {
+  width: 2.1rem;
+  height: 2.1rem;
+  font-size: 0.72rem;
+}
+
+.module-vendor-user .vu-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.module-vendor-user .vu-pill--pic {
+  background: var(--drc-info-soft, color-mix(in srgb, #3b82f6 14%, transparent));
+  color: #1d4ed8;
+}
+
+.module-vendor-user .vu-pill--staff {
+  background: color-mix(in srgb, #64748b 14%, transparent);
+  color: #475569;
+}
+
+.module-vendor-user .vu-pill--utama {
+  background: var(--drc-success-soft, color-mix(in srgb, #22c55e 14%, transparent));
+  color: #15803d;
+}
+
+.module-vendor-user .vu-sub {
+  display: block;
+  color: var(--drc-text-muted, #64748b);
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.module-vendor-user .vu-sub--inline {
+  display: block;
+  margin-top: 0.05rem;
+}
+
+.module-vendor-user .vu-user-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.module-vendor-user .vu-user-li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.15rem 0;
+}
+
+.module-vendor-user .vu-user-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.module-vendor-user .vu-user-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.module-vendor-user .vu-user-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.module-vendor-user .vu-user-li .pl-actions {
+  flex: 0 0 auto;
+  opacity: 0.55;
+}
+
+.module-vendor-user .vu-user-li:hover .pl-actions {
+  opacity: 1;
+}
+
+.module-vendor-user .pl-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+@media (max-width: 900px) {
+  .module-vendor-user .pl-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.module-vendor-user .pl-kpi {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
+}
+
+.module-vendor-user .pl-kpi-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.65rem;
+  font-size: 1.1rem;
+}
+
+.module-vendor-user .pl-kpi-icon--blue {
+  background: var(--drc-info-soft);
+  color: #2563eb;
+}
+
+.module-vendor-user .pl-kpi-icon--green {
+  background: var(--drc-success-soft);
+  color: #16a34a;
+}
+
+.module-vendor-user .pl-kpi-icon--orange {
+  background: var(--drc-warn-soft);
+  color: #d97706;
+}
+
+.module-vendor-user .pl-kpi-label {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--drc-text-muted);
+}
+
+.module-vendor-user .pl-kpi-value {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+}

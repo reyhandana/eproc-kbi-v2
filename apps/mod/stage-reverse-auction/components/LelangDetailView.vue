@@ -4,7 +4,6 @@
 // ============================================================
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
-import InputNumber from 'primevue/inputnumber';
 import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
 import { useApi } from '@/composables/useApi';
@@ -28,7 +27,7 @@ const props = defineProps({
   /** Grup menu + label breadcrumb dari metadata fw_modules. */
   breadcrumbGroup: { type: String, default: '' },
   breadcrumbCurrent: { type: String, default: '' },
-  /** Buka dialog konfigurasi (panitia) otomatis setelah data termuat. */
+  /** Buka dialog konfigurasi otomatis setelah data termuat. */
   autoOpen: { type: Boolean, default: false },
 });
 const emit = defineEmits(['back', 'changed']);
@@ -49,18 +48,16 @@ const { formatDate, formatRupiah, formatUserFacingError } = useUtils();
 // ============================================================
 // STATE
 // ============================================================
-/** Hasil lelang.get (konfigurasi + leaderboard + izin). */
+/** Hasil lelang.get (konfigurasi + leaderboard). */
 const data = ref(null);
 /** Spinner muat awal + galat muat. */
 const loading = ref(true);
 const loadError = ref('');
-/** Sedang menjalankan aksi (konfigurasi/buka/tutup/bid). */
+/** Sedang menjalankan aksi (konfigurasi/buka/tutup). */
 const saving = ref(false);
 /** Dialog konfigurasi + galat di dalam dialog. */
 const dlgConfig = ref(false);
 const dlgError = ref('');
-/** Nilai bid yang diketik penyedia. */
-const bid = ref(null);
 /** Selisih jam server terhadap jam peramban (ms) dan detik berjalan untuk hitung mundur. */
 const offsetMs = ref(0);
 const tick = ref(Date.now());
@@ -75,11 +72,9 @@ const opened = ref(false);
 // ============================================================
 /** Ringkas paket (judul, kode, status). */
 const paket = computed(() => data.value?.paket ?? null);
-/** Pemanggil penyedia (own-data). */
-const isPenyedia = computed(() => data.value?.peran === 'penyedia');
 /** Konfigurasi lelang (null = belum dikonfigurasi). */
 const lelang = computed(() => data.value?.lelang ?? null);
-/** Leaderboard sesuai visibilitas. */
+/** Leaderboard. */
 const view = computed(() => data.value?.view ?? null);
 /** Baris leaderboard. */
 const bids = computed(() => view.value?.bids ?? []);
@@ -87,8 +82,6 @@ const bids = computed(() => view.value?.bids ?? []);
 const berjalan = computed(() => lelang.value?.lelang_status === 'ongoing');
 /** Sisa waktu hitung mundur (ms) menurut jam server. */
 const sisaMs = computed(() => (lelang.value?.lelang_selesai_aktual ? new Date(lelang.value.lelang_selesai_aktual).getTime() - (tick.value + offsetMs.value) : null));
-/** Bid yang diketik valid: angka lebih rendah dari batas bid. */
-const bidValid = computed(() => bid.value != null && (data.value?.batas_bid == null || Number(bid.value) < Number(data.value.batas_bid)));
 
 // ============================================================
 // HELPERS
@@ -113,10 +106,9 @@ function call(action, payload = {}) {
   return module(props.moduleId, KODE, action, { ...payload, paket_tahap_id: props.paketTahapId });
 }
 
-/** Nama peserta pada baris leaderboard (panitia: nama; penyedia: milik sendiri / anonim). */
+/** Nama peserta pada baris leaderboard (panitia). */
 function namaBid(b) {
-  if (!isPenyedia.value) return b.vendor_nama || '—';
-  return b.milik_saya ? 'Anda' : b.vendor_id ? 'Peserta' : 'Peserta (anonim)';
+  return b.vendor_nama || '—';
 }
 
 // ============================================================
@@ -131,7 +123,7 @@ async function load(diam = false) {
     if (d?.server_now) offsetMs.value = new Date(d.server_now).getTime() - Date.now();
     if (!diam && props.autoOpen && !opened.value) {
       opened.value = true;
-      if (!isPenyedia.value && d?.bisa_konfigurasi && can(`${KODE}_konfigurasi`)) bukaConfig();
+      if (d?.bisa_konfigurasi && can(`${KODE}_konfigurasi`)) bukaConfig();
     }
   } catch (e) {
     if (!diam) loadError.value = formatUserFacingError(e);
@@ -180,23 +172,6 @@ async function ubahStatus(aksi) {
     await onChanged();
   } catch (e) {
     toast.error(formatUserFacingError(e));
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Penyedia: kirim bid. */
-async function kirimBid() {
-  if (!bidValid.value) return;
-  saving.value = true;
-  try {
-    const res = await call('bid_submit', { lelang_bid_harga: bid.value });
-    toast.success(res?.message || 'Bid tercatat');
-    bid.value = null;
-    await onChanged();
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-    await load(true);
   } finally {
     saving.value = false;
   }
@@ -251,11 +226,9 @@ watch(() => props.paketTahapId, () => {
       <div class="pl-d-hero-side">
         <div class="pl-d-actions">
           <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="emit('back')" />
-          <template v-if="!isPenyedia">
-            <Button v-if="data?.bisa_konfigurasi && can(`${KODE}_konfigurasi`)" :label="lelang ? 'Ubah Konfigurasi' : 'Atur Lelang'" icon="pi pi-cog" outlined size="small" @click="bukaConfig" />
-            <Button v-if="data?.bisa_buka && can(`${KODE}_buka`)" label="Buka Lelang" icon="pi pi-play" size="small" :loading="saving" @click="ubahStatus('buka')" />
-            <Button v-if="data?.bisa_tutup && can(`${KODE}_tutup`)" label="Tutup Lelang" icon="pi pi-stop-circle" severity="danger" size="small" :loading="saving" @click="ubahStatus('tutup')" />
-          </template>
+          <Button v-if="data?.bisa_konfigurasi && can(`${KODE}_konfigurasi`)" :label="lelang ? 'Ubah Konfigurasi' : 'Atur Lelang'" icon="pi pi-cog" outlined size="small" @click="bukaConfig" />
+          <Button v-if="data?.bisa_buka && can(`${KODE}_buka`)" label="Buka Lelang" icon="pi pi-play" size="small" :loading="saving" @click="ubahStatus('buka')" />
+          <Button v-if="data?.bisa_tutup && can(`${KODE}_tutup`)" label="Tutup Lelang" icon="pi pi-stop-circle" severity="danger" size="small" :loading="saving" @click="ubahStatus('tutup')" />
         </div>
       </div>
     </section>
@@ -266,34 +239,19 @@ watch(() => props.paketTahapId, () => {
         <Message v-else-if="loadError" severity="error" :closable="false">{{ loadError }}</Message>
 
         <template v-else-if="data">
-          <Message v-if="!lelang" severity="info" :closable="false">{{ isPenyedia ? 'Lelang belum dikonfigurasi panitia.' : 'Lelang belum dikonfigurasi. Klik "Atur Lelang" untuk menetapkan harga pembuka, penurunan minimal, dan jadwal.' }}</Message>
+          <Message v-if="!lelang" severity="info" :closable="false">Lelang belum dikonfigurasi. Klik "Atur Lelang" untuk menetapkan harga pembuka, penurunan minimal, dan jadwal.</Message>
 
           <template v-else>
             <!-- ── Ringkasan konfigurasi + hitung mundur ── -->
             <dl class="pl-d-dl">
               <dt>Harga pembuka</dt><dd>{{ rp(lelang.lelang_harga_pembuka) }}</dd>
-              <dt v-if="!isPenyedia">Harga reserve</dt><dd v-if="!isPenyedia">{{ rp(lelang.lelang_harga_reserve) }}</dd>
+              <dt>Harga reserve</dt><dd>{{ rp(lelang.lelang_harga_reserve) }}</dd>
               <dt>Penurunan minimal</dt><dd>{{ lelang.lelang_penurunan_tipe === 'persentase' ? `${Number(lelang.lelang_penurunan_minimal)}%` : rp(lelang.lelang_penurunan_minimal) }}</dd>
               <dt>Jadwal</dt><dd>{{ tglJam(lelang.lelang_mulai) }} – {{ tglJam(lelang.lelang_selesai_aktual) }}</dd>
               <dt>Anti-sniping</dt><dd>{{ Number(lelang.lelang_perpanjangan_menit) > 0 ? `Perpanjang ${lelang.lelang_perpanjangan_menit} menit bila ada bid di menit terakhir` : 'Tidak ada perpanjangan' }}</dd>
               <dt>Visibilitas penyedia</dt><dd>{{ VISIBILITAS_LABEL[lelang.lelang_mode_visibilitas] || lelang.lelang_mode_visibilitas }}</dd>
               <dt v-if="berjalan && sisaMs != null">Sisa waktu</dt><dd v-if="berjalan && sisaMs != null"><strong>{{ formatSisa(sisaMs) }}</strong></dd>
             </dl>
-
-            <!-- ── Penyedia: kirim bid ── -->
-            <section v-if="isPenyedia" class="pl-d-card">
-              <h2 class="pl-d-card-title"><i class="pi pi-hammer" aria-hidden="true"></i>Bid Saya</h2>
-              <p v-if="view?.bid_saya != null" class="pd-empty">Bid terendah Anda: <strong>{{ rp(view.bid_saya) }}</strong> • Peringkat {{ view.rank_saya ?? '—' }}</p>
-              <Message v-if="data.eligible === false" severity="warn" :closable="false">Hanya penyedia yang lolos evaluasi yang dapat mengikuti lelang ini.</Message>
-              <Message v-else-if="!berjalan" severity="info" :closable="false">{{ lelang.lelang_status === 'closed' ? 'Lelang sudah selesai.' : 'Lelang belum dibuka.' }}</Message>
-              <div v-else-if="data.bisa_bid && can(`${KODE}_bid_submit`)" class="aw-reply aw-compose">
-                <div class="flex-1">
-                  <label for="ra-bid" class="pd-sub" style="display: block; margin-top: 0">Harga bid (Rp){{ data.batas_bid != null ? ` — harus kurang dari ${rp(data.batas_bid)}` : ' — harus lebih rendah dari penawaran terendah saat ini dikurangi penurunan minimal' }}</label>
-                  <InputNumber v-model="bid" input-id="ra-bid" :min="0" locale="id-ID" size="small" class="w-full" @keydown.enter="kirimBid" />
-                </div>
-                <Button label="Kirim Bid" icon="pi pi-send" size="small" :loading="saving" :disabled="!bidValid" @click="kirimBid" />
-              </div>
-            </section>
 
             <!-- ── Leaderboard ── -->
             <div class="pd-panel-head">
@@ -303,13 +261,13 @@ watch(() => props.paketTahapId, () => {
             <p v-if="!bids.length" class="pd-empty">Belum ada bid.</p>
             <div v-else class="pl-table-scroll">
               <table class="pd-table">
-                <thead><tr><th>Peringkat</th><th>Peserta</th><th>Harga</th><th v-if="!isPenyedia">Waktu</th></tr></thead>
+                <thead><tr><th>Peringkat</th><th>Peserta</th><th>Harga</th><th>Waktu</th></tr></thead>
                 <tbody>
                   <tr v-for="(b, i) in bids" :key="i">
                     <td>{{ b.lelang_bid_rank ?? i + 1 }}</td>
                     <td>{{ namaBid(b) }}</td>
                     <td>{{ b.lelang_bid_harga != null ? rp(b.lelang_bid_harga) : '—' }}</td>
-                    <td v-if="!isPenyedia">{{ tglJam(b.lelang_bid_waktu) }}</td>
+                    <td>{{ tglJam(b.lelang_bid_waktu) }}</td>
                   </tr>
                 </tbody>
               </table>

@@ -201,3 +201,276 @@
   }
 }
 
+
+/* ── Layout 2 kolom (E-Beauty Contest): info (kiri) + chat (kanan) ── */
+.module-stage-beauty-contest-process .sbp-page > .sbp-cols {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
+  gap: 0.75rem;
+  align-items: stretch;
+}
+.module-stage-beauty-contest-process .sbp-page > .sbp-cols--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.module-stage-beauty-contest-process .sbp-col {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.module-stage-beauty-contest-process .sbp-col > * {
+  flex: 0 0 auto;
+}
+/* Kolom kiri scroll sendiri bila panel panjang */
+.module-stage-beauty-contest-process .sbp-col--info {
+  overflow-y: auto;
+}
+/* Kolom kanan: kotak chat mengisi tinggi kolom */
+.module-stage-beauty-contest-process .sbp-col--chat > .sbp-panel--forum {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* Panel info bertumpuk satu kolom saat bersanding dengan chat */
+.module-stage-beauty-contest-process .sbp-cols:not(.sbp-cols--single) .sbp-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 900px) {
+  .module-stage-beauty-contest-process .sbp-page > .sbp-cols {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+  }
+  .module-stage-beauty-contest-process .sbp-col--info {
+    overflow: visible;
+  }
+}
+
+/* ── Indikator online ── */
+.module-stage-beauty-contest-process .sbp-dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.3rem;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.module-stage-beauty-contest-process .sbp-dot--on {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 25%, transparent);
+}
+
+/* ── Chat gaya WhatsApp ── */
+.module-stage-beauty-contest-process .sbp-panel--forum.sbp-chat {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  --sbp-bubble-mine: color-mix(in srgb, #22c55e 20%, var(--drc-surface));
+  --sbp-bubble-other: var(--drc-surface);
+  --sbp-chat-bg: color-mix(in srgb, var(--drc-text-muted) 9%, var(--drc-page-bg));
+}
+.module-stage-beauty-contest-process .sbp-chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--drc-border);
+  background: var(--drc-surface);
+}
+.module-stage-beauty-contest-process .sbp-chat-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.module-stage-beauty-contest-process .sbp-chat-list {
+  flex: 1 1 auto;
+  min-height: 16rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.85rem 0.9rem;
+  background: var(--sbp-chat-bg);
+}
+.module-stage-beauty-contest-process .sbp-chat-chip {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  color: var(--drc-text-muted);
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+}
+.module-stage-beauty-contest-process .sbp-chat-empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+.module-stage-beauty-contest-process .sbp-chat-empty .pi {
+  font-size: 1.6rem;
+}
+/* Baris pesan: avatar + bubble; milik saya di kanan (urutan dibalik) */
+.module-stage-beauty-contest-process .sbp-msg {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.45rem;
+  max-width: 100%;
+}
+.module-stage-beauty-contest-process .sbp-msg--mine {
+  flex-direction: row-reverse;
+}
+.module-stage-beauty-contest-process .sbp-avatar {
+  flex: 0 0 auto;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+}
+.module-stage-beauty-contest-process .sbp-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.module-stage-beauty-contest-process .sbp-bubble {
+  max-width: min(78%, 30rem);
+  padding: 0.4rem 0.65rem 0.3rem;
+  border-radius: 0.85rem;
+  background: var(--sbp-bubble-other);
+  border: 1px solid var(--drc-border);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 5%);
+}
+.module-stage-beauty-contest-process .sbp-msg--other .sbp-bubble {
+  border-bottom-left-radius: 0.2rem;
+}
+.module-stage-beauty-contest-process .sbp-msg--mine .sbp-bubble {
+  background: var(--sbp-bubble-mine);
+  border-color: color-mix(in srgb, #22c55e 35%, var(--drc-border));
+  border-bottom-right-radius: 0.2rem;
+}
+.module-stage-beauty-contest-process .sbp-bubble-who {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--drc-primary);
+}
+.module-stage-beauty-contest-process .sbp-bubble-tag {
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+}
+.module-stage-beauty-contest-process .sbp-bubble-quote {
+  margin: 0.2rem 0 0;
+  padding: 0.2rem 0.5rem;
+  border-left: 3px solid var(--drc-primary);
+  border-radius: 0.3rem;
+  background: color-mix(in srgb, var(--drc-primary) 8%, transparent);
+  color: var(--drc-text-muted);
+  font-size: 0.76rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.module-stage-beauty-contest-process .sbp-bubble-text {
+  margin: 0.15rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.module-stage-beauty-contest-process .sbp-bubble-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.15rem;
+  font-size: 0.7rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-beauty-contest-process .sbp-bubble-wait {
+  margin-right: auto;
+  font-style: italic;
+}
+.module-stage-beauty-contest-process .sbp-bubble-reply {
+  margin-right: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--drc-primary);
+}
+.module-stage-beauty-contest-process .sbp-bubble-reply.is-on {
+  text-decoration: underline;
+}
+.module-stage-beauty-contest-process .sbp-chat-foot {
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid var(--drc-border);
+  background: var(--drc-surface);
+}
+.module-stage-beauty-contest-process .sbp-chat-lock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--drc-text-muted);
+}
+.module-stage-beauty-contest-process .sbp-chat-quote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+  padding: 0.3rem 0.4rem 0.3rem 0.65rem;
+  border-left: 3px solid var(--drc-primary);
+  border-radius: 0.4rem;
+  background: color-mix(in srgb, var(--drc-primary) 8%, transparent);
+  font-size: 0.78rem;
+}
+.module-stage-beauty-contest-process .sbp-chat-quote > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.module-stage-beauty-contest-process .sbp-chat-quote span {
+  color: var(--drc-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.module-stage-beauty-contest-process .sbp-chat-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.module-stage-beauty-contest-process .sbp-chat-textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 8rem;
+  border-radius: 1.1rem;
+  padding: 0.5rem 0.85rem;
+}

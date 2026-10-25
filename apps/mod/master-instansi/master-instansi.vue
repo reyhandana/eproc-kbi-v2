@@ -55,7 +55,7 @@ const fields = [
 </script>
 
 <template>
-  <div class="module-master-instansi" style="font-size: var(--fw-font-size-md)">
+  <div class="module-master-instansi">
     <EprocMasterPage
       :module-id="MODULE_ID"
       title="Instansi"

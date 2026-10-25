@@ -20,6 +20,7 @@ export const TABEL_DATA_PER_TAHAP = [
     'aanwijzing',
     'beauty_contest_sesi',
     'beauty_contest',
+    'bidding_pengaturan',
     'bidding_ronde',
     'penawaran_pemeriksaan',
     'kualifikasi',
@@ -57,7 +58,7 @@ async function kontrakIds(trx: Knex.Transaction, c: ResetCtx): Promise<string[]>
  */
 const HAPUS_PER_KODE: Record<string, (trx: Knex.Transaction, c: ResetCtx, hasil: ResetHasil) => Promise<void>> = {
     // Penilaian teknis + hasil evaluasi (peringkat) yang dihasilkan tahap ini.
-    evaluasi_teknis: async (trx, c, hasil) => {
+    evaluasi: async (trx, c, hasil) => {
         const byPaket = (q: Knex.QueryBuilder) => q.where({ paket_id: c.paketId, tenant_id: c.tenantId });
         await hapus(trx, hasil, 'evaluasi_penilaian_head', byPaket);
         await hapus(trx, hasil, 'evaluasi_penilaian', byPaket);

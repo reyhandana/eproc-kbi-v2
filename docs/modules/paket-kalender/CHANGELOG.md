@@ -8,7 +8,8 @@
 
 ### Changed
 
-- (tidak ada)
+- Setiap baris paket menampilkan dua jalur batang: **Target** (rencana) dan **Realisasi** (aktual), tampilan batang sama; legenda hanya warna tahap + hari ini.
+- Tahap belum mulai (`pending`) tidak lagi dipudar — tampilan solid seperti tahap berjalan/selesai.
 
 ### Fixed
 

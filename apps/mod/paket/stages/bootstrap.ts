@@ -1,7 +1,7 @@
 import { createAgreementStage } from './agreement/index.js';
 import { createBastStage } from './bast/index.js';
 import { createBiddingStage } from './bidding/index.js';
-import { createEvaluasiStage } from './evaluasi_teknis/index.js';
+import { createEvaluasiStage } from './evaluasi/index.js';
 import { createPenetapanStage } from './penetapan_pemenang/index.js';
 import { createPoSpkStage } from './po_spk/index.js';
 import { createLelangStage } from './lelang/index.js';
@@ -20,7 +20,7 @@ let bootstrapped = false;
 
 /**
  * Daftarkan StageModule MVP.
- * e_bidding + evaluasi_teknis + penetapan_pemenang + po_spk + agreement + bast
+ * e_bidding + evaluasi + penetapan_pemenang + po_spk + agreement + bast
  * memakai implementasi nyata (bukan stub).
  */
 export function bootstrapStages(): void {
@@ -72,13 +72,10 @@ export function bootstrapStages(): void {
     const stages = [
         createAanwijzingStage(),
         createKlarifikasiNegosiasiStage(),
-        // Tahap hasil seed 145 (pemetaan eproc-pid): belum punya mesin sendiri, memakai stub agar bisa dibuka/ditutup.
         createPengumumanStage(),
-        createStubStage({ code: 'undangan', name: 'Undangan', category: 'meeting' }),
-        createPenawaranHargaStage(),
+        createPenawaranHargaStage(), // kode = bidding
         createBeautyContestStage(),
-        createKualifikasiStage('prakualifikasi', 'Prakualifikasi'),
-        createKualifikasiStage('pascakualifikasi', 'Pascakualifikasi'),
+        createKualifikasiStage('kualifikasi', 'Kualifikasi'),
         createStubStage({ code: 'kontrak', name: 'Kontrak', category: 'closure' }),
     ];
 

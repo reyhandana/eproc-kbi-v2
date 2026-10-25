@@ -5,13 +5,22 @@ import {
     dataList,
     presensiSet,
     presensiVerifikasi,
-    sesiGet,
     sesiTransisi,
     skorSet,
 } from '../_shared/eprocBeautyContestService.js';
 import type { TahapCtx } from '../_shared/eprocTahapContext.js';
+import { chatJawab, chatPesan, chatTanya, presencePing, ruangGet } from './chat-service.js';
+import { notifyRoom } from './presence.js';
 
-/** Handler ruang kerja satu sesi Beauty Contest (mulai/selesai, kehadiran, penilaian, berkas). */
+/** Mulai/selesaikan sesi lalu beri tahu peserta online di ruang agar status chat ikut berubah. */
+async function transisiDanSiarkan(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>, aksi: 'mulai' | 'selesai') {
+    const hasil = await sesiTransisi(knex, ctx, params, aksi);
+    const sesiId = String(params.beauty_contest_sesi_id ?? '').trim();
+    if (sesiId !== '') notifyRoom(sesiId, 'sesi', ctx.userId);
+    return hasil;
+}
+
+/** Handler ruang kerja satu sesi Beauty Contest (mulai/selesai, kehadiran, penilaian, berkas, chat E-Beauty Contest). */
 export async function handle(
     knex: Knex,
     ctx: TahapCtx,
@@ -27,11 +36,11 @@ export async function handle(
         case 'data_list':
             return dataList();
         case 'beauty_contest_get':
-            return sesiGet(knex, ctx, params);
+            return ruangGet(knex, ctx, params);
         case 'beauty_contest_mulai':
-            return sesiTransisi(knex, ctx, params, 'mulai');
+            return transisiDanSiarkan(knex, ctx, params, 'mulai');
         case 'beauty_contest_selesai':
-            return sesiTransisi(knex, ctx, params, 'selesai');
+            return transisiDanSiarkan(knex, ctx, params, 'selesai');
         case 'beauty_contest_presensi_set':
             return presensiSet(knex, ctx, params);
         case 'beauty_contest_presensi_verifikasi':
@@ -42,6 +51,14 @@ export async function handle(
             return berkasUpload(knex, ctx, { ...params, jenis: params.jenis ?? 'lampiran' });
         case 'beauty_contest_berkas_delete':
             return berkasDelete(knex, ctx, params);
+        case 'chat_tanya':
+            return chatTanya(knex, ctx, params);
+        case 'chat_jawab':
+            return chatJawab(knex, ctx, params);
+        case 'chat_pesan':
+            return chatPesan(knex, ctx, params);
+        case 'presence_ping':
+            return presencePing(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

@@ -10,6 +10,7 @@ import Menu from 'primevue/menu';
 import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
+import { useProcurementProcess } from '@/composables/useProcurementProcess';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
@@ -47,8 +48,12 @@ const emit = defineEmits(['add', 'view', 'proses', 'edit', 'publish', 'cancel', 
 // ============================================================
 // Dispatcher API + RBAC modul ini & form + toast + formatter
 const { module } = useApi();
-const { can } = useRbac(props.moduleId);
+const { can, canModule } = useRbac(props.moduleId);
 const { can: canEntry } = useRbac('paket-edit');
+// Buka kertas kerja pengadaan (procurement-process) dari baris paket.
+const { openProcurementProcess } = useProcurementProcess(props.moduleId);
+/** Tombol play hanya bila user punya akses kertas kerja. */
+const canOpenProcess = computed(() => canModule('procurement-process'));
 const toast = useToast();
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 /** Toggle kartu ringkasan — default tersembunyi. */
@@ -85,8 +90,6 @@ const metodeCounts = ref({});
 /** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
 const sortField = ref(null);
 const sortOrder = ref(null);
-/** Baris yang dicentang. */
-const selected = ref([]);
 /** Menu aksi lain (kebab) + baris aktifnya. */
 const rowMenuRef = ref(null);
 const menuRow = ref(null);
@@ -147,6 +150,11 @@ const rangeText = computed(() => {
 });
 /** Opsi rows-per-page (angka). */
 const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n >= 25 && n <= 100)]);
+
+/** Nomor urut baris (lintas halaman). */
+function rowNo(index) {
+  return first.value + index + 1;
+}
 
 /** Item menu kebab untuk baris aktif. */
 const rowMenuItems = computed(() => {
@@ -236,7 +244,6 @@ async function loadRows() {
     metodeList.value = res.summary?.metode_options ?? [];
     unitList.value = res.summary?.unit_options ?? [];
     metodeCounts.value = res.summary?.metode_counts ?? {};
-    selected.value = [];
     emit('error', '');
   } catch (e) {
     emit('error', formatUserFacingError(e));
@@ -468,7 +475,6 @@ defineExpose({ reload: loadRows });
     <section class="pl-table-card">
       <div class="pl-table-scroll">
         <DataTable
-          v-model:selection="selected"
           :value="rows"
           :loading="loading"
           data-key="paket_id"
@@ -487,7 +493,11 @@ defineExpose({ reload: loadRows });
               <p>Belum ada paket pengadaan untuk filter ini.</p>
             </div>
           </template>
-          <Column selection-mode="multiple" header-style="width: 3rem" aria-label="Pilih baris" />
+          <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
+            <template #body="{ index }">
+              <span class="pl-row-no">{{ rowNo(index) }}</span>
+            </template>
+          </Column>
           <Column field="judul" header="Paket" sortable style="min-width: 15rem">
             <template #body="{ data }">
               <button type="button" class="pl-link" @click="emit('view', data)">
@@ -508,7 +518,7 @@ defineExpose({ reload: loadRows });
           <Column field="periode" header="Periode" sortable style="min-width: 11rem">
             <template #body="{ data }">{{ periodeText(data) }}</template>
           </Column>
-          <Column field="hps" header="Pagu / HPS" sortable style="min-width: 9rem">
+          <Column field="hps" header="HPS / Pagu" sortable style="min-width: 9rem">
             <template #body="{ data }">
               <strong>{{ money(data.paket_hps) }}</strong>
               <span class="pl-sub">Pagu {{ money(data.paket_pagu) }}</span>
@@ -530,11 +540,20 @@ defineExpose({ reload: loadRows });
               {{ data.paket_tanggal_publish ? formatDate(data.paket_tanggal_publish, 'DM3Y') : 'Belum' }}
             </template>
           </Column>
-          <Column header="Aksi" style="width: 9rem">
+          <Column header="Aksi" style="width: 11rem">
             <template #body="{ data }">
               <div class="pl-actions">
                 <button type="button" class="pl-icon-btn" aria-label="Lihat detail paket" @click="emit('view', data)">
                   <i class="pi pi-eye" aria-hidden="true"></i>
+                </button>
+                <button
+                  v-if="canOpenProcess && data.paket_status !== 'draft'"
+                  type="button"
+                  class="pl-icon-btn"
+                  aria-label="Buka proses pengadaan"
+                  @click="openProcurementProcess(data)"
+                >
+                  <i class="pi pi-play-circle" aria-hidden="true"></i>
                 </button>
                 <button v-if="canUpdate && canEditStatus(data.paket_status)" type="button" class="pl-icon-btn" aria-label="Ubah paket" @click="emit('edit', data)">
                   <i class="pi pi-pencil" aria-hidden="true"></i>

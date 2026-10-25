@@ -7,6 +7,7 @@ import {
     AANWIJZING_STATUS_AKTIF,
     BERKAS_JENIS,
     assertBolehDibatalkan,
+    assertBolehDitandaiSelesai,
     PRESENSI_STATUS,
     formatAanwijzingNomor,
     isAanwijzingAktif,
@@ -331,6 +332,45 @@ export async function aanwijzingBatal(knex: Knex, ctx: AanwijzingCtx, params: Re
         result: { ok: true, aanwijzing_id: id, status: 'dibatalkan' },
         message: 'Aanwijzing dibatalkan. Anda dapat membuat aanwijzing baru; riwayat tetap tersimpan.',
     };
+}
+
+/**
+ * Tandai sesi tatap muka/daring selesai (mengisi penutup sesi).
+ * E-Aanwijzing diselesaikan lewat tutup sesi di ruang. Setelah ini berita acara dapat dibuat.
+ */
+export async function sesiTandaiSelesai(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
+    await assertTables(knex);
+    const tenantId = tenantOf(ctx);
+    const meeting = await loadMeeting(knex, tenantId, requireUuid(params.aanwijzing_id, AANWIJZING_MSG.REQUIRED_FIELD));
+    assertBolehDitandaiSelesai(meeting);
+    const id = String(meeting.aanwijzing_id);
+    const now = knex.fn.now();
+    // Belum pernah dibuka → jejak buka memakai waktu mulai jadwal agar riwayat sesi utuh.
+    const dibukaPada = meeting.aanwijzing_sesi_dibuka_pada ?? meeting.aanwijzing_mulai ?? now;
+    const patch = {
+        aanwijzing_status: String(meeting.aanwijzing_status) === 'dijadwalkan' ? 'berlangsung' : meeting.aanwijzing_status,
+        aanwijzing_sesi_dibuka_pada: dibukaPada,
+        aanwijzing_sesi_dibuka_oleh: meeting.aanwijzing_sesi_dibuka_oleh ?? ctx.userId,
+        aanwijzing_sesi_ditutup_pada: now,
+        aanwijzing_sesi_ditutup_oleh: ctx.userId,
+        updated_by: ctx.userId,
+        updated_at: now,
+    };
+    await knex.transaction(async (trx) => {
+        if (await trx.schema.hasTable('aanwijzing_sesi')) {
+            await trx('aanwijzing_sesi').insert({
+                tenant_id: tenantId,
+                aanwijzing_id: id,
+                aanwijzing_sesi_dibuka_pada: dibukaPada,
+                aanwijzing_sesi_dibuka_oleh: meeting.aanwijzing_sesi_dibuka_oleh ?? ctx.userId,
+                aanwijzing_sesi_ditutup_pada: now,
+                aanwijzing_sesi_ditutup_oleh: ctx.userId,
+            });
+        }
+        await trx('aanwijzing').where({ aanwijzing_id: id }).update(patch);
+    });
+    await audit(knex, ctx, tenantId, 'aanwijzing', id, 'sesi_tandai_selesai', meeting, patch);
+    return { result: { ok: true, aanwijzing_id: id, sesi: 'ditutup' }, message: 'Sesi ditandai selesai. Berita acara sudah dapat disusun.' };
 }
 
 /** Kirim kehadiran (penyedia: miliknya; staf: atas nama penyedia) dengan keterangan + bukti; menunggu verifikasi. */

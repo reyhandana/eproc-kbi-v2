@@ -6,7 +6,7 @@ Penyusunan **Berita Acara Beauty Contest** per sesi/penyedia. Dibuka sebagai **d
 
 ## Flow
 
-1. `ba_get` → status boleh-dibuat (sesi `berlangsung`/`selesai`; `dijadwalkan` dan `dibatalkan` ditolak), ringkasan kehadiran/skor, isian tersimpan, dokumen terakhir.
+1. `ba_get` → status boleh-dibuat (hanya sesi `selesai`; `dijadwalkan`/`berlangsung`/`dibatalkan` ditolak), ringkasan kehadiran/skor, isian tersimpan, dokumen terakhir.
 2. Panitia mengisi nomor, tempat (wajib), pembahasan, kesimpulan → **Buat/Perbarui Berita Acara** (`ba_simpan`).
 3. Server membuat **.docx** (`ba-docx.ts`, tanpa dependensi; ZIP deflate + WordprocessingML), menyimpannya sebagai `beauty_contest_berkas` jenis `berita_acara` (satu per sesi; simpan ulang = dokumen diganti), dan menyimpan isian + cuplikan penilaian beku (`ba_ringkasan`) di `beauty_contest_ba`.
 4. Event `fw:beauty-contest-ba-saved` `{ beauty_contest_sesi_id }`.

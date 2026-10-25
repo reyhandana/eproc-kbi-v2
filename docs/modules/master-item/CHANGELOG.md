@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-23 — jenis pengadaan pada item
+
+### Added
+- Kolom `md_item.jenis_pengadaan_id` (FK ke `md_jenis_pengadaan`); skrip `270_md_item_jenis_pengadaan.sql` + backfill.
+- Kolom daftar + field Select wajib di form; action `picklist_jenis_pengadaan`.
+
+## 2026-10-23 — layout list seperti stage-pengumuman
+
+### Changed
+
+- Halaman daftar memakai chrome `pl-page` (breadcrumb, judul `fw_modules`, kartu filter, `DataTable` native, aksi ikon + kebab, pager bernomor) lewat `EprocMasterPage`.
+
 ## 2026-10-15 — domainTableExists + query ber-schema
 
 ### Fixed

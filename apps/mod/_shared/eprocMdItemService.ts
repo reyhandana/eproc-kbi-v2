@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
-import { domainTableExists, isPgUniqueViolation, MD_TABLE, mdKnexTable } from './eprocMdHelpers.js';
+import { domainTableExists, isPgUniqueViolation, MD_TABLE, mdKnexTable, parseOptionalUuid } from './eprocMdHelpers.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
@@ -23,6 +23,8 @@ export type MdItemInput = {
     item_spesifikasi: string | null;
     item_satuan: string;
     item_harga_satuan: number;
+    /** Opsional: dari form paket agar item selaras jenis Barang/Jasa. */
+    jenis_pengadaan_id: string | null;
 };
 
 /** Kode item: huruf kecil, spasi dan tanda hubung menjadi garis bawah (selaras modul master-item). */
@@ -59,6 +61,7 @@ export function parseMdItemInput(params: Record<string, unknown>): MdItemInput {
         item_spesifikasi: spesifikasi === '' ? null : spesifikasi,
         item_satuan: satuan.slice(0, 64),
         item_harga_satuan: Math.round(harga * 100) / 100,
+        jenis_pengadaan_id: parseOptionalUuid(params.jenis_pengadaan_id),
     };
 }
 
@@ -69,6 +72,8 @@ export type ListMdItemsOpts = {
     limit?: number;
     aktifOnly?: boolean;
     picklistLimit?: number;
+    /** Filter opsional menurut jenis pengadaan item. */
+    jenisPengadaanId?: string | null;
 };
 
 /** Baris picklist untuk Select di form transaksi. */
@@ -107,25 +112,33 @@ export async function listMdItems(
     if (opts.aktifOnly) {
         q = q.andWhere({ item_aktif: 1 });
     }
+    const jenisId = opts.jenisPengadaanId != null ? String(opts.jenisPengadaanId).trim() : '';
+    if (jenisId !== '') {
+        q = q.andWhere({ jenis_pengadaan_id: jenisId });
+    }
     const kw = String(opts.keyword ?? '').trim();
     if (kw !== '') {
         applyKeywordIlike(q, kw, ['item_kode', 'item_nama', 'item_satuan']);
     }
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = Number((countRow as { c?: unknown })?.c ?? 0);
+    const selectCols = [
+        'item_id',
+        'item_kode',
+        'item_nama',
+        'item_spesifikasi',
+        'item_satuan',
+        'item_harga_satuan',
+        'item_aktif',
+        'created_at',
+        'updated_at',
+    ];
+    if (await knex.schema.hasColumn(table, 'jenis_pengadaan_id')) {
+        selectCols.splice(6, 0, 'jenis_pengadaan_id');
+    }
     const rows = await q
         .clone()
-        .select(
-            'item_id',
-            'item_kode',
-            'item_nama',
-            'item_spesifikasi',
-            'item_satuan',
-            'item_harga_satuan',
-            'item_aktif',
-            'created_at',
-            'updated_at',
-        )
+        .select(selectCols)
         .orderBy('item_nama', 'asc')
         .offset(effectiveOffset)
         .limit(effectiveLimit);
@@ -144,6 +157,7 @@ export async function listMdItemPicklist(
         picklistLimit: 100,
         page: 1,
         limit: 100,
+        jenisPengadaanId: parseOptionalUuid(params.jenis_pengadaan_id),
     });
     return rows.map((r) => mapMdItemPicklistRow(r));
 }
@@ -181,10 +195,32 @@ export async function insertMdItem(
         throw errValidate(MD_ITEM_MSG.TENANT);
     }
     const input = parseMdItemInput(params);
+    if (input.jenis_pengadaan_id) {
+        const jenisOk = await domainTableExists(knex, MD_TABLE.jenisPengadaan)
+            ? await mdKnexTable(knex, MD_TABLE.jenisPengadaan)
+                  .where({ jenis_pengadaan_id: input.jenis_pengadaan_id, tenant_id: tenantId })
+                  .first('jenis_pengadaan_id')
+            : null;
+        if (!jenisOk) {
+            throw errValidate('Jenis pengadaan tidak ditemukan.');
+        }
+    }
     try {
-        const [inserted] = (await mdKnexTable(knex, MD_TABLE.item)
-            .insert({ tenant_id: tenantId, ...input, item_aktif: 1, created_by: ctx.userId, updated_by: ctx.userId })
-            .returning('*')) as Record<string, unknown>[];
+        const row: Record<string, unknown> = {
+            tenant_id: tenantId,
+            item_kode: input.item_kode,
+            item_nama: input.item_nama,
+            item_spesifikasi: input.item_spesifikasi,
+            item_satuan: input.item_satuan,
+            item_harga_satuan: input.item_harga_satuan,
+            item_aktif: 1,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+        };
+        if (await knex.schema.hasColumn(MD_TABLE.item, 'jenis_pengadaan_id')) {
+            row.jenis_pengadaan_id = input.jenis_pengadaan_id;
+        }
+        const [inserted] = (await mdKnexTable(knex, MD_TABLE.item).insert(row).returning('*')) as Record<string, unknown>[];
         if (await knex.schema.hasTable('audit_log')) {
             await writeAudit(knex, { tenantId, entity: 'md_item', id: String(inserted!.item_id), action: 'insert', before: null, after: inserted, userId: ctx.userId });
         }

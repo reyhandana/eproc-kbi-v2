@@ -12,7 +12,7 @@ Payload: `paket_tahap_id` (sesi baru) atau `beauty_contest_sesi_id` (ubah), `pak
 
 - **1 sesi = 1 penyedia.** Banyak sesi boleh aktif bersamaan dalam satu tahap.
 - Maksimal **1 sesi aktif** (`dijadwalkan`/`berlangsung`) per (tahap, penyedia) — dijaga unique parsial `uq_bc_sesi_vendor_aktif`.
-- Sesi dibatalkan / selesai tetap sebagai riwayat; penyedia yang sama boleh dibuatkan sesi baru setelah sesi lamanya dibatalkan.
+- Sesi dibatalkan / selesai tetap sebagai riwayat; penyedia yang sama boleh dibuatkan sesi baru selama tahap belum ditutup dan tidak punya sesi aktif.
 - Penyedia dipilih dari **peserta paket** (undangan ∪ `paket_vendor`) yang belum punya sesi aktif; dikunci saat mengubah sesi.
 - Status sesi tidak diatur dari form (mulai/selesai di `stage-beauty-contest-process`).
 

@@ -3,11 +3,11 @@ import { createStubStage } from '../createStub.js';
 import type { StageContext, StageModule } from '../types.js';
 
 /**
- * StageModule kualifikasi (prakualifikasi / pascakualifikasi): lifecycle ringan; tahap hanya boleh ditutup
+ * StageModule kualifikasi: lifecycle ringan; tahap hanya boleh ditutup
  * setelah pengaturan ada dan semua penyedia yang dinilai sudah diputuskan lolos/gugur.
- * Isi tahap (pengaturan, penilaian, keputusan) dikelola modul `prakualifikasi` / `pascakualifikasi`.
+ * Isi tahap dikelola modul `stage-kualifikasi` (katalog kode `kualifikasi`).
  */
-export function createKualifikasiStage(code: 'prakualifikasi' | 'pascakualifikasi', name: string): StageModule {
+export function createKualifikasiStage(code: 'kualifikasi' | 'prakualifikasi' | 'pascakualifikasi', name: string): StageModule {
     const base = createStubStage({ code, name, category: 'scoring' });
     return {
         ...base,

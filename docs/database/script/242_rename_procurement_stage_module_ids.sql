@@ -61,7 +61,7 @@ BEGIN
                 ('pemasukan-penawaran', 'stage-pemasukan-penawaran', 'StagePemasukanPenawaran'),
                 ('prakualifikasi', 'stage-prakualifikasi', 'StagePrakualifikasi'),
                 ('pascakualifikasi', 'stage-pascakualifikasi', 'StagePascakualifikasi'),
-                ('evaluasi-teknis', 'stage-evaluasi-teknis', 'StageEvaluasiTeknis'),
+                ('evaluasi-teknis', 'stage-evaluasi', 'StageEvaluasi'),
                 ('negosiasi', 'stage-negosiasi', 'StageNegosiasi'),
                 ('masa-sanggah', 'stage-masa-sanggah', 'StageMasaSanggah'),
                 ('reverse-auction', 'stage-reverse-auction', 'StageReverseAuction'),

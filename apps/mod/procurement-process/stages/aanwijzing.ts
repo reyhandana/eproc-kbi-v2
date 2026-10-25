@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { AANWIJZING_MSG, isAanwijzingDimulai, isSesiSelesai, statusRiwayatTampil } from '../../_shared/eprocAanwijzingHelpers.js';
+import { AANWIJZING_MSG, canTandaiSelesai, isAanwijzingDimulai, isSesiSelesai, statusRiwayatTampil } from '../../_shared/eprocAanwijzingHelpers.js';
 import { resolveTenantId, type EprocCtx } from '../../_shared/eprocTenant.js';
 import { errValidate } from '../../_shared/fwUserFacingErrors.js';
 import { PAKET_AKTIF, PROCESS_MSG, UUID_RE, collectOpenBlockers, fetchTahap, safe } from '../stage-common.js';
@@ -236,6 +236,7 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
             // Ubah setup & batal hanya sebelum sesi berlangsung; berita acara hanya setelah sesi selesai.
             can_ubah: paketAktif && !!aw?.aanwijzing_id && !isAanwijzingDimulai(aw),
             can_buat_ba: paketAktif && !!aw?.aanwijzing_id && isSesiSelesai(aw),
+            can_tandai_selesai: paketAktif && !!aw?.aanwijzing_id && canTandaiSelesai(aw),
             can_buat_baru: paketAktif && !aw && !tahapDitutup,
             can_buka_process: paketAktif && metode === 'hybrid' && !!aw?.aanwijzing_id,
             open_blockers: openBlockers,
