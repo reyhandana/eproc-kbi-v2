@@ -3,77 +3,101 @@
 | Field | Nilai |
 |-------|-------|
 | Status | Implementasi |
-| Plan | — (permintaan langsung user) |
-| Requirement | Halaman utama grup `vendor` setelah login (desain mockup "Vendor Portal") |
+| Plan | `docs/superpowers/plans/2026-10-25-dashboard-vendor-populasi.md` |
+| Requirement | FSD-10 — statistik populasi penyedia |
 
 ## Tujuan Modul
 
-Dashboard **pengadaan** untuk statistik populasi penyedia terdaftar: jumlah, status, klasifikasi, provinsi, nilai kontrak, dan kinerja. Bukan beranda akun grup `vendor` — beranda itu adalah `vendor-dashboard`.
+`dashboard-vendor` adalah dashboard baca-saja untuk melihat populasi penyedia dalam satu tenant: status, klasifikasi usaha, lokasi, KBLI, kontrak, aktivitas, dan kinerja final. Modul ini ditujukan bagi staf pengadaan, pengelola master, pimpinan, serta administrator.
 
-Menu tetap di section Dashboard (`005`), nama **Manajemen Penyedia**, `onview=tabpanel`. Grup `vendor` tidak punya akses (skrip `309`).
+Beranda akun penyedia tetap menjadi tanggung jawab `vendor-dashboard`. Grup `vendor` tidak mempunyai akses modul maupun action `dashboard-vendor`.
 
 ## Flow
 
-1. Tim pengadaan membuka Manajemen Penyedia. Handler menghitung seluruh penyedia pada tenant, bukan data satu akun.
-2. Modul memanggil `stats.summary` (atau `data.list` bila RBAC hanya mengizinkan itu) dengan `data_source=live` (default).
-3. Handler resolve `tenant_id` (meta user) dan `vendor_id` (lewat `vendor_user`, shared helper `resolveVendorId`).
-4. Bila `vendor_id` belum ada (user belum menyelesaikan registrasi penyedia) → tampilkan ringkasan kosong dengan ajakan melengkapi registrasi, bukan error.
-5. UI menampilkan KPI, kelengkapan profil (reuse `evaluateForm` dari `_shared/eprocVendorFormRules.ts` — SSOT yang sama dengan form `vendor-edit`), daftar tindakan yang perlu dilakukan, tender/aanwijzing terbaru, dokumen & legalitas, akses cepat (navigasi tab ke `penyedia-data` / `tender` / `paket-pekerjaan` / `kontrak`), dan aktivitas terakhir (`vendor_riwayat`). Aksi pada baris tender terbaru membuka kertas kerja `procurement-process-vendor` (composable shell) bila `paket_id` ada.
+1. Pengguna membuka **Manajemen Penyedia** dari section `005;Dashboard`.
+2. UI memanggil `data_list` untuk opsi filter, `stats_summary` untuk seluruh agregat, dan `list_vendor` untuk tabel berhalaman.
+3. Handler mengotorisasi action, menyelesaikan `tenant_id` sesi, lalu facade memilih sumber `live` atau `dummy` yang diizinkan.
+4. Filter nama/kode, status, klasifikasi, provinsi, tipe, dan periode diterapkan pada populasi. Tahun hanya menentukan seri tren pendaftaran.
+5. Klik penyedia membuka modul staf `vendor` menggunakan deep-link shell yang sama dengan pola navigasi UI vendor saat ini (`vendor_id`, `from_module_id`).
+6. Klik panel kinerja membuka `contract-vendor-eval`; Vue tidak memanggil API modul lain.
 
-### Status / state
+### Aturan statistik
 
-Tidak ada state transaksi sendiri — murni agregasi baca dari tabel vendor/tender/kontrak milik modul lain.
+- Total dan seluruh kartu status mengabaikan filter status, tetapi tetap mengikuti filter lain.
+- Blacklist mencakup `vendor_status = 'blacklisted'` atau blacklist aktif yang periodenya meliputi hari ini.
+- Predikat hanya memakai rata-rata `total_score` review berstatus `finalized`: 81–100 Sangat Baik, 71–80 Baik, 61–70 Cukup, dan 0–60 Perlu Perbaikan.
+- Panel kinerja disembunyikan jika tidak ada review final dengan skor.
+- Top kontrak dan transaksi mengabaikan kontrak `draft` dan `cancelled`.
+- Marker sebaran hanya memakai pasangan latitude/longitude yang lengkap dan valid. Visual marker bersifat relatif, bukan peta geografis presisi.
 
 ## Aktor
 
-| `group_id` | Peran di modul ini |
-|------------|---------------------|
-| `developer` | Akses penuh (wajib) |
-| `vendor` | Target utama — melihat ringkasan data miliknya sendiri (own-data, dipaksa di handler) |
-
-## Requirement yang Dicakup
-
-- Permintaan user: "buatkan module baru yaitu dashboard vendor, untuk kebutuhan setelah login vendor maka yang utama ditampilkan module tersebut" + mockup desain "Vendor Portal".
+| `group_id` | Hak |
+|------------|-----|
+| `developer` | Semua action |
+| `tim-pengadaan` | Semua action baca |
+| `admin-master-data` | Semua action baca |
+| `executive` | Semua action baca |
+| `admin-sistem` | Semua action baca |
+| `vendor` | Tidak mempunyai modul maupun action |
 
 ## Tabel DB
 
-### Ditulis (milik modul ini)
+### Ditulis
 
-Tidak ada — modul ini murni baca (read-only).
+Tidak ada. Modul murni baca.
 
-### Dibaca (milik modul lain / fw)
+### Dibaca
 
-| Tabel | Pemilik | Alasan baca |
-|-------|---------|-------------|
-| `vendor`, `vendor_detail`, `vendor_user`, `vendor_dokumen`, `vendor_riwayat` | modul `vendor` / `vendor-edit` | Profil, kelengkapan, dokumen, aktivitas vendor yang login |
-| `tender_undangan` | modul `tender` | Undangan tender milik vendor |
-| `paket`, `paket_detail` | modul `paket` / `tender` | Judul, kode, jadwal paket yang diundang |
-| `kontrak` | modul `kontrak` | Jumlah & nilai kontrak berjalan |
-| `fw_groups.meta` | framework | `first_load_module = 'dashboard-vendor'` untuk grup `vendor` |
+| Tabel | Penggunaan |
+|-------|------------|
+| `vendor` | Populasi, status, tipe, klasifikasi, provinsi, koordinat, tanggal daftar |
+| `vendor_detail` | Array KBLI penyedia |
+| `vendor_blacklist` | Periode blacklist aktif |
+| `vendor_riwayat` | Aktivitas terbaru |
+| `vendor_performance_review` | Rata-rata skor review final |
+| `contract` | Jumlah, nilai, dan tren kontrak penyedia |
+| `md_kbli` | Nama bidang usaha dari kode KBLI |
 
-## Hubungan dengan Modul Lain
+Semua tabel transaksional di-scope dengan `tenant_id`. Join katalog mengikuti struktur tabel aktual; tidak menambahkan `tenant_id` pada katalog yang memang tidak memilikinya.
 
-| Modul | Arah | Mekanisme |
-|-------|------|-----------|
-| `vendor`, `tender`, `kontrak`, `paket` | baca tabel bersama | Knex langsung dari handler `dashboard-vendor.ts` — **bukan** memanggil handler modul lain |
-| `penyedia-data`, `tender`, `kontrak`, `paket-pekerjaan` | navigasi UI | `modulesStore.openModule({ module_id, name, icon })` dari Vue — membuka tab modul lain, bukan memanggil API-nya |
-| `procurement-process-vendor` | navigasi UI | `useProcurementProcessVendor` dari aksi tender terbaru (payload `paket_id`) |
-| `vendor-edit` | navigasi UI | `useVendorEdit()` (composable shell `apps/web`) untuk tombol "Lanjutkan Pembaruan Data" |
+## Hubungan Modul
 
-Tidak boleh: impor `vendor.ts` / `tender.ts` / `kontrak.ts` lain, atau `module('vendor', …)` dari Vue modul ini.
+| Modul | Mekanisme |
+|-------|-----------|
+| `vendor` | Deep-link shell dengan `vendor_id`; tidak ada panggilan API lintas modul |
+| `contract-vendor-eval` | Deep-link shell untuk daftar/penilaian kinerja |
+| `vendor-dashboard` | Batas tanggung jawab: beranda own-data akun penyedia, tidak diubah modul ini |
 
-## Method Luar yang Tersedia (Action Proxy)
+Tidak ada impor handler atau komponen dari folder modul fitur lain.
 
-| action_id | Untuk siapa (konsep) | Isi |
-|-----------|-----------------------|-----|
-| `data_list` | Semua grup berhak | Ringkasan dashboard (sama dengan `stats_summary`, fallback bila `stats_summary` tidak di-grant) |
-| `stats_summary` | Semua grup berhak | Ringkasan dashboard vendor (own-data) |
+## Option / Action
 
-## Sumber data (live/dummy)
+| `action_id` | option | action | Isi | Grup |
+|-------------|--------|--------|-----|------|
+| `data_list` | `data` | `list` | Opsi tahun, provinsi, status, klasifikasi, tipe, dan metadata sumber | Lima grup aktor |
+| `stats_summary` | `stats` | `summary` | KPI, chart ApexCharts, peta relatif, KBLI, top kontrak/kinerja/transaksi, terbaru, aktivitas | Lima grup aktor |
+| `list_vendor` | `list` | `vendor` | Daftar penyedia berhalaman dan urutan whitelist | Lima grup aktor |
 
-Mengikuti rule `fw/13-dashboard-data-source.md`: `dashboardVendorDummy.ts` (data contoh), `dashboardVendorServiceLive.ts` (query Knex), `dashboardVendorService.ts` (facade `resolveDashboardVendorDataSource`), `dashboardVendorSource.ts` (resolver + guard production). Dummy **mati otomatis** di `NODE_ENV=production` — hanya `live` yang aktif di deployment.
+Semua action `log=0`.
 
-## Catatan implementasi
+## Sumber Data
 
-- Tahap pertama (saat ini): UI lengkap sesuai mockup + data **live** nyata untuk bagian yang skema tabelnya sudah tersedia (profil, undangan, tender, dokumen, kontrak, aktivitas). "Tahap" tender pada tabel "Tender & Aanwijzing Terbaru" belum dipetakan ke `paket_tahap` → `tahap.tahap_nama` (masih tanda `—`); dapat disempurnakan pada iterasi berikutnya.
-- `first_load_module` untuk grup `vendor` diset lewat `UPDATE fw_groups SET meta = …` di skrip SQL — eksekusi manual oleh user (rule `17_sql-eksekusi-manual.md`).
+Live adalah default. Dummy hanya tersedia saat server non-production dengan `FW_DASHBOARD_DUMMY_ENABLED=true`; UI hanya menawarkan dummy pada build non-production dengan flag Vite terkait. Payload live dan dummy membawa `data_source` serta `is_dummy` dan menggunakan bentuk field yang sama.
+
+## Notifikasi dan Audit
+
+Tidak ada notifikasi atau mutasi audit karena dashboard hanya membaca data.
+
+## Shared
+
+- `eprocTenant.ts`: menyelesaikan tenant sesi.
+- `fwModuleHelpers.ts`: pagination dan bentuk respons list.
+- `fwUserFacingErrors.ts`: pesan validasi yang ramah pengguna.
+
+## Bukan Tanggung Jawab
+
+- Beranda, profil, dokumen, tender, atau kontrak milik akun penyedia yang login.
+- Mengubah `vendor-dashboard`, first-load grup vendor, atau data bisnis.
+- Mengelola master vendor maupun menginput penilaian kinerja.
+- Menjadi peta geografis presisi atau geocoding.

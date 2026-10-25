@@ -4,6 +4,19 @@ export const VENDOR_STATUS_FILTER = ['draft', 'pending', 'active', 'rejected', '
 /** Kelompok klasifikasi pada donut. */
 export const KLASIFIKASI_BUCKET = ['Kecil', 'Menengah', 'Besar', 'Lainnya'] as const;
 
+/** Scope filter yang menentukan apakah dimensi status diabaikan. */
+export type PopulasiFilterScope = 'status-facet' | 'table' | 'widget';
+
+/** Kolom urut daftar penyedia yang aman dipakai query. */
+const VENDOR_SORT_COLUMNS: Record<string, string> = {
+    nama: 'v.vendor_nama',
+    kode: 'v.vendor_kode',
+    status: 'v.vendor_status',
+    tipe: 'v.vendor_tipe',
+    provinsi: 'v.vendor_provinsi',
+    created_at: 'v.created_at',
+};
+
 /** Label predikat dari rata-rata skor final. */
 export function predikatSkor(skor: number | null | undefined): string | null {
     if (skor == null || Number.isNaN(Number(skor))) return null;
@@ -29,6 +42,43 @@ export function bucketKlasifikasi(nilai: unknown): (typeof KLASIFIKASI_BUCKET)[n
 export function persenKartu(jumlah: number, total: number): number | null {
     if (!total) return null;
     return Math.round((jumlah / total) * 100);
+}
+
+/** Status hanya diabaikan saat menghitung facet status dan kartu turunannya. */
+export function abaikanStatusPadaScope(scope: PopulasiFilterScope): boolean {
+    return scope === 'status-facet';
+}
+
+/** Periode blacklist aktif mencakup tanggal acuan dan belum dicabut. */
+export function blacklistAktif(
+    row: { status?: unknown; mulai?: unknown; selesai?: unknown },
+    today = new Date(),
+): boolean {
+    if (String(row.status ?? '') !== 'active') return false;
+    const mulai = new Date(String(row.mulai ?? ''));
+    const selesaiRaw = String(row.selesai ?? '').trim();
+    const selesai = selesaiRaw ? new Date(selesaiRaw) : null;
+    if (Number.isNaN(mulai.getTime()) || (selesai && Number.isNaN(selesai.getTime()))) return false;
+    const acuan = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    return mulai.getTime() <= acuan && (!selesai || selesai.getTime() >= acuan);
+}
+
+/** Koordinat marker harus lengkap, numerik, dan berada pada rentang bumi. */
+export function koordinatValid(latitude: unknown, longitude: unknown): boolean {
+    if (latitude == null || longitude == null || latitude === '' || longitude === '') return false;
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+}
+
+/** Urutan daftar penyedia memakai whitelist dan fallback nama naik. */
+export function resolveVendorSort(params: Record<string, unknown>): { column: string; direction: 'asc' | 'desc' } {
+    const field = String(params.sort_field ?? '').trim();
+    const order = String(params.sort_order ?? '').trim().toLowerCase();
+    return {
+        column: VENDOR_SORT_COLUMNS[field] ?? VENDOR_SORT_COLUMNS.nama,
+        direction: order === 'desc' ? 'desc' : 'asc',
+    };
 }
 
 /** Satu sampai tiga kalimat dari agregat yang sama. */
