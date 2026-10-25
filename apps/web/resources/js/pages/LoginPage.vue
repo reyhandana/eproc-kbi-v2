@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router';
 import axios from 'axios';
 import { AUTH_PERSIST_MODE_KEY, useAuthStore } from '@/stores/auth';
 import { unwrapApiBody } from '@/utils/crypto';
-import VendorRegisterDialog from '@/components/auth/VendorRegisterDialog.vue';
 import {
     applyDocumentBranding,
     FW_BRANDING_DEFAULTS,
@@ -12,7 +11,7 @@ import {
     resolveAppDisplayName,
 } from '@/utils/fwBranding';
 import { ensureFwGoogleFontFromCssVars } from '@/utils/fwGoogleFontLoader';
-import heroArt from '../../img/Procurement Contract Automation Workflow.png';
+import welcomeArt from '../../img/Welcoming Business Professional Illustration.png';
 
 /** true: tautan kembali membuka portal /front. */
 const usePublicPage = String(import.meta.env.USE_PUBLIC_PAGE ?? '').trim().toLowerCase() === 'true';
@@ -46,11 +45,6 @@ const showPassword = ref(false);
 const notice = ref('');
 /** Nada pesan: err atau ok. */
 const noticeType = ref('err');
-
-/** Dialog registrasi vendor terbuka. */
-const showVendorRegister = ref(false);
-/** Server mengizinkan registrasi vendor mandiri. */
-const vendorRegisterEnabled = ref(false);
 
 /** Captcha login aktif. */
 const captchaEnabled = ref(false);
@@ -105,23 +99,6 @@ const loadCaptcha = async () => {
     }
 };
 
-/** Muat konfigurasi registrasi vendor (tautan hanya memakai dialog bila aktif). */
-const loadVendorRegisterConfig = async () => {
-    try {
-        const res = await axios.get('/api/auth/vendor-register-config');
-        const body = await unwrapApiBody(res.data);
-        vendorRegisterEnabled.value = Boolean(body?.enabled);
-    } catch {
-        vendorRegisterEnabled.value = false;
-    }
-};
-
-/** Setelah registrasi: isi kolom username dengan email baru. */
-const onVendorRegistered = (email) => {
-    username.value = email;
-    password.value = '';
-};
-
 /** Kembali ke beranda portal publik. */
 const goFront = () => {
     void router.push({ name: 'front' });
@@ -138,23 +115,8 @@ const forgot = () => {
     notice.value = 'Hubungi administrator sistem jika Anda lupa kata sandi atau butuh akun baru.';
 };
 
-/** Daftar vendor: dialog server, atau halaman portal bila registrasi mandiri mati. */
-const startRegister = () => {
-    if (vendorRegisterEnabled.value) {
-        showVendorRegister.value = true;
-        return;
-    }
-    if (usePublicPage) {
-        goDaftar();
-        return;
-    }
-    noticeType.value = 'ok';
-    notice.value = 'Hubungi administrator sistem jika Anda butuh akun baru.';
-};
-
 onMounted(() => {
     loadCaptcha();
-    void loadVendorRegisterConfig();
     void loadBranding();
 });
 
@@ -206,13 +168,11 @@ const submit = async () => {
                 <div class="hero">
                     <div class="eyebrow"><i></i> ONE PLATFORM, SMARTER PROCUREMENT</div>
                     <h1>Pengadaan lebih mudah, <em>transparan</em> dan terhubung.</h1>
-                    <p>Kelola seluruh perjalanan pengadaan dalam satu ekosistem digital. Dari pencarian peluang, penawaran, hingga kolaborasi dengan mitra terpercaya.</p>
-                    <img class="art" :src="heroArt" alt="Ilustrasi alur digital procurement, vendor, bidding, persetujuan dan pengiriman" />
-                    <div class="benefits">
-                        <span><b>✓</b> Proses transparan</span>
-                        <span><b>✓</b> Kolaborasi vendor</span>
-                        <span><b>✓</b> Monitoring real-time</span>
-                    </div>
+                </div>
+                <div class="benefits">
+                    <span><b>✓</b> Proses transparan</span>
+                    <span><b>✓</b> Kolaborasi vendor</span>
+                    <span><b>✓</b> Monitoring real-time</span>
                 </div>
                 <footer class="show-bottom">
                     <div>© {{ currentYear }} i-Procurement. All rights reserved.</div>
@@ -224,6 +184,9 @@ const submit = async () => {
                         Secure procurement platform
                     </div>
                 </footer>
+                <div class="host" aria-hidden="true">
+                    <img class="art" :src="welcomeArt" alt="" />
+                </div>
             </section>
 
             <main class="side">
@@ -258,7 +221,6 @@ const submit = async () => {
                         <div class="field">
                             <div class="field-head">
                                 <label for="login-password">Password</label>
-                                <button type="button" class="small-link" @click="forgot">Lupa password?</button>
                             </div>
                             <div class="input-wrap">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -323,18 +285,13 @@ const submit = async () => {
                                 <path d="M4 12h16m-6-6 6 6-6 6" />
                             </svg>
                         </button>
+                        <button type="button" class="small-link" @click="forgot">Lupa password?</button>
                     </form>
                     <div class="separator">BELUM MEMILIKI AKUN?</div>
                     <div class="register">
                         Ingin menjadi mitra pengadaan?
-                        <button type="button" class="register-link" @click="startRegister"><strong>Daftar sebagai Vendor →</strong></button>
+                        <button type="button" class="register-link" @click="goDaftar"><strong>Daftar sebagai Vendor →</strong></button>
                     </div>
-                    <VendorRegisterDialog
-                        v-if="vendorRegisterEnabled"
-                        v-model:visible="showVendorRegister"
-                        :captcha="captchaEnabled"
-                        @registered="onVendorRegistered"
-                    />
                     <div class="support">
                         <div class="help">
                             <div class="help-ico" aria-hidden="true">☏</div>
@@ -458,9 +415,17 @@ const submit = async () => {
     color: #bdd5eb;
     margin-top: 13px;
 }
+.showcase > header,
+.showcase > .hero,
+.showcase > .benefits,
+.showcase > .show-bottom {
+    position: relative;
+    z-index: 1;
+}
 
 .hero {
-    margin: auto 0;
+    margin: 28px 0 auto;
+    max-width: 720px;
     max-width: 720px;
 }
 
@@ -505,21 +470,35 @@ const submit = async () => {
     max-width: 530px;
     margin: 0;
 }
+.host {
+    position: absolute;
+    top: 21%;
+    left: 5%;
+    width: 660px;
+    height: 660px;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 0;
+}
 
 .art {
-    margin: 8px auto -10px;
-    width: min(100%, 665px);
-    max-height: 40vh;
-    object-fit: contain;
+    width: 126%;
+    height: auto;
+    max-width: none;
+    flex: none;
+    margin-top: 72px;
     display: block;
-    filter: drop-shadow(0 24px 28px #00163766);
+    filter: drop-shadow(0 18px 28px #00163755);
 }
 
 .benefits {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin: 3px 0 0;
+    margin: 0 0 18px;
 }
 
 .benefits span {
@@ -570,21 +549,22 @@ const submit = async () => {
     background: #f6f9fd;
 }
 
-.back {
+.login-portal .back {
     position: absolute;
-    right: 36px;
-    top: 35px;
-    font-size: 12px;
+    right: 28px;
+    top: 22px;
+    font-size: 11px;
     color: #506580;
-    font-weight: 700;
+    font-weight: 600;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
     border: 0;
     background: transparent;
+    line-height: 1;
 }
 
-.back:hover {
+.login-portal .back:hover {
     color: var(--blue);
 }
 
@@ -685,16 +665,21 @@ const submit = async () => {
     color: #6c839e;
 }
 
-.small-link {
-    font-size: 12px;
+.login-portal .small-link {
+    display: block;
+    width: 100%;
+    margin-top: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
     color: #086ed2;
-    font-weight: 700;
+    text-align: center;
     border: 0;
     background: transparent;
     padding: 0;
 }
 
-.small-link:hover {
+.login-portal .small-link:hover {
     text-decoration: underline;
 }
 
@@ -899,9 +884,10 @@ const submit = async () => {
     .hero h1 {
         font-size: 34px;
     }
-
-    .art {
-        max-height: 35vh;
+    .showcase::before,
+    .host {
+        width: min(520px, 92%);
+        height: min(520px, 68vh);
     }
 
     .side {
@@ -920,7 +906,9 @@ const submit = async () => {
     }
 
     .showcase .hero,
-    .showcase .show-bottom {
+    .showcase .benefits,
+    .showcase .show-bottom,
+    .showcase .host {
         display: none;
     }
 
@@ -943,9 +931,10 @@ const submit = async () => {
         justify-content: flex-start;
     }
 
-    .back {
-        top: 25px;
-        right: 24px;
+    .login-portal .back {
+        top: 16px;
+        right: 18px;
+        font-size: 10px;
     }
 
     .login h2 {
