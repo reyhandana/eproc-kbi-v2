@@ -244,7 +244,7 @@ export async function getHargaSummaryLive(knex: Knex, tenantId: string, params: 
 /** Muat perbandingan satu item lintas wilayah. */
 export async function getHargaCompareLive(knex: Knex, tenantId: string, params: Record<string, unknown>) {
     const identity = parseItemIdentity(params);
-    const result = await selectOffers(knex, tenantId, params, false);
+    const result = await selectOffers(knex, tenantId, params);
     const matching = result.rows.filter((row) => kunciItem(row.nama, row.satuan) === identity.item_key && Number(row.harga) > 0);
     const allAverage = ringkasHarga(matching.map((row) => row.harga)).rata_rata;
     const regions = new Map<string, OfferRow[]>();
