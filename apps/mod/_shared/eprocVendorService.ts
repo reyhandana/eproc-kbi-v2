@@ -1294,6 +1294,7 @@ export async function vendorBlacklist(knex: Knex, ctx: Ctx, params: Record<strin
     const alasan = requireText(params.vendor_blacklist_alasan ?? params.alasan, VENDOR_MSG.BLACKLIST_REASON);
     const mulai = String(params.vendor_blacklist_mulai ?? '').trim() || new Date().toISOString().slice(0, 10);
     const selesai = String(params.vendor_blacklist_selesai ?? '').trim() || null;
+    const hasJenis = await knex.schema.hasColumn('vendor_blacklist', 'vendor_blacklist_jenis');
 
     const existing = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
     if (!existing) {
@@ -1316,6 +1317,7 @@ export async function vendorBlacklist(knex: Knex, ctx: Ctx, params: Record<strin
                 vendor_blacklist_mulai: mulai,
                 vendor_blacklist_selesai: selesai,
                 vendor_blacklist_status: 'active',
+                ...(hasJenis ? { vendor_blacklist_jenis: selesai ? 'sementara' : 'permanen' } : {}),
                 created_by: ctx.userId,
                 updated_by: ctx.userId,
                 created_at: knex.fn.now(),

@@ -1,0 +1,30 @@
+import type { Knex } from 'knex';
+import { helpdeskExport, helpdeskListVendor, type HelpdeskCtx } from '../_shared/eprocHelpdeskService.js';
+
+/** Konteks dispatcher dengan otorisasi wajib. */
+type Ctx = HelpdeskCtx & {
+    moduleId: string;
+    authorize: (moduleId: string, actionId: string) => Promise<void>;
+};
+
+/** Daftar tiket milik penyedia. */
+export async function handle(
+    knex: Knex,
+    ctx: Ctx,
+    option: string,
+    action: string,
+    params: Record<string, unknown> = {},
+): Promise<unknown> {
+    const key = `${option}_${action}`;
+    await ctx.authorize(ctx.moduleId, key);
+    switch (key) {
+        case 'data_list':
+            return helpdeskListVendor(knex, ctx, params);
+        case 'tiket_export':
+            return helpdeskExport(knex, ctx, params, 'vendor');
+        default:
+            throw new Error(`ERR_ACTION_404: ${key}`);
+    }
+}
+
+export default { handle };

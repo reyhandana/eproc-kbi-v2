@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-26
+
+### Added
+
+- Contoh 10 berita di `docs/database/script/333_seed_berita_contoh.sql` (publik, unit, vendor, draf, dan arsip).
+
+### Changed
+
+- Daftar ini untuk pengelola. Pembaca pindah ke modul `inbox` lewat `338_insert_inbox_module.sql`.
+
+### Fixed
+
+- (kosongkan bila tidak ada)
+
+### Removed
+
+- (kosongkan bila tidak ada)
+
 ## 2026-10-25
 
 ### Added

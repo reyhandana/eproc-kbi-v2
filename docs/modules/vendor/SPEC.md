@@ -80,8 +80,9 @@ Vendor (own-data) atau developer dapat mengubah profil/dokumen. **Kunci administ
 
 ### Blacklist (`vendor_blacklist`)
 
-- **MVP:** mode **direct** — group `tim-pengadaan` (+ `developer`) menandai blacklist; tulis `vendor_blacklist` + set `vendor_status = blacklisted`.
-- **Fase berikutnya:** mode **approval** (`TenantConfig.blacklist_mode` / approver) — **belum** di-assign RBAC `approver` pada skrip 035; dicatat di sini agar tidak dilupakan.
+- **Layar:** modul `vendor-blacklist` (sementara/permanen, alasan, bukti, cabut). Tombol Blacklist di detail penyedia membuka modul itu.
+- **API lama** `vendor_blacklist` tetap ada (mode direct): menulis baris + `vendor_status = blacklisted`. Bila tanggal selesai kosong, jenis dianggap permanen.
+- **Fase berikutnya:** mode **approval** (`TenantConfig.blacklist_mode` / approver) — **belum** di-assign RBAC `approver`; dicatat di sini agar tidak dilupakan.
 
 ### Penilaian kinerja (`vendor_skor_submit`)
 
@@ -169,6 +170,7 @@ Kolom kunci: Tech Spec §6.1; audit `created_by` / `updated_by` / `approved_by` 
 | `fw-notifikasi` | tulis peristiwa | Status verifikasi, tiket (Task 2+) |
 | `_shared` | baca | `eprocFlags`, `eprocTenant`, error user-facing |
 | `vendor-user` | tulis silang | Admin pairing lintas vendor lewat modul `vendor-user` (tabel `vendor_user` yang sama); tab PIC di `vendor-edit` tetap untuk entry per vendor |
+| `vendor-blacklist` | tulis silang | Layar daftar hitam menulis `vendor_blacklist` + status penyedia; modul ini hanya membuka tab itu |
 
 Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue.
 
@@ -225,4 +227,5 @@ Task 2: notifikasi opsional lewat `eprocNotify` pada verifikasi, blacklist, dan 
 - Blast massal vendor (FSD-9.6) — fase konfigurabel terpisah
 - Dashboard portal beranda vendor penuh (FSD-9.7) — ringkas di UI modul / fase dashboard
 - Membuat tabel `paket` / `usulan`
+- Layar daftar hitam (jenis, bukti, cabut) — modul `vendor-blacklist`. Aksi `vendor_blacklist` di modul ini tetap ada.
 - Mode blacklist ber-approval + assign group `approver` (fase berikutnya)

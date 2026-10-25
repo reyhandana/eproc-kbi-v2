@@ -12,7 +12,7 @@ Menampilkan satu tulisan yang boleh dibaca pemakai yang sedang login: sampul, ri
 
 ## Flow
 
-1. Daftar atau form membuka tab ini dengan `berita_id`.
+1. Daftar pengelola, kotak masuk, atau form membuka tab ini dengan `berita_id`.
 2. Pembaca biasa hanya mendapat tulisan `terbit` yang masih tayang dan cocok dengan unit, vendor, atau sasaran publiknya.
 3. Pengelola melihat draf dan arsip juga.
 4. Terbitkan mensyaratkan isi dan minimal satu sasaran. Arsip menarik tulisan dari halaman publik.
@@ -26,7 +26,7 @@ Menampilkan satu tulisan yang boleh dibaca pemakai yang sedang login: sampul, ri
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer`, `admin-sistem`, `tim-pengadaan` | Baca semua, terbitkan, arsip. |
-| Pembaca pada SPEC `berita` | `data_list` dan `berita_get` untuk tulisan yang menyasar mereka. |
+| Pembaca pada SPEC `inbox` | `data_list` dan `berita_get` untuk tulisan yang menyasar mereka. |
 
 ## Requirement yang Dicakup
 
@@ -52,7 +52,8 @@ Menampilkan satu tulisan yang boleh dibaca pemakai yang sedang login: sampul, ri
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `berita` | dibuka dari daftar | `useBeritaView` |
+| `berita` | dibuka dari daftar pengelola | `useBeritaView` |
+| `inbox` | dibuka dari kotak masuk | `useBeritaView` |
 | `berita-entry` | tombol ubah | `useBeritaEntry`, hanya bila pemakai punya modul form |
 
 Tidak boleh: impor handler modul lain, `module('modul-lain')` dari Vue.

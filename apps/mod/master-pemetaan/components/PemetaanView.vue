@@ -259,7 +259,7 @@ async function loadTahapOptions() {
   const res = await module(props.moduleId, 'picklist', 'tahap', { page: 1, limit: 200 });
   tahapOptions.value = unwrapList(res.result).map((row) => ({
     ...row,
-    label: `${row.tahap_nama} (${row.tahap_kode})`,
+    label: String(row.tahap_nama || '').trim(),
   }));
 }
 
@@ -505,11 +505,6 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
                   <p>Belum ada metode. Tambahkan di modul Metode terlebih dahulu.</p>
                 </div>
               </template>
-              <Column header="Kode" style="width: 6.5rem">
-                <template #body="{ data }">
-                  <AppHighlightText :text="data.metode_kode || '—'" :keyword="appliedMetodeKeyword" />
-                </template>
-              </Column>
               <Column header="Nama" style="min-width: 8rem">
                 <template #body="{ data }">
                   <button type="button" class="pl-link" @click="onMetodeRowClick({ data })">
@@ -578,7 +573,6 @@ defineExpose({ reload: () => loadMetodeList({ keepSelection: true }) });
                       <AppHighlightText :text="data.tahap_nama || '—'" :keyword="appliedTahapKeyword" />
                     </button>
                     <AppHighlightText v-else :text="data.tahap_nama || '—'" :keyword="appliedTahapKeyword" />
-                    <span class="pl-pane-sub" style="padding: 0">{{ data.tahap_kode }}</span>
                   </template>
                 </Column>
                 <Column field="metode_tahap_urutan" header="Urutan" style="width: 5.5rem" />

@@ -3,9 +3,13 @@ import { describe, it } from 'node:test';
 import {
     beritaTayangUntukPublik,
     beritaVisibleToReader,
+    classifyInboxSumber,
     describeAudiens,
+    inboxSumberLabel,
     nextKategoriKode,
     normalizeAudiens,
+    normalizeInboxBaca,
+    normalizeInboxCakupan,
     slugifyBerita,
     validateKategoriKode,
     type ReaderLens,
@@ -117,5 +121,42 @@ describe('audiens dan tayang publik', () => {
             true,
         );
         assert.equal(beritaVisibleToReader([{ jenis: 'publik', ref_id: null, teks: null }], kosong), true);
+    });
+});
+
+describe('asal kotak masuk', () => {
+    const unit = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const vendor = {
+        ...kosong,
+        vendorId: 'v1',
+        vendorKategori: ['Jasa'],
+        hasPaketAktif: true,
+    };
+
+    it('membedakan publik, untuk Anda, dan keduanya', () => {
+        assert.equal(normalizeInboxCakupan('untuk_anda'), 'untuk_anda');
+        assert.equal(normalizeInboxCakupan('lain'), 'semua');
+        assert.equal(normalizeInboxBaca('belum'), 'belum');
+        assert.equal(normalizeInboxBaca(''), '');
+        assert.equal(
+            classifyInboxSumber([{ jenis: 'publik', ref_id: null, teks: null }], kosong),
+            'publik',
+        );
+        assert.equal(
+            classifyInboxSumber([{ jenis: 'unit', ref_id: unit, teks: null }], { ...kosong, hasUnit: true, ancestorOrgIds: [unit] }),
+            'untuk_anda',
+        );
+        assert.equal(
+            classifyInboxSumber(
+                [
+                    { jenis: 'publik', ref_id: null, teks: null },
+                    { jenis: 'vendor_semua', ref_id: null, teks: null },
+                ],
+                vendor,
+            ),
+            'keduanya',
+        );
+        assert.equal(inboxSumberLabel('keduanya'), 'Publik dan untuk Anda');
+        assert.equal(inboxSumberLabel('untuk_anda'), 'Untuk Anda');
     });
 });

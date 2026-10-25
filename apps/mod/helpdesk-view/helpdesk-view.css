@@ -1,0 +1,59 @@
+.module-helpdesk-view {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-surface: var(--fw-bg2, var(--p-content-background, #fff));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-50, #f4f7fe));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, #64748b);
+  --drc-border: var(--fw-border, #e2e8f0);
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 14%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 16%, transparent);
+  --drc-info-soft: color-mix(in srgb, #3b82f6 14%, transparent);
+  position: absolute;
+  inset: 0;
+  left: calc(-1 * var(--fw-content-padding, 1rem));
+  right: calc(-1 * var(--fw-content-padding, 1rem));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--drc-text);
+  font-size: var(--fw-font-size-md, 0.875rem);
+  background: var(--drc-page-bg);
+}
+.module-helpdesk-view .hv-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem 1rem 1.25rem; }
+.module-helpdesk-view .hv-scroll > * { flex: 0 0 auto; }
+.module-helpdesk-view .hv-loading { flex: 1; display: flex; align-items: center; justify-content: center; }
+.module-helpdesk-view .pl-crumbs { display: flex; align-items: center; gap: 0.4rem; color: var(--drc-text-muted); font-size: 0.8rem; }
+.module-helpdesk-view .hv-hero, .module-helpdesk-view .hv-card { background: var(--drc-surface); border: 1px solid var(--drc-border); border-radius: 0.75rem; padding: 0.9rem 1rem; }
+.module-helpdesk-view .hv-hero { display: flex; gap: 0.75rem; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.module-helpdesk-view .hv-hero-main { display: flex; gap: 0.75rem; min-width: 0; }
+.module-helpdesk-view .hv-icon { width: 2.75rem; height: 2.75rem; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--drc-primary) 12%, transparent); color: var(--drc-primary); flex: 0 0 auto; }
+.module-helpdesk-view .hv-title { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.module-helpdesk-view .hv-meta { margin: 0.2rem 0 0; color: var(--drc-text-muted); }
+.module-helpdesk-view .hv-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.module-helpdesk-view .hv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 0.75rem; align-items: start; }
+.module-helpdesk-view .hv-col { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.module-helpdesk-view .hv-card h2 { display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.75rem; font-size: 1rem; }
+.module-helpdesk-view .hv-bubble { border: 1px solid var(--drc-border); border-radius: 0.7rem; padding: 0.75rem; margin-bottom: 0.6rem; }
+.module-helpdesk-view .hv-bubble--pengadaan { background: var(--drc-info-soft); }
+.module-helpdesk-view .hv-bubble-head { display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem; font-size: 0.8rem; color: var(--drc-text-muted); }
+.module-helpdesk-view .hd-prose p { margin: 0.3rem 0; }
+.module-helpdesk-view .hd-prose ul, .module-helpdesk-view .hd-prose ol { margin: 0.3rem 0 0.3rem 1.1rem; }
+.module-helpdesk-view .hv-file { display: flex; justify-content: space-between; gap: 0.5rem; width: 100%; border: 0; background: transparent; padding: 0.35rem 0; cursor: pointer; text-align: left; color: var(--drc-text); border-bottom: 1px solid var(--drc-border); }
+.module-helpdesk-view .hv-file--on { color: var(--drc-primary); font-weight: 650; }
+.module-helpdesk-view .hv-docs { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 0.75rem; }
+.module-helpdesk-view .hv-dl { display: flex; justify-content: space-between; gap: 0.75rem; margin: 0.35rem 0; }
+.module-helpdesk-view .hv-dl span { color: var(--drc-text-muted); }
+.module-helpdesk-view .hv-activity { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--drc-border); }
+.module-helpdesk-view .ck-editor__editable { min-height: 8rem; }
+.module-helpdesk-view .drc-status-tag { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.module-helpdesk-view .drc-status-tag--active { background: var(--drc-success-soft); color: #15803d; }
+.module-helpdesk-view .drc-status-tag--warn { background: var(--drc-warn-soft); color: #b45309; }
+.module-helpdesk-view .drc-status-tag--info { background: var(--drc-info-soft); color: #1d4ed8; }
+.module-helpdesk-view .drc-status-tag--danger { background: color-mix(in srgb, #ef4444 14%, transparent); color: #b91c1c; }
+.module-helpdesk-view .drc-status-tag--inactive { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+@media (max-width: 900px) {
+  .module-helpdesk-view .hv-grid, .module-helpdesk-view .hv-docs { grid-template-columns: 1fr; }
+}

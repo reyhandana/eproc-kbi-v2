@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-26 — sembunyikan kode
+
+### Changed
+- Daftar metode tidak menampilkan kolom kode. Nama tahap tidak lagi disertai kode, termasuk di pilihan form.
+
 ## 2026-10-25 — layout split seperti stage-pengumuman
 
 ### Changed

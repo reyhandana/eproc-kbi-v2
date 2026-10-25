@@ -79,7 +79,7 @@ const menuItems = computed(() => {
   }
   if (can('vendor_blacklist') && status.value === 'active') {
     items.push({ separator: true });
-    items.push({ label: 'Blacklist', icon: 'pi pi-ban', class: 'pl-menu-danger', command: () => emit('blacklist') });
+    items.push({ label: 'Daftar hitam', icon: 'pi pi-ban', class: 'pl-menu-danger', command: () => emit('blacklist') });
   }
   if (can('vendor_delete') && canDeleteStatus(status.value)) {
     if (!items.some((i) => i.separator)) items.push({ separator: true });
@@ -135,6 +135,14 @@ function dash(val) {
 /** Tanggal panjang atau strip. */
 function tgl(val) {
   return val ? formatDate(val, 'DMY') : '—';
+}
+
+/** Periode sanksi: permanen tanpa tanggal akhir. */
+function periodeBlacklist(b) {
+  const permanen = b.vendor_blacklist_jenis === 'permanen' || !b.vendor_blacklist_selesai;
+  const jenis = permanen ? 'Permanen' : 'Sementara';
+  const akhir = permanen ? 'tanpa batas' : tgl(b.vendor_blacklist_selesai);
+  return `${jenis} · ${tgl(b.vendor_blacklist_mulai)} – ${akhir}`;
 }
 
 /** Rupiah atau strip. */
@@ -446,7 +454,7 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
               <span class="pl-d-act-icon pl-d-act--danger"><i class="pi pi-ban" aria-hidden="true"></i></span>
               <div class="pl-d-act-main">
                 <strong>{{ b.vendor_blacklist_alasan }}</strong>
-                <span>{{ tgl(b.vendor_blacklist_mulai) }} – {{ tgl(b.vendor_blacklist_selesai) }}</span>
+                <span>{{ periodeBlacklist(b) }}</span>
               </div>
             </li>
           </ul>

@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Daftar berita dan pengumuman untuk pengelola serta pembaca yang berhak. Pengelola menyusun kategori berjenjang dan membuka form tulis. Pembaca hanya melihat tulisan yang sudah terbit, masih tayang, dan menyasar mereka.
+Daftar berita dan pengumuman untuk pengelola. Pengelola menyusun kategori berjenjang dan membuka form tulis. Pembaca internal dan vendor memakai modul `inbox`, bukan daftar ini.
 
 ## Flow
 
@@ -27,7 +27,7 @@ Daftar berita dan pengumuman untuk pengelola serta pembaca yang berhak. Pengelol
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer`, `admin-sistem`, `tim-pengadaan` | Daftar lengkap, hapus, kategori. `isadmin` diperlakukan sama di layanan. |
-| `unit-pemohon`, `approver`, `keu`, `kepatuhan`, `tim-pemeriksa`, `legal`, `pemeriksa-bast`, `executive`, `vendor`, `admin-master-data` | Hanya `data_list` untuk tulisan yang boleh mereka baca. |
+| Pembaca internal dan `vendor` | Tidak memakai modul ini. Kotak masuk ada di `inbox`. |
 
 ## Requirement yang Dicakup
 
@@ -59,6 +59,7 @@ Daftar berita dan pengumuman untuk pengelola serta pembaca yang berhak. Pengelol
 |-------|------|-----------|
 | `berita-entry` | buka tab | `useBeritaEntry` di shell web |
 | `berita-view` | buka tab | `useBeritaView` di shell web |
+| `inbox` | dibaca pembaca | Kotak masuk memakai tabel `berita` yang sama. Menu daftar ini dicabut dari grup pembaca. |
 | `portal-publik` | dibaca portal | Portal meng-query `berita` sendiri bila sasaran `publik` dan status `terbit` |
 | `fw-berita` | digantikan | `active = 0`, `onmenu = 0` |
 
@@ -95,3 +96,4 @@ Tidak boleh: impor handler modul lain, `module('modul-lain')` dari Vue.
 - Menulis isi, sampul, dan sasaran (itu `berita-entry`).
 - Menerbitkan atau mengarsipkan (itu `berita-view`).
 - Menampilkan halaman pengunjung `/front`.
+- Kotak masuk pembaca (`inbox`), termasuk jejak sudah dibaca.

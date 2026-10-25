@@ -214,6 +214,60 @@ export function normalizeAudiens(input: unknown): AudiensRule[] {
     return rules;
 }
 
+/** Saringan kotak masuk: semua yang boleh dibaca, hanya publik, atau hanya yang menyasar pembaca. */
+export const INBOX_CAKUPAN = ['semua', 'publik', 'untuk_anda'] as const;
+
+/** Nilai saringan cakupan kotak masuk. */
+export type InboxCakupan = (typeof INBOX_CAKUPAN)[number];
+
+/** Asal satu tulisan di kotak masuk. */
+export type InboxSumber = 'publik' | 'untuk_anda' | 'keduanya';
+
+/** Saringan cakupan. Nilai lain kembali ke semua. */
+export function normalizeInboxCakupan(value: unknown): InboxCakupan {
+    const text = beritaTrim(value).toLowerCase();
+    if (text === 'publik' || text === 'untuk_anda') {
+        return text;
+    }
+    return 'semua';
+}
+
+/** Saringan sudah/belum dibaca. Kosong berarti keduanya. */
+export function normalizeInboxBaca(value: unknown): '' | 'belum' | 'sudah' {
+    const text = beritaTrim(value).toLowerCase();
+    if (text === 'belum' || text === 'sudah') {
+        return text;
+    }
+    return '';
+}
+
+/** Publik, menyasar pembaca, atau keduanya. Dipakai label kotak masuk. */
+export function classifyInboxSumber(rules: AudiensRule[], reader: ReaderLens): InboxSumber {
+    const publik = rules.some((rule) => rule.jenis === 'publik');
+    const personal = beritaVisibleToReader(
+        rules.filter((rule) => rule.jenis !== 'publik'),
+        reader,
+    );
+    if (publik && personal) {
+        return 'keduanya';
+    }
+    if (personal) {
+        return 'untuk_anda';
+    }
+    return 'publik';
+}
+
+/** Label singkat asal tulisan di kotak masuk. */
+export function inboxSumberLabel(sumber: InboxSumber): string {
+    if (sumber === 'untuk_anda') {
+        return 'Untuk Anda';
+    }
+    if (sumber === 'keduanya') {
+        return 'Publik dan untuk Anda';
+    }
+    return 'Publik';
+}
+
 /** Apakah pembaca internal/vendor berhak melihat tulisan yang sudah terbit. */
 export function beritaVisibleToReader(rules: AudiensRule[], reader: ReaderLens): boolean {
     for (const rule of rules) {

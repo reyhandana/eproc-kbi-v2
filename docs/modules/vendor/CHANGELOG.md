@@ -1,5 +1,11 @@
 # Changelog: vendor
 
+## 2026-10-26 — daftar hitam pindah ke modul sendiri
+
+### Changed
+- Tombol Blacklist di detail membuka modul `vendor-blacklist` (jenis, alasan, bukti, cabut).
+- Aksi `vendor_blacklist` tetap menulis baris; tanggal selesai kosong disimpan sebagai permanen bila kolom jenis sudah ada.
+
 ## 2026-10-23 — Manajemen hanya penyedia disetujui + usulan
 
 ### Changed

@@ -10,6 +10,7 @@ import {
     beritaUuid,
     beritaVisibleToReader,
     describeAudiens,
+    type InboxCakupan,
     nextKategoriKode,
     normalizeAudiens,
     normalizeBeritaJenis,
@@ -58,7 +59,7 @@ export async function userCanManageBerita(knex: Knex, ctx: BeritaCtx): Promise<b
 }
 
 /** Unit pengguna plus seluruh induknya, agar sasaran unit mencakup anak secara rekursif. */
-async function loadReaderLens(knex: Knex, tenantId: string, userId: string): Promise<ReaderLens> {
+export async function loadReaderLens(knex: Knex, tenantId: string, userId: string): Promise<ReaderLens> {
     const lens: ReaderLens = {
         ancestorOrgIds: [],
         hasUnit: false,
@@ -122,53 +123,82 @@ async function loadReaderLens(knex: Knex, tenantId: string, userId: string): Pro
     return lens;
 }
 
-/** Batasi daftar ke tulisan terbit yang sasaran pembacanya cocok. */
-function applyReaderScope(query: Knex.QueryBuilder, knex: Knex, tenantId: string, lens: ReaderLens): void {
+/** Satu syarat sasaran yang boleh ditambahkan ke klausa OR. */
+type AudiensClause = (q: Knex.QueryBuilder) => void;
+
+/** Batasi daftar ke tulisan terbit yang sasaran pembacanya cocok. Cakupan memisahkan publik dan yang menyasar pembaca. */
+export function applyReaderScope(
+    query: Knex.QueryBuilder,
+    knex: Knex,
+    tenantId: string,
+    lens: ReaderLens,
+    cakupan: InboxCakupan = 'semua',
+): void {
     const now = knex.fn.now();
     void query.where('b.berita_status', 'terbit').where((win) => {
         void win.whereNull('b.berita_tayang_mulai').orWhere('b.berita_tayang_mulai', '<=', now);
     }).where((win) => {
         void win.whereNull('b.berita_tayang_selesai').orWhere('b.berita_tayang_selesai', '>=', now);
     });
+    const clauses: AudiensClause[] = [];
+    if (cakupan !== 'untuk_anda') {
+        clauses.push((q) => {
+            void q.where('a.berita_audiens_jenis', 'publik');
+        });
+    }
+    if (cakupan !== 'publik') {
+        if (lens.hasUnit) {
+            clauses.push((q) => {
+                void q.where('a.berita_audiens_jenis', 'unit_semua');
+            });
+        }
+        if (lens.ancestorOrgIds.length > 0) {
+            clauses.push((q) => {
+                void q.where('a.berita_audiens_jenis', 'unit').whereIn('a.berita_audiens_ref', lens.ancestorOrgIds);
+            });
+        }
+        if (lens.vendorId !== null) {
+            clauses.push((q) => {
+                void q.where('a.berita_audiens_jenis', 'vendor_semua');
+            });
+            if (lens.vendorKategori.length > 0) {
+                clauses.push((q) => {
+                    void q.where('a.berita_audiens_jenis', 'vendor_kategori').whereIn('a.berita_audiens_teks', lens.vendorKategori);
+                });
+            }
+            if (lens.hasPaketAktif) {
+                clauses.push((q) => {
+                    void q.where('a.berita_audiens_jenis', 'vendor_pengadaan_aktif');
+                });
+            }
+            if (lens.paketIkutIds.length > 0) {
+                clauses.push((q) => {
+                    void q.where('a.berita_audiens_jenis', 'vendor_pengadaan').whereIn('a.berita_audiens_ref', lens.paketIkutIds);
+                });
+            }
+        }
+    }
     void query.whereExists(function readerExists() {
-        let inner = this.select(knex.raw('1'))
+        const inner = this.select(knex.raw('1'))
             .from('berita_audiens as a')
             .whereRaw('a.berita_id = b.berita_id')
-            .where('a.tenant_id', tenantId)
-            .where((match) => {
-                void match.where('a.berita_audiens_jenis', 'publik');
-                if (lens.hasUnit) {
-                    void match.orWhere('a.berita_audiens_jenis', 'unit_semua');
-                }
-                if (lens.ancestorOrgIds.length > 0) {
-                    void match.orWhere((unit) => {
-                        void unit.where('a.berita_audiens_jenis', 'unit').whereIn('a.berita_audiens_ref', lens.ancestorOrgIds);
-                    });
-                }
-                if (lens.vendorId === null) {
-                    return;
-                }
-                void match.orWhere('a.berita_audiens_jenis', 'vendor_semua');
-                if (lens.vendorKategori.length > 0) {
-                    void match.orWhere((kat) => {
-                        void kat.where('a.berita_audiens_jenis', 'vendor_kategori').whereIn('a.berita_audiens_teks', lens.vendorKategori);
-                    });
-                }
-                if (lens.hasPaketAktif) {
-                    void match.orWhere('a.berita_audiens_jenis', 'vendor_pengadaan_aktif');
-                }
-                if (lens.paketIkutIds.length > 0) {
-                    void match.orWhere((paket) => {
-                        void paket.where('a.berita_audiens_jenis', 'vendor_pengadaan').whereIn('a.berita_audiens_ref', lens.paketIkutIds);
-                    });
-                }
-            });
+            .where('a.tenant_id', tenantId);
+        if (clauses.length === 0) {
+            void inner.whereRaw('1 = 0');
+            return inner;
+        }
+        void inner.where((match) => {
+            clauses[0](match);
+            for (let i = 1; i < clauses.length; i += 1) {
+                void match.orWhere(clauses[i]);
+            }
+        });
         return inner;
     });
 }
 
 /** Muat audiens beberapa tulisan sekaligus. */
-async function loadAudiensMap(knex: Knex, tenantId: string, ids: string[]): Promise<Map<string, AudiensView[]>> {
+export async function loadAudiensMap(knex: Knex, tenantId: string, ids: string[]): Promise<Map<string, AudiensView[]>> {
     const map = new Map<string, AudiensView[]>();
     if (ids.length === 0) {
         return map;

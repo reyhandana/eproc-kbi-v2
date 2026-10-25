@@ -16,6 +16,7 @@ import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import { useVendorBlacklist } from '@/composables/useVendorBlacklist';
 import { useVendorEdit } from '@/composables/useVendorEdit';
 import { useVendorUsulanEdit } from '@/composables/useVendorUsulanEdit';
 import { useAuthStore } from '@/stores/auth';
@@ -39,6 +40,8 @@ const auth = useAuthStore();
 const { openVendorEdit } = useVendorEdit(MODULE_ID);
 /** Entry baru lewat usulan unit (satu pintu; draft tidak tampil di manajemen sampai disetujui). */
 const { openUsulanCreate } = useVendorUsulanEdit(MODULE_ID);
+/** Daftar hitam (jenis, bukti, cabut) dibuka sebagai modul sendiri. */
+const { openVendorBlacklist } = useVendorBlacklist(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -97,7 +100,6 @@ const ownVendorId = ref(null);
 /** Dialog aksi detail + blast. */
 const showReject = ref(false);
 const showCompliance = ref(false);
-const showBlacklist = ref(false);
 const showSkor = ref(false);
 const showTiket = ref(false);
 const showBlast = ref(false);
@@ -107,7 +109,6 @@ const showBlast = ref(false);
 const verifyRow = ref(null);
 const rejectForm = reactive({ alasan: '' });
 const complianceForm = reactive({ decision: 'approved', alasan: '', checks: {} });
-const blacklistForm = reactive({ alasan: '', mulai: '', selesai: '' });
 const skorForm = reactive({ predikat: 'Baik', kualitas: 80, ketepatan: 80, pelayanan: 80 });
 const tiketForm = reactive({ judul: '', deskripsi: '' });
 const blastForm = reactive({ judul: '', pesan: '' });
@@ -286,27 +287,24 @@ async function submitCompliance() {
   if (ok) showCompliance.value = false;
 }
 
-/** Buka dialog blacklist. */
+/** Buka modul daftar hitam dengan penyedia ini sudah terpilih. */
 function openBlacklist() {
-  blacklistForm.alasan = '';
-  blacklistForm.mulai = new Date().toISOString().slice(0, 10);
-  blacklistForm.selesai = '';
-  showBlacklist.value = true;
+  const id = currentVendorId.value;
+  if (!id) return;
+  openVendorBlacklist({
+    vendor_id: id,
+    vendor_nama: detail.value?.vendor?.vendor_nama ?? '',
+    open_form: true,
+  });
 }
 
-/** Kirim blacklist. */
-async function submitBlacklist() {
-  const ok = await runAction(
-    () =>
-      module(MODULE_ID, 'vendor', 'blacklist', {
-        vendor_id: currentVendorId.value,
-        vendor_blacklist_alasan: blacklistForm.alasan,
-        vendor_blacklist_mulai: blacklistForm.mulai || undefined,
-        vendor_blacklist_selesai: blacklistForm.selesai || undefined,
-      }),
-    'Penyedia di-blacklist.',
-  );
-  if (ok) showBlacklist.value = false;
+/** Muat ulang daftar/detail setelah sanksi dicatat atau dicabut. */
+function onBlacklistSaved(ev) {
+  const id = ev?.detail?.vendor_id;
+  if (currentView.value === 'detail' && id && id === currentVendorId.value) {
+    void loadDetail(id);
+  }
+  void listRef.value?.reload?.();
 }
 
 /** Buka dialog penilaian kinerja. */
@@ -413,9 +411,13 @@ async function bootOwn() {
 onMounted(() => {
   void bootOwn();
   window.addEventListener('fw:vendor-saved', onVendorSaved);
+  window.addEventListener('fw:vendor-blacklist-saved', onBlacklistSaved);
 });
 
-onUnmounted(() => window.removeEventListener('fw:vendor-saved', onVendorSaved));
+onUnmounted(() => {
+  window.removeEventListener('fw:vendor-saved', onVendorSaved);
+  window.removeEventListener('fw:vendor-blacklist-saved', onBlacklistSaved);
+});
 </script>
 
 <template>
@@ -493,22 +495,6 @@ onUnmounted(() => window.removeEventListener('fw:vendor-saved', onVendorSaved));
       <template #footer>
         <Button label="Batal" severity="secondary" outlined @click="showCompliance = false" />
         <Button label="Simpan keputusan" :loading="saving" :disabled="complianceForm.decision === 'approved' && !allChecked" @click="submitCompliance" />
-      </template>
-    </AppModalDialog>
-
-    <!-- ── Dialog blacklist ── -->
-    <AppModalDialog v-model:visible="showBlacklist" variant="danger" icon="pi pi-ban" title="Blacklist penyedia" subtitle="Penyedia tidak dapat mengikuti pengadaan" size="md">
-      <div class="vd-form">
-        <label for="vd-bl-alasan">Alasan</label>
-        <Textarea id="vd-bl-alasan" v-model="blacklistForm.alasan" rows="3" class="w-full" />
-        <label for="vd-bl-mulai">Mulai (YYYY-MM-DD)</label>
-        <InputText id="vd-bl-mulai" v-model="blacklistForm.mulai" class="w-full" />
-        <label for="vd-bl-selesai">Selesai (opsional)</label>
-        <InputText id="vd-bl-selesai" v-model="blacklistForm.selesai" class="w-full" />
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showBlacklist = false" />
-        <Button label="Blacklist" severity="danger" :loading="saving" @click="submitBlacklist" />
       </template>
     </AppModalDialog>
 

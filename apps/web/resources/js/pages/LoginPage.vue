@@ -1,34 +1,24 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
 import { AUTH_PERSIST_MODE_KEY, useAuthStore } from '@/stores/auth';
 import { unwrapApiBody } from '@/utils/crypto';
-import { useToast } from '@/composables/useToast';
-import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import VendorRegisterDialog from '@/components/auth/VendorRegisterDialog.vue';
 import {
     applyDocumentBranding,
-    brandLoginBgSrc,
-    brandShowsText,
     FW_BRANDING_DEFAULTS,
     normalizeBranding,
     resolveAppDisplayName,
 } from '@/utils/fwBranding';
 import { ensureFwGoogleFontFromCssVars } from '@/utils/fwGoogleFontLoader';
+import heroArt from '../../img/Procurement Contract Automation Workflow.png';
 
-/** Modul gambar latar login (`bg-login-1.jpg`, `bg-login-2.jpg`, …). */
-const loginBackgroundModules = import.meta.glob('../../img/bg-login-*.jpg', {
-    eager: true,
-    import: 'default',
-});
-
-/** Interval rotasi background login (ms). */
-const LOGIN_BG_ROTATE_MS = 5000;
+/** true: tautan kembali membuka portal /front. */
+const usePublicPage = String(import.meta.env.USE_PUBLIC_PAGE ?? '').trim().toLowerCase() === 'true';
 
 const router = useRouter();
 const auth = useAuthStore();
-const toast = useToast();
 
 /** Nama fallback dari Vite bila branding belum memuat override. */
 const envAppName = computed(() => {
@@ -36,88 +26,50 @@ const envAppName = computed(() => {
     if (typeof n === 'string' && n.trim() && !n.includes('${')) {
         return n.trim();
     }
-    return 'Integra';
+    return 'i-Procurement';
 });
 
-/** Tagline fallback dari Vite / teks default. */
-const envAppTagline = computed(() => {
-    const d = import.meta.env.VITE_APP_DESCRIPTION;
-    if (typeof d === 'string' && d.trim() && !d.includes('${')) {
-        return d.trim();
-    }
-    return 'Silakan masukkan username dan password untuk masuk ke aplikasi';
-});
-
+/** Tahun pada kaki halaman. */
 const currentYear = computed(() => new Date().getFullYear());
 
+/** Nama pengguna yang dikirim ke login. */
 const username = ref('');
+/** Kata sandi yang dikirim ke login. */
 const password = ref('');
+/** Simpan sesi di perangkat bila dicentang. */
 const rememberMe = ref(false);
+/** Form sedang mengirim kredensial. */
 const loading = ref(false);
-const error = ref('');
+/** Tampilkan isi kata sandi. */
 const showPassword = ref(false);
-const mounted = ref(false);
+/** Pesan di atas formulir. */
+const notice = ref('');
+/** Nada pesan: err atau ok. */
+const noticeType = ref('err');
 
-/** URL gambar latar bundel urut nomor file `bg-login-X.jpg`. */
-const bundledLoginBackgroundUrls = computed(() =>
-    Object.entries(loginBackgroundModules)
-        .sort(([pathA], [pathB]) => {
-            const fileNumber = (path) => Number(path.match(/bg-login-(\d+)\.jpg/)?.[1] ?? 0);
-            return fileNumber(pathA) - fileNumber(pathB);
-        })
-        .map(([, url]) => url),
-);
-
-/** Indeks slide background yang sedang tampil. */
-const activeBgIndex = ref(0);
-
-/** Timer rotasi background login. */
-let loginBgRotateTimer = null;
-
-/** Registrasi vendor mandiri: tersedia + dialog terbuka. */
-const vendorRegisterEnabled = ref(false);
+/** Dialog registrasi vendor terbuka. */
 const showVendorRegister = ref(false);
+/** Server mengizinkan registrasi vendor mandiri. */
+const vendorRegisterEnabled = ref(false);
 
+/** Captcha login aktif. */
 const captchaEnabled = ref(false);
+/** Soal captcha dari server. */
 const captchaQuestion = ref('');
+/** Token captcha yang dikirim bersama login. */
 const captchaToken = ref('');
+/** Jawaban captcha pengguna. */
 const captchaAnswer = ref('');
 
-/** Konfigurasi branding publik (logo, warna, copy, favicon). */
+/** Konfigurasi branding publik (favicon dan nama). */
 const loginBranding = ref({ ...FW_BRANDING_DEFAULTS });
 
-/** Nama aplikasi di header/footer login. */
+/** Nama aplikasi pada kaki halaman. */
 const appName = computed(() =>
     resolveAppDisplayName(loginBranding.value, envAppName.value),
 );
 
-/** Tagline kartu login. */
-const appTagline = computed(() => {
-    const custom = String(loginBranding.value.login_tagline ?? '').trim();
-    return custom || envAppTagline.value;
-});
-
-/** Tampilkan teks brand di samping logo login. */
-const showLoginBrandText = computed(() => brandShowsText(loginBranding.value.logo_login_display));
-
-/** URL latar: kustom tunggal atau rotasi bundel. */
-const loginBackgroundUrls = computed(() => {
-    if (loginBranding.value.login_bg) {
-        return [brandLoginBgSrc(loginBranding.value.login_bg)];
-    }
-    return bundledLoginBackgroundUrls.value;
-});
-
-/** CSS vars warna/font dari branding publik. */
-const loginRootStyle = computed(() => ({
-    '--login-accent': loginBranding.value.login_accent || '#8a7ef0',
-    '--login-accent-hover': loginBranding.value.login_accent || '#8a7ef0',
-    '--login-surface': loginBranding.value.login_panel_bg || '#ffffff',
-    '--fw-font': loginBranding.value.font_family || FW_BRANDING_DEFAULTS.font_family,
-    fontFamily: loginBranding.value.font_family || FW_BRANDING_DEFAULTS.font_family,
-}));
-
-/** Muat branding publik (logo, login theme, favicon). */
+/** Muat branding publik agar favicon dan nama dokumen ikut konfigurasi. */
 const loadBranding = async () => {
     try {
         const res = await axios.get('/api/auth/branding');
@@ -130,10 +82,6 @@ const loadBranding = async () => {
     ensureFwGoogleFontFromCssVars({
         '--fw-font': loginBranding.value.font_family || FW_BRANDING_DEFAULTS.font_family,
     });
-    // Restart rotasi setelah URL latar mungkin berubah
-    stopLoginBackgroundRotation();
-    activeBgIndex.value = 0;
-    startLoginBackgroundRotation();
 };
 
 /** Muat captcha login bila diaktifkan di server. */
@@ -146,7 +94,6 @@ const loadCaptcha = async () => {
             captchaQuestion.value = '';
             captchaToken.value = '';
             captchaAnswer.value = '';
-
             return;
         }
         captchaEnabled.value = true;
@@ -158,7 +105,7 @@ const loadCaptcha = async () => {
     }
 };
 
-/** Muat konfigurasi registrasi vendor (tombol hanya tampil bila aktif). */
+/** Muat konfigurasi registrasi vendor (tautan hanya memakai dialog bila aktif). */
 const loadVendorRegisterConfig = async () => {
     try {
         const res = await axios.get('/api/auth/vendor-register-config');
@@ -175,42 +122,46 @@ const onVendorRegistered = (email) => {
     password.value = '';
 };
 
-/** Hentikan timer rotasi latar login. */
-const stopLoginBackgroundRotation = () => {
-    if (loginBgRotateTimer != null) {
-        clearInterval(loginBgRotateTimer);
-        loginBgRotateTimer = null;
-    }
+/** Kembali ke beranda portal publik. */
+const goFront = () => {
+    void router.push({ name: 'front' });
 };
 
-/** Mulai rotasi background bila ada lebih dari satu gambar. */
-const startLoginBackgroundRotation = () => {
-    stopLoginBackgroundRotation();
-    if (loginBackgroundUrls.value.length <= 1) {
+/** Buka formulir daftar vendor di portal publik. */
+const goDaftar = () => {
+    void router.push({ name: 'front', params: { halaman: 'daftar' } });
+};
+
+/** Reset kata sandi belum terhubung ke layanan autentikasi. */
+const forgot = () => {
+    noticeType.value = 'ok';
+    notice.value = 'Hubungi administrator sistem jika Anda lupa kata sandi atau butuh akun baru.';
+};
+
+/** Daftar vendor: dialog server, atau halaman portal bila registrasi mandiri mati. */
+const startRegister = () => {
+    if (vendorRegisterEnabled.value) {
+        showVendorRegister.value = true;
         return;
     }
-    loginBgRotateTimer = window.setInterval(() => {
-        activeBgIndex.value = (activeBgIndex.value + 1) % loginBackgroundUrls.value.length;
-    }, LOGIN_BG_ROTATE_MS);
+    if (usePublicPage) {
+        goDaftar();
+        return;
+    }
+    noticeType.value = 'ok';
+    notice.value = 'Hubungi administrator sistem jika Anda butuh akun baru.';
 };
 
 onMounted(() => {
-    requestAnimationFrame(() => {
-        mounted.value = true;
-    });
     loadCaptcha();
     void loadVendorRegisterConfig();
     void loadBranding();
 });
 
-onBeforeUnmount(() => {
-    stopLoginBackgroundRotation();
-});
-
 /** Submit kredensial ke auth store lalu arahkan ke aplikasi. */
 const submit = async () => {
     loading.value = true;
-    error.value = '';
+    notice.value = '';
 
     try {
         sessionStorage.setItem(
@@ -225,7 +176,8 @@ const submit = async () => {
         await auth.boot();
         await router.push({ name: 'app' });
     } catch (e) {
-        error.value = e.response?.data?.message || 'Login gagal';
+        noticeType.value = 'err';
+        notice.value = e.response?.data?.message || 'Login gagal';
         if (captchaEnabled.value) {
             await loadCaptcha();
         }
@@ -233,777 +185,786 @@ const submit = async () => {
         loading.value = false;
     }
 };
-
-/** Tampilkan petunjuk bantuan login melalui toast. */
-const showLoginHelp = () => {
-    toast.info('Hubungi administrator sistem jika Anda lupa kata sandi atau butuh akun baru.');
-};
-
-/** Toggle persistensi sesi perangkat. */
-const toggleRemember = () => {
-    if (!loading.value) {
-        rememberMe.value = !rememberMe.value;
-    }
-};
-
 </script>
 
 <template>
-    <div
-        class="login-brand relative flex min-h-screen min-h-dvh w-full flex-col overflow-hidden antialiased"
-        :class="{ 'login-brand--mounted': mounted }"
-        :style="loginRootStyle"
-    >
-        <!-- Gambar latar full viewport (kustom tunggal atau rotasi bg-login-*.jpg) -->
-        <div class="login-brand__media" aria-hidden="true">
-            <div
-                v-for="(url, index) in loginBackgroundUrls"
-                :key="url"
-                class="login-brand__slide"
-                :class="{ 'login-brand__slide--active': index === activeBgIndex }"
-            >
-                <img
-                    class="login-brand__image"
-                    :src="url"
-                    alt=""
-                    decoding="async"
-                    :fetchpriority="index === 0 ? 'high' : 'low'"
-                />
-            </div>
-            <div class="login-brand__glow login-brand__glow--left" />
-            <div class="login-brand__glow login-brand__glow--right" />
-        </div>
-
-        <!-- Header -->
-        <header class="login-brand__header relative z-[3] flex shrink-0 items-center justify-center px-5 pb-2 pt-5 sm:px-8 sm:pt-6">
-                <div class="login-brand__logo login-brand__anim flex min-w-0 items-center justify-center gap-3" style="--d: 0.05s">
-                    <AppBrandLogo
-                        variant="login"
-                        :logo-path="loginBranding.logo_login"
-                        :width="loginBranding.logo_login_width"
-                        :height="loginBranding.logo_login_height"
-                        wrapper-class="login-brand__logo-mark"
-                    >
-                        <template #fallback>
-                            <div class="login-brand__logo-mark" aria-hidden="true">
-                                <svg
-                                    width="20"
-                                    height="20"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                >
-                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                                </svg>
-                            </div>
-                        </template>
-                    </AppBrandLogo>
-                    <span v-if="showLoginBrandText" class="login-brand__logo-text truncate">{{ appName }}</span>
+    <div class="login-portal">
+        <div class="layout">
+            <section class="showcase">
+                <header>
+                    <div class="brand">
+                        <div class="brand-symbol" aria-hidden="true">
+                            <svg viewBox="0 0 32 32" fill="none">
+                                <path d="M7 25V7h11c6 0 8 8 2 11l-7 4" stroke="white" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" />
+                                <path d="m12 16 3 3 8-9" stroke="#052E61" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </div>
+                        <span><span>i</span>-Procurement</span>
+                    </div>
+                    <div class="top-link">Integrated Digital Procurement Platform</div>
+                </header>
+                <div class="hero">
+                    <div class="eyebrow"><i></i> ONE PLATFORM, SMARTER PROCUREMENT</div>
+                    <h1>Pengadaan lebih mudah, <em>transparan</em> dan terhubung.</h1>
+                    <p>Kelola seluruh perjalanan pengadaan dalam satu ekosistem digital. Dari pencarian peluang, penawaran, hingga kolaborasi dengan mitra terpercaya.</p>
+                    <img class="art" :src="heroArt" alt="Ilustrasi alur digital procurement, vendor, bidding, persetujuan dan pengiriman" />
+                    <div class="benefits">
+                        <span><b>✓</b> Proses transparan</span>
+                        <span><b>✓</b> Kolaborasi vendor</span>
+                        <span><b>✓</b> Monitoring real-time</span>
+                    </div>
                 </div>
-            </header>
+                <footer class="show-bottom">
+                    <div>© {{ currentYear }} i-Procurement. All rights reserved.</div>
+                    <div class="mark">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+                            <path d="m9 12 2 2 4-4" />
+                        </svg>
+                        Secure procurement platform
+                    </div>
+                </footer>
+            </section>
 
-        <!-- Konten utama: kartu login di tengah halaman -->
-        <main class="login-brand__main relative z-[2] flex flex-1 items-center justify-center px-5 py-6 sm:px-8">
-                <section
-                    class="login-brand__card login-brand__anim w-full max-w-[26rem] shrink-0 sm:max-w-[28rem] lg:max-w-[400px]"
-                    style="--d: 0.2s"
-                    aria-labelledby="login-page-title"
-                >
-                    <header class="mb-4 text-center">
-                        <h2 id="login-page-title" class="login-brand__card-title">
-                            Selamat datang kembali
-                        </h2>
-                        <p class="login-brand__card-subtitle">
-                            {{ appTagline }}
-                        </p>
-                    </header>
-
-                    <form class="flex flex-col gap-3" @submit.prevent="submit">
-                        <div>
-                            <label for="login-username" class="login-brand__label">Nama Pengguna</label>
-                            <div class="relative">
+            <main class="side">
+                <button v-if="usePublicPage" type="button" class="back" @click="goFront">← Kembali ke portal publik</button>
+                <div class="login">
+                    <div class="hello">SELAMAT DATANG KEMBALI</div>
+                    <h2>Masuk ke akun Anda</h2>
+                    <p class="lead">Silakan masuk untuk mengakses dashboard dan mengelola aktivitas pengadaan Anda.</p>
+                    <div v-if="notice" class="alert" :class="noticeType" role="status">{{ notice }}</div>
+                    <form novalidate @submit.prevent="submit">
+                        <div class="field">
+                            <div class="field-head">
+                                <label for="login-username">Email atau username</label>
+                            </div>
+                            <div class="input-wrap">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                    <rect x="3" y="5" width="18" height="14" rx="3" />
+                                    <path d="m3 7 9 6 9-6" />
+                                </svg>
                                 <input
                                     id="login-username"
-                                    v-model="username"
+                                    v-model.trim="username"
+                                    autocomplete="username"
                                     type="text"
                                     name="username"
-                                    autocomplete="username"
-                                    placeholder="nama.pengguna"
+                                    placeholder="Masukkan email atau username"
                                     :disabled="loading"
-                                    :aria-invalid="!!error"
-                                    class="login-brand__input login-brand__input--trailing"
+                                    required
                                 />
-                                <span class="login-brand__input-trail" aria-hidden="true">
-                                    <i class="pi pi-at" />
-                                </span>
                             </div>
                         </div>
-
-                        <div>
-                            <label for="login-password" class="login-brand__label">Kata Sandi</label>
-                            <div class="relative">
+                        <div class="field">
+                            <div class="field-head">
+                                <label for="login-password">Password</label>
+                                <button type="button" class="small-link" @click="forgot">Lupa password?</button>
+                            </div>
+                            <div class="input-wrap">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                    <rect x="4" y="10" width="16" height="11" rx="2" />
+                                    <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+                                </svg>
                                 <input
                                     id="login-password"
                                     v-model="password"
+                                    autocomplete="current-password"
                                     :type="showPassword ? 'text' : 'password'"
                                     name="password"
-                                    autocomplete="current-password"
-                                    placeholder="••••••••"
+                                    placeholder="Masukkan password"
                                     :disabled="loading"
-                                    :aria-invalid="!!error"
-                                    class="login-brand__input login-brand__input--trailing login-brand__input--password"
-                                    :class="{ 'login-brand__input--pw-mask': !showPassword }"
+                                    required
                                 />
                                 <button
+                                    class="eye"
                                     type="button"
-                                    class="login-brand__input-trail login-brand__input-trail--btn"
-                                    :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+                                    :aria-label="showPassword ? 'Sembunyikan password' : 'Tampilkan password'"
                                     :disabled="loading"
                                     @click="showPassword = !showPassword"
                                 >
-                                    <i :class="showPassword ? 'pi pi-eye-slash' : 'pi pi-eye'" />
+                                    <svg v-if="!showPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+                                        <circle cx="12" cy="12" r="3" />
+                                    </svg>
+                                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="m3 3 18 18M10.6 5.1A10.5 10.5 0 0 1 12 5c6 0 10 7 10 7a15 15 0 0 1-3.3 3.8M6.2 6.3C3.5 8.1 2 12 2 12s4 7 10 7c1.5 0 2.9-.4 4.2-1.1" />
+                                    </svg>
                                 </button>
                             </div>
                         </div>
-
-                        <div
-                            v-if="captchaEnabled"
-                            class="login-brand__captcha rounded-2xl px-4 py-3.5"
-                        >
-                            <label class="login-brand__label mb-2" :for="'login-captcha'">
-                                Verifikasi: berapa hasil dari
-                                <strong class="text-[var(--login-accent)]">{{ captchaQuestion }}</strong>
-                                ?
-                            </label>
-                            <input
-                                :id="'login-captcha'"
-                                v-model="captchaAnswer"
-                                type="text"
-                                inputmode="numeric"
-                                autocomplete="off"
-                                placeholder="Jawaban Anda"
-                                :disabled="loading"
-                                class="login-brand__input"
-                                aria-label="Jawaban captcha"
-                            />
-                        </div>
-
-                        <p class="login-brand__legal text-xs leading-relaxed">
-                            Dengan masuk, Anda menyetujui
-                            <button type="button" class="login-brand__link" @click="showLoginHelp">
-                                ketentuan penggunaan
-                            </button>
-                            sistem ini.
-                        </p>
-
-                        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-                            <button
-                                type="submit"
-                                class="login-brand__submit flex h-[50px] flex-1 items-center justify-center gap-2 rounded-2xl border-0 text-[15px] font-semibold text-white transition-all duration-200 enabled:hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-85"
-                                :disabled="loading"
-                            >
-                                <span
-                                    v-if="loading"
-                                    class="login-brand__spinner h-[18px] w-[18px] rounded-full border-2 border-white/30 border-t-white"
-                                    aria-hidden="true"
+                        <div v-if="captchaEnabled" class="field">
+                            <div class="field-head">
+                                <label for="login-captcha">Verifikasi: {{ captchaQuestion }}</label>
+                            </div>
+                            <div class="input-wrap">
+                                <input
+                                    id="login-captcha"
+                                    v-model="captchaAnswer"
+                                    type="text"
+                                    inputmode="numeric"
+                                    autocomplete="off"
+                                    placeholder="Jawaban Anda"
+                                    :disabled="loading"
+                                    aria-label="Jawaban captcha"
                                 />
-                                <span>{{ loading ? 'Memproses…' : 'Masuk' }}</span>
-                                <i v-if="!loading" class="pi pi-arrow-right text-sm" aria-hidden="true" />
-                            </button>
-                            <button
-                                type="button"
-                                class="login-brand__forgot inline-flex items-center justify-center gap-1.5 border-0 bg-transparent p-0 text-sm font-medium"
-                                @click="showLoginHelp"
-                            >
-                                <i class="pi pi-question-circle text-xs" aria-hidden="true" />
-                                Lupa kata sandi?
-                            </button>
+                            </div>
                         </div>
-
-                        <div class="flex items-center gap-2.5 pt-0.5">
-                            <button
-                                id="login-remember"
-                                type="button"
-                                role="switch"
-                                :aria-checked="rememberMe"
-                                class="login-brand__switch"
-                                :class="{ 'login-brand__switch--on': rememberMe }"
-                                :disabled="loading"
-                                @click="toggleRemember"
-                            >
-                                <span class="login-brand__switch-knob">
-                                    <i v-if="rememberMe" class="pi pi-check text-[10px] text-[var(--login-accent)]" aria-hidden="true" />
-                                </span>
-                            </button>
-                            <label
-                                for="login-remember"
-                                class="cursor-pointer select-none text-[13px] font-medium text-[#64748b]"
-                            >
-                                Ingat saya di perangkat ini
+                        <div class="between">
+                            <label class="remember">
+                                <input v-model="rememberMe" type="checkbox" :disabled="loading" />
+                                Ingat saya
                             </label>
+                            <span class="secure-note">Akses aman &amp; terenkripsi</span>
                         </div>
-
-                        <div
-                            v-if="error"
-                            class="login-brand__error flex items-start gap-2.5 rounded-2xl px-4 py-3"
-                            role="alert"
-                        >
-                            <i class="pi pi-exclamation-circle mt-px shrink-0 text-[var(--fw-error,#dc2626)]" aria-hidden="true" />
-                            <span class="text-[13px] font-medium leading-snug text-[var(--fw-error,#dc2626)]">
-                                {{ error }}
-                            </span>
-                        </div>
+                        <button type="submit" class="submit" :disabled="loading">
+                            <span v-if="loading" class="spin" aria-hidden="true" />
+                            <span>{{ loading ? 'Memproses…' : 'Masuk ke Dashboard' }}</span>
+                            <svg v-if="!loading" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                                <path d="M4 12h16m-6-6 6 6-6 6" />
+                            </svg>
+                        </button>
                     </form>
-
-                    <p class="login-brand__signup mt-4 text-center text-[13px] leading-relaxed text-[#64748b]">
-                        Belum punya akun?
-                        <button
-                            v-if="vendorRegisterEnabled"
-                            type="button"
-                            class="login-brand__link font-semibold"
-                            @click="showVendorRegister = true"
-                        >
-                            Registrasi Vendor
-                        </button>
-                        <button v-else type="button" class="login-brand__link font-semibold" @click="showLoginHelp">
-                            Hubungi administrator
-                        </button>
-                    </p>
+                    <div class="separator">BELUM MEMILIKI AKUN?</div>
+                    <div class="register">
+                        Ingin menjadi mitra pengadaan?
+                        <button type="button" class="register-link" @click="startRegister"><strong>Daftar sebagai Vendor →</strong></button>
+                    </div>
                     <VendorRegisterDialog
                         v-if="vendorRegisterEnabled"
                         v-model:visible="showVendorRegister"
                         :captcha="captchaEnabled"
                         @registered="onVendorRegistered"
                     />
-                </section>
-            </main>
-
-        <!-- Footer -->
-        <footer class="login-brand__footer relative z-[3] shrink-0">
-            <div class="login-brand__footer-inner">
-                <div class="login-brand__footer-left hidden md:flex">
-                    <div class="login-brand__support">
-                        <div class="login-brand__support-avatar" aria-hidden="true">
-                            <i class="pi pi-headphones text-lg" />
+                    <div class="support">
+                        <div class="help">
+                            <div class="help-ico" aria-hidden="true">☏</div>
+                            <div>
+                                <h4>Butuh bantuan?</h4>
+                                <p>Tim support siap membantu Anda.</p>
+                            </div>
                         </div>
-                        <div class="min-w-0">
-                            <p class="login-brand__support-name">{{ loginBranding.login_support_title }}</p>
-                            <p class="login-brand__support-time">Siap membantu Anda</p>
-                            <p class="login-brand__support-msg">
-                                {{ loginBranding.login_support_text }}
-                            </p>
-                        </div>
+                        <a :href="loginBranding.login_footer_url" target="_blank" rel="noopener noreferrer">Hubungi support ↗</a>
                     </div>
+                    <div class="mobile-foot">© {{ currentYear }} {{ appName }} · Privacy &amp; Terms</div>
                 </div>
-                <div class="login-brand__footer-right">
-                    <p class="login-brand__footer-social">
-                        <a
-                            :href="loginBranding.login_footer_url"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="login-brand__footer-link"
-                        >
-                            {{ loginBranding.login_footer_label }}
-                        </a>
-                    </p>
-                    <p class="login-brand__footer-copy">
-                        © {{ currentYear }} {{ appName }}. Hak cipta dilindungi.
-                    </p>
-                </div>
-            </div>
-        </footer>
+            </main>
+        </div>
     </div>
 </template>
 
 <style scoped>
-.login-brand {
-    --login-deep: #1a104a;
-    --login-deep-soft: #241456;
-    --login-accent: #8a7ef0;
-    --login-accent-hover: #7a6ee8;
-    --login-surface: #ffffff;
-    --login-border: #e8edf5;
-    --login-muted: #94a3b8;
-    --login-error-soft: color-mix(in srgb, var(--fw-error, #dc2626) 12%, transparent);
-    background: var(--login-deep);
-    font-family: var(--fw-font);
-}
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
 
-.login-brand__media {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    overflow: hidden;
-}
-
-.login-brand__slide {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    opacity: 0;
-    filter: blur(12px);
-    transition:
-        opacity 2.2s ease-in-out,
-        filter 2.2s ease-in-out;
-    will-change: opacity, filter;
-}
-
-.login-brand__slide--active {
-    z-index: 1;
-    opacity: 1;
-    filter: blur(0);
-}
-
-.login-brand__image {
-    position: absolute;
-    inset: 0;
-    width: 100%;
+.login-portal {
+    --navy: #062b60;
+    --blue: #086ed2;
+    --ink: #122748;
+    --line: #e1e9f2;
     height: 100%;
-    object-fit: cover;
-    object-position: center center;
-    transform: scale(1.02);
-}
-
-@media (min-width: 1024px) {
-    .login-brand__image {
-        object-position: 55% center;
-    }
-}
-
-.login-brand__glow {
-    position: absolute;
-    border-radius: 50%;
-    pointer-events: none;
-    filter: blur(60px);
-}
-
-.login-brand__glow--left {
-    top: 12%;
-    left: -8%;
-    width: 320px;
-    height: 320px;
-    background: rgb(138 126 240 / 0.28);
-}
-
-.login-brand__glow--right {
-    right: 8%;
-    bottom: 18%;
-    width: 280px;
-    height: 280px;
-    background: rgb(99 102 241 / 0.2);
-}
-
-.login-brand__header {
-    color: #fff;
-}
-
-.login-brand__main {
-    flex: 1 1 auto;
-    width: 100%;
     min-height: 0;
+    overflow: auto;
+    background: #f6f9fd;
+    color: var(--ink);
+    font-family: 'DM Sans', sans-serif;
 }
 
-.login-brand__logo-mark {
-    display: flex;
-    width: 40px;
-    height: 40px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 12px;
-    background: rgb(255 255 255 / 0.12);
-    color: #fff;
-    backdrop-filter: blur(8px);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+.login-portal button,
+.login-portal input {
+    font: inherit;
 }
 
-.login-brand__logo-mark:has(.fw-brand-logo__img) {
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-}
-
-.login-brand__logo-text {
-    font-size: 1.125rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: #fff;
-}
-
-.login-brand__card {
-    padding: 1.65rem 1.75rem;
-    border-radius: 1.75rem;
-    background: var(--login-surface);
-    box-shadow:
-        0 24px 60px rgb(15 23 42 / 0.18),
-        0 0 0 1px rgb(255 255 255 / 0.65);
-}
-
-@media (min-width: 640px) {
-    .login-brand__card {
-        padding: 1.6rem 1.85rem;
-    }
-}
-
-.login-brand__card-title {
-    margin-bottom: 0.35rem;
-    font-family: var(--fw-font), system-ui, sans-serif;
-    font-size: 1.65rem;
-    font-weight: 700;
-    line-height: 1.15;
-    letter-spacing: -0.02em;
-    color: #111827;
-}
-
-.login-brand__card-subtitle {
-    font-size: 0.875rem;
-    line-height: 1.6;
-    color: #64748b;
-    text-wrap: pretty;
-}
-
-.login-brand__label {
-    display: block;
-    margin-bottom: 0.45rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: #334155;
-}
-
-.login-brand__input {
-    display: block;
-    width: 100%;
-    height: 48px;
-    padding: 0 1rem;
-    border: 1.5px solid var(--login-border);
-    border-radius: 0.9rem;
-    background: #fafbfd;
-    font-family: inherit;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: #0f172a;
-    outline: none;
-    transition:
-        border-color 0.2s ease,
-        box-shadow 0.2s ease,
-        background-color 0.2s ease;
-}
-
-.login-brand__input--trailing {
-    padding-right: 2.75rem;
-}
-
-.login-brand__input--password {
-    padding-right: 2.75rem;
-}
-
-.login-brand__input--pw-mask {
-    letter-spacing: 0.1em;
-}
-
-.login-brand__input::placeholder {
-    color: var(--login-muted);
-}
-
-.login-brand__input:hover:not(:disabled) {
-    border-color: #cbd5e1;
-}
-
-.login-brand__input:focus {
-    border-color: var(--login-accent);
-    background: #fff;
-    box-shadow: 0 0 0 3px rgb(138 126 240 / 0.18);
-}
-
-.login-brand__input:disabled {
-    cursor: not-allowed;
-    opacity: 0.65;
-}
-
-.login-brand__input-trail {
-    position: absolute;
-    top: 50%;
-    right: 0.9rem;
-    display: flex;
-    color: var(--login-muted);
-    pointer-events: none;
-    transform: translateY(-50%);
-}
-
-.login-brand__input-trail--btn {
-    padding: 0.2rem;
-    border: none;
-    background: none;
-    pointer-events: auto;
-    cursor: pointer;
-    transition: color 0.2s ease;
-}
-
-.login-brand__input-trail--btn:hover:not(:disabled) {
-    color: var(--login-accent);
-}
-
-.login-brand__input-trail--btn:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-}
-
-.login-brand__captcha {
-    border: 1px dashed rgb(138 126 240 / 0.45);
-    background: rgb(138 126 240 / 0.06);
-}
-
-.login-brand__legal {
-    color: #64748b;
-}
-
-.login-brand__link {
-    border: none;
-    padding: 0;
-    background: none;
-    color: var(--login-accent);
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+.login-portal button {
     cursor: pointer;
 }
 
-.login-brand__link:hover {
-    color: var(--login-accent-hover);
+.login-portal a {
+    color: inherit;
+    text-decoration: none;
 }
 
-.login-brand__submit {
-    background: linear-gradient(135deg, var(--login-accent) 0%, #6f63e8 100%);
-    box-shadow: 0 12px 28px rgb(138 126 240 / 0.38);
-}
-
-.login-brand__submit:hover:not(:disabled) {
-    box-shadow: 0 16px 34px rgb(138 126 240 / 0.48);
-}
-
-.login-brand__forgot {
-    color: #64748b;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: color 0.2s ease;
-}
-
-.login-brand__forgot:hover {
-    color: var(--login-accent);
-}
-
-.login-brand__switch {
-    position: relative;
-    width: 42px;
-    height: 24px;
-    flex-shrink: 0;
-    padding: 0;
-    border: none;
-    border-radius: 12px;
-    background: var(--login-border);
-    cursor: pointer;
-    transition: background 0.22s ease;
-}
-
-.login-brand__switch:disabled {
-    cursor: not-allowed;
-    opacity: 0.65;
-}
-
-.login-brand__switch--on {
-    background: var(--login-accent);
-    box-shadow: 0 0 10px rgb(138 126 240 / 0.35);
-}
-
-.login-brand__switch-knob {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    display: flex;
-    width: 18px;
-    height: 18px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
-    transition: left 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.login-brand__switch--on .login-brand__switch-knob {
-    left: 21px;
-}
-
-.login-brand__error {
-    border: 1px solid color-mix(in srgb, var(--fw-error, #dc2626) 28%, transparent);
-    background: var(--login-error-soft);
-}
-
-.login-brand__signup {
-    color: #64748b;
-}
-
-.login-brand__footer {
-    pointer-events: none;
-}
-
-.login-brand__footer-inner {
+.layout {
+    min-height: 100%;
     display: grid;
-    grid-template-columns: 1fr;
-    gap: 0.75rem;
-    padding: 0 1.25rem 1.25rem;
-    pointer-events: auto;
+    grid-template-columns: minmax(0, 1.12fr) minmax(465px, 0.88fr);
 }
 
-@media (min-width: 768px) {
-    .login-brand__footer-inner {
-        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-        align-items: end;
-        gap: 1rem;
-        padding: 0 2.5rem 1.5rem;
-    }
-}
-
-.login-brand__footer-left {
-    align-items: center;
-    max-width: min(100%, 42rem);
-    padding: 0.85rem 1.15rem;
-    border-radius: 1rem;
-    background: rgb(255 255 255 / 0.94);
-    backdrop-filter: blur(12px);
-    box-shadow: 0 8px 32px rgb(15 23 42 / 0.12);
-}
-
-@media (min-width: 768px) {
-    .login-brand__footer-left {
-        padding: 0.9rem 1.35rem;
-    }
-}
-
-.login-brand__support {
-    display: flex;
-    align-items: center;
-    gap: 0.85rem;
-    width: 100%;
-    max-width: none;
-}
-
-.login-brand__support-avatar {
-    display: flex;
-    width: 2.25rem;
-    height: 2.25rem;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    border-radius: 9999px;
-    background: linear-gradient(135deg, var(--login-accent), #6f63e8);
-    color: #fff;
-    box-shadow: 0 8px 20px rgb(138 126 240 / 0.28);
-}
-
-.login-brand__support-name {
-    margin: 0;
-    font-size: 0.875rem;
-    font-weight: 700;
-    color: #111827;
-}
-
-.login-brand__support-time {
-    margin: 0 0 0.2rem;
-    font-size: 0.75rem;
-    color: #94a3b8;
-}
-
-.login-brand__support-msg {
-    margin: 0;
-    font-size: 0.8125rem;
-    line-height: 1.5;
-    color: #475569;
-}
-
-.login-brand__footer-right {
+.showcase {
+    background:
+        radial-gradient(ellipse 60% 56% at 55% 44%, #1478c8 0%, transparent 70%),
+        linear-gradient(135deg, #041b3e 0%, #063c7c 57%, #075bad 100%);
+    color: white;
+    position: relative;
+    overflow: hidden;
+    padding: 39px clamp(30px, 4.7vw, 82px) 29px;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 0.25rem;
-    padding: 0 0.25rem;
-    text-align: left;
+    isolation: isolate;
 }
 
-@media (min-width: 768px) {
-    .login-brand__footer-right {
-        align-items: flex-end;
-        padding: 0;
-        text-align: right;
-    }
+.showcase::before {
+    content: '';
+    position: absolute;
+    width: 660px;
+    height: 660px;
+    border: 1px solid #ffffff16;
+    border-radius: 50%;
+    top: 21%;
+    left: 5%;
+    box-shadow: 0 0 0 96px #ffffff06, 0 0 0 195px #ffffff04;
+    z-index: -1;
 }
 
-.login-brand__footer-social {
+.showcase::after {
+    content: '';
+    position: absolute;
+    width: 500px;
+    height: 260px;
+    border-radius: 50%;
+    filter: blur(90px);
+    background: #00ddd126;
+    bottom: -145px;
+    right: -60px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    font: 800 24px/1 Manrope, 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -1.15px;
+}
+
+.brand-symbol {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: linear-gradient(130deg, #04e4d3, #1282f2 80%);
+    box-shadow: 0 8px 24px #001b4569;
+}
+
+.brand-symbol svg {
+    width: 27px;
+    height: 27px;
+}
+
+.brand span span {
+    color: #5af4e1;
+}
+
+.top-link {
+    font-size: 12px;
+    color: #bdd5eb;
+    margin-top: 13px;
+}
+
+.hero {
+    margin: auto 0;
+    max-width: 720px;
+}
+
+.eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    border: 1px solid #ffffff30;
+    border-radius: 24px;
+    background: #ffffff12;
+    color: #ddf9ff;
+    padding: 9px 14px;
+    font-size: 11px;
+    letter-spacing: 1.15px;
+    font-weight: 800;
+}
+
+.eyebrow i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #3af6db;
+    box-shadow: 0 0 0 4px #3af6db23;
+}
+
+.hero h1 {
+    font: 800 clamp(32px, 3.2vw, 53px) / 1.16 Manrope, 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -1.9px;
+    margin: 29px 0 15px;
+    max-width: 690px;
+}
+
+.hero h1 em {
+    font-style: normal;
+    color: #45eedc;
+}
+
+.hero p {
+    font-size: 15px;
+    line-height: 1.85;
+    color: #c0d5ec;
+    max-width: 530px;
     margin: 0;
-    font-size: 0.875rem;
+}
+
+.art {
+    margin: 8px auto -10px;
+    width: min(100%, 665px);
+    max-height: 40vh;
+    object-fit: contain;
+    display: block;
+    filter: drop-shadow(0 24px 28px #00163766);
+}
+
+.benefits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 3px 0 0;
+}
+
+.benefits span {
+    border: 1px solid #ffffff2b;
+    background: #ffffff10;
+    color: #e2f5ff;
+    padding: 8px 12px;
+    border-radius: 8px;
     font-weight: 600;
+    font-size: 11px;
 }
 
-.login-brand__footer-link {
-    color: rgb(255 255 255 / 0.92);
-    text-decoration: none;
-    transition: color 0.2s ease;
+.benefits b {
+    color: #55f0d8;
+    margin-right: 5px;
 }
 
-.login-brand__footer-link:hover {
-    color: #fff;
+.show-bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: #9dbce0;
+    gap: 20px;
+    border-top: 1px solid #ffffff24;
+    padding-top: 21px;
+}
+
+.show-bottom .mark {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.show-bottom .mark svg {
+    width: 16px;
+    height: 16px;
+    color: #5bf6e5;
+}
+
+.side {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 48px clamp(25px, 5vw, 84px);
+    position: relative;
+    background: #f6f9fd;
+}
+
+.back {
+    position: absolute;
+    right: 36px;
+    top: 35px;
+    font-size: 12px;
+    color: #506580;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+}
+
+.back:hover {
+    color: var(--blue);
+}
+
+.login {
+    width: 100%;
+    max-width: 416px;
+}
+
+.hello {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--blue);
+    letter-spacing: 1.5px;
+    margin-bottom: 13px;
+}
+
+.login h2 {
+    font: 800 clamp(29px, 2.65vw, 40px) / 1.2 Manrope, 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -1.5px;
+    margin: 0 0 12px;
+}
+
+.lead {
+    color: #7a8a9f;
+    line-height: 1.8;
+    font-size: 14px;
+    margin: 0 0 34px;
+}
+
+.field {
+    margin-bottom: 20px;
+}
+
+.field-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 9px;
+}
+
+.field label {
+    font-size: 12px;
+    font-weight: 800;
+    color: #263d5b;
+}
+
+.input-wrap {
+    height: 53px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: white;
+    display: flex;
+    align-items: center;
+    padding: 0 15px;
+    gap: 11px;
+    transition: 0.2s;
+    box-shadow: 0 1px 2px #20395703;
+}
+
+.input-wrap:focus-within {
+    border-color: #147fd6;
+    box-shadow: 0 0 0 4px #0e8cdd12;
+}
+
+.input-wrap svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    color: #8b9caf;
+}
+
+.input-wrap input {
+    outline: 0;
+    border: 0;
+    background: none;
+    width: 100%;
+    font-size: 13px;
+    color: var(--ink);
+}
+
+.input-wrap input::placeholder {
+    color: #a6b1c0;
+}
+
+.input-wrap input:disabled {
+    opacity: 0.7;
+}
+
+.eye {
+    border: 0;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    padding: 4px;
+}
+
+.eye svg {
+    color: #6c839e;
+}
+
+.small-link {
+    font-size: 12px;
+    color: #086ed2;
+    font-weight: 700;
+    border: 0;
+    background: transparent;
+    padding: 0;
+}
+
+.small-link:hover {
     text-decoration: underline;
 }
 
-.login-brand__footer-copy {
+.between {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin: 4px 0 27px;
+}
+
+.remember {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 12px;
+    color: #61758e;
+    cursor: pointer;
+}
+
+.remember input {
+    accent-color: #096fd4;
+    width: 15px;
+    height: 15px;
+}
+
+.secure-note {
+    color: #9daaba;
+    font-size: 11px;
+}
+
+.submit {
+    width: 100%;
+    background: linear-gradient(105deg, #0756bd, #088cdd);
+    color: white;
+    border: 0;
+    border-radius: 12px;
+    padding: 16px;
+    font-weight: 800;
+    font-size: 13px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 12px 25px #0872d327;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.submit:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 16px 28px #0872d339;
+}
+
+.submit:disabled {
+    opacity: 0.75;
+    cursor: default;
+}
+
+.submit svg {
+    width: 17px;
+    height: 17px;
+}
+
+.spin {
+    width: 16px;
+    height: 16px;
+    border: 2px solid #ffffff55;
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+.alert {
+    border-radius: 9px;
+    padding: 12px 14px;
+    font-size: 12px;
+    line-height: 1.65;
+    margin-bottom: 19px;
+}
+
+.alert.err {
+    border: 1px solid #ffcece;
+    background: #fff1f0;
+    color: #a52e2e;
+}
+
+.alert.ok {
+    border: 1px solid #a5e6d8;
+    background: #eaffe9;
+    color: #126e55;
+}
+
+.separator {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 27px 0;
+    color: #a6b2c3;
+    font-size: 11px;
+}
+
+.separator::before,
+.separator::after {
+    content: '';
+    height: 1px;
+    background: #e0e6f0;
+    flex: 1;
+}
+
+.register {
+    background: white;
+    border: 1px solid #dbe6f0;
+    border-radius: 11px;
+    padding: 15px;
+    text-align: center;
+    font-size: 12px;
+    color: #73859c;
+}
+
+.register strong {
+    color: #086ed2;
+}
+
+.register-link {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font-weight: 700;
+}
+
+.register-link:hover {
+    text-decoration: underline;
+}
+
+.support {
+    margin-top: 38px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.support .help {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.help-ico {
+    width: 35px;
+    height: 35px;
+    background: #e5f2fc;
+    color: #1378ce;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+}
+
+.support h4 {
+    font-size: 12px;
+    margin: 0 0 3px;
+}
+
+.support p {
+    color: #8a9aab;
+    font-size: 11px;
     margin: 0;
-    font-size: 0.6875rem;
-    line-height: 1.5;
-    color: rgb(255 255 255 / 0.55);
 }
 
-.login-brand__anim {
-    opacity: 0;
+.support a {
+    font-size: 11px;
+    font-weight: 800;
+    color: #0871d3;
+    white-space: nowrap;
 }
 
-.login-brand--mounted .login-brand__anim {
-    animation: login-brand-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards var(--d, 0.2s);
+.mobile-foot {
+    color: #8d9eb0;
+    font-size: 11px;
+    margin-top: 30px;
 }
 
-.login-brand__spinner {
-    animation: login-brand-spin 0.7s linear infinite;
-}
-
-@keyframes login-brand-rise {
-    from {
-        opacity: 0;
-        transform: translateY(18px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@keyframes login-brand-spin {
+@keyframes spin {
     to {
         transform: rotate(360deg);
     }
 }
 
-@media (max-width: 767px) {
-    .login-brand__footer-inner {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
+@media (max-width: 1050px) {
+    .layout {
+        grid-template-columns: 1fr 1fr;
     }
 
-    .login-brand__footer-right {
-        align-items: center;
-        text-align: center;
+    .showcase {
+        padding: 38px 32px 28px;
+    }
+
+    .hero h1 {
+        font-size: 34px;
+    }
+
+    .art {
+        max-height: 35vh;
+    }
+
+    .side {
+        padding: 60px 35px;
+    }
+}
+
+@media (max-width: 760px) {
+    .layout {
+        display: block;
+    }
+
+    .showcase {
+        min-height: unset;
+        padding: 20px 24px 25px;
+    }
+
+    .showcase .hero,
+    .showcase .show-bottom {
+        display: none;
+    }
+
+    .brand {
+        font-size: 21px;
+    }
+
+    .brand-symbol {
+        width: 34px;
+        height: 34px;
+    }
+
+    .top-link {
+        display: none;
+    }
+
+    .side {
+        min-height: calc(100vh - 79px);
+        padding: 80px 25px 25px;
+        justify-content: flex-start;
+    }
+
+    .back {
+        top: 25px;
+        right: 24px;
+    }
+
+    .login h2 {
+        font-size: 30px;
+    }
+
+    .lead {
+        margin-bottom: 26px;
+    }
+}
+
+@media (max-width: 380px) {
+    .side {
+        padding-left: 18px;
+        padding-right: 18px;
+    }
+
+    .back {
+        right: 18px;
     }
 }
 </style>
