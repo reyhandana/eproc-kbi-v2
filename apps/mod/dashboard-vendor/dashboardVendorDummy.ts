@@ -96,11 +96,13 @@ export function getPopulasiSummaryDummy(params: Record<string, unknown>): Popula
 export function listVendorDummy(params: Record<string, unknown>) {
     return {
         rows: [
-            { vendor_id: 'v1', kode: 'V-001', nama: 'Sumber Rejeki', status: 'Terverifikasi', tipe: 'badan', provinsi: 'DKI Jakarta' },
-            { vendor_id: 'v2', kode: 'V-002', nama: 'Mitra Karya', status: 'Terverifikasi', tipe: 'badan', provinsi: 'Jawa Barat' },
+            { vendor_id: 'v1', kode: 'V-001', nama: 'Sumber Rejeki', status: 'Terverifikasi', tipe: 'badan', provinsi: 'DKI Jakarta', klasifikasi: 'Kecil', dibuat: '2026-10-18' },
+            { vendor_id: 'v2', kode: 'V-002', nama: 'Mitra Karya', status: 'Terverifikasi', tipe: 'badan', provinsi: 'Jawa Barat', klasifikasi: 'Menengah', dibuat: '2026-09-03' },
         ],
         total: 2,
         page: Number(params.page ?? 1) || 1,
         limit: Number(params.limit ?? 10) || 10,
+        data_source: 'dummy' as const,
+        is_dummy: true,
     };
 }
