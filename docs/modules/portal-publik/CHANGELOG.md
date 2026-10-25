@@ -1,0 +1,28 @@
+# Changelog: portal-publik
+
+Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
+
+## 2026-10-25
+
+### Added
+
+- Halaman pengunjung `/front` dari mockup `docs/requirement/i-procurement-public-vue3.html`.
+- Dispatcher publik `GET|POST /api/p/{module_id}/{option}/{action}` yang memanggil method `public` modul.
+- Katalog baca: beranda, pengadaan, pengumuman, daftar hitam, kebijakan, dan syarat.
+- Registrasi `docs/database/script/329_insert_portal-publik_module.sql` (`onmenu=0`, action `data_list` untuk grup `developer`).
+
+### Changed
+
+- Katalog `/front` membaca database: pengadaan yang sudah diumumkan, berita tayang, daftar hitam berlaku, dan hitungan vendor aktif. Draf dan kolom internal tidak ikut.
+- Pengumuman halaman depan memakai tabel `berita` yang sasarannya publik dan statusnya terbit. `id` publik adalah slug. Tabel framework lama hanya dipakai bila tabel baru belum ada.
+- Formulir `/front/daftar` memilih tipe Badan Usaha atau Perorangan. Isian perusahaan hanya untuk Badan Usaha.
+- Tombol Masuk di portal membuka halaman login aplikasi (`/login`). `/front/masuk` ikut dialihkan ke sana.
+- `USE_PUBLIC_PAGE=true` membuat URL `/` selalu membuka portal publik. Sesi diperiksa di `/login`. `false` tetap: ada sesi masuk aplikasi, belum ada ke `/login`.
+
+### Fixed
+
+- (kosongkan bila tidak ada)
+
+### Removed
+
+- (kosongkan bila tidak ada)

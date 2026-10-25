@@ -1,6 +1,7 @@
 /* Shell header/body/footer — modul form tab penuh (rule 26). Inset horizontal selaras halaman list. */
 
 .module-plan-edit .re-head,
+.module-berita-entry .re-head,
 .module-request-edit .re-head,
 .module-procurement-request-edit .re-head,
 .module-paket-edit .re-head,
@@ -12,6 +13,7 @@
 }
 
 .module-plan-edit .re-body,
+.module-berita-entry .re-body,
 .module-request-edit .re-body,
 .module-procurement-request-edit .re-body,
 .module-paket-edit .re-body,
@@ -22,6 +24,7 @@
 }
 
 .module-plan-edit .re-footer,
+.module-berita-entry .re-footer,
 .module-request-edit .re-footer,
 .module-procurement-request-edit .re-footer,
 .module-paket-edit .re-footer,

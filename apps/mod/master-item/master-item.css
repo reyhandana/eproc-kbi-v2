@@ -47,6 +47,11 @@
   font-weight: 600;
 }
 
+.module-master-item .mi-pill--jenis {
+  background: color-mix(in srgb, var(--p-primary-color, var(--fw-accent, #2563eb)) 14%, transparent);
+  color: var(--p-primary-color, var(--fw-accent, #2563eb));
+}
+
 .module-master-item .mi-pill--kelompok {
   background: var(--drc-info-soft);
   color: var(--drc-info);

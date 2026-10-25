@@ -125,6 +125,7 @@ export const GROUP_ORDER = [
     'Penyedia',
     'Dasbor & laporan',
     'Pendukung',
+    'Komunikasi',
     'Framework',
 ] as const;
 
@@ -633,6 +634,10 @@ export const MODULES: CatalogModule[] = [
     mod('vendor-profile-edit', 'Form profil', 'Penyedia', 'Melengkapi profil dan dokumen.', [G.vendor]),
     mod('vendor-user', 'Akun penyedia', 'Penyedia', 'Menghubungkan pengguna login dengan perusahaan penyedia.', [G.sys, G.tim, G.vendor]),
     mod('vendor-dashboard', 'Beranda penyedia', 'Penyedia', 'Halaman awal akun penyedia.', [G.vendor]),
+    mod('portal-publik', 'Portal publik', 'Penyedia', 'Halaman pengunjung di /front: pengadaan, pengumuman, dan kebijakan, tanpa login.', [G.all], 'panel'),
+    mod('berita', 'Berita', 'Komunikasi', 'Daftar berita dan pengumuman beserta kategori.', [G.sys, G.tim, G.unit, G.vendor, G.ex]),
+    mod('berita-entry', 'Tulis berita', 'Komunikasi', 'Form berita: editor, sampul, dan tujuan pembaca.', [G.sys, G.tim], 'panel'),
+    mod('berita-view', 'Baca berita', 'Komunikasi', 'Halaman baca satu berita atau pengumuman.', [G.sys, G.tim, G.unit, G.vendor, G.ex], 'panel'),
     mod('dashboard-vendor', 'Dasbor populasi penyedia', 'Penyedia', 'Gambaran populasi penyedia untuk pengguna internal.', [G.tim, G.ex, G.md]),
     mod('penyedia-data', 'Data penyedia internal', 'Penyedia', 'Bacaan data penyedia untuk keperluan internal.', [G.tim, G.md, G.ex]),
     mod('vendor-bidding-edit', 'Form penawaran', 'Penyedia', 'Penyedia mengirim penawaran pada ronde yang dibuka.', [G.vendor]),
@@ -652,7 +657,7 @@ export const MODULES: CatalogModule[] = [
     mod('fw-notifikasi', 'Notifikasi', 'Framework', 'Pemberitahuan tugas dan kejadian.', [G.all], 'framework'),
     mod('fw-inbox-message', 'Pesan masuk', 'Framework', 'Pesan internal antar pengguna.', [G.all], 'framework'),
     mod('fw-chat', 'Percakapan', 'Framework', 'Percakapan singkat di dalam aplikasi.', [G.all], 'framework'),
-    mod('fw-berita', 'Berita', 'Framework', 'Pengumuman internal dari administrator.', [G.sys, G.all], 'framework'),
+    mod('fw-berita', 'Berita framework', 'Framework', 'Modul lama. Digantikan modul Berita dan disembunyikan dari menu.', [G.sys], 'framework'),
     mod('konfigurasi-tampilan', 'Tampilan', 'Framework', 'Tema, warna, dan ikon menu.', [G.sys], 'framework'),
     mod('log-user-activity', 'Jejak aktivitas', 'Framework', 'Riwayat pemakaian untuk audit.', [G.sys], 'framework'),
     mod('user-group-management', 'Grup pengguna', 'Framework', 'Mengatur keanggotaan grup.', [G.sys], 'framework'),

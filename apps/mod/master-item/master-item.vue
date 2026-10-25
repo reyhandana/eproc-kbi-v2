@@ -15,7 +15,7 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import '../_shared/eprocMasterPage.css';
-import { buildItemTree, expandedKeysOf, filterItemRows } from './helpers.ts';
+import { buildItemTree, compareJenisNama, expandedKeysOf, filterItemRows } from './helpers.ts';
 import ItemFormDialog from './components/ItemFormDialog.vue';
 import './master-item.css';
 
@@ -87,8 +87,16 @@ const visibleRows = computed(() =>
     keyword: appliedKeyword.value,
   }),
 );
-/** Pohon untuk TreeTable. */
-const treeNodes = computed(() => buildItemTree(visibleRows.value));
+/** Jenis pengadaan terurut: empat jenis baku dulu. */
+const jenisTerurut = computed(() =>
+  [...jenisOptions.value].sort((a, b) => compareJenisNama(a?.jenis_pengadaan_nama, b?.jenis_pengadaan_nama)),
+);
+/** Pohon untuk TreeTable. Jenis pengadaan menjadi level pertama, tanpa disimpan sebagai item. */
+const treeNodes = computed(() => {
+  const nodes = buildItemTree(visibleRows.value);
+  if (!hierarchyReady.value || !jenisTerurut.value.length) return nodes;
+  return grupPohonJenis(nodes, jenisTerurut.value, appliedKeyword.value, jenisFilter.value);
+});
 /** Jumlah kelompok pada tampilan. */
 const countKelompok = computed(() => visibleRows.value.filter((row) => row.item_tipe === 'kelompok').length);
 /** Jumlah item pada tampilan. */
@@ -125,7 +133,7 @@ const breadcrumbCurrent = computed(() => {
 /** Teks keadaan kosong. */
 const emptyText = computed(() => {
   if (appliedKeyword.value || jenisFilter.value) return 'Tidak ada data untuk filter ini.';
-  if (hierarchyReady.value) return 'Belum ada data. Tambah kelompok seperti Barang, lalu isi subkategori di bawahnya.';
+  if (hierarchyReady.value) return 'Belum ada data. Pilih jenis pengadaan, lalu tambah kelompok di bawahnya.';
   return 'Belum ada item.';
 });
 
@@ -137,16 +145,63 @@ function unwrapList(data) {
   return Array.isArray(data) ? data : (data?.result ?? []);
 }
 
-/** Harga tampilan; kelompok tidak punya harga. */
+/** Harga tampilan; kelompok dan jenis pengadaan tidak punya harga. */
 function hargaText(row) {
-  if (row?.item_tipe === 'kelompok') return '—';
+  if (row?.is_jenis || row?.item_tipe === 'kelompok') return '—';
   return formatRupiah(row?.item_harga_satuan ?? 0);
 }
 
 /** Satuan tampilan. */
 function satuanText(row) {
-  if (row?.item_tipe === 'kelompok') return '—';
+  if (row?.is_jenis || row?.item_tipe === 'kelompok') return '—';
   return row?.item_satuan || '—';
+}
+
+/** Selipkan jenis pengadaan sebagai akar tampilan. Anak tetap baris katalog. */
+function grupPohonJenis(roots, jenisList, keyword, jenisId) {
+  const byJenis = new Map();
+  const lain = [];
+  for (const node of roots) {
+    const id = String(node?.data?.jenis_pengadaan_id ?? '');
+    if (!id) {
+      lain.push(node);
+      continue;
+    }
+    const list = byJenis.get(id) ?? [];
+    list.push(node);
+    byJenis.set(id, list);
+  }
+  const kata = String(keyword ?? '').trim().toLowerCase();
+  const saring = String(jenisId ?? '');
+  const headers = [];
+  jenisList.forEach((jenis, index) => {
+    const id = String(jenis?.jenis_pengadaan_id ?? '');
+    if (!id || (saring && saring !== id)) return;
+    const children = byJenis.get(id) ?? [];
+    byJenis.delete(id);
+    const nama = String(jenis?.jenis_pengadaan_nama ?? '').trim();
+    const cocokNama = kata !== '' && nama.toLowerCase().includes(kata);
+    if (!children.length && (kata || saring) && !cocokNama) return;
+    headers.push({
+      key: `jenis:${id}`,
+      data: {
+        is_jenis: true,
+        item_id: null,
+        item_nama: nama,
+        item_kode: 'Master jenis pengadaan',
+        item_tipe: 'jenis',
+        item_nomor: String(index + 1),
+        item_aktif: 1,
+        jenis_pengadaan_id: jenis.jenis_pengadaan_id,
+        jenis_pengadaan_nama: nama,
+        item_satuan: '',
+        item_harga_satuan: 0,
+      },
+      children,
+    });
+  });
+  for (const rest of byJenis.values()) lain.push(...rest);
+  return [...headers, ...lain];
 }
 
 /** Buka cabang yang punya anak supaya filter tidak menyembunyikan hasil. */
@@ -174,7 +229,9 @@ async function loadList() {
 async function loadJenis() {
   try {
     const res = await module(MODULE_ID, 'picklist', 'jenis_pengadaan', {});
-    jenisOptions.value = unwrapList(res.result);
+    jenisOptions.value = unwrapList(res.result).sort((a, b) =>
+      compareJenisNama(a?.jenis_pengadaan_nama, b?.jenis_pengadaan_nama),
+    );
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   }
@@ -217,7 +274,11 @@ function blankRecord(tipe, parentRow) {
 function openCreate(tipe, parentRow) {
   formMode.value = 'create';
   formError.value = '';
-  formRecord.value = blankRecord(tipe, parentRow);
+  if (parentRow?.is_jenis) {
+    formRecord.value = { ...blankRecord(tipe, null), jenis_pengadaan_id: parentRow.jenis_pengadaan_id };
+  } else {
+    formRecord.value = blankRecord(tipe, parentRow);
+  }
   formKey.value += 1;
   showForm.value = true;
 }
@@ -365,7 +426,7 @@ onMounted(() => {
         </section>
 
         <p v-if="hierarchyReady" class="mi-legend">
-          Nomor seperti 1, 1.1, dan 1.1.1 mengikuti urutan pada level yang sama. Subkategori memakai jenis pengadaan induk.
+          Level pertama adalah jenis pengadaan dari master jenis. Nomor 1.1 dan 1.1.1 adalah kelompok dan item di bawahnya.
         </p>
 
         <section class="pl-table-card">
@@ -390,6 +451,7 @@ onMounted(() => {
                     <span class="mi-name-line">
                       <span v-if="hierarchyReady" class="mi-nomor">{{ node.data.item_nomor }}</span>
                       <button
+                        v-if="!node.data.is_jenis"
                         type="button"
                         class="pl-link"
                         :disabled="!canUpdate"
@@ -397,6 +459,9 @@ onMounted(() => {
                       >
                         <AppHighlightText :text="node.data.item_nama" :keyword="appliedKeyword" />
                       </button>
+                      <span v-else>
+                        <AppHighlightText :text="node.data.item_nama" :keyword="appliedKeyword" />
+                      </span>
                     </span>
                     <span class="mi-kode">
                       <AppHighlightText :text="node.data.item_kode" :keyword="appliedKeyword" />
@@ -406,8 +471,11 @@ onMounted(() => {
               </Column>
               <Column v-if="hierarchyReady" header="Tipe" style="width: 8rem">
                 <template #body="{ node }">
-                  <span class="mi-pill" :class="node.data.item_tipe === 'kelompok' ? 'mi-pill--kelompok' : 'mi-pill--item'">
-                    {{ node.data.item_tipe === 'kelompok' ? 'Kelompok' : 'Item' }}
+                  <span
+                    class="mi-pill"
+                    :class="node.data.is_jenis ? 'mi-pill--jenis' : node.data.item_tipe === 'kelompok' ? 'mi-pill--kelompok' : 'mi-pill--item'"
+                  >
+                    {{ node.data.is_jenis ? 'Jenis' : node.data.item_tipe === 'kelompok' ? 'Kelompok' : 'Item' }}
                   </span>
                 </template>
               </Column>
@@ -437,13 +505,13 @@ onMounted(() => {
                       v-if="canInsert && hierarchyReady"
                       type="button"
                       class="pl-icon-btn"
-                      aria-label="Tambah subkategori"
+                      :aria-label="node.data.is_jenis ? 'Tambah kelompok pada jenis ini' : 'Tambah subkategori'"
                       @click="openCreate('kelompok', node.data)"
                     >
                       <i class="pi pi-plus" aria-hidden="true"></i>
                     </button>
                     <button
-                      v-if="canUpdate"
+                      v-if="canUpdate && !node.data.is_jenis"
                       type="button"
                       class="pl-icon-btn"
                       aria-label="Ubah"
@@ -452,7 +520,7 @@ onMounted(() => {
                       <i class="pi pi-pencil" aria-hidden="true"></i>
                     </button>
                     <button
-                      v-if="canDelete"
+                      v-if="canDelete && !node.data.is_jenis"
                       type="button"
                       class="pl-icon-btn pl-icon-btn--danger"
                       aria-label="Hapus"

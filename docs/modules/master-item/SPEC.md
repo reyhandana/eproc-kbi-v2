@@ -10,7 +10,7 @@
 
 Modul ini mengelola **katalog item bertingkat** per tenant. Satu baris adalah **kelompok** (pengelompokan, boleh punya subkategori) atau **item** (satuan dan harga, bisa dipilih di transaksi). Contoh nomor tampilan: `1` Barang, `1.1` Barang Konstruksi, `1.1.1` Alat Berat, `2` Jasa Konsultasi, `2.1` …. Nomor tidak disimpan; dihitung dari urutan saudara.
 
-Level atas wajib punya **jenis pengadaan**. Subkategori mengikutinya. Mengubah jenis pada satu simpul menurunkan nilai yang sama ke seluruh cabang di bawahnya.
+Level atas wajib punya **jenis pengadaan**. Empat pilihan itu (Barang, Pekerjaan Konstruksi, Jasa Lainnya, Jasa Konsultansi, plus jenis lain bila ada) berasal dari master jenis pengadaan, bukan baris katalog. Layar pohon menampilkannya sebagai level pertama. Subkategori mengikutinya. Mengubah jenis pada satu simpul menurunkan nilai yang sama ke seluruh cabang di bawahnya.
 
 Item aktif dipakai sebagai nilai awal di Purchase Request dan Procurement Request. Kelompok tidak masuk picklist transaksi. Vue modul transaksi tidak memanggil modul ini.
 

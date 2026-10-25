@@ -1,0 +1,21 @@
+.module-portal-publik {
+    max-width: 40rem;
+    padding: 1.25rem 1.5rem;
+    color: var(--fw-text, var(--p-text-color));
+}
+
+.module-portal-publik h1 {
+    margin: 0 0 0.4rem;
+    font-size: 1.4rem;
+    font-weight: 700;
+}
+
+.module-portal-publik p {
+    margin: 0 0 1rem;
+    line-height: 1.6;
+}
+
+.module-portal-publik a {
+    color: var(--p-primary-color, #086ed2);
+    font-weight: 700;
+}

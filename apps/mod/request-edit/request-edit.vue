@@ -23,6 +23,7 @@ import { useUserInstansi } from '@/composables/useUserInstansi';
 import { useRequestView } from '@/composables/useRequestView';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
+import { compareJenisNama } from '../_shared/eprocMdItemTree.ts';
 import { EPROC_KATEGORI_OPTIONS } from '../_shared/eprocKategoriOptions.ts';
 import { normalizeLingkupItemNumbers } from '../_shared/eprocRequestHelpers.ts';
 import { evaluateForm, validateForSave } from './form-rules.ts';
@@ -616,13 +617,6 @@ function jenisIdUntukItem() {
   return form.jenis_pengadaan_id || null;
 }
 
-/** Nama jenis untuk dialog item baru. */
-function jenisNamaUntukItem() {
-  const id = jenisIdUntukItem();
-  const hit = jenisPengadaanOptions.value.find((row) => String(row.jenis_pengadaan_id) === String(id));
-  return hit?.jenis_pengadaan_nama || (id ? String(form.request_kategori ?? '').trim() : '');
-}
-
 /** Samakan jenis tersimpan dengan kategori kebutuhan. Teks yang tidak cocok mengosongkan jenis. */
 function syncJenisDariKategori() {
   if (!jenisPengadaanOptions.value.length) return;
@@ -670,10 +664,8 @@ async function searchMdItem(keyword) {
 /** Kelompok sejenis untuk induk item baru. */
 async function muatKelompokItem() {
   try {
-    const jenisId = jenisIdUntukItem();
     const res = await module(MODULE_ID, 'data', 'item_picklist', {
       item_tipe: 'kelompok',
-      jenis_pengadaan_id: jenisId || undefined,
     });
     kelompokOptions.value = unwrapList(res.result);
   } catch {
@@ -1017,7 +1009,9 @@ async function loadPicklists() {
   }
   try {
     const res = await module(MODULE_ID, 'request', 'jenis_pengadaan_picklist', {});
-    jenisPengadaanOptions.value = unwrapList(res.result);
+    jenisPengadaanOptions.value = unwrapList(res.result).sort((a, b) =>
+      compareJenisNama(a?.jenis_pengadaan_nama, b?.jenis_pengadaan_nama),
+    );
   } catch {
     jenisPengadaanOptions.value = [];
   }
@@ -1776,7 +1770,8 @@ onMounted(() => {
       :saving="itemBaru.saving"
       :error="itemBaru.error"
       :kelompok-options="kelompokOptions"
-      :jenis-nama="jenisNamaUntukItem()"
+      :jenis-options="jenisPengadaanOptions"
+      :jenis-id="jenisIdUntukItem() || ''"
       @save="simpanItemBaru"
     />
 

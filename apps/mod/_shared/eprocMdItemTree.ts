@@ -56,8 +56,25 @@ export function compareNomor(a: string, b: string): number {
     return 0;
 }
 
+/** Urutan tampilan jenis yang sudah dipakai produk. Jenis lain mengikuti di belakang, menurut nama. */
+const JENIS_NAMA_AWAL = ['Barang', 'Pekerjaan Konstruksi', 'Jasa Lainnya', 'Jasa Konsultansi'];
+
+/** Bandingkan nama jenis: empat jenis baku dulu, sisanya alfabet. */
+export function compareJenisNama(a: string, b: string): number {
+    const rank = (name: string) => {
+        const index = JENIS_NAMA_AWAL.indexOf(String(name ?? '').trim());
+        return index === -1 ? 50 : index;
+    };
+    const delta = rank(a) - rank(b);
+    if (delta !== 0) return delta;
+    return String(a ?? '').localeCompare(String(b ?? ''), 'id');
+}
+
 /** Peta id → nomor 1 / 1.1 / 1.1.1 dari seluruh pohon (bukan dari hasil filter). */
-export function buildItemNomorMap(rows: ItemNodeRef[]): Map<string, string> {
+export function buildItemNomorMap(
+    rows: ItemNodeRef[],
+    jenisOrder?: Array<{ jenis_pengadaan_id: string }>,
+): Map<string, string> {
     const ids = new Set(rows.map((row) => String(row.item_id)));
     const byParent = new Map<string, ItemNodeRef[]>();
     for (const row of rows) {
@@ -71,8 +88,34 @@ export function buildItemNomorMap(rows: ItemNodeRef[]): Map<string, string> {
         list.sort(siblingRank);
     }
     const nomor = new Map<string, string>();
+    const jenisIndex = new Map((jenisOrder ?? []).map((jenis, index) => [String(jenis.jenis_pengadaan_id), String(index + 1)]));
     const walk = (key: string, prefix: string) => {
         const kids = byParent.get(key) ?? [];
+        if (key === '' && jenisIndex.size > 0) {
+            const buckets = new Map<string, ItemNodeRef[]>();
+            for (const row of kids) {
+                const jenisId = String(row.jenis_pengadaan_id ?? '');
+                const bucket = jenisIndex.has(jenisId) ? jenisId : '';
+                const list = buckets.get(bucket) ?? [];
+                list.push(row);
+                buckets.set(bucket, list);
+            }
+            const ordered = [
+                ...(jenisOrder ?? []).map((jenis) => String(jenis.jenis_pengadaan_id)).filter((id) => buckets.has(id)),
+                ...(buckets.has('') ? [''] : []),
+            ];
+            for (const jenisId of ordered) {
+                const jenisPrefix = jenisIndex.get(jenisId) ?? '';
+                (buckets.get(jenisId) ?? []).forEach((row, index) => {
+                    const id = String(row.item_id);
+                    const local = String(index + 1);
+                    const label = jenisPrefix ? `${jenisPrefix}.${local}` : local;
+                    nomor.set(id, label);
+                    walk(id, label);
+                });
+            }
+            return;
+        }
         kids.forEach((row, index) => {
             const id = String(row.item_id);
             const label = prefix ? `${prefix}.${index + 1}` : String(index + 1);
@@ -84,9 +127,12 @@ export function buildItemNomorMap(rows: ItemNodeRef[]): Map<string, string> {
     return nomor;
 }
 
-/** Salin baris dengan nomor stabil dari pohon lengkap. */
-export function withItemNomor<T extends ItemNodeRef>(rows: T[]): Array<T & { item_nomor: string }> {
-    const nomor = buildItemNomorMap(rows);
+/** Salin baris dengan nomor stabil dari pohon lengkap. Bila urutan jenis diisi, akar memakai awalan jenis (1.1, 2.1). */
+export function withItemNomor<T extends ItemNodeRef>(
+    rows: T[],
+    jenisOrder?: Array<{ jenis_pengadaan_id: string }>,
+): Array<T & { item_nomor: string }> {
+    const nomor = buildItemNomorMap(rows, jenisOrder);
     return rows.map((row) => ({
         ...row,
         item_nomor: nomor.get(String(row.item_id)) ?? '',
@@ -250,6 +296,7 @@ function jalurLeluhur(byId: Map<string, ItemNodeRef>, row: { parent_item_id?: un
 export function stampItemTreeRows<T extends Record<string, unknown>>(
     rows: T[],
     refs: ItemNodeRef[],
+    jenisOrder?: Array<{ jenis_pengadaan_id: string }>,
 ): Array<T & { item_nomor: string; item_jalur: string }> {
     const merged = new Map<string, ItemNodeRef>();
     for (const ref of refs) {
@@ -266,7 +313,7 @@ export function stampItemTreeRows<T extends Record<string, unknown>>(
             item_kode: String(row.item_kode ?? ''),
         });
     }
-    const numbered = withItemNomor([...merged.values()]);
+    const numbered = withItemNomor([...merged.values()], jenisOrder);
     const byId = new Map(numbered.map((row) => [String(row.item_id), row]));
     return rows.map((row) => {
         const id = String(row.item_id ?? '');

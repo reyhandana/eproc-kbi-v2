@@ -11,7 +11,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Changed
 
-- (kosongkan bila tidak ada)
+- Katalog modul menyebut `portal-publik` (halaman pengunjung `/front`).
+- Katalog modul menyebut `berita`, `berita-entry`, dan `berita-view`. `fw-berita` ditandai sebagai modul lama yang disembunyikan.
 
 ### Fixed
 

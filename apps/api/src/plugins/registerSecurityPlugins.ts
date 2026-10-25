@@ -119,6 +119,24 @@ export function vendorRegisterRouteRateLimitConfig(
     };
 }
 
+/** Opsi rate limit portal publik `/api/p` — batas baca katalog per IP (default 60/menit). */
+export function publicPortalRouteRateLimitConfig(
+    env: AppEnv,
+): { config: { rateLimit: { max: number; timeWindow: number } } } | Record<string, never> {
+    if (!env.rateLimit.enabled) {
+        return {};
+    }
+    const max = Number.parseInt(process.env.FW_PUBLIC_PORTAL_RATE_MAX ?? '60', 10);
+    return {
+        config: {
+            rateLimit: {
+                max: Number.isFinite(max) && max > 0 ? max : 60,
+                timeWindow: 60 * 1000,
+            },
+        },
+    };
+}
+
 /** Opsi rate limit route approval publik + OTP — cegah brute-force token/OTP. */
 export function publicApprovalRouteRateLimitConfig(
     env: AppEnv,

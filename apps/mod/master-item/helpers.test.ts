@@ -11,6 +11,7 @@ import {
     itemPicklistLabel,
     matchItemKeyword,
     stampItemTreeRows,
+    compareJenisNama,
     withItemNomor,
     type ItemNodeRef,
 } from './helpers.js';
@@ -85,6 +86,28 @@ describe('parseItemTipe / parseItemUrut / nextSiblingUrut', () => {
         assert.equal(nextSiblingUrut(SAMPLE, null), 3);
         assert.equal(nextSiblingUrut(SAMPLE, 'a'), 2);
         assert.equal(nextSiblingUrut(SAMPLE, 'tidak-ada'), 1);
+    });
+});
+
+describe('nomor menurut jenis pengadaan', () => {
+    it('akar memakai awalan jenis, tanpa menyimpan jenis sebagai item', () => {
+        const jenis = [
+            { jenis_pengadaan_id: 'jp-barang', jenis_pengadaan_nama: 'Barang' },
+            { jenis_pengadaan_id: 'jp-konstruksi', jenis_pengadaan_nama: 'Pekerjaan Konstruksi' },
+            { jenis_pengadaan_id: 'jp-jasa', jenis_pengadaan_nama: 'Jasa Lainnya' },
+            { jenis_pengadaan_id: 'jp-konsul', jenis_pengadaan_nama: 'Jasa Konsultansi' },
+        ];
+        assert.ok(compareJenisNama('Barang', 'Jasa Konsultansi') < 0);
+        const rows = [
+            { item_id: 'a', parent_item_id: null, item_urut: 1, item_nama: 'Peralatan TI', item_kode: 'ti', jenis_pengadaan_id: 'jp-barang' },
+            { item_id: 'c', parent_item_id: 'a', item_urut: 1, item_nama: 'PC desktop', item_kode: 'pc', jenis_pengadaan_id: 'jp-barang' },
+            { item_id: 's', parent_item_id: null, item_urut: 1, item_nama: 'Pekerjaan sipil', item_kode: 'sipil', jenis_pengadaan_id: 'jp-konstruksi' },
+        ];
+        const numbered = withItemNomor(rows, jenis);
+        const byId = Object.fromEntries(numbered.map((row) => [row.item_id, row.item_nomor]));
+        assert.equal(byId.a, '1.1');
+        assert.equal(byId.c, '1.1.1');
+        assert.equal(byId.s, '2.1');
     });
 });
 

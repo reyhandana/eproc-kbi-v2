@@ -7,6 +7,7 @@
         "build": "vite build"
     },
     "dependencies": {
+        "@ckeditor/ckeditor5-vue": "^9.0.0",
         "@codemirror/lang-json": "^6.0.2",
         "@codemirror/lang-sql": "^6.10.0",
         "@popperjs/core": "^2.11.8",
@@ -18,6 +19,7 @@
         "apexcharts": "^8.5.0",
         "axios": "^1.13.6",
         "chart.js": "^4.5.1",
+        "ckeditor5": "^49.0.0",
         "codemirror": "^6.0.2",
         "leaflet": "^1.9.4",
         "leaflet.heat": "^0.2.0",

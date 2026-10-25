@@ -247,7 +247,7 @@ async function loadDashboard() {
 
 /** Pindahkan pengguna ke modul pengelolaan berita. */
 function openNewsModule() {
-    modulesStore.openModule('fw-berita');
+    modulesStore.openModule('berita');
 }
 
 /** Tampilkan detail berita atau pengumuman pada modal. */

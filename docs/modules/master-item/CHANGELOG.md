@@ -10,6 +10,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Added
 - Pohon `md_item`: `parent_item_id`, `item_tipe` (`kelompok` / `item`), `item_urut`. Nomor tampilan `1`, `1.1`, `1.1.1` dihitung dari urutan saudara (skrip `327`).
+- Contoh katalog bertingkat (skrip `330`): kelompok dan item di bawah jenis pengadaan yang sudah ada. Item lama dari skrip `186`/`189` digantung ke kelompok yang cocok.
+- Form tambah selalu memilih jenis pengadaan dulu (data master jenis). Pohon menampilkan jenis itu sebagai level pertama, tanpa menyimpannya sebagai item.
 - Layar pohon: tambah kelompok, tambah item, tambah subkategori. Anak mengikuti jenis pengadaan induk; ubah jenis menurunkan ke seluruh cabang.
 - Picklist transaksi hanya mengembalikan item, bukan kelompok.
 

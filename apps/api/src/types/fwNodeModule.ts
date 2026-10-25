@@ -20,10 +20,29 @@ export type FwModuleDispatchContext = {
     sessionId?: string;
 };
 
+/** Konteks dispatcher publik. Tidak membawa user, JWT, atau authorize. */
+export type FwPublicDispatchContext = {
+    moduleId: string;
+    /** Origin permintaan, bila klien lain perlu menyusun tautan. */
+    requestPublicBaseUrl?: string;
+    clientIp?: string;
+};
+
 export type FwNodeModule = {
     handle: (
         knex: Knex,
         ctx: FwModuleDispatchContext,
+        option: string,
+        action: string,
+        params: Record<string, unknown>,
+    ) => Promise<unknown> | unknown;
+    /**
+     * Action yang boleh dipanggil tanpa login lewat `GET|POST /api/p/{module}/{option}/{action}`.
+     * Kosong berarti modul tidak membuka jalur publik. Jangan meneruskan ke `handle`.
+     */
+    public?: (
+        knex: Knex,
+        ctx: FwPublicDispatchContext,
         option: string,
         action: string,
         params: Record<string, unknown>,

@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
-import { listMdItemPicklist } from '../_shared/eprocMdItemService.js';
+import { listMdItemPicklist, listMdJenisNomorOrder } from '../_shared/eprocMdItemService.js';
 import {
     isPgCheckViolation,
     isPgForeignKeyViolation,
@@ -370,7 +370,8 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
         jenis_pengadaan_id: row.jenis_pengadaan_id != null ? String(row.jenis_pengadaan_id) : null,
         jenis_pengadaan_nama: row.jenis_pengadaan_nama != null ? String(row.jenis_pengadaan_nama) : '',
     })) as ItemNodeRef[];
-    const numbered = withItemNomor(mapped);
+    const jenisOrder = await listMdJenisNomorOrder(knex, tenantId);
+    const numbered = withItemNomor(mapped, jenisOrder);
     const filtered = filterItemRows(numbered, {
         jenisId: parseOptionalUuid(params.jenis_pengadaan_id),
         keyword: keywordOf(params),

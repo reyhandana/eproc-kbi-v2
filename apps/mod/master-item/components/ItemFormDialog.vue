@@ -60,6 +60,8 @@ const isEdit = computed(() => props.mode === 'edit');
 const isKelompok = computed(() => props.hierarchy && form.item_tipe === 'kelompok');
 /** Jenis dikunci karena mengikuti induk. */
 const jenisLocked = computed(() => props.hierarchy && Boolean(form.parent_item_id));
+/** Jenis sudah dipilih, baru kelompok dalam jenis itu boleh dipilih. */
+const jenisTerpilih = computed(() => Boolean(form.jenis_pengadaan_id));
 /** Judul dialog. */
 const title = computed(() => {
   if (isEdit.value) return isKelompok.value ? 'Ubah kelompok' : 'Ubah item';
@@ -75,10 +77,12 @@ const blockedIds = computed(() => {
   blocked.add(self);
   return blocked;
 });
-/** Opsi induk ber-nomor. */
+/** Opsi induk ber-nomor, hanya dalam jenis pengadaan yang dipilih. */
 const parentOptions = computed(() => {
+  const jenisId = String(form.jenis_pengadaan_id ?? '');
+  if (!jenisId) return [];
   return [...props.rows]
-    .filter((row) => row?.item_id && !blockedIds.value.has(String(row.item_id)))
+    .filter((row) => row?.item_id && !blockedIds.value.has(String(row.item_id)) && String(row.jenis_pengadaan_id ?? '') === jenisId)
     .map((row) => ({
       nomor: String(row.item_nomor ?? ''),
       label: `${row.item_nomor ? `${row.item_nomor} ` : ''}${row.item_nama || row.item_kode || 'Tanpa nama'}`,
@@ -98,8 +102,7 @@ const indukNama = computed(() => {
 });
 /** Syarat kelengkapan. */
 const checks = computed(() => {
-  const list = [String(form.item_kode).trim() !== '', String(form.item_nama).trim() !== ''];
-  if (!form.parent_item_id) list.push(Boolean(form.jenis_pengadaan_id));
+  const list = [Boolean(form.jenis_pengadaan_id), String(form.item_kode).trim() !== '', String(form.item_nama).trim() !== ''];
   if (!isKelompok.value) list.push(String(form.item_satuan).trim() !== '');
   return list;
 });
@@ -156,6 +159,18 @@ watch(
   },
 );
 
+/** Ganti jenis → lepas induk yang jenisnya berbeda. */
+watch(
+  () => form.jenis_pengadaan_id,
+  (id) => {
+    if (!form.parent_item_id) return;
+    const parent = props.rows.find((row) => String(row?.item_id) === String(form.parent_item_id));
+    if (!parent || String(parent.jenis_pengadaan_id ?? '') !== String(id ?? '')) {
+      form.parent_item_id = null;
+    }
+  },
+);
+
 /** Validasi lalu kirim isian ke induk. */
 function save() {
   localError.value = '';
@@ -206,10 +221,27 @@ function save() {
         <span class="afd__tile afd__tile--sm" aria-hidden="true"><i class="pi pi-sitemap"></i></span>
         <div>
           <h3 class="afd-section-title">Kedudukan</h3>
-          <p class="afd-section-hint">Level atas memilih jenis pengadaan. Subkategori mengikutinya.</p>
+          <p class="afd-section-hint">Pilih jenis pengadaan dulu. Kelompok hanya dari jenis itu.</p>
         </div>
       </div>
       <div class="afd-grid">
+        <div class="afd-field afd-span-2">
+          <label for="mi-jenis">Jenis pengadaan <span class="afd-req">*</span></label>
+          <Select
+            v-model="form.jenis_pengadaan_id"
+            input-id="mi-jenis"
+            :options="jenisOptions"
+            option-label="jenis_pengadaan_nama"
+            option-value="jenis_pengadaan_id"
+            placeholder="Pilih jenis pengadaan"
+            filter
+            :disabled="jenisLocked"
+            size="small"
+            class="w-full"
+          />
+          <small v-if="jenisLocked" class="afd-hint">Mengikuti jenis pengadaan induk.</small>
+          <small v-else class="afd-hint">Pilihan ini berasal dari master jenis pengadaan, bukan dari katalog item.</small>
+        </div>
         <div v-if="hierarchy" class="afd-field">
           <label for="mi-tipe">Jenis baris <span class="afd-req">*</span></label>
           <SelectButton
@@ -230,29 +262,13 @@ function save() {
             :options="parentOptions"
             option-label="label"
             option-value="value"
-            placeholder="Level atas (tanpa induk)"
+            :placeholder="jenisTerpilih ? 'Level atas dalam jenis ini' : 'Pilih jenis pengadaan dulu'"
             filter
             show-clear
+            :disabled="!jenisTerpilih"
             size="small"
             class="w-full"
           />
-        </div>
-        <div class="afd-field">
-          <label for="mi-jenis">Jenis pengadaan <span v-if="!jenisLocked" class="afd-req">*</span></label>
-          <Select
-            v-model="form.jenis_pengadaan_id"
-            input-id="mi-jenis"
-            :options="jenisOptions"
-            option-label="jenis_pengadaan_nama"
-            option-value="jenis_pengadaan_id"
-            placeholder="Pilih jenis"
-            filter
-            show-clear
-            :disabled="jenisLocked"
-            size="small"
-            class="w-full"
-          />
-          <small v-if="jenisLocked" class="afd-hint">Mengikuti jenis pengadaan induk.</small>
         </div>
         <div v-if="hierarchy" class="afd-field">
           <label for="mi-urut">Urutan</label>

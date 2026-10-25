@@ -22,8 +22,10 @@ const props = defineProps({
   error: { type: String, default: '' },
   /** Kelompok induk (hasil picklist item_tipe=kelompok). Kosong = pohon belum ada. */
   kelompokOptions: { type: Array, default: () => [] },
-  /** Nama jenis pengadaan dari form pemanggil, ditampilkan dan dikunci. */
-  jenisNama: { type: String, default: '' },
+  /** Jenis pengadaan dari master jenis (modul lain). */
+  jenisOptions: { type: Array, default: () => [] },
+  /** Jenis awal bila form pemanggil sudah memilihnya. */
+  jenisId: { type: String, default: '' },
 });
 const emit = defineEmits(['update:visible', 'save']);
 
@@ -32,6 +34,7 @@ const { formatRupiah } = useUtils();
 
 /** Isian master item baru. */
 const form = reactive({
+  jenis_pengadaan_id: null,
   parent_item_id: null,
   item_kode: '',
   item_nama: '',
@@ -56,6 +59,7 @@ function sarankanKode(nama) {
 /** Kosongkan isian tiap dialog dibuka; nama awal dari pencarian. */
 watch(() => props.visible, (v) => {
   if (!v) return;
+  form.jenis_pengadaan_id = props.jenisId || null;
   form.parent_item_id = null;
   form.item_nama = String(props.namaAwal ?? '').trim();
   form.item_kode = sarankanKode(form.item_nama);
@@ -70,16 +74,33 @@ watch(() => form.item_nama, (nama) => {
   if (!kodeManual.value) form.item_kode = sarankanKode(nama);
 });
 
+/** Ganti jenis → lepas kelompok dari jenis lain. */
+watch(() => form.jenis_pengadaan_id, () => {
+  if (!form.parent_item_id) return;
+  if (!kelompokTerpilih.value) form.parent_item_id = null;
+});
+
+/** Kelompok dalam jenis yang sedang dipilih. */
+const kelompokUntukJenis = computed(() => {
+  const jenisId = String(form.jenis_pengadaan_id ?? '');
+  if (!jenisId) return [];
+  return props.kelompokOptions.filter((row) => String(row.jenis_pengadaan_id ?? '') === jenisId);
+});
+/** Nama jenis untuk ringkasan. */
+const jenisNama = computed(() => {
+  const hit = props.jenisOptions.find((row) => String(row.jenis_pengadaan_id) === String(form.jenis_pengadaan_id));
+  return hit?.jenis_pengadaan_nama || '';
+});
 /** Kelompok yang dipilih, bila ada. */
-const kelompokTerpilih = computed(() => props.kelompokOptions.find((row) => String(row.item_id) === String(form.parent_item_id)) || null);
-/** Wajib: kode, nama, satuan. */
-const valid = computed(() => Boolean(form.item_kode.trim() && form.item_nama.trim() && form.item_satuan.trim()));
-/** Ringkasan kanan. Baris kelompok/jenis hanya bila datanya ada. */
+const kelompokTerpilih = computed(() => kelompokUntukJenis.value.find((row) => String(row.item_id) === String(form.parent_item_id)) || null);
+/** Wajib: jenis, kode, nama, satuan. */
+const valid = computed(() => Boolean(form.jenis_pengadaan_id && form.item_kode.trim() && form.item_nama.trim() && form.item_satuan.trim()));
+/** Ringkasan kanan. Baris kelompok hanya bila jenis itu punya kelompok. */
 const summary = computed(() => [
-  props.kelompokOptions.length
+  jenisNama.value ? { icon: 'pi pi-tag', label: 'Jenis pengadaan', value: jenisNama.value } : null,
+  kelompokUntukJenis.value.length
     ? { icon: 'pi pi-sitemap', label: 'Kelompok', value: kelompokTerpilih.value?.label || 'Level atas' }
     : null,
-  props.jenisNama ? { icon: 'pi pi-tag', label: 'Jenis pengadaan', value: props.jenisNama } : null,
   { icon: 'pi pi-box', label: 'Nama item', value: form.item_nama },
   { icon: 'pi pi-percentage', label: 'Satuan', value: form.item_satuan },
   { icon: 'pi pi-wallet', label: 'Harga satuan', value: form.item_harga_satuan != null ? formatRupiah(form.item_harga_satuan) : '' },
@@ -89,7 +110,7 @@ const summary = computed(() => [
 function onSave() {
   emit('save', {
     parent_item_id: form.parent_item_id || undefined,
-    jenis_pengadaan_id: kelompokTerpilih.value?.jenis_pengadaan_id || undefined,
+    jenis_pengadaan_id: form.jenis_pengadaan_id || kelompokTerpilih.value?.jenis_pengadaan_id || undefined,
     item_kode: form.item_kode.trim(),
     item_nama: form.item_nama.trim(),
     item_spesifikasi: form.item_spesifikasi.trim() || undefined,
@@ -117,14 +138,28 @@ function onSave() {
     @save="onSave"
   >
     <section class="afd-section">
-      <p v-if="jenisNama" class="ib-jenis">Jenis pengadaan: {{ jenisNama }}</p>
       <div class="afd-grid">
-        <div v-if="kelompokOptions.length" class="afd-field" style="grid-column: 1 / -1">
+        <div class="afd-field" style="grid-column: 1 / -1">
+          <label for="ib-jenis">Jenis pengadaan <span class="afd-req">*</span></label>
+          <Select
+            id="ib-jenis"
+            v-model="form.jenis_pengadaan_id"
+            :options="jenisOptions"
+            option-label="jenis_pengadaan_nama"
+            option-value="jenis_pengadaan_id"
+            placeholder="Pilih jenis pengadaan"
+            filter
+            size="small"
+            class="w-full"
+          />
+          <small>Pilihan ini berasal dari master jenis pengadaan.</small>
+        </div>
+        <div v-if="kelompokUntukJenis.length" class="afd-field" style="grid-column: 1 / -1">
           <label for="ib-kelompok">Kelompok</label>
           <Select
             id="ib-kelompok"
             v-model="form.parent_item_id"
-            :options="kelompokOptions"
+            :options="kelompokUntukJenis"
             option-label="label"
             option-value="item_id"
             filter

@@ -8,6 +8,7 @@ import type { ItemTipe } from '../_shared/eprocMdItemTree.js';
 export {
     buildItemNomorMap,
     buildItemTree,
+    compareJenisNama,
     compareNomor,
     descendantIds,
     expandedKeysOf,

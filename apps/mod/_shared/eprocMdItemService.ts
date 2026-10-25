@@ -2,7 +2,7 @@ import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { domainTableExists, isPgUniqueViolation, MD_TABLE, mdKnexTable, mdPgTableHasColumn, parseOptionalUuid } from './eprocMdHelpers.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
-import { itemPicklistLabel, matchItemKeyword, nextSiblingUrut, stampItemTreeRows, type ItemNodeRef } from './eprocMdItemTree.js';
+import { compareJenisNama, itemPicklistLabel, matchItemKeyword, nextSiblingUrut, stampItemTreeRows, type ItemNodeRef } from './eprocMdItemTree.js';
 import { applyKeywordIlike, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 
@@ -170,6 +170,9 @@ async function loadItemTreeRefs(knex: Knex, tenantId: string): Promise<ItemNodeR
         return [];
     }
     const cols = ['item_id', 'parent_item_id', 'item_nama', 'item_kode'];
+    if (await mdPgTableHasColumn(knex, table, 'jenis_pengadaan_id')) {
+        cols.push('jenis_pengadaan_id');
+    }
     if (await mdPgTableHasColumn(knex, table, 'item_urut')) {
         cols.push('item_urut');
     }
@@ -180,7 +183,27 @@ async function loadItemTreeRefs(knex: Knex, tenantId: string): Promise<ItemNodeR
         item_urut: Number(row.item_urut ?? 0),
         item_nama: String(row.item_nama ?? ''),
         item_kode: String(row.item_kode ?? ''),
+        jenis_pengadaan_id: row.jenis_pengadaan_id != null ? String(row.jenis_pengadaan_id) : null,
     }));
+}
+
+/** Urutan jenis pengadaan untuk nomor 1 / 2 / 3 / 4. Data ini milik master jenis, bukan baris item. */
+export async function listMdJenisNomorOrder(
+    knex: Knex,
+    tenantId: string,
+): Promise<Array<{ jenis_pengadaan_id: string; jenis_pengadaan_nama: string }>> {
+    if (!(await domainTableExists(knex, MD_TABLE.jenisPengadaan))) {
+        return [];
+    }
+    const rows = await mdKnexTable(knex, MD_TABLE.jenisPengadaan)
+        .where({ tenant_id: tenantId })
+        .select('jenis_pengadaan_id', 'jenis_pengadaan_nama');
+    return (rows as Record<string, unknown>[])
+        .map((row) => ({
+            jenis_pengadaan_id: String(row.jenis_pengadaan_id),
+            jenis_pengadaan_nama: String(row.jenis_pengadaan_nama ?? '').trim(),
+        }))
+        .sort((a, b) => compareJenisNama(a.jenis_pengadaan_nama, b.jenis_pengadaan_nama));
 }
 
 /** Picklist item aktif (maks. 100 baris). `item_tipe=kelompok` untuk induk item baru. */
@@ -208,7 +231,8 @@ export async function listMdItemPicklist(
     let stamped: Record<string, unknown>[] = rows;
     if (hasTree) {
         const refs = await loadItemTreeRefs(knex, tenantId);
-        stamped = stampItemTreeRows(rows, refs);
+        const jenisOrder = await listMdJenisNomorOrder(knex, tenantId);
+        stamped = stampItemTreeRows(rows, refs, jenisOrder);
         if (keyword !== '') {
             stamped = stamped.filter((row) => matchItemKeyword(row, keyword));
         }
@@ -323,7 +347,8 @@ export async function insertMdItem(
             await writeAudit(knex, { tenantId, entity: 'md_item', id: String(inserted!.item_id), action: 'insert', before: null, after: inserted, userId: ctx.userId });
         }
         const refs = await loadItemTreeRefs(knex, tenantId);
-        const stamped = refs.length > 0 ? stampItemTreeRows([inserted!], refs)[0] : inserted!;
+        const jenisOrder = refs.length > 0 ? await listMdJenisNomorOrder(knex, tenantId) : [];
+        const stamped = refs.length > 0 ? stampItemTreeRows([inserted!], refs, jenisOrder)[0] : inserted!;
         return { result: mapMdItemPicklistRow(stamped), message: 'Item ditambahkan ke master item.' };
     } catch (e) {
         if (isPgUniqueViolation(e)) {

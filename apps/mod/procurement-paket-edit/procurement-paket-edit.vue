@@ -30,6 +30,7 @@ import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import { useModulesStore } from '@/stores/modules';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
+import { compareJenisNama } from '../_shared/eprocMdItemTree.ts';
 import DokumenProcDialog from './components/DokumenProcDialog.vue';
 import ItemBaruDialog from './components/ItemBaruDialog.vue';
 import ItemPrDialog from './components/ItemPrDialog.vue';
@@ -190,8 +191,14 @@ const kbliOptions = ref([]);
 const vendorDlg = reactive({ visible: false });
 /** Opsi master item (picklist modul ini). */
 const mdItemOptions = ref([]);
-/** Kelompok induk untuk dialog tambah item, disaring jenis pengadaan paket. */
+/** Kelompok induk untuk dialog tambah item. Dialog menyaring menurut jenis yang dipilih. */
 const kelompokOptions = ref([]);
+/** Jenis pengadaan untuk dialog item, bentuknya sama dengan master jenis. */
+const jenisUntukItemBaru = computed(() =>
+  [...jenisOptions.value]
+    .map((row) => ({ jenis_pengadaan_id: row.value, jenis_pengadaan_nama: row.label }))
+    .sort((a, b) => compareJenisNama(a.jenis_pengadaan_nama, b.jenis_pengadaan_nama)),
+);
 /** Dialog "Tambah item baru" ke master item. */
 const itemBaru = reactive({ visible: false, namaAwal: '', saving: false, error: '' });
 /** Dialog ubah item: terbuka, indeks baris, baris awal. */
@@ -1380,14 +1387,9 @@ function setPoolDipilihAll(on) {
 
 /** Kelompok sejenis untuk induk item baru. */
 async function muatKelompokItem() {
-  if (!form.jenis_pengadaan_id) {
-    kelompokOptions.value = [];
-    return;
-  }
   try {
     const res = await module(MODULE_ID, 'data', 'item_picklist', {
       item_tipe: 'kelompok',
-      jenis_pengadaan_id: form.jenis_pengadaan_id,
     });
     kelompokOptions.value = unwrapList(res.result);
   } catch {
@@ -1406,8 +1408,9 @@ function bukaItemBaru(keyword) {
 /** Simpan master item baru lalu dipilihkan pada dialog ubah item. */
 async function simpanItemBaru(payload) {
   if (!can('data_item_insert')) return;
-  if (!form.jenis_pengadaan_id) {
-    itemBaru.error = 'Pilih jenis pengadaan paket dulu (Barang / Jasa / …), lalu tambah item.';
+  const jenisId = payload?.jenis_pengadaan_id || form.jenis_pengadaan_id;
+  if (!jenisId) {
+    itemBaru.error = 'Pilih jenis pengadaan dulu.';
     return;
   }
   itemBaru.saving = true;
@@ -1415,7 +1418,7 @@ async function simpanItemBaru(payload) {
   try {
     const res = await module(MODULE_ID, 'data', 'item_insert', {
       ...payload,
-      jenis_pengadaan_id: form.jenis_pengadaan_id,
+      jenis_pengadaan_id: jenisId,
     });
     const dibuat = res.result?.result ?? res.result;
     mdItemOptions.value = [dibuat, ...mdItemOptions.value.filter((o) => String(o.item_id) !== String(dibuat.item_id))];
@@ -3217,7 +3220,8 @@ onMounted(boot);
       :saving="itemBaru.saving"
       :error="itemBaru.error"
       :kelompok-options="kelompokOptions"
-      :jenis-nama="labelOf(jenisOptions, form.jenis_pengadaan_id)"
+      :jenis-options="jenisUntukItemBaru"
+      :jenis-id="form.jenis_pengadaan_id || ''"
       @save="simpanItemBaru"
     />
     <PersyaratanDialog

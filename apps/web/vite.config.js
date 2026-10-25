@@ -94,6 +94,9 @@ function parseCsvEnv(value) {
 
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, repoRoot, '');
+    /** `USE_PUBLIC_PAGE` boleh di .env root atau apps/api/.env. Root menang bila keduanya terisi. */
+    const apiEnv = loadEnv(mode, path.resolve(repoRoot, 'apps/api'), '');
+    const usePublicPage = (env.USE_PUBLIC_PAGE ?? apiEnv.USE_PUBLIC_PAGE ?? 'false').trim();
     const fwApiProxyTarget =
         env.FW_API_PROXY_TARGET?.trim() ||
         `http://${env.FW_SERVER_HOST?.trim() || '127.0.0.1'}:${env.FW_SERVER_PORT?.trim() || '3010'}`;
@@ -121,6 +124,9 @@ export default defineConfig(({ mode }) => {
          * terpapar ke import.meta.env — selaras loadEnv(..., repoRoot) di atas.
          */
         envDir: repoRoot,
+        define: {
+            'import.meta.env.USE_PUBLIC_PAGE': JSON.stringify(usePublicPage),
+        },
         /** Aset statis dev — `publicDir` terpisah dari `outDir` artifact/web. */
         publicDir: path.resolve(__dirname, 'static'),
         plugins: [
@@ -152,6 +158,8 @@ export default defineConfig(({ mode }) => {
             ],
             include: [
                 'quill',
+                'ckeditor5',
+                '@ckeditor/ckeditor5-vue',
                 'vue-codemirror6',
                 '@codemirror/lang-json',
                 'primevue/autocomplete',
