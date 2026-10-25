@@ -49,3 +49,24 @@ Verification:
 - Server build reached unrelated pre-existing TypeScript errors; no dashboard-vendor error reported
 - No `primevue/chart`, `chart.js`, own-data UI, or cross-module API call in dashboard-vendor
 SQL decision: requested number 315 was already occupied and 316 was claimed concurrently, so `docs/database/script/317_dashboard-vendor_rbac_populasi.sql` was created; NOT EXECUTED.
+
+## Wave 5: dashboard-harga
+Plan: docs/superpowers/plans/2026-10-25-dashboard-harga.md
+BASE: 859acb0
+Status: FINISHED (code + SQL SSOT; SQL not applied)
+Tasks 1–6: complete
+Commits:
+- `495557a` helper tests, live/dummy services, ApexCharts UI, SPEC/CHANGELOG, and SQL registration
+Verification:
+- Helper tests PASS: 7/7 (`npx tsx --test ../mod/dashboard-harga/helpers.test.ts`)
+- Targeted ESLint, IDE lints, diff check, and module isolation PASS
+- Server module build reached unrelated pre-existing TypeScript errors; no dashboard-harga error reported
+- No `primevue/chart`, `chart.js`, Highcharts, or cross-module API call in dashboard-harga
+SQL decision: 316 and 317 were occupied, so `docs/database/script/318_insert_dashboard-harga_module.sql` was created; NOT EXECUTED.
+
+## Overall
+Status: FINISHED waves 2–5; pending SQL application only.
+Pending SQL from these waves:
+- `docs/database/script/314_insert_dashboard-permintaan_module.sql`
+- `docs/database/script/317_dashboard-vendor_rbac_populasi.sql`
+- `docs/database/script/318_insert_dashboard-harga_module.sql`
