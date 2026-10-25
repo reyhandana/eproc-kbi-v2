@@ -5,15 +5,28 @@
 import type { Knex } from 'knex';
 import { CONTRACT_MSG } from './eprocContractHelpers.js';
 import {
+    BULAN_INDONESIA,
+    COMPLETED_CONTRACT_STATUSES,
     DUE_SOON_DAYS,
+    bucketJatuhTempo,
+    contractDashboardPatternLabel,
     emptyKpis,
     outstandingAmount,
+    parseContractDashboardFilter,
     progressGap,
+    resolveContractDashboardSort,
     toNum,
     toNumOrNull,
+    type ActiveVendorRow,
     type AttentionRow,
     type ContractDashboardBody,
+    type ContractDashboardFilter,
+    type ContractDashboardRow,
+    type ContractDueSummary,
     type ContractKpis,
+    type ContractPatternRow,
+    type ContractPortfolio,
+    type ContractTrendRow,
     type StatusSlice,
     type VendorScoreRow,
 } from './eprocContractDashboardHelpers.js';
@@ -469,11 +482,278 @@ async function loadAttention(
     }));
 }
 
+/** Terapkan tahun kontrak pada query enrichment saja. */
+function applyContractYear(q: Knex.QueryBuilder, year: number): Knex.QueryBuilder {
+    return q.andWhereRaw('EXTRACT(YEAR FROM COALESCE(c.contract_mulai, c.created_at)) = ?', [year]);
+}
+
+/** Ubah hasil query kontrak ringkas menjadi payload stabil. */
+function mapDashboardContractRow(row: Record<string, unknown>): ContractDashboardRow {
+    const pola = String(row.pola ?? '').trim();
+    const selesai = row.contract_selesai == null ? null : String(row.contract_selesai).slice(0, 10);
+    return {
+        contract_id: String(row.contract_id ?? ''),
+        contract_nomor: String(row.contract_nomor ?? ''),
+        contract_title: String(row.contract_title ?? ''),
+        vendor_nama: String(row.vendor_nama ?? ''),
+        status: String(row.status ?? ''),
+        pola,
+        pola_label: contractDashboardPatternLabel(pola),
+        nilai: toNum(row.nilai),
+        contract_selesai: selesai,
+        sisa_hari: row.sisa_hari == null ? null : toNum(row.sisa_hari),
+        ...(row.alasan == null ? {} : { alasan: String(row.alasan) }),
+    };
+}
+
+/** Kolom ringkas kontrak dengan fallback untuk kolom opsional. */
+function contractRowSelect(
+    knex: Knex,
+    valueSql: string,
+    hasTitle: boolean,
+    hasVendor: boolean,
+    hasPola: boolean,
+): Array<string | Knex.Raw> {
+    return [
+        'c.contract_id',
+        'c.contract_nomor',
+        knex.raw(`${hasTitle ? 'c.contract_title' : 'c.contract_nomor'} AS contract_title`),
+        knex.raw(`${hasVendor ? 'v.vendor_nama' : "''"} AS vendor_nama`),
+        knex.raw('c.contract_status AS status'),
+        knex.raw(`${hasPola ? 'c.contract_pola_penutupan' : "''"} AS pola`),
+        knex.raw(`${valueSql}::float AS nilai`),
+        'c.contract_selesai',
+        knex.raw('(c.contract_selesai - CURRENT_DATE)::int AS sisa_hari'),
+    ];
+}
+
+/** Portofolio kontrak dalam tahun filter dengan definisi status gelombang 2. */
+async function loadPortfolio(
+    knex: Knex,
+    tenantId: string,
+    scope: Scope,
+    hasPic: boolean,
+    valueSql: string,
+    year: number,
+): Promise<ContractPortfolio> {
+    const row = (await applyContractYear(scopedContracts(knex, tenantId, scope, hasPic), year)
+        .select(
+            knex.raw('COUNT(*)::int AS total_dokumen'),
+            knex.raw(`COALESCE(SUM(${valueSql}), 0)::float AS total_nilai`),
+            knex.raw(`COUNT(*) FILTER (WHERE c.contract_status = 'draft')::int AS draft`),
+            knex.raw(`COUNT(*) FILTER (WHERE c.contract_status = 'active')::int AS aktif`),
+            knex.raw(`COUNT(*) FILTER (WHERE c.contract_status = 'active' AND c.contract_selesai BETWEEN CURRENT_DATE AND CURRENT_DATE + ${DUE_SOON_DAYS}::int)::int AS akan_berakhir`),
+            knex.raw(`COUNT(*) FILTER (WHERE c.contract_status IN (${COMPLETED_CONTRACT_STATUSES.map(() => '?').join(',')}))::int AS selesai`, [...COMPLETED_CONTRACT_STATUSES]),
+        )
+        .first()) as Record<string, unknown> | undefined;
+    return {
+        total_dokumen: toNum(row?.total_dokumen),
+        total_nilai: toNum(row?.total_nilai),
+        draft: toNum(row?.draft),
+        aktif: toNum(row?.aktif),
+        akan_berakhir: toNum(row?.akan_berakhir),
+        selesai: toNum(row?.selesai),
+    };
+}
+
+/** Tren nilai dan jumlah kontrak selalu lengkap dua belas bulan. */
+async function loadValueTrend(
+    knex: Knex,
+    tenantId: string,
+    scope: Scope,
+    hasPic: boolean,
+    valueSql: string,
+    year: number,
+): Promise<ContractTrendRow[]> {
+    const rows = (await applyContractYear(scopedContracts(knex, tenantId, scope, hasPic), year)
+        .groupByRaw('EXTRACT(MONTH FROM COALESCE(c.contract_mulai, c.created_at))')
+        .select(
+            knex.raw('EXTRACT(MONTH FROM COALESCE(c.contract_mulai, c.created_at))::int AS month_no'),
+            knex.raw('COUNT(*)::int AS jumlah'),
+            knex.raw(`COALESCE(SUM(${valueSql}), 0)::float AS nilai`),
+        )) as Record<string, unknown>[];
+    const indexed = new Map(rows.map((row) => [toNum(row.month_no), row]));
+    return BULAN_INDONESIA.map((bulan, index) => ({
+        bulan,
+        jumlah: toNum(indexed.get(index + 1)?.jumlah),
+        nilai: toNum(indexed.get(index + 1)?.nilai),
+    }));
+}
+
+/** Komposisi pola kontrak memakai label SSOT kontrak. */
+async function loadPatternComposition(
+    knex: Knex,
+    tenantId: string,
+    scope: Scope,
+    hasPic: boolean,
+    valueSql: string,
+    year: number,
+    hasPola: boolean,
+): Promise<ContractPatternRow[]> {
+    if (!hasPola) return [];
+    const rows = (await applyContractYear(scopedContracts(knex, tenantId, scope, hasPic), year)
+        .groupBy('c.contract_pola_penutupan')
+        .select(
+            'c.contract_pola_penutupan',
+            knex.raw('COUNT(*)::int AS jumlah'),
+            knex.raw(`COALESCE(SUM(${valueSql}), 0)::float AS nilai`),
+        )
+        .orderBy('jumlah', 'desc')) as Record<string, unknown>[];
+    return rows.map((row) => {
+        const pola = String(row.contract_pola_penutupan ?? '').trim();
+        return {
+            pola,
+            label: contractDashboardPatternLabel(pola),
+            jumlah: toNum(row.jumlah),
+            nilai: toNum(row.nilai),
+        };
+    });
+}
+
+/** Draf dan kontrak aktif mendesak pada tahun filter. */
+async function loadNeedsAttention(
+    knex: Knex,
+    tenantId: string,
+    scope: Scope,
+    hasPic: boolean,
+    valueSql: string,
+    year: number,
+    hasTitle: boolean,
+    hasVendor: boolean,
+    hasPola: boolean,
+): Promise<ContractDashboardRow[]> {
+    let query = applyContractYear(scopedContracts(knex, tenantId, scope, hasPic), year)
+        .where((builder) => {
+            builder.where('c.contract_status', 'draft').orWhere((active) => {
+                active.where('c.contract_status', 'active')
+                    .whereNotNull('c.contract_selesai')
+                    .whereRaw('c.contract_selesai <= CURRENT_DATE + ?::int', [DUE_SOON_DAYS]);
+            });
+        })
+        .orderByRaw(`CASE WHEN c.contract_status = 'active' THEN c.contract_selesai ELSE c.created_at::date END ASC NULLS LAST`)
+        .limit(10);
+    if (hasVendor) query = query.leftJoin('vendor as v', 'v.vendor_id', 'c.vendor_id');
+    const rows = (await query.select([
+        ...contractRowSelect(knex, valueSql, hasTitle, hasVendor, hasPola),
+        knex.raw(`CASE
+            WHEN c.contract_status = 'draft' THEN 'Draf perlu ditindaklanjuti'
+            WHEN c.contract_selesai < CURRENT_DATE THEN 'Terlambat'
+            ELSE 'Hampir jatuh tempo' END AS alasan`),
+    ])) as Record<string, unknown>[];
+    return rows.map(mapDashboardContractRow);
+}
+
+/** Bucket 90 hari dan lima kontrak aktif terdekat. */
+async function loadDueSummary(
+    knex: Knex,
+    tenantId: string,
+    scope: Scope,
+    hasPic: boolean,
+    valueSql: string,
+    year: number,
+    hasTitle: boolean,
+    hasVendor: boolean,
+    hasPola: boolean,
+): Promise<ContractDueSummary> {
+    const bucketRows = (await applyContractYear(scopedContracts(knex, tenantId, scope, hasPic), year)
+        .where('c.contract_status', 'active')
+        .whereBetween('c.contract_selesai', [knex.raw('CURRENT_DATE'), knex.raw('CURRENT_DATE + 90')])
+        .groupByRaw('(c.contract_selesai - CURRENT_DATE)')
+        .select(knex.raw('(c.contract_selesai - CURRENT_DATE)::int AS sisa_hari'), knex.raw('COUNT(*)::int AS jumlah'))) as Record<string, unknown>[];
+    const counts = { '0_30': 0, '31_60': 0, '61_90': 0 };
+    for (const row of bucketRows) {
+        const bucket = bucketJatuhTempo(toNum(row.sisa_hari));
+        if (bucket) counts[bucket] += toNum(row.jumlah);
+    }
+    let nearestQuery = applyContractYear(scopedContracts(knex, tenantId, scope, hasPic), year)
+        .where('c.contract_status', 'active')
+        .whereNotNull('c.contract_selesai')
+        .where('c.contract_selesai', '>=', knex.raw('CURRENT_DATE'))
+        .orderBy('c.contract_selesai', 'asc')
+        .limit(5);
+    if (hasVendor) nearestQuery = nearestQuery.leftJoin('vendor as v', 'v.vendor_id', 'c.vendor_id');
+    const nearest = (await nearestQuery.select(contractRowSelect(knex, valueSql, hasTitle, hasVendor, hasPola))) as Record<string, unknown>[];
+    return {
+        buckets: [
+            { bucket: '0_30', label: '0–30 hari', jumlah: counts['0_30'] },
+            { bucket: '31_60', label: '31–60 hari', jumlah: counts['31_60'] },
+            { bucket: '61_90', label: '61–90 hari', jumlah: counts['61_90'] },
+        ],
+        terdekat: nearest.map(mapDashboardContractRow),
+    };
+}
+
+/** Sepuluh kontrak terbaru; filter daftar tidak memengaruhi widget lain. */
+async function loadLatestContracts(
+    knex: Knex,
+    tenantId: string,
+    scope: Scope,
+    hasPic: boolean,
+    valueSql: string,
+    filter: ContractDashboardFilter,
+    hasTitle: boolean,
+    hasVendor: boolean,
+    hasPola: boolean,
+): Promise<ContractDashboardRow[]> {
+    let query = applyContractYear(scopedContracts(knex, tenantId, scope, hasPic), filter.tahun);
+    if (hasVendor) query = query.leftJoin('vendor as v', 'v.vendor_id', 'c.vendor_id');
+    if (filter.status) query = query.where('c.contract_status', filter.status);
+    if (filter.pola && hasPola) query = query.where('c.contract_pola_penutupan', filter.pola);
+    if (filter.q) {
+        const pattern = `%${filter.q.replace(/[%_\\]/g, '\\$&')}%`;
+        query = query.where((builder) => {
+            builder.whereRaw(`c.contract_nomor ILIKE ? ESCAPE '\\'`, [pattern]);
+            if (hasTitle) builder.orWhereRaw(`c.contract_title ILIKE ? ESCAPE '\\'`, [pattern]);
+            if (hasVendor) builder.orWhereRaw(`v.vendor_nama ILIKE ? ESCAPE '\\'`, [pattern]);
+        });
+    }
+    const requestedSort = resolveContractDashboardSort(filter.sort_field, filter.sort_order);
+    const unavailableSort = (requestedSort.column === 'v.vendor_nama' && !hasVendor)
+        || (requestedSort.column === 'c.contract_title' && !hasTitle);
+    const sort = unavailableSort ? resolveContractDashboardSort('created_at', 'desc') : requestedSort;
+    const rows = (await query
+        .select(contractRowSelect(knex, valueSql, hasTitle, hasVendor, hasPola))
+        .orderBy(sort.column, sort.dir)
+        .limit(10)) as Record<string, unknown>[];
+    return rows.map(mapDashboardContractRow);
+}
+
+/** Lima penyedia terbesar berdasarkan nilai kontrak aktif. */
+async function loadTopActiveVendors(
+    knex: Knex,
+    tenantId: string,
+    scope: Scope,
+    hasPic: boolean,
+    valueSql: string,
+    year: number,
+    hasVendor: boolean,
+): Promise<ActiveVendorRow[]> {
+    if (!hasVendor) return [];
+    const rows = (await applyContractYear(scopedContracts(knex, tenantId, scope, hasPic), year)
+        .join('vendor as v', 'v.vendor_id', 'c.vendor_id')
+        .where('c.contract_status', 'active')
+        .groupBy('v.vendor_id', 'v.vendor_nama')
+        .select(
+            'v.vendor_id',
+            'v.vendor_nama',
+            knex.raw('COUNT(*)::int AS jumlah_kontrak'),
+            knex.raw(`COALESCE(SUM(${valueSql}), 0)::float AS nilai`),
+        )
+        .orderBy('nilai', 'desc')
+        .limit(5)) as Record<string, unknown>[];
+    return rows.map((row) => ({
+        vendor_id: String(row.vendor_id ?? ''),
+        vendor_nama: String(row.vendor_nama ?? ''),
+        jumlah_kontrak: toNum(row.jumlah_kontrak),
+        nilai: toNum(row.nilai),
+    }));
+}
+
 /** Ringkasan live portofolio kontrak untuk tenant dan lingkup pengguna. */
 export async function getContractDashboardSummaryLive(
     knex: Knex,
     ctx: DashCtx,
-    _params: Record<string, unknown>,
+    params: Record<string, unknown>,
 ): Promise<ContractDashboardBody> {
     if (!(await knex.schema.hasTable('contract'))) {
         throw errValidate(CONTRACT_MSG.NOT_AVAILABLE);
@@ -482,8 +762,11 @@ export async function getContractDashboardSummaryLive(
     const hasPic = await knex.schema.hasColumn('contract', 'pic_user_id');
     const hasTitle = await knex.schema.hasColumn('contract', 'contract_title');
     const hasCurrent = await knex.schema.hasColumn('contract', 'current_value');
+    const hasPola = await knex.schema.hasColumn('contract', 'contract_pola_penutupan');
+    const hasVendor = await knex.schema.hasTable('vendor');
     const valueSql = hasCurrent ? 'COALESCE(c.current_value, c.contract_nilai, 0)' : 'COALESCE(c.contract_nilai, 0)';
     const scope = await resolveScope(knex, ctx.userId);
+    const filter = parseContractDashboardFilter(params);
 
     const header = await loadHeader(knex, tenantId, scope, hasPic, valueSql);
     const byStatus = await loadByStatus(knex, tenantId, scope, hasPic);
@@ -495,6 +778,13 @@ export async function getContractDashboardSummaryLive(
     const warrantyOpen = await loadWarranty(knex, tenantId, scope, hasPic);
     const vendors = await loadVendorScores(knex, tenantId, scope, hasPic);
     const attention = await loadAttention(knex, tenantId, scope, hasPic, hasTitle);
+    const portfolio = await loadPortfolio(knex, tenantId, scope, hasPic, valueSql, filter.tahun);
+    const valueTrend = await loadValueTrend(knex, tenantId, scope, hasPic, valueSql, filter.tahun);
+    const patterns = await loadPatternComposition(knex, tenantId, scope, hasPic, valueSql, filter.tahun, hasPola);
+    const needsAttention = await loadNeedsAttention(knex, tenantId, scope, hasPic, valueSql, filter.tahun, hasTitle, hasVendor, hasPola);
+    const due = await loadDueSummary(knex, tenantId, scope, hasPic, valueSql, filter.tahun, hasTitle, hasVendor, hasPola);
+    const latest = await loadLatestContracts(knex, tenantId, scope, hasPic, valueSql, filter, hasTitle, hasVendor, hasPola);
+    const topVendors = await loadTopActiveVendors(knex, tenantId, scope, hasPic, valueSql, filter.tahun, hasVendor);
 
     const kpis: ContractKpis = {
         ...emptyKpis(),
@@ -513,5 +803,13 @@ export async function getContractDashboardSummaryLive(
         by_status: byStatus,
         attention,
         vendor_scores: vendors.rows,
+        filter,
+        portfolio,
+        tren_nilai: valueTrend,
+        komposisi_pola: patterns,
+        perlu_perhatian: needsAttention,
+        jatuh_tempo: due,
+        kontrak_terbaru: { rows: latest },
+        top_vendor_aktif: topVendors,
     };
 }

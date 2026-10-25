@@ -2,7 +2,7 @@
 /**
  * Layar dashboard portofolio kontrak — KPI baca-saja, tanpa shell CRUD.
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
@@ -30,6 +30,13 @@ const loading = ref(false);
 const pageError = ref('');
 /** Payload KPI. */
 const summary = ref(null);
+/** Filter tahun yang berlaku ke seluruh widget enrichment. */
+const filter = reactive({
+  tahun: new Date().getFullYear(),
+  status: '',
+  pola: '',
+  q: '',
+});
 
 /** Cari node modul di pohon boot. */
 function findAuthModuleById(nodes, moduleId) {
@@ -63,7 +70,7 @@ async function loadSummary() {
   try {
     const option = can('stats_summary') ? 'stats' : 'data';
     const action = can('stats_summary') ? 'summary' : 'list';
-    const res = await module(MODULE_ID, option, action, apiPayload({}));
+    const res = await module(MODULE_ID, option, action, apiPayload({ ...filter }));
     summary.value = res.result ?? null;
   } catch (e) {
     pageError.value = formatUserFacingError(e);
@@ -71,6 +78,12 @@ async function loadSummary() {
   } finally {
     loading.value = false;
   }
+}
+
+/** Terapkan filter eksplisit agar kata kunci tidak memicu request per ketikan. */
+function applyFilter(nextFilter) {
+  Object.assign(filter, nextFilter || {});
+  void loadSummary();
 }
 
 watch(dataSource, () => {
@@ -92,6 +105,7 @@ onMounted(() => {
       v-else
       v-model:data-source="dataSource"
       :summary="summary"
+      :filter="filter"
       :loading="loading"
       :module-title="moduleTitle"
       :module-subtitle="moduleSubtitle"
@@ -101,6 +115,7 @@ onMounted(() => {
       :dummy-selectable="dummySelectable"
       :is-dummy-active="isDummyActive"
       @refresh="loadSummary"
+      @apply-filter="applyFilter"
     />
   </div>
 </template>

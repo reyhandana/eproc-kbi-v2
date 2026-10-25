@@ -21,7 +21,7 @@ export async function getContractDashboardSummary(
     params: Record<string, unknown>,
 ): Promise<ContractDashboardSummary> {
     const source = resolveDashboardDataSource(params);
-    if (source === 'dummy') return getContractDashboardSummaryDummy();
+    if (source === 'dummy') return getContractDashboardSummaryDummy(params);
     const result = await getContractDashboardSummaryLive(knex, ctx, params);
     return { ...result, data_source: 'live', is_dummy: false };
 }

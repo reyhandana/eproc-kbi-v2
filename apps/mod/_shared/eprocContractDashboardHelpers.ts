@@ -3,11 +3,93 @@
  * Persen pembayaran dan persen progres dihitung terpisah.
  */
 
+import { kontrakPolaLabel } from './eprocContractClosureHelpers.js';
+
 /** Jendela "hampir jatuh tempo" dalam hari. */
 export const DUE_SOON_DAYS = 30;
 
+/** Nama bulan singkat untuk seri tren tahunan. */
+export const BULAN_INDONESIA = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'] as const;
+
+/** Status kontrak yang dihitung selesai. */
+export const COMPLETED_CONTRACT_STATUSES = ['completed', 'closed', 'expired'] as const;
+
+/** Kunci urutan aman daftar kontrak terbaru. */
+export const CONTRACT_DASHBOARD_SORT_COLUMNS = {
+    created_at: 'c.created_at',
+    nomor: 'c.contract_nomor',
+    judul: 'c.contract_title',
+    vendor: 'v.vendor_nama',
+    nilai: 'nilai',
+    status: 'c.contract_status',
+} as const;
+
 /** Sumber data dashboard. */
 export type ContractDashboardSource = 'live' | 'dummy';
+
+/** Filter enrichment dashboard kontrak. */
+export type ContractDashboardFilter = {
+    tahun: number;
+    status: string;
+    pola: string;
+    q: string;
+    sort_field: string;
+    sort_order: 'asc' | 'desc';
+};
+
+/** Kartu portofolio kontrak dalam tahun terpilih. */
+export type ContractPortfolio = {
+    total_dokumen: number;
+    total_nilai: number;
+    draft: number;
+    aktif: number;
+    akan_berakhir: number;
+    selesai: number;
+};
+
+/** Satu titik tren bulanan. */
+export type ContractTrendRow = {
+    bulan: string;
+    jumlah: number;
+    nilai: number;
+};
+
+/** Komposisi pola penutupan kontrak. */
+export type ContractPatternRow = {
+    pola: string;
+    label: string;
+    jumlah: number;
+    nilai: number;
+};
+
+/** Baris kontrak ringkas untuk widget baru. */
+export type ContractDashboardRow = {
+    contract_id: string;
+    contract_nomor: string;
+    contract_title: string;
+    vendor_nama: string;
+    status: string;
+    pola: string;
+    pola_label: string;
+    nilai: number;
+    contract_selesai: string | null;
+    sisa_hari: number | null;
+    alasan?: string;
+};
+
+/** Ringkasan jatuh tempo kontrak aktif. */
+export type ContractDueSummary = {
+    buckets: Array<{ bucket: '0_30' | '31_60' | '61_90'; label: string; jumlah: number }>;
+    terdekat: ContractDashboardRow[];
+};
+
+/** Penyedia dengan nilai kontrak aktif terbesar. */
+export type ActiveVendorRow = {
+    vendor_id: string;
+    vendor_nama: string;
+    jumlah_kontrak: number;
+    nilai: number;
+};
 
 /** Kartu angka portofolio. */
 export type ContractKpis = {
@@ -67,6 +149,14 @@ export type ContractDashboardBody = {
     by_status: StatusSlice[];
     attention: AttentionRow[];
     vendor_scores: VendorScoreRow[];
+    filter: ContractDashboardFilter;
+    portfolio: ContractPortfolio;
+    tren_nilai: ContractTrendRow[];
+    komposisi_pola: ContractPatternRow[];
+    perlu_perhatian: ContractDashboardRow[];
+    jatuh_tempo: ContractDueSummary;
+    kontrak_terbaru: { rows: ContractDashboardRow[] };
+    top_vendor_aktif: ActiveVendorRow[];
 };
 
 /** Respons stats yang dibaca UI. */
@@ -150,4 +240,69 @@ export function average(values: readonly number[]): number | null {
     if (!values.length) return null;
     const sum = values.reduce((acc, n) => acc + n, 0);
     return Math.round((sum / values.length) * 100) / 100;
+}
+
+/** Filter aman dengan tahun berjalan sebagai fallback. */
+export function parseContractDashboardFilter(
+    input: Record<string, unknown> | null | undefined,
+    currentYear = new Date().getFullYear(),
+): ContractDashboardFilter {
+    const source = input && typeof input === 'object' ? input : {};
+    const requestedYear = Number(source.tahun);
+    const tahun = Number.isInteger(requestedYear) && requestedYear >= 2000 && requestedYear <= 2100
+        ? requestedYear
+        : currentYear;
+    return {
+        tahun,
+        status: String(source.status ?? '').trim().toLowerCase(),
+        pola: String(source.pola ?? '').trim().toLowerCase(),
+        q: String(source.q ?? '').trim().slice(0, 200),
+        sort_field: String(source.sort_field ?? 'created_at').trim().toLowerCase(),
+        sort_order: String(source.sort_order ?? '').trim().toLowerCase() === 'asc' ? 'asc' : 'desc',
+    };
+}
+
+/** Kelompok sisa hari jatuh tempo aktif; lewat waktu dan di atas 90 tidak masuk. */
+export function bucketJatuhTempo(days: number | null | undefined): '0_30' | '31_60' | '61_90' | null {
+    if (!Number.isFinite(Number(days))) return null;
+    const value = Number(days);
+    if (value >= 0 && value <= 30) return '0_30';
+    if (value >= 31 && value <= 60) return '31_60';
+    if (value >= 61 && value <= 90) return '61_90';
+    return null;
+}
+
+/** Draf selalu perlu perhatian; aktif perlu perhatian bila tersisa paling lama 30 hari. */
+export function isContractNeedsAttention(status: unknown, daysRemaining: number | null | undefined): boolean {
+    const key = String(status ?? '').trim().toLowerCase();
+    if (key === 'draft') return true;
+    return key === 'active' && Number.isFinite(Number(daysRemaining)) && Number(daysRemaining) <= DUE_SOON_DAYS;
+}
+
+/** Status header yang termasuk kontrak selesai. */
+export function isCompletedContractStatus(status: unknown): boolean {
+    return (COMPLETED_CONTRACT_STATUSES as readonly string[]).includes(String(status ?? '').trim().toLowerCase());
+}
+
+/** Label pola baku memakai SSOT; nilai kosong/asing tetap ramah pengguna. */
+export function contractDashboardPatternLabel(value: unknown): string {
+    const key = String(value ?? '').trim().toLowerCase();
+    if (!key) return 'Belum ditentukan';
+    if (['legal_handoff', 'po_spk_agreement_bast', 'simple_spk'].includes(key)) return kontrakPolaLabel(key);
+    return 'Pola lainnya';
+}
+
+/** Urutan daftar terbaru hanya menerima kolom whitelist. */
+export function resolveContractDashboardSort(
+    field: unknown,
+    order: unknown,
+): { column: string; dir: 'asc' | 'desc' } {
+    const key = String(field ?? '').trim().toLowerCase();
+    const safeKey = Object.prototype.hasOwnProperty.call(CONTRACT_DASHBOARD_SORT_COLUMNS, key)
+        ? key as keyof typeof CONTRACT_DASHBOARD_SORT_COLUMNS
+        : 'created_at';
+    return {
+        column: CONTRACT_DASHBOARD_SORT_COLUMNS[safeKey],
+        dir: String(order ?? '').trim().toLowerCase() === 'asc' ? 'asc' : 'desc',
+    };
 }

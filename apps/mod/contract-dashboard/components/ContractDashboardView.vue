@@ -2,15 +2,21 @@
 /**
  * Isi dashboard portofolio: kartu KPI, batang status, dan tautan ke kontrak.
  */
-import { computed } from 'vue';
+import { computed, reactive, watch } from 'vue';
+import VueApexCharts from 'vue3-apexcharts';
 import Button from 'primevue/button';
+import InputText from 'primevue/inputtext';
+import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
+import { useContractView } from '@/composables/useContractView';
 import { useModulesStore } from '@/stores/modules';
 
 const props = defineProps({
   /** Payload ringkasan API. */
   summary: { type: Object, default: null },
+  /** Filter aktif milik orkestrator. */
+  filter: { type: Object, required: true },
   /** Sedang memuat ulang. */
   loading: { type: Boolean, default: false },
   /** Judul dari fw_modules.name. */
@@ -31,13 +37,36 @@ const props = defineProps({
   dataSource: { type: String, default: 'live' },
 });
 
-const emit = defineEmits(['update:dataSource', 'refresh']);
+const emit = defineEmits(['update:dataSource', 'refresh', 'apply-filter']);
 
 /** Store tab untuk deep-link, bukan pemanggilan API modul lain. */
 const modulesStore = useModulesStore();
 
 /** ID modul layar ini, untuk jejak asal tab. */
 const MODULE_ID = 'contract-dashboard';
+/** Navigasi detail kontrak melalui shell, bukan request API lintas modul. */
+const { openContractView } = useContractView(MODULE_ID);
+/** Draf filter agar pencarian hanya diterapkan saat diminta. */
+const filterDraft = reactive({ ...props.filter });
+
+/** Opsi status untuk daftar terbaru. */
+const statusOptions = [
+  { label: 'Semua status', value: '' },
+  { label: 'Draf', value: 'draft' },
+  { label: 'Aktif', value: 'active' },
+  { label: 'Selesai', value: 'completed' },
+  { label: 'Ditutup', value: 'closed' },
+  { label: 'Kedaluwarsa', value: 'expired' },
+];
+/** Opsi pola memakai label baku kontrak. */
+const patternOptions = [
+  { label: 'Semua pola', value: '' },
+  { label: 'Pola A — Handoff Legal', value: 'legal_handoff' },
+  { label: 'Pola B — PO/Agreement/BAST', value: 'po_spk_agreement_bast' },
+  { label: 'Pola C — SPK sederhana', value: 'simple_spk' },
+];
+/** Rentang tahun praktis di sekitar tahun berjalan. */
+const yearOptions = Array.from({ length: 7 }, (_, index) => new Date().getFullYear() + 1 - index);
 
 /** Label status header. */
 const STATUS_LABEL = {
@@ -70,6 +99,20 @@ const cards = computed(() => {
   ];
 });
 
+/** Kartu enrichment portofolio tahunan. */
+const portfolioCards = computed(() => {
+  const p = props.summary?.portfolio;
+  if (!p) return [];
+  return [
+    { key: 'total', label: 'Total dokumen', value: props.formatNumber(p.total_dokumen), icon: 'pi pi-file', tone: 'info' },
+    { key: 'nilai', label: 'Total nilai', value: props.formatRupiah(p.total_nilai), icon: 'pi pi-wallet', tone: 'info' },
+    { key: 'draft', label: 'Draf', value: props.formatNumber(p.draft), icon: 'pi pi-pencil', tone: 'warn' },
+    { key: 'aktif', label: 'Aktif', value: props.formatNumber(p.aktif), icon: 'pi pi-play-circle', tone: 'success' },
+    { key: 'due', label: 'Akan berakhir', value: props.formatNumber(p.akan_berakhir), icon: 'pi pi-calendar-clock', tone: 'warn' },
+    { key: 'selesai', label: 'Selesai', value: props.formatNumber(p.selesai), icon: 'pi pi-check-circle', tone: 'success' },
+  ];
+});
+
 /** Irisan status untuk batang ringan. */
 const statusBars = computed(() => {
   const rows = props.summary?.by_status ?? [];
@@ -95,6 +138,89 @@ function barWidth(value) {
   return `${Math.min(100, Math.max(0, n))}%`;
 }
 
+/** Warna token tema untuk ApexCharts dengan fallback aman. */
+function chartColor(token, fallback) {
+  return getComputedStyle(document.documentElement).getPropertyValue(token).trim() || fallback;
+}
+
+/** Opsi dasar chart tanpa toolbar dan dengan tema halaman. */
+function baseChartOptions(extra = {}) {
+  return {
+    chart: { fontFamily: 'inherit', toolbar: { show: false }, background: 'transparent' },
+    theme: { mode: document.documentElement.classList.contains('p-dark') ? 'dark' : 'light' },
+    dataLabels: { enabled: false },
+    legend: { position: 'bottom', fontSize: '12px' },
+    grid: { borderColor: chartColor('--fw-border', '#e2e8f0'), strokeDashArray: 3 },
+    noData: { text: 'Belum ada data pada filter ini.' },
+    ...extra,
+  };
+}
+
+/** Seri tren nilai kontrak dua belas bulan. */
+const trendSeries = computed(() => [{
+  name: 'Nilai kontrak',
+  data: (props.summary?.tren_nilai ?? []).map((row) => Number(row.nilai) || 0),
+}]);
+/** Opsi area tren nilai dalam rupiah. */
+const trendOptions = computed(() => baseChartOptions({
+  colors: [chartColor('--p-primary-color', '#2563eb')],
+  xaxis: { categories: (props.summary?.tren_nilai ?? []).map((row) => row.bulan) },
+  yaxis: { labels: { formatter: (value) => props.formatRupiah(value) } },
+  tooltip: { y: { formatter: (value) => props.formatRupiah(value) } },
+  stroke: { curve: 'smooth', width: 3 },
+  fill: { opacity: 0.2 },
+}));
+/** Seri donut komposisi pola. */
+const patternSeries = computed(() => (props.summary?.komposisi_pola ?? []).map((row) => Number(row.jumlah) || 0));
+/** Opsi donut pola kontrak. */
+const patternOptionsChart = computed(() => baseChartOptions({
+  labels: (props.summary?.komposisi_pola ?? []).map((row) => row.label),
+  colors: ['#2563eb', '#16a34a', '#d97706', '#64748b'],
+  tooltip: { y: { formatter: (value) => `${props.formatNumber(value)} kontrak` } },
+}));
+/** Seri bucket jatuh tempo. */
+const dueSeries = computed(() => [{
+  name: 'Kontrak',
+  data: (props.summary?.jatuh_tempo?.buckets ?? []).map((row) => Number(row.jumlah) || 0),
+}]);
+/** Opsi batang horizontal jatuh tempo. */
+const dueOptions = computed(() => baseChartOptions({
+  colors: [chartColor('--cdd-warn', '#d97706')],
+  plotOptions: { bar: { horizontal: true, borderRadius: 4 } },
+  xaxis: { categories: (props.summary?.jatuh_tempo?.buckets ?? []).map((row) => row.label), labels: { formatter: (value) => props.formatNumber(value) } },
+  tooltip: { y: { formatter: (value) => `${props.formatNumber(value)} kontrak` } },
+}));
+/** Seri nilai lima penyedia aktif teratas. */
+const vendorSeries = computed(() => [{
+  name: 'Nilai kontrak aktif',
+  data: (props.summary?.top_vendor_aktif ?? []).map((row) => Number(row.nilai) || 0),
+}]);
+/** Opsi batang horizontal penyedia aktif. */
+const vendorOptions = computed(() => baseChartOptions({
+  colors: [chartColor('--cdd-success', '#16a34a')],
+  plotOptions: { bar: { horizontal: true, borderRadius: 4 } },
+  xaxis: { categories: (props.summary?.top_vendor_aktif ?? []).map((row) => row.vendor_nama), labels: { formatter: (value) => props.formatRupiah(value) } },
+  tooltip: { y: { formatter: (value) => props.formatRupiah(value) } },
+}));
+
+/** Terapkan draf filter ke orkestrator. */
+function applyFilter() {
+  emit('apply-filter', { ...filterDraft });
+}
+
+/** Reset filter daftar dan pertahankan tahun berjalan. */
+function resetFilter() {
+  Object.assign(filterDraft, { tahun: new Date().getFullYear(), status: '', pola: '', q: '' });
+  applyFilter();
+}
+
+/** Tanggal ISO menjadi teks singkat Indonesia. */
+function formatShortDate(value) {
+  if (!value) return 'Tanggal belum ditentukan';
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? 'Tanggal belum ditentukan' : new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(date);
+}
+
 /** Buka modul lain sebagai tab. */
 function openModule(moduleId, name, icon, extra) {
   modulesStore.openModule(
@@ -106,12 +232,10 @@ function openModule(moduleId, name, icon, extra) {
 
 /** Buka detail kontrak dari baris perhatian. */
 function openContract(row) {
-  openModule('contract', row.contract_title || row.contract_nomor || 'Pelaksanaan Kontrak', 'ti ti-file-check', {
-    contract_id: row.contract_id,
-    title: row.contract_title,
-    focus_at: Date.now(),
-  });
+  openContractView(row);
 }
+
+watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { deep: true });
 </script>
 
 <template>
@@ -145,6 +269,35 @@ function openContract(row) {
         />
       </div>
     </header>
+
+    <section class="cdd-filter-card" aria-label="Filter dashboard kontrak">
+      <div class="cdd-filter-field">
+        <label for="cdd-year">Tahun</label>
+        <Select id="cdd-year" v-model="filterDraft.tahun" :options="yearOptions" size="small" />
+      </div>
+      <div class="cdd-filter-field">
+        <label for="cdd-status">Status daftar terbaru</label>
+        <Select id="cdd-status" v-model="filterDraft.status" :options="statusOptions" option-label="label" option-value="value" placeholder="Semua status" size="small" />
+      </div>
+      <div class="cdd-filter-field">
+        <label for="cdd-pattern">Pola daftar terbaru</label>
+        <Select id="cdd-pattern" v-model="filterDraft.pola" :options="patternOptions" option-label="label" option-value="value" placeholder="Semua pola" size="small" />
+      </div>
+      <div class="cdd-filter-search">
+        <label for="cdd-query">Cari kontrak terbaru</label>
+        <InputText id="cdd-query" v-model="filterDraft.q" placeholder="Nomor, judul, atau penyedia" size="small" @keyup.enter="applyFilter" />
+      </div>
+      <Button label="Terapkan" icon="pi pi-search" size="small" :loading="loading" @click="applyFilter" />
+      <Button label="Reset" icon="pi pi-filter-slash" severity="secondary" outlined size="small" @click="resetFilter" />
+    </section>
+
+    <section class="cdd-portfolio-grid" aria-label="Portofolio tahun terpilih">
+      <article v-for="card in portfolioCards" :key="card.key" class="cdd-kpi cdd-kpi-static" :class="`cdd-tone-${card.tone}`">
+        <span class="cdd-kpi-icon" aria-hidden="true"><i :class="card.icon" /></span>
+        <span class="cdd-kpi-label">{{ card.label }} {{ filter.tahun }}</span>
+        <strong class="cdd-kpi-value">{{ card.value }}</strong>
+      </article>
+    </section>
 
     <section class="cdd-kpi-grid" aria-label="Ringkasan KPI">
       <button
@@ -251,10 +404,58 @@ function openContract(row) {
       </section>
     </div>
 
+    <div class="cdd-chart-grid">
+      <section class="cdd-card cdd-chart-card">
+        <h2>Tren nilai kontrak {{ filter.tahun }}</h2>
+        <VueApexCharts type="area" height="280" :options="trendOptions" :series="trendSeries" />
+      </section>
+      <section class="cdd-card cdd-chart-card">
+        <h2>Komposisi pola kontrak</h2>
+        <VueApexCharts type="donut" height="280" :options="patternOptionsChart" :series="patternSeries" />
+      </section>
+      <section class="cdd-card cdd-chart-card">
+        <h2>Jatuh tempo 90 hari</h2>
+        <VueApexCharts type="bar" height="280" :options="dueOptions" :series="dueSeries" />
+      </section>
+      <section class="cdd-card cdd-chart-card">
+        <h2>Penyedia aktif berdasarkan nilai</h2>
+        <VueApexCharts type="bar" height="280" :options="vendorOptions" :series="vendorSeries" />
+      </section>
+    </div>
+
+    <div class="cdd-split">
+      <section class="cdd-card">
+        <h2>Jatuh tempo terdekat</h2>
+        <ul v-if="summary?.jatuh_tempo?.terdekat?.length" class="cdd-contract-list">
+          <li v-for="row in summary.jatuh_tempo.terdekat" :key="row.contract_id">
+            <button type="button" @click="openContract(row)">
+              <strong>{{ row.contract_nomor }}</strong>
+              <span>{{ row.contract_title }}</span>
+            </button>
+            <span class="cdd-list-meta">{{ formatShortDate(row.contract_selesai) }} · {{ formatNumber(row.sisa_hari) }} hari</span>
+          </li>
+        </ul>
+        <p v-else class="cdd-empty">Tidak ada kontrak aktif yang jatuh tempo dalam 90 hari.</p>
+      </section>
+      <section class="cdd-card">
+        <h2>Kontrak terbaru</h2>
+        <ul v-if="summary?.kontrak_terbaru?.rows?.length" class="cdd-contract-list">
+          <li v-for="row in summary.kontrak_terbaru.rows" :key="row.contract_id">
+            <button type="button" @click="openContract(row)">
+              <strong>{{ row.contract_nomor }}</strong>
+              <span>{{ row.contract_title }}</span>
+            </button>
+            <span class="cdd-list-meta">{{ row.vendor_nama || 'Penyedia belum ditentukan' }} · {{ row.pola_label }}</span>
+          </li>
+        </ul>
+        <p v-else class="cdd-empty">Belum ada kontrak terbaru sesuai filter.</p>
+      </section>
+    </div>
+
     <section class="cdd-card">
       <h2>Perlu perhatian</h2>
-      <ul v-if="summary?.attention?.length" class="cdd-attention">
-        <li v-for="row in summary.attention" :key="row.contract_id">
+      <ul v-if="(summary?.perlu_perhatian?.length || summary?.attention?.length)" class="cdd-attention">
+        <li v-for="row in (summary?.perlu_perhatian?.length ? summary.perlu_perhatian : summary.attention)" :key="row.contract_id">
           <button type="button" class="cdd-attention-main" @click="openContract(row)">
             <strong>{{ row.contract_nomor }}</strong>
             <span>{{ row.contract_title }}</span>
@@ -263,7 +464,7 @@ function openContract(row) {
           <Tag :severity="row.alasan === 'Terlambat' ? 'danger' : 'warn'" :value="row.alasan" />
         </li>
       </ul>
-      <p v-else class="cdd-empty">Tidak ada kontrak aktif yang terlambat atau hampir jatuh tempo.</p>
+      <p v-else class="cdd-empty">Tidak ada draf atau kontrak aktif yang memerlukan perhatian.</p>
     </section>
   </div>
 </template>

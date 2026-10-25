@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-25 — v0.2
+
+### Changed
+
+- Memperkaya `stats_summary` dengan portofolio tahunan, tren nilai 12 bulan, komposisi pola, jatuh tempo, kontrak terbaru, dan lima penyedia aktif teratas.
+- Menambahkan filter tahun serta filter status, pola, dan pencarian khusus daftar kontrak terbaru.
+- Menambahkan widget ApexCharts tanpa menghapus KPI, progres, pembayaran, BAST, garansi, status, perhatian, dan kinerja penyedia yang sudah ada.
+- Gelombang 2 bersifat code-only: tidak menambah action, grant, metadata menu, atau skrip SQL.
+
 ## 2026-10-24 — v0.1
 
 ### Added
