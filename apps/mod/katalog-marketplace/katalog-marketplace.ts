@@ -1,28 +1,29 @@
 import type { Knex } from 'knex';
-import { listResponse } from '../_shared/fwModuleHelpers.js';
+import { katalogItemBrowse, type KatalogCtx } from '../_shared/eprocKatalogService.js';
 
 /** Konteks dispatcher dengan otorisasi wajib. */
-type Ctx = {
+type Ctx = KatalogCtx & {
     moduleId: string;
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/**
- * Stub handler e-katalog — hanya data_list kosong sampai gelombang UI/DDL.
- */
+/** Handler browse marketplace e-katalog. */
 export async function handle(
     knex: Knex,
     ctx: Ctx,
     option: string,
     action: string,
-    _params: Record<string, unknown> = {},
+    params: Record<string, unknown> = {},
 ): Promise<unknown> {
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
-    if (key === 'data_list') {
-        return listResponse([], 0, 1, 25);
+    switch (key) {
+        case 'data_list':
+        case 'item_browse':
+            return katalogItemBrowse(knex, ctx, params);
+        default:
+            throw new Error(`ERR_ACTION_404: ${key}`);
     }
-    throw new Error(`ERR_ACTION_404: ${key}`);
 }
 
 export default { handle };

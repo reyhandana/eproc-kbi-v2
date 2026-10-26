@@ -1,0 +1,9 @@
+# Changelog: vendor-katalog-view
+
+Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
+
+## 2026-10-26 — Wave A UI
+
+### Added
+
+- Tab detail item vendor dengan riwayat, ajukan review, arsip, dan pintu ubah.

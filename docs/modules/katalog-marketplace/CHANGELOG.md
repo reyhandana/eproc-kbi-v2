@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-26 — Wave A UI
+
+### Added
+
+- Grid browse produk published (`item_browse`) + pencarian + buka detail tab.
+
 ## 2026-10-26 — Stub menu
 
 ### Added

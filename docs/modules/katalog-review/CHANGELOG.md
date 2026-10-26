@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-26 — Wave A UI
+
+### Added
+
+- Antrian `pending_review`: tabel + setujui / tolak / kembalikan dengan dialog catatan wajib.
+
 ## 2026-10-26 — Stub menu
 
 ### Added

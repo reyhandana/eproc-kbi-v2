@@ -4,7 +4,7 @@
 
 **Goal:** Modul pluggable **e-katalog**: penyedia mengunggah & mengelola katalog produk/jasa; sisi pembeli (unit/tim pengadaan) menjelajah seperti marketplace; alur **penawaran katalog** → **kontrak katalog** tanpa melewati mesin tahap tender penuh.
 
-**Status dokumen:** Keputusan produk **terkunci** (2026-10-26). Gelombang menu/stub dulu; DDL & UI penuh menyusul. Belum ada FSD/PRD khusus — **Kandidat / Pluggable** di luar alur Inti usulan→paket→tender.
+**Status dokumen:** Keputusan produk **terkunci** (2026-10-26). **Gelombang A** (DDL 355 + RBAC 356 + UI item/marketplace/review) sudah diterapkan di DB `integra_app`/`eproc` (2026-10-26). **Gelombang B–C** (penawaran & kontrak) masih stub menu. Belum ada FSD/PRD khusus — **Kandidat / Pluggable** di luar alur Inti usulan→paket→tender.
 
 **Architecture:** Cluster modul terisolasi. Data domain bersama lewat tabel PostgreSQL + service `_shared` (`eprocKatalog*`). Vue tiap modul hanya `module(module_id_sendiri, …)`. Navigasi antar layar lewat `openModule` + payload (bukan proxy API lintas modul).
 
@@ -245,32 +245,24 @@ Hubungan:
 ### Task 1 — SPEC + DDL domain
 
 **Files:**
-- Create: `docs/modules/vendor-katalog/SPEC.md` + `CHANGELOG.md` (dan SPEC ringkas untuk `-edit`/`-view`)
-- Create: `docs/modules/katalog-marketplace/SPEC.md` + `CHANGELOG.md` (+ view)
-- Create: `docs/modules/katalog-penawaran/SPEC.md` + `CHANGELOG.md` (+ view)
-- Create: `docs/modules/katalog-kontrak/SPEC.md` + `CHANGELOG.md` (+ view)
-- Create: `docs/database/script/347_create_katalog_tables.sql`
-- Create: flag di skrip config / `eprocFlags` (`katalog_enabled`)
+- Create: SPEC/CHANGELOG per `module_id` cluster
+- Create: `docs/database/script/355_create_katalog_tables.sql`
+- Create: `docs/database/script/356_insert_katalog_wave_a_modules.sql`
 
-- [ ] **Step 1:** SPEC flow + tabel dibaca/ditulis + action matrix + batas vs tender.
-- [ ] **Step 2:** DDL + indeks + FK ke `vendor`, `md_item` (nullable), `fw_users`.
+- [x] **Step 1:** SPEC stub + plan keputusan terkunci.
+- [x] **Step 2:** DDL `katalog_*` (355) + registrasi wave A (356) — **dieksekusi** 2026-10-26 (`integra_app` / `eproc`).
 - [ ] **Step 3:** Seed contoh 2–3 item (opsional, skrip terpisah).
+- [ ] Flag `katalog_enabled` (boleh belakangan; UI sudah jalan tanpa flag).
 
-### Task 2 — Gelombang A (vendor + marketplace)
+### Task 2 — Gelombang A (vendor + marketplace + review)
 
-**Files:**
-- Create: `apps/mod/_shared/eprocKatalogHelpers.ts`, `eprocKatalogService.ts`
-- Create: `apps/mod/vendor-katalog/*`, `vendor-katalog-edit/*`, `vendor-katalog-view/*`
-- Create: `apps/mod/katalog-marketplace/*`, `katalog-marketplace-view/*`
-- Create: `docs/database/script/348_insert_vendor-katalog_modules.sql`
-- Create: `docs/database/script/349_insert_katalog-marketplace_modules.sql`
-- Create: composable `useVendorKatalog*.js`, `useKatalogMarketplaceView.js`
-- Tes: helpers/form-rules
+**Files:** `_shared/eprocKatalog*`, modul list/edit/view/marketplace/review, composable `useVendorKatalog*`, `useKatalogMarketplaceView`.
 
-- [ ] **Step 1:** Service list/get/insert/update/publish + own-data.
-- [ ] **Step 2:** UI vendor list/edit/view + unggah dokumen.
-- [ ] **Step 3:** UI marketplace browse (kartu) + detail + hanya published.
-- [ ] **Step 4:** RBAC + allowlist Portal Vendor; `npm run server:build` + typecheck.
+- [x] **Step 1:** Service list/get/insert/update/submit/review/browse/beli-langsung + own-data.
+- [x] **Step 2:** UI vendor list/edit/view (unggah dokumen menyusul).
+- [x] **Step 3:** UI marketplace browse (kartu) + detail + beli langsung.
+- [x] **Step 4:** UI `katalog-review` setuju/tolak/kembalikan.
+- [x] **Step 5:** Eksekusi SQL 355+356 (2026-10-26); pastikan `npm run server:build` + login ulang bila API belum rebuild.
 
 ### Task 3 — Gelombang B (penawaran)
 

@@ -1,35 +1,166 @@
 .module-katalog-marketplace {
-    --ek-text: var(--fw-text, var(--p-text-color, #1e293b));
-    --ek-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+    --km-text: var(--fw-text, var(--p-text-color, #1e293b));
+    --km-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+    --km-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+    --km-surface: var(--fw-bg2, var(--p-content-background, #fff));
+    --km-page-bg: var(--fw-bg, var(--p-surface-50, #f8fafc));
+    --km-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+    min-width: 0;
+    min-height: 0;
+    /* Rapat ke tepi .fw-content — pola request / contract */
+    width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+    margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
     height: 100%;
+    max-height: 100%;
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    flex: 1 1 auto;
+    font-size: var(--fw-font-size-md, 0.875rem);
+    color: var(--km-text);
 }
 
-.module-katalog-marketplace .ek-page {
-    flex: 1;
+.module-katalog-marketplace .km-page {
+    min-width: 0;
+    flex: 1 1 auto;
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    padding: 0.75rem 1rem;
+    padding: 0 1rem;
+    background: var(--km-page-bg);
 }
 
-.module-katalog-marketplace .ek-page > * {
+.module-katalog-marketplace .km-page > * {
     flex: 0 0 auto;
 }
 
-.module-katalog-marketplace .ek-title {
+.module-katalog-marketplace .km-crumb {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    color: var(--km-muted);
+}
+
+.module-katalog-marketplace .km-crumb-icon {
+    font-size: 0.75rem;
+}
+
+.module-katalog-marketplace .km-crumb-sep {
+    opacity: 0.6;
+}
+
+.module-katalog-marketplace .km-crumb-current {
+    color: var(--km-text);
+    font-weight: 600;
+}
+
+.module-katalog-marketplace .km-title {
     margin: 0;
     font-size: 1.4rem;
     font-weight: 700;
-    color: var(--ek-text);
 }
 
-.module-katalog-marketplace .ek-subtitle {
+.module-katalog-marketplace .km-subtitle {
     margin: 0.25rem 0 0;
     font-size: 0.85rem;
-    color: var(--ek-muted);
+    color: var(--km-muted);
+}
+
+.module-katalog-marketplace .km-card {
+    background: var(--km-surface);
+    border: 1px solid var(--km-border);
+    border-radius: 0.7rem;
+    padding: 0.75rem 1rem;
+}
+
+.module-katalog-marketplace .km-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.module-katalog-marketplace .km-search {
+    flex: 1;
+    min-width: 12rem;
+}
+
+.module-katalog-marketplace .km-loading {
+    display: flex;
+    justify-content: center;
+    padding: 2rem;
+}
+
+.module-katalog-marketplace .km-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    gap: 0.75rem;
+}
+
+.module-katalog-marketplace .km-product-card {
+    text-align: left;
+    border: 1px solid var(--km-border);
+    border-radius: 0.7rem;
+    padding: 0.85rem 1rem;
+    background: var(--km-surface);
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.module-katalog-marketplace .km-product-card:hover {
+    border-color: color-mix(in srgb, var(--km-primary) 45%, var(--km-border));
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--km-primary) 8%, transparent);
+}
+
+.module-katalog-marketplace .km-product-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.65rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--km-primary) 12%, transparent);
+    color: var(--km-primary);
+    margin-bottom: 0.5rem;
+}
+
+.module-katalog-marketplace .km-product-name {
+    margin: 0 0 0.25rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.module-katalog-marketplace .km-product-vendor {
+    margin: 0 0 0.35rem;
+    font-size: 0.78rem;
+    color: var(--km-muted);
+}
+
+.module-katalog-marketplace .km-product-price {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--km-primary);
+}
+
+.module-katalog-marketplace .km-product-cat {
+    margin: 0.35rem 0 0;
+    font-size: 0.75rem;
+    color: var(--km-muted);
+}
+
+.module-katalog-marketplace .km-empty {
+    grid-column: 1 / -1;
+    text-align: center;
+    color: var(--km-muted);
+    padding: 2rem 0;
+}
+
+.module-katalog-marketplace .km-pager {
+    padding-top: 0.25rem;
 }
