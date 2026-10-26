@@ -1,0 +1,35 @@
+.module-katalog-review {
+    --ek-text: var(--fw-text, var(--p-text-color, #1e293b));
+    --ek-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+    height: 100%;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.module-katalog-review .ek-page {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+}
+
+.module-katalog-review .ek-page > * {
+    flex: 0 0 auto;
+}
+
+.module-katalog-review .ek-title {
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--ek-text);
+}
+
+.module-katalog-review .ek-subtitle {
+    margin: 0.25rem 0 0;
+    font-size: 0.85rem;
+    color: var(--ek-muted);
+}
