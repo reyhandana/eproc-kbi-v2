@@ -265,7 +265,7 @@
   text-align: center;
 }
 
-/* Daftar bawahan (tanpa header tabel). */
+/* Daftar jabatan non-kepala (tanpa header tabel). */
 .module-master-organisasi .mo-bawahan {
   padding: 0 0.5rem 0.75rem;
 }
@@ -386,14 +386,28 @@
   font-size: 0.65rem;
 }
 
-.module-master-organisasi .mo-struktur-jabatan {
+/* Mode Struktur: chart mengisi sisa tinggi halaman (tanpa panel jabatan). */
+.module-master-organisasi .eproc-master-page .pl-page > .mo-struktur-card {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  overflow: hidden;
 }
 
-.module-master-organisasi .mo-struktur-card {
+.module-master-organisasi .mo-struktur-card > .pl-pane-head {
   flex: 0 0 auto;
+}
+
+.module-master-organisasi .mo-struktur-flow-wrap {
+  flex: 1 1 auto;
+  min-height: 16rem;
+  padding: 0 0.75rem 0.75rem;
+  overflow: hidden;
+}
+
+.module-master-organisasi .mo-struktur-flow-wrap .mo-flow {
+  height: 100% !important;
 }
 
 .module-master-organisasi .mo-flow {

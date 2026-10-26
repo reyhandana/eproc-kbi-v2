@@ -15,7 +15,7 @@ Hub **unit kerja** (`organisasi` tree), **jabatan** (kursi di unit), dan **penug
 1. Admin memilih instansi (toolbar / boot `user_context`).
 2. Admin dapat mencari unit/jabatan lewat search bar (klik hasil → buka unit + highlight jabatan).
 3. Admin memilih mode tampilan **Daftar** (pohon) atau **Struktur** (org chart Vue Flow).
-4. Admin melihat pohon / struktur unit; klik unit membuka daftar jabatan + pejabat.
+4. Admin melihat pohon unit (Daftar) lalu daftar jabatan + pejabat di kanan; mode Struktur hanya org chart (klik unit = pilih; kelola jabatan di Daftar).
 5. Admin menambah/ubah/hapus unit (kode unik per instansi; parent di instansi yang sama).
 6. Admin menambah/ubah/hapus jabatan di unit terpilih (`status_kepala` 0/1).
    - **Kepala:** `jabatan_kode` = `organisasi_kode` unit; maksimal satu kepala per unit.
@@ -110,8 +110,9 @@ Tidak ada.
 ## UI — mode Struktur (Vue Flow)
 
 - Toggle header **Daftar** | **Struktur**.
-- Mode Struktur: kanvas org chart top-down (`@vue-flow/core` + Background + Controls), layout lokal `components/orgFlowLayout.js`.
-- Klik kotak unit = pilih unit (sama seperti pohon); panel jabatan di bawah.
+- Mode Struktur: kanvas org chart penuh (`@vue-flow/core` + Background + Controls), layout lokal `components/orgFlowLayout.js` — **tanpa** panel jabatan.
+- Klik kotak unit = pilih unit (aksi ubah/hapus di header chart); kelola jabatan di mode **Daftar**.
+- Mode Daftar: panel jabatan = kartu kepala + baris pejabat/jabatan lain.
 - Pustaka sudah ada di `apps/web` (dipakai juga modul `presentation`) — tidak menambah dependency baru.
 
 ## Bukan Tanggung Jawab Modul Ini

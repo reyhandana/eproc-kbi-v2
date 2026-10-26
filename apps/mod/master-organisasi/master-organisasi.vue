@@ -110,7 +110,7 @@ const viewModeOptions = [
   { label: 'Daftar', value: 'daftar', icon: 'pi pi-list' },
   { label: 'Struktur', value: 'struktur', icon: 'pi pi-sitemap' },
 ];
-/** Node pohon yang terbuka; kosong = semua collapsed. */
+/** Node pohon yang terbuka; default semua cabang expanded setelah load. */
 const expandedKeys = ref({});
 /** Nilai ketikan / pilihan pencarian global. */
 const searchQuery = ref('');
@@ -406,8 +406,8 @@ async function loadOrg() {
     const res = await module(MODULE_ID, 'data', 'list', { instansi_id: instansiId.value });
     orgRows.value = unwrapList(res.result);
     treeNodes.value = buildOrgTreeNodes(orgRows.value);
-    // Default: seluruh cabang collapsed.
-    expandedKeys.value = {};
+    // Default: seluruh cabang terbuka.
+    expandedKeys.value = collectExpandableKeys(treeNodes.value);
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   } finally {
@@ -799,8 +799,9 @@ onMounted(async () => {
             <div>
               <h2 class="pl-pane-title" style="padding: 0">Struktur organisasi</h2>
               <p class="pl-pane-sub" style="padding: 0">
-                Klik unit untuk melihat jabatan.
+                Klik unit untuk memilih.
                 <template v-if="selectedOrg"> · Terpilih: {{ selectedOrgLabel }}</template>
+                · Kelola jabatan di mode Daftar.
               </p>
             </div>
             <div class="pl-actions">
@@ -834,28 +835,21 @@ onMounted(async () => {
                 >
                   <i class="pi pi-trash" aria-hidden="true"></i>
                 </button>
-                <button
-                  v-if="canJabInsert"
-                  type="button"
-                  class="pl-icon-btn"
-                  aria-label="Tambah jabatan"
-                  @click="openJabCreate"
-                >
-                  <i class="pi pi-plus" aria-hidden="true"></i>
-                </button>
               </template>
             </div>
           </div>
-          <OrgStructureFlow
-            :rows="orgRows"
-            :selected-id="selectedOrgId"
-            height="min(36rem, 62vh)"
-            @select="onFlowSelect"
-          />
+          <div class="mo-struktur-flow-wrap">
+            <OrgStructureFlow
+              :rows="orgRows"
+              :selected-id="selectedOrgId"
+              height="100%"
+              @select="onFlowSelect"
+            />
+          </div>
         </section>
 
-        <div :class="isStrukturView ? 'mo-struktur-jabatan' : 'pl-split'">
-          <section v-if="!isStrukturView" class="pl-table-card mo-unit-card" aria-label="Pohon unit kerja">
+        <div v-else class="pl-split">
+          <section class="pl-table-card mo-unit-card" aria-label="Pohon unit kerja">
             <div class="pl-pane-head mo-unit-card__head">
               <h2 class="pl-pane-title" style="padding: 0">Unit kerja</h2>
               <div class="pl-actions">
@@ -931,9 +925,7 @@ onMounted(async () => {
             :selected-org-label="selectedOrgLabel"
             :jabatan-rows="jabatanRows"
             :focus-jabatan-id="focusJabatanId"
-            :empty-hint="isStrukturView
-              ? 'Pilih unit pada struktur di atas untuk melihat jabatan.'
-              : 'Pilih unit di kiri untuk melihat dan mengatur jabatan.'"
+            empty-hint="Pilih unit di kiri untuk melihat dan mengatur jabatan."
             :can-jab-insert="canJabInsert"
             :can-jab-update="canJabUpdate"
             :can-jab-delete="canJabDelete"

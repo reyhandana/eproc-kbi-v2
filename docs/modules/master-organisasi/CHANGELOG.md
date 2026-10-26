@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-26 — struktur chart-only
+
+### Changed
+
+- Mode **Struktur** hanya menampilkan org chart (tanpa panel jabatan di bawah); kelola jabatan di mode **Daftar** (kartu kepala + baris tetap).
+
+## 2026-10-26 — pohon unit default terbuka
+
+### Changed
+
+- Setelah muat data, seluruh cabang **Unit kerja** default expanded (tetap bisa collapse/expand semua lewat tombol header).
+
 ## 2026-10-26 — pencarian unit / jabatan
 
 ### Added
