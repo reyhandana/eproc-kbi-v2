@@ -7,6 +7,8 @@ import ProgressSpinner from 'primevue/progressspinner';
 import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
+import { useKatalogKontrakView } from '@/composables/useKatalogKontrakView';
+import { useKatalogPenawaranView } from '@/composables/useKatalogPenawaranView';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
@@ -25,14 +27,18 @@ const { module } = useApi();
 const toast = useToast();
 const { formatUserFacingError, formatRupiah } = useUtils();
 const modulesStore = useModulesStore();
+const { openKatalogPenawaranView } = useKatalogPenawaranView(MODULE_ID);
+const { openKatalogKontrakView } = useKatalogKontrakView(MODULE_ID);
 
 /** Sedang memuat detail. */
 const loading = ref(false);
 /** Sedang memproses beli langsung. */
 const buying = ref(false);
+/** Sedang membuat RFQ. */
+const requesting = ref(false);
 /** Error muat halaman. */
 const pageError = ref('');
-/** Galat aksi beli. */
+/** Galat aksi beli / RFQ. */
 const actionError = ref('');
 /** Detail item published. */
 const detail = ref(null);
@@ -49,6 +55,27 @@ const productTitle = computed(
 
 /** Minimal pesanan dari item. */
 const minOrder = computed(() => Number(detail.value?.katalog_item_min_order ?? 1) || 1);
+
+/** Lampiran dari item_get. */
+const dokumen = computed(() => (Array.isArray(detail.value?.dokumen) ? detail.value.dokumen : []));
+
+/** Gambar produk untuk galeri. */
+const gambarList = computed(() =>
+    dokumen.value.filter((row) => {
+        const mime = String(row?.katalog_item_dokumen_mime ?? '');
+        const jenis = String(row?.katalog_item_dokumen_jenis ?? '');
+        return jenis === 'gambar' || mime.startsWith('image/');
+    }),
+);
+
+/** Lampiran non-gambar. */
+const fileList = computed(() =>
+    dokumen.value.filter((row) => {
+        const mime = String(row?.katalog_item_dokumen_mime ?? '');
+        const jenis = String(row?.katalog_item_dokumen_jenis ?? '');
+        return !(jenis === 'gambar' || mime.startsWith('image/'));
+    }),
+);
 
 /** Muat detail produk. */
 async function loadDetail() {
@@ -94,10 +121,43 @@ async function handleBeliLangsung() {
             qty: q,
         });
         toast.success(res.message || 'Pembelian langsung berhasil.');
+        const created = res.result?.result ?? res.result;
+        if (created?.katalog_kontrak_id) {
+            openKatalogKontrakView(created);
+        }
     } catch (e) {
         actionError.value = formatUserFacingError(e);
     } finally {
         buying.value = false;
+    }
+}
+
+/** Minta penawaran → buat RFQ ke vendor produk. */
+async function handleMintaPenawaran() {
+    actionError.value = '';
+    const q = Number(qty.value);
+    if (!Number.isFinite(q) || q < minOrder.value) {
+        actionError.value = `Jumlah minimal pesanan adalah ${minOrder.value}.`;
+        return;
+    }
+    requesting.value = true;
+    try {
+        const nama = String(detail.value?.katalog_item_nama ?? 'produk katalog');
+        const res = await module(MODULE_ID, 'penawaran', 'create', {
+            katalog_item_id: itemId.value,
+            qty: q,
+            katalog_penawaran_judul: `Penawaran — ${nama}`,
+            vendor_ids: detail.value?.vendor_id ? [detail.value.vendor_id] : undefined,
+        });
+        toast.success(res.message || 'Permintaan penawaran dibuat.');
+        const created = res.result?.result ?? res.result;
+        if (created?.katalog_penawaran_id) {
+            openKatalogPenawaranView(created);
+        }
+    } catch (e) {
+        actionError.value = formatUserFacingError(e);
+    } finally {
+        requesting.value = false;
     }
 }
 
@@ -132,6 +192,22 @@ watch(minOrder, (m) => {
         <AppPageAlert v-else-if="pageError">{{ pageError }}</AppPageAlert>
 
         <div v-else-if="detail" class="kmv-body">
+            <section v-if="gambarList.length" class="kmv-card">
+                <h2 class="kmv-card-title">Galeri</h2>
+                <div class="kmv-gallery">
+                    <a
+                        v-for="row in gambarList"
+                        :key="row.katalog_item_dokumen_id"
+                        class="kmv-gallery-item"
+                        :href="row.katalog_item_dokumen_path"
+                        target="_blank"
+                        rel="noopener"
+                    >
+                        <img :src="row.katalog_item_dokumen_path" :alt="row.katalog_item_dokumen_nama" />
+                    </a>
+                </div>
+            </section>
+
             <section class="kmv-card">
                 <h2 class="kmv-card-title">Informasi produk</h2>
                 <dl class="kmv-dl">
@@ -154,6 +230,14 @@ watch(minOrder, (m) => {
                     <dt>Uraian</dt>
                     <dd class="kmv-uraian">{{ detail.katalog_item_uraian || '—' }}</dd>
                 </dl>
+                <ul v-if="fileList.length" class="kmv-files">
+                    <li v-for="row in fileList" :key="row.katalog_item_dokumen_id">
+                        <a :href="row.katalog_item_dokumen_path" target="_blank" rel="noopener">
+                            <i class="pi pi-file" aria-hidden="true" />
+                            {{ row.katalog_item_dokumen_nama }}
+                        </a>
+                    </li>
+                </ul>
             </section>
 
             <section class="kmv-card kmv-buy">
@@ -174,11 +258,24 @@ watch(minOrder, (m) => {
                         icon="pi pi-shopping-cart"
                         size="small"
                         :loading="buying"
+                        :disabled="requesting"
                         @click="handleBeliLangsung"
                     />
-                    <Button label="Minta Penawaran" size="small" severity="secondary" outlined disabled />
+                    <Button
+                        label="Minta Penawaran"
+                        icon="pi pi-send"
+                        size="small"
+                        severity="secondary"
+                        outlined
+                        :loading="requesting"
+                        :disabled="buying"
+                        @click="handleMintaPenawaran"
+                    />
                 </div>
-                <p class="kmv-note">Fitur minta penawaran multi-vendor menyusul.</p>
+                <p class="kmv-note">
+                    Minta penawaran mengundang penyedia produk ini. Undangan multi-vendor tambahan dapat
+                    dikelola dari modul Penawaran.
+                </p>
             </section>
         </div>
     </div>

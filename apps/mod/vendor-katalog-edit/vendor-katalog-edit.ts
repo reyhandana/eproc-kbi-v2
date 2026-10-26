@@ -1,5 +1,7 @@
 import type { Knex } from 'knex';
 import {
+    katalogItemDokumenDelete,
+    katalogItemDokumenUpload,
     katalogItemGet,
     katalogItemInsert,
     katalogItemUpdate,
@@ -32,6 +34,10 @@ export async function handle(
             return katalogItemInsert(knex, ctx, params);
         case 'item_update':
             return katalogItemUpdate(knex, ctx, params);
+        case 'item_dokumen_upload':
+            return katalogItemDokumenUpload(knex, ctx, params);
+        case 'item_dokumen_delete':
+            return katalogItemDokumenDelete(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

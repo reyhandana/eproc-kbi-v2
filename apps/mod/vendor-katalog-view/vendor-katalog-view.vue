@@ -61,6 +61,9 @@ const status = computed(() => String(detail.value?.katalog_item_status ?? ''));
 /** Riwayat status dari API. */
 const riwayat = computed(() => (Array.isArray(detail.value?.riwayat) ? detail.value.riwayat : []));
 
+/** Lampiran item dari API. */
+const dokumen = computed(() => (Array.isArray(detail.value?.dokumen) ? detail.value.dokumen : []));
+
 /** Boleh ajukan review. */
 const canSubmit = computed(() => status.value === 'draft' || status.value === 'rejected');
 
@@ -87,6 +90,13 @@ function riwayatLabel(dari, ke) {
     const a = STATUS_LABEL[dari] || dari || '—';
     const b = STATUS_LABEL[ke] || ke || '—';
     return `${a} → ${b}`;
+}
+
+/** Apakah lampiran berupa gambar (preview inline). */
+function isImageDokumen(row) {
+    const mime = String(row?.katalog_item_dokumen_mime ?? '');
+    const jenis = String(row?.katalog_item_dokumen_jenis ?? '');
+    return jenis === 'gambar' || mime.startsWith('image/');
 }
 
 /** Muat detail item. */
@@ -247,6 +257,34 @@ watch(
                     <dt>Uraian</dt>
                     <dd class="vkv-uraian">{{ detail.katalog_item_uraian || '—' }}</dd>
                 </dl>
+            </section>
+
+            <section class="vkv-card">
+                <h2 class="vkv-card-title">Dokumen &amp; gambar</h2>
+                <ul v-if="dokumen.length" class="vkv-doc-list">
+                    <li v-for="row in dokumen" :key="row.katalog_item_dokumen_id" class="vkv-doc-item">
+                        <a
+                            v-if="isImageDokumen(row)"
+                            class="vkv-doc-thumb"
+                            :href="row.katalog_item_dokumen_path"
+                            target="_blank"
+                            rel="noopener"
+                        >
+                            <img :src="row.katalog_item_dokumen_path" :alt="row.katalog_item_dokumen_nama" />
+                        </a>
+                        <span v-else class="vkv-doc-icon" aria-hidden="true"><i class="pi pi-file" /></span>
+                        <div class="vkv-doc-meta">
+                            <a
+                                class="vkv-doc-name"
+                                :href="row.katalog_item_dokumen_path"
+                                target="_blank"
+                                rel="noopener"
+                            >{{ row.katalog_item_dokumen_nama }}</a>
+                            <span class="vkv-doc-jenis">{{ row.katalog_item_dokumen_jenis || 'lain' }}</span>
+                        </div>
+                    </li>
+                </ul>
+                <p v-else class="vkv-empty">Belum ada dokumen.</p>
             </section>
 
             <section class="vkv-card">

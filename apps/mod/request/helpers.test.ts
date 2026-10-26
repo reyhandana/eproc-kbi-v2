@@ -31,6 +31,7 @@ function flags(partial: Partial<EprocFlags> = {}): EprocFlags {
         customer_enabled: false,
         tte_enabled: false,
         blast_vendor_enabled: false,
+        katalog_enabled: true,
         ...partial,
     };
 }

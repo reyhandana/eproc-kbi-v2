@@ -1,0 +1,224 @@
+.module-katalog-kontrak-view {
+    --drc-surface: var(--fw-bg2, var(--p-content-background, #fff));
+    --drc-page-bg: var(--fw-bg, var(--p-surface-50, #f4f7fe));
+    --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+    --drc-text-muted: var(--fw-text-muted, #64748b);
+    --drc-border: var(--fw-border, #e2e8f0);
+    --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+    min-width: 0;
+    min-height: 0;
+    width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+    margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+    height: 100%;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex: 1 1 auto;
+    color: var(--drc-text);
+    font-size: var(--fw-font-size-md, 0.875rem);
+}
+
+.module-katalog-kontrak-view .kkv-hero {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    background: var(--drc-surface);
+    border-bottom: 1px solid var(--drc-border);
+}
+
+.module-katalog-kontrak-view .kkv-hero-icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+    color: var(--drc-primary);
+    font-size: 1.15rem;
+}
+
+.module-katalog-kontrak-view .kkv-hero-main {
+    flex: 1;
+    min-width: 12rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.module-katalog-kontrak-view .kkv-title {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.module-katalog-kontrak-view .kkv-kode {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--drc-text-muted);
+}
+
+.module-katalog-kontrak-view .kkv-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+.module-katalog-kontrak-view .kkv-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem 1rem;
+    background: var(--drc-page-bg);
+}
+
+.module-katalog-kontrak-view .kkv-body > * {
+    flex: 0 0 auto;
+}
+
+.module-katalog-kontrak-view .kkv-loading {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.module-katalog-kontrak-view .kkv-card {
+    background: var(--drc-surface);
+    border: 1px solid var(--drc-border);
+    border-radius: 0.75rem;
+    padding: 0.9rem 1rem;
+    max-width: 48rem;
+}
+
+.module-katalog-kontrak-view .kkv-card-title {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.module-katalog-kontrak-view .kkv-dl {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+    margin: 0;
+    font-size: 0.85rem;
+}
+
+.module-katalog-kontrak-view .kkv-dl dt {
+    color: var(--drc-text-muted);
+    margin: 0;
+}
+
+.module-katalog-kontrak-view .kkv-dl dd {
+    margin: 0;
+    font-weight: 500;
+}
+
+.module-katalog-kontrak-view .kkv-uraian {
+    white-space: pre-wrap;
+    font-weight: 400;
+}
+
+.module-katalog-kontrak-view .kkv-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.module-katalog-kontrak-view .kkv-items li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: 0.85rem;
+}
+
+.module-katalog-kontrak-view .kkv-muted {
+    color: var(--drc-text-muted);
+    font-size: 0.82rem;
+    margin-left: 0.35rem;
+}
+
+.module-katalog-kontrak-view .kkv-label {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.8rem;
+}
+
+.module-katalog-kontrak-view .kkv-doc-list {
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.module-katalog-kontrak-view .kkv-doc-item {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.45rem 0.5rem;
+    border: 1px solid var(--drc-border);
+    border-radius: 0.5rem;
+    background: var(--drc-page-bg);
+}
+
+.module-katalog-kontrak-view .kkv-doc-thumb {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.4rem;
+    overflow: hidden;
+    flex: 0 0 auto;
+    border: 1px solid var(--drc-border);
+}
+
+.module-katalog-kontrak-view .kkv-doc-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.module-katalog-kontrak-view .kkv-doc-icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.4rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--drc-primary) 10%, transparent);
+    color: var(--drc-primary);
+    flex: 0 0 auto;
+}
+
+.module-katalog-kontrak-view .kkv-doc-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.module-katalog-kontrak-view .kkv-doc-name {
+    color: var(--drc-primary);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: block;
+}
+
+.module-katalog-kontrak-view .kkv-doc-name:hover {
+    text-decoration: underline;
+}

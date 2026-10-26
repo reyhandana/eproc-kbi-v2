@@ -1,0 +1,188 @@
+.module-katalog-penawaran-view {
+    --drc-surface: var(--fw-bg2, var(--p-content-background, #fff));
+    --drc-page-bg: var(--fw-bg, var(--p-surface-50, #f4f7fe));
+    --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+    --drc-text-muted: var(--fw-text-muted, #64748b);
+    --drc-border: var(--fw-border, #e2e8f0);
+    --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+    min-width: 0;
+    min-height: 0;
+    width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+    margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
+    height: 100%;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex: 1 1 auto;
+    color: var(--drc-text);
+    font-size: var(--fw-font-size-md, 0.875rem);
+}
+
+.module-katalog-penawaran-view .kpv-hero {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    background: var(--drc-surface);
+    border-bottom: 1px solid var(--drc-border);
+}
+
+.module-katalog-penawaran-view .kpv-hero-icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+    color: var(--drc-primary);
+    font-size: 1.15rem;
+}
+
+.module-katalog-penawaran-view .kpv-hero-main {
+    flex: 1;
+    min-width: 12rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.module-katalog-penawaran-view .kpv-title {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.module-katalog-penawaran-view .kpv-kode {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--drc-text-muted);
+}
+
+.module-katalog-penawaran-view .kpv-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+.module-katalog-penawaran-view .kpv-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem 1rem;
+    background: var(--drc-page-bg);
+}
+
+.module-katalog-penawaran-view .kpv-body > * {
+    flex: 0 0 auto;
+}
+
+.module-katalog-penawaran-view .kpv-loading {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.module-katalog-penawaran-view .kpv-card {
+    background: var(--drc-surface);
+    border: 1px solid var(--drc-border);
+    border-radius: 0.75rem;
+    padding: 0.9rem 1rem;
+    max-width: 52rem;
+}
+
+.module-katalog-penawaran-view .kpv-card-title {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.module-katalog-penawaran-view .kpv-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.module-katalog-penawaran-view .kpv-items li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: 0.85rem;
+}
+
+.module-katalog-penawaran-view .kpv-muted {
+    color: var(--drc-text-muted);
+    font-size: 0.82rem;
+}
+
+.module-katalog-penawaran-view .kpv-note {
+    margin: 0.65rem 0 0;
+    font-size: 0.82rem;
+    color: var(--drc-text-muted);
+    white-space: pre-wrap;
+}
+
+.module-katalog-penawaran-view .kpv-vendor {
+    border: 1px solid var(--drc-border);
+    border-radius: 0.65rem;
+    padding: 0.75rem;
+    margin-bottom: 0.65rem;
+}
+
+.module-katalog-penawaran-view .kpv-vendor:last-child {
+    margin-bottom: 0;
+}
+
+.module-katalog-penawaran-view .kpv-vendor-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    align-items: flex-start;
+}
+
+.module-katalog-penawaran-view .kpv-tag {
+    margin-left: 0.5rem;
+}
+
+.module-katalog-penawaran-view .kpv-vendor-total {
+    font-weight: 700;
+    color: var(--drc-primary);
+}
+
+.module-katalog-penawaran-view .kpv-price-lines {
+    list-style: none;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    font-size: 0.82rem;
+    color: var(--drc-text-muted);
+}
+
+.module-katalog-penawaran-view .kpv-vendor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.65rem;
+}
+
+.module-katalog-penawaran-view .kpv-label {
+    display: block;
+    margin: 0.5rem 0 0.25rem;
+    font-size: 0.8rem;
+}
+
+.module-katalog-penawaran-view .kpv-dialog-hint {
+    margin: 0 0 0.5rem;
+    font-size: 0.85rem;
+    color: var(--drc-text-muted);
+}

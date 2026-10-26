@@ -9,8 +9,10 @@ import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
+import AppFileDropzone from '@/components/ui/AppFileDropzone.vue';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
+import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
@@ -33,9 +35,17 @@ const STATUS_LABEL = {
     archived: 'Diarsipkan',
 };
 
+/** Label jenis lampiran. */
+const JENIS_LABEL = {
+    gambar: 'Gambar',
+    brosur: 'Brosur',
+    lain: 'Lainnya',
+};
+
 /** Dispatcher, toast, penutup tab. */
-const { module } = useApi();
+const { module, moduleWithFiles } = useApi();
 const toast = useToast();
+const { confirm } = useSwal();
 const { formatUserFacingError } = useUtils();
 const modulesStore = useModulesStore();
 
@@ -43,10 +53,14 @@ const modulesStore = useModulesStore();
 const loading = ref(false);
 /** Sedang menyimpan. */
 const saving = ref(false);
+/** Sedang mengunggah lampiran. */
+const uploading = ref(false);
 /** Gagal muat halaman. */
 const pageError = ref('');
 /** Gagal validasi atau simpan. */
 const formError = ref('');
+/** Daftar lampiran dari item_get. */
+const dokumen = ref([]);
 /** Isi form item katalog. */
 const form = reactive({
     katalog_item_id: '',
@@ -72,6 +86,12 @@ const isEdit = computed(() => {
 /** Judul header form. */
 const pageTitle = computed(() => (isEdit.value ? 'Ubah item katalog' : 'Tambah item katalog'));
 
+/** Boleh unggah/hapus dokumen (draf atau ditolak + sudah punya PK). */
+const canManageDokumen = computed(() => {
+    const st = String(form.katalog_item_status ?? '');
+    return Boolean(form.katalog_item_id) && (st === 'draft' || st === 'rejected');
+});
+
 /** Severity tag status. */
 function statusSeverity(status) {
     const s = String(status ?? '');
@@ -79,6 +99,13 @@ function statusSeverity(status) {
     if (s === 'pending_review') return 'warn';
     if (s === 'rejected') return 'danger';
     return 'secondary';
+}
+
+/** Apakah path dokumen adalah gambar. */
+function isImageDokumen(row) {
+    const mime = String(row?.katalog_item_dokumen_mime ?? '');
+    const jenis = String(row?.katalog_item_dokumen_jenis ?? '');
+    return jenis === 'gambar' || mime.startsWith('image/');
 }
 
 /** Isi form dari respons item_get. */
@@ -97,6 +124,7 @@ function applyItem(row) {
     form.katalog_item_kategori = String(row.katalog_item_kategori ?? '');
     form.katalog_item_uraian = String(row.katalog_item_uraian ?? '');
     form.katalog_item_status = String(row.katalog_item_status ?? 'draft');
+    dokumen.value = Array.isArray(row.dokumen) ? row.dokumen : [];
 }
 
 /** Muat detail item untuk mode ubah. */
@@ -118,6 +146,7 @@ function resetForm() {
     form.katalog_item_kategori = '';
     form.katalog_item_uraian = '';
     form.katalog_item_status = 'draft';
+    dokumen.value = [];
 }
 
 /** Muat awal sesuai payload tab. */
@@ -196,7 +225,11 @@ async function handleSaveDraft() {
         const id = String(row?.katalog_item_id ?? form.katalog_item_id ?? '').trim();
         if (id) {
             form.katalog_item_id = id;
-            applyItem(row ?? { ...body, katalog_item_id: id });
+            if (row?.dokumen) {
+                applyItem(row);
+            } else {
+                applyItem({ ...row, katalog_item_id: id, dokumen: dokumen.value });
+            }
         }
         toast.success(res.message || 'Item katalog disimpan.');
         notifySaved(id);
@@ -204,6 +237,53 @@ async function handleSaveDraft() {
         formError.value = formatUserFacingError(e);
     } finally {
         saving.value = false;
+    }
+}
+
+/** Unggah lampiran item (setelah PK ada). */
+async function handleDokumenSelect(file) {
+    if (!canManageDokumen.value) {
+        toast.info('Simpan draf item terlebih dahulu sebelum mengunggah lampiran.');
+        return;
+    }
+    uploading.value = true;
+    formError.value = '';
+    try {
+        const res = await moduleWithFiles(
+            MODULE_ID,
+            'item',
+            'dokumen_upload',
+            { katalog_item_id: form.katalog_item_id },
+            { file },
+        );
+        toast.success(res.message || 'Dokumen diunggah.');
+        await loadItem(form.katalog_item_id);
+        notifySaved(form.katalog_item_id);
+    } catch (e) {
+        formError.value = formatUserFacingError(e);
+    } finally {
+        uploading.value = false;
+    }
+}
+
+/** Pesan validasi dropzone lokal. */
+function handleDokumenInvalid(msg) {
+    formError.value = String(msg || 'Berkas tidak valid.');
+}
+
+/** Hapus lampiran setelah konfirmasi. */
+async function handleDokumenDelete(row) {
+    const id = String(row?.katalog_item_dokumen_id ?? '').trim();
+    if (!id || !canManageDokumen.value) return;
+    const ok = await confirm('Hapus dokumen?', 'Berkas akan dihapus dari item katalog.', 'Hapus');
+    if (!ok) return;
+    try {
+        const res = await module(MODULE_ID, 'item', 'dokumen_delete', { katalog_item_dokumen_id: id });
+        toast.success(res.message || 'Dokumen dihapus.');
+        await loadItem(form.katalog_item_id);
+        notifySaved(form.katalog_item_id);
+    } catch (e) {
+        formError.value = formatUserFacingError(e);
     }
 }
 
@@ -295,6 +375,60 @@ watch(
                         <Textarea id="vke-uraian" v-model="form.katalog_item_uraian" rows="4" class="w-full" maxlength="2000" />
                     </div>
                 </div>
+            </section>
+
+            <section class="vke-card">
+                <h2 class="vke-card-title"><i class="pi pi-images" aria-hidden="true" /> Dokumen &amp; gambar</h2>
+                <p v-if="!form.katalog_item_id" class="vke-doc-hint">
+                    Simpan draf terlebih dahulu untuk mengunggah gambar atau brosur.
+                </p>
+                <template v-else>
+                    <AppFileDropzone
+                        accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+                        :max-mb="10"
+                        hint="PDF, gambar, atau Office · Maks. 10 MB"
+                        :uploading="uploading"
+                        :disabled="!canManageDokumen"
+                        @select="handleDokumenSelect"
+                        @invalid="handleDokumenInvalid"
+                    />
+                    <ul v-if="dokumen.length" class="vke-doc-list">
+                        <li v-for="row in dokumen" :key="row.katalog_item_dokumen_id" class="vke-doc-item">
+                            <a
+                                v-if="isImageDokumen(row)"
+                                class="vke-doc-thumb"
+                                :href="row.katalog_item_dokumen_path"
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                <img :src="row.katalog_item_dokumen_path" :alt="row.katalog_item_dokumen_nama" />
+                            </a>
+                            <span v-else class="vke-doc-icon" aria-hidden="true"><i class="pi pi-file" /></span>
+                            <div class="vke-doc-meta">
+                                <a
+                                    class="vke-doc-name"
+                                    :href="row.katalog_item_dokumen_path"
+                                    target="_blank"
+                                    rel="noopener"
+                                >{{ row.katalog_item_dokumen_nama }}</a>
+                                <span class="vke-doc-jenis">
+                                    {{ JENIS_LABEL[row.katalog_item_dokumen_jenis] || row.katalog_item_dokumen_jenis }}
+                                </span>
+                            </div>
+                            <Button
+                                v-if="canManageDokumen"
+                                icon="pi pi-trash"
+                                severity="danger"
+                                text
+                                rounded
+                                size="small"
+                                aria-label="Hapus dokumen"
+                                @click="handleDokumenDelete(row)"
+                            />
+                        </li>
+                    </ul>
+                    <p v-else class="vke-doc-hint">Belum ada lampiran.</p>
+                </template>
             </section>
         </div>
 

@@ -36,6 +36,7 @@ function flags(plan_type: EprocFlags['plan_type']): EprocFlags {
         customer_enabled: false,
         tte_enabled: false,
         blast_vendor_enabled: false,
+        katalog_enabled: true,
     };
 }
 

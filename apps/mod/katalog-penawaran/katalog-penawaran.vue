@@ -1,14 +1,58 @@
 <script setup>
-import Message from 'primevue/message';
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import Button from 'primevue/button';
+import Column from 'primevue/column';
+import DataTable from 'primevue/datatable';
+import IconField from 'primevue/iconfield';
+import InputIcon from 'primevue/inputicon';
+import InputText from 'primevue/inputtext';
+import Select from 'primevue/select';
+import Tag from 'primevue/tag';
+import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useApi } from '@/composables/useApi';
+import { useKatalogPenawaranView } from '@/composables/useKatalogPenawaranView';
+import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import './katalog-penawaran.css';
 
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'katalog-penawaran';
 
-/** Sesi login untuk metadata modul. */
+/** Label status header RFQ. */
+const STATUS_LABEL = {
+    draft: 'Draf',
+    dibuka: 'Dibuka',
+    evaluasi: 'Evaluasi',
+    selesai: 'Selesai',
+    batal: 'Dibatalkan',
+    kedaluwarsa: 'Kedaluwarsa',
+};
+
+/** Opsi filter status. */
+const statusOptions = [
+    { label: 'Semua status', value: '' },
+    ...Object.entries(STATUS_LABEL).map(([value, label]) => ({ label, value })),
+];
+
+/** Payload array dari respons list. */
+function unwrapList(data) {
+    return Array.isArray(data) ? data : (data?.result ?? []);
+}
+
+/** Severity Tag per status. */
+function statusSeverity(status) {
+    const s = String(status ?? '');
+    if (s === 'selesai') return 'success';
+    if (s === 'evaluasi' || s === 'dibuka') return 'warn';
+    if (s === 'batal' || s === 'kedaluwarsa') return 'danger';
+    return 'secondary';
+}
+
+/** Dispatcher + formatter. */
+const { module } = useApi();
+const { formatUserFacingError, formatDate } = useUtils();
 const auth = useAuthStore();
+const { openKatalogPenawaranView } = useKatalogPenawaranView(MODULE_ID);
 
 /** Cari node modul di pohon boot. */
 function findAuthModuleById(nodes, moduleId) {
@@ -23,26 +67,209 @@ function findAuthModuleById(nodes, moduleId) {
     return null;
 }
 
-/** Baris metadata modul ini. */
+/** Metadata modul. */
 const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
-/** Judul dari fw_modules.name. */
+/** Judul halaman. */
 const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Penawaran');
-/** Subjudul dari fw_modules.description. */
+/** Subjudul. */
 const moduleSubtitle = computed(
-    () => String(fwModule.value?.description ?? '').trim() || 'Kelola RFQ multi-vendor dari e-katalog (sisi pembeli).',
+    () => String(fwModule.value?.description ?? '').trim() || 'Kelola permintaan penawaran multi-vendor.',
 );
+/** Grup breadcrumb. */
+const breadcrumbGroup = computed(() => {
+    const head = String(fwModule.value?.menu ?? '').split('/')[0];
+    const parts = head.split(';');
+    return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+
+/** Error halaman. */
+const pageError = ref('');
+/** Loading tabel. */
+const loading = ref(false);
+/** Baris. */
+const rows = ref([]);
+/** Total. */
+const total = ref(0);
+/** Halaman. */
+const page = ref(1);
+/** Limit. */
+const limit = ref(25);
+/** Keyword input. */
+const keyword = ref('');
+/** Keyword diterapkan. */
+const appliedKeyword = ref('');
+/** Filter status. */
+const statusFilter = ref('');
+
+/** Muat daftar RFQ. */
+async function loadList() {
+    loading.value = true;
+    pageError.value = '';
+    try {
+        const res = await module(MODULE_ID, 'penawaran', 'list', {
+            page: page.value,
+            limit: limit.value,
+            keyword: appliedKeyword.value,
+            status: statusFilter.value,
+        });
+        rows.value = unwrapList(res.result);
+        total.value = Number(res.total ?? res.result?.total ?? 0);
+    } catch (e) {
+        pageError.value = formatUserFacingError(e);
+        rows.value = [];
+        total.value = 0;
+    } finally {
+        loading.value = false;
+    }
+}
+
+/** Terapkan pencarian. */
+function applySearch() {
+    appliedKeyword.value = String(keyword.value ?? '').trim();
+    page.value = 1;
+    void loadList();
+}
+
+/** Offset paginator. */
+const first = computed(() => (page.value - 1) * limit.value);
+
+/** Ganti halaman. */
+function onPage(event) {
+    page.value = (event.page ?? 0) + 1;
+    if (event.rows) limit.value = event.rows;
+    void loadList();
+}
+
+onMounted(() => {
+    void loadList();
+});
 </script>
 
 <template>
     <div class="module-katalog-penawaran">
         <div class="ek-page">
-            <header class="ek-page-header">
-                <h1 class="ek-title">{{ moduleTitle }}</h1>
-                <p v-if="moduleSubtitle" class="ek-subtitle">{{ moduleSubtitle }}</p>
+            <nav v-if="breadcrumbGroup" class="ek-crumb" aria-label="Breadcrumb">
+                <i class="pi pi-home ek-crumb-icon" aria-hidden="true" />
+                <span>{{ breadcrumbGroup }}</span>
+                <span class="ek-crumb-sep">›</span>
+                <span class="ek-crumb-current">{{ moduleTitle }}</span>
+            </nav>
+
+            <header class="ek-header">
+                <div>
+                    <h1 class="ek-title">{{ moduleTitle }}</h1>
+                    <p v-if="moduleSubtitle" class="ek-subtitle">{{ moduleSubtitle }}</p>
+                </div>
             </header>
-            <Message severity="info" :closable="false">
-                Modul ini sudah terdaftar di menu. Antarmuka lengkap menyusul setelah skema data e-katalog diterapkan.
-            </Message>
+
+            <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+            <section class="ek-card ek-filter">
+                <Select
+                    v-model="statusFilter"
+                    :options="statusOptions"
+                    option-label="label"
+                    option-value="value"
+                    placeholder="Semua status"
+                    size="small"
+                    class="ek-status"
+                    @change="
+                        page = 1;
+                        loadList();
+                    "
+                />
+                <IconField class="ek-search">
+                    <InputIcon class="pi pi-search" />
+                    <InputText
+                        v-model="keyword"
+                        size="small"
+                        class="w-full"
+                        placeholder="Cari kode atau judul…"
+                        @keyup.enter="applySearch"
+                    />
+                </IconField>
+                <Button label="Cari" icon="pi pi-search" size="small" @click="applySearch" />
+                <Button
+                    icon="pi pi-refresh"
+                    severity="secondary"
+                    outlined
+                    size="small"
+                    aria-label="Muat ulang"
+                    @click="loadList"
+                />
+            </section>
+
+            <section class="ek-card ek-table-card">
+                <div class="ek-table-scroll">
+                    <DataTable
+                        :value="rows"
+                        :loading="loading"
+                        data-key="katalog_penawaran_id"
+                        size="small"
+                        striped-rows
+                        lazy
+                    >
+                        <Column header="Kode / Judul" style="min-width: 14rem">
+                            <template #body="{ data }">
+                                <button
+                                    type="button"
+                                    class="ek-link"
+                                    @click="openKatalogPenawaranView(data)"
+                                >
+                                    {{ data.katalog_penawaran_kode }}
+                                </button>
+                                <div class="ek-sub">{{ data.katalog_penawaran_judul }}</div>
+                            </template>
+                        </Column>
+                        <Column header="Status" style="width: 9rem">
+                            <template #body="{ data }">
+                                <Tag
+                                    :value="STATUS_LABEL[data.katalog_penawaran_status] || data.katalog_penawaran_status"
+                                    :severity="statusSeverity(data.katalog_penawaran_status)"
+                                />
+                            </template>
+                        </Column>
+                        <Column header="Vendor" style="width: 6rem">
+                            <template #body="{ data }">
+                                {{ data.vendor_count ?? '—' }}
+                            </template>
+                        </Column>
+                        <Column header="Butuh" style="width: 8rem">
+                            <template #body="{ data }">
+                                {{
+                                    data.katalog_penawaran_tanggal_butuh
+                                        ? formatDate(data.katalog_penawaran_tanggal_butuh, 'DM3Y')
+                                        : '—'
+                                }}
+                            </template>
+                        </Column>
+                        <Column header="Aksi" style="width: 5rem">
+                            <template #body="{ data }">
+                                <Button
+                                    icon="pi pi-eye"
+                                    text
+                                    rounded
+                                    size="small"
+                                    aria-label="Lihat detail"
+                                    @click="openKatalogPenawaranView(data)"
+                                />
+                            </template>
+                        </Column>
+                        <template #empty>
+                            <p class="ek-empty">Belum ada permintaan penawaran.</p>
+                        </template>
+                    </DataTable>
+                </div>
+                <footer v-if="total > 0" class="ek-pager">
+                    <AppPaginatorBar
+                        :first="first"
+                        :rows="limit"
+                        :total-records="total"
+                        record-label="penawaran"
+                        @page="onPage"
+                    />
+                </footer>
+            </section>
         </div>
     </div>
 </template>

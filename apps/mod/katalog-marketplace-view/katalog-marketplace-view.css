@@ -147,6 +147,51 @@
     color: var(--drc-text-muted);
 }
 
+.module-katalog-marketplace-view .kmv-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+    gap: 0.5rem;
+}
+
+.module-katalog-marketplace-view .kmv-gallery-item {
+    display: block;
+    aspect-ratio: 1;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    border: 1px solid var(--drc-border);
+    background: var(--drc-page-bg);
+}
+
+.module-katalog-marketplace-view .kmv-gallery-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.module-katalog-marketplace-view .kmv-files {
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0.65rem 0 0;
+    border-top: 1px solid var(--drc-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.module-katalog-marketplace-view .kmv-files a {
+    color: var(--drc-primary);
+    text-decoration: none;
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.module-katalog-marketplace-view .kmv-files a:hover {
+    text-decoration: underline;
+}
+
 @media (max-width: 768px) {
     .module-katalog-marketplace-view .kmv-body {
         grid-template-columns: 1fr;

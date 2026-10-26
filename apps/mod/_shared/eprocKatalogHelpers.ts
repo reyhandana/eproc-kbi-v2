@@ -28,6 +28,15 @@ export const KATALOG_MSG = {
     PENAWARAN_VENDOR_ROW: 'Undangan penyedia tidak ditemukan pada penawaran ini.',
     PENAWARAN_HARGA_REQUIRED: 'Isi harga untuk setiap baris yang ditawarkan.',
     PENAWARAN_ALREADY_DECIDED: 'Penawaran ini sudah selesai diputuskan.',
+    KONTRAK_NOT_FOUND: 'Kontrak katalog tidak ditemukan.',
+    KONTRAK_STATUS_COMPLETE: 'Hanya kontrak aktif yang dapat diselesaikan.',
+    KONTRAK_STATUS_CANCEL: 'Kontrak ini tidak dapat dibatalkan.',
+    DISABLED: 'Fitur e-katalog belum diaktifkan untuk organisasi Anda. Hubungi pengelola sistem.',
+    DOKUMEN_NOT_FOUND: 'Dokumen katalog tidak ditemukan.',
+    DOKUMEN_STATUS: 'Dokumen hanya dapat diunggah atau dihapus saat item berstatus draf atau ditolak.',
+    KONTRAK_DOKUMEN_NOT_FOUND: 'Dokumen kontrak tidak ditemukan.',
+    KONTRAK_DOKUMEN_STATUS:
+        'Dokumen hanya dapat diunggah atau dihapus saat kontrak berstatus draf atau aktif.',
 } as const;
 
 /** Status item katalog. */
@@ -224,4 +233,67 @@ export function resolveKatalogPenawaranSort(
 /** Format kode RFQ: RFQ-YYYY-NNNN. */
 export function formatKatalogPenawaranKode(year: number, seq: number): string {
     return `RFQ-${year}-${String(seq).padStart(4, '0')}`;
+}
+
+/** Status kontrak katalog. */
+export const KATALOG_KONTRAK_STATUS = ['draft', 'aktif', 'selesai', 'batal'] as const;
+
+/** Tipe status kontrak. */
+export type KatalogKontrakStatus = (typeof KATALOG_KONTRAK_STATUS)[number];
+
+/** Label status kontrak. */
+export const KATALOG_KONTRAK_STATUS_LABEL: Record<KatalogKontrakStatus, string> = {
+    draft: 'Draf',
+    aktif: 'Aktif',
+    selesai: 'Selesai',
+    batal: 'Dibatalkan',
+};
+
+/** Label sumber kontrak. */
+export const KATALOG_KONTRAK_SUMBER_LABEL: Record<'langsung' | 'penawaran', string> = {
+    langsung: 'Beli langsung',
+    penawaran: 'Hasil penawaran',
+};
+
+/** Whitelist urutan list kontrak. */
+export const KATALOG_KONTRAK_SORT_FIELDS = {
+    katalog_kontrak_kode: 'kk.katalog_kontrak_kode',
+    katalog_kontrak_judul: 'kk.katalog_kontrak_judul',
+    katalog_kontrak_status: 'kk.katalog_kontrak_status',
+    katalog_kontrak_nilai: 'kk.katalog_kontrak_nilai',
+    updated_at: 'kk.updated_at',
+    created_at: 'kk.created_at',
+} as const;
+
+/** Kontrak aktif boleh diselesaikan. */
+export function canCompleteKontrak(status: string): boolean {
+    return String(status ?? '') === 'aktif';
+}
+
+/** Draft/aktif boleh dibatalkan. */
+export function canCancelKontrak(status: string): boolean {
+    const s = String(status ?? '');
+    return s === 'draft' || s === 'aktif';
+}
+
+/** Draft/aktif boleh kelola lampiran kontrak. */
+export function canManageKontrakDokumen(status: string): boolean {
+    const s = String(status ?? '');
+    return s === 'draft' || s === 'aktif';
+}
+
+/** Resolve sort kontrak. */
+export function resolveKatalogKontrakSort(
+    sortField: unknown,
+    sortOrder: unknown,
+): { column: string; direction: 'asc' | 'desc' } {
+    const key = String(sortField ?? '').trim();
+    const column =
+        key && key in KATALOG_KONTRAK_SORT_FIELDS
+            ? KATALOG_KONTRAK_SORT_FIELDS[key as keyof typeof KATALOG_KONTRAK_SORT_FIELDS]
+            : KATALOG_KONTRAK_SORT_FIELDS.updated_at;
+    const orderRaw = String(sortOrder ?? '').toLowerCase();
+    const direction: 'asc' | 'desc' =
+        orderRaw === 'asc' || orderRaw === '1' || orderRaw === 'ascending' ? 'asc' : 'desc';
+    return { column, direction };
 }

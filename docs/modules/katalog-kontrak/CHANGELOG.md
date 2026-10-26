@@ -1,10 +1,13 @@
 # Changelog: katalog-kontrak
 
-Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
-
-## 2026-10-26 — Stub menu
+## 2026-10-26 — Gelombang C
 
 ### Added
 
-- Registrasi menu + RBAC (`data_list`) lewat skrip `347_insert_katalog_menu_modules.sql`.
-- Stub handler/Vue: placeholder halaman sampai DDL dan UI penuh.
+- UI daftar kontrak + buka `katalog-kontrak-view`.
+- Handler `kontrak_list` / `kontrak_get`.
+- RBAC di `358_insert_katalog_wave_c_modules.sql`.
+
+### Changed
+
+- Mengganti stub placeholder menu.

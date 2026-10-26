@@ -2,45 +2,41 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Stub menu (UI/DDL menyusul) |
+| Status | Gelombang C (aktif) |
 | Plan | `docs/plans/22-e-katalog.md` |
-| Requirement | Kandidat / Pluggable e-katalog (belum ada FSD khusus) |
 
 ## Tujuan Modul
 
-Kontrak dari beli langsung atau hasil penawaran.
+Daftar kontrak e-katalog sisi pembeli (beli langsung atau hasil RFQ).
 
 ## Flow
 
-1. Pengguna membuka menu → stub menampilkan info bahwa fitur sedang disiapkan.
-2. Gelombang berikutnya: DDL `katalog_*` + list/detail/form sesuai plan 22.
+1. Kontrak dibuat otomatis dari marketplace (beli langsung) atau terima RFQ.
+2. List di sini → detail `katalog-kontrak-view` (selesaikan / batalkan).
 
-### Status / state
+### Status
 
-Belum ada transaksi domain di stub ini.
+`draft` → `aktif` → `selesai` | `batal`
 
 ## Aktor
 
-| `group_id` | Peran di modul ini |
-|------------|-------------------|
-| `developer` | Akses penuh |
-| (lihat plan 22 §6) | Sesuai modul |
+| `group_id` | Peran |
+|------------|-------|
+| `developer` | Penuh |
+| `unit-pemohon` / `tim-pengadaan` | List + buka detail |
 
 ## Tabel DB
 
-Belum — menunggu skrip DDL ≥348.
+**Dibaca:** `katalog_kontrak`, `vendor`
 
-## Hubungan dengan Modul Lain
+## option/action
 
-Cluster e-katalog: `vendor-katalog`, `katalog-marketplace`, `katalog-review`, `katalog-penawaran`, `katalog-kontrak` (+ sisi vendor). Interaksi lewat tabel domain bersama, bukan `module('modul-lain')` dari Vue.
+| action_id | option | action | log |
+|-----------|--------|--------|-----|
+| `data_list` | data | list | 0 |
+| `kontrak_list` | kontrak | list | 0 |
+| `kontrak_get` | kontrak | get | 0 |
 
-## Daftar option/action
+## `_shared`
 
-| action_id | option | action | Deskripsi | log |
-|-----------|--------|--------|-----------|-----|
-| `data_list` | `data` | `list` | Stub daftar kosong | 0 |
-
-## Bukan Tanggung Jawab Modul Ini
-
-- Mesin tahap tender / bidding / evaluasi paket
-- Bridge wajib ke cluster `contract*`
+`eprocKatalogService`, `eprocKatalogHelpers`

@@ -22,15 +22,16 @@ Pembeli internal (grup pengadaan sesuai RBAC plan 22).
 
 ## Tabel DB
 
-Baca `katalog_item`; tulis `katalog_kontrak` + `katalog_kontrak_item`.
+Baca `katalog_item` + `katalog_item_dokumen`; tulis `katalog_kontrak` + `katalog_kontrak_item` (+ undangan penawaran bila RFQ).
 
 ## Hubungan Modul
 
-Hanya modul ini untuk beli langsung; penawaran multi-vendor menyusul (`katalog-penawaran`).
+Beli langsung dan minta penawaran dari layar ini; detail RFQ/kontrak dibuka lewat composable ke modul view terkait.
 
 ## option/action
 
 | action_id | Deskripsi |
 |-----------|-----------|
-| `item_get` | Detail published |
+| `item_get` | Detail published (+ dokumen) |
 | `kontrak_beli_langsung` | Buat kontrak aktif |
+| `penawaran_create` | Buat RFQ ke vendor produk |

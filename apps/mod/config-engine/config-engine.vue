@@ -56,6 +56,7 @@ const form = reactive({
   customer_enabled: false,
   tte_enabled: false,
   blast_vendor_enabled: false,
+  katalog_enabled: true,
 });
 
 /** Opsi jenis rencana. */
@@ -114,6 +115,7 @@ function applyConfig(payload) {
   form.customer_enabled = Boolean(flags?.customer_enabled);
   form.tte_enabled = Boolean(flags?.tte_enabled);
   form.blast_vendor_enabled = Boolean(flags?.blast_vendor_enabled);
+  form.katalog_enabled = flags?.katalog_enabled !== false;
   isDefault.value = Boolean(row?.is_default);
   tenantConfigId.value = row?.tenant_config_id ?? null;
 }
@@ -152,6 +154,7 @@ async function saveConfig() {
       customer_enabled: form.customer_enabled,
       tte_enabled: form.tte_enabled,
       blast_vendor_enabled: form.blast_vendor_enabled,
+      katalog_enabled: form.katalog_enabled,
       extensions: { plan_binding: form.plan_binding },
     });
     applyConfig(res);
@@ -353,6 +356,14 @@ onMounted(() => {
                   input-id="ece-blast"
                 />
                 <label for="ece-blast">Blast pemberitahuan vendor aktif</label>
+              </div>
+              <div class="ece-toggle-row">
+                <ToggleSwitch
+                  v-model="form.katalog_enabled"
+                  :disabled="!canUpdate"
+                  input-id="ece-katalog"
+                />
+                <label for="ece-katalog">E-katalog (marketplace &amp; kontrak katalog) aktif</label>
               </div>
             </section>
 

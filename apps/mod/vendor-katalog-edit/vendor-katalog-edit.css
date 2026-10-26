@@ -134,6 +134,86 @@
     color: var(--p-red-500, #ef4444);
 }
 
+.module-vendor-katalog-edit .vke-doc-hint {
+    margin: 0.5rem 0 0;
+    color: var(--drc-text-muted);
+    font-size: 0.82rem;
+}
+
+.module-vendor-katalog-edit .vke-doc-list {
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.module-vendor-katalog-edit .vke-doc-item {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.45rem 0.5rem;
+    border: 1px solid var(--drc-border);
+    border-radius: 0.5rem;
+    background: var(--drc-page-bg);
+}
+
+.module-vendor-katalog-edit .vke-doc-thumb {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.4rem;
+    overflow: hidden;
+    flex: 0 0 auto;
+    border: 1px solid var(--drc-border);
+}
+
+.module-vendor-katalog-edit .vke-doc-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.module-vendor-katalog-edit .vke-doc-icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.4rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--drc-primary) 10%, transparent);
+    color: var(--drc-primary);
+    flex: 0 0 auto;
+}
+
+.module-vendor-katalog-edit .vke-doc-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.module-vendor-katalog-edit .vke-doc-name {
+    color: var(--drc-primary);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.module-vendor-katalog-edit .vke-doc-name:hover {
+    text-decoration: underline;
+}
+
+.module-vendor-katalog-edit .vke-doc-jenis {
+    color: var(--drc-text-muted);
+    font-size: 0.75rem;
+}
+
 @media (max-width: 768px) {
     .module-vendor-katalog-edit .vke-fields {
         grid-template-columns: 1fr;

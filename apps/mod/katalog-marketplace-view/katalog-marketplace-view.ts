@@ -2,6 +2,7 @@ import type { Knex } from 'knex';
 import {
     katalogItemGet,
     katalogKontrakBeliLangsung,
+    katalogPenawaranCreate,
     type KatalogCtx,
 } from '../_shared/eprocKatalogService.js';
 import { listResponse } from '../_shared/fwModuleHelpers.js';
@@ -12,7 +13,7 @@ type Ctx = KatalogCtx & {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** Handler detail marketplace + beli langsung. */
+/** Handler detail marketplace + beli langsung + buat RFQ. */
 export async function handle(
     knex: Knex,
     ctx: Ctx,
@@ -29,6 +30,8 @@ export async function handle(
             return katalogItemGet(knex, ctx, params, { publishedOnly: true });
         case 'kontrak_beli_langsung':
             return katalogKontrakBeliLangsung(knex, ctx, params);
+        case 'penawaran_create':
+            return katalogPenawaranCreate(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

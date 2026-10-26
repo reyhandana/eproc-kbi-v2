@@ -14,6 +14,8 @@ export type EprocFlags = {
     customer_enabled: boolean;
     tte_enabled: boolean;
     blast_vendor_enabled: boolean;
+    /** Modul cluster e-katalog (marketplace / RFQ / kontrak katalog). */
+    katalog_enabled: boolean;
 };
 
 /** Enum plan_type yang diizinkan. */
@@ -42,6 +44,7 @@ export const EPROC_FLAG_KEYS = [
     'customer_enabled',
     'tte_enabled',
     'blast_vendor_enabled',
+    'katalog_enabled',
 ] as const;
 
 /** Nilai default feature flag tenant. */
@@ -58,6 +61,8 @@ export function defaultFlags(): EprocFlags {
         customer_enabled: false,
         tte_enabled: false,
         blast_vendor_enabled: false,
+        /** Default on agar cluster e-katalog MVP tetap jalan tanpa ubah config. */
+        katalog_enabled: true,
     };
 }
 
@@ -106,6 +111,8 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
     const tteEnabled = src.tte_enabled === undefined ? base.tte_enabled : src.tte_enabled;
     const blastEnabled =
         src.blast_vendor_enabled === undefined ? base.blast_vendor_enabled : src.blast_vendor_enabled;
+    const katalogEnabled =
+        src.katalog_enabled === undefined ? base.katalog_enabled : src.katalog_enabled;
 
     if (!isOneOf(planType, PLAN_TYPES)) {
         return null;
@@ -140,6 +147,9 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
     if (typeof blastEnabled !== 'boolean') {
         return null;
     }
+    if (typeof katalogEnabled !== 'boolean') {
+        return null;
+    }
 
     return {
         plan_type: planType,
@@ -153,6 +163,7 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
         customer_enabled: customerEnabled,
         tte_enabled: tteEnabled,
         blast_vendor_enabled: blastEnabled,
+        katalog_enabled: katalogEnabled,
     };
 }
 

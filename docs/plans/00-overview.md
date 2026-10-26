@@ -64,7 +64,7 @@
 | `laporan` | [16](16-laporan.md) | 1 | Inti |
 | `inventory` | [17](17-inventory.md) | 3 | Pluggable |
 | `customer` | [18](18-customer.md) | 3 | Pluggable |
-| `vendor-katalog` / `katalog-marketplace` / `katalog-review` / penawaran & kontrak katalog | [22](22-e-katalog.md) | Pluggable | E-Katalog (menu stub → DDL/UI) |
+| `vendor-katalog` / `katalog-marketplace` / `katalog-review` / penawaran & kontrak katalog | [22](22-e-katalog.md) | Pluggable | E-Katalog gelombang A–C aktif (flag `katalog_enabled`) |
 | Verifikasi ujung-ke-ujung | [19](19-verifikasi-sistem.md) | 1–3 | — |
 
 ## Urutan ketergantungan

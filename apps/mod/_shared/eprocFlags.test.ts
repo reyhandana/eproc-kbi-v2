@@ -26,6 +26,7 @@ const EXPECTED_DEFAULTS: EprocFlags = {
     customer_enabled: false,
     tte_enabled: false,
     blast_vendor_enabled: false,
+    katalog_enabled: true,
 };
 
 /** Mock Knex yang mengembalikan baris tenant_config (atau undefined). */
@@ -58,6 +59,7 @@ describe('parseFlagsFromJson', () => {
             customer_enabled: false,
             tte_enabled: false,
             blast_vendor_enabled: false,
+            katalog_enabled: true,
             plan_binding: 'strict',
         });
         assert.deepEqual(flags, {
@@ -72,6 +74,7 @@ describe('parseFlagsFromJson', () => {
             customer_enabled: false,
             tte_enabled: false,
             blast_vendor_enabled: false,
+            katalog_enabled: true,
         });
     });
 
@@ -152,6 +155,7 @@ describe('loadFlags', () => {
             customer_enabled: false,
             tte_enabled: false,
             blast_vendor_enabled: false,
+            katalog_enabled: true,
         };
         const knex = mockKnexForTenantConfig({
             tenant_config_json: { ...stored, plan_binding: 'loose' },

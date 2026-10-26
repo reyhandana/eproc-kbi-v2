@@ -1,11 +1,15 @@
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
+import { loadFlags } from './eprocFlags.js';
 import {
     KATALOG_MSG,
     canArchiveItemStatus,
     canBuyerDecidePenawaran,
+    canCancelKontrak,
     canCancelPenawaran,
+    canCompleteKontrak,
     canEditItemStatus,
+    canManageKontrakDokumen,
     canSubmitItemStatus,
     canVendorRespondPenawaran,
     formatKatalogItemKode,
@@ -15,8 +19,15 @@ import {
     requireNonNegNumber,
     requirePositiveNumber,
     resolveKatalogItemSort,
+    resolveKatalogKontrakSort,
     resolveKatalogPenawaranSort,
 } from './eprocKatalogHelpers.js';
+import {
+    saveKatalogItemFile,
+    saveKatalogKontrakFile,
+    validateKatalogItemUpload,
+    validateKatalogKontrakUpload,
+} from './katalogFileStorage.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
 import { resolveVendorId } from './eprocVendorHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
@@ -24,6 +35,15 @@ import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpe
 
 /** Konteks dispatcher e-katalog. */
 export type KatalogCtx = EprocCtx & { userId: string };
+
+/** Tolak akses bila flag katalog_enabled=false. */
+async function assertKatalogEnabled(knex: Knex, ctx: KatalogCtx): Promise<void> {
+    const tenantId = resolveTenantId(ctx);
+    const flags = await loadFlags(knex, tenantId);
+    if (!flags.katalog_enabled) {
+        throw errValidate(KATALOG_MSG.DISABLED);
+    }
+}
 
 /** Ambil vendor aktif milik user; lempar bila tidak ada / tidak aktif. */
 async function requireActiveVendor(knex: Knex, ctx: KatalogCtx): Promise<{ vendorId: string; tenantId: string }> {
@@ -131,6 +151,7 @@ export async function katalogItemListVendor(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params, 25);
     const { column, direction } = resolveKatalogItemSort(params.sort_field, params.sort_order);
@@ -180,6 +201,7 @@ export async function katalogItemGet(
     params: Record<string, unknown>,
     opts: { ownVendor?: boolean; publishedOnly?: boolean } = {},
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const tenantId = resolveTenantId(ctx);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
     const q = knex('katalog_item as ki')
@@ -214,6 +236,98 @@ export async function katalogItemGet(
         .limit(50);
 
     return { ...(row as object), dokumen, riwayat };
+}
+
+/** Unggah lampiran item katalog (own-data; hanya draft/rejected). */
+export async function katalogItemDokumenUpload(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown>,
+): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
+    const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
+    const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
+
+    const item = await knex('katalog_item')
+        .where({ katalog_item_id: itemId, tenant_id: tenantId, vendor_id: vendorId })
+        .first();
+    if (!item) throw errValidate(KATALOG_MSG.NOT_FOUND);
+    const status = String((item as { katalog_item_status?: unknown }).katalog_item_status ?? '');
+    if (!canEditItemStatus(status)) throw errValidate(KATALOG_MSG.DOKUMEN_STATUS);
+
+    const { ext, mime, jenis } = validateKatalogItemUpload(
+        params.file_name,
+        params.file,
+        params.katalog_item_dokumen_jenis ?? params.jenis,
+    );
+    const path = await saveKatalogItemFile(itemId, jenis, ext, params.file as Buffer);
+    const nama = String(params.file_name ?? `dokumen.${ext}`).trim().slice(0, 255) || `dokumen.${ext}`;
+
+    const maxUrut = await knex('katalog_item_dokumen')
+        .where({ katalog_item_id: itemId, tenant_id: tenantId })
+        .max({ m: 'katalog_item_dokumen_urut' })
+        .first();
+    const urut = Number((maxUrut as { m?: number | null } | undefined)?.m ?? 0) + 1;
+
+    const [row] = await knex('katalog_item_dokumen')
+        .insert({
+            tenant_id: tenantId,
+            katalog_item_id: itemId,
+            katalog_item_dokumen_nama: nama,
+            katalog_item_dokumen_mime: mime,
+            katalog_item_dokumen_path: path,
+            katalog_item_dokumen_jenis: jenis,
+            katalog_item_dokumen_urut: urut,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+        })
+        .returning('*');
+
+    await writeAudit(knex, {
+        tenantId,
+        entity: 'katalog_item_dokumen',
+        id: String((row as { katalog_item_dokumen_id: string }).katalog_item_dokumen_id),
+        action: 'upload',
+        after: row,
+        userId: ctx.userId,
+    });
+
+    return { result: row, message: 'Dokumen berhasil diunggah.' };
+}
+
+/** Hapus lampiran item katalog (own-data; hanya draft/rejected). */
+export async function katalogItemDokumenDelete(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown>,
+): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
+    const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
+    const dokumenId = requireKatalogText(params.katalog_item_dokumen_id, KATALOG_MSG.DOKUMEN_NOT_FOUND);
+
+    const doc = await knex('katalog_item_dokumen as d')
+        .innerJoin('katalog_item as ki', 'ki.katalog_item_id', 'd.katalog_item_id')
+        .where('d.katalog_item_dokumen_id', dokumenId)
+        .where('d.tenant_id', tenantId)
+        .where('ki.vendor_id', vendorId)
+        .select('d.*', 'ki.katalog_item_status')
+        .first();
+    if (!doc) throw errValidate(KATALOG_MSG.DOKUMEN_NOT_FOUND);
+    if (!canEditItemStatus(String((doc as { katalog_item_status?: unknown }).katalog_item_status ?? ''))) {
+        throw errValidate(KATALOG_MSG.DOKUMEN_STATUS);
+    }
+
+    await knex('katalog_item_dokumen').where({ katalog_item_dokumen_id: dokumenId }).del();
+    await writeAudit(knex, {
+        tenantId,
+        entity: 'katalog_item_dokumen',
+        id: dokumenId,
+        action: 'delete',
+        before: doc,
+        userId: ctx.userId,
+    });
+
+    return { result: { ok: true }, message: 'Dokumen dihapus.' };
 }
 
 /** Payload insert/update item. */
@@ -253,6 +367,7 @@ export async function katalogItemInsert(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const p = parseItemPayload(params, false);
 
@@ -314,6 +429,7 @@ export async function katalogItemUpdate(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
     const p = parseItemPayload(params, false);
@@ -390,6 +506,7 @@ export async function katalogItemSubmit(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
 
@@ -432,6 +549,7 @@ export async function katalogItemArchive(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
 
@@ -466,6 +584,7 @@ export async function katalogItemListReview(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const tenantId = resolveTenantId(ctx);
     const { page, limit, offset } = parsePageLimit(params, 25);
     const { column, direction } = resolveKatalogItemSort(params.sort_field, params.sort_order);
@@ -514,6 +633,7 @@ export async function katalogItemReviewDecide(
     params: Record<string, unknown>,
     decision: 'approve' | 'reject' | 'return',
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const tenantId = resolveTenantId(ctx);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
     const catatan = String(params.catatan ?? '').trim();
@@ -572,6 +692,7 @@ export async function katalogItemBrowse(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const tenantId = resolveTenantId(ctx);
     const { page, limit, offset } = parsePageLimit(params, 24);
     const { column, direction } = resolveKatalogItemSort(params.sort_field, params.sort_order);
@@ -625,6 +746,7 @@ export async function katalogKontrakBeliLangsung(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const tenantId = resolveTenantId(ctx);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
     const qty = requirePositiveNumber(params.qty ?? 1, KATALOG_MSG.QTY_INVALID);
@@ -741,6 +863,7 @@ export async function katalogPenawaranListBuyer(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const tenantId = resolveTenantId(ctx);
     const { page, limit, offset } = parsePageLimit(params, 25);
     const { column, direction } = resolveKatalogPenawaranSort(params.sort_field, params.sort_order);
@@ -803,6 +926,7 @@ export async function katalogPenawaranListVendor(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params, 25);
     const { column, direction } = resolveKatalogPenawaranSort(params.sort_field, params.sort_order);
@@ -853,6 +977,7 @@ export async function katalogPenawaranGet(
     params: Record<string, unknown>,
     opts: { vendorOnly?: boolean } = {},
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const tenantId = resolveTenantId(ctx);
     const penawaranId = requireKatalogText(params.katalog_penawaran_id, KATALOG_MSG.PENAWARAN_NOT_FOUND);
 
@@ -927,6 +1052,7 @@ export async function katalogPenawaranCreate(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const tenantId = resolveTenantId(ctx);
     const judul = requireKatalogText(params.katalog_penawaran_judul ?? params.judul, KATALOG_MSG.PENAWARAN_JUDUL_REQUIRED);
     const catatan = params.katalog_penawaran_catatan !== undefined
@@ -1072,6 +1198,7 @@ export async function katalogPenawaranVendorRespond(
     params: Record<string, unknown>,
     mode: 'tawar' | 'tolak' = 'tawar',
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const penawaranId = requireKatalogText(params.katalog_penawaran_id, KATALOG_MSG.PENAWARAN_NOT_FOUND);
     const catatan = String(params.catatan ?? params.katalog_penawaran_vendor_catatan ?? '').trim() || null;
@@ -1194,6 +1321,7 @@ export async function katalogPenawaranBuyerDecide(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const tenantId = resolveTenantId(ctx);
     const penawaranId = requireKatalogText(params.katalog_penawaran_id, KATALOG_MSG.PENAWARAN_NOT_FOUND);
     const pvId = requireKatalogText(params.katalog_penawaran_vendor_id, KATALOG_MSG.PENAWARAN_VENDOR_ROW);
@@ -1370,6 +1498,7 @@ export async function katalogPenawaranCancel(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
     const tenantId = resolveTenantId(ctx);
     const penawaranId = requireKatalogText(params.katalog_penawaran_id, KATALOG_MSG.PENAWARAN_NOT_FOUND);
     const catatan = String(params.catatan ?? '').trim() || null;
@@ -1408,4 +1537,337 @@ export async function katalogPenawaranCancel(
     });
 
     return { result: { ok: true }, message: 'Permintaan penawaran dibatalkan.' };
+}
+
+/** Daftar kontrak katalog sisi pembeli (tenant). */
+export async function katalogKontrakListBuyer(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown>,
+): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
+    const tenantId = resolveTenantId(ctx);
+    const { page, limit, offset } = parsePageLimit(params, 25);
+    const { column, direction } = resolveKatalogKontrakSort(params.sort_field, params.sort_order);
+
+    const base = () => {
+        const q = knex('katalog_kontrak as kk')
+            .leftJoin('vendor as v', 'v.vendor_id', 'kk.vendor_id')
+            .where('kk.tenant_id', tenantId);
+        const status = String(params.status ?? params.katalog_kontrak_status ?? '').trim();
+        if (status) void q.andWhere('kk.katalog_kontrak_status', status);
+        const sumber = String(params.sumber ?? params.katalog_kontrak_sumber ?? '').trim();
+        if (sumber) void q.andWhere('kk.katalog_kontrak_sumber', sumber);
+        applyKeywordIlike(q, String(params.keyword ?? ''), [
+            'kk.katalog_kontrak_kode',
+            'kk.katalog_kontrak_judul',
+            'v.vendor_nama',
+        ]);
+        return q;
+    };
+
+    const countRow = await base().clone().count<{ c: string }>({ c: '*' }).first();
+    const total = Number(countRow?.c ?? 0);
+    const rows = await base()
+        .clone()
+        .select(
+            'kk.katalog_kontrak_id',
+            'kk.katalog_kontrak_kode',
+            'kk.katalog_kontrak_judul',
+            'kk.katalog_kontrak_status',
+            'kk.katalog_kontrak_sumber',
+            'kk.katalog_kontrak_nilai',
+            'kk.katalog_kontrak_mulai',
+            'kk.katalog_kontrak_akhir',
+            'kk.vendor_id',
+            'kk.created_at',
+            'kk.updated_at',
+            'v.vendor_nama',
+        )
+        .orderBy(column, direction)
+        .limit(limit)
+        .offset(offset);
+
+    const statusRows = await knex('katalog_kontrak as kk')
+        .where({ 'kk.tenant_id': tenantId })
+        .select('kk.katalog_kontrak_status')
+        .count<{ katalog_kontrak_status: string; c: string }>({ c: '*' })
+        .groupBy('kk.katalog_kontrak_status');
+    const status_counts: Record<string, number> = {};
+    for (const r of statusRows) {
+        status_counts[String(r.katalog_kontrak_status)] = Number(r.c ?? 0);
+    }
+
+    return {
+        ...listResponse(rows, total, page, limit),
+        summary: { status_counts },
+    };
+}
+
+/** Daftar kontrak milik vendor login. */
+export async function katalogKontrakListVendor(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown>,
+): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
+    const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
+    const { page, limit, offset } = parsePageLimit(params, 25);
+    const { column, direction } = resolveKatalogKontrakSort(params.sort_field, params.sort_order);
+
+    const base = () => {
+        const q = knex('katalog_kontrak as kk')
+            .where('kk.tenant_id', tenantId)
+            .where('kk.vendor_id', vendorId);
+        const status = String(params.status ?? params.katalog_kontrak_status ?? '').trim();
+        if (status) void q.andWhere('kk.katalog_kontrak_status', status);
+        applyKeywordIlike(q, String(params.keyword ?? ''), [
+            'kk.katalog_kontrak_kode',
+            'kk.katalog_kontrak_judul',
+        ]);
+        return q;
+    };
+
+    const countRow = await base().clone().count<{ c: string }>({ c: '*' }).first();
+    const total = Number(countRow?.c ?? 0);
+    const rows = await base()
+        .clone()
+        .select(
+            'kk.katalog_kontrak_id',
+            'kk.katalog_kontrak_kode',
+            'kk.katalog_kontrak_judul',
+            'kk.katalog_kontrak_status',
+            'kk.katalog_kontrak_sumber',
+            'kk.katalog_kontrak_nilai',
+            'kk.katalog_kontrak_mulai',
+            'kk.katalog_kontrak_akhir',
+            'kk.created_at',
+            'kk.updated_at',
+        )
+        .orderBy(column, direction)
+        .limit(limit)
+        .offset(offset);
+
+    return listResponse(rows, total, page, limit);
+}
+
+/** Detail kontrak; vendorOnly membatasi ke vendor login. */
+export async function katalogKontrakGet(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown>,
+    opts: { vendorOnly?: boolean } = {},
+): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
+    const tenantId = resolveTenantId(ctx);
+    const kontrakId = requireKatalogText(params.katalog_kontrak_id, KATALOG_MSG.KONTRAK_NOT_FOUND);
+
+    let q = knex('katalog_kontrak as kk')
+        .leftJoin('vendor as v', 'v.vendor_id', 'kk.vendor_id')
+        .leftJoin('katalog_penawaran as kp', 'kp.katalog_penawaran_id', 'kk.katalog_penawaran_id')
+        .where('kk.katalog_kontrak_id', kontrakId)
+        .where('kk.tenant_id', tenantId)
+        .select(
+            'kk.*',
+            'v.vendor_nama',
+            'kp.katalog_penawaran_kode',
+            'kp.katalog_penawaran_judul',
+        );
+
+    if (opts.vendorOnly) {
+        const { vendorId } = await requireActiveVendor(knex, ctx);
+        q = q.andWhere('kk.vendor_id', vendorId);
+    }
+
+    const hdr = await q.first();
+    if (!hdr) throw errValidate(KATALOG_MSG.KONTRAK_NOT_FOUND);
+
+    const items = await knex('katalog_kontrak_item')
+        .where({ katalog_kontrak_id: kontrakId, tenant_id: tenantId })
+        .orderBy('katalog_kontrak_item_urut', 'asc');
+    const dokumen = await knex('katalog_kontrak_dokumen')
+        .where({ katalog_kontrak_id: kontrakId, tenant_id: tenantId })
+        .orderBy('created_at', 'desc');
+
+    const status = String((hdr as { katalog_kontrak_status?: unknown }).katalog_kontrak_status);
+
+    return {
+        ...hdr,
+        items,
+        dokumen,
+        can_complete: !opts.vendorOnly && canCompleteKontrak(status),
+        can_cancel: !opts.vendorOnly && canCancelKontrak(status),
+        can_manage_dokumen: canManageKontrakDokumen(status),
+    };
+}
+
+/** Unggah lampiran kontrak katalog (pembeli atau vendor pemilik; draft/aktif). */
+export async function katalogKontrakDokumenUpload(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown>,
+    opts: { vendorOnly?: boolean } = {},
+): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
+    const tenantId = resolveTenantId(ctx);
+    const kontrakId = requireKatalogText(params.katalog_kontrak_id, KATALOG_MSG.KONTRAK_NOT_FOUND);
+
+    let q = knex('katalog_kontrak')
+        .where({ katalog_kontrak_id: kontrakId, tenant_id: tenantId });
+    if (opts.vendorOnly) {
+        const { vendorId } = await requireActiveVendor(knex, ctx);
+        q = q.andWhere({ vendor_id: vendorId });
+    }
+    const hdr = await q.first();
+    if (!hdr) throw errValidate(KATALOG_MSG.KONTRAK_NOT_FOUND);
+    const status = String((hdr as { katalog_kontrak_status?: unknown }).katalog_kontrak_status ?? '');
+    if (!canManageKontrakDokumen(status)) throw errValidate(KATALOG_MSG.KONTRAK_DOKUMEN_STATUS);
+
+    const { ext, mime } = validateKatalogKontrakUpload(params.file_name, params.file);
+    const path = await saveKatalogKontrakFile(kontrakId, ext, params.file as Buffer);
+    const nama = String(params.file_name ?? `dokumen.${ext}`).trim().slice(0, 255) || `dokumen.${ext}`;
+
+    const [row] = await knex('katalog_kontrak_dokumen')
+        .insert({
+            tenant_id: tenantId,
+            katalog_kontrak_id: kontrakId,
+            katalog_kontrak_dokumen_nama: nama,
+            katalog_kontrak_dokumen_mime: mime,
+            katalog_kontrak_dokumen_path: path,
+            created_by: ctx.userId,
+        })
+        .returning('*');
+
+    await writeAudit(knex, {
+        tenantId,
+        entity: 'katalog_kontrak_dokumen',
+        id: String((row as { katalog_kontrak_dokumen_id: string }).katalog_kontrak_dokumen_id),
+        action: 'upload',
+        after: row,
+        userId: ctx.userId,
+    });
+
+    return { result: row, message: 'Dokumen kontrak berhasil diunggah.' };
+}
+
+/** Hapus lampiran kontrak katalog (pembeli atau vendor pemilik; draft/aktif). */
+export async function katalogKontrakDokumenDelete(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown>,
+    opts: { vendorOnly?: boolean } = {},
+): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
+    const tenantId = resolveTenantId(ctx);
+    const dokumenId = requireKatalogText(params.katalog_kontrak_dokumen_id, KATALOG_MSG.KONTRAK_DOKUMEN_NOT_FOUND);
+
+    let q = knex('katalog_kontrak_dokumen as d')
+        .innerJoin('katalog_kontrak as kk', 'kk.katalog_kontrak_id', 'd.katalog_kontrak_id')
+        .where('d.katalog_kontrak_dokumen_id', dokumenId)
+        .where('d.tenant_id', tenantId)
+        .select('d.*', 'kk.katalog_kontrak_status', 'kk.vendor_id');
+    if (opts.vendorOnly) {
+        const { vendorId } = await requireActiveVendor(knex, ctx);
+        q = q.andWhere('kk.vendor_id', vendorId);
+    }
+    const doc = await q.first();
+    if (!doc) throw errValidate(KATALOG_MSG.KONTRAK_DOKUMEN_NOT_FOUND);
+    if (!canManageKontrakDokumen(String((doc as { katalog_kontrak_status?: unknown }).katalog_kontrak_status ?? ''))) {
+        throw errValidate(KATALOG_MSG.KONTRAK_DOKUMEN_STATUS);
+    }
+
+    await knex('katalog_kontrak_dokumen').where({ katalog_kontrak_dokumen_id: dokumenId }).del();
+    await writeAudit(knex, {
+        tenantId,
+        entity: 'katalog_kontrak_dokumen',
+        id: dokumenId,
+        action: 'delete',
+        before: doc,
+        userId: ctx.userId,
+    });
+
+    return { result: { ok: true }, message: 'Dokumen kontrak dihapus.' };
+}
+
+/** Selesaikan kontrak aktif (pembeli). */
+export async function katalogKontrakComplete(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown>,
+): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
+    const tenantId = resolveTenantId(ctx);
+    const kontrakId = requireKatalogText(params.katalog_kontrak_id, KATALOG_MSG.KONTRAK_NOT_FOUND);
+    const catatan = String(params.catatan ?? '').trim() || null;
+
+    await knex.transaction(async (trx) => {
+        const hdr = await trx('katalog_kontrak')
+            .where({ katalog_kontrak_id: kontrakId, tenant_id: tenantId })
+            .forUpdate()
+            .first();
+        if (!hdr) throw errValidate(KATALOG_MSG.KONTRAK_NOT_FOUND);
+        const status = String((hdr as { katalog_kontrak_status?: unknown }).katalog_kontrak_status);
+        if (!canCompleteKontrak(status)) throw errValidate(KATALOG_MSG.KONTRAK_STATUS_COMPLETE);
+
+        await trx('katalog_kontrak')
+            .where({ katalog_kontrak_id: kontrakId })
+            .update({
+                katalog_kontrak_status: 'selesai',
+                katalog_kontrak_akhir: trx.raw('CURRENT_DATE'),
+                katalog_kontrak_catatan: catatan ?? (hdr as { katalog_kontrak_catatan?: unknown }).katalog_kontrak_catatan,
+                updated_by: ctx.userId,
+                updated_at: trx.fn.now(),
+            });
+        await writeAudit(trx, {
+            tenantId,
+            entity: 'katalog_kontrak',
+            id: kontrakId,
+            action: 'complete',
+            before: hdr,
+            userId: ctx.userId,
+        });
+    });
+
+    return { result: { ok: true }, message: 'Kontrak katalog diselesaikan.' };
+}
+
+/** Batalkan kontrak draft/aktif (pembeli). */
+export async function katalogKontrakCancel(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown>,
+): Promise<unknown> {
+    await assertKatalogEnabled(knex, ctx);
+    const tenantId = resolveTenantId(ctx);
+    const kontrakId = requireKatalogText(params.katalog_kontrak_id, KATALOG_MSG.KONTRAK_NOT_FOUND);
+    const catatan = String(params.catatan ?? '').trim() || null;
+
+    await knex.transaction(async (trx) => {
+        const hdr = await trx('katalog_kontrak')
+            .where({ katalog_kontrak_id: kontrakId, tenant_id: tenantId })
+            .forUpdate()
+            .first();
+        if (!hdr) throw errValidate(KATALOG_MSG.KONTRAK_NOT_FOUND);
+        const status = String((hdr as { katalog_kontrak_status?: unknown }).katalog_kontrak_status);
+        if (!canCancelKontrak(status)) throw errValidate(KATALOG_MSG.KONTRAK_STATUS_CANCEL);
+
+        await trx('katalog_kontrak')
+            .where({ katalog_kontrak_id: kontrakId })
+            .update({
+                katalog_kontrak_status: 'batal',
+                katalog_kontrak_catatan: catatan ?? (hdr as { katalog_kontrak_catatan?: unknown }).katalog_kontrak_catatan,
+                updated_by: ctx.userId,
+                updated_at: trx.fn.now(),
+            });
+        await writeAudit(trx, {
+            tenantId,
+            entity: 'katalog_kontrak',
+            id: kontrakId,
+            action: 'cancel',
+            before: hdr,
+            userId: ctx.userId,
+        });
+    });
+
+    return { result: { ok: true }, message: 'Kontrak katalog dibatalkan.' };
 }

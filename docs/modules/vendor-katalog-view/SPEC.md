@@ -22,16 +22,16 @@ Vendor terhubung + grup review tidak relevan di layar ini (hanya pemilik item).
 
 ## Tabel DB
 
-Baca `katalog_item`, `katalog_item_riwayat`; tulis status via submit/archive.
+Baca `katalog_item`, `katalog_item_dokumen`, `katalog_item_riwayat`; tulis status via submit/archive.
 
 ## Hubungan Modul
 
-Composables ke `vendor-katalog-edit`; refresh daftar via `fw:katalog-item-saved`.
+Composables ke `vendor-katalog-edit`; refresh daftar via `fw:katalog-item-saved`. Unggah/hapus dokumen hanya di form edit.
 
 ## option/action
 
 | action_id | Deskripsi |
 |-----------|-----------|
-| `item_get` | Detail + riwayat |
+| `item_get` | Detail + dokumen + riwayat |
 | `item_submit` | Ajukan review |
 | `item_archive` | Arsipkan |

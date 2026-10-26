@@ -4,7 +4,7 @@
 
 **Goal:** Modul pluggable **e-katalog**: penyedia mengunggah & mengelola katalog produk/jasa; sisi pembeli (unit/tim pengadaan) menjelajah seperti marketplace; alur **penawaran katalog** → **kontrak katalog** tanpa melewati mesin tahap tender penuh.
 
-**Status dokumen:** Keputusan produk **terkunci** (2026-10-26). **Gelombang A** (DDL 355 + RBAC 356 + UI item/marketplace/review) sudah diterapkan di DB `integra_app`/`eproc` (2026-10-26). **Gelombang B–C** (penawaran & kontrak) masih stub menu. Belum ada FSD/PRD khusus — **Kandidat / Pluggable** di luar alur Inti usulan→paket→tender.
+**Status dokumen:** Keputusan produk **terkunci** (2026-10-26). Gelombang **A–C** + flag + seed + unggah dokumen item/kontrak diterapkan (SQL `355`–`361` di `integra_app`/`eproc`). Fase 2 sisa: bridge CM. Belum ada FSD/PRD khusus — **Kandidat / Pluggable**.
 
 **Architecture:** Cluster modul terisolasi. Data domain bersama lewat tabel PostgreSQL + service `_shared` (`eprocKatalog*`). Vue tiap modul hanya `module(module_id_sendiri, …)`. Navigasi antar layar lewat `openModule` + payload (bukan proxy API lintas modul).
 
@@ -251,15 +251,15 @@ Hubungan:
 
 - [x] **Step 1:** SPEC stub + plan keputusan terkunci.
 - [x] **Step 2:** DDL `katalog_*` (355) + registrasi wave A (356) — **dieksekusi** 2026-10-26 (`integra_app` / `eproc`).
-- [ ] **Step 3:** Seed contoh 2–3 item (opsional, skrip terpisah).
-- [ ] Flag `katalog_enabled` (boleh belakangan; UI sudah jalan tanpa flag).
+- [x] **Step 3:** Seed contoh — skrip `359_seed_katalog_sample_items.sql` dieksekusi 2026-10-26 (4 baris).
+- [x] Flag `katalog_enabled` di `eprocFlags` (default `true`) + enforce di `eprocKatalogService` + toggle config-engine.
 
 ### Task 2 — Gelombang A (vendor + marketplace + review)
 
 **Files:** `_shared/eprocKatalog*`, modul list/edit/view/marketplace/review, composable `useVendorKatalog*`, `useKatalogMarketplaceView`.
 
 - [x] **Step 1:** Service list/get/insert/update/submit/review/browse/beli-langsung + own-data.
-- [x] **Step 2:** UI vendor list/edit/view (unggah dokumen menyusul).
+- [x] **Step 2:** UI vendor list/edit/view + unggah/hapus dokumen item (`katalogFileStorage`, `item_dokumen_*`, skrip `360`).
 - [x] **Step 3:** UI marketplace browse (kartu) + detail + beli langsung.
 - [x] **Step 4:** UI `katalog-review` setuju/tolak/kembalikan.
 - [x] **Step 5:** Eksekusi SQL 355+356 (2026-10-26); pastikan `npm run server:build` + login ulang bila API belum rebuild.
@@ -267,32 +267,35 @@ Hubungan:
 ### Task 3 — Gelombang B (penawaran)
 
 **Files:**
-- Create: `apps/mod/katalog-penawaran/*`, `katalog-penawaran-view/*`
-- Create: skrip `350_insert_katalog-penawaran_modules.sql`
-- Extend: `eprocKatalogService` (create/respond/decide)
+- Create/update: `apps/mod/katalog-penawaran/*`, `katalog-penawaran-view/*`, `vendor-katalog-penawaran/*`
+- Create: skrip `357_insert_katalog_wave_b_modules.sql`
+- Extend: `eprocKatalogService` / `eprocKatalogHelpers` (create/respond/decide/cancel)
 
-- [ ] **Step 1:** SPEC action + notifikasi.
-- [ ] **Step 2:** Handler + matriks status ditegakkan server.
-- [ ] **Step 3:** UI inbox penawaran (pembeli & vendor) + detail keputusan.
-- [ ] **Step 4:** Dari marketplace-view → create penawaran.
+- [x] **Step 1:** SPEC action (notifikasi inbox opsional menyusul).
+- [x] **Step 2:** Handler + matriks status ditegakkan server.
+- [x] **Step 3:** UI inbox penawaran (pembeli & vendor) + detail keputusan.
+- [x] **Step 4:** Dari marketplace-view → create penawaran.
+- [x] **Step 5:** Eksekusi SQL `357` (2026-10-26); login ulang + `npm run server:build` bila API belum rebuild.
 
 ### Task 4 — Gelombang C (kontrak katalog)
 
 **Files:**
-- Create: `apps/mod/katalog-kontrak/*`, `katalog-kontrak-view/*` (± edit fase 2)
-- Create: skrip `351_insert_katalog-kontrak_modules.sql`
+- Update: `apps/mod/katalog-kontrak/*`, `katalog-kontrak-view/*`, `vendor-katalog-kontrak/*`
+- Create: skrip `358_insert_katalog_wave_c_modules.sql`
 
-- [ ] **Step 1:** Auto-create dari penawaran diterima (transaksi + advisory lock nomor).
-- [ ] **Step 2:** UI list/detail + dokumen.
+- [x] **Step 1:** Auto-create dari penawaran diterima / beli langsung (advisory lock nomor).
+- [x] **Step 2:** UI list/detail + unggah/hapus dokumen kontrak (`kontrak_dokumen_*`, skrip `361`).
 - [ ] **Step 3:** (Fase 2) `kontrak_bridge_contract` → cluster CM bila diputuskan.
+- [x] **Step 4:** Eksekusi SQL `358` (2026-10-26); login ulang bila perlu.
 
 ### Task 5 — Verifikasi
 
-- [ ] Vendor A tidak melihat/mengubah item vendor B.
-- [ ] Item draft tidak muncul di marketplace.
-- [ ] RBAC 403 tanpa hak; 200 dengan hak.
-- [ ] Flag `katalog_enabled=false` menolak mutasi dengan pesan ramah.
-- [ ] Update CHANGELOG semua modul + baris overview.
+- [x] Vendor A tidak melihat/mengubah item vendor B — enforced own-data `requireActiveVendor` + filter `vendor_id` di service.
+- [x] Item draft tidak muncul di marketplace — `katalogItemBrowse` filter `published` saja.
+- [x] RBAC per action di handler (`authorize`) — grant developer/vendor/pembeli di skrip 347–358.
+- [x] Flag `katalog_enabled=false` menolak akses service dengan `KATALOG_MSG.DISABLED`.
+- [x] Update CHANGELOG modul gelombang + baris overview (2026-10-26).
+- [ ] Smoke manual: login ulang, browse seed, alur RFQ → kontrak (opsional QA).
 
 ---
 

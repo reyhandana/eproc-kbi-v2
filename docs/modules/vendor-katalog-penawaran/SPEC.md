@@ -2,45 +2,43 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Stub menu (UI/DDL menyusul) |
+| Status | Gelombang B (aktif) |
 | Plan | `docs/plans/22-e-katalog.md` |
-| Requirement | Kandidat / Pluggable e-katalog (belum ada FSD khusus) |
+| Requirement | Kandidat / Pluggable e-katalog |
 
 ## Tujuan Modul
 
-Inbox permintaan penawaran katalog untuk penyedia.
+Inbox undangan RFQ e-katalog milik penyedia: jawab harga atau tolak.
 
 ## Flow
 
-1. Pengguna membuka menu → stub menampilkan info bahwa fitur sedang disiapkan.
-2. Gelombang berikutnya: DDL `katalog_*` + list/detail/form sesuai plan 22.
+1. Vendor melihat undangan (`diundang` / `revisi`).
+2. Dialog jawab: isi harga per baris → `ditawarkan`.
+3. Atau tolak undangan → `ditolak_vendor`.
 
-### Status / state
-
-Belum ada transaksi domain di stub ini.
+Own-data: hanya baris `vendor_id` milik user login.
 
 ## Aktor
 
-| `group_id` | Peran di modul ini |
-|------------|-------------------|
-| `developer` | Akses penuh |
-| (lihat plan 22 §6) | Sesuai modul |
+| `group_id` | Peran |
+|------------|-------|
+| `developer` | Penuh |
+| `vendor` | Inbox + jawab / tolak |
 
 ## Tabel DB
 
-Belum — menunggu skrip DDL ≥348.
-
-## Hubungan dengan Modul Lain
-
-Cluster e-katalog: `vendor-katalog`, `katalog-marketplace`, `katalog-review`, `katalog-penawaran`, `katalog-kontrak` (+ sisi vendor). Interaksi lewat tabel domain bersama, bukan `module('modul-lain')` dari Vue.
+**Dibaca/ditulis:** `katalog_penawaran`, `katalog_penawaran_vendor`, `katalog_penawaran_vendor_item`, `katalog_penawaran_item`
 
 ## Daftar option/action
 
 | action_id | option | action | Deskripsi | log |
 |-----------|--------|--------|-----------|-----|
-| `data_list` | `data` | `list` | Stub daftar kosong | 0 |
+| `data_list` | data | list | Akses modul | 0 |
+| `penawaran_list` | penawaran | list | Inbox | 0 |
+| `penawaran_get` | penawaran | get | Detail undangan | 0 |
+| `penawaran_respond` | penawaran | respond | Kirim harga | 1 |
+| `penawaran_reject` | penawaran | reject | Tolak undangan | 1 |
 
-## Bukan Tanggung Jawab Modul Ini
+## `_shared`
 
-- Mesin tahap tender / bidding / evaluasi paket
-- Bridge wajib ke cluster `contract*`
+`eprocKatalogService`, `eprocKatalogHelpers`

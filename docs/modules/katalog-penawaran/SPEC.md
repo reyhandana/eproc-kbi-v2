@@ -2,45 +2,56 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Stub menu (UI/DDL menyusul) |
+| Status | Gelombang B (aktif) |
 | Plan | `docs/plans/22-e-katalog.md` |
-| Requirement | Kandidat / Pluggable e-katalog (belum ada FSD khusus) |
+| Requirement | Kandidat / Pluggable e-katalog |
 
 ## Tujuan Modul
 
-Kelola RFQ multi-vendor dari e-katalog (sisi pembeli).
+Daftar dan kelola permintaan penawaran (RFQ) multi-vendor dari e-katalog (sisi pembeli).
 
 ## Flow
 
-1. Pengguna membuka menu → stub menampilkan info bahwa fitur sedang disiapkan.
-2. Gelombang berikutnya: DDL `katalog_*` + list/detail/form sesuai plan 22.
+1. Pembeli membuat RFQ dari `katalog-marketplace-view` (produk) atau melihat daftar di sini.
+2. Klik baris → `katalog-penawaran-view` untuk bandingkan jawaban & putuskan.
+3. Batalkan RFQ (bila masih dibuka/evaluasi) lewat detail atau action cancel.
 
-### Status / state
+### Status header
 
-Belum ada transaksi domain di stub ini.
+`draft` → `dibuka` → `evaluasi` → `selesai` | `batal` | `kedaluwarsa`
 
 ## Aktor
 
-| `group_id` | Peran di modul ini |
-|------------|-------------------|
-| `developer` | Akses penuh |
-| (lihat plan 22 §6) | Sesuai modul |
+| `group_id` | Peran |
+|------------|-------|
+| `developer` | Penuh |
+| `unit-pemohon` | List / batalkan RFQ milik tenant |
+| `tim-pengadaan` | List / batalkan RFQ tenant |
 
 ## Tabel DB
 
-Belum — menunggu skrip DDL ≥348.
+**Dibaca:** `katalog_penawaran`, `katalog_penawaran_vendor`  
+**Ditulis:** `katalog_penawaran` (cancel), `katalog_penawaran_riwayat`
 
 ## Hubungan dengan Modul Lain
 
-Cluster e-katalog: `vendor-katalog`, `katalog-marketplace`, `katalog-review`, `katalog-penawaran`, `katalog-kontrak` (+ sisi vendor). Interaksi lewat tabel domain bersama, bukan `module('modul-lain')` dari Vue.
+- `katalog-marketplace-view` — buat RFQ  
+- `katalog-penawaran-view` — detail & keputusan  
+- `vendor-katalog-penawaran` — inbox penyedia (tabel bersama)
 
 ## Daftar option/action
 
 | action_id | option | action | Deskripsi | log |
 |-----------|--------|--------|-----------|-----|
-| `data_list` | `data` | `list` | Stub daftar kosong | 0 |
+| `data_list` | data | list | Akses modul | 0 |
+| `penawaran_list` | penawaran | list | Daftar RFQ | 0 |
+| `penawaran_get` | penawaran | get | Detail ringkas | 0 |
+| `penawaran_cancel` | penawaran | cancel | Batalkan | 1 |
 
-## Bukan Tanggung Jawab Modul Ini
+## `_shared`
 
-- Mesin tahap tender / bidding / evaluasi paket
-- Bridge wajib ke cluster `contract*`
+`eprocKatalogService`, `eprocKatalogHelpers`
+
+## Bukan tanggung jawab
+
+Kontrak katalog list UI penuh (gelombang C); bridge ke `contract*`.

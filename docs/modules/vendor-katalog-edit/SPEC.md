@@ -26,7 +26,7 @@ Form tambah/ubah item katalog milik penyedia (tab panel `onmenu=0`).
 
 ## Tabel DB
 
-`katalog_item` (insert/update).
+`katalog_item` (insert/update); `katalog_item_dokumen` (unggah/hapus lampiran).
 
 ## Hubungan Modul
 
@@ -36,9 +36,11 @@ Hanya dispatcher `vendor-katalog-edit`. Daftar/detail di `vendor-katalog` / `ven
 
 | action_id | Deskripsi |
 |-----------|-----------|
-| `item_get` | Muat satu item (own vendor) |
+| `item_get` | Muat satu item + dokumen + riwayat (own vendor) |
 | `item_insert` | Buat draf |
 | `item_update` | Ubah draf/ditolak |
+| `item_dokumen_upload` | Unggah gambar/brosur (multipart; status draft/rejected) |
+| `item_dokumen_delete` | Hapus lampiran (status draft/rejected) |
 
 ## Bukan Tanggung Jawab
 

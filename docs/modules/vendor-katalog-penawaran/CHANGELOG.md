@@ -2,9 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
-## 2026-10-26 — Stub menu
+## 2026-10-26 — Gelombang B
 
 ### Added
 
-- Registrasi menu + RBAC (`data_list`) lewat skrip `347_insert_katalog_menu_modules.sql`.
-- Stub handler/Vue: placeholder halaman sampai DDL dan UI penuh.
+- UI inbox + dialog jawab/tolak undangan RFQ.
+- Handler `penawaran_list` / `get` / `respond` / `reject`.
+- RBAC di `357_insert_katalog_wave_b_modules.sql`.
+
+### Changed
+
+- Mengganti stub placeholder menu.
