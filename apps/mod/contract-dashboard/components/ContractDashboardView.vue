@@ -2,7 +2,7 @@
 /**
  * Isi dashboard portofolio: kartu KPI, batang status, dan tautan ke kontrak.
  */
-import { computed, reactive, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import VueApexCharts from 'vue3-apexcharts';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
@@ -21,8 +21,10 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   /** Judul dari fw_modules.name. */
   moduleTitle: { type: String, default: '' },
-  /** Subjudul dari fw_modules.description. */
-  moduleSubtitle: { type: String, default: '' },
+  /** Grup menu untuk breadcrumb. */
+  breadcrumbGroup: { type: String, default: '' },
+  /** Label breadcrumb terakhir. */
+  breadcrumbCurrent: { type: String, default: '' },
   /** Formatter angka. */
   formatNumber: { type: Function, required: true },
   /** Formatter rupiah. */
@@ -46,8 +48,23 @@ const modulesStore = useModulesStore();
 const MODULE_ID = 'contract-dashboard';
 /** Navigasi detail kontrak melalui shell, bukan request API lintas modul. */
 const { openContractView } = useContractView(MODULE_ID);
+/** Tahun berjalan; tahun default tidak dihitung sebagai filter aktif. */
+const CURRENT_YEAR = new Date().getFullYear();
+/** Dialog filter dashboard kontrak. */
+const filterOpen = ref(false);
 /** Draf filter agar pencarian hanya diterapkan saat diminta. */
 const filterDraft = reactive({ ...props.filter });
+/** True bila sumber demo dipilih atau respons bertanda is_dummy. */
+const showDemoMode = computed(() => Boolean(props.isDummyActive || props.summary?.is_dummy));
+/** Jumlah filter dialog yang membatasi ringkasan. */
+const activeFilterCount = computed(() => {
+  let count = 0;
+  if (Number(props.filter.tahun) !== CURRENT_YEAR) count += 1;
+  if (props.filter.status) count += 1;
+  if (props.filter.pola) count += 1;
+  if (String(props.filter.q ?? '').trim()) count += 1;
+  return count;
+});
 
 /** Opsi status untuk daftar terbaru. */
 const statusOptions = [
@@ -66,7 +83,7 @@ const patternOptions = [
   { label: 'Pola C — SPK sederhana', value: 'simple_spk' },
 ];
 /** Rentang tahun praktis di sekitar tahun berjalan. */
-const yearOptions = Array.from({ length: 7 }, (_, index) => new Date().getFullYear() + 1 - index);
+const yearOptions = Array.from({ length: 7 }, (_, index) => CURRENT_YEAR + 1 - index);
 
 /** Label status header. */
 const STATUS_LABEL = {
@@ -203,15 +220,32 @@ const vendorOptions = computed(() => baseChartOptions({
   tooltip: { y: { formatter: (value) => props.formatRupiah(value) } },
 }));
 
+/** Salin filter aktif ke dialog. */
+function openFilterDialog() {
+  Object.assign(filterDraft, {
+    tahun: Number(props.filter.tahun) || CURRENT_YEAR,
+    status: props.filter.status || '',
+    pola: props.filter.pola || '',
+    q: String(props.filter.q ?? ''),
+  });
+  filterOpen.value = true;
+}
+
 /** Terapkan draf filter ke orkestrator. */
-function applyFilter() {
-  emit('apply-filter', { ...filterDraft });
+function applyFilterDialog() {
+  emit('apply-filter', {
+    tahun: Number(filterDraft.tahun) || CURRENT_YEAR,
+    status: filterDraft.status || '',
+    pola: filterDraft.pola || '',
+    q: String(filterDraft.q ?? '').trim(),
+  });
+  filterOpen.value = false;
 }
 
 /** Reset filter daftar dan pertahankan tahun berjalan. */
 function resetFilter() {
-  Object.assign(filterDraft, { tahun: new Date().getFullYear(), status: '', pola: '', q: '' });
-  applyFilter();
+  emit('apply-filter', { tahun: CURRENT_YEAR, status: '', pola: '', q: '' });
+  filterOpen.value = false;
 }
 
 /** Tanggal ISO menjadi teks singkat Indonesia. */
@@ -240,56 +274,54 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
 
 <template>
   <div class="cdd-scroll">
-    <header class="cdd-page-header">
-      <div>
-        <h1 class="cdd-page-title">{{ moduleTitle }}</h1>
-        <p v-if="moduleSubtitle" class="cdd-page-subtitle">{{ moduleSubtitle }}</p>
+    <nav v-if="breadcrumbCurrent" class="cdd-crumbs" aria-label="Breadcrumb">
+      <i class="pi pi-home" aria-hidden="true" />
+      <template v-if="breadcrumbGroup">
+        <i class="pi pi-angle-right" aria-hidden="true" />
+        <span>{{ breadcrumbGroup }}</span>
+      </template>
+      <span class="cdd-crumbs-sep">/</span>
+      <strong>{{ breadcrumbCurrent }}</strong>
+    </nav>
+
+    <header class="cdd-head">
+      <div class="min-w-0">
+        <h1 class="cdd-title">{{ moduleTitle }}</h1>
       </div>
-      <div class="cdd-header-actions">
-        <Tag v-if="isDummyActive || summary?.is_dummy" severity="warn" value="Data demo" />
-        <div v-if="dummySelectable" class="cdd-source-switch">
-          <span class="cdd-source-switch-label">Sumber</span>
-          <SelectButton
-            :model-value="dataSource"
-            :options="sourceOptions"
-            option-label="label"
-            option-value="value"
-            :allow-empty="false"
-            @update:model-value="emit('update:dataSource', $event)"
-          />
-        </div>
+      <div class="cdd-head-actions">
+        <span
+          class="cdd-mode"
+          :class="showDemoMode ? 'cdd-mode--demo' : 'cdd-mode--live'"
+          role="status"
+        >
+          <span class="cdd-mode-lamp" aria-hidden="true" />
+          {{ showDemoMode ? 'DATA DEMO' : 'REAL-TIME' }}
+        </span>
+        <SelectButton
+          v-if="dummySelectable"
+          :model-value="dataSource"
+          :options="sourceOptions"
+          option-label="label"
+          option-value="value"
+          size="small"
+          @update:model-value="emit('update:dataSource', $event)"
+        />
+        <Button severity="secondary" outlined size="small" aria-haspopup="dialog" @click="openFilterDialog">
+          <i class="pi pi-filter" aria-hidden="true" />
+          <span>Filter</span>
+          <span v-if="activeFilterCount" class="cdd-filter-count">{{ activeFilterCount }}</span>
+        </Button>
         <Button
           icon="pi pi-refresh"
           severity="secondary"
           outlined
           size="small"
-          aria-label="Muat ulang"
+          aria-label="Muat ulang dashboard"
           :loading="loading"
           @click="emit('refresh')"
         />
       </div>
     </header>
-
-    <section class="cdd-filter-card" aria-label="Filter dashboard kontrak">
-      <div class="cdd-filter-field">
-        <label for="cdd-year">Tahun</label>
-        <Select id="cdd-year" v-model="filterDraft.tahun" :options="yearOptions" size="small" />
-      </div>
-      <div class="cdd-filter-field">
-        <label for="cdd-status">Status daftar terbaru</label>
-        <Select id="cdd-status" v-model="filterDraft.status" :options="statusOptions" option-label="label" option-value="value" placeholder="Semua status" size="small" />
-      </div>
-      <div class="cdd-filter-field">
-        <label for="cdd-pattern">Pola daftar terbaru</label>
-        <Select id="cdd-pattern" v-model="filterDraft.pola" :options="patternOptions" option-label="label" option-value="value" placeholder="Semua pola" size="small" />
-      </div>
-      <div class="cdd-filter-search">
-        <label for="cdd-query">Cari kontrak terbaru</label>
-        <InputText id="cdd-query" v-model="filterDraft.q" placeholder="Nomor, judul, atau penyedia" size="small" @keyup.enter="applyFilter" />
-      </div>
-      <Button label="Terapkan" icon="pi pi-search" size="small" :loading="loading" @click="applyFilter" />
-      <Button label="Reset" icon="pi pi-filter-slash" severity="secondary" outlined size="small" @click="resetFilter" />
-    </section>
 
     <section class="cdd-portfolio-grid" aria-label="Portofolio tahun terpilih">
       <article v-for="card in portfolioCards" :key="card.key" class="cdd-kpi cdd-kpi-static" :class="`cdd-tone-${card.tone}`">
@@ -314,10 +346,13 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
       </button>
     </section>
 
+    <header class="cdd-section-head">
+      <h2>Progres &amp; pembayaran</h2>
+      <span>Realisasi dan termin</span>
+    </header>
     <div class="cdd-split">
       <section class="cdd-card">
-        <h2>Progres rencana vs realisasi</h2>
-        <p class="cdd-note">Persen progres tidak dipakai sebagai pengganti persen pembayaran.</p>
+        <header><div><h2>Progres rencana vs realisasi</h2><p>Persen progres tidak dipakai sebagai pengganti persen pembayaran</p></div></header>
         <div class="cdd-meter">
           <div class="cdd-meter-row">
             <span>Rencana</span>
@@ -347,7 +382,7 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
       </section>
 
       <section class="cdd-card">
-        <h2>Pembayaran</h2>
+        <header><div><h2>Pembayaran</h2><p>Tertagih hingga outstanding</p></div></header>
         <dl class="cdd-dl">
           <div><dt>Tertagih</dt><dd>{{ formatRupiah(summary?.kpis?.billed || 0) }}</dd></div>
           <div><dt>Disetujui</dt><dd>{{ formatRupiah(summary?.kpis?.approved || 0) }}</dd></div>
@@ -366,9 +401,13 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
       </section>
     </div>
 
+    <header class="cdd-section-head">
+      <h2>Status &amp; kinerja</h2>
+      <span>Komposisi dan penilaian penyedia</span>
+    </header>
     <div class="cdd-split">
       <section class="cdd-card">
-        <h2>Status kontrak</h2>
+        <header><div><h2>Status kontrak</h2><p>Jumlah dokumen menurut status</p></div></header>
         <ul v-if="statusBars.length" class="cdd-bars">
           <li v-for="bar in statusBars" :key="bar.status">
             <span>{{ bar.label }}</span>
@@ -380,13 +419,16 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
       </section>
 
       <section class="cdd-card">
-        <h2>Nilai kinerja penyedia</h2>
-        <p class="cdd-note">
-          Rata-rata final {{ formatPct(summary?.kpis?.vendor_average) }}
-          dari {{ formatNumber(summary?.kpis?.vendor_finalized || 0) }} penilaian.
-          Di bawah ambang: {{ formatNumber(summary?.kpis?.vendor_below_passing || 0) }}.
-          Nilai ini tidak menonaktifkan penyedia.
-        </p>
+        <header>
+          <div>
+            <h2>Nilai kinerja penyedia</h2>
+            <p>
+              Rata-rata final {{ formatPct(summary?.kpis?.vendor_average) }}
+              dari {{ formatNumber(summary?.kpis?.vendor_finalized || 0) }} penilaian ·
+              di bawah ambang {{ formatNumber(summary?.kpis?.vendor_below_passing || 0) }}
+            </p>
+          </div>
+        </header>
         <ul v-if="summary?.vendor_scores?.length" class="cdd-scores">
           <li v-for="row in summary.vendor_scores" :key="row.vendor_nama">
             <span>{{ row.vendor_nama }}</span>
@@ -404,28 +446,36 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
       </section>
     </div>
 
+    <header class="cdd-section-head">
+      <h2>Analisis &amp; tren</h2>
+      <span>Nilai, pola, dan jatuh tempo</span>
+    </header>
     <div class="cdd-chart-grid">
-      <section class="cdd-card cdd-chart-card">
-        <h2>Tren nilai kontrak {{ filter.tahun }}</h2>
+      <section class="cdd-card cdd-chart-card cdd-chart-half">
+        <header><div><h2>Tren nilai kontrak {{ filter.tahun }}</h2><p>Akumulasi nilai menurut bulan</p></div></header>
         <VueApexCharts type="area" height="280" :options="trendOptions" :series="trendSeries" />
       </section>
-      <section class="cdd-card cdd-chart-card">
-        <h2>Komposisi pola kontrak</h2>
+      <section class="cdd-card cdd-chart-card cdd-chart-half">
+        <header><div><h2>Komposisi pola kontrak</h2><p>Porsi dokumen menurut pola</p></div></header>
         <VueApexCharts type="donut" height="280" :options="patternOptionsChart" :series="patternSeries" />
       </section>
-      <section class="cdd-card cdd-chart-card">
-        <h2>Jatuh tempo 90 hari</h2>
+      <section class="cdd-card cdd-chart-card cdd-chart-half">
+        <header><div><h2>Jatuh tempo 90 hari</h2><p>Bucket sisa masa berlaku</p></div></header>
         <VueApexCharts type="bar" height="280" :options="dueOptions" :series="dueSeries" />
       </section>
-      <section class="cdd-card cdd-chart-card">
-        <h2>Penyedia aktif berdasarkan nilai</h2>
+      <section class="cdd-card cdd-chart-card cdd-chart-half">
+        <header><div><h2>Penyedia aktif berdasarkan nilai</h2><p>Lima penyedia dengan nilai terbesar</p></div></header>
         <VueApexCharts type="bar" height="280" :options="vendorOptions" :series="vendorSeries" />
       </section>
     </div>
 
+    <header class="cdd-section-head">
+      <h2>Daftar tindak lanjut</h2>
+      <span>Jatuh tempo, terbaru, dan perhatian</span>
+    </header>
     <div class="cdd-split">
       <section class="cdd-card">
-        <h2>Jatuh tempo terdekat</h2>
+        <header><div><h2>Jatuh tempo terdekat</h2><p>Kontrak aktif dalam 90 hari</p></div></header>
         <ul v-if="summary?.jatuh_tempo?.terdekat?.length" class="cdd-contract-list">
           <li v-for="row in summary.jatuh_tempo.terdekat" :key="row.contract_id">
             <button type="button" @click="openContract(row)">
@@ -438,7 +488,7 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
         <p v-else class="cdd-empty">Tidak ada kontrak aktif yang jatuh tempo dalam 90 hari.</p>
       </section>
       <section class="cdd-card">
-        <h2>Kontrak terbaru</h2>
+        <header><div><h2>Kontrak terbaru</h2><p>Menurut filter daftar terbaru</p></div></header>
         <ul v-if="summary?.kontrak_terbaru?.rows?.length" class="cdd-contract-list">
           <li v-for="row in summary.kontrak_terbaru.rows" :key="row.contract_id">
             <button type="button" @click="openContract(row)">
@@ -453,7 +503,7 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
     </div>
 
     <section class="cdd-card">
-      <h2>Perlu perhatian</h2>
+      <header><div><h2>Perlu perhatian</h2><p>Draf dan kontrak aktif yang memerlukan tindak lanjut</p></div></header>
       <ul v-if="(summary?.perlu_perhatian?.length || summary?.attention?.length)" class="cdd-attention">
         <li v-for="row in (summary?.perlu_perhatian?.length ? summary.perlu_perhatian : summary.attention)" :key="row.contract_id">
           <button type="button" class="cdd-attention-main" @click="openContract(row)">
@@ -466,5 +516,39 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
       </ul>
       <p v-else class="cdd-empty">Tidak ada draf atau kontrak aktif yang memerlukan perhatian.</p>
     </section>
+
+    <AppModalDialog
+      v-model:visible="filterOpen"
+      dialog-class="cdd-filter-dialog"
+      variant="primary"
+      icon="pi pi-filter"
+      title="Filter dashboard kontrak"
+      subtitle="Saring portofolio, chart, dan daftar terbaru"
+      size="form"
+    >
+      <div class="cdd-filter-grid">
+        <div class="cdd-field">
+          <label for="cdd-year">Tahun</label>
+          <Select id="cdd-year" v-model="filterDraft.tahun" :options="yearOptions" size="small" />
+        </div>
+        <div class="cdd-field">
+          <label for="cdd-status">Status daftar terbaru</label>
+          <Select id="cdd-status" v-model="filterDraft.status" :options="statusOptions" option-label="label" option-value="value" placeholder="Semua status" show-clear size="small" />
+        </div>
+        <div class="cdd-field">
+          <label for="cdd-pattern">Pola daftar terbaru</label>
+          <Select id="cdd-pattern" v-model="filterDraft.pola" :options="patternOptions" option-label="label" option-value="value" placeholder="Semua pola" show-clear size="small" />
+        </div>
+        <div class="cdd-field cdd-field--full">
+          <label for="cdd-query">Cari kontrak terbaru</label>
+          <InputText id="cdd-query" v-model="filterDraft.q" placeholder="Nomor, judul, atau penyedia" size="small" />
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Reset" icon="pi pi-filter-slash" severity="secondary" text @click="resetFilter" />
+        <Button label="Batal" severity="secondary" outlined @click="filterOpen = false" />
+        <Button label="Terapkan" icon="pi pi-check" :loading="loading" @click="applyFilterDialog" />
+      </template>
+    </AppModalDialog>
   </div>
 </template>

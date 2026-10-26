@@ -1,5 +1,11 @@
 # Changelog: dashboard-procurement
 
+## 2026-10-26
+
+### Changed
+- Layout diselaraskan dengan `dashboard-vendor` / `dashboard-eksekutif`: breadcrumb, judul uppercase, mode lamp REAL-TIME/DATA DEMO tanpa background, filter dialog, section title, padding scroll `0 1rem`.
+- Grid chart dianalisis ulang (6 kolom) agar baris penuh tanpa celah kosong.
+
 ## 2026-10-25
 
 ### Changed

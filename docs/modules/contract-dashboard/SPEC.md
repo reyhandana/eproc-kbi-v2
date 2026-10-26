@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Dashboard baca-saja untuk portofolio pelaksanaan kontrak: kontrak aktif, terlambat, hampir jatuh tempo, progres rencana versus realisasi, outstanding pembayaran, BAST yang menunggu, klaim garansi terbuka, dan ringkasan nilai penyedia. Enrichment gelombang 2 menambah tren nilai, komposisi pola, jatuh tempo, kontrak terbaru, serta penyedia aktif pada payload `stats_summary` yang sama. Angka progres dan angka pembayaran tetap ditampilkan terpisah.
+Dashboard baca-saja untuk portofolio pelaksanaan kontrak: kontrak aktif, terlambat, hampir jatuh tempo, progres rencana versus realisasi, outstanding pembayaran, BAST yang menunggu, klaim garansi terbuka, dan ringkasan nilai penyedia. Enrichment gelombang 2 menambah tren nilai, komposisi pola, jatuh tempo, kontrak terbaru, serta penyedia aktif pada payload `stats_summary` yang sama. Angka progres dan angka pembayaran tetap ditampilkan terpisah. Pola header / section title / filter dialog mengikuti **`dashboard-vendor`** (selaras section Dashboard).
 
 ## Flow
 

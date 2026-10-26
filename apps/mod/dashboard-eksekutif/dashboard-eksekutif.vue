@@ -77,8 +77,17 @@ function findAuthModuleById(nodes, moduleId) {
 const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
 /** Judul layar dari metadata modul. */
 const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Dashboard Eksekutif');
-/** Subjudul layar dari metadata modul. */
-const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
+/** Grup menu untuk breadcrumb: segmen nama pada fw_modules.menu. */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Breadcrumb terakhir: singkatan dalam kurung pada nama modul, atau nama utuh. */
+const breadcrumbCurrent = computed(() => {
+  const match = moduleTitle.value.match(/\(([^)]+)\)\s*$/);
+  return match ? match[1] : moduleTitle.value;
+});
 
 /** Data filter serializable untuk request API. */
 function filterPayload(extra = {}) {
@@ -208,7 +217,8 @@ onMounted(() => {
       v-else
       v-model:data-source="dataSource"
       :module-title="moduleTitle"
-      :module-subtitle="moduleSubtitle"
+      :breadcrumb-group="breadcrumbGroup"
+      :breadcrumb-current="breadcrumbCurrent"
       :options="options"
       :filter="filter"
       :summary="summary"

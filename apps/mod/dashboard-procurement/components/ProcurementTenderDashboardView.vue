@@ -17,6 +17,12 @@ import { useProcReqView } from '@/composables/useProcReqView';
 import { useProcurementProcess } from '@/composables/useProcurementProcess';
 
 const props = defineProps({
+  /** Judul dari fw_modules.name. */
+  moduleTitle: { type: String, default: '' },
+  /** Grup menu untuk breadcrumb. */
+  breadcrumbGroup: { type: String, default: '' },
+  /** Label breadcrumb terakhir. */
+  breadcrumbCurrent: { type: String, default: '' },
   /** Opsi filter dari action data.list. */
   options: { type: Object, default: () => ({}) },
   /** Filter aktif milik orkestrator. */
@@ -69,23 +75,63 @@ const MODULE_ID = 'dashboard-procurement';
 const { openProcReqView } = useProcReqView(MODULE_ID);
 const { openProcurementProcess } = useProcurementProcess(MODULE_ID);
 
-/** Draf filter yang mengikuti filter aktif. */
-const draft = reactive({ ...props.filter });
-/** Tanggal mulai dalam tipe Date untuk DatePicker. */
-const dateFrom = ref(toDate(props.filter.tgl_from));
-/** Tanggal selesai dalam tipe Date untuk DatePicker. */
-const dateTo = ref(toDate(props.filter.tgl_to));
-/** Alias payload ringkasan agar template ringkas. */
-const s = computed(() => props.summary ?? {});
-/** Mode tema chart mengikuti kelas tema PrimeVue. */
-const chartTheme = computed(() =>
-  document.documentElement.classList.contains('p-dark') ? 'dark' : 'light',
-);
+/** Tahun berjalan; tahun default tidak dihitung sebagai filter aktif. */
+const CURRENT_YEAR = new Date().getFullYear();
 
 /** Ubah yyyy-mm-dd menjadi Date lokal. */
 function toDate(value) {
   return value ? new Date(`${value}T00:00:00`) : null;
 }
+
+/** Salin filter orkestrator ke objek draf dialog. */
+function cloneFilter(value = {}) {
+  return {
+    tahun: Number(value.tahun) || CURRENT_YEAR,
+    organisasi_id: value.organisasi_id ?? null,
+    metode_id: value.metode_id ?? null,
+    jenis_pengadaan_id: value.jenis_pengadaan_id ?? null,
+    tahap_id: value.tahap_id ?? null,
+    status: value.status ?? null,
+    publish: value.publish ?? null,
+    pic_user_id: value.pic_user_id ?? null,
+    pic_saya: Boolean(value.pic_saya),
+    q: String(value.q ?? ''),
+    tgl_from: toDate(value.tgl_from),
+    tgl_to: toDate(value.tgl_to),
+  };
+}
+
+/** Dialog filter tender. */
+const filterOpen = ref(false);
+/** Salinan filter di dialog; baru dipakai setelah Terapkan. */
+const filterDraft = reactive(cloneFilter(props.filter));
+/** Filter aktif untuk facet metode/proses (langsung terapkan). */
+const draft = reactive({ ...props.filter });
+/** Alias payload ringkasan agar template ringkas. */
+const s = computed(() => props.summary ?? {});
+/** True bila sumber demo dipilih atau respons bertanda is_dummy. */
+const showDemoMode = computed(() => Boolean(props.isDummyActive || props.summary?.is_dummy));
+/** Jumlah filter dialog yang membatasi ringkasan (tahun berjalan tidak dihitung). */
+const activeFilterCount = computed(() => {
+  let count = 0;
+  if (Number(props.filter.tahun) !== CURRENT_YEAR) count += 1;
+  if (props.filter.organisasi_id) count += 1;
+  if (props.filter.metode_id) count += 1;
+  if (props.filter.jenis_pengadaan_id) count += 1;
+  if (props.filter.tahap_id) count += 1;
+  if (props.filter.status) count += 1;
+  if (props.filter.publish) count += 1;
+  if (props.filter.pic_user_id) count += 1;
+  if (props.filter.pic_saya) count += 1;
+  if (props.filter.tgl_from) count += 1;
+  if (props.filter.tgl_to) count += 1;
+  if (String(props.filter.q ?? '').trim()) count += 1;
+  return count;
+});
+/** Mode tema chart mengikuti kelas tema PrimeVue. */
+const chartTheme = computed(() =>
+  document.documentElement.classList.contains('p-dark') ? 'dark' : 'light',
+);
 
 /** Ubah Date menjadi yyyy-mm-dd tanpa pergeseran zona waktu. */
 function dateParam(value) {
@@ -174,21 +220,59 @@ const monthlyOptions = computed(() => baseChartOptions({
   tooltip: { y: { formatter: (value) => `${props.formatNumber(value)} paket` } },
 }));
 
-/** Kirim seluruh draf filter setelah satu kontrol berubah. */
+/** Kirim filter aktif (facet atau dialog) ke orkestrator. */
 function applyFilters(patch = {}) {
   Object.assign(draft, patch);
   emit('apply-filter', {
     ...draft,
-    tgl_from: dateParam(dateFrom.value),
-    tgl_to: dateParam(dateTo.value),
+    tgl_from: dateParam(draft.tgl_from instanceof Date ? draft.tgl_from : toDate(draft.tgl_from)),
+    tgl_to: dateParam(draft.tgl_to instanceof Date ? draft.tgl_to : toDate(draft.tgl_to)),
+    q: String(draft.q ?? '').trim(),
   });
 }
 
-/** Terapkan tanggal tertentu segera setelah dipilih. */
-function applyDate(field, value) {
-  if (field === 'tgl_from') dateFrom.value = value;
-  else dateTo.value = value;
-  applyFilters();
+/** Salin filter aktif ke dialog. */
+function openFilterDialog() {
+  Object.assign(filterDraft, cloneFilter(props.filter));
+  filterOpen.value = true;
+}
+
+/** Terapkan isian dialog ke orkestrator. */
+function applyFilterDialog() {
+  applyFilters({
+    tahun: Number(filterDraft.tahun) || CURRENT_YEAR,
+    organisasi_id: filterDraft.organisasi_id || null,
+    metode_id: filterDraft.metode_id || null,
+    jenis_pengadaan_id: filterDraft.jenis_pengadaan_id || null,
+    tahap_id: filterDraft.tahap_id || null,
+    status: filterDraft.status || null,
+    publish: filterDraft.publish || null,
+    pic_user_id: filterDraft.pic_saya ? null : (filterDraft.pic_user_id || null),
+    pic_saya: Boolean(filterDraft.pic_saya),
+    q: String(filterDraft.q ?? '').trim(),
+    tgl_from: filterDraft.tgl_from,
+    tgl_to: filterDraft.tgl_to,
+  });
+  filterOpen.value = false;
+}
+
+/** Reset seluruh filter ke tahun berjalan. */
+function resetFilters() {
+  applyFilters({
+    tahun: CURRENT_YEAR,
+    organisasi_id: null,
+    metode_id: null,
+    jenis_pengadaan_id: null,
+    tahap_id: null,
+    status: null,
+    publish: null,
+    pic_user_id: null,
+    pic_saya: false,
+    q: '',
+    tgl_from: null,
+    tgl_to: null,
+  });
+  filterOpen.value = false;
 }
 
 /** Pilih kartu metode atau kosongkan lewat kartu Semua. */
@@ -244,8 +328,7 @@ watch(
   () => props.filter,
   (value) => {
     Object.assign(draft, value || {});
-    dateFrom.value = toDate(value?.tgl_from);
-    dateTo.value = toDate(value?.tgl_to);
+    Object.assign(filterDraft, cloneFilter(value || {}));
   },
   { deep: true },
 );
@@ -253,165 +336,54 @@ watch(
 
 <template>
   <div class="ddp-scroll">
-    <header class="ddp-page-header">
-      <div>
-        <h1 class="ddp-page-title">Dashboard Tender</h1>
-        <p class="ddp-page-subtitle">Portofolio paket, tahap berjalan, publikasi, dan tugas persetujuan Anda.</p>
+    <nav v-if="breadcrumbCurrent" class="ddp-crumbs" aria-label="Breadcrumb">
+      <i class="pi pi-home" aria-hidden="true" />
+      <template v-if="breadcrumbGroup">
+        <i class="pi pi-angle-right" aria-hidden="true" />
+        <span>{{ breadcrumbGroup }}</span>
+      </template>
+      <span class="ddp-crumbs-sep">/</span>
+      <strong>{{ breadcrumbCurrent }}</strong>
+    </nav>
+
+    <header class="ddp-head">
+      <div class="min-w-0">
+        <h1 class="ddp-title">{{ moduleTitle }}</h1>
       </div>
-      <div class="ddp-header-actions">
-        <Tag v-if="isDummyActive || summary?.is_dummy" severity="warn" value="Data demo" />
+      <div class="ddp-head-actions">
+        <span
+          class="ddp-mode"
+          :class="showDemoMode ? 'ddp-mode--demo' : 'ddp-mode--live'"
+          role="status"
+        >
+          <span class="ddp-mode-lamp" aria-hidden="true" />
+          {{ showDemoMode ? 'DATA DEMO' : 'REAL-TIME' }}
+        </span>
         <SelectButton
           v-if="dummySelectable"
           :model-value="dataSource"
           :options="sourceOptions"
           option-label="label"
           option-value="value"
-          :allow-empty="false"
+          size="small"
           @update:model-value="emit('update:dataSource', $event)"
         />
+        <Button severity="secondary" outlined size="small" aria-haspopup="dialog" @click="openFilterDialog">
+          <i class="pi pi-filter" aria-hidden="true" />
+          <span>Filter</span>
+          <span v-if="activeFilterCount" class="ddp-filter-count">{{ activeFilterCount }}</span>
+        </Button>
         <Button
           icon="pi pi-refresh"
-          label="Muat ulang"
-          size="small"
           severity="secondary"
           outlined
+          size="small"
+          aria-label="Muat ulang dashboard"
           :loading="loading"
           @click="emit('refresh')"
         />
       </div>
     </header>
-
-    <section class="ddp-card ddp-filter-card" aria-label="Filter tender">
-      <div class="ddp-filter-grid">
-        <label class="ddp-field">
-          <span>Tahun</span>
-          <Select
-            v-model="draft.tahun"
-            :options="options.tahun_options ?? []"
-            size="small"
-            placeholder="Pilih tahun"
-            @change="applyFilters()"
-          />
-        </label>
-        <label class="ddp-field">
-          <span>Organisasi</span>
-          <Select
-            v-model="draft.organisasi_id"
-            :options="options.organisasi ?? []"
-            option-label="organisasi_nama"
-            option-value="organisasi_id"
-            size="small"
-            filter
-            show-clear
-            placeholder="Semua organisasi"
-            @change="applyFilters()"
-          />
-        </label>
-        <label class="ddp-field">
-          <span>Status</span>
-          <Select
-            v-model="draft.status"
-            :options="options.status ?? []"
-            size="small"
-            show-clear
-            placeholder="Semua status"
-            @change="applyFilters()"
-          />
-        </label>
-        <label class="ddp-field">
-          <span>Tahap berjalan</span>
-          <Select
-            v-model="draft.tahap_id"
-            :options="options.tahap ?? []"
-            option-label="tahap_nama"
-            option-value="tahap_id"
-            size="small"
-            show-clear
-            placeholder="Semua tahap"
-            @change="applyFilters()"
-          />
-        </label>
-        <label class="ddp-field">
-          <span>Jenis pengadaan</span>
-          <Select
-            v-model="draft.jenis_pengadaan_id"
-            :options="options.jenis_pengadaan ?? []"
-            option-label="jenis_pengadaan_nama"
-            option-value="jenis_pengadaan_id"
-            size="small"
-            show-clear
-            placeholder="Semua jenis"
-            @change="applyFilters()"
-          />
-        </label>
-        <label class="ddp-field">
-          <span>Publish</span>
-          <Select
-            v-model="draft.publish"
-            :options="[{ label: 'Sudah publish', value: 'sudah' }, { label: 'Belum publish', value: 'belum' }]"
-            option-label="label"
-            option-value="value"
-            size="small"
-            show-clear
-            placeholder="Semua publish"
-            @change="applyFilters()"
-          />
-        </label>
-        <label class="ddp-field">
-          <span>PIC</span>
-          <Select
-            v-model="draft.pic_user_id"
-            :options="options.pic ?? []"
-            option-label="nama"
-            option-value="user_id"
-            size="small"
-            filter
-            show-clear
-            :disabled="draft.pic_saya"
-            placeholder="Semua PIC"
-            @change="applyFilters()"
-          />
-        </label>
-        <label class="ddp-field">
-          <span>Dari tanggal</span>
-          <DatePicker
-            :model-value="dateFrom"
-            size="small"
-            date-format="dd MM yy"
-            show-icon
-            show-button-bar
-            @update:model-value="applyDate('tgl_from', $event)"
-          />
-        </label>
-        <label class="ddp-field">
-          <span>Sampai tanggal</span>
-          <DatePicker
-            :model-value="dateTo"
-            size="small"
-            date-format="dd MM yy"
-            show-icon
-            show-button-bar
-            @update:model-value="applyDate('tgl_to', $event)"
-          />
-        </label>
-        <label class="ddp-toggle-field">
-          <ToggleSwitch v-model="draft.pic_saya" @update:model-value="applyFilters({ pic_saya: $event })" />
-          <span>PIC saya</span>
-        </label>
-        <label class="ddp-field ddp-search-field">
-          <span>Cari paket</span>
-          <span class="ddp-search">
-            <i class="pi pi-search" aria-hidden="true" />
-            <InputText
-              v-model="draft.q"
-              size="small"
-              placeholder="Judul, kode, metode, PIC..."
-              @keyup.enter="applyFilters()"
-            />
-          </span>
-        </label>
-      </div>
-    </section>
 
     <section class="ddp-method-grid" aria-label="Paket menurut metode">
       <button
@@ -428,6 +400,10 @@ watch(
       </button>
     </section>
 
+    <header class="ddp-section-head">
+      <h2>Status proses</h2>
+      <span>Publikasi dan tahap berjalan</span>
+    </header>
     <section class="ddp-process-grid" aria-label="Status proses tender">
       <button type="button" class="ddp-card ddp-process ddp-success" @click="selectProcess('sudah_publish')">
         <i class="pi pi-megaphone" aria-hidden="true" />
@@ -451,6 +427,10 @@ watch(
       </button>
     </section>
 
+    <header class="ddp-section-head">
+      <h2>Sorotan &amp; analisis</h2>
+      <span>Nilai, distribusi, dan tren</span>
+    </header>
     <section class="ddp-highlight-grid" aria-label="Sorotan tender">
       <article class="ddp-card ddp-highlight">
         <span>Metode teratas</span>
@@ -483,32 +463,36 @@ watch(
 
     <div class="ddp-chart-grid">
       <section class="ddp-card ddp-chart-card">
-        <div class="ddp-card-head"><div><h2>Metode pengadaan</h2><p>Komposisi paket menurut metode.</p></div></div>
+        <header><div><h2>Metode pengadaan</h2><p>Komposisi paket menurut metode</p></div></header>
         <VueApexCharts type="donut" height="280" :options="methodOptions" :series="methodSeries" />
       </section>
-      <section class="ddp-card ddp-chart-card ddp-chart-wide">
-        <div class="ddp-card-head"><div><h2>Tahap berjalan</h2><p>Jumlah paket pada tahap ongoing.</p></div></div>
+      <section class="ddp-card ddp-chart-card ddp-chart-span4">
+        <header><div><h2>Tahap berjalan</h2><p>Jumlah paket pada tahap ongoing</p></div></header>
         <VueApexCharts type="bar" height="280" :options="stageOptions" :series="stageSeries" />
       </section>
-      <section class="ddp-card ddp-chart-card">
-        <div class="ddp-card-head"><div><h2>Status paket</h2><p>Distribusi status portofolio tender.</p></div></div>
+      <section class="ddp-card ddp-chart-card ddp-chart-half">
+        <header><div><h2>Status paket</h2><p>Distribusi status portofolio tender</p></div></header>
         <VueApexCharts type="donut" height="280" :options="statusOptions" :series="statusSeries" />
       </section>
-      <section class="ddp-card ddp-chart-card">
-        <div class="ddp-card-head"><div><h2>Status publish</h2><p>Paket yang sudah dan belum diumumkan.</p></div></div>
+      <section class="ddp-card ddp-chart-card ddp-chart-half">
+        <header><div><h2>Status publish</h2><p>Paket yang sudah dan belum diumumkan</p></div></header>
         <VueApexCharts type="donut" height="280" :options="publishOptions" :series="publishSeries" />
       </section>
       <section class="ddp-card ddp-chart-card ddp-chart-wide">
-        <div class="ddp-card-head"><div><h2>Tren bulanan</h2><p>Jumlah paket dimulai pada tahun {{ s.tahun ?? draft.tahun }}.</p></div></div>
+        <header><div><h2>Tren bulanan</h2><p>Jumlah paket dimulai pada tahun {{ s.tahun ?? draft.tahun }}</p></div></header>
         <VueApexCharts type="line" height="280" :options="monthlyOptions" :series="monthlySeries" />
       </section>
     </div>
 
+    <header class="ddp-section-head">
+      <h2>Monitoring &amp; tugas</h2>
+      <span>Daftar paket dan pending approval</span>
+    </header>
     <section class="ddp-card ddp-table-card">
-      <div class="ddp-card-head">
-        <div><h2>Monitoring kegiatan pengadaan</h2><p>Klik baris untuk membuka detail atau kertas kerja pengadaan.</p></div>
+      <header class="ddp-card-head">
+        <div><h2>Monitoring kegiatan pengadaan</h2><p>Klik baris untuk membuka detail atau kertas kerja pengadaan</p></div>
         <strong>{{ formatNumber(page.total ?? 0) }} paket</strong>
-      </div>
+      </header>
       <DataTable
         :value="rows"
         data-key="paket_id"
@@ -574,10 +558,10 @@ watch(
     </section>
 
     <section v-if="canPending" class="ddp-card ddp-pending-card">
-      <div class="ddp-card-head">
-        <div><h2>Menunggu keputusan Anda</h2><p>Tugas persetujuan dari modul sumber.</p></div>
+      <header class="ddp-card-head">
+        <div><h2>Menunggu keputusan Anda</h2><p>Tugas persetujuan dari modul sumber</p></div>
         <strong>{{ formatNumber(pending?.total ?? 0) }} tugas</strong>
-      </div>
+      </header>
       <DataTable :value="pending?.rows ?? []" data-key="approval_tugas_id" size="small" striped-rows>
         <Column field="tipe_label" header="Dokumen" />
         <Column field="created_at" header="Dibuat">
@@ -600,5 +584,118 @@ watch(
         <template #empty><div class="ddp-empty">Tidak ada dokumen yang menunggu keputusan Anda.</div></template>
       </DataTable>
     </section>
+
+    <AppModalDialog
+      v-model:visible="filterOpen"
+      dialog-class="ddp-filter-dialog"
+      variant="primary"
+      icon="pi pi-filter"
+      title="Filter tender"
+      subtitle="Saring ringkasan, chart, dan daftar monitoring"
+      size="form"
+    >
+      <div class="ddp-filter-grid">
+        <div class="ddp-field">
+          <label for="ddp-f-tahun">Tahun</label>
+          <Select v-model="filterDraft.tahun" input-id="ddp-f-tahun" :options="options.tahun_options ?? []" placeholder="Pilih tahun" size="small" />
+        </div>
+        <div class="ddp-field">
+          <label for="ddp-f-org">Organisasi</label>
+          <Select
+            v-model="filterDraft.organisasi_id"
+            input-id="ddp-f-org"
+            :options="options.organisasi ?? []"
+            option-label="organisasi_nama"
+            option-value="organisasi_id"
+            placeholder="Semua organisasi"
+            filter
+            show-clear
+            size="small"
+          />
+        </div>
+        <div class="ddp-field">
+          <label for="ddp-f-status">Status</label>
+          <Select v-model="filterDraft.status" input-id="ddp-f-status" :options="options.status ?? []" placeholder="Semua status" show-clear size="small" />
+        </div>
+        <div class="ddp-field">
+          <label for="ddp-f-tahap">Tahap berjalan</label>
+          <Select
+            v-model="filterDraft.tahap_id"
+            input-id="ddp-f-tahap"
+            :options="options.tahap ?? []"
+            option-label="tahap_nama"
+            option-value="tahap_id"
+            placeholder="Semua tahap"
+            show-clear
+            size="small"
+          />
+        </div>
+        <div class="ddp-field">
+          <label for="ddp-f-jenis">Jenis pengadaan</label>
+          <Select
+            v-model="filterDraft.jenis_pengadaan_id"
+            input-id="ddp-f-jenis"
+            :options="options.jenis_pengadaan ?? []"
+            option-label="jenis_pengadaan_nama"
+            option-value="jenis_pengadaan_id"
+            placeholder="Semua jenis"
+            show-clear
+            size="small"
+          />
+        </div>
+        <div class="ddp-field">
+          <label for="ddp-f-publish">Publish</label>
+          <Select
+            v-model="filterDraft.publish"
+            input-id="ddp-f-publish"
+            :options="[{ label: 'Sudah publish', value: 'sudah' }, { label: 'Belum publish', value: 'belum' }]"
+            option-label="label"
+            option-value="value"
+            placeholder="Semua publish"
+            show-clear
+            size="small"
+          />
+        </div>
+        <div class="ddp-field">
+          <label for="ddp-f-pic">PIC</label>
+          <Select
+            v-model="filterDraft.pic_user_id"
+            input-id="ddp-f-pic"
+            :options="options.pic ?? []"
+            option-label="nama"
+            option-value="user_id"
+            placeholder="Semua PIC"
+            filter
+            show-clear
+            :disabled="filterDraft.pic_saya"
+            size="small"
+          />
+        </div>
+        <div class="ddp-field">
+          <label for="ddp-f-from">Dari tanggal</label>
+          <DatePicker v-model="filterDraft.tgl_from" input-id="ddp-f-from" date-format="dd M yy" placeholder="Pilih tanggal" show-icon show-clear size="small" />
+        </div>
+        <div class="ddp-field">
+          <label for="ddp-f-to">Sampai tanggal</label>
+          <DatePicker v-model="filterDraft.tgl_to" input-id="ddp-f-to" date-format="dd M yy" placeholder="Pilih tanggal" show-icon show-clear size="small" />
+        </div>
+        <div class="ddp-field ddp-toggle-field">
+          <label for="ddp-f-pic-saya">PIC saya</label>
+          <ToggleSwitch v-model="filterDraft.pic_saya" input-id="ddp-f-pic-saya" />
+        </div>
+        <div class="ddp-field ddp-search-field">
+          <label for="ddp-f-q">Cari paket</label>
+          <span class="ddp-search">
+            <i class="pi pi-search" aria-hidden="true" />
+            <InputText v-model="filterDraft.q" input-id="ddp-f-q" size="small" placeholder="Judul, kode, metode, PIC..." />
+          </span>
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Reset" icon="pi pi-filter-slash" severity="secondary" text @click="resetFilters" />
+        <Button label="Batal" severity="secondary" outlined @click="filterOpen = false" />
+        <Button label="Terapkan" icon="pi pi-check" @click="applyFilterDialog" />
+      </template>
+    </AppModalDialog>
   </div>
 </template>

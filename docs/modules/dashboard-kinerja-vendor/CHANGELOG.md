@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-27 — layout selaras dashboard-vendor
+
+### Changed
+
+- Header: breadcrumb, judul uppercase, mode lamp REAL-TIME/DATA DEMO, tombol Filter (dialog), refresh ikon-saja — pola sama `dashboard-vendor` / `dashboard-eksekutif` / `dashboard-procurement`.
+- Filter inline diganti dialog `AppModalDialog` (tahun, predikat, jenis, pencarian) dengan Reset / Batal / Terapkan.
+- Section title memakai `dkv-section-head` untuk Analisis, Peringkat singkat, Penilaian & insight, Peringkat penyedia — tanpa section title langsung di bawah header.
+- Scroll padding `0 1rem`; grid chart/card tanpa margin ganda yang meninggalkan celah kosong.
+
 ## 2026-10-25
 
 ### Added

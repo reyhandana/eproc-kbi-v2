@@ -53,23 +53,33 @@ const tableLoading = ref(false);
 /** Pesan error tingkat halaman. */
 const pageError = ref('');
 
-/** Cari metadata modul pada pohon boot secara rekursif. */
-function findModule(nodes, moduleId) {
+/** Cari node modul pada pohon boot. */
+function findAuthModuleById(nodes, moduleId) {
   if (!Array.isArray(nodes)) return null;
   for (const node of nodes) {
-    if (String(node?.module_id ?? '') === moduleId) return node;
-    const found = findModule(node?.children, moduleId);
+    if (!node || typeof node !== 'object') continue;
+    if (String(node.module_id ?? '') === moduleId) return node;
+    const found = findAuthModuleById(node.children, moduleId);
     if (found) return found;
   }
   return null;
 }
 
-/** Metadata fw_modules untuk judul dan subjudul. */
-const fwModule = computed(() => findModule(auth.modules, MODULE_ID));
+/** Metadata fw_modules untuk judul dashboard. */
+const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
 /** Judul layar dari metadata dengan fallback stabil. */
 const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Dashboard Permintaan');
-/** Subjudul layar dari metadata dengan fallback informatif. */
-const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim() || 'Monitoring Purchase Request lintas status, metode, dan organisasi.');
+/** Grup menu untuk breadcrumb: segmen nama pada fw_modules.menu. */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Breadcrumb terakhir: singkatan dalam kurung pada nama modul, atau nama utuh. */
+const breadcrumbCurrent = computed(() => {
+  const match = moduleTitle.value.match(/\(([^)]+)\)\s*$/);
+  return match ? match[1] : moduleTitle.value;
+});
 
 /** Gabungkan filter dengan metadata sumber dashboard. */
 function requestPayload(extra = {}) {
@@ -187,7 +197,8 @@ onMounted(() => {
       v-else
       v-model:data-source="dataSource"
       :module-title="moduleTitle"
-      :module-subtitle="moduleSubtitle"
+      :breadcrumb-group="breadcrumbGroup"
+      :breadcrumb-current="breadcrumbCurrent"
       :options="options"
       :filter="filter"
       :summary="summary"

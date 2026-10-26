@@ -19,8 +19,10 @@ import { useModulesStore } from '@/stores/modules';
 const props = defineProps({
   /** Judul dari fw_modules.name. */
   moduleTitle: { type: String, default: '' },
-  /** Subjudul dari fw_modules.description. */
-  moduleSubtitle: { type: String, default: '' },
+  /** Grup menu untuk breadcrumb. */
+  breadcrumbGroup: { type: String, default: '' },
+  /** Label breadcrumb terakhir. */
+  breadcrumbCurrent: { type: String, default: '' },
   /** Opsi filter data_list. */
   options: { type: Object, default: () => ({}) },
   /** Filter aktif milik orkestrator. */
@@ -74,15 +76,37 @@ const { openProcReqView } = useProcReqView(MODULE_ID);
 const { openProcurementProcess } = useProcurementProcess(MODULE_ID);
 const { openContractView } = useContractView(MODULE_ID);
 
-/** Draf filter pilihan sebelum tombol Terapkan ditekan. */
-const filterDraft = reactive({ ...props.filter });
-/** Tanggal awal dalam tipe Date untuk DatePicker. */
-const dateFrom = ref(props.filter.tgl_from ? new Date(`${props.filter.tgl_from}T00:00:00`) : null);
-/** Tanggal akhir dalam tipe Date untuk DatePicker. */
-const dateTo = ref(props.filter.tgl_to ? new Date(`${props.filter.tgl_to}T00:00:00`) : null);
+/** Tahun berjalan; tahun default tidak dihitung sebagai filter aktif. */
+const CURRENT_YEAR = new Date().getFullYear();
+/** Dialog filter populasi dashboard. */
+const filterOpen = ref(false);
+/** Salinan filter di dialog; baru dipakai setelah Terapkan. */
+const filterDraft = reactive({
+  tahun: props.filter.tahun ?? CURRENT_YEAR,
+  organisasi_id: props.filter.organisasi_id ?? null,
+  metode_id: props.filter.metode_id ?? null,
+  jenis_pengadaan_id: props.filter.jenis_pengadaan_id ?? null,
+  sumber_anggaran: props.filter.sumber_anggaran ?? null,
+  tgl_from: props.filter.tgl_from ? new Date(`${props.filter.tgl_from}T00:00:00`) : null,
+  tgl_to: props.filter.tgl_to ? new Date(`${props.filter.tgl_to}T00:00:00`) : null,
+});
+/** Jumlah filter dialog yang membatasi ringkasan (tahun berjalan tidak dihitung). */
+const activeFilterCount = computed(() => {
+  let count = 0;
+  if (Number(props.filter.tahun) !== CURRENT_YEAR) count += 1;
+  if (props.filter.organisasi_id) count += 1;
+  if (props.filter.metode_id) count += 1;
+  if (props.filter.jenis_pengadaan_id) count += 1;
+  if (props.filter.sumber_anggaran) count += 1;
+  if (props.filter.tgl_from) count += 1;
+  if (props.filter.tgl_to) count += 1;
+  return count;
+});
 
 /** Alias ringkas payload ringkasan. */
 const s = computed(() => props.summary ?? {});
+/** True bila sumber demo dipilih atau respons bertanda is_dummy. */
+const showDemoMode = computed(() => Boolean(props.isDummyActive || props.summary?.is_dummy));
 /** Mode tema ApexCharts mengikuti class tema halaman. */
 const chartTheme = computed(() =>
   document.documentElement.classList.contains('p-dark') ? 'dark' : 'light',
@@ -237,13 +261,44 @@ function dateParam(value) {
   return `${year}-${month}-${day}`;
 }
 
-/** Terapkan draf filter ke orkestrator. */
-function applyFilters() {
+/** Salin filter aktif ke dialog. */
+function openFilterDialog() {
+  filterDraft.tahun = Number(props.filter.tahun) || CURRENT_YEAR;
+  filterDraft.organisasi_id = props.filter.organisasi_id ?? null;
+  filterDraft.metode_id = props.filter.metode_id ?? null;
+  filterDraft.jenis_pengadaan_id = props.filter.jenis_pengadaan_id ?? null;
+  filterDraft.sumber_anggaran = props.filter.sumber_anggaran ?? null;
+  filterDraft.tgl_from = props.filter.tgl_from ? new Date(`${props.filter.tgl_from}T00:00:00`) : null;
+  filterDraft.tgl_to = props.filter.tgl_to ? new Date(`${props.filter.tgl_to}T00:00:00`) : null;
+  filterOpen.value = true;
+}
+
+/** Terapkan isian dialog ke orkestrator. */
+function applyFilterDialog() {
   emit('apply-filter', {
-    ...filterDraft,
-    tgl_from: dateParam(dateFrom.value),
-    tgl_to: dateParam(dateTo.value),
+    tahun: Number(filterDraft.tahun) || CURRENT_YEAR,
+    organisasi_id: filterDraft.organisasi_id || null,
+    metode_id: filterDraft.metode_id || null,
+    jenis_pengadaan_id: filterDraft.jenis_pengadaan_id || null,
+    sumber_anggaran: filterDraft.sumber_anggaran || null,
+    tgl_from: dateParam(filterDraft.tgl_from),
+    tgl_to: dateParam(filterDraft.tgl_to),
   });
+  filterOpen.value = false;
+}
+
+/** Reset seluruh filter ke nilai default tahun berjalan. */
+function resetFilters() {
+  emit('apply-filter', {
+    tahun: CURRENT_YEAR,
+    organisasi_id: null,
+    metode_id: null,
+    jenis_pengadaan_id: null,
+    sumber_anggaran: null,
+    tgl_from: null,
+    tgl_to: null,
+  });
+  filterOpen.value = false;
 }
 
 /** Buka baris paket sesuai status dan identitas yang tersedia. */
@@ -296,9 +351,13 @@ function packageSeverity(status) {
 watch(
   () => props.filter,
   (value) => {
-    Object.assign(filterDraft, value || {});
-    dateFrom.value = value?.tgl_from ? new Date(`${value.tgl_from}T00:00:00`) : null;
-    dateTo.value = value?.tgl_to ? new Date(`${value.tgl_to}T00:00:00`) : null;
+    filterDraft.tahun = Number(value?.tahun) || CURRENT_YEAR;
+    filterDraft.organisasi_id = value?.organisasi_id ?? null;
+    filterDraft.metode_id = value?.metode_id ?? null;
+    filterDraft.jenis_pengadaan_id = value?.jenis_pengadaan_id ?? null;
+    filterDraft.sumber_anggaran = value?.sumber_anggaran ?? null;
+    filterDraft.tgl_from = value?.tgl_from ? new Date(`${value.tgl_from}T00:00:00`) : null;
+    filterDraft.tgl_to = value?.tgl_to ? new Date(`${value.tgl_to}T00:00:00`) : null;
   },
   { deep: true },
 );
@@ -306,110 +365,61 @@ watch(
 
 <template>
   <div class="de-scroll">
-    <header class="de-page-header">
-      <div>
-        <h1 class="de-page-title">{{ moduleTitle }}</h1>
-        <p v-if="moduleSubtitle" class="de-page-subtitle">{{ moduleSubtitle }}</p>
+    <nav v-if="breadcrumbCurrent" class="de-crumbs" aria-label="Breadcrumb">
+      <i class="pi pi-home" aria-hidden="true" />
+      <template v-if="breadcrumbGroup">
+        <i class="pi pi-angle-right" aria-hidden="true" />
+        <span>{{ breadcrumbGroup }}</span>
+      </template>
+      <span class="de-crumbs-sep">/</span>
+      <strong>{{ breadcrumbCurrent }}</strong>
+    </nav>
+
+    <header class="de-head">
+      <div class="min-w-0">
+        <h1 class="de-title">{{ moduleTitle }}</h1>
       </div>
-      <div class="de-header-actions">
-        <Tag v-if="isDummyActive || summary?.is_dummy" severity="warn" value="Data demo" />
+      <div class="de-head-actions">
+        <span
+          class="de-mode"
+          :class="showDemoMode ? 'de-mode--demo' : 'de-mode--live'"
+          role="status"
+        >
+          <span class="de-mode-lamp" aria-hidden="true" />
+          {{ showDemoMode ? 'DATA DEMO' : 'REAL-TIME' }}
+        </span>
         <SelectButton
           v-if="dummySelectable"
           :model-value="dataSource"
           :options="sourceOptions"
           option-label="label"
           option-value="value"
-          :allow-empty="false"
+          size="small"
           @update:model-value="emit('update:dataSource', $event)"
         />
+        <Button severity="secondary" outlined size="small" aria-haspopup="dialog" @click="openFilterDialog">
+          <i class="pi pi-filter" aria-hidden="true" />
+          <span>Filter</span>
+          <span v-if="activeFilterCount" class="de-filter-count">{{ activeFilterCount }}</span>
+        </Button>
         <Button
           icon="pi pi-refresh"
-          label="Muat ulang"
-          size="small"
           severity="secondary"
           outlined
+          size="small"
+          aria-label="Muat ulang dashboard"
           :loading="loading"
           @click="emit('refresh')"
         />
       </div>
     </header>
 
-    <section class="de-card de-filter-card" aria-label="Filter dashboard">
-      <div class="de-filter-grid">
-        <label class="de-field">
-          <span>Tahun</span>
-          <Select
-            v-model="filterDraft.tahun"
-            :options="options.tahun ?? []"
-            size="small"
-            placeholder="Pilih tahun"
-          />
-        </label>
-        <label class="de-field">
-          <span>Dari tanggal</span>
-          <DatePicker v-model="dateFrom" size="small" date-format="dd MM yy" show-icon show-button-bar />
-        </label>
-        <label class="de-field">
-          <span>Sampai tanggal</span>
-          <DatePicker v-model="dateTo" size="small" date-format="dd MM yy" show-icon show-button-bar />
-        </label>
-        <label class="de-field">
-          <span>Organisasi</span>
-          <Select
-            v-model="filterDraft.organisasi_id"
-            :options="options.organisasi ?? []"
-            option-label="organisasi_nama"
-            option-value="organisasi_id"
-            size="small"
-            show-clear
-            filter
-            placeholder="Semua organisasi"
-          />
-        </label>
-        <label class="de-field">
-          <span>Metode</span>
-          <Select
-            v-model="filterDraft.metode_id"
-            :options="options.metode ?? []"
-            option-label="metode_nama"
-            option-value="metode_id"
-            size="small"
-            show-clear
-            placeholder="Semua metode"
-          />
-        </label>
-        <label class="de-field">
-          <span>Jenis pengadaan</span>
-          <Select
-            v-model="filterDraft.jenis_pengadaan_id"
-            :options="options.jenis_pengadaan ?? []"
-            option-label="jenis_pengadaan_nama"
-            option-value="jenis_pengadaan_id"
-            size="small"
-            show-clear
-            placeholder="Semua jenis"
-          />
-        </label>
-        <label class="de-field">
-          <span>Sumber anggaran</span>
-          <Select
-            v-model="filterDraft.sumber_anggaran"
-            :options="options.sumber_anggaran ?? []"
-            size="small"
-            show-clear
-            placeholder="Semua sumber"
-          />
-        </label>
-        <Button label="Terapkan" icon="pi pi-filter" size="small" @click="applyFilters" />
-      </div>
-    </section>
-
     <section class="de-kpi-section" aria-label="Ringkasan RUP dan PR">
       <article class="de-kpi-group de-card">
-        <div class="de-section-head">
+        <div class="de-group-head">
           <div>
             <span class="de-eyebrow">Rencana Umum Pengadaan</span>
-            <h2>RUP</h2>
+            <h3>RUP</h3>
           </div>
           <span class="de-section-icon de-blue"><i class="pi pi-clipboard" aria-hidden="true" /></span>
         </div>
@@ -422,10 +432,10 @@ watch(
         </div>
       </article>
       <article class="de-kpi-group de-card">
-        <div class="de-section-head">
+        <div class="de-group-head">
           <div>
             <span class="de-eyebrow">Purchase Request</span>
-            <h2>PR</h2>
+            <h3>PR</h3>
           </div>
           <span class="de-section-icon de-purple"><i class="pi pi-file" aria-hidden="true" /></span>
         </div>
@@ -436,6 +446,10 @@ watch(
       </article>
     </section>
 
+    <header class="de-section-head">
+      <h2>Portofolio paket &amp; kontrak</h2>
+      <span>Status pelaksanaan dan nilai</span>
+    </header>
     <section class="de-kpi-grid" aria-label="Ringkasan paket dan kontrak">
       <article class="de-card de-metric">
         <span>Total paket</span>
@@ -476,6 +490,10 @@ watch(
       <p>{{ s.catatan_selisih }}</p>
     </section>
 
+    <header class="de-section-head">
+      <h2>Analisis &amp; tren</h2>
+      <span>Distribusi, capaian, dan insight</span>
+    </header>
     <section v-if="s.insight?.length" class="de-insights">
       <article v-for="(item, index) in s.insight" :key="index" class="de-insight">
         <i class="pi pi-lightbulb" aria-hidden="true" />
@@ -485,35 +503,39 @@ watch(
 
     <div class="de-chart-grid">
       <section class="de-card de-chart-card">
-        <div class="de-card-head"><div><h2>Capaian nilai kontrak</h2><p>Perbandingan HPS, nilai kontrak, dan selisih.</p></div></div>
+        <header><div><h2>Capaian nilai kontrak</h2><p>Perbandingan HPS, nilai kontrak, dan selisih</p></div></header>
         <VueApexCharts type="bar" height="280" :options="contractValueOptions" :series="contractValueSeries" />
         <small class="de-chart-note">{{ s.catatan_selisih }}</small>
       </section>
       <section class="de-card de-chart-card">
-        <div class="de-card-head"><div><h2>Distribusi status paket</h2><p>Kelompok tahap portofolio pengadaan.</p></div></div>
+        <header><div><h2>Distribusi status paket</h2><p>Kelompok tahap portofolio pengadaan</p></div></header>
         <VueApexCharts type="donut" height="280" :options="statusOptions" :series="statusSeries" />
       </section>
       <section class="de-card de-chart-card">
-        <div class="de-card-head"><div><h2>Metode pengadaan</h2><p>Komposisi paket menurut metode.</p></div></div>
+        <header><div><h2>Metode pengadaan</h2><p>Komposisi paket menurut metode</p></div></header>
         <VueApexCharts type="donut" height="280" :options="methodOptions" :series="methodSeries" />
       </section>
-      <section class="de-card de-chart-card">
-        <div class="de-card-head"><div><h2>Top 5 jenis pengadaan</h2><p>Urutan berdasarkan nilai kontrak.</p></div></div>
+      <section class="de-card de-chart-card de-chart-half">
+        <header><div><h2>Top 5 jenis pengadaan</h2><p>Urutan berdasarkan nilai kontrak</p></div></header>
         <VueApexCharts type="bar" height="280" :options="typeOptions" :series="typeSeries" />
       </section>
-      <section class="de-card de-chart-card">
-        <div class="de-card-head"><div><h2>Kinerja per organisasi</h2><p>Jumlah paket pada unit kerja.</p></div></div>
+      <section class="de-card de-chart-card de-chart-half">
+        <header><div><h2>Kinerja per organisasi</h2><p>Jumlah paket pada unit kerja</p></div></header>
         <VueApexCharts type="bar" height="280" :options="unitOptions" :series="unitSeries" />
       </section>
       <section class="de-card de-chart-card de-chart-wide">
-        <div class="de-card-head"><div><h2>Tren 12 bulan</h2><p>RUP, PR, kontrak baru, dan nilai kontrak.</p></div></div>
+        <header><div><h2>Tren 12 bulan</h2><p>RUP, PR, kontrak baru, dan nilai kontrak</p></div></header>
         <VueApexCharts type="line" height="280" :options="trendOptions" :series="trendSeries" />
       </section>
     </div>
 
+    <header class="de-section-head">
+      <h2>Fokus operasional</h2>
+      <span>Kontrak, penyedia, dan daftar tindak lanjut</span>
+    </header>
     <div class="de-data-grid">
       <section class="de-card">
-        <div class="de-card-head"><div><h2>Kontrak terbaru</h2><p>Lima kontrak terakhir pada filter.</p></div></div>
+        <header><div><h2>Kontrak terbaru</h2><p>Lima kontrak terakhir pada filter</p></div></header>
         <ul v-if="s.kontrak_baru?.length" class="de-list">
           <li v-for="row in s.kontrak_baru" :key="row.contract_id">
             <button type="button" @click="openContract(row)">
@@ -525,7 +547,7 @@ watch(
         <p v-else class="de-empty">Belum ada kontrak pada filter ini.</p>
       </section>
       <section class="de-card">
-        <div class="de-card-head"><div><h2>Top penyedia</h2><p>Menurut akumulasi nilai kontrak.</p></div></div>
+        <header><div><h2>Top penyedia</h2><p>Menurut akumulasi nilai kontrak</p></div></header>
         <ul v-if="s.top_vendor_nilai?.length" class="de-ranked-list">
           <li v-for="(row, index) in s.top_vendor_nilai" :key="row.vendor_id">
             <span class="de-rank">{{ index + 1 }}</span>
@@ -536,14 +558,14 @@ watch(
         <p v-else class="de-empty">Belum ada data penyedia.</p>
       </section>
       <section class="de-card">
-        <div class="de-card-head"><div><h2>Penetapan belum berkontrak</h2><p>Agregat menurut unit dan metode.</p></div></div>
+        <header><div><h2>Penetapan belum berkontrak</h2><p>Agregat menurut unit dan metode</p></div></header>
         <div class="de-two-lists">
           <div><h3>Unit</h3><p v-for="row in s.belum_unit ?? []" :key="row.label"><span>{{ row.label }}</span><strong>{{ formatNumber(row.jumlah) }}</strong></p></div>
           <div><h3>Metode</h3><p v-for="row in s.belum_metode ?? []" :key="row.label"><span>{{ row.label }}</span><strong>{{ formatNumber(row.jumlah) }}</strong></p></div>
         </div>
       </section>
       <section v-if="!s.kinerja_sembunyi" class="de-card">
-        <div class="de-card-head"><div><h2>Kinerja penyedia</h2><p>Review final dengan skor tertinggi.</p></div></div>
+        <header><div><h2>Kinerja penyedia</h2><p>Review final dengan skor tertinggi</p></div></header>
         <ul class="de-ranked-list">
           <li v-for="(row, index) in s.top_kinerja ?? []" :key="row.vendor_id">
             <span class="de-rank">{{ index + 1 }}</span>
@@ -555,10 +577,10 @@ watch(
     </div>
 
     <section ref="activeSection" class="de-card de-table-card">
-      <div class="de-card-head">
+      <header class="de-card-head">
         <div><h2>Pengadaan aktif</h2><p>{{ formatNumber(s.aktif?.jumlah ?? 0) }} paket · {{ formatNumber(s.aktif?.tahap_7_hari ?? 0) }} tahap dalam 7 hari · progres rata-rata {{ percentText(s.aktif?.progress_rata) }}</p></div>
         <strong>{{ moneyShort(s.aktif?.nilai_hps) }}</strong>
-      </div>
+      </header>
       <DataTable :value="activeRows" data-key="paket_id" lazy size="small" :loading="activeLoading" striped-rows @row-click="openPackage($event.data)">
         <Column field="paket_kode" header="Kode" />
         <Column field="paket_judul" header="Paket">
@@ -584,7 +606,7 @@ watch(
     </section>
 
     <section ref="pendingSection" class="de-card de-table-card">
-      <div class="de-card-head"><div><h2>Penetapan belum berkontrak</h2><p>Paket yang telah ditetapkan namun kontraknya belum final.</p></div></div>
+      <header><div><h2>Penetapan belum berkontrak</h2><p>Paket yang telah ditetapkan namun kontraknya belum final</p></div></header>
       <DataTable :value="pendingRows" data-key="paket_id" lazy size="small" :loading="pendingLoading" striped-rows @row-click="openPackage($event.data)">
         <Column field="paket_judul" header="Paket">
           <template #body="{ data }"><button type="button" class="de-table-link" @click.stop="openPackage(data)">{{ data.paket_judul }}</button></template>
@@ -608,8 +630,11 @@ watch(
       </DataTable>
     </section>
 
+    <header class="de-section-head">
+      <h2>Agenda pengadaan</h2>
+      <span>Jadwal tahap minggu ini</span>
+    </header>
     <section class="de-card de-agenda">
-      <div class="de-card-head"><div><h2>Agenda pengadaan</h2><p>Jadwal tahap tanpa kalender interaktif.</p></div></div>
       <div class="de-agenda-kpis">
         <div><span>Hari ini</span><strong>{{ formatNumber(s.agenda?.hari_ini ?? 0) }}</strong></div>
         <div><span>7 hari</span><strong>{{ formatNumber(s.agenda?.tujuh_hari ?? 0) }}</strong></div>
@@ -625,5 +650,108 @@ watch(
         <template #empty><div class="de-empty">Tidak ada agenda pada minggu ini.</div></template>
       </DataTable>
     </section>
+
+    <AppModalDialog
+      v-model:visible="filterOpen"
+      dialog-class="de-filter-dialog"
+      variant="primary"
+      icon="pi pi-filter"
+      title="Filter dashboard"
+      subtitle="Saring ringkasan, chart, dan daftar tindak lanjut"
+      size="form"
+    >
+      <div class="de-filter-grid">
+        <div class="de-field">
+          <label for="de-f-tahun">Tahun</label>
+          <Select
+            v-model="filterDraft.tahun"
+            input-id="de-f-tahun"
+            :options="options.tahun ?? []"
+            placeholder="Pilih tahun"
+            size="small"
+          />
+        </div>
+        <div class="de-field">
+          <label for="de-f-from">Dari tanggal</label>
+          <DatePicker
+            v-model="filterDraft.tgl_from"
+            input-id="de-f-from"
+            date-format="dd M yy"
+            placeholder="Pilih tanggal"
+            show-icon
+            show-clear
+            size="small"
+          />
+        </div>
+        <div class="de-field">
+          <label for="de-f-to">Sampai tanggal</label>
+          <DatePicker
+            v-model="filterDraft.tgl_to"
+            input-id="de-f-to"
+            date-format="dd M yy"
+            placeholder="Pilih tanggal"
+            show-icon
+            show-clear
+            size="small"
+          />
+        </div>
+        <div class="de-field">
+          <label for="de-f-org">Organisasi</label>
+          <Select
+            v-model="filterDraft.organisasi_id"
+            input-id="de-f-org"
+            :options="options.organisasi ?? []"
+            option-label="organisasi_nama"
+            option-value="organisasi_id"
+            placeholder="Semua organisasi"
+            show-clear
+            filter
+            size="small"
+          />
+        </div>
+        <div class="de-field">
+          <label for="de-f-metode">Metode</label>
+          <Select
+            v-model="filterDraft.metode_id"
+            input-id="de-f-metode"
+            :options="options.metode ?? []"
+            option-label="metode_nama"
+            option-value="metode_id"
+            placeholder="Semua metode"
+            show-clear
+            size="small"
+          />
+        </div>
+        <div class="de-field">
+          <label for="de-f-jenis">Jenis pengadaan</label>
+          <Select
+            v-model="filterDraft.jenis_pengadaan_id"
+            input-id="de-f-jenis"
+            :options="options.jenis_pengadaan ?? []"
+            option-label="jenis_pengadaan_nama"
+            option-value="jenis_pengadaan_id"
+            placeholder="Semua jenis"
+            show-clear
+            size="small"
+          />
+        </div>
+        <div class="de-field">
+          <label for="de-f-sumber">Sumber anggaran</label>
+          <Select
+            v-model="filterDraft.sumber_anggaran"
+            input-id="de-f-sumber"
+            :options="options.sumber_anggaran ?? []"
+            placeholder="Semua sumber"
+            show-clear
+            size="small"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Reset" icon="pi pi-filter-slash" severity="secondary" text @click="resetFilters" />
+        <Button label="Batal" severity="secondary" outlined @click="filterOpen = false" />
+        <Button label="Terapkan" icon="pi pi-check" @click="applyFilterDialog" />
+      </template>
+    </AppModalDialog>
   </div>
 </template>

@@ -12,6 +12,8 @@
 
 Populasi penyedia tetap di `dashboard-vendor`. Pengisian, ajuan, dan penguncian penilaian tetap di `contract-vendor-eval`. Beranda akun penyedia tetap `vendor-dashboard`. Skor tidak menonaktifkan penyedia.
 
+Acuan UI: `apps/mod/dev-ref-dashboard-customer/`; pola header / section title / filter dialog mengikuti **`dashboard-vendor`** (sama `dashboard-eksekutif` / `dashboard-procurement`); chart ApexCharts (rule `29_addon_chart-apexcharts-dashboard`).
+
 ## Flow
 
 1. Pengguna membuka **Kinerja Penyedia** dari section `005;Dashboard`.

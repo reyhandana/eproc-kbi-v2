@@ -2,7 +2,7 @@
 /**
  * Orkestrator dashboard tender: opsi, ringkasan, monitoring, dan pending approval.
  */
-import { onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
@@ -10,16 +10,18 @@ import { useApi } from '@/composables/useApi';
 import { useFwDashboardSource } from '@/composables/useFwDashboardSource';
 import { useRbac } from '@/composables/useRbac';
 import { useUtils } from '@/composables/useUtils';
+import { useAuthStore } from '@/stores/auth';
 import ProcurementTenderDashboardView from './components/ProcurementTenderDashboardView.vue';
 import './dashboard-procurement.css';
 
 /** ID modul = folder, dispatcher, dan RBAC. */
 const MODULE_ID = 'dashboard-procurement';
 
-// Dispatcher, otorisasi, formatter, router, dan sumber live/demo.
+// Dispatcher, otorisasi, formatter, metadata, router, dan sumber live/demo.
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const { formatDate, formatNumber, formatRupiah, formatUserFacingError } = useUtils();
+const auth = useAuthStore();
 const router = useRouter();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
   useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
@@ -71,6 +73,34 @@ const loading = ref(false);
 const tableLoading = ref(false);
 /** Pesan error tingkat halaman. */
 const pageError = ref('');
+
+/** Cari node modul pada pohon boot. */
+function findAuthModuleById(nodes, moduleId) {
+  if (!Array.isArray(nodes)) return null;
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object') continue;
+    if (String(node.module_id ?? '') === moduleId) return node;
+    const found = findAuthModuleById(node.children, moduleId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Metadata fw_modules untuk judul dashboard. */
+const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
+/** Judul layar dari metadata modul. */
+const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Dashboard Tender');
+/** Grup menu untuk breadcrumb: segmen nama pada fw_modules.menu. */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Breadcrumb terakhir: singkatan dalam kurung pada nama modul, atau nama utuh. */
+const breadcrumbCurrent = computed(() => {
+  const match = moduleTitle.value.match(/\(([^)]+)\)\s*$/);
+  return match ? match[1] : moduleTitle.value;
+});
 
 /** Gabungkan filter dengan metadata sumber data dashboard. */
 function requestPayload(extra = {}) {
@@ -208,6 +238,9 @@ onMounted(() => {
     <ProcurementTenderDashboardView
       v-else
       v-model:data-source="dataSource"
+      :module-title="moduleTitle"
+      :breadcrumb-group="breadcrumbGroup"
+      :breadcrumb-current="breadcrumbCurrent"
       :options="options"
       :filter="filter"
       :summary="summary"

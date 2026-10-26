@@ -61,7 +61,7 @@ Kartu status mengabaikan filter status; kartu metode mengabaikan filter metode. 
 
 ## Sumber Data dan UI
 
-Live adalah default. Dummy hanya dapat dipilih di development saat flag server dan web aktif, serta tidak membaca database. Chart memakai ApexCharts lokal dengan toolbar nonaktif.
+Live adalah default. Dummy hanya dapat dipilih di development saat flag server dan web aktif, serta tidak membaca database (`useFwDashboardSource` dengan `forceInDev`). Chart memakai ApexCharts lokal dengan toolbar nonaktif. Pola header / section title / filter dialog mengikuti **`dashboard-vendor`** (selaras `dashboard-eksekutif` dan `dashboard-procurement`): breadcrumb dari `fw_modules`, judul uppercase, mode lamp REAL-TIME/DATA DEMO tanpa background, tombol Filter membuka `AppModalDialog`, section head (judul | garis | subteks) hanya untuk kelompok konten setelah KPI.
 
 ## Event / Notifikasi
 

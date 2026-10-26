@@ -54,6 +54,8 @@ Modul hanya membaca tabel domain bersama melalui handlernya sendiri. Vue tidak m
 
 Live adalah default. Dummy hanya tersedia di development saat flag server dan web aktif. Widget disembunyikan bila tabel/kolom sumber belum tersedia atau tidak memiliki data. Chart memakai ApexCharts lokal dengan toolbar nonaktif.
 
+Acuan layout dashboard: `apps/mod/dev-ref-dashboard-customer/` (tanpa shell); pola header / breadcrumb / mode lamp / filter dialog / section title mengikuti **`dashboard-vendor`** (sudah diterapkan juga di `dashboard-eksekutif` dan `dashboard-procurement`). Filter tahun–wilayah–jenis–cakupan item hidup di dialog `AppModalDialog` (Reset / Batal / Terapkan), bukan kartu filter inline.
+
 ## Event / Notifikasi
 
 Tidak ada notifikasi atau log mutasi; semua action `log=0`.

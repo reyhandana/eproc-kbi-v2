@@ -22,7 +22,6 @@
   font-family: var(--fw-font, inherit);
   font-size: var(--cdd-font);
   color: var(--cdd-text);
-  background: transparent;
   min-width: 0;
   min-height: 0;
   width: calc(100% + 2 * var(--fw-content-padding, 1rem));
@@ -30,9 +29,7 @@
   height: 100%;
   max-height: 100%;
   display: flex;
-  flex-direction: column;
   overflow: hidden;
-  flex: 1 1 auto;
 }
 
 .module-contract-dashboard .cdd-loading {
@@ -42,104 +39,186 @@
 }
 
 .module-contract-dashboard .cdd-scroll {
-  flex: 1 1 auto;
+  flex: 1;
   min-height: 0;
   overflow: auto;
   padding: 0 1rem;
   background: var(--cdd-page-bg);
+}
+
+.module-contract-dashboard .cdd-scroll > * {
+  flex: 0 0 auto;
+}
+
+.module-contract-dashboard .cdd-head,
+.module-contract-dashboard .cdd-card > header,
+.module-contract-dashboard .cdd-head-actions {
   display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  align-items: center;
 }
 
-.module-contract-dashboard .cdd-page-header {
+.module-contract-dashboard .cdd-crumbs {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.module-contract-dashboard .cdd-page-title {
-  margin: 0;
-  font-size: 1.35rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.module-contract-dashboard .cdd-page-subtitle {
-  margin: 0.2rem 0 0;
-  max-width: 40rem;
-  color: var(--cdd-text-muted);
-  font-size: 0.85rem;
-}
-
-.module-contract-dashboard .cdd-header-actions {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
+  margin-bottom: 0.65rem;
+  color: var(--cdd-text-muted);
+  font-size: 0.8rem;
 }
 
-.module-contract-dashboard .cdd-source-switch {
+.module-contract-dashboard .cdd-crumbs strong {
+  color: var(--cdd-text);
+}
+
+.module-contract-dashboard .cdd-crumbs-sep {
+  opacity: 0.6;
+}
+
+.module-contract-dashboard .cdd-head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.8rem;
+}
+
+.module-contract-dashboard h1,
+.module-contract-dashboard h2,
+.module-contract-dashboard p {
+  margin: 0;
+}
+
+.module-contract-dashboard .cdd-title {
+  color: var(--cdd-text);
+  font-size: 0.95rem;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.module-contract-dashboard .cdd-card > header p {
+  margin-top: 0.2rem;
+  color: var(--cdd-text-muted);
+  font-size: 0.78rem;
+}
+
+.module-contract-dashboard .cdd-head-actions {
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.module-contract-dashboard .cdd-head-actions .p-button {
+  gap: 0.35rem;
+}
+
+.module-contract-dashboard .cdd-mode {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.15rem 0.35rem;
-  border: 1px solid var(--cdd-border);
-  border-radius: 0.5rem;
-  background: var(--cdd-surface);
-}
-
-.module-contract-dashboard .cdd-source-switch-label {
+  gap: 0.42rem;
+  margin-right: 0.35rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
   font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--cdd-text-muted);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.module-contract-dashboard .cdd-filter-card {
-  display: grid;
-  grid-template-columns: 8rem minmax(10rem, 0.8fr) minmax(12rem, 1fr) minmax(14rem, 1.4fr) auto auto;
-  align-items: end;
-  gap: 0.55rem;
-  padding: 0.75rem;
-  border: 1px solid var(--cdd-border);
-  border-radius: var(--cdd-radius);
-  background: var(--cdd-surface);
-  box-shadow: var(--cdd-shadow);
+.module-contract-dashboard .cdd-mode-lamp {
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 50%;
+  flex: 0 0 auto;
 }
 
-.module-contract-dashboard .cdd-filter-field,
-.module-contract-dashboard .cdd-filter-search {
+.module-contract-dashboard .cdd-mode--live {
+  color: #dc2626;
+}
+
+.module-contract-dashboard .cdd-mode--live .cdd-mode-lamp {
+  background: #f07178;
+  box-shadow: 0 0 0 3px rgba(240, 113, 120, 0.22), 0 0 8px rgba(240, 113, 120, 0.7);
+  animation: cdd-mode-pulse 1.8s ease-in-out infinite;
+}
+
+.module-contract-dashboard .cdd-mode--demo {
+  color: #d97706;
+}
+
+.module-contract-dashboard .cdd-mode--demo .cdd-mode-lamp {
+  background: #f5b042;
+  box-shadow: 0 0 0 3px rgba(245, 176, 66, 0.22), 0 0 8px rgba(245, 176, 66, 0.65);
+}
+
+@keyframes cdd-mode-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(240, 113, 120, 0.18), 0 0 6px rgba(240, 113, 120, 0.55); }
+  50% { box-shadow: 0 0 0 5px rgba(240, 113, 120, 0.08), 0 0 12px rgba(240, 113, 120, 0.8); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .module-contract-dashboard .cdd-mode--live .cdd-mode-lamp { animation: none; }
+}
+
+.module-contract-dashboard .cdd-filter-count {
+  min-width: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--cdd-primary);
+  font-size: 0.68rem;
+  line-height: 1.15rem;
+  text-align: center;
+}
+
+.module-contract-dashboard .cdd-section-head {
   display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 0.25rem;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 1.75rem 0 0.7rem;
 }
 
-.module-contract-dashboard .cdd-filter-card label {
+.module-contract-dashboard .cdd-section-head::before {
+  content: '';
+  order: 2;
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--cdd-border);
+}
+
+.module-contract-dashboard .cdd-section-head h2 {
+  order: 1;
+  color: #0f766e;
+  font-size: var(--fw-font-size-md, 0.875rem);
+  font-weight: 700;
+}
+
+html.p-dark .module-contract-dashboard .cdd-section-head h2,
+html[data-theme="dark"] .module-contract-dashboard .cdd-section-head h2 {
+  color: #2dd4bf;
+}
+
+.module-contract-dashboard .cdd-section-head span {
+  order: 3;
   color: var(--cdd-text-muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.module-contract-dashboard .cdd-filter-card .p-select,
-.module-contract-dashboard .cdd-filter-card .p-inputtext {
-  width: 100%;
+  font-size: 0.68rem;
+  text-align: right;
 }
 
 .module-contract-dashboard .cdd-portfolio-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.65rem;
+  margin-bottom: 0.75rem;
 }
 
 .module-contract-dashboard .cdd-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.65rem;
+  margin-bottom: 0.75rem;
 }
 
 .module-contract-dashboard .cdd-kpi {
@@ -198,33 +277,54 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
+  margin-bottom: 0.75rem;
 }
 
 .module-contract-dashboard .cdd-chart-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
+  margin-bottom: 0.75rem;
 }
 
 .module-contract-dashboard .cdd-chart-card {
   min-width: 0;
   overflow: hidden;
+  margin-bottom: 0;
+}
+
+.module-contract-dashboard .cdd-chart-half {
+  grid-column: auto;
 }
 
 .module-contract-dashboard .cdd-card {
+  min-width: 0;
   background: var(--cdd-surface);
   border: 1px solid var(--cdd-border);
   border-radius: var(--cdd-radius);
   box-shadow: var(--cdd-shadow);
-  padding: 0.85rem 1rem 1rem;
+  padding: 0.8rem;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-contract-dashboard .cdd-split > .cdd-card,
+.module-contract-dashboard .cdd-chart-grid > .cdd-card {
+  margin-bottom: 0;
+}
+
+.module-contract-dashboard .cdd-card > header {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-height: 2.3rem;
+  margin-bottom: 0.15rem;
 }
 
 .module-contract-dashboard .cdd-card h2 {
-  margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 700;
 }
 
@@ -352,11 +452,33 @@
   font-size: 0.8rem;
 }
 
-@media (max-width: 960px) {
-  .module-contract-dashboard .cdd-filter-card {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.cdd-filter-dialog .cdd-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+}
 
+.cdd-filter-dialog .cdd-field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.cdd-filter-dialog .cdd-field--full {
+  grid-column: 1 / -1;
+}
+
+.cdd-filter-dialog .cdd-field label {
+  color: var(--fw-text, #0f172a);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.cdd-filter-dialog .cdd-field :is(.p-select, .p-inputtext) {
+  width: 100%;
+}
+
+@media (max-width: 960px) {
   .module-contract-dashboard .cdd-portfolio-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -369,7 +491,24 @@
 }
 
 @media (max-width: 640px) {
-  .module-contract-dashboard .cdd-filter-card,
+  .module-contract-dashboard .cdd-scroll {
+    padding: 0 0.65rem;
+  }
+
+  .module-contract-dashboard .cdd-head,
+  .module-contract-dashboard .cdd-section-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .module-contract-dashboard .cdd-section-head::before {
+    display: none;
+  }
+
+  .module-contract-dashboard .cdd-section-head span {
+    text-align: left;
+  }
+
   .module-contract-dashboard .cdd-portfolio-grid,
   .module-contract-dashboard .cdd-kpi-grid,
   .module-contract-dashboard .cdd-split,
@@ -383,5 +522,13 @@
 
   .module-contract-dashboard .cdd-list-meta {
     text-align: left;
+  }
+
+  .cdd-filter-dialog .cdd-filter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cdd-filter-dialog .cdd-field--full {
+    grid-column: auto;
   }
 }

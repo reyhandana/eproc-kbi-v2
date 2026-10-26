@@ -1,6 +1,6 @@
 <script setup>
-/** Presentasi dashboard kinerja penyedia: filter, predikat, chart, dan peringkat. */
-import { computed, reactive, watch } from 'vue';
+/** Presentasi dashboard kinerja penyedia: filter dialog, predikat, chart, dan peringkat. */
+import { computed, reactive, ref, watch } from 'vue';
 import VueApexCharts from 'vue3-apexcharts';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
@@ -8,25 +8,44 @@ import DataTable from 'primevue/datatable';
 import InputText from 'primevue/inputtext';
 import Paginator from 'primevue/paginator';
 import Select from 'primevue/select';
+import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
 
 /** Kontrak data dan callback dari orkestrator. */
 const props = defineProps({
+  /** Sumber live atau demo. */
   dataSource: { type: String, default: 'live' },
+  /** Judul dari fw_modules.name. */
   moduleTitle: { type: String, required: true },
-  moduleSubtitle: { type: String, default: '' },
+  /** Grup menu untuk breadcrumb. */
+  breadcrumbGroup: { type: String, default: '' },
+  /** Label breadcrumb terakhir. */
+  breadcrumbCurrent: { type: String, default: '' },
+  /** Opsi filter dari action data.list. */
   options: { type: Object, required: true },
+  /** Filter aktif milik orkestrator. */
   filter: { type: Object, required: true },
+  /** Payload stats_summary. */
   summary: { type: Object, default: null },
+  /** Baris peringkat berhalaman. */
   rows: { type: Array, default: () => [] },
+  /** Meta pagination dan urutan. */
   page: { type: Object, required: true },
+  /** Kata kunci yang sudah diterapkan. */
   appliedKeyword: { type: String, default: '' },
+  /** Penanda pemuatan ringkasan. */
   loading: { type: Boolean, default: false },
+  /** Penanda pemuatan tabel. */
   tableLoading: { type: Boolean, default: false },
+  /** Pilihan sumber data dashboard. */
   sourceOptions: { type: Array, default: () => [] },
+  /** Switcher demo tersedia pada lingkungan aktif. */
   dummySelectable: { type: Boolean, default: false },
+  /** Data demo sedang dipakai. */
   isDummyActive: { type: Boolean, default: false },
+  /** Formatter tanggal global. */
   formatDate: { type: Function, required: true },
+  /** Formatter angka global. */
   formatNumber: { type: Function, required: true },
 });
 
@@ -41,20 +60,41 @@ const emit = defineEmits([
   'open-eval',
 ]);
 
-/** Filter lokal. Perubahan baru dikirim saat pengguna menerapkan. */
-const draft = reactive({ ...props.filter });
+/** Tahun berjalan; tahun default tidak dihitung sebagai filter aktif. */
+const CURRENT_YEAR = new Date().getFullYear();
 
-/** Sinkronkan facet predikat dari kartu ke kontrol filter. */
+/** Salin filter orkestrator ke objek draf dialog. */
+function cloneFilter(value = {}) {
+  return {
+    tahun: Number(value.tahun) || CURRENT_YEAR,
+    predikat: value.predikat ?? null,
+    jenis: value.jenis ?? null,
+    q: String(value.q ?? ''),
+  };
+}
+
+/** Dialog filter kinerja. */
+const filterOpen = ref(false);
+/** Salinan filter di dialog; baru dipakai setelah Terapkan. */
+const filterDraft = reactive(cloneFilter(props.filter));
+
+/** Sinkronkan draf dialog saat filter orkestrator berubah (facet predikat, dll.). */
 watch(
   () => props.filter,
-  (value) => Object.assign(draft, value || {}),
+  (value) => Object.assign(filterDraft, cloneFilter(value || {})),
   { deep: true },
 );
 
-/** Model sumber live/demo yang diteruskan ke parent. */
-const sourceModel = computed({
-  get: () => props.dataSource,
-  set: (value) => emit('update:dataSource', value),
+/** True bila sumber demo dipilih atau respons bertanda is_dummy. */
+const showDemoMode = computed(() => Boolean(props.isDummyActive || props.summary?.is_dummy));
+/** Jumlah filter dialog yang membatasi ringkasan (tahun berjalan tidak dihitung). */
+const activeFilterCount = computed(() => {
+  let count = 0;
+  if (Number(props.filter.tahun) !== CURRENT_YEAR) count += 1;
+  if (props.filter.predikat) count += 1;
+  if (props.filter.jenis) count += 1;
+  if (String(props.filter.q ?? '').trim()) count += 1;
+  return count;
 });
 
 /** Keadaan kosong bila peran pengguna tidak mencakup data kinerja. */
@@ -157,53 +197,84 @@ function predikatSeverity(predikat) {
   return severity[String(predikat ?? '')] ?? 'secondary';
 }
 
-/** Terapkan seluruh filter lokal. */
-function applyFilters() {
-  emit('apply-filter', { ...draft });
+/** Salin filter aktif ke dialog. */
+function openFilterDialog() {
+  Object.assign(filterDraft, cloneFilter(props.filter));
+  filterOpen.value = true;
 }
 
-/** Kembalikan predikat, jenis, dan kata kunci. Tahun tetap. */
+/** Terapkan isian dialog ke orkestrator. */
+function applyFilterDialog() {
+  emit('apply-filter', {
+    tahun: Number(filterDraft.tahun) || CURRENT_YEAR,
+    predikat: filterDraft.predikat || null,
+    jenis: filterDraft.jenis || null,
+    q: String(filterDraft.q ?? '').trim(),
+  });
+  filterOpen.value = false;
+}
+
+/** Reset seluruh filter ke tahun berjalan. */
 function resetFilters() {
-  Object.assign(draft, {
-    tahun: props.filter.tahun,
+  emit('apply-filter', {
+    tahun: CURRENT_YEAR,
     predikat: null,
     jenis: null,
     q: '',
   });
-  emit('apply-filter', { ...draft });
-}
-
-/** Terapkan pencarian saat pengguna menekan Enter. */
-function submitSearch() {
-  applyFilters();
+  filterOpen.value = false;
 }
 </script>
 
 <template>
-  <main class="dkv-page">
-    <header class="dkv-header">
-      <div class="dkv-heading">
-        <div class="dkv-heading-icon"><i class="ti ti-star" aria-hidden="true" /></div>
-        <div>
-          <div class="dkv-title-row">
-            <h1>{{ moduleTitle }}</h1>
-            <Tag v-if="isDummyActive || summary?.is_dummy" value="Data demo" severity="warn" />
-          </div>
-          <p>{{ moduleSubtitle }}</p>
-          <p v-if="scopeNote" class="dkv-scope-note">{{ scopeNote }}</p>
-        </div>
+  <div class="dkv-scroll">
+    <nav v-if="breadcrumbCurrent" class="dkv-crumbs" aria-label="Breadcrumb">
+      <i class="pi pi-home" aria-hidden="true" />
+      <template v-if="breadcrumbGroup">
+        <i class="pi pi-angle-right" aria-hidden="true" />
+        <span>{{ breadcrumbGroup }}</span>
+      </template>
+      <span class="dkv-crumbs-sep">/</span>
+      <strong>{{ breadcrumbCurrent }}</strong>
+    </nav>
+
+    <header class="dkv-head">
+      <div class="min-w-0">
+        <h1 class="dkv-title">{{ moduleTitle }}</h1>
+        <p v-if="scopeNote" class="dkv-scope-note">{{ scopeNote }}</p>
       </div>
-      <div class="dkv-header-actions">
-        <Select
+      <div class="dkv-head-actions">
+        <span
+          class="dkv-mode"
+          :class="showDemoMode ? 'dkv-mode--demo' : 'dkv-mode--live'"
+          role="status"
+        >
+          <span class="dkv-mode-lamp" aria-hidden="true" />
+          {{ showDemoMode ? 'DATA DEMO' : 'REAL-TIME' }}
+        </span>
+        <SelectButton
           v-if="dummySelectable"
-          v-model="sourceModel"
+          :model-value="dataSource"
           :options="sourceOptions"
           option-label="label"
           option-value="value"
           size="small"
-          aria-label="Sumber data dashboard"
+          @update:model-value="emit('update:dataSource', $event)"
         />
-        <Button icon="pi pi-refresh" label="Muat ulang" size="small" severity="secondary" outlined :loading="loading" @click="emit('refresh')" />
+        <Button severity="secondary" outlined size="small" aria-haspopup="dialog" @click="openFilterDialog">
+          <i class="pi pi-filter" aria-hidden="true" />
+          <span>Filter</span>
+          <span v-if="activeFilterCount" class="dkv-filter-count">{{ activeFilterCount }}</span>
+        </Button>
+        <Button
+          icon="pi pi-refresh"
+          severity="secondary"
+          outlined
+          size="small"
+          aria-label="Muat ulang dashboard"
+          :loading="loading"
+          @click="emit('refresh')"
+        />
       </div>
     </header>
 
@@ -216,52 +287,6 @@ function submitSearch() {
     </section>
 
     <template v-else>
-      <section class="dkv-filter-card" aria-label="Filter kinerja penyedia">
-        <div class="dkv-filter-grid">
-          <label>
-            <span>Tahun</span>
-            <Select v-model="draft.tahun" :options="options.tahun_options" size="small" aria-label="Tahun penilaian" />
-          </label>
-          <label>
-            <span>Predikat</span>
-            <Select
-              v-model="draft.predikat"
-              :options="options.predikat"
-              option-label="label"
-              option-value="value"
-              size="small"
-              show-clear
-              placeholder="Semua predikat"
-              aria-label="Predikat penyedia"
-            />
-          </label>
-          <label>
-            <span>Jenis penilaian</span>
-            <Select
-              v-model="draft.jenis"
-              :options="options.jenis"
-              option-label="label"
-              option-value="value"
-              size="small"
-              show-clear
-              placeholder="Semua jenis"
-              aria-label="Jenis penilaian"
-            />
-          </label>
-          <label class="dkv-search">
-            <span>Cari penyedia</span>
-            <div class="dkv-search-box">
-              <i class="pi pi-search" aria-hidden="true" />
-              <InputText v-model="draft.q" size="small" placeholder="Nama atau kode penyedia" @keyup.enter="submitSearch" />
-            </div>
-          </label>
-          <div class="dkv-filter-actions">
-            <Button label="Reset" icon="pi pi-filter-slash" size="small" severity="secondary" text @click="resetFilters" />
-            <Button label="Terapkan" icon="pi pi-filter" size="small" @click="applyFilters" />
-          </div>
-        </div>
-      </section>
-
       <section class="dkv-status-grid" aria-label="Ringkasan predikat">
         <button
           type="button"
@@ -307,6 +332,10 @@ function submitSearch() {
 
       <p v-if="summary && !adaPenilaian" class="dkv-empty-note">Belum ada penilaian final pada filter ini. Angka yang belum dikunci tetap dihitung dari penilaian yang masih berjalan.</p>
 
+      <header class="dkv-section-head">
+        <h2>Analisis kinerja</h2>
+        <span>Predikat, indikator, tren, dan jenis penilaian</span>
+      </header>
       <section class="dkv-chart-grid">
         <article class="dkv-card">
           <header><h2>Sebaran Predikat</h2><p>Jumlah penyedia menurut rata-rata nilai final. Kartu ini tidak menyempit saat satu predikat dipilih.</p></header>
@@ -327,6 +356,10 @@ function submitSearch() {
         </article>
       </section>
 
+      <header class="dkv-section-head">
+        <h2>Peringkat singkat</h2>
+        <span>Nilai tertinggi dan yang perlu perhatian</span>
+      </header>
       <section class="dkv-split">
         <article class="dkv-card">
           <header><h2>Nilai Tertinggi</h2><p>Delapan penyedia dengan rata-rata terbaik pada filter.</p></header>
@@ -362,6 +395,10 @@ function submitSearch() {
         </article>
       </section>
 
+      <header class="dkv-section-head">
+        <h2>Penilaian &amp; insight</h2>
+        <span>Final terbaru dan ringkasan agregat</span>
+      </header>
       <section class="dkv-card">
         <header><h2>Penilaian Terbaru</h2><p>Penilaian final yang baru dikunci. Nilai di sini milik satu penilaian, bukan rata-rata penyedia.</p></header>
         <ul v-if="summary?.terbaru?.length" class="dkv-recent">
@@ -386,6 +423,10 @@ function submitSearch() {
         <ol><li v-for="(item, index) in (summary?.insight ?? [])" :key="index">{{ item }}</li></ol>
       </section>
 
+      <header class="dkv-section-head">
+        <h2>Peringkat penyedia</h2>
+        <span>Tabel berhalaman pada filter aktif</span>
+      </header>
       <section class="dkv-card dkv-table-card">
         <header class="dkv-table-head">
           <div><h2>Peringkat Penyedia</h2><p>{{ formatNumber(page.total) }} penyedia pada filter ini.</p></div>
@@ -444,5 +485,71 @@ function submitSearch() {
         />
       </section>
     </template>
-  </main>
+
+    <AppModalDialog
+      v-model:visible="filterOpen"
+      dialog-class="dkv-filter-dialog"
+      variant="primary"
+      icon="pi pi-filter"
+      title="Filter kinerja"
+      subtitle="Saring predikat, jenis penilaian, dan pencarian penyedia"
+      size="form"
+    >
+      <div class="dkv-filter-grid">
+        <div class="dkv-field">
+          <label for="dkv-f-tahun">Tahun</label>
+          <Select
+            v-model="filterDraft.tahun"
+            input-id="dkv-f-tahun"
+            :options="options.tahun_options"
+            placeholder="Pilih tahun"
+            size="small"
+          />
+        </div>
+        <div class="dkv-field">
+          <label for="dkv-f-predikat">Predikat</label>
+          <Select
+            v-model="filterDraft.predikat"
+            input-id="dkv-f-predikat"
+            :options="options.predikat"
+            option-label="label"
+            option-value="value"
+            placeholder="Semua predikat"
+            show-clear
+            size="small"
+          />
+        </div>
+        <div class="dkv-field">
+          <label for="dkv-f-jenis">Jenis penilaian</label>
+          <Select
+            v-model="filterDraft.jenis"
+            input-id="dkv-f-jenis"
+            :options="options.jenis"
+            option-label="label"
+            option-value="value"
+            placeholder="Semua jenis"
+            show-clear
+            size="small"
+          />
+        </div>
+        <div class="dkv-field dkv-search-field">
+          <label for="dkv-f-q">Cari penyedia</label>
+          <div class="dkv-search">
+            <i class="pi pi-search" aria-hidden="true" />
+            <InputText
+              id="dkv-f-q"
+              v-model="filterDraft.q"
+              size="small"
+              placeholder="Nama atau kode penyedia"
+            />
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Reset" icon="pi pi-filter-slash" severity="secondary" text @click="resetFilters" />
+        <Button label="Batal" severity="secondary" outlined @click="filterOpen = false" />
+        <Button label="Terapkan" icon="pi pi-check" @click="applyFilterDialog" />
+      </template>
+    </AppModalDialog>
+  </div>
 </template>

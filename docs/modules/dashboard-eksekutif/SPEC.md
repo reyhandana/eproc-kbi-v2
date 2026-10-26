@@ -10,7 +10,7 @@
 
 Dashboard **baca-saja** untuk pimpinan: gambar satu tenant meliputi RUP (`plan_item`), PR (`request`), paket pengadaan, selisih HPS–nilai kontrak, kinerja per unit kerja, penyedia, dan agenda tahap. Kartu RUP dan kartu PR **terpisah** — tidak digabung menjadi satu angka "RUP (PR)".
 
-Layar tidak menampilkan kotak kerja harian PIC, pending approval, atau portofolio tender operasional (itu modul lain). Sumber data live default; dummy hanya di lingkungan dev (`useFwDashboardSource`, rule `fw/13-dashboard-data-source`). Acuan UI: `apps/mod/dev-ref-dashboard-customer/`; chart ApexCharts (rule `29_addon_chart-apexcharts-dashboard`).
+Layar tidak menampilkan kotak kerja harian PIC, pending approval, atau portofolio tender operasional (itu modul lain). Sumber data live default; dummy hanya di lingkungan dev (`useFwDashboardSource`, rule `fw/13-dashboard-data-source`). Acuan UI: `apps/mod/dev-ref-dashboard-customer/`; pola header / section title / filter dialog mengikuti **`dashboard-vendor`**; chart ApexCharts (rule `29_addon_chart-apexcharts-dashboard`).
 
 Grup `executive` diarahkan ke modul ini sebagai `first_load_module` pada gelombang 1.
 

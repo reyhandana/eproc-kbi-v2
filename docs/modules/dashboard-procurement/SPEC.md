@@ -10,7 +10,7 @@
 
 Menyediakan dashboard **portofolio paket (tender)** untuk memantau volume, nilai, metode, tahap berjalan, status proses, status publikasi, dan periode kegiatan tim pengadaan. Halaman yang sama menampilkan **Pending Approval** lintas dokumen bagi pengguna yang sedang login.
 
-Semua agregat dan opsi filter dihitung oleh handler `dashboard-procurement` melalui pembacaan tabel domain. Modul ini read-only dan tidak memanggil handler modul lain dari Vue.
+Semua agregat dan opsi filter dihitung oleh handler `dashboard-procurement` melalui pembacaan tabel domain. Modul ini read-only dan tidak memanggil handler modul lain dari Vue. Pola header / section title / filter dialog mengikuti **`dashboard-vendor`** (selaras `dashboard-eksekutif`).
 
 ## Flow
 

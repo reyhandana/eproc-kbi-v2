@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-27 — layout selaras section Dashboard
+
+### Changed
+
+- Header: breadcrumb, judul uppercase, mode lamp REAL-TIME/DATA DEMO tanpa background, filter dialog, refresh ikon-saja — pola sama modul Dashboard lain.
+- Section title untuk Progres & pembayaran, Status & kinerja, Analisis & tren, Daftar tindak lanjut.
+
 ## 2026-10-25 — v0.2
 
 ### Changed
