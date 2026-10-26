@@ -78,8 +78,6 @@ const canInsert = computed(() => can('agenda_insert'));
 const canUpdate = computed(() => can('agenda_update'));
 /** Hak menghapus kegiatan manual. */
 const canDelete = computed(() => can('agenda_delete'));
-/** Kalender interaktif bila boleh menambah atau mengubah. */
-const calendarEditable = computed(() => canInsert.value || canUpdate.value);
 
 /** Kata kunci yang sedang diketik. */
 const keyword = ref('');
@@ -153,15 +151,24 @@ async function loadPaketOptions(kw = '') {
   if (!can('paket_picklist')) return;
   try {
     const res = await module(MODULE_ID, 'paket', 'picklist', { keyword: kw });
-    paketOptions.value = unwrapList(res.result);
+    let list = unwrapList(res.result);
+    const pin = pinnedPaketOption.value;
+    if (pin?.paket_id && !list.some((p) => p.paket_id === pin.paket_id)) {
+      list = [pin, ...list];
+    }
+    paketOptions.value = list;
   } catch {
     paketOptions.value = [];
   }
 }
 
+/** Paket yang dipaksa tetap di picklist saat filter server (edit/detail). */
+const pinnedPaketOption = ref(null);
+
 /** Pastikan paket kegiatan yang sedang diubah ada di opsi walau di luar 50 teratas. */
 function ensurePaketOption(item) {
   if (!item?.paket_id) return;
+  pinnedPaketOption.value = item;
   if (paketOptions.value.some((p) => p.paket_id === item.paket_id)) return;
   paketOptions.value = [item, ...paketOptions.value];
 }
@@ -188,6 +195,7 @@ async function onDateSelect({ start, end, allDay }) {
   let selesai = parseFcDate(end);
   if (allDay) selesai = new Date(selesai.getTime() - DAY_MS);
   editingId.value = '';
+  pinnedPaketOption.value = null;
   dialogError.value = '';
   dialogMode.value = 'create';
   dialogInitial.value = { paket_id: '', judul: '', uraian: '', mulai, selesai, all_day: allDay, warna: '' };
@@ -346,7 +354,8 @@ async function onEventChange(ev, revert) {
       <div class="pa-card pa-cal-card">
         <AgendaCalendar
           :events="events"
-          :editable="calendarEditable"
+          :selectable="canInsert"
+          :editable="canUpdate"
           @dates-set="onDatesSet"
           @event-click="onEventClick"
           @date-select="onDateSelect"

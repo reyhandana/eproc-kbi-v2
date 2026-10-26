@@ -17,7 +17,9 @@ import '@fullcalendar/list/main.css';
 const props = defineProps({
   /** Event siap FullCalendar dari action data.list. */
   events: { type: Array, default: () => [] },
-  /** Boleh pilih rentang tanggal untuk membuat kegiatan baru. */
+  /** Boleh pilih rentang tanggal untuk membuat kegiatan baru (agenda_insert). */
+  selectable: { type: Boolean, default: false },
+  /** Boleh seret/ubah ukuran kegiatan manual (agenda_update). */
   editable: { type: Boolean, default: false },
 });
 const emit = defineEmits(['dates-set', 'event-click', 'date-select', 'event-drop', 'event-resize']);
@@ -44,7 +46,7 @@ onMounted(() => {
     },
     height: 'auto',
     dayMaxEvents: true,
-    selectable: props.editable,
+    selectable: props.selectable,
     // Editable global; kunci per event lewat properti `editable` dari server (tahap = false).
     editable: props.editable,
     events: plainEvents(props.events),
@@ -68,24 +70,23 @@ onMounted(() => {
   cal.render();
 });
 
-// Sinkronkan event saat data dimuat ulang.
+// Sinkronkan event saat data dimuat ulang (ganti sumber, bukan menumpuk addEventSource).
 watch(
   () => props.events,
   (ev) => {
     if (!cal) return;
-    cal.removeAllEvents();
-    cal.addEventSource(plainEvents(ev));
+    cal.setOption('events', plainEvents(ev));
   },
   { deep: true },
 );
 
-// Sinkronkan hak ubah saat izin berubah.
+// Sinkronkan hak pilih rentang / seret saat izin berubah.
 watch(
-  () => props.editable,
-  (v) => {
+  () => [props.selectable, props.editable],
+  ([sel, edit]) => {
     if (!cal) return;
-    cal.setOption('selectable', v);
-    cal.setOption('editable', v);
+    cal.setOption('selectable', sel);
+    cal.setOption('editable', edit);
   },
 );
 
