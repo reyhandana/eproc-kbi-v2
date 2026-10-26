@@ -2,8 +2,7 @@
 -- 369 — Registrasi modul vendor-agenda (Agenda Saya) + RBAC
 --
 -- Schema target: DB_PG_SCHEMA di apps/api/.env (v_schema_default: eproc)
--- Menu: 015;Portal Vendor, sort_order 20 (di atas paket-pekerjaan sort 4 bila urut naik;
---       penempatan menu di section Portal Vendor — sesuaikan bila perlu setelah 365)
+-- Menu: 016;Portal Vendor;ti ti-briefcase/ (apply setelah 365), sort_order 20
 --
 -- Action: data_list (read-only)
 -- Grant → developer, vendor
@@ -41,7 +40,7 @@ BEGIN
             'VendorAgenda',
             'Agenda Saya',
             'Kalender baca-saja jadwal tahap dan kegiatan pada paket yang diikuti penyedia.',
-            '015;Portal Vendor;ti ti-building-store/',
+            '016;Portal Vendor;ti ti-briefcase/',
             'ti ti-calendar-plus',
             1, 1, 'tabpanel', 20, NOW(), NOW()
         )
