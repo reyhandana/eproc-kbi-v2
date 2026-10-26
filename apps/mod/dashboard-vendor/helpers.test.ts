@@ -3,7 +3,12 @@ import { describe, it } from 'node:test';
 import {
     abaikanStatusPadaScope,
     blacklistAktif,
+    bentukBadan,
+    bucketAntrean,
     bucketKlasifikasi,
+    indeksSisaBerlaku,
+    kelompokDokumenHabis,
+    labelKanal,
     insightPopulasi,
     koordinatValid,
     parsePopulasiFilter,
@@ -29,6 +34,32 @@ describe('predikat dan klasifikasi', () => {
         assert.equal(bucketKlasifikasi('Besar'), 'Besar');
         assert.equal(bucketKlasifikasi(''), 'Lainnya');
         assert.equal(bucketKlasifikasi('lain'), 'Lainnya');
+    });
+
+    it('memetakan bentuk badan, kanal, dokumen, dan antrean', () => {
+        assert.equal(bentukBadan('perorangan', 'PT Salah'), 'Perorangan');
+        assert.equal(bentukBadan('badan', 'PT Sumber'), 'PT');
+        assert.equal(bentukBadan('badan', 'CV Mitra'), 'CV');
+        assert.equal(bentukBadan('badan', 'Koperasi Tani'), 'Koperasi');
+        assert.equal(bentukBadan('badan', 'Firma Jaya'), 'Firma');
+        assert.equal(bentukBadan('badan', 'UD Makmur'), 'Badan usaha');
+        assert.equal(labelKanal('registrasi'), 'Mandiri (Portal)');
+        assert.equal(labelKanal('usulan'), 'Usulan unit');
+        assert.equal(labelKanal('migrasi'), 'Migrasi Data');
+        assert.equal(labelKanal('admin'), 'Input Admin');
+        assert.equal(kelompokDokumenHabis('SBU Konstruksi', 'izin'), 'SBU / Sertifikat');
+        assert.equal(kelompokDokumenHabis('ISO 9001', 'izin'), 'ISO / Standar');
+        assert.equal(kelompokDokumenHabis('Surat dukungan', 'izin'), 'Surat Dukungan');
+        assert.equal(kelompokDokumenHabis('Izin lokasi', 'izin'), 'Dok. Perizinan');
+        assert.equal(bucketAntrean(2), '0–2 hari');
+        assert.equal(bucketAntrean(5), '3–5 hari');
+        assert.equal(bucketAntrean(10), '6–10 hari');
+        assert.equal(bucketAntrean(11), '>10 hari');
+        const today = new Date(2026, 9, 26);
+        assert.equal(indeksSisaBerlaku(new Date(2026, 10, 10), today), 0);
+        assert.equal(indeksSisaBerlaku(new Date(2026, 11, 10), today), 1);
+        assert.equal(indeksSisaBerlaku(new Date(2027, 0, 10), today), 2);
+        assert.equal(indeksSisaBerlaku(new Date(2027, 1, 1), today), null);
     });
 });
 
@@ -60,7 +91,9 @@ describe('filter dan insight', () => {
             klasifikasiTerbanyak: null,
             provinsiTerbanyak: null,
         }).join(' ');
-        assert.match(teks, /terverifikasi/);
+        assert.match(teks, /berstatus aktif/);
+        assert.match(teks, /onboarding atau verifikasi/);
+        assert.match(teks, /blacklist/);
         assert.equal(teks.includes('vendor_status'), false);
         assert.ok(teks.split('.').filter(Boolean).length <= 3);
     });

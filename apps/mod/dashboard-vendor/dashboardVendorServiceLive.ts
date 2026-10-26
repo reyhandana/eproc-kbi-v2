@@ -7,7 +7,14 @@ import { parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import {
     abaikanStatusPadaScope,
     bucketKlasifikasi,
+    chartAdministrasiKosong,
+    bentukBadan,
+    indeksSisaBerlaku,
     insightPopulasi,
+    kelompokDokumenHabis,
+    labelKanal,
+    KELOMPOK_DOKUMEN_HABIS,
+    ANTREAN_BUCKET,
     koordinatValid,
     parsePopulasiFilter,
     persenKartu,
@@ -63,6 +70,217 @@ async function countVendors(knex: Knex, tenantId: string, f: PopulasiFilter, sco
     return Number(row?.n ?? 0);
 }
 
+/** Chart kelengkapan, bidang, badan, kanal, masa berlaku, dan antrean. */
+async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFilter) {
+    const chart = chartAdministrasiKosong();
+    const populasi = await countVendors(knex, tenantId, f, 'widget');
+    chart.populasi = populasi;
+    const adaDokumen = await knex.schema.hasTable('vendor_dokumen');
+    const adaDetail = await knex.schema.hasTable('vendor_detail');
+    const adaBank = await knex.schema.hasTable('vendor_bank');
+    const adaKategoriDok = adaDokumen && await knex.schema.hasColumn('vendor_dokumen', 'vendor_dokumen_kategori');
+    const adaSumber = await knex.schema.hasColumn('vendor', 'vendor_sumber');
+    const adaVerifikasi = await knex.schema.hasTable('vendor_verifikasi');
+    const adaKategori = await knex.schema.hasColumn('vendor', 'vendor_kategori');
+
+    /** Hitung penyedia yang memenuhi syarat kelengkapan satu jenis dokumen. */
+    async function lengkap(extra: (q: Knex.QueryBuilder) => void) {
+        return countVendors(knex, tenantId, f, 'widget', extra);
+    }
+
+    const nib = await lengkap((q) => {
+        q.where((b) => {
+            if (adaDokumen) {
+                b.whereExists(function existsNib() {
+                    const doc = this.select(knex.raw('1')).from('vendor_dokumen as d').whereRaw('d.vendor_id = v.vendor_id').where('d.tenant_id', tenantId);
+                    if (adaKategoriDok) doc.where('d.vendor_dokumen_kategori', 'nib');
+                    else doc.whereRaw(`d.vendor_dokumen_jenis ILIKE '%nib%'`);
+                });
+            }
+            if (adaDetail) {
+                const nibDetail = function existsDetail(this: Knex.QueryBuilder) {
+                    this.select(knex.raw('1')).from('vendor_detail as vd').whereRaw('vd.vendor_id = v.vendor_id').whereRaw(`NULLIF(trim(vd.vendor_nib), '') IS NOT NULL`);
+                };
+                if (adaDokumen) b.orWhereExists(nibDetail);
+                else b.whereExists(nibDetail);
+            }
+            if (!adaDokumen && !adaDetail) b.whereRaw('1 = 0');
+        });
+    });
+    const npwp = await lengkap((q) => q.whereRaw(`NULLIF(trim(v.vendor_npwp), '') IS NOT NULL`));
+    const akta = await lengkap((q) => {
+        q.where((b) => {
+            if (adaDokumen && adaKategoriDok) {
+                b.whereExists(function existsAkta() {
+                    this.select(knex.raw('1')).from('vendor_dokumen as d').whereRaw('d.vendor_id = v.vendor_id').where('d.tenant_id', tenantId).where('d.vendor_dokumen_kategori', 'akta');
+                });
+            }
+            if (adaDetail) {
+                const aktaDetail = function existsAktaUrl(this: Knex.QueryBuilder) {
+                    this.select(knex.raw('1')).from('vendor_detail as vd').whereRaw('vd.vendor_id = v.vendor_id').whereRaw(`NULLIF(trim(vd.vendor_akta_url), '') IS NOT NULL`);
+                };
+                if (adaDokumen && adaKategoriDok) b.orWhereExists(aktaDetail);
+                else b.whereExists(aktaDetail);
+            }
+            if (!(adaDokumen && adaKategoriDok) && !adaDetail) b.whereRaw('1 = 0');
+        });
+    });
+    const rekening = await lengkap((q) => {
+        q.where((b) => {
+            if (adaBank) {
+                b.whereExists(function existsBank() {
+                    this.select(knex.raw('1')).from('vendor_bank as bank').whereRaw('bank.vendor_id = v.vendor_id').where('bank.tenant_id', tenantId);
+                });
+            }
+            if (adaDetail) {
+                const rekDetail = function existsRek(this: Knex.QueryBuilder) {
+                    this.select(knex.raw('1')).from('vendor_detail as vd').whereRaw('vd.vendor_id = v.vendor_id').whereRaw(`NULLIF(trim(vd.vendor_rekening_bank), '') IS NOT NULL`);
+                };
+                if (adaBank) b.orWhereExists(rekDetail);
+                else b.whereExists(rekDetail);
+            }
+            if (!adaBank && !adaDetail) b.whereRaw('1 = 0');
+        });
+    });
+    const kbliLengkap = await lengkap((q) => {
+        if (!adaDetail) {
+            q.whereRaw('1 = 0');
+            return;
+        }
+        q.whereExists(function existsKbli() {
+            this.select(knex.raw('1')).from('vendor_detail as vd').whereRaw('vd.vendor_id = v.vendor_id').whereRaw('COALESCE(cardinality(vd.vendor_kbli), 0) > 0');
+        });
+    });
+    const lengkapMap = new Map([['NIB', nib], ['NPWP', npwp], ['Akta', akta], ['Rekening', rekening], ['KBLI', kbliLengkap]]);
+    chart.dokumen_lengkap = chart.dokumen_lengkap.map((row) => {
+        const isi = lengkapMap.get(row.label) ?? 0;
+        return { label: row.label, lengkap: isi, belum: Math.max(populasi - isi, 0) };
+    });
+
+    if (adaKategori) {
+        const bidang = await knex('vendor as v')
+            .where('v.tenant_id', tenantId)
+            .modify((q) => applyFilter(q, f, 'widget'))
+            .joinRaw(`CROSS JOIN LATERAL unnest(COALESCE(v.vendor_kategori, ARRAY[]::varchar[])) AS kat`)
+            .whereRaw(`NULLIF(trim(kat), '') IS NOT NULL`)
+            .select(knex.raw('trim(kat) as label'))
+            .countDistinct({ jumlah: 'v.vendor_id' })
+            .groupByRaw('1')
+            .orderBy('jumlah', 'desc')
+            .limit(8);
+        chart.bidang_usaha = (bidang as { label: string; jumlah: string }[]).map((row) => ({ label: String(row.label), jumlah: Number(row.jumlah) }));
+    }
+
+    const badan = await knex('vendor as v')
+        .where('v.tenant_id', tenantId)
+        .modify((q) => applyFilter(q, f, 'widget'))
+        .select('v.vendor_tipe', 'v.vendor_nama');
+    const badanCount = new Map<string, number>();
+    for (const row of badan as { vendor_tipe?: string; vendor_nama?: string }[]) {
+        const label = bentukBadan(row.vendor_tipe, row.vendor_nama);
+        badanCount.set(label, (badanCount.get(label) ?? 0) + 1);
+    }
+    chart.badan_usaha = [...badanCount.entries()].filter(([, jumlah]) => jumlah > 0).map(([label, jumlah]) => ({ label, jumlah }));
+
+    if (adaSumber) {
+        const kanal = await knex('vendor as v')
+            .where('v.tenant_id', tenantId)
+            .modify((q) => applyFilter(q, f, 'widget'))
+            .select('v.vendor_sumber')
+            .count({ jumlah: '*' })
+            .groupBy('v.vendor_sumber');
+        const kanalCount = new Map<string, number>();
+        for (const row of kanal as { vendor_sumber?: string; jumlah: string }[]) {
+            const label = labelKanal(row.vendor_sumber);
+            kanalCount.set(label, (kanalCount.get(label) ?? 0) + Number(row.jumlah));
+        }
+        chart.kanal_daftar = [...kanalCount.entries()].map(([label, jumlah]) => ({ label, jumlah }));
+    } else if (populasi > 0) {
+        chart.kanal_daftar = [{ label: 'Input Admin', jumlah: populasi }];
+    }
+
+    if (adaDokumen) {
+        const docs = await knex('vendor_dokumen as d')
+            .join('vendor as v', 'v.vendor_id', 'd.vendor_id')
+            .where('d.tenant_id', tenantId)
+            .whereNotNull('d.vendor_dokumen_berlaku_sampai')
+            .whereRaw('d.vendor_dokumen_berlaku_sampai >= CURRENT_DATE')
+            .whereRaw(`d.vendor_dokumen_berlaku_sampai <= CURRENT_DATE + interval '90 days'`)
+            .modify((q) => applyFilter(q, f, 'widget'))
+            .select('d.vendor_dokumen_jenis', ...(adaKategoriDok ? ['d.vendor_dokumen_kategori'] : []), 'd.vendor_dokumen_berlaku_sampai');
+        const grid = new Map(KELOMPOK_DOKUMEN_HABIS.map((label) => [label, [0, 0, 0]]));
+        for (const row of docs as { vendor_dokumen_jenis?: string; vendor_dokumen_kategori?: string; vendor_dokumen_berlaku_sampai?: unknown }[]) {
+            const indeks = indeksSisaBerlaku(row.vendor_dokumen_berlaku_sampai);
+            if (indeks == null) continue;
+            const kelompok = kelompokDokumenHabis(row.vendor_dokumen_jenis, row.vendor_dokumen_kategori);
+            const data = grid.get(kelompok);
+            if (data) data[indeks] += 1;
+        }
+        chart.dokumen_jatuh_tempo = {
+            seri: KELOMPOK_DOKUMEN_HABIS.map((label) => ({ label, data: grid.get(label) ?? [0, 0, 0] })),
+        };
+    }
+
+    const antrean = await knex('vendor as v')
+        .where('v.tenant_id', tenantId)
+        .whereIn('v.vendor_status', ['draft', 'pending'])
+        .modify((q) => applyFilter(q, f, 'widget'))
+        .select(knex.raw(`
+            CASE
+                WHEN CURRENT_DATE - v.created_at::date <= 2 THEN '0–2 hari'
+                WHEN CURRENT_DATE - v.created_at::date <= 5 THEN '3–5 hari'
+                WHEN CURRENT_DATE - v.created_at::date <= 10 THEN '6–10 hari'
+                ELSE '>10 hari'
+            END as label
+        `))
+        .count({ jumlah: '*' })
+        .groupByRaw('1');
+    const antreanCount = new Map(ANTREAN_BUCKET.map((label) => [label, 0]));
+    for (const row of antrean as { label: string; jumlah: string }[]) {
+        if (antreanCount.has(row.label)) antreanCount.set(row.label, Number(row.jumlah));
+    }
+    chart.antrean_verifikasi = ANTREAN_BUCKET.map((label) => ({ label, jumlah: antreanCount.get(label) ?? 0 }));
+
+    /** Berkas yang masa berlakunya jatuh dalam 90 hari, tanpa filter status. */
+    let dokumenHabis = 0;
+    if (adaDokumen) {
+        const habisRow = await knex('vendor_dokumen as d')
+            .join('vendor as v', 'v.vendor_id', 'd.vendor_id')
+            .where('d.tenant_id', tenantId)
+            .whereNotNull('d.vendor_dokumen_berlaku_sampai')
+            .whereRaw('d.vendor_dokumen_berlaku_sampai >= CURRENT_DATE')
+            .whereRaw(`d.vendor_dokumen_berlaku_sampai <= CURRENT_DATE + interval '90 days'`)
+            .modify((q) => applyFilter(q, f, 'status-facet'))
+            .count<{ n: string }[]>({ n: '*' })
+            .first();
+        dokumenHabis = Number(habisRow?.n ?? 0);
+    }
+    /** Penyedia yang sedang menunggu pemeriksaan staf. */
+    const antreanPemeriksaan = await countVendors(knex, tenantId, f, 'status-facet', (q) => q.where('v.vendor_status', 'pending'));
+    /** Penyedia draf yang keputusan verifikasi terakhirnya meminta perbaikan. */
+    const perbaikan = await countVendors(knex, tenantId, f, 'status-facet', (q) => {
+        q.where('v.vendor_status', 'draft');
+        if (!adaVerifikasi) {
+            q.whereRaw('1 = 0');
+            return;
+        }
+        /** Keputusan verifikasi terakhir pada penyedia ini. */
+        q.whereExists(function existsKoreksi() {
+            this.select(knex.raw('1'))
+                .from('vendor_verifikasi as vv')
+                .whereRaw('vv.vendor_id = v.vendor_id')
+                .where('vv.tenant_id', tenantId)
+                .where('vv.vendor_verifikasi_status', 'correction')
+                .whereRaw(`vv.created_at = (
+                    SELECT max(vv2.created_at) FROM vendor_verifikasi vv2
+                    WHERE vv2.vendor_id = v.vendor_id AND vv2.tenant_id = ?
+                )`, [tenantId]);
+        });
+    });
+    chart.peringatan = { dokumen_habis: dokumenHabis, antrean: antreanPemeriksaan, perbaikan };
+    return chart;
+}
+
 /** Ringkasan populasi penyedia pada tenant. */
 export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, params: Record<string, unknown>): Promise<PopulasiSummary> {
     const f = parsePopulasiFilter(params);
@@ -106,14 +324,20 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
         .where('v.tenant_id', tenantId)
         .modify((q) => applyFilter(q, f, 'widget'))
         .whereRaw('EXTRACT(YEAR FROM v.created_at) = ?', [f.tahun])
-        .select(knex.raw('EXTRACT(MONTH FROM v.created_at)::int as bulan'))
-        .count({ jumlah: '*' })
+        .select(knex.raw(`
+            EXTRACT(MONTH FROM v.created_at)::int as bulan,
+            count(*)::int as jumlah,
+            count(*) FILTER (WHERE v.vendor_status = 'active')::int as aktif
+        `))
         .groupByRaw('1');
-    const trenMap = new Map<number, number>();
-    for (const row of trenRows as { bulan: number; jumlah: string }[]) {
-        trenMap.set(Number(row.bulan), Number(row.jumlah));
+    const trenMap = new Map<number, { jumlah: number; aktif: number }>();
+    for (const row of trenRows as { bulan: number; jumlah: string; aktif: string }[]) {
+        trenMap.set(Number(row.bulan), { jumlah: Number(row.jumlah), aktif: Number(row.aktif) });
     }
-    const tren = BULAN.map((bulan, i) => ({ bulan, jumlah: trenMap.get(i + 1) ?? 0 }));
+    const tren = BULAN.map((bulan, i) => {
+        const cell = trenMap.get(i + 1);
+        return { bulan, jumlah: cell?.jumlah ?? 0, aktif: cell?.aktif ?? 0 };
+    });
     const puncak = tren.reduce<{ bulan: string; jumlah: number } | null>((acc, row) => (!acc || row.jumlah > acc.jumlah ? row : acc), null);
 
     const kontrak = await kontrakPerVendor(knex, tenantId, f);
@@ -185,6 +409,7 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
 
     const kbli = await kbliPage(knex, tenantId, f, params);
     const opsi = await opsiFilter(knex, tenantId);
+    const chart = await muatChartAdministrasi(knex, tenantId, f);
     const klasifikasiTerbanyak = [...bucketCount.entries()].sort((a, b) => b[1] - a[1])[0] ?? null;
     const provinsiTerbanyak = (provRows as { label: string; jumlah: string }[])[0];
 
@@ -217,10 +442,10 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
         }),
         donut_klasifikasi: [...bucketCount.entries()].map(([label, jumlah]) => ({ label, jumlah })),
         donut_status: [
-            { label: 'Terverifikasi', jumlah: terverifikasi },
-            { label: 'Dalam verifikasi', jumlah: dalamVerifikasi },
+            { label: 'Aktif', jumlah: terverifikasi },
             { label: 'Nonaktif', jumlah: nonaktif },
-            { label: 'Daftar hitam', jumlah: blacklist },
+            { label: 'Onboarding / Verifikasi', jumlah: dalamVerifikasi },
+            { label: 'Blacklist', jumlah: blacklist },
         ],
         tren_daftar: tren,
         tren_puncak: puncak && puncak.jumlah > 0 ? puncak : null,
@@ -262,6 +487,7 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
             vendor_nama: String(r.vendor_nama ?? ''),
         })),
         transaksi,
+        ...chart,
         opsi,
     };
 }
@@ -469,7 +695,7 @@ async function kosongSummary(knex: Knex, tenantId: string, f: PopulasiFilter): P
         insight: ['Belum ada penyedia pada filter ini.'],
         donut_klasifikasi: [],
         donut_status: [],
-        tren_daftar: BULAN.map((bulan) => ({ bulan, jumlah: 0 })),
+        tren_daftar: BULAN.map((bulan) => ({ bulan, jumlah: 0, aktif: 0 })),
         tren_puncak: null,
         top_kontrak: [],
         kinerja: { tampil: false, top: [], donut: [] },
@@ -479,6 +705,7 @@ async function kosongSummary(knex: Knex, tenantId: string, f: PopulasiFilter): P
         terbaru: [],
         aktivitas: [],
         transaksi: [],
+        ...chartAdministrasiKosong(),
         opsi,
     };
 }

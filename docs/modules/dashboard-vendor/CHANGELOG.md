@@ -2,6 +2,33 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-26
+
+### Added
+
+- Di bawah sebaran provinsi dan peta: kelengkapan dokumen administrasi, distribusi bidang usaha, jenis badan usaha, kanal pendaftaran, serta monitoring dokumen yang akan berakhir dan usia antrean verifikasi.
+- Di bawah kartu ringkasan: perhatian dokumen yang mendekati masa berlaku, antrean verifikasi, dan perbaikan data yang menunggu penyedia.
+- Setiap kelompok kartu punya judul bagian: registrasi dan onboarding, sebaran wilayah, profil penyedia, monitoring, dan daftar. Ringkasan populasi tidak memakai judul bagian.
+- Judul modul memakai huruf kapital. Subjudul modul disembunyikan.
+- Bilah pencarian dihilangkan. Tombol Filter berada di header, di samping tombol muat ulang.
+
+### Changed
+
+- Header modul memakai breadcrumb dan judul polos, selaras modul daftar seperti permintaan pengadaan.
+- Filter status, klasifikasi, provinsi, tipe, periode, dan tahun tren dipindah ke dialog. Bilah atas hanya pencarian dan tombol Filter.
+- Catatan klasifikasi usaha dan tren pendaftaran berada di dalam kartu masing-masing, di bawah chart. Ketiga kartu chart (klasifikasi, status, tren) satu baris dengan rasio 1:1:2.
+- Peta sebaran penyedia dipindah ke samping grafik provinsi dan memakai Leaflet dengan pin serta ubin OpenStreetMap.
+- Tren menampilkan batang registrasi dan garis aktivasi. Aktif berarti status administrasi `active` pada bulan pendaftaran, bukan penilaian kinerja.
+- Daftar penyedia hanya menampilkan 10 pendaftaran paling baru, tanpa paginasi.
+- Mode data di header memakai indikator lampu: REAL-TIME saat data langsung, DATA DEMO saat data contoh.
+- Data demo populasi penyedia memakai 1.253 vendor.
+- Distribusi bidang usaha dan jenis badan usaha menampilkan kalimat insight di bawah chart.
+
+### Removed
+
+- Bagian Aktivitas beserta kartu penyedia terbaru dan aktivitas terbaru.
+- Kartu top nilai kontrak, kinerja penyedia, dan tabel top transaksi penyedia dari tampilan.
+
 ## 2026-10-25
 
 ### Added

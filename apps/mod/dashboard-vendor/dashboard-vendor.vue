@@ -6,11 +6,9 @@ import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
-import InputText from 'primevue/inputtext';
 import ProgressSpinner from 'primevue/progressspinner';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
-import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwDashboardSource } from '@/composables/useFwDashboardSource';
@@ -18,6 +16,7 @@ import { useRbac } from '@/composables/useRbac';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import { useModulesStore } from '@/stores/modules';
+import VendorSebaranMap from './components/VendorSebaranMap.vue';
 import './dashboard-vendor.css';
 
 /** ID modul yang sama untuk folder, dispatcher, dan RBAC. */
@@ -26,7 +25,7 @@ const MODULE_ID = 'dashboard-vendor';
 // Dispatcher, izin, formatter, metadata, deep-link shell, dan pilihan live/demo.
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
-const { formatCurrency, formatDate, formatUserFacingError } = useUtils();
+const { formatDate, formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const modulesStore = useModulesStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
@@ -47,10 +46,8 @@ const filter = reactive({
 });
 /** Ringkasan KPI, chart, peta, dan daftar pendek. */
 const summary = ref(null);
-/** Baris daftar penyedia berhalaman. */
+/** Baris daftar 10 penyedia terbaru. */
 const rows = ref([]);
-/** Meta paginasi dan urutan daftar penyedia. */
-const listPage = reactive({ page: 1, limit: 10, total: 0, sortField: 'nama', sortOrder: 1 });
 /** Halaman bidang usaha di dalam kartu. */
 const kbliPage = ref(1);
 /** Penanda pemuatan dashboard penuh. */
@@ -59,6 +56,18 @@ const loading = ref(false);
 const tableLoading = ref(false);
 /** Pesan galat tingkat halaman. */
 const pageError = ref('');
+/** Dialog filter populasi. Pencarian tetap di luar dialog. */
+const filterOpen = ref(false);
+/** Salinan filter di dialog; baru dipakai setelah Terapkan. */
+const filterDraft = reactive({
+  status: '',
+  klasifikasi: '',
+  provinsi: '',
+  tipe: '',
+  tgl_from: null,
+  tgl_to: null,
+  tahun: new Date().getFullYear(),
+});
 
 /** Cari metadata modul pada pohon boot secara rekursif. */
 function findModule(nodes, moduleId) {
@@ -71,12 +80,21 @@ function findModule(nodes, moduleId) {
   return null;
 }
 
-/** Metadata fw_modules untuk judul dan subjudul. */
+/** Metadata fw_modules untuk judul layar. */
 const fwModule = computed(() => findModule(auth.modules, MODULE_ID));
 /** Judul layar dari metadata dengan fallback stabil. */
 const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Dashboard Penyedia');
-/** Subjudul layar dari metadata dengan fallback informatif. */
-const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim() || 'Statistik populasi penyedia terdaftar.');
+/** Grup menu untuk breadcrumb: segmen nama pada fw_modules.menu. */
+const breadcrumbGroup = computed(() => {
+  const head = String(fwModule.value?.menu ?? '').split('/')[0];
+  const parts = head.split(';');
+  return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Breadcrumb terakhir: singkatan dalam kurung pada nama modul, atau nama utuh. */
+const breadcrumbCurrent = computed(() => {
+  const match = moduleTitle.value.match(/\(([^)]+)\)\s*$/);
+  return match ? match[1] : moduleTitle.value;
+});
 
 /** Opsi status berlabel untuk Select. */
 const statusOptions = computed(() => {
@@ -94,6 +112,18 @@ const tipeOptions = computed(() => {
 });
 /** Opsi tahun tren berlabel untuk Select. */
 const tahunOptions = computed(() => (options.value.tahun ?? []).map((value) => ({ value: Number(value), label: String(value) })));
+/** Jumlah filter dialog yang sedang membatasi populasi. Tahun berjalan tidak dihitung. */
+const activeFilterCount = computed(() => {
+  let count = 0;
+  if (filter.status) count += 1;
+  if (filter.klasifikasi) count += 1;
+  if (filter.provinsi) count += 1;
+  if (filter.tipe) count += 1;
+  if (filter.tgl_from) count += 1;
+  if (filter.tgl_to) count += 1;
+  if (Number(filter.tahun) !== new Date().getFullYear()) count += 1;
+  return count;
+});
 
 /** Ubah tanggal UI menjadi tanggal ISO tanpa zona waktu. */
 function isoDate(value) {
@@ -145,19 +175,146 @@ const klasifikasiChart = computed(() => ({
 /** Seri donut status penyedia. */
 const statusChart = computed(() => ({
   series: (summary.value?.donut_status ?? []).map((row) => row.jumlah),
-  options: { ...baseChart('donut'), labels: (summary.value?.donut_status ?? []).map((row) => row.label) },
-}));
-/** Seri garis tren pendaftaran bulanan. */
-const trendChart = computed(() => ({
-  series: [{ name: 'Pendaftaran', data: (summary.value?.tren_daftar ?? []).map((row) => row.jumlah) }],
   options: {
-    ...baseChart('line'),
-    stroke: { curve: 'smooth', width: 3 },
-    markers: { size: 4 },
-    xaxis: { categories: (summary.value?.tren_daftar ?? []).map((row) => row.bulan) },
-    yaxis: { min: 0, forceNiceScale: true, title: { text: 'Penyedia' } },
+    ...baseChart('donut'),
+    labels: (summary.value?.donut_status ?? []).map((row) => row.label),
+    colors: ['#2563eb', '#dc2626', '#16a34a', '#7c3aed'],
   },
 }));
+/** Kalimat jumlah berkas yang berakhir dalam 90 hari. */
+const catatanDokumenHabis = computed(() => {
+  const n = summary.value?.peringatan?.dokumen_habis ?? 0;
+  return `${n} berkas sertifikasi/perizinan berakhir dalam 90 hari dan perlu pemantauan administrasi.`;
+});
+
+/** Batang registrasi dan garis penyedia yang sudah aktif pada bulan yang sama. */
+const trendChart = computed(() => {
+  const rows = summary.value?.tren_daftar ?? [];
+  const base = baseChart('line');
+  return {
+    series: [
+      { name: 'Registrasi', type: 'column', data: rows.map((row) => row.jumlah) },
+      { name: 'Aktif', type: 'line', data: rows.map((row) => row.aktif ?? 0) },
+    ],
+    options: {
+      ...base,
+      colors: ['#2563eb', '#14b8a6'],
+      stroke: { width: [0, 3], curve: 'smooth' },
+      plotOptions: { bar: { columnWidth: '48%', borderRadius: 3 } },
+      markers: { size: [0, 4] },
+      xaxis: { categories: rows.map((row) => row.bulan) },
+      yaxis: { min: 0, forceNiceScale: true, title: { text: 'Penyedia' } },
+    },
+  };
+});
+/** Batang bertumpuk kelengkapan lima dokumen administrasi. */
+const dokumenLengkapChart = computed(() => {
+  const rows = summary.value?.dokumen_lengkap ?? [];
+  const base = baseChart('bar');
+  return {
+    series: [
+      { name: 'Lengkap', data: rows.map((row) => row.lengkap) },
+      { name: 'Belum lengkap', data: rows.map((row) => row.belum) },
+    ],
+    options: {
+      ...base,
+      chart: { ...base.chart, stacked: true },
+      colors: ['#14b8a6', '#dbe4ee'],
+      plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: '58%' } },
+      xaxis: { categories: rows.map((row) => row.label) },
+    },
+  };
+});
+/** Batang horizontal kategori barang dan jasa. */
+const bidangChart = computed(() => {
+  const rows = summary.value?.bidang_usaha ?? [];
+  const base = baseChart('bar');
+  return {
+    series: [{ name: 'Penyedia', data: rows.map((row) => row.jumlah) }],
+    options: {
+      ...base,
+      colors: ['#2563eb', '#3b82f6', '#14b8a6', '#2dd4bf', '#60a5fa', '#93c5fd', '#0f766e', '#38bdf8'],
+      plotOptions: { bar: { horizontal: true, distributed: true, borderRadius: 4, barHeight: '62%' } },
+      legend: { show: false },
+      xaxis: { categories: rows.map((row) => row.label) },
+    },
+  };
+});
+/** Kolom jumlah penyedia per kode KBLI pada halaman yang sedang dibuka. */
+const kbliChart = computed(() => {
+  const rows = summary.value?.kbli?.rows ?? [];
+  const base = baseChart('bar');
+  return {
+    series: [{ name: 'Penyedia', data: rows.map((row) => row.jumlah) }],
+    options: {
+      ...base,
+      colors: ['#2563eb'],
+      plotOptions: { bar: { columnWidth: '48%', borderRadius: 3 } },
+      legend: { show: false },
+      xaxis: {
+        categories: rows.map((row) => row.kode),
+        labels: { rotate: -35, hideOverlappingLabels: false },
+      },
+      tooltip: {
+        ...base.tooltip,
+        x: {
+          formatter: (_value, opts) => {
+            const row = rows[opts?.dataPointIndex ?? -1];
+            return row ? `${row.kode} · ${row.nama}` : String(_value ?? '');
+          },
+        },
+      },
+    },
+  };
+});
+/** Donut bentuk badan usaha. */
+const badanChart = computed(() => donutSeries(summary.value?.badan_usaha ?? []));
+/** Donut kanal pendaftaran. */
+const kanalChart = computed(() => donutSeries(summary.value?.kanal_daftar ?? []));
+/** Kolom bertumpuk dokumen yang berakhir dalam 90 hari. */
+const jatuhTempoChart = computed(() => {
+  const seri = summary.value?.dokumen_jatuh_tempo?.seri ?? [];
+  const base = baseChart('bar');
+  return {
+    series: seri.map((row) => ({ name: row.label, data: row.data })),
+    options: {
+      ...base,
+      chart: { ...base.chart, stacked: true },
+      colors: ['#2563eb', '#14b8a6', '#93c5fd', '#a78bfa'],
+      plotOptions: { bar: { columnWidth: '42%', borderRadius: 3 } },
+      xaxis: { categories: ['0–30 hari', '31–60 hari', '61–90 hari'] },
+    },
+  };
+});
+/** Kolom usia antrean verifikasi. */
+const antreanChart = computed(() => {
+  const rows = summary.value?.antrean_verifikasi ?? [];
+  const base = baseChart('bar');
+  return {
+    series: [{ name: 'Penyedia', data: rows.map((row) => row.jumlah) }],
+    options: {
+      ...base,
+      colors: ['#14b8a6', '#93c5fd', '#2563eb', '#f59e0b'],
+      plotOptions: { bar: { distributed: true, columnWidth: '46%', borderRadius: 3 } },
+      legend: { show: false },
+      xaxis: { categories: rows.map((row) => row.label) },
+    },
+  };
+});
+/** Opsi donut berlubang untuk komposisi. */
+function donutSeries(rows) {
+  const base = baseChart('donut');
+  return {
+    series: rows.map((row) => row.jumlah),
+    options: {
+      ...base,
+      labels: rows.map((row) => row.label),
+      colors: ['#2563eb', '#14b8a6', '#60a5fa', '#a78bfa', '#f59e0b', '#94a3b8'],
+      plotOptions: { pie: { donut: { size: '64%' } } },
+    },
+  };
+}
+
 /** Seri batang jumlah penyedia per provinsi. */
 const provinsiChart = computed(() => {
   const data = (summary.value?.provinsi ?? []).slice(0, 12);
@@ -170,11 +327,65 @@ const provinsiChart = computed(() => {
     },
   };
 });
-/** Seri donut predikat review final. */
-const kinerjaChart = computed(() => ({
-  series: (summary.value?.kinerja?.donut ?? []).map((row) => row.jumlah),
-  options: { ...baseChart('donut'), labels: (summary.value?.kinerja?.donut ?? []).map((row) => row.label) },
-}));
+/** Catatan status di bawah donut status. */
+const catatanStatus = computed(() => {
+  const kartu = summary.value?.kartu;
+  if (!kartu?.total) return 'Belum ada penyedia pada filter ini.';
+  const lines = [`${kartu.terverifikasi} dari ${kartu.total} penyedia berstatus aktif (${kartu.persen?.terverifikasi ?? 0}%).`];
+  if (kartu.dalam_verifikasi > 0) lines.push(`${kartu.dalam_verifikasi} penyedia masih dalam onboarding atau verifikasi.`);
+  if (kartu.blacklist > 0) lines.push(`${kartu.blacklist} penyedia tercatat dalam blacklist yang masih berlaku.`);
+  return lines.join(' ');
+});
+/** Catatan klasifikasi di bawah donut usaha — bukan kalimat tren. */
+const catatanKlasifikasi = computed(() => {
+  const rows = (summary.value?.donut_klasifikasi ?? []).filter((row) => Number(row.jumlah) > 0);
+  if (!rows.length) return 'Belum ada kelompok usaha pada filter ini.';
+  const top = rows.reduce((best, row) => (Number(row.jumlah) > Number(best.jumlah) ? row : best));
+  return `Kelompok usaha terbanyak adalah ${top.label} (${top.jumlah} penyedia).`;
+});
+/** Kalimat kategori dengan jumlah terbesar dan bagiannya dari total. */
+function kalimatTerbanyak(rows, kosong, sebutan) {
+  const isi = (rows ?? []).filter((row) => Number(row.jumlah) > 0);
+  if (!isi.length) return kosong;
+  const top = isi.reduce((best, row) => (Number(row.jumlah) > Number(best.jumlah) ? row : best));
+  const total = isi.reduce((sum, row) => sum + Number(row.jumlah), 0);
+  const persen = total > 0 ? Math.round((Number(top.jumlah) / total) * 100) : 0;
+  return `${sebutan} terbanyak adalah ${top.label} (${top.jumlah} penyedia, ${persen}%).`;
+}
+
+/** Catatan kanal di bawah donut pendaftaran. */
+const catatanKanal = computed(() => {
+  const rows = (summary.value?.kanal_daftar ?? []).filter((row) => Number(row.jumlah) > 0);
+  if (!rows.length) return 'Belum ada kanal pendaftaran pada filter ini.';
+  const top = rows.reduce((best, row) => (Number(row.jumlah) > Number(best.jumlah) ? row : best));
+  const total = rows.reduce((sum, row) => sum + Number(row.jumlah), 0);
+  const persen = total > 0 ? Math.round((Number(top.jumlah) / total) * 100) : 0;
+  return `Kanal terbanyak adalah ${top.label} (${top.jumlah} penyedia, ${persen}%).`;
+});
+/** Catatan kategori di bawah distribusi bidang usaha. */
+const catatanBidang = computed(() => kalimatTerbanyak(
+  summary.value?.bidang_usaha,
+  'Belum ada kategori barang dan jasa pada filter ini.',
+  'Kategori',
+));
+/** Catatan bentuk badan di bawah donut jenis badan usaha. */
+const catatanBadan = computed(() => kalimatTerbanyak(
+  summary.value?.badan_usaha,
+  'Belum ada bentuk badan usaha pada filter ini.',
+  'Bentuk badan',
+));
+/** Catatan puncak pendaftaran dan aktivasi di bawah grafik tren. */
+const catatanTren = computed(() => {
+  const rows = summary.value?.tren_daftar ?? [];
+  const puncak = summary.value?.tren_puncak;
+  if (!puncak?.jumlah) return 'Belum ada pendaftaran pada tahun ini.';
+  const aktifPuncak = rows.reduce((best, row) => (Number(row.aktif ?? 0) > Number(best?.aktif ?? 0) ? row : best), null);
+  const kalimat = [`Puncak pendaftaran pada ${puncak.bulan} (${puncak.jumlah} penyedia).`];
+  if (aktifPuncak && Number(aktifPuncak.aktif) > 0) {
+    kalimat.push(`Puncak aktivasi pada ${aktifPuncak.bulan} (${aktifPuncak.aktif} penyedia berstatus aktif).`);
+  }
+  return kalimat.join(' ');
+});
 
 /** Muat opsi filter dashboard. */
 async function loadOptions() {
@@ -188,25 +399,23 @@ async function loadOptions() {
 /** Muat KPI, chart, peta, dan daftar pendek. */
 async function loadSummary() {
   if (!can('stats_summary')) return;
-  const res = await module(MODULE_ID, 'stats', 'summary', requestPayload({ kbli_page: kbliPage.value, kbli_limit: 8 }));
+  const res = await module(MODULE_ID, 'stats', 'summary', requestPayload({ kbli_page: kbliPage.value, kbli_limit: 12 }));
   summary.value = res.result ?? null;
 }
 
-/** Muat satu halaman tabel penyedia. */
+/** Muat 10 penyedia dengan tanggal daftar paling baru. */
 async function loadVendorList() {
   if (!can('list_vendor')) return;
   tableLoading.value = true;
   try {
     const res = await module(MODULE_ID, 'list', 'vendor', requestPayload({
-      page: listPage.page,
-      limit: listPage.limit,
-      sort_field: listPage.sortField,
-      sort_order: listPage.sortOrder === -1 ? 'desc' : 'asc',
+      page: 1,
+      limit: 10,
+      sort_field: 'created_at',
+      sort_order: 'desc',
     }));
-    rows.value = Array.isArray(res.result) ? res.result : (res.result?.result ?? []);
-    listPage.total = Number(res.total ?? res.result?.total ?? 0);
-    listPage.page = Number(res.page ?? listPage.page);
-    listPage.limit = Number(res.limit ?? listPage.limit);
+    const list = Array.isArray(res.result) ? res.result : (res.result?.result ?? []);
+    rows.value = list.slice(0, 10);
   } finally {
     tableLoading.value = false;
   }
@@ -230,14 +439,38 @@ async function loadDashboard({ includeOptions = false } = {}) {
   }
 }
 
-/** Terapkan filter dan kembali ke halaman pertama. */
+/** Terapkan filter dan muat ulang dashboard. */
 function applyFilters() {
-  listPage.page = 1;
   kbliPage.value = 1;
   void loadDashboard();
 }
 
-/** Reset seluruh filter populasi. */
+/** Salin filter aktif ke dialog. */
+function openFilterDialog() {
+  filterDraft.status = filter.status;
+  filterDraft.klasifikasi = filter.klasifikasi;
+  filterDraft.provinsi = filter.provinsi;
+  filterDraft.tipe = filter.tipe;
+  filterDraft.tgl_from = filter.tgl_from ? new Date(filter.tgl_from) : null;
+  filterDraft.tgl_to = filter.tgl_to ? new Date(filter.tgl_to) : null;
+  filterDraft.tahun = Number(filter.tahun) || new Date().getFullYear();
+  filterOpen.value = true;
+}
+
+/** Terapkan isian dialog, lalu muat ulang statistik. */
+function applyFilterDialog() {
+  filter.status = filterDraft.status || '';
+  filter.klasifikasi = filterDraft.klasifikasi || '';
+  filter.provinsi = filterDraft.provinsi || '';
+  filter.tipe = filterDraft.tipe || '';
+  filter.tgl_from = filterDraft.tgl_from;
+  filter.tgl_to = filterDraft.tgl_to;
+  filter.tahun = Number(filterDraft.tahun) || new Date().getFullYear();
+  filterOpen.value = false;
+  applyFilters();
+}
+
+/** Reset seluruh filter populasi, termasuk kata kunci. */
 function resetFilters() {
   Object.assign(filter, {
     q: '',
@@ -249,27 +482,13 @@ function resetFilters() {
     tgl_to: null,
     tahun: new Date().getFullYear(),
   });
+  filterOpen.value = false;
   applyFilters();
-}
-
-/** Tangani perubahan halaman tabel dari DataTable. */
-function onPageChange(event) {
-  listPage.page = Number(event.page ?? 0) + 1;
-  listPage.limit = Number(event.rows ?? listPage.limit);
-  void loadVendorList();
-}
-
-/** Tangani urutan tabel melalui whitelist backend. */
-function onSort(event) {
-  listPage.sortField = String(event.sortField ?? 'nama');
-  listPage.sortOrder = Number(event.sortOrder ?? 1);
-  listPage.page = 1;
-  void loadVendorList();
 }
 
 /** Pindah halaman bidang usaha di dalam ringkasan. */
 function changeKbliPage(delta) {
-  const pages = Math.max(Math.ceil(Number(summary.value?.kbli?.total ?? 0) / Number(summary.value?.kbli?.limit ?? 8)), 1);
+  const pages = Math.max(Math.ceil(Number(summary.value?.kbli?.total ?? 0) / Number(summary.value?.kbli?.limit ?? 12)), 1);
   kbliPage.value = Math.min(Math.max(kbliPage.value + delta, 1), pages);
   void loadSummary();
 }
@@ -286,53 +505,24 @@ function openVendor(row) {
   );
 }
 
-/** Buka daftar evaluasi kinerja penyedia. */
-function openPerformance(row = null) {
-  void modulesStore.openModule(
-    { module_id: 'contract-vendor-eval', name: 'Evaluasi Kinerja Penyedia', icon: 'ti ti-star' },
-    false,
-    { ...(row?.vendor_id ? { vendor_id: row.vendor_id } : {}), from_module_id: MODULE_ID },
-    true,
-  );
+/** Dua huruf inisial nama, melewati awalan PT atau CV. */
+function vendorInitials(name) {
+  const skip = new Set(['pt', 'cv', 'ud', 'fa', 'pd']);
+  const parts = String(name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word && !skip.has(word.toLowerCase().replace(/\./g, '')));
+  const first = parts[0]?.[0] ?? '';
+  const second = parts[1]?.[0] ?? parts[0]?.[1] ?? '';
+  return `${first}${second}`.toUpperCase() || '—';
 }
 
-/** Posisi marker relatif terhadap batas koordinat yang sedang tampil. */
-function markerStyle(point) {
-  const points = summary.value?.peta?.titik ?? [];
-  const latitudes = points.map((item) => Number(item.lat));
-  const longitudes = points.map((item) => Number(item.lng));
-  const minLat = Math.min(...latitudes);
-  const maxLat = Math.max(...latitudes);
-  const minLng = Math.min(...longitudes);
-  const maxLng = Math.max(...longitudes);
-  const x = maxLng === minLng ? 50 : ((Number(point.lng) - minLng) / (maxLng - minLng)) * 94 + 3;
-  const y = maxLat === minLat ? 50 : (1 - (Number(point.lat) - minLat) / (maxLat - minLat)) * 88 + 6;
-  return { left: `${x}%`, top: `${y}%` };
-}
-
-/** Kelas warna marker berdasarkan predikat kinerja. */
-function markerClass(point) {
-  const key = String(point?.predikat ?? '').toLowerCase().replace(/\s+/g, '-');
-  return key ? `dv-map-dot--${key}` : 'dv-map-dot--unrated';
-}
-
-/** Opsi sparkline nilai kontrak enam bulan. */
-function sparkOptions() {
-  return {
-    ...baseChart('area'),
-    chart: { ...baseChart('area').chart, sparkline: { enabled: true } },
-    stroke: { curve: 'smooth', width: 2 },
-    fill: { opacity: 0.16 },
-    tooltip: { enabled: false },
-  };
-}
-
-/** Severity Tag status penyedia. */
-function statusSeverity(label) {
-  if (label === 'Terverifikasi') return 'success';
-  if (label === 'Menunggu' || label === 'Draf') return 'warn';
+/** Nada warna pil status pada daftar. */
+function statusTone(label) {
+  if (label === 'Terverifikasi') return 'ok';
+  if (label === 'Menunggu' || label === 'Draf') return 'info';
   if (label === 'Ditolak' || label === 'Daftar hitam') return 'danger';
-  return 'secondary';
+  return 'muted';
 }
 
 /** Label persen kartu yang aman saat penyebut nol. */
@@ -341,7 +531,6 @@ function percentLabel(value) {
 }
 
 watch(dataSource, () => {
-  listPage.page = 1;
   kbliPage.value = 1;
   void loadDashboard({ includeOptions: true });
 });
@@ -352,18 +541,29 @@ onMounted(() => loadDashboard({ includeOptions: true }));
 <template>
   <div class="module-dashboard-vendor">
     <main class="dv-scroll">
-      <header class="dv-header">
-        <div>
-          <div class="dv-title-row">
-            <span class="dv-title-icon"><i class="ti ti-building" aria-hidden="true" /></span>
-            <div>
-              <h1>{{ moduleTitle }}</h1>
-              <p>{{ moduleSubtitle }}</p>
-            </div>
-          </div>
+      <nav v-if="breadcrumbCurrent" class="dv-crumbs" aria-label="Breadcrumb">
+        <i class="pi pi-home" aria-hidden="true" />
+        <template v-if="breadcrumbGroup">
+          <i class="pi pi-angle-right" aria-hidden="true" />
+          <span>{{ breadcrumbGroup }}</span>
+        </template>
+        <span class="dv-crumbs-sep">/</span>
+        <strong>{{ breadcrumbCurrent }}</strong>
+      </nav>
+
+      <header class="dv-head">
+        <div class="min-w-0">
+          <h1 class="dv-title">{{ moduleTitle }}</h1>
         </div>
-        <div class="dv-header-actions">
-          <Tag v-if="isDummyActive || summary?.is_dummy" value="Data demo" severity="warn" />
+        <div class="dv-head-actions">
+          <span
+            class="dv-mode"
+            :class="isDummyActive || summary?.is_dummy ? 'dv-mode--demo' : 'dv-mode--live'"
+            role="status"
+          >
+            <span class="dv-mode-lamp" aria-hidden="true" />
+            {{ isDummyActive || summary?.is_dummy ? 'DATA DEMO' : 'REAL-TIME' }}
+          </span>
           <SelectButton
             v-if="dummySelectable"
             v-model="dataSource"
@@ -372,125 +572,160 @@ onMounted(() => loadDashboard({ includeOptions: true }));
             option-value="value"
             size="small"
           />
-          <Button icon="pi pi-refresh" text rounded aria-label="Muat ulang dashboard" :loading="loading" @click="loadDashboard()" />
+          <Button severity="secondary" outlined size="small" aria-haspopup="dialog" @click="openFilterDialog">
+            <i class="pi pi-filter" aria-hidden="true" />
+            <span>Filter</span>
+            <span v-if="activeFilterCount" class="dv-filter-count">{{ activeFilterCount }}</span>
+          </Button>
+          <Button icon="pi pi-refresh" severity="secondary" outlined size="small" aria-label="Muat ulang dashboard" :loading="loading" @click="loadDashboard()" />
         </div>
       </header>
 
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
 
-      <section class="dv-filter-card" aria-label="Filter statistik penyedia">
-        <div class="dv-search">
-          <i class="pi pi-search" aria-hidden="true" />
-          <InputText v-model="filter.q" placeholder="Cari nama atau kode penyedia" size="small" @keyup.enter="applyFilters" />
-        </div>
-        <Select v-model="filter.status" :options="statusOptions" option-label="label" option-value="value" placeholder="Semua status" show-clear size="small" @change="applyFilters" />
-        <Select v-model="filter.klasifikasi" :options="klasifikasiOptions" option-label="label" option-value="value" placeholder="Semua klasifikasi" show-clear size="small" @change="applyFilters" />
-        <Select v-model="filter.provinsi" :options="provinsiOptions" option-label="label" option-value="value" placeholder="Semua provinsi" filter show-clear size="small" @change="applyFilters" />
-        <Select v-model="filter.tipe" :options="tipeOptions" option-label="label" option-value="value" placeholder="Semua tipe" show-clear size="small" @change="applyFilters" />
-        <DatePicker v-model="filter.tgl_from" date-format="dd M yy" placeholder="Terdaftar dari" show-icon show-clear size="small" @date-select="applyFilters" @clear-click="applyFilters" />
-        <DatePicker v-model="filter.tgl_to" date-format="dd M yy" placeholder="Terdaftar sampai" show-icon show-clear size="small" @date-select="applyFilters" @clear-click="applyFilters" />
-        <Select v-model="filter.tahun" :options="tahunOptions" option-label="label" option-value="value" placeholder="Tahun tren" size="small" @change="applyFilters" />
-        <Button label="Reset" icon="pi pi-filter-slash" severity="secondary" outlined size="small" @click="resetFilters" />
-      </section>
-
       <div v-if="loading && !summary" class="dv-loading"><ProgressSpinner /></div>
 
       <template v-else-if="summary">
         <section class="dv-kpi-grid" aria-label="Ringkasan populasi penyedia">
-          <article class="dv-kpi-card dv-kpi-card--primary">
-            <span class="dv-kpi-icon"><i class="pi pi-users" aria-hidden="true" /></span>
-            <div><span>Total penyedia</span><strong>{{ summary.kartu.total }}</strong><small>Populasi pada filter non-status</small></div>
+          <article class="dv-kpi-card dv-kpi-card--info">
+            <span class="dv-kpi-icon" aria-hidden="true"><i class="pi pi-users" /></span>
+            <span class="dv-kpi-label">Total penyedia</span>
+            <strong class="dv-kpi-value">{{ summary.kartu.total }}</strong>
+            <small>Populasi pada filter non-status</small>
           </article>
           <article class="dv-kpi-card dv-kpi-card--success">
-            <span class="dv-kpi-icon"><i class="pi pi-verified" aria-hidden="true" /></span>
-            <div><span>Terverifikasi</span><strong>{{ summary.kartu.terverifikasi }}</strong><small>{{ percentLabel(summary.kartu.persen.terverifikasi) }}</small></div>
+            <span class="dv-kpi-icon" aria-hidden="true"><i class="pi pi-verified" /></span>
+            <span class="dv-kpi-label">Aktif</span>
+            <strong class="dv-kpi-value">{{ summary.kartu.terverifikasi }}</strong>
+            <small>{{ percentLabel(summary.kartu.persen.terverifikasi) }}</small>
           </article>
           <article class="dv-kpi-card dv-kpi-card--warn">
-            <span class="dv-kpi-icon"><i class="pi pi-clock" aria-hidden="true" /></span>
-            <div><span>Dalam verifikasi</span><strong>{{ summary.kartu.dalam_verifikasi }}</strong><small>{{ percentLabel(summary.kartu.persen.dalam_verifikasi) }}</small></div>
+            <span class="dv-kpi-icon" aria-hidden="true"><i class="pi pi-clock" /></span>
+            <span class="dv-kpi-label">Onboarding / Verifikasi</span>
+            <strong class="dv-kpi-value">{{ summary.kartu.dalam_verifikasi }}</strong>
+            <small>{{ percentLabel(summary.kartu.persen.dalam_verifikasi) }}</small>
           </article>
           <article class="dv-kpi-card dv-kpi-card--muted">
-            <span class="dv-kpi-icon"><i class="pi pi-pause-circle" aria-hidden="true" /></span>
-            <div><span>Nonaktif</span><strong>{{ summary.kartu.nonaktif }}</strong><small>{{ percentLabel(summary.kartu.persen.nonaktif) }}</small></div>
+            <span class="dv-kpi-icon" aria-hidden="true"><i class="pi pi-pause-circle" /></span>
+            <span class="dv-kpi-label">Nonaktif</span>
+            <strong class="dv-kpi-value">{{ summary.kartu.nonaktif }}</strong>
+            <small>{{ percentLabel(summary.kartu.persen.nonaktif) }}</small>
           </article>
           <article class="dv-kpi-card dv-kpi-card--danger">
-            <span class="dv-kpi-icon"><i class="pi pi-ban" aria-hidden="true" /></span>
-            <div><span>Daftar hitam aktif</span><strong>{{ summary.kartu.blacklist }}</strong><small>{{ percentLabel(summary.kartu.persen.blacklist) }}</small></div>
+            <span class="dv-kpi-icon" aria-hidden="true"><i class="pi pi-ban" /></span>
+            <span class="dv-kpi-label">Blacklist</span>
+            <strong class="dv-kpi-value">{{ summary.kartu.blacklist }}</strong>
+            <small>{{ percentLabel(summary.kartu.persen.blacklist) }}</small>
           </article>
         </section>
 
-        <section v-if="summary.insight?.length" class="dv-insights">
-          <p v-for="(item, index) in summary.insight" :key="index"><i class="pi pi-sparkles" aria-hidden="true" />{{ item }}</p>
+        <section class="dv-alert-grid" aria-label="Perhatian administrasi">
+          <article class="dv-alert dv-alert--warn">
+            <span class="dv-alert-icon" aria-hidden="true"><i class="pi pi-exclamation-triangle" /></span>
+            <div>
+              <strong>Dokumen mendekati masa berlaku akhir</strong>
+              <p>{{ catatanDokumenHabis }}</p>
+            </div>
+            <b>{{ summary.peringatan?.dokumen_habis ?? 0 }}</b>
+          </article>
+          <article class="dv-alert dv-alert--info">
+            <span class="dv-alert-icon" aria-hidden="true"><i class="pi pi-clipboard" /></span>
+            <div>
+              <strong>Antrean verifikasi</strong>
+              <p>Menunggu pemeriksaan</p>
+            </div>
+            <b>{{ summary.peringatan?.antrean ?? 0 }}</b>
+          </article>
+          <article class="dv-alert dv-alert--mint">
+            <span class="dv-alert-icon" aria-hidden="true"><i class="pi pi-pencil" /></span>
+            <div>
+              <strong>Perbaikan data</strong>
+              <p>Menunggu penyedia</p>
+            </div>
+            <b>{{ summary.peringatan?.perbaikan ?? 0 }}</b>
+          </article>
         </section>
 
+        <header class="dv-section-head">
+          <h2>Registrasi &amp; Onboarding</h2>
+          <span>Pertumbuhan dan tahapan pendaftaran</span>
+        </header>
         <section class="dv-chart-grid">
-          <article class="dv-card">
-            <header><div><h2>Klasifikasi usaha</h2><p>Komposisi skala penyedia</p></div></header>
-            <VueApexCharts type="donut" height="250" :options="klasifikasiChart.options" :series="klasifikasiChart.series" />
-          </article>
-          <article class="dv-card">
-            <header><div><h2>Status penyedia</h2><p>Facet status pada filter non-status</p></div></header>
-            <VueApexCharts type="donut" height="250" :options="statusChart.options" :series="statusChart.series" />
-          </article>
           <article class="dv-card dv-card--wide">
             <header>
-              <div><h2>Tren pendaftaran {{ filter.tahun }}</h2><p v-if="summary.tren_puncak">Puncak {{ summary.tren_puncak.bulan }} · {{ summary.tren_puncak.jumlah }} penyedia</p></div>
+              <div><h2>Tren registrasi dan aktivasi {{ filter.tahun }}</h2><p>Penyedia terdaftar dan berstatus aktif menurut bulan registrasi</p></div>
+              <span class="dv-badge">Bulanan</span>
             </header>
             <VueApexCharts type="line" height="250" :options="trendChart.options" :series="trendChart.series" />
+            <p class="dv-chart-note">{{ catatanTren }}</p>
+            <footer class="dv-chart-foot">
+              <span>Aktif = status administrasi vendor, bukan penilaian kinerja</span>
+              <strong>{{ summary.populasi ?? 0 }} penyedia pada filter</strong>
+            </footer>
           </article>
-          <article class="dv-card dv-card--wide">
-            <header><div><h2>Sebaran provinsi</h2><p>12 provinsi dengan populasi terbesar</p></div></header>
-            <VueApexCharts type="bar" height="280" :options="provinsiChart.options" :series="provinsiChart.series" />
+          <article class="dv-card">
+            <header>
+              <div><h2>Kanal pendaftaran</h2><p>Asal proses pendaftaran penyedia</p></div>
+              <span class="dv-badge">Sumber</span>
+            </header>
+            <VueApexCharts v-if="summary.kanal_daftar?.length" type="donut" height="250" :options="kanalChart.options" :series="kanalChart.series" />
+            <p v-if="summary.kanal_daftar?.length" class="dv-chart-note">{{ catatanKanal }}</p>
+            <p v-else class="dv-empty">Belum ada kanal pendaftaran pada filter ini.</p>
+          </article>
+          <article class="dv-card">
+            <header><div><h2>Status penyedia</h2><p>Komposisi status pada filter yang sedang dipakai</p></div></header>
+            <VueApexCharts type="donut" height="250" :options="statusChart.options" :series="statusChart.series" />
+            <p class="dv-chart-note">{{ catatanStatus }}</p>
           </article>
         </section>
 
-        <section class="dv-widget-grid">
+        <header class="dv-section-head">
+          <h2>Sebaran wilayah</h2>
+          <span>Lokasi penyedia</span>
+        </header>
+        <section class="dv-pair-grid dv-sebaran-grid">
           <article class="dv-card">
-            <header><div><h2>Top nilai kontrak</h2><p>Kontrak selain draf dan dibatalkan</p></div></header>
-            <div v-if="summary.top_kontrak?.length" class="dv-rank-list">
-              <button v-for="(row, index) in summary.top_kontrak" :key="row.vendor_id" type="button" @click="openVendor(row)">
-                <span class="dv-rank">{{ index + 1 }}</span><span><strong>{{ row.nama }}</strong><small>{{ row.jumlah }} kontrak</small></span><b>{{ formatCurrency(row.nilai) }}</b>
-              </button>
-            </div>
-            <p v-else class="dv-empty">Belum ada nilai kontrak pada filter ini.</p>
+            <header><div><h2>Sebaran provinsi</h2><p>12 provinsi dengan populasi terbesar</p></div></header>
+            <VueApexCharts type="bar" height="400" :options="provinsiChart.options" :series="provinsiChart.series" />
           </article>
-
-          <article v-if="summary.kinerja?.tampil" class="dv-card">
-            <header>
-              <div><h2>Kinerja penyedia</h2><p>Rata-rata review yang sudah final</p></div>
-              <Button label="Lihat semua" link size="small" @click="openPerformance()" />
-            </header>
-            <VueApexCharts type="donut" height="210" :options="kinerjaChart.options" :series="kinerjaChart.series" />
-            <div class="dv-performance-list">
-              <button v-for="row in summary.kinerja.top" :key="row.vendor_id" type="button" @click="openPerformance(row)">
-                <span>{{ row.nama }}</span><Tag :value="`${row.predikat} · ${row.skor}`" severity="info" />
-              </button>
-            </div>
-          </article>
-
-          <article class="dv-card dv-card--wide">
-            <header><div><h2>Sebaran koordinat</h2><p>Visual relatif, bukan peta geografis presisi · {{ summary.peta.tanpa_koordinat }} tanpa koordinat</p></div></header>
-            <div v-if="summary.peta.titik?.length" class="dv-map" role="img" aria-label="Sebaran relatif koordinat penyedia">
-              <button
-                v-for="point in summary.peta.titik"
-                :key="point.vendor_id"
-                type="button"
-                class="dv-map-dot"
-                :class="markerClass(point)"
-                :style="markerStyle(point)"
-                :aria-label="`Buka ${point.nama}`"
-                :title="`${point.nama} · ${point.tipe || 'Tipe belum diisi'} · ${point.klasifikasi} · ${point.jumlah_kontrak} kontrak · ${point.predikat || 'Belum dinilai'}`"
-                @click="openVendor(point)"
-              />
-              <span class="dv-map-label dv-map-label--north">Utara</span>
-              <span class="dv-map-label dv-map-label--south">Selatan</span>
-            </div>
+          <article class="dv-card">
+            <header><div><h2>Peta sebaran penyedia</h2><p>{{ summary.peta.tanpa_koordinat }} penyedia tanpa koordinat</p></div></header>
+            <VendorSebaranMap v-if="summary.peta.titik?.length" :points="summary.peta.titik" @open="openVendor" />
             <p v-else class="dv-empty">Belum ada pasangan koordinat yang dapat ditampilkan.</p>
           </article>
         </section>
 
-        <section class="dv-widget-grid">
+        <header class="dv-section-head">
+          <h2>Profil penyedia</h2>
+          <span>Klasifikasi, bidang usaha, dan KBLI</span>
+        </header>
+        <section class="dv-profil-row">
           <article class="dv-card">
+            <header><div><h2>Klasifikasi usaha</h2><p>Komposisi skala penyedia</p></div></header>
+            <VueApexCharts type="donut" height="260" :options="klasifikasiChart.options" :series="klasifikasiChart.series" />
+            <p class="dv-chart-note">{{ catatanKlasifikasi }}</p>
+          </article>
+          <article class="dv-card">
+            <header>
+              <div><h2>Distribusi bidang usaha</h2><p>Klasifikasi utama berdasarkan jenis barang dan jasa</p></div>
+              <span class="dv-badge">Kategori</span>
+            </header>
+            <VueApexCharts v-if="summary.bidang_usaha?.length" type="bar" height="260" :options="bidangChart.options" :series="bidangChart.series" />
+            <p v-if="summary.bidang_usaha?.length" class="dv-chart-note">{{ catatanBidang }}</p>
+            <p v-else class="dv-empty">Belum ada kategori barang dan jasa pada filter ini.</p>
+          </article>
+          <article class="dv-card">
+            <header>
+              <div><h2>Jenis badan usaha</h2><p>Komposisi bentuk badan usaha penyedia</p></div>
+              <span class="dv-badge">Legal entity</span>
+            </header>
+            <VueApexCharts v-if="summary.badan_usaha?.length" type="donut" height="260" :options="badanChart.options" :series="badanChart.series" />
+            <p v-if="summary.badan_usaha?.length" class="dv-chart-note">{{ catatanBadan }}</p>
+            <p v-else class="dv-empty">Belum ada bentuk badan usaha pada filter ini.</p>
+          </article>
+        </section>
+        <section class="dv-chart-grid">
+          <article class="dv-card dv-card--full">
             <header>
               <div><h2>Bidang usaha</h2><p>KBLI yang digunakan populasi penyedia</p></div>
               <span class="dv-pager">
@@ -499,86 +734,127 @@ onMounted(() => loadDashboard({ includeOptions: true }));
                 <Button icon="pi pi-chevron-right" text rounded size="small" aria-label="Bidang usaha berikutnya" :disabled="summary.kbli.page * summary.kbli.limit >= summary.kbli.total" @click="changeKbliPage(1)" />
               </span>
             </header>
-            <div v-if="summary.kbli.rows?.length" class="dv-simple-list">
-              <div v-for="row in summary.kbli.rows" :key="row.kode"><code>{{ row.kode }}</code><span>{{ row.nama }}</span><b>{{ row.jumlah }}</b></div>
-            </div>
+            <VueApexCharts v-if="summary.kbli.rows?.length" type="bar" height="280" :options="kbliChart.options" :series="kbliChart.series" />
             <p v-else class="dv-empty">Belum ada bidang usaha pada filter ini.</p>
-          </article>
-
-          <article class="dv-card">
-            <header><div><h2>Penyedia terbaru</h2><p>10 pendaftaran paling baru</p></div></header>
-            <div v-if="summary.terbaru?.length" class="dv-simple-list">
-              <button v-for="row in summary.terbaru" :key="row.vendor_id" type="button" @click="openVendor(row)">
-                <span><strong>{{ row.nama }}</strong><small>{{ formatDate(row.dibuat, 'DM3Y') }}</small></span><Tag :value="row.status" :severity="statusSeverity(row.status)" />
-              </button>
-            </div>
-            <p v-else class="dv-empty">Belum ada pendaftaran penyedia.</p>
-          </article>
-
-          <article class="dv-card">
-            <header><div><h2>Aktivitas terbaru</h2><p>15 catatan pengelolaan terakhir</p></div></header>
-            <div v-if="summary.aktivitas?.length" class="dv-activity-list">
-              <div v-for="(row, index) in summary.aktivitas" :key="`${row.waktu}-${index}`">
-                <i class="pi pi-history" aria-hidden="true" /><span><strong>{{ row.vendor_nama }}</strong><small>{{ row.kejadian }}<template v-if="row.catatan"> · {{ row.catatan }}</template></small></span><time>{{ formatDate(row.waktu, 'DM3Y') }}</time>
-              </div>
-            </div>
-            <p v-else class="dv-empty">Belum ada aktivitas penyedia.</p>
           </article>
         </section>
 
-        <article class="dv-card">
-          <header><div><h2>Top transaksi penyedia</h2><p>Nilai kontrak dan tren enam bulan berdasarkan tanggal mulai kontrak</p></div></header>
-          <div class="dv-table-scroll">
-            <table v-if="summary.transaksi?.length" class="dv-table">
-              <thead><tr><th>Penyedia</th><th>Kontrak</th><th>Nilai</th><th>Predikat</th><th>Tren 6 bulan</th></tr></thead>
-              <tbody>
-                <tr v-for="row in summary.transaksi" :key="row.vendor_id">
-                  <td><button type="button" class="dv-link" @click="openVendor(row)">{{ row.nama }}</button></td>
-                  <td>{{ row.jumlah }}</td><td>{{ formatCurrency(row.nilai) }}</td><td>{{ row.predikat || 'Belum dinilai' }}</td>
-                  <td class="dv-spark"><VueApexCharts type="area" height="36" width="120" :options="sparkOptions()" :series="[{ name: 'Nilai', data: row.tren }]" /></td>
-                </tr>
-              </tbody>
-            </table>
-            <p v-else class="dv-empty">Belum ada transaksi kontrak pada filter ini.</p>
-          </div>
-        </article>
+        <header class="dv-section-head">
+          <h2>Monitoring administrasi dan legalitas</h2>
+          <span>Kelengkapan dokumen dan pengendalian masa berlaku</span>
+        </header>
+        <section class="dv-admin-row">
+          <article class="dv-card">
+            <header>
+              <div><h2>Kelengkapan dokumen administrasi</h2><p>Dokumen tercatat lengkap vs perlu dilengkapi (berdasarkan jenis)</p></div>
+              <span class="dv-badge">Dokumen</span>
+            </header>
+            <VueApexCharts type="bar" height="260" :options="dokumenLengkapChart.options" :series="dokumenLengkapChart.series" />
+          </article>
+          <article class="dv-card">
+            <header>
+              <div><h2>Dokumen akan berakhir</h2><p>Proyeksi sertifikasi dan perizinan dalam 0–90 hari</p></div>
+              <span class="dv-badge">90 hari</span>
+            </header>
+            <VueApexCharts type="bar" height="260" :options="jatuhTempoChart.options" :series="jatuhTempoChart.series" />
+          </article>
+          <article class="dv-card">
+            <header>
+              <div><h2>Usia antrean verifikasi</h2><p>Distribusi lama antrean sejak berkas diajukan</p></div>
+              <span class="dv-badge">Backlog</span>
+            </header>
+            <VueApexCharts type="bar" height="260" :options="antreanChart.options" :series="antreanChart.series" />
+          </article>
+        </section>
 
-        <article class="dv-card">
-          <header><div><h2>Daftar penyedia</h2><p>{{ listPage.total }} penyedia ditemukan</p></div></header>
+        <header class="dv-section-head">
+          <h2>Daftar penyedia</h2>
+          <span>10 pendaftaran terbaru</span>
+        </header>
+        <article class="dv-card dv-vendor-card">
           <DataTable
+            class="dv-vendor-table"
             :value="rows"
             data-key="vendor_id"
-            lazy
-            paginator
             :loading="tableLoading"
-            :rows="listPage.limit"
-            :first="(listPage.page - 1) * listPage.limit"
-            :total-records="listPage.total"
-            :rows-per-page-options="[10, 20, 50]"
-            :sort-field="listPage.sortField"
-            :sort-order="listPage.sortOrder"
-            striped-rows
             size="small"
-            @page="onPageChange"
-            @sort="onSort"
           >
-            <Column field="kode" header="Kode" sortable />
-            <Column field="nama" header="Penyedia" sortable>
-              <template #body="{ data }"><button type="button" class="dv-link" @click="openVendor(data)">{{ data.nama }}</button></template>
+            <Column field="nama" header="Nama Penyedia">
+              <template #body="{ data }">
+                <div class="dv-vendor">
+                  <span class="dv-vendor-mark" aria-hidden="true">{{ vendorInitials(data.nama) }}</span>
+                  <span>
+                    <strong>{{ data.nama }}</strong>
+                    <small>{{ data.kode }}</small>
+                  </span>
+                </div>
+              </template>
             </Column>
             <Column field="klasifikasi" header="Klasifikasi" />
-            <Column field="tipe" header="Tipe" sortable />
-            <Column field="provinsi" header="Provinsi" sortable />
-            <Column field="dibuat" sort-field="created_at" header="Terdaftar" sortable>
+            <Column field="provinsi" header="Domisili" />
+            <Column field="dibuat" header="Tgl Registrasi">
               <template #body="{ data }">{{ formatDate(data.dibuat, 'DM3Y') }}</template>
             </Column>
-            <Column field="status" header="Status" sortable>
-              <template #body="{ data }"><Tag :value="data.status" :severity="statusSeverity(data.status)" /></template>
+            <Column field="status" header="Status">
+              <template #body="{ data }">
+                <span class="dv-status" :class="`dv-status--${statusTone(data.status)}`"><i aria-hidden="true" />{{ data.status }}</span>
+              </template>
+            </Column>
+            <Column header="Aksi">
+              <template #body="{ data }">
+                <button type="button" class="dv-detail" @click="openVendor(data)">Lihat Detail</button>
+              </template>
             </Column>
             <template #empty><div class="dv-empty">Tidak ada penyedia yang sesuai filter.</div></template>
           </DataTable>
         </article>
       </template>
     </main>
+
+    <AppModalDialog
+      v-model:visible="filterOpen"
+      dialog-class="dv-filter-dialog"
+      variant="primary"
+      icon="pi pi-filter"
+      title="Filter penyedia"
+      subtitle="Saring populasi pada statistik dan daftar"
+      size="form"
+    >
+      <div class="dv-filter-grid">
+        <div class="dv-field">
+          <label for="dv-f-status">Status</label>
+          <Select v-model="filterDraft.status" input-id="dv-f-status" :options="statusOptions" option-label="label" option-value="value" placeholder="Semua status" show-clear size="small" />
+        </div>
+        <div class="dv-field">
+          <label for="dv-f-klasifikasi">Klasifikasi usaha</label>
+          <Select v-model="filterDraft.klasifikasi" input-id="dv-f-klasifikasi" :options="klasifikasiOptions" option-label="label" option-value="value" placeholder="Semua klasifikasi" show-clear size="small" />
+        </div>
+        <div class="dv-field">
+          <label for="dv-f-provinsi">Provinsi</label>
+          <Select v-model="filterDraft.provinsi" input-id="dv-f-provinsi" :options="provinsiOptions" option-label="label" option-value="value" placeholder="Semua provinsi" filter show-clear size="small" />
+        </div>
+        <div class="dv-field">
+          <label for="dv-f-tipe">Tipe</label>
+          <Select v-model="filterDraft.tipe" input-id="dv-f-tipe" :options="tipeOptions" option-label="label" option-value="value" placeholder="Semua tipe" show-clear size="small" />
+        </div>
+        <div class="dv-field">
+          <label for="dv-f-from">Terdaftar dari</label>
+          <DatePicker v-model="filterDraft.tgl_from" input-id="dv-f-from" date-format="dd M yy" placeholder="Pilih tanggal" show-icon show-clear size="small" />
+        </div>
+        <div class="dv-field">
+          <label for="dv-f-to">Terdaftar sampai</label>
+          <DatePicker v-model="filterDraft.tgl_to" input-id="dv-f-to" date-format="dd M yy" placeholder="Pilih tanggal" show-icon show-clear size="small" />
+        </div>
+        <div class="dv-field">
+          <label for="dv-f-tahun">Tahun tren pendaftaran</label>
+          <Select v-model="filterDraft.tahun" input-id="dv-f-tahun" :options="tahunOptions" option-label="label" option-value="value" placeholder="Tahun" size="small" />
+        </div>
+      </div>
+      <template #footer>
+        <Button label="Reset" icon="pi pi-filter-slash" severity="secondary" text @click="resetFilters" />
+        <Button label="Batal" severity="secondary" outlined @click="filterOpen = false" />
+        <Button label="Terapkan" icon="pi pi-check" @click="applyFilterDialog" />
+      </template>
+    </AppModalDialog>
   </div>
 </template>

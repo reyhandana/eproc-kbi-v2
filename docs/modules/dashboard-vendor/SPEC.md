@@ -15,20 +15,22 @@ Beranda akun penyedia tetap menjadi tanggung jawab `vendor-dashboard`. Grup `ven
 ## Flow
 
 1. Pengguna membuka **Dashboard Penyedia** dari section `005;Dashboard`.
-2. UI memanggil `data_list` untuk opsi filter, `stats_summary` untuk seluruh agregat, dan `list_vendor` untuk tabel berhalaman.
+2. UI memanggil `data_list` untuk opsi filter, `stats_summary` untuk seluruh agregat, dan `list_vendor` untuk 10 penyedia terdaftar paling baru.
 3. Handler mengotorisasi action, menyelesaikan `tenant_id` sesi, lalu facade memilih sumber `live` atau `dummy` yang diizinkan.
-4. Filter nama/kode, status, klasifikasi, provinsi, tipe, dan periode diterapkan pada populasi. Tahun hanya menentukan seri tren pendaftaran.
-5. Klik penyedia membuka modul staf `vendor` menggunakan deep-link shell yang sama dengan pola navigasi UI vendor saat ini (`vendor_id`, `from_module_id`).
-6. Klik panel kinerja membuka `contract-vendor-eval`; Vue tidak memanggil API modul lain.
+4. Status, klasifikasi, provinsi, tipe, periode terdaftar, dan tahun tren dipilih lewat dialog Filter di samping tombol muat ulang. Tahun hanya menentukan seri registrasi dan aktivasi.
+5. Klik penyedia — dari peta atau daftar — membuka modul staf `vendor` memakai deep-link shell (`vendor_id`, `from_module_id`). Vue tidak memanggil API modul lain.
 
 ### Aturan statistik
 
-- Total dan seluruh kartu status mengabaikan filter status, tetapi tetap mengikuti filter lain.
+- Total dan seluruh kartu status mengabaikan filter status, tetapi tetap mengikuti filter lain. Chart di bawah peta mengikuti filter widget, termasuk status.
 - Blacklist mencakup `vendor_status = 'blacklisted'` atau blacklist aktif yang periodenya meliputi hari ini.
-- Predikat hanya memakai rata-rata `total_score` review berstatus `finalized`: 81–100 Sangat Baik, 71–80 Baik, 61–70 Cukup, dan 0–60 Perlu Perbaikan.
-- Panel kinerja disembunyikan jika tidak ada review final dengan skor.
-- Top kontrak dan transaksi mengabaikan kontrak `draft` dan `cancelled`.
-- Marker sebaran hanya memakai pasangan latitude/longitude yang lengkap dan valid. Visual marker bersifat relatif, bukan peta geografis presisi.
+- Predikat hanya memakai rata-rata `total_score` review berstatus `finalized`: 81–100 Sangat Baik, 71–80 Baik, 61–70 Cukup, dan 0–60 Perlu Perbaikan. Predikat tampil pada popup peta, bukan sebagai panel terpisah.
+- Top kontrak, kinerja, dan top transaksi tidak ditampilkan. Agregatnya boleh tetap ada di payload.
+- Marker peta hanya memakai pasangan latitude/longitude yang lengkap dan valid. Peta memakai Leaflet dan ubin OpenStreetMap; tidak ada geocoding.
+- Garis aktivasi pada tren adalah jumlah penyedia yang terdaftar pada bulan itu dan saat ini berstatus `active`. Bukan skor kinerja.
+- Di bawah kartu ringkasan ada tiga perhatian yang mengikuti filter ringkasan (mengabaikan filter status): berkas yang berakhir dalam 90 hari, penyedia berstatus menunggu pemeriksaan, dan penyedia draf yang keputusan verifikasi terakhirnya adalah perbaikan.
+- Kelengkapan dokumen membandingkan NIB, NPWP, akta, rekening, dan KBLI terhadap populasi filter. Bentuk badan dibaca dari tipe dan awalan nama (PT, CV, koperasi, firma, perorangan, sisanya badan usaha). Kanal mengikuti `vendor_sumber`: registrasi tampil sebagai Mandiri (Portal), usulan sebagai Usulan unit, dan admin sebagai Input Admin. Migrasi hanya muncul bila nilai itu tersimpan.
+- Dokumen akan berakhir memakai `vendor_dokumen_berlaku_sampai` dalam 0–90 hari, dikelompokkan dari jenis dokumen. Usia antrean memakai penyedia `draft` atau `pending`, dihitung dari tanggal pendaftaran.
 
 ## Aktor
 
@@ -51,8 +53,10 @@ Tidak ada. Modul murni baca.
 
 | Tabel | Penggunaan |
 |-------|------------|
-| `vendor` | Populasi, status, tipe, klasifikasi, provinsi, koordinat, tanggal daftar |
-| `vendor_detail` | Array KBLI penyedia |
+| `vendor` | Populasi, status, tipe, klasifikasi, provinsi, koordinat, tanggal daftar, kategori, sumber pendaftaran |
+| `vendor_detail` | NIB, akta, rekening, dan array KBLI penyedia |
+| `vendor_dokumen` | Kelengkapan dan masa berlaku dokumen |
+| `vendor_bank` | Rekening yang sudah dicatat |
 | `vendor_blacklist` | Periode blacklist aktif |
 | `vendor_riwayat` | Aktivitas terbaru |
 | `vendor_performance_review` | Rata-rata skor review final |
@@ -66,7 +70,6 @@ Semua tabel transaksional di-scope dengan `tenant_id`. Join katalog mengikuti st
 | Modul | Mekanisme |
 |-------|-----------|
 | `vendor` | Deep-link shell dengan `vendor_id`; tidak ada panggilan API lintas modul |
-| `contract-vendor-eval` | Deep-link shell untuk daftar/penilaian kinerja |
 | `vendor-dashboard` | Batas tanggung jawab: beranda own-data akun penyedia, tidak diubah modul ini |
 
 Tidak ada impor handler atau komponen dari folder modul fitur lain.
@@ -76,8 +79,8 @@ Tidak ada impor handler atau komponen dari folder modul fitur lain.
 | `action_id` | option | action | Isi | Grup |
 |-------------|--------|--------|-----|------|
 | `data_list` | `data` | `list` | Opsi tahun, provinsi, status, klasifikasi, tipe, dan metadata sumber | Lima grup aktor |
-| `stats_summary` | `stats` | `summary` | KPI, chart ApexCharts, peta relatif, KBLI, top kontrak/kinerja/transaksi, terbaru, aktivitas | Lima grup aktor |
-| `list_vendor` | `list` | `vendor` | Daftar penyedia berhalaman dan urutan whitelist | Lima grup aktor |
+| `stats_summary` | `stats` | `summary` | KPI, chart ApexCharts (klasifikasi, status, tren registrasi+aktivasi, kelengkapan dokumen, bidang, badan, kanal, masa berlaku, antrean), peta Leaflet, KBLI. Field terbaru, aktivitas, kontrak, kinerja, dan transaksi tetap ada di payload tetapi tidak ditampilkan. | Lima grup aktor |
+| `list_vendor` | `list` | `vendor` | Sepuluh penyedia dengan tanggal daftar paling baru, mengikuti filter aktif | Lima grup aktor |
 
 Semua action `log=0`.
 
@@ -100,4 +103,4 @@ Tidak ada notifikasi atau mutasi audit karena dashboard hanya membaca data.
 - Beranda, profil, dokumen, tender, atau kontrak milik akun penyedia yang login.
 - Mengubah `vendor-dashboard`, first-load grup vendor, atau data bisnis.
 - Mengelola master vendor maupun menginput penilaian kinerja.
-- Menjadi peta geografis presisi atau geocoding.
+- Geocoding alamat penyedia yang belum punya koordinat.
