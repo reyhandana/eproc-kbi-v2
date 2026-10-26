@@ -13,11 +13,15 @@ Hub **unit kerja** (`organisasi` tree), **jabatan** (kursi di unit), dan **penug
 ## Flow
 
 1. Admin memilih instansi (toolbar / boot `user_context`).
-2. Admin melihat pohon unit; klik unit membuka daftar jabatan + pejabat.
-3. Admin menambah/ubah/hapus unit (kode unik per instansi; parent di instansi yang sama).
-4. Admin menambah/ubah/hapus jabatan di unit terpilih (`status_kepala` 0/1).
-5. Admin menugaskan user ke jabatan — snapshot nama/kode disimpan; `is_primary=1` untuk penugasan definitif pertama; `refreshUserInstansi` menyinkron `user_instansi`.
-6. Akhiri penugasan (`user_jabatan.active=0`).
+2. Admin dapat mencari unit/jabatan lewat search bar (klik hasil → buka unit + highlight jabatan).
+3. Admin memilih mode tampilan **Daftar** (pohon) atau **Struktur** (org chart Vue Flow).
+4. Admin melihat pohon / struktur unit; klik unit membuka daftar jabatan + pejabat.
+5. Admin menambah/ubah/hapus unit (kode unik per instansi; parent di instansi yang sama).
+6. Admin menambah/ubah/hapus jabatan di unit terpilih (`status_kepala` 0/1).
+   - **Kepala:** `jabatan_kode` = `organisasi_kode` unit; maksimal satu kepala per unit.
+   - **Non-kepala:** `jabatan_kode` = `{organisasi_kode}.{4 digit}` (contoh `1.01.1000`); suffix otomatis mulai `1000` bila kosong.
+7. Admin menugaskan user ke jabatan — snapshot nama/kode disimpan; `is_primary=1` untuk penugasan definitif pertama; `refreshUserInstansi` menyinkron `user_instansi`.
+8. Akhiri penugasan (`user_jabatan.active=0`).
 
 ### Status / state
 
@@ -103,8 +107,15 @@ Tidak ada.
 - `eprocStruktur` — `listStrukturJabatan`, `getStrukturUserContext`, `refreshUserInstansi`, `picklistInstansiForActor`
 - `eprocTenant`, `eprocAudit`, `fwModuleHelpers`, `fwUserFacingErrors`
 
+## UI — mode Struktur (Vue Flow)
+
+- Toggle header **Daftar** | **Struktur**.
+- Mode Struktur: kanvas org chart top-down (`@vue-flow/core` + Background + Controls), layout lokal `components/orgFlowLayout.js`.
+- Klik kotak unit = pilih unit (sama seperti pohon); panel jabatan di bawah.
+- Pustaka sudah ada di `apps/web` (dipakai juga modul `presentation`) — tidak menambah dependency baru.
+
 ## Bukan Tanggung Jawab Modul Ini
 
-- Alur SM/SK, sekretaris, Plt/Plh, tim kerja adhoc, Excel, flowchart Vue Flow
+- Alur SM/SK, sekretaris, Plt/Plh, tim kerja adhoc, Excel
 - Modul histori penugasan
 - Form usulan / rencana

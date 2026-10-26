@@ -11,3 +11,485 @@
   font-size: 0.8rem;
   color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
 }
+
+.mo-kode-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.mo-kode-prefix {
+  flex: 0 1 auto;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--fw-text-muted, #64748b);
+}
+
+.mo-kode-suffix {
+  width: 5.5rem;
+  flex: 0 0 auto;
+}
+
+.mo-kode-hint {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--fw-text-muted, #64748b);
+}
+
+/* Header: search sejajar Daftar/Struktur, tinggi sama. */
+.module-master-organisasi .mo-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1 1 16rem;
+  justify-content: flex-end;
+}
+
+.module-master-organisasi .mo-search {
+  position: relative;
+  flex: 1 1 14rem;
+  min-width: 10rem;
+  max-width: 22rem;
+}
+
+.module-master-organisasi .mo-search__ico {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  z-index: 1;
+  transform: translateY(-50%);
+  font-size: 0.8rem;
+  color: var(--fw-text-muted, #64748b);
+  pointer-events: none;
+}
+
+.module-master-organisasi .mo-search-ac {
+  width: 100%;
+  display: block;
+}
+
+.module-master-organisasi .mo-search-ac.p-autocomplete,
+.module-master-organisasi .mo-search-ac .p-inputwrapper {
+  width: 100%;
+}
+
+.module-master-organisasi .mo-search-ac .p-autocomplete-input,
+.module-master-organisasi .mo-search-input {
+  width: 100% !important;
+  height: 2.1rem !important;
+  min-height: 2.1rem !important;
+  padding: 0 0.75rem 0 2rem !important;
+  border-radius: 0.5rem !important;
+  font-size: 0.85rem !important;
+}
+
+.module-master-organisasi .mo-head-actions .p-selectbutton .p-togglebutton {
+  height: 2.1rem;
+}
+
+.module-master-organisasi .mo-head-actions .p-button {
+  height: 2.1rem;
+}
+
+/* Dropdown saran: satu baris horizontal. */
+.mo-search-panel .mo-search-opt,
+.module-master-organisasi .mo-search-opt {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.1rem 0;
+}
+
+.mo-search-panel .mo-search-opt__ico,
+.module-master-organisasi .mo-search-opt__ico {
+  flex: 0 0 auto;
+  width: 1rem;
+  text-align: center;
+  color: var(--fw-text-muted, #64748b);
+}
+
+.mo-search-panel .mo-search-opt__body,
+.module-master-organisasi .mo-search-opt__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+}
+
+.mo-search-panel .mo-search-opt__title,
+.module-master-organisasi .mo-search-opt__title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--fw-text, #0f172a);
+  line-height: 1.25;
+}
+
+.mo-search-panel .mo-search-opt__sub,
+.module-master-organisasi .mo-search-opt__sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  color: var(--fw-text-muted, #64748b);
+}
+
+.mo-search-panel .mo-search-opt__kind,
+.module-master-organisasi .mo-search-opt__kind {
+  flex: 0 0 auto;
+  font-size: 0.65rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--fw-text-muted, #64748b);
+}
+
+/* Highlight jabatan dari hasil pencarian. */
+.module-master-organisasi .mo-jab-focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fw-accent, #2563eb) 45%, transparent);
+  background: color-mix(in srgb, var(--fw-accent, #2563eb) 10%, transparent) !important;
+  border-radius: 0.65rem;
+}
+
+/* Avatar inisial. */
+.module-master-organisasi .mo-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 999px;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+
+.module-master-organisasi .mo-avatar--sm {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.65rem;
+}
+
+.module-master-organisasi .mo-avatar--md {
+  width: 2.35rem;
+  height: 2.35rem;
+  font-size: 0.78rem;
+}
+
+.module-master-organisasi .mo-avatar--lg {
+  width: 5.5rem;
+  height: 5.5rem;
+  font-size: 1.45rem;
+}
+
+.module-master-organisasi .mo-avatar--empty {
+  background: color-mix(in srgb, var(--fw-border, #cbd5e1) 55%, transparent);
+  color: var(--fw-text-muted, #64748b);
+  font-size: 1.6rem;
+}
+
+/* Kartu kepala unit. */
+.module-master-organisasi .mo-kepala-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.5rem 0.85rem 0.75rem;
+  padding: 1.25rem 1rem 1.1rem;
+  border: 1px solid var(--fw-border, #e2e8f0);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--fw-accent, #2563eb) 6%, var(--fw-surface, #fff));
+  text-align: center;
+}
+
+.module-master-organisasi .mo-kepala-card__actions {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  display: flex;
+  gap: 0.15rem;
+}
+
+.module-master-organisasi .mo-kepala-card__nama {
+  margin: 0.45rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--fw-text, #0f172a);
+  line-height: 1.3;
+}
+
+.module-master-organisasi .mo-kepala-card__jabatan {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--fw-text, #0f172a);
+}
+
+.module-master-organisasi .mo-kepala-card__kode {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--fw-text-muted, #64748b);
+}
+
+.module-master-organisasi .mo-kepala-card__pejabat-actions {
+  display: flex;
+  gap: 0.15rem;
+  margin-top: 0.25rem;
+}
+
+.module-master-organisasi .mo-kepala-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0.85rem 0.75rem;
+  padding: 1.25rem 1rem;
+  border: 1px dashed var(--fw-border, #e2e8f0);
+  border-radius: 0.75rem;
+  color: var(--fw-text-muted, #64748b);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+/* Daftar bawahan (tanpa header tabel). */
+.module-master-organisasi .mo-bawahan {
+  padding: 0 0.5rem 0.75rem;
+}
+
+.module-master-organisasi .mo-bawahan__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.module-master-organisasi .mo-bawahan__item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.5rem;
+  border-radius: 0.5rem;
+}
+
+.module-master-organisasi .mo-bawahan__item:hover {
+  background: color-mix(in srgb, var(--fw-accent, #2563eb) 6%, transparent);
+}
+
+.module-master-organisasi .mo-bawahan__nama {
+  font-size: 0.88rem;
+  font-weight: 650;
+  color: var(--fw-text, #0f172a);
+  line-height: 1.25;
+}
+
+.module-master-organisasi .mo-bawahan__sub {
+  margin-top: 0.1rem;
+  font-size: 0.78rem;
+  color: var(--fw-text-muted, #64748b);
+}
+
+.module-master-organisasi .mo-bawahan__actions {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.module-master-organisasi .mo-bawahan__empty {
+  margin: 0 0.5rem;
+  padding: 0.75rem 0.25rem;
+  color: var(--fw-text-muted, #64748b);
+  font-size: 0.85rem;
+}
+
+/* Toggle Daftar / Struktur di header. */
+.module-master-organisasi .p-selectbutton .p-togglebutton {
+  gap: 0.35rem;
+}
+
+/* Header kartu pohon unit + tombol expand/collapse semua. */
+.module-master-organisasi .mo-unit-card__head {
+  align-items: center;
+}
+
+/*
+ * Mode Daftar: split mengisi sisa tinggi; Unit kerja & Jabatan
+ * masing-masing punya area scroll sendiri.
+ */
+.module-master-organisasi .eproc-master-page .pl-page > .pl-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.module-master-organisasi .pl-split > .pl-table-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.module-master-organisasi .pl-split > .pl-table-card > .pl-pane-head {
+  flex: 0 0 auto;
+}
+
+.module-master-organisasi .mo-pane-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.module-master-organisasi .mo-pane-body .pl-table-scroll {
+  min-height: 0;
+  overflow: visible;
+}
+
+@media (max-width: 900px) {
+  .module-master-organisasi .eproc-master-page .pl-page > .pl-split {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .module-master-organisasi .pl-split > .pl-table-card {
+    height: auto;
+    max-height: min(28rem, 55vh);
+  }
+}
+
+/* Chevron expand/collapse pohon unit — lebih kecil. */
+.module-master-organisasi .pl-tree .p-tree-node-toggle-button {
+  width: 1.1rem;
+  height: 1.1rem;
+  min-width: 1.1rem;
+  padding: 0;
+}
+
+.module-master-organisasi .pl-tree .p-tree-node-toggle-button .p-icon,
+.module-master-organisasi .pl-tree .p-tree-node-toggle-button .p-tree-node-toggle-icon,
+.module-master-organisasi .pl-tree .p-tree-node-toggle-button svg {
+  width: 0.65rem;
+  height: 0.65rem;
+  font-size: 0.65rem;
+}
+
+.module-master-organisasi .mo-struktur-jabatan {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.module-master-organisasi .mo-struktur-card {
+  flex: 0 0 auto;
+}
+
+.module-master-organisasi .mo-flow {
+  --mo-flow-edge: var(--fw-text-muted, #94a3b8);
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--fw-bg, #f8fafc) 75%, var(--fw-surface, #fff));
+}
+
+.module-master-organisasi .mo-flow-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 100%;
+  min-height: 12rem;
+  color: var(--fw-text-muted, #64748b);
+  font-size: 0.9rem;
+}
+
+.module-master-organisasi .vue-flow {
+  background: transparent;
+}
+
+.module-master-organisasi .vue-flow__node-org {
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.module-master-organisasi .mo-flow-node {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  width: 12.5rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--fw-border, #cbd5e1);
+  border-radius: 0.65rem;
+  background: var(--fw-surface, var(--p-content-background, #fff));
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.module-master-organisasi .mo-flow-node:hover {
+  border-color: var(--fw-accent, var(--p-primary-color, #2563eb));
+}
+
+.module-master-organisasi .mo-flow-node--selected {
+  border-color: var(--fw-accent, var(--p-primary-color, #2563eb));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fw-accent, #2563eb) 28%, transparent);
+  background: color-mix(in srgb, var(--fw-accent, #2563eb) 10%, var(--fw-surface, #fff));
+}
+
+.module-master-organisasi .mo-flow-node__kode {
+  color: var(--fw-text-muted, #64748b);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.module-master-organisasi .mo-flow-node__nama {
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--fw-text, #0f172a);
+}
+
+.module-master-organisasi .mo-flow-node__singkat {
+  color: var(--fw-text-muted, #64748b);
+  font-size: 0.7rem;
+}
+
+.module-master-organisasi .vue-flow__handle {
+  width: 7px;
+  height: 7px;
+  border: none;
+  background: var(--mo-flow-edge, #94a3b8);
+}
+
+.module-master-organisasi .vue-flow__edge-path {
+  stroke: var(--mo-flow-edge, #94a3b8);
+}
+
+.module-master-organisasi .vue-flow__controls {
+  border: 1px solid var(--fw-border, #e2e8f0);
+  box-shadow: none;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+html.p-dark .module-master-organisasi .mo-flow,
+[data-theme='dark'] .module-master-organisasi .mo-flow {
+  background: color-mix(in srgb, var(--fw-bg, #0f172a) 70%, var(--fw-surface, #1e293b));
+}

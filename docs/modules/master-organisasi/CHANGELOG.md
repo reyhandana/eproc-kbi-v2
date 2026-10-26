@@ -2,6 +2,34 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-26 — pencarian unit / jabatan
+
+### Added
+
+- Search bar satu baris (gaya Google): cari unit, jabatan, atau **nama pejabat**; klik hasil membuka unit di pohon, expand path, dan highlight jabatan.
+
+## 2026-10-26 — kode jabatan kepala / non-kepala
+
+### Changed
+
+- Aturan `jabatan_kode`: kepala = kode unit; non-kepala = `{unit}.{4 digit}` (mulai 1000). Dialog form menampilkan prefix unit + suffix; server memvalidasi/mengisi otomatis (`jabatanKode.ts`).
+- Maksimal satu jabatan kepala per unit.
+
+## 2026-10-26 — view struktur Vue Flow
+
+### Added
+
+- Mode tampilan **Struktur**: org chart hierarki unit kerja dengan `@vue-flow/core` (komponen lokal `OrgStructureFlow`, `OrgStructureNode`, layout `orgFlowLayout.js`).
+- Toggle **Daftar** / **Struktur** di header; klik kotak unit memilih unit + memuat jabatan.
+- Panel jabatan diekstrak ke `OrgJabatanPanel.vue` (dipakai kedua mode).
+- Tombol expand/collapse semua cabang pada pohon **Unit kerja**; default seluruh cabang collapsed.
+- Mode Daftar: kartu Unit kerja dan Jabatan punya scroll vertikal terpisah (mengisi sisa tinggi halaman).
+
+### Changed
+
+- Label tombol header dari **Unit baru** menjadi **Tambah Unit Kerja**.
+- SPEC: mode Struktur masuk ruang lingkup UI (bukan lagi “bukan tanggung jawab”).
+
 ## 2026-10-25 — layout split seperti stage-pengumuman
 
 ### Changed

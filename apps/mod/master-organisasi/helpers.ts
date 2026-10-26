@@ -14,6 +14,7 @@ import {
 import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
+import { resolveJabatanKode } from './jabatanKode.js';
 
 /** Context dispatcher. */
 export type OrgCtx = {
@@ -147,7 +148,19 @@ export async function deleteOrganisasi(knex: Knex, ctx: OrgCtx, organisasiId: st
     return { ok: true };
 }
 
-/** Simpan jabatan. */
+/** Daftar jabatan_kode pada unit (untuk auto-suffix). */
+async function listJabatanKodeInUnit(
+    knex: Knex,
+    organisasiId: string,
+    excludeJabatanId: string | null,
+) {
+    let q = knex(STR_TABLE.jabatan).where({ organisasi_id: organisasiId }).select('jabatan_kode');
+    if (excludeJabatanId) q = q.whereNot('jabatan_id', excludeJabatanId);
+    const rows = await q;
+    return rows.map((r) => String(r.jabatan_kode ?? ''));
+}
+
+/** Simpan jabatan (kode: kepala = unit; non-kepala = unit.XXXX). */
 export async function saveJabatan(
     knex: Knex,
     ctx: OrgCtx,
@@ -156,10 +169,8 @@ export async function saveJabatan(
 ) {
     const tenantId = tenantOf(ctx);
     const organisasiId = uuidOrNull(raw.organisasi_id);
-    const kode = trimStr(raw.jabatan_kode);
     const nama = trimStr(raw.jabatan_nama);
     if (!organisasiId) throw errValidate(STRUKTUR_MSG.ORG_ID_REQUIRED);
-    if (!kode) throw errValidate(STRUKTUR_MSG.KODE_REQUIRED);
     if (!nama) throw errValidate(STRUKTUR_MSG.NAMA_REQUIRED);
     const org = await knex(STR_TABLE.organisasi)
         .where({ organisasi_id: organisasiId, tenant_id: tenantId })
@@ -167,15 +178,41 @@ export async function saveJabatan(
     if (!org) throw errValidate('Unit kerja tidak ditemukan.');
     const statusKepala = Number(raw.status_kepala) === 1 ? 1 : 0;
     const levelSort = raw.level_sort != null && raw.level_sort !== '' ? Number(raw.level_sort) : org.level_sort;
+    const jabatanId = mode === 'update' ? uuidOrNull(raw.jabatan_id) : null;
+    if (mode === 'update' && !jabatanId) throw errValidate(STRUKTUR_MSG.JABATAN_ID_REQUIRED);
+
+    // Satu kepala per unit.
+    if (statusKepala === 1) {
+        let kepalaQ = knex(STR_TABLE.jabatan).where({
+            organisasi_id: organisasiId,
+            status_kepala: 1,
+        });
+        if (jabatanId) kepalaQ = kepalaQ.whereNot('jabatan_id', jabatanId);
+        const otherKepala = await kepalaQ.first('jabatan_id');
+        if (otherKepala) {
+            throw errValidate('Unit ini sudah punya jabatan kepala. Ubah atau hapus yang lama terlebih dahulu.');
+        }
+    }
+
+    const existingKodes = await listJabatanKodeInUnit(knex, organisasiId, jabatanId);
+    const resolved = resolveJabatanKode({
+        orgKode: String(org.organisasi_kode ?? ''),
+        statusKepala,
+        jabatanKode: raw.jabatan_kode,
+        jabatanKodeSuffix: raw.jabatan_kode_suffix,
+        existingKodes,
+    });
+    if (!resolved.ok) throw errValidate(resolved.message);
+    const kode = resolved.kode;
 
     if (mode === 'insert') {
         const dup = await knex(STR_TABLE.jabatan)
             .where({ instansi_id: org.instansi_id, jabatan_kode: kode })
             .first('jabatan_id');
         if (dup) throw errValidate(STRUKTUR_MSG.DUP_KODE);
-        const jabatanId = randomUUID();
+        const newId = randomUUID();
         await knex(STR_TABLE.jabatan).insert({
-            jabatan_id: jabatanId,
+            jabatan_id: newId,
             tenant_id: tenantId,
             instansi_id: org.instansi_id,
             organisasi_id: organisasiId,
@@ -191,11 +228,9 @@ export async function saveJabatan(
             created_at: knex.fn.now(),
             updated_at: knex.fn.now(),
         });
-        return { ok: true, jabatan_id: jabatanId };
+        return { ok: true, jabatan_id: newId, jabatan_kode: kode };
     }
 
-    const jabatanId = uuidOrNull(raw.jabatan_id);
-    if (!jabatanId) throw errValidate(STRUKTUR_MSG.JABATAN_ID_REQUIRED);
     const dup = await knex(STR_TABLE.jabatan)
         .where({ instansi_id: org.instansi_id, jabatan_kode: kode })
         .whereNot('jabatan_id', jabatanId)
@@ -213,7 +248,7 @@ export async function saveJabatan(
             updated_at: knex.fn.now(),
         });
     if (!n) throw errValidate('Data tidak ditemukan.');
-    return { ok: true, jabatan_id: jabatanId };
+    return { ok: true, jabatan_id: jabatanId, jabatan_kode: kode };
 }
 
 /** Hapus jabatan jika tidak ada pejabat aktif. */
@@ -290,22 +325,80 @@ export async function deleteUserJabatan(knex: Knex, ctx: OrgCtx, raw: Record<str
     return { ok: true };
 }
 
-/** Cari jabatan se-instansi. */
+/** Cari jabatan / pejabat se-instansi (nama/kode jabatan, unit, atau nama pejabat). */
 export async function searchJabatan(knex: Knex, ctx: OrgCtx, params: Record<string, unknown>) {
     const tenantId = tenantOf(ctx);
     const instansiId = uuidOrNull(params.instansi_id);
     if (!instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
     const keyword = trimStr(params.keyword);
-    let q = knex(`${STR_TABLE.jabatan} as j`)
-        .innerJoin(`${STR_TABLE.organisasi} as o`, 'o.organisasi_id', 'j.organisasi_id')
-        .where('j.tenant_id', tenantId)
-        .where('j.instansi_id', instansiId)
-        .where('j.active', 1)
-        .select('j.jabatan_id', 'j.jabatan_kode', 'j.jabatan_nama', 'o.organisasi_nama', 'o.organisasi_id');
-    if (keyword) {
-        q = applyKeywordIlike(q, keyword, ['j.jabatan_nama', 'j.jabatan_kode', 'o.organisasi_nama']);
+    if (!keyword) return [];
+
+    /** Hit dari nama/kode jabatan atau unit. */
+    const jabRows = await applyKeywordIlike(
+        knex(`${STR_TABLE.jabatan} as j`)
+            .innerJoin(`${STR_TABLE.organisasi} as o`, 'o.organisasi_id', 'j.organisasi_id')
+            .where('j.tenant_id', tenantId)
+            .where('j.instansi_id', instansiId)
+            .where('j.active', 1)
+            .select(
+                'j.jabatan_id',
+                'j.jabatan_kode',
+                'j.jabatan_nama',
+                'j.status_kepala',
+                'o.organisasi_nama',
+                'o.organisasi_kode',
+                'o.organisasi_id',
+                knex.raw('NULL AS pejabat_nama'),
+                knex.raw('NULL AS user_jabatan_id'),
+                knex.raw(`'jabatan' AS hit_kind`),
+            ),
+        keyword,
+        ['j.jabatan_nama', 'j.jabatan_kode', 'o.organisasi_nama', 'o.organisasi_kode'],
+    )
+        .orderBy('j.jabatan_kode')
+        .limit(30);
+
+    /** Hit dari nama pejabat aktif. */
+    const pejRows = await applyKeywordIlike(
+        knex(`${STR_TABLE.userJabatan} as uj`)
+            .innerJoin(`${STR_TABLE.jabatan} as j`, 'j.jabatan_id', 'uj.jabatan_id')
+            .innerJoin(`${STR_TABLE.organisasi} as o`, 'o.organisasi_id', 'j.organisasi_id')
+            .innerJoin('fw_users as fu', 'fu.user_id', 'uj.user_id')
+            .where('uj.tenant_id', tenantId)
+            .where('uj.instansi_id', instansiId)
+            .where('uj.active', 1)
+            .where('j.active', 1)
+            .select(
+                'j.jabatan_id',
+                'j.jabatan_kode',
+                'j.jabatan_nama',
+                'j.status_kepala',
+                'o.organisasi_nama',
+                'o.organisasi_kode',
+                'o.organisasi_id',
+                knex.raw('fu.nama AS pejabat_nama'),
+                'uj.user_jabatan_id',
+                knex.raw(`'pejabat' AS hit_kind`),
+            ),
+        keyword,
+        ['fu.nama'],
+    )
+        .orderBy('fu.nama')
+        .limit(30);
+
+    const seen = new Set<string>();
+    const out: Array<Record<string, unknown>> = [];
+    for (const row of [...pejRows, ...jabRows]) {
+        const key =
+            row.hit_kind === 'pejabat'
+                ? `p-${row.user_jabatan_id}`
+                : `j-${row.jabatan_id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(row);
+        if (out.length >= 40) break;
     }
-    return q.orderBy('j.jabatan_kode').limit(50);
+    return out;
 }
 
 /** Picklist instansi tenant. */

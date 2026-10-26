@@ -2,14 +2,13 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import AutoComplete from 'primevue/autocomplete';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
-import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import InputText from 'primevue/inputtext';
-import Menu from 'primevue/menu';
 import Select from 'primevue/select';
+import SelectButton from 'primevue/selectbutton';
 import Tree from 'primevue/tree';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
@@ -18,6 +17,12 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useInstansiToolbar } from '@/composables/useInstansiToolbar';
 import { useAuthStore } from '@/stores/auth';
+import OrgJabatanPanel from './components/OrgJabatanPanel.vue';
+import OrgStructureFlow from './components/OrgStructureFlow.vue';
+import {
+  extractNonKepalaSuffix,
+  nextNonKepalaSuffix,
+} from './jabatanKode';
 import '../_shared/eprocMasterPage.css';
 import './master-organisasi.css';
 
@@ -84,6 +89,8 @@ const jabForm = ref({
   jabatan_id: null,
   organisasi_id: null,
   jabatan_kode: '',
+  /** Angka 4 digit terakhir (non-kepala). */
+  jabatan_kode_suffix: '',
   jabatan_nama: '',
   jabatan_singkat: '',
   status_kepala: 0,
@@ -96,10 +103,23 @@ const parentOptions = ref([]);
 const userOptions = ref([]);
 /** Keyword user. */
 const userKeyword = ref('');
-/** Menu kebab + baris jabatan aktif. */
-const rowMenuRef = ref(null);
-/** Baris jabatan yang menu kebab-nya sedang dibuka. */
-const menuRow = ref(null);
+/** Mode tampilan: daftar (pohon) atau struktur (Vue Flow). */
+const viewMode = ref('daftar');
+/** Opsi toggle tampilan. */
+const viewModeOptions = [
+  { label: 'Daftar', value: 'daftar', icon: 'pi pi-list' },
+  { label: 'Struktur', value: 'struktur', icon: 'pi pi-sitemap' },
+];
+/** Node pohon yang terbuka; kosong = semua collapsed. */
+const expandedKeys = ref({});
+/** Nilai ketikan / pilihan pencarian global. */
+const searchQuery = ref('');
+/** Saran hasil pencarian unit + jabatan. */
+const searchSuggestions = ref([]);
+/** Sedang memuat saran pencarian. */
+const searchLoading = ref(false);
+/** jabatan_id yang difokus dari hasil pencarian. */
+const focusJabatanId = ref(null);
 
 // ============================================================
 // COMPUTED / HELPERS
@@ -153,30 +173,6 @@ const canJabUpdate = computed(() => can('jabatan_update'));
 const canJabDelete = computed(() => can('jabatan_delete'));
 /** Boleh tugaskan pejabat. */
 const canAssign = computed(() => can('user_jabatan_insert'));
-/** Tampilkan kolom aksi jabatan. */
-const showJabActions = computed(() => canJabUpdate.value || canJabDelete.value || canAssign.value);
-/** Item menu kebab per baris jabatan. */
-const rowMenuItems = computed(() => {
-  const r = menuRow.value;
-  if (!r) return [];
-  const items = [];
-  if (canJabUpdate.value) {
-    items.push({ label: 'Ubah', icon: 'pi pi-pencil', command: () => openJabEdit(r) });
-  }
-  if (canAssign.value) {
-    items.push({ label: 'Tugaskan pejabat', icon: 'pi pi-user-plus', command: () => openAssign(r) });
-  }
-  if (canJabDelete.value) {
-    items.push({ label: 'Hapus', icon: 'pi pi-trash', class: 'pl-menu-danger', command: () => deleteJab(r) });
-  }
-  return items;
-});
-
-/** Buka menu kebab baris jabatan. */
-function openRowMenu(event, row) {
-  menuRow.value = row;
-  rowMenuRef.value?.toggle(event);
-}
 
 /** Muat ulang pohon unit dan jabatan unit terpilih. */
 async function reloadAll() {
@@ -219,6 +215,166 @@ const instansiId = computed(() => curInstansi.value?.instansi_id ?? null);
 /** Label unit terpilih. */
 const selectedOrgLabel = computed(() => selectedOrg.value?.organisasi_nama || 'Pilih unit');
 
+/** Id unit terpilih untuk highlight di Vue Flow. */
+const selectedOrgId = computed(() => selectedOrg.value?.organisasi_id ?? null);
+
+/** Kode unit terpilih (dasar kode jabatan). */
+const selectedOrgKode = computed(() => String(selectedOrg.value?.organisasi_kode ?? '').trim());
+
+/** Preview kode jabatan di dialog. */
+const jabatanKodePreview = computed(() => {
+  const unit = selectedOrgKode.value;
+  if (!unit) return '—';
+  if (Number(jabForm.value.status_kepala) === 1) return unit;
+  const s = String(jabForm.value.jabatan_kode_suffix ?? '').trim();
+  return s ? `${unit}.${s}` : `${unit}.____`;
+});
+
+/** Apakah mode struktur (org chart Vue Flow). */
+const isStrukturView = computed(() => viewMode.value === 'struktur');
+
+/** Ada node pohon yang masih terbuka. */
+const hasExpandedTree = computed(() => Object.keys(expandedKeys.value || {}).length > 0);
+
+/** Kumpulkan semua key node yang punya anak. */
+function collectExpandableKeys(nodes, out = {}) {
+  for (const n of nodes || []) {
+    if (n?.children?.length) {
+      out[n.key] = true;
+      collectExpandableKeys(n.children, out);
+    }
+  }
+  return out;
+}
+
+/** Tutup semua cabang pohon unit. */
+function collapseAllTree() {
+  expandedKeys.value = {};
+}
+
+/** Buka semua cabang pohon unit. */
+function expandAllTree() {
+  expandedKeys.value = collectExpandableKeys(treeNodes.value);
+}
+
+/** Kunci induk unit (untuk expand path ke node). */
+function ancestorKeysOf(organisasiId) {
+  const byId = new Map(
+    (orgRows.value || []).map((r) => [String(r.organisasi_id), r]),
+  );
+  const keys = {};
+  let cur = byId.get(String(organisasiId ?? ''));
+  const guard = new Set();
+  while (cur?.parent_id != null) {
+    const pid = String(cur.parent_id);
+    if (!pid || guard.has(pid)) break;
+    guard.add(pid);
+    if (!byId.has(pid)) break;
+    keys[pid] = true;
+    cur = byId.get(pid);
+  }
+  return keys;
+}
+
+/** Cocokkan teks unit dengan keyword. */
+function unitMatchesKeyword(row, kw) {
+  const q = String(kw || '').trim().toLowerCase();
+  if (!q) return false;
+  const hay = [
+    row.organisasi_nama,
+    row.organisasi_kode,
+    row.organisasi_nama_singkat,
+  ]
+    .map((v) => String(v || '').toLowerCase())
+    .join(' ');
+  return hay.includes(q);
+}
+
+/** Muat saran pencarian (unit lokal + jabatan API). */
+async function onSearchComplete(event) {
+  const keyword = String(event?.query ?? '').trim();
+  if (!keyword || !instansiId.value) {
+    searchSuggestions.value = [];
+    return;
+  }
+  searchLoading.value = true;
+  try {
+    const unitHits = (orgRows.value || [])
+      .filter((r) => unitMatchesKeyword(r, keyword))
+      .slice(0, 8)
+      .map((r) => ({
+        kind: 'unit',
+        key: `u-${r.organisasi_id}`,
+        title: r.organisasi_nama || r.organisasi_kode || 'Unit',
+        subtitle: r.organisasi_kode || '',
+        organisasi_id: r.organisasi_id,
+        jabatan_id: null,
+        row: r,
+      }));
+
+    let jabHits = [];
+    if (can('jabatan_search') || can('jabatan_list')) {
+      try {
+        const res = await module(MODULE_ID, 'jabatan', 'search', {
+          instansi_id: instansiId.value,
+          keyword,
+        });
+        jabHits = unwrapList(res.result)
+          .slice(0, 16)
+          .map((r) => {
+            const isPejabat = r.hit_kind === 'pejabat' || r.pejabat_nama;
+            return {
+              kind: isPejabat ? 'pejabat' : 'jabatan',
+              key: isPejabat ? `p-${r.user_jabatan_id || r.jabatan_id}` : `j-${r.jabatan_id}`,
+              title: isPejabat
+                ? r.pejabat_nama || 'Pejabat'
+                : r.jabatan_nama || r.jabatan_kode || 'Jabatan',
+              subtitle: isPejabat
+                ? [r.jabatan_nama, r.organisasi_nama || r.organisasi_kode].filter(Boolean).join(' · ')
+                : [r.jabatan_kode, r.organisasi_nama || r.organisasi_kode].filter(Boolean).join(' · '),
+              organisasi_id: r.organisasi_id,
+              jabatan_id: r.jabatan_id,
+              row: r,
+            };
+          });
+      } catch {
+        jabHits = [];
+      }
+    }
+
+    searchSuggestions.value = [...unitHits, ...jabHits];
+  } finally {
+    searchLoading.value = false;
+  }
+}
+
+/** Buka unit (dan jabatan) dari hasil pencarian. */
+async function goToSearchHit(hit) {
+  if (!hit?.organisasi_id) return;
+  viewMode.value = 'daftar';
+  const oid = String(hit.organisasi_id);
+  const org = orgRows.value.find((r) => String(r.organisasi_id) === oid) || null;
+  if (!org) {
+    toast.error('Unit kerja tidak ditemukan pada instansi ini.');
+    return;
+  }
+  expandedKeys.value = { ...expandedKeys.value, ...ancestorKeysOf(oid) };
+  selectedKey.value = { [oid]: true };
+  selectedOrg.value = org;
+  focusJabatanId.value = hit.jabatan_id ?? null;
+  searchQuery.value = hit.title || '';
+  await loadJabatan();
+  await nextTick();
+}
+
+/** Pilih saran AutoComplete. */
+function onSearchSelect(event) {
+  const hit = event?.value;
+  if (hit && typeof hit === 'object' && hit.organisasi_id) {
+    void goToSearchHit(hit);
+  }
+}
+
 /** Muat instansi (boot/toolbar dulu, fallback semua instansi tenant). */
 async function loadInstansi() {
   try {
@@ -242,6 +398,7 @@ async function loadOrg() {
   if (!instansiId.value) {
     orgRows.value = [];
     treeNodes.value = [];
+    expandedKeys.value = {};
     return;
   }
   loading.value = true;
@@ -249,6 +406,8 @@ async function loadOrg() {
     const res = await module(MODULE_ID, 'data', 'list', { instansi_id: instansiId.value });
     orgRows.value = unwrapList(res.result);
     treeNodes.value = buildOrgTreeNodes(orgRows.value);
+    // Default: seluruh cabang collapsed.
+    expandedKeys.value = {};
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   } finally {
@@ -271,6 +430,16 @@ async function loadJabatan() {
 function onTreeSelect(node) {
   const data = node?.data ?? (typeof node === 'object' ? node : null);
   selectedOrg.value = data ?? null;
+  focusJabatanId.value = null;
+  void loadJabatan();
+}
+
+/** Pilih unit dari kotak struktur Vue Flow. */
+function onFlowSelect(row) {
+  if (!row?.organisasi_id) return;
+  selectedOrg.value = row;
+  selectedKey.value = { [String(row.organisasi_id)]: true };
+  focusJabatanId.value = null;
   void loadJabatan();
 }
 
@@ -350,13 +519,53 @@ async function deleteOrg() {
   }
 }
 
+/** Suffix 4 digit berikutnya dari daftar jabatan unit. */
+function suggestNextJabatanSuffix(excludeKode = '') {
+  const unit = selectedOrgKode.value;
+  const codes = jabatanRows.value
+    .map((r) => String(r.jabatan_kode ?? ''))
+    .filter((k) => k && k !== excludeKode);
+  return nextNonKepalaSuffix(unit, codes);
+}
+
+/** Sesuaikan field kode saat centang/lepas Kepala unit. */
+function onKepalaToggle(nextVal) {
+  const isKepala = Number(nextVal ?? jabForm.value.status_kepala) === 1;
+  jabForm.value.status_kepala = isKepala ? 1 : 0;
+  const unit = selectedOrgKode.value;
+  if (isKepala) {
+    jabForm.value.jabatan_kode = unit;
+    jabForm.value.jabatan_kode_suffix = '';
+    return;
+  }
+  if (!jabForm.value.jabatan_kode_suffix) {
+    jabForm.value.jabatan_kode_suffix = suggestNextJabatanSuffix(jabForm.value.jabatan_kode);
+  }
+  jabForm.value.jabatan_kode = unit
+    ? `${unit}.${jabForm.value.jabatan_kode_suffix}`
+    : jabForm.value.jabatan_kode_suffix;
+}
+
+/** Batasi input suffix ke digit, maks 4. */
+function onJabatanSuffixInput(event) {
+  const digits = String(event?.target?.value ?? jabForm.value.jabatan_kode_suffix ?? '')
+    .replace(/\D/g, '')
+    .slice(0, 4);
+  jabForm.value.jabatan_kode_suffix = digits;
+  const unit = selectedOrgKode.value;
+  jabForm.value.jabatan_kode = unit && digits ? `${unit}.${digits}` : unit ? `${unit}.` : digits;
+}
+
 /** Dialog jabatan. */
 function openJabCreate() {
   if (!selectedOrg.value) return;
+  const unit = selectedOrgKode.value;
+  const suffix = suggestNextJabatanSuffix();
   jabForm.value = {
     jabatan_id: null,
     organisasi_id: selectedOrg.value.organisasi_id,
-    jabatan_kode: '',
+    jabatan_kode: unit ? `${unit}.${suffix}` : suffix,
+    jabatan_kode_suffix: suffix,
     jabatan_nama: '',
     jabatan_singkat: '',
     status_kepala: 0,
@@ -366,13 +575,21 @@ function openJabCreate() {
 
 /** Ubah jabatan. */
 function openJabEdit(row) {
+  const unit = selectedOrgKode.value || String(row.organisasi_kode ?? '').trim();
+  const isKepala = Number(row.status_kepala) === 1 ? 1 : 0;
+  const suffix =
+    isKepala === 1
+      ? ''
+      : extractNonKepalaSuffix(unit, String(row.jabatan_kode ?? '')) ||
+        suggestNextJabatanSuffix(String(row.jabatan_kode ?? ''));
   jabForm.value = {
     jabatan_id: row.jabatan_id,
     organisasi_id: row.organisasi_id,
     jabatan_kode: row.jabatan_kode,
+    jabatan_kode_suffix: suffix,
     jabatan_nama: row.jabatan_nama,
     jabatan_singkat: row.jabatan_singkat,
-    status_kepala: Number(row.status_kepala) === 1 ? 1 : 0,
+    status_kepala: isKepala,
   };
   showJabForm.value = true;
 }
@@ -455,13 +672,6 @@ async function endAssign(pejabat) {
   }
 }
 
-/** Label pejabat. */
-function pejabatLabel(row) {
-  const list = Array.isArray(row.pejabat) ? row.pejabat : [];
-  if (!list.length) return '—';
-  return list.map((p) => p.nama || p.user_id).join(', ');
-}
-
 onMounted(async () => {
   await loadInstansi();
   await loadOrg();
@@ -482,12 +692,75 @@ onMounted(async () => {
           <strong>{{ breadcrumbCurrent }}</strong>
         </nav>
 
-        <header class="pl-head">
+        <header class="pl-head mo-head">
           <div class="min-w-0">
             <h1 class="pl-title">{{ pageTitle }}</h1>
             <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
           </div>
-          <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+          <div class="pl-head-actions mo-head-actions">
+            <div class="mo-search" aria-label="Cari unit atau jabatan">
+              <i class="pi pi-search mo-search__ico" aria-hidden="true"></i>
+              <AutoComplete
+                v-model="searchQuery"
+                input-id="mo-search"
+                :suggestions="searchSuggestions"
+                option-label="title"
+                :loading="searchLoading"
+                :disabled="!instansiId"
+                placeholder="Cari unit, jabatan, atau pejabat…"
+                class="mo-search-ac"
+                input-class="mo-search-input"
+                panel-class="mo-search-panel"
+                size="small"
+                empty-search-message="Tidak ada hasil"
+                aria-label="Cari unit, jabatan, atau pejabat"
+                @complete="onSearchComplete"
+                @item-select="onSearchSelect"
+              >
+                <template #option="{ option }">
+                  <div class="mo-search-opt">
+                    <i
+                      class="pi mo-search-opt__ico"
+                      :class="
+                        option.kind === 'unit'
+                          ? 'pi-sitemap'
+                          : option.kind === 'pejabat'
+                            ? 'pi-user'
+                            : 'pi-id-card'
+                      "
+                      aria-hidden="true"
+                    ></i>
+                    <div class="mo-search-opt__body">
+                      <span class="mo-search-opt__title">{{ option.title }}</span>
+                      <span v-if="option.subtitle" class="mo-search-opt__sub">{{ option.subtitle }}</span>
+                    </div>
+                    <span class="mo-search-opt__kind">
+                      {{
+                        option.kind === 'unit'
+                          ? 'Unit'
+                          : option.kind === 'pejabat'
+                            ? 'Pejabat'
+                            : 'Jabatan'
+                      }}
+                    </span>
+                  </div>
+                </template>
+              </AutoComplete>
+            </div>
+            <SelectButton
+              v-model="viewMode"
+              :options="viewModeOptions"
+              option-label="label"
+              option-value="value"
+              :allow-empty="false"
+              size="small"
+              aria-label="Mode tampilan"
+            >
+              <template #option="{ option }">
+                <i :class="option.icon" aria-hidden="true" />
+                <span>{{ option.label }}</span>
+              </template>
+            </SelectButton>
             <Button
               icon="pi pi-refresh"
               severity="secondary"
@@ -496,15 +769,6 @@ onMounted(async () => {
               aria-label="Muat ulang daftar"
               :loading="loading"
               @click="reloadAll"
-            />
-            <Button
-              v-if="canInsert"
-              label="Unit baru"
-              icon="pi pi-plus"
-              size="small"
-              class="pl-add"
-              :disabled="!instansiId"
-              @click="openOrgCreate"
             />
           </div>
         </header>
@@ -526,34 +790,32 @@ onMounted(async () => {
           </div>
         </section>
 
-        <div class="pl-split">
-          <section class="pl-table-card" aria-label="Pohon unit kerja">
-            <h2 class="pl-pane-title">Unit kerja</h2>
-            <div v-if="!treeNodes.length && !loading" class="pl-empty">
-              <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-sitemap"></i></span>
-              <p>Belum ada unit kerja pada instansi ini.</p>
+        <section
+          v-if="isStrukturView"
+          class="pl-table-card mo-struktur-card"
+          aria-label="Struktur organisasi"
+        >
+          <div class="pl-pane-head">
+            <div>
+              <h2 class="pl-pane-title" style="padding: 0">Struktur organisasi</h2>
+              <p class="pl-pane-sub" style="padding: 0">
+                Klik unit untuk melihat jabatan.
+                <template v-if="selectedOrg"> · Terpilih: {{ selectedOrgLabel }}</template>
+              </p>
             </div>
-            <Tree
-              v-else
-              v-model:selection-keys="selectedKey"
-              :value="treeNodes"
-              selection-mode="single"
-              :loading="loading"
-              class="pl-tree"
-              @node-select="onTreeSelect"
-            />
-          </section>
-
-          <section class="pl-table-card" aria-label="Daftar jabatan unit">
-            <div class="pl-pane-head">
-              <div>
-                <h2 class="pl-pane-title" style="padding: 0">Jabatan</h2>
-                <p class="pl-pane-sub" style="padding: 0">
-                  {{ selectedOrgLabel }}
-                  <template v-if="selectedOrg"> · {{ selectedOrg.organisasi_kode }}</template>
-                </p>
-              </div>
-              <div v-if="selectedOrg" class="pl-actions">
+            <div class="pl-actions">
+              <button
+                v-if="canInsert"
+                type="button"
+                class="pl-icon-btn"
+                aria-label="Tambah unit kerja"
+                title="Tambah unit kerja"
+                :disabled="!instansiId"
+                @click="openOrgCreate"
+              >
+                <i class="pi pi-plus" aria-hidden="true"></i>
+              </button>
+              <template v-if="selectedOrg">
                 <button
                   v-if="canUpdate"
                   type="button"
@@ -572,97 +834,116 @@ onMounted(async () => {
                 >
                   <i class="pi pi-trash" aria-hidden="true"></i>
                 </button>
-                <Button
+                <button
                   v-if="canJabInsert"
-                  label="Jabatan"
-                  icon="pi pi-plus"
-                  size="small"
+                  type="button"
+                  class="pl-icon-btn"
+                  aria-label="Tambah jabatan"
                   @click="openJabCreate"
-                />
+                >
+                  <i class="pi pi-plus" aria-hidden="true"></i>
+                </button>
+              </template>
+            </div>
+          </div>
+          <OrgStructureFlow
+            :rows="orgRows"
+            :selected-id="selectedOrgId"
+            height="min(36rem, 62vh)"
+            @select="onFlowSelect"
+          />
+        </section>
+
+        <div :class="isStrukturView ? 'mo-struktur-jabatan' : 'pl-split'">
+          <section v-if="!isStrukturView" class="pl-table-card mo-unit-card" aria-label="Pohon unit kerja">
+            <div class="pl-pane-head mo-unit-card__head">
+              <h2 class="pl-pane-title" style="padding: 0">Unit kerja</h2>
+              <div class="pl-actions">
+                <button
+                  v-if="treeNodes.length"
+                  type="button"
+                  class="pl-icon-btn"
+                  :aria-label="hasExpandedTree ? 'Tutup semua cabang' : 'Buka semua cabang'"
+                  :title="hasExpandedTree ? 'Collapse semua' : 'Expand semua'"
+                  @click="hasExpandedTree ? collapseAllTree() : expandAllTree()"
+                >
+                  <i
+                    class="pi"
+                    :class="hasExpandedTree ? 'pi-chevron-up' : 'pi-chevron-down'"
+                    aria-hidden="true"
+                  ></i>
+                </button>
+                <button
+                  v-if="canUpdate"
+                  type="button"
+                  class="pl-icon-btn"
+                  aria-label="Ubah unit"
+                  title="Ubah unit"
+                  :disabled="!selectedOrg"
+                  @click="openOrgEdit"
+                >
+                  <i class="pi pi-pencil" aria-hidden="true"></i>
+                </button>
+                <button
+                  v-if="canDelete"
+                  type="button"
+                  class="pl-icon-btn pl-icon-btn--danger"
+                  aria-label="Hapus unit"
+                  title="Hapus unit"
+                  :disabled="!selectedOrg"
+                  @click="deleteOrg"
+                >
+                  <i class="pi pi-trash" aria-hidden="true"></i>
+                </button>
+                <button
+                  v-if="canInsert"
+                  type="button"
+                  class="pl-icon-btn"
+                  aria-label="Tambah unit kerja"
+                  title="Tambah unit kerja"
+                  :disabled="!instansiId"
+                  @click="openOrgCreate"
+                >
+                  <i class="pi pi-plus" aria-hidden="true"></i>
+                </button>
               </div>
             </div>
-            <template v-if="!selectedOrg">
-              <div class="pl-empty">
-                <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-                <p>Pilih unit di kiri untuk melihat dan mengatur jabatan.</p>
+            <div class="mo-pane-body">
+              <div v-if="!treeNodes.length && !loading" class="pl-empty">
+                <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-sitemap"></i></span>
+                <p>Belum ada unit kerja pada instansi ini.</p>
               </div>
-            </template>
-            <template v-else>
-              <div class="pl-table-scroll">
-                <DataTable :value="jabatanRows" data-key="jabatan_id" class="pl-table">
-                  <template #empty>
-                    <div class="pl-empty">
-                      <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-                      <p>Belum ada jabatan pada unit ini.</p>
-                    </div>
-                  </template>
-                  <Column header="Kode" style="width: 7rem">
-                    <template #body="{ data }">{{ data.jabatan_kode || '—' }}</template>
-                  </Column>
-                  <Column header="Jabatan" style="min-width: 10rem">
-                    <template #body="{ data }">
-                      <button v-if="canJabUpdate" type="button" class="pl-link" @click="openJabEdit(data)">
-                        {{ data.jabatan_nama || '—' }}
-                      </button>
-                      <span v-else>{{ data.jabatan_nama || '—' }}</span>
-                    </template>
-                  </Column>
-                  <Column header="Kepala" style="width: 5.5rem">
-                    <template #body="{ data }">
-                      <span
-                        class="pl-bool"
-                        :class="Number(data.status_kepala) === 1 ? 'pl-bool--yes' : 'pl-bool--no'"
-                      >
-                        {{ Number(data.status_kepala) === 1 ? 'Ya' : 'Tidak' }}
-                      </span>
-                    </template>
-                  </Column>
-                  <Column header="Pejabat" style="min-width: 10rem">
-                    <template #body="{ data }">
-                      <div class="pl-pejabat-row">
-                        <span class="pl-pejabat">{{ pejabatLabel(data) }}</span>
-                        <button
-                          v-for="p in data.pejabat || []"
-                          :key="p.user_jabatan_id"
-                          type="button"
-                          class="pl-icon-btn pl-icon-btn--danger"
-                          :aria-label="'Akhiri ' + (p.nama || '')"
-                          @click="endAssign(p)"
-                        >
-                          <i class="pi pi-times" aria-hidden="true"></i>
-                        </button>
-                      </div>
-                    </template>
-                  </Column>
-                  <Column v-if="showJabActions" header="Aksi" style="width: 7rem">
-                    <template #body="{ data }">
-                      <div class="pl-actions">
-                        <button
-                          v-if="canJabUpdate"
-                          type="button"
-                          class="pl-icon-btn"
-                          aria-label="Ubah jabatan"
-                          @click="openJabEdit(data)"
-                        >
-                          <i class="pi pi-pencil" aria-hidden="true"></i>
-                        </button>
-                        <button
-                          type="button"
-                          class="pl-icon-btn"
-                          aria-label="Aksi lainnya"
-                          aria-haspopup="true"
-                          @click="openRowMenu($event, data)"
-                        >
-                          <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
-                        </button>
-                      </div>
-                    </template>
-                  </Column>
-                </DataTable>
-              </div>
-              <Menu ref="rowMenuRef" :model="rowMenuItems" popup />
-            </template>
+              <Tree
+                v-else
+                v-model:selection-keys="selectedKey"
+                v-model:expanded-keys="expandedKeys"
+                :value="treeNodes"
+                selection-mode="single"
+                :loading="loading"
+                class="pl-tree"
+                @node-select="onTreeSelect"
+              />
+            </div>
           </section>
+
+          <OrgJabatanPanel
+            :selected-org="selectedOrg"
+            :selected-org-label="selectedOrgLabel"
+            :jabatan-rows="jabatanRows"
+            :focus-jabatan-id="focusJabatanId"
+            :empty-hint="isStrukturView
+              ? 'Pilih unit pada struktur di atas untuk melihat jabatan.'
+              : 'Pilih unit di kiri untuk melihat dan mengatur jabatan.'"
+            :can-jab-insert="canJabInsert"
+            :can-jab-update="canJabUpdate"
+            :can-jab-delete="canJabDelete"
+            :can-assign="canAssign"
+            @create-jab="openJabCreate"
+            @edit-jab="openJabEdit"
+            @delete-jab="deleteJab"
+            @assign="openAssign"
+            @end-assign="endAssign"
+          />
         </div>
       </div>
     </div>
@@ -700,9 +981,48 @@ onMounted(async () => {
     </AppModalDialog>
 
     <AppModalDialog v-model:visible="showJabForm" variant="primary" :title="jabForm.jabatan_id ? 'Ubah jabatan' : 'Jabatan baru'" size="form">
+      <div class="mo-field flex-row align-items-center gap-2">
+        <Checkbox
+          v-model="jabForm.status_kepala"
+          :binary="true"
+          :true-value="1"
+          :false-value="0"
+          input-id="kepala"
+          @update:model-value="onKepalaToggle"
+        />
+        <label for="kepala">Kepala unit</label>
+      </div>
       <div class="mo-field">
-        <label>Kode</label>
-        <InputText v-model="jabForm.jabatan_kode" size="small" class="w-full" />
+        <label>Kode jabatan</label>
+        <InputText
+          v-if="Number(jabForm.status_kepala) === 1"
+          :model-value="selectedOrgKode"
+          size="small"
+          class="w-full"
+          readonly
+          disabled
+        />
+        <div v-else class="mo-kode-row">
+          <span class="mo-kode-prefix" :title="selectedOrgKode">{{ selectedOrgKode || '—' }}.</span>
+          <InputText
+            :model-value="jabForm.jabatan_kode_suffix"
+            size="small"
+            class="mo-kode-suffix"
+            maxlength="4"
+            inputmode="numeric"
+            placeholder="1000"
+            aria-label="Empat digit terakhir kode jabatan"
+            @input="onJabatanSuffixInput"
+          />
+        </div>
+        <small class="mo-kode-hint">
+          <template v-if="Number(jabForm.status_kepala) === 1">
+            Kepala memakai kode unit: <strong>{{ jabatanKodePreview }}</strong>
+          </template>
+          <template v-else>
+            Non-kepala: kode unit + 4 digit. Hasil: <strong>{{ jabatanKodePreview }}</strong>
+          </template>
+        </small>
       </div>
       <div class="mo-field">
         <label>Nama jabatan</label>
@@ -711,10 +1031,6 @@ onMounted(async () => {
       <div class="mo-field">
         <label>Singkat</label>
         <InputText v-model="jabForm.jabatan_singkat" size="small" class="w-full" />
-      </div>
-      <div class="mo-field flex-row align-items-center gap-2">
-        <Checkbox v-model="jabForm.status_kepala" :binary="true" :true-value="1" :false-value="0" input-id="kepala" />
-        <label for="kepala">Kepala unit</label>
       </div>
       <template #footer>
         <Button label="Batal" severity="secondary" outlined size="small" @click="showJabForm = false" />
