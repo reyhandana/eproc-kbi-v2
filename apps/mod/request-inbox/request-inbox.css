@@ -27,8 +27,6 @@
   min-width: 0;
   min-height: 0;
   /* Rapat ke tepi .fw-content: batalkan padding horizontal container utama */
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
   height: 100%;
   max-height: 100%;
   display: flex;
@@ -102,7 +100,7 @@ html[data-theme='dark'] .module-request-inbox .drc-hl-match {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0 1rem;
+
   background: var(--drc-page-bg);
 }
 

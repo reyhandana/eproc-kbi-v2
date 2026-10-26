@@ -23,6 +23,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 - Mode data di header memakai indikator lampu: REAL-TIME saat data langsung, DATA DEMO saat data contoh.
 - Data demo populasi penyedia memakai 1.253 vendor.
 - Distribusi bidang usaha dan jenis badan usaha menampilkan kalimat insight di bawah chart.
+- Padding kiri-kanan `dv-scroll` mengikuti `--fw-content-padding`.
 
 ### Removed
 

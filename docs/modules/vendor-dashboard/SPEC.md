@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Beranda penyedia setelah login: kelengkapan profil, undangan, dokumen, kontrak milik sendiri, dan tautan ke modul portal. Bukan statistik agregat penyedia terdaftar — itu peran `dashboard-vendor` di menu pengadaan.
+Beranda penyedia setelah login: kartu sapaan (greeting), kelengkapan profil, undangan, dokumen, kontrak milik sendiri, dan tautan ke modul portal. Bukan statistik agregat penyedia terdaftar — itu peran `dashboard-vendor` di menu pengadaan. UI tidak menampilkan switch sumber data demo.
 
 ## Flow
 

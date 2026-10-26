@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 - Header: breadcrumb, judul uppercase, mode lamp REAL-TIME/DATA DEMO, tombol Filter (dialog), refresh ikon-saja — pola sama `dashboard-vendor`.
 - Filter inline diganti dialog `AppModalDialog` (tahun, tanggal, organisasi, metode, jenis, sumber anggaran) dengan Reset / Batal / Terapkan.
 - Section title memakai `de-section-head` (judul + garis + subteks) untuk Portofolio, Analisis & tren, Fokus operasional, Agenda — tanpa section title langsung di bawah header.
+- Padding kiri-kanan `de-scroll` mengikuti `--fw-content-padding`, supaya isi tidak terpotong saat padding modul di konfigurasi bukan 1rem.
 
 ## 2026-10-25 — v0.1
 

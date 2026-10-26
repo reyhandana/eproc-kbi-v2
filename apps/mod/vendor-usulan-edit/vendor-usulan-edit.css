@@ -16,8 +16,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
 }
 
 .module-vendor-usulan-edit .re-head {

@@ -4,10 +4,10 @@
 // ============================================================
 import { computed } from 'vue';
 import { useAuthStore } from '@/stores/auth';
+import { useUtils } from '@/composables/useUtils';
 import Button from 'primevue/button';
 import ProgressBar from 'primevue/progressbar';
 import ProgressSpinner from 'primevue/progressspinner';
-import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
 
 // ============================================================
@@ -16,48 +16,34 @@ import Tag from 'primevue/tag';
 const props = defineProps({
     summary: { type: Object, default: null },
     loading: { type: Boolean, default: false },
-    dataSource: { type: String, default: 'live' },
-    sourceOptions: { type: Array, default: () => [] },
-    dummySelectable: { type: Boolean, default: false },
-    isDummyActive: { type: Boolean, default: false },
 });
-const emit = defineEmits(['update:dataSource', 'complete-profile', 'open-module', 'open-process-vendor']);
+const emit = defineEmits(['complete-profile', 'open-module', 'open-process-vendor']);
 
 // ============================================================
 // COMPOSABLES
 // ============================================================
-/** ID modul — sumber metadata header (nama/ikon) dari fw_modules (rule 21). */
-const MODULE_ID = 'vendor-dashboard';
+/** Sesi login — nama user untuk judul sapaan. */
 const auth = useAuthStore();
+/** Formatter tanggal untuk kartu sapaan. */
+const { formatDate } = useUtils();
 
 // ============================================================
 // STATE / COMPUTED
 // ============================================================
-/** Cari node boot (flat atau pohon) by module_id. */
-function findAuthModuleById(nodes, moduleId) {
-    const id = String(moduleId ?? '').trim();
-    if (!id || !Array.isArray(nodes)) return null;
-    for (const n of nodes) {
-        if (!n || typeof n !== 'object') continue;
-        if (String(n.module_id ?? '') === id) return n;
-        const found = findAuthModuleById(n.children, moduleId);
-        if (found) return found;
-    }
-    return null;
-}
-/** Baris fw_modules untuk layar ini (boot). */
-const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
-/** Subjudul header dari metadata modul; kosong = sembunyikan. */
-const pageSubtitle = computed(() => {
-    const d = String(fwModule.value?.description ?? '').trim();
-    return d || 'Pantau profil, peluang tender, dan aktivitas pengadaan Anda.';
-});
-
 /** Data ringkasan (alias pendek untuk template). */
 const s = computed(() => props.summary);
+/** Nama user login untuk judul «Selamat datang». */
+const userNama = computed(() => {
+    const nama = String(auth.user?.nama ?? '').trim();
+    if (nama) return nama;
+    return String(auth.user?.username ?? '').trim() || 'Pengguna';
+});
+/** Tanggal hari ini untuk panel kanan kartu sapaan. */
+const todayLabel = computed(() => formatDate(new Date(), 'DMY') || '—');
+/** Nama penyedia terikat akun login (subtitle sapaan). */
+const vendorNama = computed(() => String(s.value?.vendor?.nama ?? '').trim() || '—');
 /** Severity Tag PrimeVue dari status kelengkapan vendor. */
 const vendorStatusSeverity = computed(() => s.value?.vendor?.status_severity ?? 'info');
-
 /** Ikon tindakan menurut severity. */
 function actionIconClass(sev) {
     if (sev === 'danger') return 'dv-action-icon--danger pi pi-exclamation-circle';
@@ -112,44 +98,34 @@ const quickLinks = [
         </div>
 
         <template v-else-if="s">
-            <!-- Header -->
-            <div class="dv-header">
-                <div>
-                    <div class="dv-header-title">
-                        <h1 class="dv-page-title">Selamat datang, {{ s.vendor.nama }}</h1>
+            <!-- Kartu sapaan (greeting) -->
+            <section
+                class="dv-greet"
+                aria-label="Sapaan beranda penyedia"
+            >
+                <div
+                    class="dv-greet-atmosphere"
+                    aria-hidden="true"
+                />
+                <div class="dv-greet-body">
+                    <div class="dv-greet-copy">
+                        <p class="dv-greet-eyebrow">Portal penyedia</p>
+                        <h1 class="dv-greet-title">Selamat datang, {{ userNama }}</h1>
+                        <p class="dv-greet-desc">{{ vendorNama }}</p>
+                        <div class="dv-greet-meta">
+                            <Tag
+                                :value="s.vendor.status_label"
+                                :severity="vendorStatusSeverity"
+                                icon="pi pi-info-circle"
+                            />
+                        </div>
                     </div>
-                    <div class="dv-header-meta">
-                        <span>Kode Penyedia: <strong>{{ s.vendor.kode }}</strong></span>
-                        <Tag
-                            :value="s.vendor.status_label"
-                            :severity="vendorStatusSeverity"
-                            icon="pi pi-info-circle"
-                        />
-                    </div>
+                    <aside class="dv-greet-aside">
+                        <span class="dv-greet-aside-label">Hari ini</span>
+                        <strong class="dv-greet-aside-value">{{ todayLabel }}</strong>
+                    </aside>
                 </div>
-                <div class="dv-header-actions">
-                    <SelectButton
-                        v-if="dummySelectable"
-                        :model-value="dataSource"
-                        :options="sourceOptions"
-                        option-label="label"
-                        option-value="value"
-                        class="dv-source-switch"
-                        @update:model-value="(v) => emit('update:dataSource', v)"
-                    />
-                    <Tag
-                        v-if="isDummyActive"
-                        value="Data demo"
-                        severity="warn"
-                    />
-                    <Button
-                        label="Lanjutkan Pembaruan Data"
-                        icon="pi pi-arrow-right"
-                        icon-pos="right"
-                        @click="emit('complete-profile')"
-                    />
-                </div>
-            </div>
+            </section>
 
             <!-- KPI -->
             <div class="dv-kpi-grid">

@@ -34,8 +34,6 @@
   background: transparent;
   min-width: 0;
   min-height: 0;
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
   height: 100%;
   max-height: 100%;
   display: flex;
@@ -48,7 +46,6 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 0.75rem 0.9rem 1.1rem;
   background: var(--ddc-page-bg);
 }
 
@@ -962,9 +959,6 @@
   }
   .module-dev-ref-dashboard-customer .ddc-pay-grid {
     grid-template-columns: 1fr;
-  }
-  .module-dev-ref-dashboard-customer .ddc-scroll {
-    padding: 0.45rem 0.5rem 0.7rem;
   }
   .module-dev-ref-dashboard-customer .ddc-city-row {
     grid-template-columns: 4rem 1fr 2.2rem;

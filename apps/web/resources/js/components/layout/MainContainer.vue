@@ -520,7 +520,6 @@ watch(
 
 .fw-content {
     flex: 1 1 0%;
-    padding: var(--fw-content-padding, 1rem);
     /* Scroll di dalam modul (.re-body / .pl-page), bukan di sini — form panjang tidak geser header+footer form. */
     overflow: hidden;
     font-size: var(--fw-font-size-md);
@@ -535,7 +534,6 @@ watch(
     display: flex;
     flex-direction: row;
     overflow: hidden;
-    padding-right: 0;
 }
 
 .fw-content-module {

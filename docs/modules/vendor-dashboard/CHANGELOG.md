@@ -1,5 +1,14 @@
 # Changelog: vendor-dashboard
 
+## 2026-10-27 — kartu sapaan beranda
+
+### Changed
+- Header diganti kartu sapaan gradient biru (greeting) dengan kode/status dan tanggal hari ini.
+
+### Removed
+- Switch sumber data live/demo di UI.
+- Tombol «Lanjutkan Pembaruan Data» di header (lengkapi profil tetap lewat kartu kelengkapan).
+
 ## 2026-10-25 — tautan dokumen → profil
 
 ### Changed

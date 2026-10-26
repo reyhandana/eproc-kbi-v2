@@ -8,7 +8,7 @@
 
 - Header: breadcrumb dari `fw_modules`, judul uppercase, mode lamp REAL-TIME/DATA DEMO (tanpa latar), `SelectButton` sumber, tombol Filter (dialog), refresh ikon-saja — pola sama `dashboard-eksekutif` / `dashboard-procurement`.
 - Filter inline diganti dialog `AppModalDialog` (tahun, wilayah, jenis, semua item) dengan Reset / Batal / Terapkan.
-- Section title memakai `dh-section-head` untuk Matriks & perbandingan dan Kualitas data — tanpa section title langsung di bawah header; scroll padding `0 1rem` + root bleed seperti vendor.
+- Section title memakai `dh-section-head` untuk Matriks & perbandingan dan Kualitas data — tanpa section title langsung di bawah header. Padding kiri-kanan scroll mengikuti `--fw-content-padding`.
 
 ## [2026-10-25]
 

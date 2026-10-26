@@ -6,8 +6,6 @@
     --kr-page-bg: var(--fw-bg, var(--p-surface-50, #f8fafc));
     min-width: 0;
     min-height: 0;
-    width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-    margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
     height: 100%;
     max-height: 100%;
     overflow: hidden;
@@ -27,7 +25,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    padding: 0 1rem;
+
     background: var(--kr-page-bg);
 }
 

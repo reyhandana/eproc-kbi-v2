@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 - Header: breadcrumb, judul uppercase, mode lamp REAL-TIME/DATA DEMO tanpa background, filter dialog, refresh ikon-saja — pola sama modul Dashboard lain.
 - Section title untuk Progres & pembayaran, Status & kinerja, Analisis & tren, Daftar tindak lanjut.
+- Padding kiri-kanan `cdd-scroll` mengikuti `--fw-content-padding`.
 
 ## 2026-10-25 — v0.2
 

@@ -27,8 +27,6 @@
   background: transparent;
   min-width: 0;
   min-height: 0;
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
   /* Isi tinggi area konten (bukan 100vh) agar footer shell di atas .fw-footer */
   height: 100%;
   max-height: 100%;

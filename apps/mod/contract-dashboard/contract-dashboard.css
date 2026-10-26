@@ -24,8 +24,6 @@
   color: var(--cdd-text);
   min-width: 0;
   min-height: 0;
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
   height: 100%;
   max-height: 100%;
   display: flex;
@@ -42,7 +40,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 1rem;
+
   background: var(--cdd-page-bg);
 }
 
@@ -491,11 +489,7 @@ html[data-theme="dark"] .module-contract-dashboard .cdd-section-head h2 {
 }
 
 @media (max-width: 640px) {
-  .module-contract-dashboard .cdd-scroll {
-    padding: 0 0.65rem;
-  }
-
-  .module-contract-dashboard .cdd-head,
+.module-contract-dashboard .cdd-head,
   .module-contract-dashboard .cdd-section-head {
     align-items: flex-start;
     flex-direction: column;

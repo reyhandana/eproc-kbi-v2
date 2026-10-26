@@ -1,0 +1,34 @@
+---
+description: Padding kontainer gulir modul (*-page / *-scroll) lewat --fw-content-padding saja
+globs: apps/mod/**/*.{vue,css},apps/web/resources/css/fw-module-chrome.css,apps/web/resources/js/themes/base.css
+alwaysApply: false
+---
+
+# Padding halaman modul — satu token
+
+**Untuk jarak dalam kontainer gulir list/dashboard (`*-page`, `*-scroll`), rule ini mengalahkan nilai padding tetap di `25_addon_ui-standar-list-detail-form.mdc` §2** (yang menyebut `.pl-page` `padding: .75rem 1rem`).
+
+## SSOT
+
+| Apa | Di mana |
+|-----|---------|
+| Nilai jarak | `--fw-content-padding` di `apps/web/resources/js/themes/base.css` (`:root`) |
+| Penerapan CSS | `apps/web/resources/css/fw-module-chrome.css` — selector di bawah `.fw-content [class^='module-']` |
+
+Ubah **hanya** `--fw-content-padding` untuk merapikan jarak semua modul. Jangan hardcode `padding` lagi pada kelas kontainer gulir halaman.
+
+## Kelas yang ikut
+
+- `*-page` (contoh: `pl-page`, `pk-page`, `bv-page`, `kr-page`)
+- `*-scroll` (contoh: `dv-scroll`, `de-scroll`, `dash-scroll`, `pr-scroll`)
+
+## Dikecualikan (boleh padding lokal)
+
+- `*-table-scroll`, `*-gantt-scroll`, `*-side-scroll`, `*-emoji-scroll`
+- `*-page-title`, `*-page-alert`, `*-page-btn`, `*-pager*`, `*-empty-page`
+
+## Modul baru
+
+1. Root gulir pakai kelas `…-page` atau `…-scroll` (satu level di dalam `.module-{id}`).
+2. **Jangan** set `padding` pada kelas itu di CSS modul — chrome global yang mengisi.
+3. Layout lain (flex, gap, background, overflow) tetap di CSS modul.

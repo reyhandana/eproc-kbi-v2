@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Layout diselaraskan dengan `dashboard-vendor` / `dashboard-eksekutif` / `dashboard-procurement`: breadcrumb, judul uppercase, mode lamp REAL-TIME/DATA DEMO tanpa background, filter dialog, section title, padding scroll `0 1rem`.
+- Layout diselaraskan dengan `dashboard-vendor` / `dashboard-eksekutif` / `dashboard-procurement`: breadcrumb, judul uppercase, mode lamp REAL-TIME/DATA DEMO tanpa background, filter dialog, section title. Padding kiri-kanan scroll mengikuti `--fw-content-padding`.
 - Filter inline diganti dialog `AppModalDialog` (tahun, organisasi, metode, status, tanggal, pencarian) dengan Reset / Batal / Terapkan.
 - Grid chart memakai pola 6 kolom (`dpm-chart-half` span 3) agar baris penuh tanpa celah kosong.
 

@@ -22,7 +22,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0.75rem 1rem;
 }
 .module-stage-aanwijzing-process .sap-page > * {
   flex: 0 0 auto;

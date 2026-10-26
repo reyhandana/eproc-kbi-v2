@@ -2,6 +2,9 @@
  * Chrome judul halaman modul (list / dashboard di menu).
  * Selaras pola dashboard-vendor: uppercase ringkas + letter-spacing.
  * Specificity di atas `.module-* .pl-title` agar menang tanpa menyentuh tiap file CSS modul.
+ *
+ * Padding kontainer gulir (*-page / *-scroll): SSOT `--fw-content-padding`
+ * di `themes/base.css` — jangan hardcode padding di CSS modul untuk kelas itu.
  */
 
 :root {
@@ -9,6 +12,22 @@
   --fw-module-title-weight: 700;
   --fw-module-title-tracking: 0.14em;
   --fw-module-title-line: 1.35;
+}
+
+/**
+ * Kontainer gulir halaman modul (list / dashboard).
+ * Ubah jarak hanya lewat `--fw-content-padding` (base.css).
+ * Dikecualikan: table/gantt/side scroll, page-title/alert/btn, pager.
+ */
+.fw-content [class^='module-'] :is(
+  .pl-page,
+  [class$='-page'],
+  [class*='-page '],
+  [class$='-scroll'],
+  [class*='-scroll ']
+):not([class*='page-title']):not([class*='page-alert']):not([class*='page-btn']):not([class*='pager']):not([class*='empty-page']):not([class*='table-scroll']):not([class*='gantt-scroll']):not([class*='side-scroll']):not([class*='emoji-scroll']):not([class*='scroll-bottom']) {
+  padding: var(--fw-content-padding, 1rem);
+  box-sizing: border-box;
 }
 
 .fw-content [class^='module-'] :is(

@@ -11,10 +11,8 @@
   --dv-chart-3: #f59e0b;
   --dv-chart-4: #dc2626;
   --dv-chart-5: #7c3aed;
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
   height: 100%;
   min-height: 0;
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
   display: flex;
   overflow: hidden;
   color: var(--dv-text);
@@ -25,7 +23,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 1rem;
+
   background: var(--dv-page);
 }
 
@@ -702,8 +700,7 @@ html[data-theme="dark"] .module-dashboard-vendor .dv-section-head h2 {
 }
 
 @media (max-width: 760px) {
-  .module-dashboard-vendor .dv-scroll { padding: 0 0.65rem; }
-  .module-dashboard-vendor .dv-head,
+.module-dashboard-vendor .dv-head,
   .module-dashboard-vendor .dv-section-head { align-items: flex-start; flex-direction: column; }
   .module-dashboard-vendor .dv-section-head::before { display: none; }
   .module-dashboard-vendor .dv-section-head span { text-align: left; }

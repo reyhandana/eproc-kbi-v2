@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { onMounted, ref, watch } from 'vue';
+import { onMounted, ref } from 'vue';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwDashboardSource } from '@/composables/useFwDashboardSource';
@@ -20,12 +20,12 @@ import './vendor-dashboard.css';
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'vendor-dashboard';
 
-// Dispatcher API + RBAC + sumber data dashboard (live di production)
+// Dispatcher API + RBAC + sumber data dashboard (live; tanpa switch demo di UI)
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const { formatUserFacingError } = useUtils();
-const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
-    useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
+/** Payload `data_source=live` untuk stats/list. */
+const { apiPayload } = useFwDashboardSource(MODULE_ID, { defaultSource: 'live' });
 const modulesStore = useModulesStore();
 const { openVendorProfileEdit } = useVendorProfileEdit(MODULE_ID);
 /** Buka kertas kerja tahapan sisi penyedia. */
@@ -88,10 +88,6 @@ function handleOpenProcessVendor(row) {
 // ============================================================
 // LIFECYCLE
 // ============================================================
-watch(dataSource, () => {
-    void loadSummary();
-});
-
 onMounted(() => {
     void loadSummary();
 });
@@ -107,12 +103,8 @@ onMounted(() => {
         </AppPageAlert>
 
         <VendorDashboardView
-            v-model:data-source="dataSource"
             :summary="summary"
             :loading="loading"
-            :source-options="sourceOptions"
-            :dummy-selectable="dummySelectable"
-            :is-dummy-active="isDummyActive"
             @complete-profile="handleCompleteProfile"
             @open-module="handleOpenModule"
             @open-process-vendor="handleOpenProcessVendor"

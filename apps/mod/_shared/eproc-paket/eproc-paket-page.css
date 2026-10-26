@@ -27,8 +27,6 @@
   min-width: 0;
   min-height: 0;
   /* Rapat ke tepi .fw-content: batalkan padding horizontal container utama */
-  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
-  margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
   height: 100%;
   max-height: 100%;
   display: flex;
@@ -358,7 +356,7 @@ html[data-theme='dark'] .eproc-paket-page .drc-hl-match {
   flex-direction: column;
   align-items: center;
   gap: 0.25rem;
-  padding: 1rem;
+
   color: var(--drc-text-muted);
   text-align: center;
   font-size: 0.8rem;
@@ -559,7 +557,6 @@ html[data-theme='dark'] .eproc-paket-page .drc-hl-match {
 }
 
 .eproc-paket-page .pl-empty {
-  padding: 1rem;
   text-align: center;
   color: var(--drc-text-muted);
 }
@@ -614,7 +611,7 @@ html[data-theme='dark'] .eproc-paket-page .drc-hl-match {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0 1rem;
+
   background: var(--drc-page-bg);
 }
 
@@ -687,7 +684,7 @@ html[data-theme='dark'] .eproc-paket-page .drc-hl-match {
   display: flex;
   align-items: center;
   gap: 0.8rem;
-  padding: 0.75rem 1rem;
+
   background: var(--drc-surface);
   border: 1px solid var(--drc-border);
   border-radius: 0.7rem;
@@ -728,7 +725,7 @@ html[data-theme='dark'] .eproc-paket-page .drc-hl-match {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 0.6rem;
-  padding: 0.75rem 1rem;
+
   background: var(--drc-surface);
   border: 1px solid var(--drc-border);
   border-radius: 0.7rem;

@@ -23,8 +23,6 @@
   color: var(--drc-text);
   position: absolute;
   inset: 0;
-  left: calc(-1 * var(--fw-content-padding, 1rem));
-  right: calc(-1 * var(--fw-content-padding, 1rem));
   width: auto;
   min-width: 0;
   min-height: 0;

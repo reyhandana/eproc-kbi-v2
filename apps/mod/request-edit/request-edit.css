@@ -26,8 +26,6 @@
   /* Isi penuh pane (absolute): scroll hanya di .re-body; footer form tetap di bawah viewport konten. */
   position: absolute;
   inset: 0;
-  left: calc(-1 * var(--fw-content-padding, 1rem));
-  right: calc(-1 * var(--fw-content-padding, 1rem));
   width: auto;
   min-width: 0;
   min-height: 0;

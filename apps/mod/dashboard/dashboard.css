@@ -11,10 +11,8 @@
     --dash-shadow: 0 12px 34px rgba(28, 39, 55, 0.055);
     --dash-gap: 0.9rem;
 
-    width: calc(100% + 2 * var(--fw-content-padding, 1rem));
     height: 100%;
     min-height: 0;
-    margin-inline: calc(-1 * var(--fw-content-padding, 1rem));
     color: var(--dash-text);
     font-size: var(--fw-font-size-md, 0.875rem);
     overflow: hidden;
@@ -25,7 +23,7 @@
     overflow: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
-    padding: 1rem 1.1rem 1.5rem;
+
     background:
         radial-gradient(circle at 4% -5%, color-mix(in srgb, var(--dash-primary) 8%, transparent), transparent 28rem),
         radial-gradient(circle at 96% 8%, color-mix(in srgb, var(--dash-accent) 7%, transparent), transparent 24rem),
@@ -1072,7 +1070,6 @@ html.p-dark .module-dashboard .dash-feed-thumb-placeholder.is-pengumuman,
 
 @media (max-width: 680px) {
     .module-dashboard .dash-scroll {
-        padding: 0.65rem 0.6rem 1rem;
     }
 
     .module-dashboard .dash-welcome-panel {
