@@ -91,4 +91,28 @@ describe('resolveHomeModuleId', () => {
             'dashboard',
         );
     });
+
+    it('memakai default sistem hanya bila grup dan param10 kosong', () => {
+        assert.equal(
+            resolveHomeModuleId({
+                groups: [{ group_id: 'developer', level: 9, meta: {} }],
+                active_group_id: 'developer',
+                user: { param10: '' },
+                config: { ui_startup_module_id: 'plan' },
+            }),
+            'plan',
+        );
+    });
+
+    it('modul grup mengalahkan default sistem', () => {
+        assert.equal(
+            resolveHomeModuleId({
+                groups: [{ group_id: 'developer', level: 9, meta: { first_load_module: 'dashboard' } }],
+                active_group_id: 'developer',
+                user: { param10: 'plan' },
+                config: { ui_startup_module_id: 'request' },
+            }),
+            'dashboard',
+        );
+    });
 });

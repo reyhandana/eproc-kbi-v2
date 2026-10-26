@@ -108,6 +108,14 @@ export type MaintenanceConfig = {
     logActivityRetentionDays: number;
 };
 
+/** Mode demo impersonation (`FW_DEMO_MODE` / `FW_DEMO_USERNAME`). */
+export type DemoConfig = {
+    /** Bila true, akun demo boleh impersonate persona dari `fw_demo_persona`. */
+    enabled: boolean;
+    /** Username akun tanpa otoritas (default `demo`). */
+    username: string;
+};
+
 export type AppEnv = {
     nodeEnv: string;
     host: string;
@@ -159,6 +167,8 @@ export type AppEnv = {
     dbExplorer: DbExplorerConfig;
     dbPool: DbPoolConfig;
     maintenance: MaintenanceConfig;
+    /** Mode demo — impersonasi persona dari daftar `fw-demo`. */
+    demo: DemoConfig;
 };
 
 function parsePort(raw: string | undefined, fallback: number): number {
@@ -358,6 +368,23 @@ function loadMaintenanceConfig(): MaintenanceConfig {
     };
 }
 
+/**
+ * Mode demo impersonation — default mati.
+ * Di production: diabaikan kecuali `FW_DEMO_ALLOW_IN_PRODUCTION=true` (cegah aktif tak sengaja).
+ */
+function loadDemoConfig(nodeEnv: string): DemoConfig {
+    const username = (process.env.FW_DEMO_USERNAME ?? 'demo').trim() || 'demo';
+    let enabled = parseBool(process.env.FW_DEMO_MODE, false);
+    if (enabled && nodeEnv === 'production' && !parseBool(process.env.FW_DEMO_ALLOW_IN_PRODUCTION, false)) {
+        enabled = false;
+    }
+
+    return {
+        enabled,
+        username,
+    };
+}
+
 export function loadEnv(): AppEnv {
     const rawClient = (process.env.DB_CLIENT ?? 'pg').trim();
     if (!isDbClient(rawClient)) {
@@ -442,5 +469,6 @@ export function loadEnv(): AppEnv {
         dbExplorer,
         dbPool: loadDbPoolConfig(),
         maintenance: loadMaintenanceConfig(),
+        demo: loadDemoConfig(nodeEnv),
     };
 }

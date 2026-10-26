@@ -66,6 +66,8 @@ const expandedKeys = ref({});
 /** Per grup menu (header section): default expanded; `false` = user menutup */
 const sectionExpandedState = ref({});
 const searchKeyword = ref('');
+/** Ada teks di kolom cari menu — tombol hapus hanya tampil bila terisi. */
+const hasMenuSearch = computed(() => searchKeyword.value.trim() !== '');
 
 /** Scroll container sidebar — root observer sticky section. */
 const sidebarNavRef = ref(null);
@@ -73,6 +75,11 @@ const sidebarNavRef = ref(null);
 const sectionStuckMap = ref({});
 /** @type {IntersectionObserver|null} */
 let sectionStickyObserver = null;
+
+/** Kosongkan kata kunci cari menu. */
+function clearMenuSearch() {
+    searchKeyword.value = '';
+}
 
 function getSectionKey(section, idx) {
     return `s-${idx}-${section.header ?? 'menu'}`;
@@ -620,6 +627,17 @@ onBeforeUnmount(() => {
                 />
                 <InputGroupAddon class="fw-sidebar-header-tree-actions-addon">
                     <Button
+                        v-if="hasMenuSearch"
+                        icon="pi pi-times"
+                        text
+                        rounded
+                        size="small"
+                        severity="secondary"
+                        aria-label="Hapus kata kunci"
+                        title="Hapus kata kunci"
+                        @click="clearMenuSearch"
+                    />
+                    <Button
                         :icon="isMenuFullyExpanded ? 'pi pi-angle-double-up' : 'pi pi-angle-double-down'"
                         text
                         rounded
@@ -1033,7 +1051,7 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
-    gap: 0;
+    gap: 0.1rem;
     padding-inline: 0.2rem;
 }
 
@@ -1062,6 +1080,26 @@ html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputgroupaddon) {
     width: 30px;
     color: var(--fw-sidebar-text-muted);
     box-shadow: none;
+}
+
+/* Tombol buka/tutup grup: kotak sama sisi agar hover tetap lingkaran, bukan kapsul. */
+.fw-sidebar .fw-sidebar-header-search :deep(.fw-sidebar-header-tree-actions-addon.p-inputgroupaddon) {
+    width: auto;
+    min-width: 2.5rem;
+    padding-inline: 0.35rem;
+    justify-content: center;
+}
+
+.fw-sidebar .fw-sidebar-header-search :deep(.fw-sidebar-header-tree-actions-addon .p-button) {
+    width: 1.75rem;
+    height: 1.75rem;
+    min-width: 1.75rem;
+    max-height: 1.75rem;
+    padding: 0;
+    border-radius: 50%;
+    align-self: center;
+    aspect-ratio: 1;
+    flex: 0 0 auto;
 }
 
 .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext) {
@@ -1106,7 +1144,8 @@ html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext:enabled:foc
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 0.35rem 0.65rem 0.75rem;
+    /* Tanpa padding atas: label sticky menempel di tepi scroll, item tidak muncul di celah bawah kolom cari. */
+    padding: 0 0.65rem 0.75rem;
     position: relative;
 }
 
@@ -1170,6 +1209,7 @@ html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext:enabled:foc
 
 .fw-sidebar-section-sticky-sentinel {
     height: 1px;
+    margin-bottom: -1px;
     width: 100%;
     pointer-events: none;
     visibility: hidden;
@@ -1181,7 +1221,7 @@ html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext:enabled:foc
     gap: 0.35rem;
     width: 100%;
     margin: 0;
-    padding: 0.65rem 0.5rem 0.35rem 0.5rem;
+    padding: 0.65rem 0.5rem 0.65rem 0.5rem;
     border: none;
     border-radius: 0;
     background: transparent;
@@ -1207,8 +1247,7 @@ html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext:enabled:foc
     margin-inline: -0.65rem;
     padding-inline: calc(0.5rem + 0.65rem);
     width: calc(100% + 1.3rem);
-    height: 2.5rem;
-    top: -5px;
+    top: 0;
 }
 
 .fw-sidebar-section-brand:hover {

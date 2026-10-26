@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth';
 import { buildFwModuleRoutes } from '@/router/fwModuleRoutes';
 import { connectFwRealtime } from '@/composables/useFwRealtime';
 import { useFwChatTypingStore } from '@/stores/fwChatTyping';
+import { consumeAllowRootApp, markAllowRootApp } from '@/utils/fwAllowRootApp';
 
 const routes = [
     {
@@ -61,14 +62,19 @@ router.beforeEach(async (to, from, next) => {
             if (!restored) return next();
         }
         if (auth.isLoggedIn) {
-            if (usePublicPage) allowRootApp = true;
+            if (usePublicPage) {
+                allowRootApp = true;
+                markAllowRootApp();
+            }
             return next({ name: 'app' });
         }
         return next();
     }
 
     if (usePublicPage && to.name === 'app') {
-        const masukDariLogin = allowRootApp || from.name === 'login';
+        /** Dari login, flag in-memory, atau sessionStorage (reload switch-group / demo). */
+        const masukDariLogin =
+            allowRootApp || consumeAllowRootApp() || from.name === 'login';
         allowRootApp = false;
         if (!masukDariLogin) {
             return next({ name: 'front', replace: true });

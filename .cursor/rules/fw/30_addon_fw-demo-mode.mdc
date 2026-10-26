@@ -1,0 +1,58 @@
+---
+description: Mode demo impersonation (FW_DEMO_MODE, akun demo, persona, effective user)
+globs:
+  - apps/api/src/**/*
+  - apps/mod/fw-demo/**/*
+  - apps/web/resources/js/stores/auth.js
+  - apps/web/resources/js/components/layout/AppHeader.vue
+alwaysApply: false
+---
+
+# Mode demo impersonation
+
+**Melengkapi** `01-core` (auth JWT + RBAC + sesi). Untuk kasus demo, rule ini menjelaskan kontrak FW yang berubah.
+
+## ENV
+
+| Variabel | Default | Arti |
+|----------|---------|------|
+| `FW_DEMO_MODE` | `false` | Aktifkan impersonasi persona |
+| `FW_DEMO_USERNAME` | `demo` | Username akun tanpa otoritas yang boleh impersonate |
+| `FW_DEMO_ALLOW_IN_PRODUCTION` | `false` | Izinkan mode di `NODE_ENV=production` |
+
+Produksi: **`FW_DEMO_MODE=false`**. Jika `NODE_ENV=production` dan `FW_DEMO_ALLOW_IN_PRODUCTION` bukan true, mode **dipaksa mati** meski `FW_DEMO_MODE=true`.
+
+## Keamanan saat mode mati (`FW_DEMO_MODE=false`)
+
+- `resolveDemoImpersonation` **tidak pernah** memakai `impersonate_user_id` → effective = JWT actor
+- Pointer sesi basi **dibersihkan** (dan `group_id` di-reset untuk akun demo)
+- `POST /auth/demo-impersonate` ditolak `ERR_RBAC_403` sebelum logic lain
+- Boot `demo.personas` = `[]`, `is_demo_account` = false (UI menu persona tidak muncul)
+- User non-demo dengan pointer sesi asing juga dibersihkan; tidak elevate
+
+## Identitas (hanya bila mode aktif)
+
+| Konsep | Sumber |
+|--------|--------|
+| **Actor** | JWT `sub` = `fw_users.user_id` akun demo (login asli) |
+| **Effective user** | `fw_sessions.impersonate_user_id` bila terisi + ada di `fw_demo_persona` aktif |
+| **RBAC / `ctx.userId` / insert** | Effective user (persona) |
+| **verifyPassword** | Hash password **actor** (demo) |
+
+## Endpoint
+
+- `POST /api/auth/demo-impersonate` body `{ user_id }` — **wajib** mode on + akun demo
+- `POST /api/auth/demo-stop` — cleanup sesi sendiri (boleh saat mode off)
+- Boot: field `demo: { mode_enabled, is_demo_account, impersonating, personas[] }`; `user.nama` mendapat sufiks ` (Demo)` saat impersonating
+
+## Modul konfigurasi
+
+- `module_id` = `fw-demo` (menu Developer)
+- Tabel `fw_demo_persona`
+- Spec: `docs/modules/fw-demo/SPEC.md`
+
+## Jangan
+
+- Jangan ganti `sub` JWT ke persona (sesi + actor tetap demo)
+- Jangan grant grup/RBAC ke akun `demo`
+- Jangan aktifkan `FW_DEMO_MODE` di produksi tanpa `FW_DEMO_ALLOW_IN_PRODUCTION=true` + kebijakan keamanan eksplisit

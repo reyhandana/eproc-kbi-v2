@@ -380,6 +380,18 @@ Saat menulis requirement:
 - approval, audit, dan actor sebaiknya selalu mengacu ke `fw_users.user_id`
 - jika ada konsep “vendor user”, “approver”, “legal”, tetap pikirkan integrasinya dengan identitas framework
 
+### 7.4 Mode demo (opsional)
+
+Bila `FW_DEMO_MODE=true`, akun login **`demo`** (tanpa grup/RBAC) dapat **impersonate** user yang terdaftar di modul `fw-demo` (`fw_demo_persona`).
+
+- JWT `sub` tetap user demo (aktor login)
+- `fw_sessions.impersonate_user_id` menunjuk persona
+- Boot, RBAC, dan `ctx.userId` memakai **persona** (nama UI mendapat sufiks `(Demo)`)
+- Endpoint: `POST /api/auth/demo-impersonate`, `POST /api/auth/demo-stop`
+- Rinci: rule `.cursor/rules/fw/30_addon_fw-demo-mode.mdc`, SPEC `docs/modules/fw-demo/`
+
+**Jika `FW_DEMO_MODE` mati:** impersonasi tidak berlaku; pointer sesi basi dibersihkan; endpoint impersonate ditolak; boot tidak mengirim daftar persona. Di `NODE_ENV=production`, mode dipaksa mati kecuali `FW_DEMO_ALLOW_IN_PRODUCTION=true`.
+
 ---
 
 ## 8. Kontrak Request

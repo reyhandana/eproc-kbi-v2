@@ -128,12 +128,15 @@ export async function listUserGroups(
 
 /**
  * Sinkronkan `fw_sessions.group_id` dengan membership yang valid; kembalikan nilai untuk boot (`*` = semua grup).
+ * `opts.sessionOwnerUserId` — pemilik baris sesi (JWT sub); beda dari `userId` saat mode demo impersonate.
  */
 export async function syncSessionActiveGroupId(
     knex: Knex,
     userId: string,
     sessionId: string,
+    opts?: { sessionOwnerUserId?: string },
 ): Promise<string | null> {
+    const sessionOwnerUserId = opts?.sessionOwnerUserId ?? userId;
     const membership = await knex('fw_group_has_users')
         .where('user_id', userId)
         .orderBy('group_id')
@@ -145,7 +148,7 @@ export async function syncSessionActiveGroupId(
     }
 
     const sess = await knex('fw_sessions')
-        .where({ session_id: sessionId, user_id: userId })
+        .where({ session_id: sessionId, user_id: sessionOwnerUserId })
         .whereNull('time_logout')
         .first();
 
@@ -172,12 +175,15 @@ export async function syncSessionActiveGroupId(
 
 /**
  * Tanpa menulis DB — grup efektif untuk pengecekan RBAC pada request API.
+ * `opts.sessionOwnerUserId` — pemilik baris sesi (JWT sub); beda dari `userId` saat mode demo impersonate.
  */
 export async function resolveActiveGroupForRequest(
     knex: Knex,
     userId: string,
     sessionId: string,
+    opts?: { sessionOwnerUserId?: string },
 ): Promise<string | null> {
+    const sessionOwnerUserId = opts?.sessionOwnerUserId ?? userId;
     const membership = await knex('fw_group_has_users')
         .where('user_id', userId)
         .orderBy('group_id')
@@ -189,7 +195,7 @@ export async function resolveActiveGroupForRequest(
     }
 
     const sess = await knex('fw_sessions')
-        .where({ session_id: sessionId, user_id: userId })
+        .where({ session_id: sessionId, user_id: sessionOwnerUserId })
         .whereNull('time_logout')
         .first();
 

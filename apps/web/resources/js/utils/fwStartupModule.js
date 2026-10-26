@@ -84,7 +84,18 @@ export function resolveStartupModuleId(auth) {
     }
 
     const raw = auth?.user?.param10;
-    return typeof raw === 'string' ? raw.trim() : raw != null && raw !== '' ? String(raw).trim() : '';
+    const fromUser = typeof raw === 'string' ? raw.trim() : raw != null && raw !== '' ? String(raw).trim() : '';
+    if (fromUser) {
+        return fromUser;
+    }
+
+    // Default sistem (Konfigurasi Tampilan). Kosong = biarkan resolveHomeModuleId memakai dashboard.
+    const fromSystem = auth?.config?.ui_startup_module_id;
+    return typeof fromSystem === 'string'
+        ? fromSystem.trim()
+        : fromSystem != null && fromSystem !== ''
+          ? String(fromSystem).trim()
+          : '';
 }
 
 /** Fallback home bila grup/user belum set first_load_module. */

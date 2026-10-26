@@ -23,6 +23,12 @@ import { getBearerToken, getSessionIdHeader } from '../http/requestHeaders.js';
 import { sendError, sendErrorFromException } from '../framework/apiResponse.js';
 import { sendFwSuccess } from '../framework/fwReply.js';
 import { buildBootPayload } from '../services/boot.js';
+import {
+    assertDemoModeEnabled,
+    resolveDemoImpersonation,
+    startDemoImpersonation,
+    stopDemoImpersonation,
+} from '../services/fwDemoMode.js';
 import { getRealtimeHub } from '../services/realtime/realtimeHub.js';
 import {
     listUserGroups,
@@ -396,8 +402,19 @@ export async function registerFwAuthRoutes(app: FastifyInstance, knex: Knex, env
                 return;
             }
 
+            const sessionEffective = resolveSessionHeaderOrJwt(getSessionIdHeader(req), lookup.sessionId);
+            if (sessionEffective === null) {
+                sendError(reply, 'ERR_AUTH_401', 'Unauthenticated', '', reqId, 401);
+
+                return;
+            }
+
+            /** Membership dicek terhadap user efektif (persona bila demo impersonating). */
+            const demoResolved = await resolveDemoImpersonation(knex, env, lookup.user, sessionEffective);
+            const effectiveUserId = demoResolved.effectiveUser.user_id;
+
             if (groupId === SESSION_GROUP_ALL) {
-                const groups = await listUserGroups(knex, lookup.user.user_id);
+                const groups = await listUserGroups(knex, effectiveUserId);
                 if (groups.length < 2) {
                     sendError(
                         reply,
@@ -411,19 +428,12 @@ export async function registerFwAuthRoutes(app: FastifyInstance, knex: Knex, env
                     return;
                 }
             } else {
-                const okMember = await userBelongsToGroup(knex, lookup.user.user_id, groupId);
+                const okMember = await userBelongsToGroup(knex, effectiveUserId, groupId);
                 if (!okMember) {
                     sendError(reply, 'ERR_RBAC_403', 'Grup tidak valid untuk akun ini.', '', reqId, 403);
 
                     return;
                 }
-            }
-
-            const sessionEffective = resolveSessionHeaderOrJwt(getSessionIdHeader(req), lookup.sessionId);
-            if (sessionEffective === null) {
-                sendError(reply, 'ERR_AUTH_401', 'Unauthenticated', '', reqId, 401);
-
-                return;
             }
 
             const updated = await knex('fw_sessions')
@@ -450,6 +460,90 @@ export async function registerFwAuthRoutes(app: FastifyInstance, knex: Knex, env
             });
 
             sendFwSuccess(reply, env.fw, payload, reqId, { message: 'Grup aktif diubah' });
+        } catch (e) {
+            sendErrorFromException(reply, e, reqId, env.apiDebug);
+        }
+    });
+
+    /** Mulai impersonasi persona — ditolak total jika FW_DEMO_MODE mati. */
+    app.post('/auth/demo-impersonate', async (req, reply) => {
+        const reqId = getReqId(req);
+        try {
+            /** Gate ENV lebih dulu (sebelum auth detail) agar mode mati tidak usable. */
+            try {
+                assertDemoModeEnabled(env);
+            } catch (e) {
+                sendErrorFromException(reply, e, reqId, env.apiDebug);
+
+                return;
+            }
+
+            const lookup = await requireJwtBearer(req, reply, knex, env, reqId);
+            if (lookup === null) {
+                return;
+            }
+
+            const sessionEffective = resolveSessionHeaderOrJwt(getSessionIdHeader(req), lookup.sessionId);
+            if (sessionEffective === null) {
+                sendError(reply, 'ERR_AUTH_401', 'Unauthenticated', '', reqId, 401);
+
+                return;
+            }
+
+            const bodyRaw = req.body;
+            const body = bodyRaw && typeof bodyRaw === 'object' ? (bodyRaw as Record<string, unknown>) : {};
+            const targetUserId =
+                typeof body.user_id === 'string'
+                    ? body.user_id.trim()
+                    : typeof body.persona_user_id === 'string'
+                      ? body.persona_user_id.trim()
+                      : '';
+
+            await startDemoImpersonation(knex, env, lookup.user, sessionEffective, targetUserId);
+
+            const xf = req.headers['x-forwarded-for'];
+            const forwardedFor = typeof xf === 'string' ? xf : undefined;
+            const payload = await buildBootPayload(knex, env, lookup.user, {
+                sessionId: sessionEffective,
+                forwardedFor,
+                userAgent: req.headers['user-agent'],
+                clientIp: req.ip,
+            });
+
+            sendFwSuccess(reply, env.fw, payload, reqId, { message: 'Mode demo aktif' });
+        } catch (e) {
+            sendErrorFromException(reply, e, reqId, env.apiDebug);
+        }
+    });
+
+    /** Hentikan impersonasi; kembali ke akun demo tanpa otoritas. */
+    app.post('/auth/demo-stop', async (req, reply) => {
+        const reqId = getReqId(req);
+        try {
+            const lookup = await requireJwtBearer(req, reply, knex, env, reqId);
+            if (lookup === null) {
+                return;
+            }
+
+            const sessionEffective = resolveSessionHeaderOrJwt(getSessionIdHeader(req), lookup.sessionId);
+            if (sessionEffective === null) {
+                sendError(reply, 'ERR_AUTH_401', 'Unauthenticated', '', reqId, 401);
+
+                return;
+            }
+
+            await stopDemoImpersonation(knex, env, lookup.user, sessionEffective);
+
+            const xf = req.headers['x-forwarded-for'];
+            const forwardedFor = typeof xf === 'string' ? xf : undefined;
+            const payload = await buildBootPayload(knex, env, lookup.user, {
+                sessionId: sessionEffective,
+                forwardedFor,
+                userAgent: req.headers['user-agent'],
+                clientIp: req.ip,
+            });
+
+            sendFwSuccess(reply, env.fw, payload, reqId, { message: 'Mode demo dihentikan' });
         } catch (e) {
             sendErrorFromException(reply, e, reqId, env.apiDebug);
         }

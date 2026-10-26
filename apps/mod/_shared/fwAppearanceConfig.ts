@@ -297,6 +297,9 @@ export const FW_RADIUS_OPTIONS = [
 /** meta_key tinggi bar header. */
 export const FW_HEADER_HEIGHT_META = 'ui-header-height';
 
+/** meta_key modul pembuka default sistem. Kosong = tetap pakai dashboard bila grup dan param10 kosong. */
+export const FW_STARTUP_MODULE_META = 'ui-startup-module-id';
+
 /** Opsi tinggi header (form konfigurasi). */
 export const FW_HEADER_HEIGHT_OPTIONS = [
     { label: 'Ringkas (48px)', value: '48px' },
@@ -751,6 +754,14 @@ export const FW_APPEARANCE_FIELDS: FwAppearanceField[] = [
         input: 'select',
         select_options: FW_HEADER_TABS_KEEP_ALIVE_OPTIONS,
         default_value: FW_HEADER_TABS_DEFAULTS[FW_HEADER_TABS_KEEP_ALIVE_META],
+        section: 'header',
+    },
+    {
+        meta_key: FW_STARTUP_MODULE_META,
+        label: 'Modul pembuka (default sistem)',
+        hint: 'Dipakai hanya jika modul pembuka grup dan First Load pengguna kosong. Kosongkan agar tetap membuka Dashboard.',
+        input: 'text',
+        default_value: '',
         section: 'header',
     },
     {
@@ -1269,6 +1280,8 @@ export type FwAppearanceBootPayload = {
     ui_branding: FwBrandingBootPayload;
     /** Default tema & layout menu organisasi. */
     ui_defaults: FwUiDefaultsBootPayload;
+    /** module_id default sistem; kosong = tidak mengatur (dashboard tetap fallback). */
+    ui_startup_module_id: string;
 };
 
 /** Bangun payload branding dari map meta_key. */
@@ -1348,6 +1361,7 @@ export function buildAppearanceBootPayload(
         ui_accent_catalog: catalogFromMetaValues(valuesByKey),
         ui_branding: buildBrandingBootPayload(valuesByKey),
         ui_defaults: buildUiDefaultsBootPayload(valuesByKey),
+        ui_startup_module_id: String(valuesByKey[FW_STARTUP_MODULE_META] ?? '').trim(),
     };
 }
 

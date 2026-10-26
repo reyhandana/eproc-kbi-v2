@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
 import {
     FW_APPEARANCE_FIELDS,
+    FW_STARTUP_MODULE_META,
     FW_UI_APPEARANCE_GROUP_KODE,
     normalizeAppearanceFontFamily,
     type FwAppearanceFieldRow,
@@ -124,7 +125,12 @@ export async function saveAppearanceConfig(
         const value = String(item.value ?? '').trim();
         const field = FW_APPEARANCE_FIELDS.find((f) => f.meta_key === key);
         /** Font family: hanya stack whitelist / kustom aman (cegah CSS arbitrary). */
-        let metaValue = value !== '' ? value : (field?.default_value ?? '');
+        let metaValue =
+            key === FW_STARTUP_MODULE_META
+                ? value
+                : value !== ''
+                  ? value
+                  : (field?.default_value ?? '');
         if (key === 'ui-font-family') {
             metaValue = normalizeAppearanceFontFamily(metaValue);
         }

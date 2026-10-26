@@ -15,6 +15,7 @@ import { parseDispatcherRequestPayloadFromReq } from '../services/dispatcherMult
 import bcrypt from 'bcryptjs';
 import { verifyPasswordAgainstStoredHash } from '../auth/passwordVerify.js';
 import { authorize, resolveActiveGroupForRequest } from '../services/rbac.js';
+import { resolveDemoImpersonation } from '../services/fwDemoMode.js';
 import { resolveRequestPublicBaseUrl } from '../http/publicBaseUrl.js';
 import {
     DispatcherParamsValidationError,
@@ -73,9 +74,14 @@ export async function registerFwModuleRoutes(app: FastifyInstance, knex: Knex, e
             return;
         }
 
-        const userId = ctx.user.user_id;
-        const activeGroupId = await resolveActiveGroupForRequest(knex, userId, sessionEffective);
-        const isAdmin = Boolean(ctx.user.isadmin);
+        /** Mode demo: JWT = actor; RBAC + ctx.userId = persona (effective). */
+        const demoResolved = await resolveDemoImpersonation(knex, env, ctx.user, sessionEffective);
+        const effectiveUser = demoResolved.effectiveUser;
+        const userId = effectiveUser.user_id;
+        const activeGroupId = await resolveActiveGroupForRequest(knex, userId, sessionEffective, {
+            sessionOwnerUserId: demoResolved.actorUser.user_id,
+        });
+        const isAdmin = Boolean(effectiveUser.isadmin);
         const rbacScope = { activeGroupId, isAdmin };
         const rbacOk = await enforceRbac(knex, userId, moduleId, option, action, reply, reqId, rbacScope);
         if (!rbacOk) {
@@ -113,7 +119,7 @@ export async function registerFwModuleRoutes(app: FastifyInstance, knex: Knex, e
         }
 
         try {
-            await maybeLogModuleActivity(knex, env, moduleId, option, action, params, ctx.user, {
+            await maybeLogModuleActivity(knex, env, moduleId, option, action, params, effectiveUser, {
                 sessionHeader: sessionEffective,
                 clientIp: req.ip,
                 forwardedFor: typeof req.headers['x-forwarded-for'] === 'string' ? req.headers['x-forwarded-for'] : undefined,
@@ -124,11 +130,12 @@ export async function registerFwModuleRoutes(app: FastifyInstance, knex: Knex, e
         }
 
         try {
+            /** Password verify tetap terhadap hash akun login (actor), bukan persona. */
             const storedPw = ctx.passwordHash;
             const result = await handler.handle(knex, {
                 moduleId,
                 userId,
-                user: ctx.user,
+                user: effectiveUser,
                 authorize: (mid, aid) => authorize(knex, userId, mid, aid, rbacScope),
                 verifyPassword: (plain: string) => verifyPasswordAgainstStoredHash(plain, storedPw),
                 hashPassword: (plain: string) => bcrypt.hash(plain, 10),

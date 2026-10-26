@@ -16,6 +16,7 @@ import { menuRowsToTreePayload } from './menuTree.js';
 import { buildRealtimeBootPayload } from '../config/realtimeConfig.js';
 import { resolveRepoRoot } from './moduleLoader.js';
 import { sharedModuleCandidates } from '../config/paths.js';
+import { buildDemoBootSection, resolveDemoImpersonation } from './fwDemoMode.js';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -34,6 +35,8 @@ type UiAppearanceBoot = {
     ui_accent_catalog?: unknown[];
     ui_branding: Record<string, string>;
     ui_defaults?: { theme_mode?: string; menu_layout?: string };
+    /** Kosong = tidak mengatur; first-load grup dan param10 tetap lebih dulu. */
+    ui_startup_module_id?: string;
 };
 
 /** Muat konfigurasi tampilan dari fw_meta (modul _shared; aman jika tabel belum ada). */
@@ -220,27 +223,47 @@ export async function buildBootPayload(
         env.fw.kodeClient,
     );
 
-    const activeGroupId = await syncSessionActiveGroupId(knex, user.user_id, sessionId);
-    const groups = await listUserGroups(knex, user.user_id);
+    /** Actor = JWT; efektif = persona bila mode demo impersonating. */
+    const demoResolved = await resolveDemoImpersonation(knex, env, user, sessionId);
+    const effectiveUser = demoResolved.effectiveUser;
+    const sessionOwnerUserId = demoResolved.actorUser.user_id;
+
+    const activeGroupId = await syncSessionActiveGroupId(knex, effectiveUser.user_id, sessionId, {
+        sessionOwnerUserId,
+    });
+    const groups = await listUserGroups(knex, effectiveUser.user_id);
 
     const rbacScopeGroup =
         activeGroupId === SESSION_GROUP_ALL || activeGroupId === null ? null : activeGroupId;
 
-    const modulesRows = await getUserModules(knex, user.user_id, { activeGroupId: rbacScopeGroup });
+    const modulesRows = await getUserModules(knex, effectiveUser.user_id, {
+        activeGroupId: rbacScopeGroup,
+    });
     const tree = menuRowsToTreePayload(modulesRows);
 
-    const permissionsList = await getUserPermissions(knex, user.user_id, { activeGroupId: rbacScopeGroup });
+    const permissionsList = await getUserPermissions(knex, effectiveUser.user_id, {
+        activeGroupId: rbacScopeGroup,
+    });
     const permissions = encryptPermissionsValue(permissionsList, env.fw);
 
     const uiAppearance = await loadUiAppearanceForBoot(knex);
-    const userContext = await loadUserDomainContextForBoot(knex, user);
+    const userContext = await loadUserDomainContextForBoot(knex, effectiveUser);
+
+    const userPayload = serializeUserForApi(effectiveUser);
+    if (demoResolved.impersonating) {
+        const baseNama = String(userPayload.nama ?? userPayload.username ?? '').trim() || 'User';
+        userPayload.nama = `${baseNama} (Demo)`;
+    }
+
+    const demoSection = await buildDemoBootSection(knex, env, demoResolved);
 
     return {
-        user: serializeUserForApi(user),
+        user: userPayload,
         user_context: userContext,
         modules: tree,
         groups,
         active_group_id: activeGroupId,
+        demo: demoSection,
         config: {
             app_name: env.fw.appName,
             app_sub_name: env.fw.appSubName,
@@ -280,6 +303,7 @@ export async function buildBootPayload(
                 theme_mode: 'light',
                 menu_layout: 'vertical',
             },
+            ui_startup_module_id: uiAppearance.ui_startup_module_id ?? '',
         },
         session_id: sessionId,
         permissions,

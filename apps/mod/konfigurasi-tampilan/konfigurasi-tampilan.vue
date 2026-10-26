@@ -89,6 +89,8 @@ import CfgOptionalColorField from './CfgOptionalColorField.vue';
 import CfgAccentCatalogEditor from './CfgAccentCatalogEditor.vue';
 import CfgBrandLogoField from './CfgBrandLogoField.vue';
 import CfgEnvSecretGenerator from './CfgEnvSecretGenerator.vue';
+import CfgLoginMediaPanel from './CfgLoginMediaPanel.vue';
+import CfgBerandaShortcutPanel from './CfgBerandaShortcutPanel.vue';
 import { FW_APPEARANCE_PRESETS_FALLBACK } from '@/utils/fwAppearancePresets';
 import { applyDocumentBranding, normalizeBranding } from '@/utils/fwBranding';
 import './konfigurasi-tampilan.css';
@@ -113,15 +115,20 @@ const canImportAppearance = computed(
 const activeTab = ref('tema');
 
 /**
- * Grup utama: Tema, Branding, Layout, Komponen, plus utilitas Environment (generate kunci rahasia).
+ * Grup utama: Tema, Branding, Latar Login, Beranda, Layout, Komponen, plus utilitas Environment.
  */
 const CONFIG_TABS = [
     { value: 'tema', label: 'Tema', icon: 'pi pi-palette' },
     { value: 'branding', label: 'Branding', icon: 'pi pi-image' },
+    { value: 'login-media', label: 'Latar Login', icon: 'pi pi-images' },
+    { value: 'beranda', label: 'Beranda', icon: 'pi pi-home' },
     { value: 'layout', label: 'Layout', icon: 'pi pi-objects-column' },
     { value: 'komponen', label: 'Komponen', icon: 'pi pi-sliders-h' },
     { value: 'environment', label: 'Environment', icon: 'pi pi-key' },
 ];
+
+/** meta_key modul pembuka default sistem. Kosong = tetap dashboard. */
+const FW_STARTUP_MODULE_META = 'ui-startup-module-id';
 
 /** Tab Environment: utilitas secret, tanpa pratinjau tampilan. */
 const isEnvTab = computed(() => activeTab.value === 'environment');
@@ -311,10 +318,22 @@ const brandingPaths = ref({
 });
 /** Cache-bust pratinjau logo setelah unggah/hapus. */
 const brandCacheKey = ref(Date.now());
+/** Media slideshow latar login (terpisah dari slot login-bg). */
+const loginMediaItems = ref([]);
+/** Picklist modul aktif untuk modul pembuka default. */
+const startupModulePicklist = ref([]);
 /** Katalog aksen kustom (diserialisasi ke ui-accent-catalog saat simpan). */
 const accentCatalog = ref([...FW_ACCENT_CATALOG_DEFAULTS]);
 
 // ── 4. COMPUTED ─────────────────────────────────────────
+/** Opsi Select modul pembuka (kosong = Dashboard bawaan). */
+const startupModuleSelectOptions = computed(() =>
+    startupModulePicklist.value.map((m) => ({
+        label: m.label || m.name || m.module_id,
+        value: m.module_id,
+    })),
+);
+
 const fieldByKey = computed(() => {
     const map = {};
     for (const f of fields.value) {
@@ -383,26 +402,6 @@ const catalogSwatchColors = computed(() => {
     return out;
 });
 
-/** Badge pratinjau soft (severity + katalog) untuk panel kanan. */
-const softPreviewBadges = computed(() => {
-    const severity = SEMANTIC_ACCENT_ROWS.map((row) => ({
-        id: row.role,
-        label: row.label,
-        solid: severitySwatchColors.value[row.role]?.solid,
-        soft: severitySwatchColors.value[row.role]?.soft,
-    }));
-    const catalog = (accentCatalog.value ?? []).map((e) => {
-        const id = String(e?.id ?? '').trim();
-        return {
-            id,
-            label: String(e?.label ?? id).trim() || id,
-            solid: catalogSwatchColors.value[id]?.solid,
-            soft: catalogSwatchColors.value[id]?.soft,
-        };
-    }).filter((b) => b.id);
-    return [...severity, ...catalog];
-});
-
 const isSidebarGradientMode = computed(
     () => String(formValues.value['ui-sidebar-bg-mode'] ?? 'solid').toLowerCase() === 'gradient',
 );
@@ -452,58 +451,6 @@ const sidebarBorderEnabled = computed({
             };
         }
     },
-});
-
-/** CSS variables ter-scope pada frame pratinjau kanan. */
-const previewFrameStyle = computed(() => {
-    const theme = themeFromFormValues(formValues.value);
-    const css = {
-        ...buildSidebarAppearanceCssVars(formValues.value),
-        ...buildHeaderAppearanceCssVars(formValues.value),
-    };
-
-    for (const f of fields.value) {
-        if (!f.css_var) {
-            continue;
-        }
-        const val = String(formValues.value[f.meta_key] ?? '').trim() || f.default_value;
-        if (val) {
-            css[f.css_var] = val;
-        }
-    }
-
-    const surfaceMuted = twTokenToHex(theme.surfaceMuted);
-    const surface = twTokenToHex(theme.surface);
-    if (surfaceMuted) {
-        css['--fw-bg'] = surfaceMuted;
-    }
-    if (surface) {
-        css['--fw-bg2'] = surface;
-    }
-    const textHex = twTokenToHex(theme.text);
-    const borderHex = twTokenToHex(theme.border);
-    const primaryHex = twTokenToHex(theme.primary);
-    if (textHex) {
-        css['--fw-text'] = textHex;
-    }
-    if (borderHex) {
-        css['--fw-border'] = borderHex;
-    }
-    if (primaryHex) {
-        css['--fw-accent'] = primaryHex;
-    }
-
-    Object.assign(css, tableStyleToCssVars(tableStyleFromFormValues(formValues.value)));
-    Object.assign(css, formStyleToCssVars(formStyleFromFormValues(formValues.value)));
-    Object.assign(css, softAccentToCssVars(theme, softValuesFromMeta(formValues.value)));
-    Object.assign(
-        css,
-        accentCatalogToCssVars(
-            parseAccentCatalog(formValues.value[FW_ACCENT_CATALOG_META] || serializeAccentCatalog(accentCatalog.value)),
-        ),
-    );
-
-    return css;
 });
 
 /** Gaya mock kontrol form di panel pratinjau (mengikuti nilai form saat ini). */
@@ -580,18 +527,6 @@ const typographyPreviewStyle = computed(() => {
         '--cfg-typo-md': md,
     };
 });
-
-/** Kelas & gaya pratinjau tabel di panel kanan. */
-const tablePreviewClass = computed(() => ({
-    'cfg-table-preview': true,
-    'cfg-table-preview--no-vertical': String(formValues.value['ui-table-vertical-border'] ?? '0') !== '1',
-    'cfg-table-preview--striped': String(formValues.value['ui-table-striped'] ?? '1').trim() !== '0',
-    'cfg-table-preview--no-hover': String(formValues.value['ui-table-row-hover'] ?? '1').trim() === '0',
-}));
-
-const tablePreviewHeaderStyle = computed(() => ({
-    background: String(formValues.value['ui-table-header-bg'] ?? '#f1f5f9').trim() || '#f1f5f9',
-}));
 
 // ── 5. METHODS ──────────────────────────────────────────
 function syncFormFromFields() {
@@ -787,6 +722,10 @@ function buildAppearancePayloadFromForm() {
             FW_FORM_FIELD_DEFS.find((x) => x.meta_key === meta_key);
         // Soft kosong = otomatis; katalog / daftar font kustom = JSON (jangan timpa dengan default teks)
         let val = String(formValues.value[meta_key] ?? '').trim();
+        // Kosong = tidak mengatur; jangan isi ulang dengan nilai lain.
+        if (meta_key === FW_STARTUP_MODULE_META) {
+            return { meta_key, value: val };
+        }
         if (
             !val &&
             meta_key !== FW_ACCENT_CATALOG_META &&
@@ -942,7 +881,9 @@ async function load() {
             favicon: String(payload.branding?.favicon ?? '').trim(),
             login_bg: String(payload.branding?.login_bg ?? '').trim(),
         };
+        loginMediaItems.value = Array.isArray(payload.login_media) ? payload.login_media : [];
         syncFormFromFields();
+        void loadStartupModulePicklist();
     } catch (e) {
         error.value = e.message ?? 'Gagal memuat konfigurasi';
     } finally {
@@ -967,6 +908,11 @@ function applyAppearanceResultToAuth(payload, fallback = {}) {
                 payload.ui_accent_catalog ?? fallback.ui_accent_catalog ?? auth.config?.ui_accent_catalog,
             ui_branding: normalizeBranding(payload.ui_branding ?? auth.config?.ui_branding),
             ui_defaults: payload.ui_defaults ?? fallback.ui_defaults ?? auth.config?.ui_defaults,
+            ui_startup_module_id:
+                payload.ui_startup_module_id ??
+                fallback.ui_startup_module_id ??
+                auth.config?.ui_startup_module_id ??
+                '',
         },
     });
     applyFwAppearanceConfig(auth.config);
@@ -991,6 +937,7 @@ async function save() {
             ui_soft,
             ui_accent_catalog,
         } = buildAppearancePayloadFromForm();
+        const ui_startup_module_id = String(formValues.value[FW_STARTUP_MODULE_META] ?? '').trim();
         const res = await module('konfigurasi-tampilan', 'data', 'save', { items });
         const payload = res.result?.result ?? res.result ?? {};
         applyAppearanceResultToAuth(payload, {
@@ -1002,6 +949,7 @@ async function save() {
             ui_header_prefs,
             ui_soft,
             ui_accent_catalog,
+            ui_startup_module_id,
         });
         toast.success(res.message ?? 'Konfigurasi tampilan disimpan');
         await load();
@@ -1213,6 +1161,22 @@ function onBrandLogoDeleted(payload) {
     applyBrandingPayload(payload);
 }
 
+/** Muat picklist modul untuk Select modul pembuka. */
+async function loadStartupModulePicklist() {
+    try {
+        const res = await module('konfigurasi-tampilan', 'picklist', 'modules', {});
+        const rows = Array.isArray(res.result) ? res.result : (res.result?.result ?? []);
+        startupModulePicklist.value = Array.isArray(rows) ? rows : [];
+    } catch {
+        startupModulePicklist.value = [];
+    }
+}
+
+/** Setelah media latar login berubah. */
+function onLoginMediaChanged(items) {
+    loginMediaItems.value = Array.isArray(items) ? items : [];
+}
+
 // ── 6. LIFECYCLE ───────────────────────────────────────
 onMounted(() => load());
 
@@ -1277,7 +1241,7 @@ watch(
                                 Generate kunci rahasia (otentikasi &amp; enkripsi) — salin manual ke konfigurasi.
                             </template>
                             <template v-else>
-                                Warna, branding, layout, dan komponen — pratinjau di panel kanan (layar lebar).
+                                Warna, branding, layout, dan komponen.
                             </template>
                         </span>
                     </div>
@@ -1748,6 +1712,39 @@ watch(
                                     
                                     </TabPanel>
 
+                                    <TabPanel value="login-media">
+                                        <div class="cfg-section-head">
+                                            <div>
+                                                <h2>Media latar halaman login</h2>
+                                                <p class="m-0 mt-1 text-xs text-color-secondary">
+                                                    Kelola gambar dan video tambahan. Latar tunggal tetap di tab Branding.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <CfgLoginMediaPanel
+                                            :items="loginMediaItems"
+                                            :can-manage="can('login_media_upload') || can('login_media_delete')"
+                                            @changed="onLoginMediaChanged"
+                                        />
+                                    </TabPanel>
+
+                                    <TabPanel value="beranda">
+                                        <div class="cfg-section-head">
+                                            <div>
+                                                <h2>Shortcut Beranda</h2>
+                                                <p class="m-0 mt-1 text-xs text-color-secondary">
+                                                    Kelola pintasan. Shortcut modul hanya tampil bagi pengguna yang
+                                                    memiliki akses modul tersebut.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <CfgBerandaShortcutPanel
+                                            :can-manage="
+                                                can('shortcut_insert') || can('shortcut_update') || can('shortcut_delete')
+                                            "
+                                        />
+                                    </TabPanel>
+
                                     <TabPanel value="layout">
                                         <div class="cfg-layout-stack">
                                             <p class="m-0 text-xs text-color-secondary leading-relaxed">
@@ -2136,6 +2133,37 @@ watch(
                                                                 :aria-label="field.label"
                                                             />
                                                         </div>
+                                                    </div>
+                                                </div>
+
+                                                <div class="cfg-layout-subcard mb-3">
+                                                    <h3 class="cfg-layout-subcard__title">Modul pembuka setelah login</h3>
+                                                    <p class="m-0 mb-3 text-xs text-color-secondary">
+                                                        Dipakai hanya jika modul pembuka grup dan First Load pengguna
+                                                        kosong. Kosongkan agar tetap membuka Dashboard. Pengaturan per
+                                                        grup tetap di manajemen grup.
+                                                    </p>
+                                                    <div class="flex flex-column gap-2 min-w-0">
+                                                        <label
+                                                            :for="`cfg-${FW_STARTUP_MODULE_META}`"
+                                                            class="font-medium text-sm m-0"
+                                                        >
+                                                            Default sistem
+                                                        </label>
+                                                        <Select
+                                                            :input-id="`cfg-${FW_STARTUP_MODULE_META}`"
+                                                            v-model="formValues[FW_STARTUP_MODULE_META]"
+                                                            :options="startupModuleSelectOptions"
+                                                            option-label="label"
+                                                            option-value="value"
+                                                            class="w-full"
+                                                            size="small"
+                                                            show-clear
+                                                            filter
+                                                            fluid
+                                                            placeholder="Dashboard (bawaan)"
+                                                            aria-label="Modul pembuka default sistem"
+                                                        />
                                                     </div>
                                                 </div>
 
@@ -2776,186 +2804,6 @@ watch(
                             </Tabs>
                         </div>
                     </div>
-
-                    <aside
-                        v-if="!isEnvTab"
-                        class="cfg-preview-col cfg-preview-shell"
-                        aria-label="Pratinjau tampilan"
-                    >
-                        <p class="cfg-preview-shell__title">Pratinjau langsung</p>
-                        <div class="cfg-preview-frame" :style="previewFrameStyle">
-                            <header class="cfg-preview-headerbar" aria-hidden="true">
-                                <div class="cfg-preview-headerbar-brand">
-                                    <i class="pi pi-th-large" aria-hidden="true" />
-                                </div>
-                                <span class="cfg-preview-headerbar-title">Halaman Modul</span>
-                                <div class="cfg-preview-headerbar-actions">
-                                    <i
-                                        v-if="!previewHeaderTabsVisible"
-                                        class="pi pi-clone text-sm"
-                                        aria-hidden="true"
-                                        title="Daftar tab (pratinjau)"
-                                    />
-                                    <i class="pi pi-bell" aria-hidden="true" />
-                                    <span class="cfg-preview-headerbar-avatar" />
-                                </div>
-                            </header>
-                            <div
-                                v-if="previewHeaderTabsVisible"
-                                class="cfg-preview-tabbar"
-                                aria-hidden="true"
-                            >
-                                <span class="cfg-preview-tab cfg-preview-tab--active">Dashboard</span>
-                                <span class="cfg-preview-tab">Modul contoh</span>
-                            </div>
-                            <div class="cfg-preview-body-row">
-                            <nav class="cfg-preview-sidebar" aria-hidden="true">
-                        <div class="cfg-preview-sidebar-item cfg-preview-sidebar-item--active">
-                            <i class="pi pi-th-large" aria-hidden="true" />
-                            <span>Dashboard</span>
-                        </div>
-                        <div class="cfg-preview-sidebar-item">
-                            <i class="pi pi-chart-line" aria-hidden="true" />
-                            <span>Analytics</span>
-                        </div>
-                        <div class="cfg-preview-sidebar-item">
-                            <i class="pi pi-file" aria-hidden="true" />
-                            <span>Docs</span>
-                        </div>
-                        <div class="cfg-preview-sidebar-item mt-auto">
-                            <i class="pi pi-question-circle" aria-hidden="true" />
-                            <span>Help</span>
-                        </div>
-                    </nav>
-                    <div class="cfg-preview-main">
-                        <div class="cfg-preview-body">
-                            <div class="flex align-items-center justify-content-between gap-2 mb-3">
-                                <span class="font-semibold text-sm">Pratinjau Langsung</span>
-                                <Button label="New Action" icon="pi pi-plus" size="small" class="text-xs" />
-                            </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
-                                <div class="cfg-preview-stat">
-                                    <span class="text-xs text-color-secondary block">Total Users</span>
-                                    <span class="font-bold text-lg block">2,543</span>
-                                    <span class="text-xs text-green-600">↑ 12%</span>
-                                </div>
-                                <div class="cfg-preview-stat">
-                                    <span class="text-xs text-color-secondary block">Sessions</span>
-                                    <span class="font-bold text-lg block">841</span>
-                                    <span class="text-xs text-red-500">↓ 3%</span>
-                                </div>
-                                <div class="cfg-preview-stat">
-                                    <span class="text-xs text-color-secondary block">Load</span>
-                                    <span class="font-bold text-lg block">24%</span>
-                                    <span
-                                        class="block mt-1 border-round surface-200 overflow-hidden"
-                                        style="height: 4px"
-                                        aria-hidden="true"
-                                    >
-                                        <span
-                                            class="block h-full"
-                                            style="width: 24%; background: var(--fw-accent)"
-                                        />
-                                    </span>
-                                </div>
-                            </div>
-                            <div class="cfg-preview-soft mb-3" aria-hidden="true">
-                                <span class="cfg-preview-soft__label">Badge soft</span>
-                                <div class="cfg-preview-soft__row">
-                                    <span
-                                        v-for="badge in softPreviewBadges"
-                                        :key="`soft-badge-${badge.id}`"
-                                        class="cfg-preview-soft__pill"
-                                        :style="{
-                                            background: badge.soft,
-                                            color: badge.solid,
-                                        }"
-                                    >
-                                        {{ badge.label }}
-                                    </span>
-                                </div>
-                            </div>
-                            <div
-                                class="cfg-table-preview mb-3"
-                                :class="tablePreviewClass"
-                                role="presentation"
-                                aria-hidden="true"
-                            >
-                                <table
-                                    class="cfg-table-preview__grid w-full"
-                                    :style="{
-                                        fontSize: formValues[FW_TABLE_FONT_SIZE_META] || undefined,
-                                        '--cfg-preview-row-height': tableStyleFromFormValues(formValues).rowHeight,
-                                    }"
-                                >
-                                    <thead>
-                                        <tr>
-                                            <th :style="tablePreviewHeaderStyle">No.</th>
-                                            <th :style="tablePreviewHeaderStyle">
-                                                Nama
-                                                <i
-                                                    v-if="formValues['ui-table-sort-enabled'] === '1'"
-                                                    class="pi pi-sort-alt text-color-secondary ml-1"
-                                                    aria-hidden="true"
-                                                />
-                                            </th>
-                                            <th :style="tablePreviewHeaderStyle">Status</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr>
-                                            <td>1</td>
-                                            <td>Contoh baris</td>
-                                            <td><span class="cfg-table-preview__tag">Aktif</span></td>
-                                        </tr>
-                                        <tr>
-                                            <td>2</td>
-                                            <td>Data lain</td>
-                                            <td><span class="cfg-table-preview__tag cfg-table-preview__tag--muted">Draft</span></td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div class="cfg-form-preview mb-3" role="presentation" aria-hidden="true">
-                                <span class="cfg-form-preview__label">Form &amp; kontrol</span>
-                                <div class="cfg-form-preview__row">
-                                    <span class="cfg-form-preview__field" :style="formPreviewStyles.input">
-                                        Input normal
-                                    </span>
-                                    <span class="cfg-form-preview__field" :style="formPreviewStyles.focus">
-                                        Fokus
-                                    </span>
-                                </div>
-                                <div class="cfg-form-preview__row">
-                                    <span class="cfg-form-preview__field" :style="formPreviewStyles.readonly">
-                                        Readonly
-                                    </span>
-                                    <span class="cfg-form-preview__field" :style="formPreviewStyles.disabled">
-                                        Disabled
-                                    </span>
-                                </div>
-                                <div class="cfg-form-preview__row">
-                                    <span class="cfg-form-preview__button" :style="formPreviewStyles.button">
-                                        <i class="pi pi-check text-xs" aria-hidden="true" />
-                                        Simpan
-                                    </span>
-                                    <span
-                                        class="cfg-form-preview__field cfg-form-preview__field--select"
-                                        :style="formPreviewStyles.input"
-                                    >
-                                        Pilihan
-                                        <i class="pi pi-chevron-down text-xs" aria-hidden="true" />
-                                    </span>
-                                </div>
-                            </div>
-                            <div class="cfg-preview-placeholder text-xs">
-                                Warna tema, kartu, style tabel (AppTable), dan form &amp; kontrol.
-                            </div>
-                        </div>
-                    </div>
-                            </div>
-                        </div>
-                    </aside>
                 </div>
             </template>
         </Card>

@@ -135,6 +135,8 @@ const initials = computed(() => {
 const displayName = computed(() => auth.user?.nama || auth.user?.username || 'User');
 
 const switchGroupLoading = ref(false);
+/** Loading ganti / hentikan persona demo. */
+const demoPersonaLoading = ref(false);
 
 /** Konfigurasi logo branding dari boot. */
 const uiBranding = computed(() => normalizeBranding(auth.config?.ui_branding));
@@ -212,6 +214,42 @@ async function onSwitchActiveGroup(groupId) {
     }
 }
 
+/** Tampilkan blok persona di menu profil (akun demo + mode on). */
+const showDemoPersonaMenu = computed(() => auth.isDemoAccount);
+
+/** Daftar persona dari boot. */
+const demoPersonaItems = computed(() => auth.demoPersonas);
+
+/** Pilih persona demo lalu reload. */
+async function onPickDemoPersona(userId) {
+    const uid = userId != null ? String(userId).trim() : '';
+    if (!uid) {
+        return;
+    }
+    demoPersonaLoading.value = true;
+    userMenuRef.value?.hide();
+    try {
+        await auth.demoImpersonate(uid);
+    } catch (e) {
+        const msg = e.response?.data?.message || e.message || 'Gagal masuk sebagai persona';
+        toast(msg, 'error');
+        demoPersonaLoading.value = false;
+    }
+}
+
+/** Hentikan impersonasi demo. */
+async function onStopDemoPersona() {
+    demoPersonaLoading.value = true;
+    userMenuRef.value?.hide();
+    try {
+        await auth.demoStop();
+    } catch (e) {
+        const msg = e.response?.data?.message || e.message || 'Gagal menghentikan mode demo';
+        toast(msg, 'error');
+        demoPersonaLoading.value = false;
+    }
+}
+
 function openProfile() {
     userMenuRef.value?.hide();
     resetProfileForm();
@@ -222,6 +260,14 @@ function openProfile() {
 function openMyProfilePage() {
     userMenuRef.value?.hide();
     modulesStore.openModule('fw-my-profile');
+}
+
+/** Klik header menu user — skip untuk akun demo (profil tetap milik actor, bukan persona). */
+function onUserMenuHeaderClick() {
+    if (auth.isDemoAccount) {
+        return;
+    }
+    openMyProfilePage();
 }
 
 function resetProfileForm() {
@@ -842,7 +888,11 @@ async function applyAvatarUrl() {
                 :dismissable="true"
                 :pt="{ root: { class: 'fw-user-menu-panel' } }"
             >
-                <div class="fw-user-menu-header" @click="openMyProfilePage">
+                <div
+                    class="fw-user-menu-header"
+                    :class="{ 'fw-user-menu-header--static': auth.isDemoAccount }"
+                    @click="onUserMenuHeaderClick"
+                >
                     <Avatar :image="auth.user?.avatar || null" :label="auth.user?.avatar ? null : initials"
                         shape="circle" size="large" class="fw-menu-avatar" />
                     <div class="fw-user-menu-info">
@@ -876,12 +926,51 @@ async function applyAvatarUrl() {
                         Hak akses menu mengikuti grup yang dipilih
                     </span>
                 </div>
+                <div
+                    v-if="showDemoPersonaMenu"
+                    class="fw-user-menu-groups fw-user-menu-demo"
+                >
+                    <span class="fw-user-menu-groups-label">Masuk sebagai (Demo)</span>
+                    <span class="fw-user-menu-groups-hint">
+                        Pilih user persona. Hak akses dan data mengikuti user tersebut.
+                    </span>
+                    <div v-if="demoPersonaItems.length === 0" class="fw-user-menu-groups-hint">
+                        Belum ada persona. Admin menambahkan lewat modul Pengaturan Demo.
+                    </div>
+                    <button
+                        v-for="p in demoPersonaItems"
+                        :key="p.user_id"
+                        type="button"
+                        class="fw-menu-item"
+                        :disabled="demoPersonaLoading"
+                        :aria-current="auth.isDemoImpersonating && auth.user?.user_id === p.user_id ? 'true' : undefined"
+                        @click="onPickDemoPersona(p.user_id)"
+                    >
+                        <i class="pi pi-user" aria-hidden="true" />
+                        <span>{{ p.label || p.nama || p.username }}</span>
+                    </button>
+                    <button
+                        v-if="auth.isDemoImpersonating"
+                        type="button"
+                        class="fw-menu-item"
+                        :disabled="demoPersonaLoading"
+                        @click="onStopDemoPersona"
+                    >
+                        <i class="pi pi-times-circle" aria-hidden="true" />
+                        <span>Hentikan mode demo</span>
+                    </button>
+                </div>
                 <div class="fw-user-menu-actions">
                     <button v-if="0" type="button" class="fw-menu-item" @click="openProfile">
                         <i class="pi pi-user-edit" aria-hidden="true"></i>
                         <span>Edit Profil</span>
                     </button>
-                    <button type="button" class="fw-menu-item" @click="openMyProfilePage">
+                    <button
+                        v-if="!auth.isDemoAccount"
+                        type="button"
+                        class="fw-menu-item"
+                        @click="openMyProfilePage"
+                    >
                         <i class="pi pi-id-card" aria-hidden="true"></i>
                         <span>Profil Saya</span>
                     </button>
@@ -1913,6 +2002,14 @@ async function applyAvatarUrl() {
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
+}
+
+.fw-user-menu-header--static {
+    cursor: default;
+}
+
+.fw-user-menu-demo .fw-menu-item[aria-current='true'] {
+    background: color-mix(in srgb, var(--p-primary-color, #3b82f6) 12%, transparent);
 }
 
 .fw-user-menu-groups-label {

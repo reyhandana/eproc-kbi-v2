@@ -20,3 +20,16 @@ export function resolvePreviewUrlForBrowser(apiUrl) {
   }
   return raw;
 }
+
+/**
+ * URL pratinjau media latar login di disk publik `/storage/login/{name}`.
+ * @param {string} fileName basename berkas
+ * @param {string|number} [cacheKey] cache-bust query
+ */
+export function resolveLoginMediaPreviewUrl(fileName, cacheKey = '') {
+  const name = String(fileName ?? '').trim().replace(/\\/g, '/').split('/').pop();
+  if (!name || name === '.' || name === '..') return '';
+  if (!/^[a-zA-Z0-9._-]+$/.test(name)) return '';
+  const q = cacheKey !== '' && cacheKey != null ? `?v=${encodeURIComponent(String(cacheKey))}` : '';
+  return `/storage/login/${encodeURIComponent(name)}${q}`;
+}

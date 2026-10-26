@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
 import { AUTH_PERSIST_MODE_KEY, useAuthStore } from '@/stores/auth';
@@ -11,7 +11,11 @@ import {
     resolveAppDisplayName,
 } from '@/utils/fwBranding';
 import { ensureFwGoogleFontFromCssVars } from '@/utils/fwGoogleFontLoader';
+import { resolveLoginMediaPreviewUrl } from '@/utils/previewUrl';
 import welcomeArt from '../../img/Welcoming Business Professional Illustration.png';
+
+/** Interval rotasi slideshow latar login (ms). Hanya jalan bila ada unggahan. */
+const LOGIN_BG_ROTATE_MS = 5000;
 
 /** true: tautan kembali membuka portal /front. */
 const usePublicPage = String(import.meta.env.USE_PUBLIC_PAGE ?? '').trim().toLowerCase() === 'true';
@@ -57,11 +61,62 @@ const captchaAnswer = ref('');
 
 /** Konfigurasi branding publik (favicon dan nama). */
 const loginBranding = ref({ ...FW_BRANDING_DEFAULTS });
+/** Media slideshow dari unggahan admin. Kosong = ilustrasi bawaan. */
+const remoteLoginMedia = ref([]);
+/** Indeks slide yang sedang tampil. */
+const activeBgIndex = ref(0);
+/** Timer rotasi slideshow. */
+let loginBgRotateTimer = null;
 
 /** Nama aplikasi pada kaki halaman. */
 const appName = computed(() =>
     resolveAppDisplayName(loginBranding.value, envAppName.value),
 );
+
+/** Slide dari unggahan. Kosong berarti halaman tetap memakai ilustrasi bawaan. */
+const loginSlides = computed(() =>
+    remoteLoginMedia.value.map((row) => ({
+        url: resolveLoginMediaPreviewUrl(row.name),
+        type: row.type === 'video' ? 'video' : 'image',
+        key: row.name,
+    })),
+);
+
+/** Slide aktif, atau null bila tidak ada unggahan. */
+const activeSlide = computed(() => loginSlides.value[activeBgIndex.value] ?? null);
+
+/** Hentikan rotasi slideshow. */
+function stopLoginBackgroundRotation() {
+    if (loginBgRotateTimer != null) {
+        clearInterval(loginBgRotateTimer);
+        loginBgRotateTimer = null;
+    }
+}
+
+/** Putar slide bila ada lebih dari satu berkas. */
+function startLoginBackgroundRotation() {
+    stopLoginBackgroundRotation();
+    if (loginSlides.value.length <= 1) {
+        return;
+    }
+    loginBgRotateTimer = setInterval(() => {
+        activeBgIndex.value = (activeBgIndex.value + 1) % loginSlides.value.length;
+    }, LOGIN_BG_ROTATE_MS);
+}
+
+/** Muat daftar media latar. Gagal atau kosong tidak mengubah ilustrasi bawaan. */
+const loadLoginMedia = async () => {
+    try {
+        const res = await axios.get('/api/auth/login-media');
+        const body = await unwrapApiBody(res.data);
+        const items = Array.isArray(body?.items) ? body.items : [];
+        remoteLoginMedia.value = items.filter((row) => row?.name);
+        activeBgIndex.value = 0;
+    } catch {
+        remoteLoginMedia.value = [];
+    }
+    startLoginBackgroundRotation();
+};
 
 /** Muat branding publik agar favicon dan nama dokumen ikut konfigurasi. */
 const loadBranding = async () => {
@@ -118,6 +173,11 @@ const forgot = () => {
 onMounted(() => {
     loadCaptcha();
     void loadBranding();
+    void loadLoginMedia();
+});
+
+onUnmounted(() => {
+    stopLoginBackgroundRotation();
 });
 
 /** Submit kredensial ke auth store lalu arahkan ke aplikasi. */
@@ -185,7 +245,17 @@ const submit = async () => {
                     </div>
                 </footer>
                 <div class="host" aria-hidden="true">
-                    <img class="art" :src="welcomeArt" alt="" />
+                    <img v-if="!activeSlide" class="art" :src="welcomeArt" alt="" />
+                    <video
+                        v-else-if="activeSlide.type === 'video'"
+                        class="art art-media"
+                        :src="activeSlide.url"
+                        muted
+                        autoplay
+                        loop
+                        playsinline
+                    />
+                    <img v-else class="art art-media" :src="activeSlide.url" alt="" />
                 </div>
             </section>
 
@@ -492,6 +562,14 @@ const submit = async () => {
     margin-top: 72px;
     display: block;
     filter: drop-shadow(0 18px 28px #00163755);
+}
+
+.art-media {
+    width: 100%;
+    height: 100%;
+    margin-top: 0;
+    object-fit: cover;
+    filter: none;
 }
 
 .benefits {

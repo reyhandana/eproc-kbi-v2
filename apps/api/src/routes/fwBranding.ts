@@ -81,6 +81,27 @@ async function loadBrandingModule(): Promise<BrandingModule> {
     return merged;
 }
 
+type LoginMediaModule = {
+    listLoginMedia: () => Promise<Array<{ name: string; path: string; type: string }>>;
+};
+
+/** Muat helper media latar login. */
+async function loadLoginMediaModule(): Promise<LoginMediaModule | null> {
+    const root = resolveRepoRoot();
+    for (const filePath of sharedModuleCandidates(root, 'fwLoginMediaService')) {
+        if (!existsSync(filePath)) continue;
+        try {
+            const mod = (await import(pathToFileURL(filePath).href)) as LoginMediaModule;
+            if (typeof mod.listLoginMedia === 'function') {
+                return mod;
+            }
+        } catch {
+            /* coba path berikutnya */
+        }
+    }
+    return null;
+}
+
 /** Stream aset branding publik bila ada di disk. */
 async function sendBrandingAsset(
     reply: import('fastify').FastifyReply,
@@ -142,6 +163,18 @@ export async function registerFwBrandingRoutes(
                 },
                 reqId,
             );
+        }
+    });
+
+    /** Daftar media latar login (publik) untuk slideshow halaman masuk. */
+    app.get('/auth/login-media', async (req, reply) => {
+        const reqId = getReqId(req);
+        try {
+            const mediaMod = await loadLoginMediaModule();
+            const items = mediaMod ? await mediaMod.listLoginMedia() : [];
+            sendFwSuccess(reply, env.fw, { items }, reqId);
+        } catch {
+            sendFwSuccess(reply, env.fw, { items: [] }, reqId);
         }
     });
 

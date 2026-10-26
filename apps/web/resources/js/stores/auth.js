@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { decryptPayload, encryptPayload, unwrapApiBody } from '@/utils/crypto';
 import { disconnectFwRealtime } from '@/composables/useFwRealtime';
 import { useFwChatTypingStore } from '@/stores/fwChatTyping';
+import { markAllowRootApp } from '@/utils/fwAllowRootApp';
 
 /** Mode persistensi login — diset dari halaman login sebelum `login()`. */
 export const AUTH_PERSIST_MODE_KEY = 'fw-auth-persist-mode';
@@ -85,11 +86,22 @@ export const useAuthStore = defineStore('auth', {
         active_group_id: null,
         /** Konteks domain: instansi/jabatan/organisasi dari user_jabatan (boot). */
         user_context: null,
+        /**
+         * Mode demo dari boot: `{ mode_enabled, is_demo_account, impersonating, personas[] }`.
+         * Null bila server belum mengirim (FW lama).
+         */
+        demo: null,
         isLoaded: false,
     }),
     getters: {
         isLoggedIn: (state) => !!state.token,
         isAdmin: (state) => !!state.user?.isadmin,
+        /** Akun demo + FW_DEMO_MODE — boleh pilih persona di menu profil. */
+        isDemoAccount: (state) => Boolean(state.demo?.is_demo_account && state.demo?.mode_enabled),
+        /** Sedang impersonating persona. */
+        isDemoImpersonating: (state) => Boolean(state.demo?.impersonating),
+        /** Daftar persona aktif untuk menu profil. */
+        demoPersonas: (state) => (Array.isArray(state.demo?.personas) ? state.demo.personas : []),
     },
     actions: {
         async login(username, password, captcha = null) {
@@ -173,6 +185,7 @@ export const useAuthStore = defineStore('auth', {
             this.session_id = null;
             this.modules = [];
             this.permissions = [];
+            this.demo = null;
             this.moduleSlugById = {};
             this.config = {};
             this.realtime = { enabled: false, sse: false, ws: false, path: 'rt' };
@@ -230,6 +243,11 @@ export const useAuthStore = defineStore('auth', {
             this.permissions = Array.isArray(permissionsEnc)
                 ? permissionsEnc
                 : await decryptPayload(permissionsEnc ?? '');
+
+            this.demo =
+                body.demo && typeof body.demo === 'object'
+                    ? body.demo
+                    : { mode_enabled: false, is_demo_account: false, impersonating: false, personas: [] };
         },
         async boot() {
             const res = await axios.get('/api/fw/boot');
@@ -250,6 +268,33 @@ export const useAuthStore = defineStore('auth', {
             }
             await axios.post('/api/auth/switch-group', { group_id: gid });
 
+            /** USE_PUBLIC_PAGE: tanpa flag, reload `/` dialihkan ke portal /front. */
+            markAllowRootApp();
+            const base = (typeof import.meta.env.BASE_URL === 'string' ? import.meta.env.BASE_URL : '/')
+                .replace(/\/$/, '');
+            window.location.replace(`${base}/`);
+        },
+        /**
+         * Impersonate persona demo — reload penuh seperti switchGroup.
+         * @param {string} userId
+         */
+        async demoImpersonate(userId) {
+            const uid = userId != null ? String(userId).trim() : '';
+            if (!uid) {
+                throw new Error('Persona tidak valid');
+            }
+            await axios.post('/api/auth/demo-impersonate', { user_id: uid });
+
+            markAllowRootApp();
+            const base = (typeof import.meta.env.BASE_URL === 'string' ? import.meta.env.BASE_URL : '/')
+                .replace(/\/$/, '');
+            window.location.replace(`${base}/`);
+        },
+        /** Hentikan impersonasi — kembali ke akun demo tanpa otoritas. */
+        async demoStop() {
+            await axios.post('/api/auth/demo-stop', {});
+
+            markAllowRootApp();
             const base = (typeof import.meta.env.BASE_URL === 'string' ? import.meta.env.BASE_URL : '/')
                 .replace(/\/$/, '');
             window.location.replace(`${base}/`);
