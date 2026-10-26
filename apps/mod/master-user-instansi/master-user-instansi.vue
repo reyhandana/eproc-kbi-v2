@@ -305,7 +305,6 @@ onMounted(async () => {
         <header class="pl-head">
           <div class="min-w-0">
             <h1 class="pl-title">{{ pageTitle }}</h1>
-            <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
           </div>
           <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
             <Button

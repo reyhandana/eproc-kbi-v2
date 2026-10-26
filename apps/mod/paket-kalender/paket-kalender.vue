@@ -141,7 +141,6 @@ onMounted(loadRows);
       <header class="pk-head">
         <div>
           <h1 class="pk-title">{{ moduleTitle }}</h1>
-          <p v-if="moduleSubtitle" class="pk-subtitle">{{ moduleSubtitle }}</p>
         </div>
       </header>
 

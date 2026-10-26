@@ -1565,7 +1565,6 @@ onMounted(() => {
                         <i class="pi pi-users" aria-hidden="true" />
                         <span>Pengguna &amp; Group</span>
                     </h1>
-                    <p class="ugm-page-subtitle">Kelola akun pengguna dan keanggotaan group</p>
                 </div>
                 <div class="ugm-shell-header-actions flex flex-wrap align-items-center gap-2">
                     <Button

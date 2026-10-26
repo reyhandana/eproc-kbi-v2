@@ -201,7 +201,6 @@ onMounted(() => {
             <header class="kr-header">
                 <div>
                     <h1 class="kr-title">{{ moduleTitle }}</h1>
-                    <p v-if="moduleSubtitle" class="kr-subtitle">{{ moduleSubtitle }}</p>
                 </div>
             </header>
 

@@ -414,9 +414,6 @@ defineExpose({
         <h1 class="dsc-page-title">
           Peta Sebaran Customer &amp; Heatmap Order
         </h1>
-        <p class="dsc-page-subtitle">
-          Visualisasi sebaran customer dan kepadatan order di seluruh Indonesia.
-        </p>
       </div>
       <div class="dsc-header-actions">
         <button

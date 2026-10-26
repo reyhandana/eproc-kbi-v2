@@ -189,7 +189,6 @@ onUnmounted(() => window.removeEventListener('fw:vendor-profile-saved', onVendor
         <header class="pl-head" style="padding: 0.75rem 1rem 0">
           <div class="min-w-0">
             <h1 class="pl-title">{{ moduleTitle }}</h1>
-            <p v-if="breadcrumbGroup" class="pl-subtitle">{{ breadcrumbGroup }}</p>
           </div>
         </header>
         <Message severity="warn" :closable="false" class="vp-unlinked-msg">

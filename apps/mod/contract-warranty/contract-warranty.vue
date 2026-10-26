@@ -502,7 +502,7 @@ onMounted(() => {
       <header class="cw-head">
         <div>
           <h1 class="cw-title">Garansi &amp; Pemeliharaan</h1>
-          <p class="cw-sub">{{ contractTitle || 'Masa garansi, klaim kerusakan, dan pelepasan retensi.' }}</p>
+          <p v-if="contractTitle" class="cw-sub">{{ contractTitle }}</p>
         </div>
         <div class="cw-actions">
           <Button

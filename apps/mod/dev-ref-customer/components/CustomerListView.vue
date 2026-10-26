@@ -641,7 +641,6 @@ defineExpose({ reload: loadRows });
             <i class="ti ti-users" aria-hidden="true"></i>
             <span>Customer Management</span>
           </h1>
-          <p class="drc-page-subtitle">Manage your customers and monitor their order activity.</p>
         </div>
         <div class="drc-shell-header-actions flex flex-wrap align-items-center gap-2">
           <Button

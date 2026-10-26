@@ -385,9 +385,6 @@ function ratingBarWidth(pct) {
       <div class="ddc-page-header">
         <div>
           <h1 class="ddc-page-title">Dashboard</h1>
-          <p class="ddc-page-subtitle">
-            Monitor customers, orders, revenue, and activity in real-time.
-          </p>
         </div>
         <div class="ddc-header-actions">
           <div

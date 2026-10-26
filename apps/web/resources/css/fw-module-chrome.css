@@ -28,16 +28,12 @@
   h1.cb-title,
   h1.pk-title,
   h1.pp-title,
-  h1.ppv-title,
   h1.km-title,
   h1.kr-title,
   h1.ek-title,
   h1.fd-title,
   h1.vk-title,
-  h1.vke-title,
-  h1.vkv-title,
-  h1.kmv-title,
-  h1.kpv-title,
+  h1.pr-title,
   h1.drc-page-title,
   h1.ddc-page-title,
   h1.dsc-page-title,
@@ -47,6 +43,18 @@
   h1.lua-page-title,
   h1.ugm-page-title
 ) {
+  margin: 0;
+  color: var(--fw-text, #0f172a);
+  font-size: var(--fw-module-title-size);
+  line-height: var(--fw-module-title-line);
+  font-weight: var(--fw-module-title-weight);
+  letter-spacing: var(--fw-module-title-tracking);
+  text-transform: uppercase;
+}
+
+/* Presentation & profil (judul tanpa kelas list standar). */
+.fw-content .module-presentation .pr-hero h1.pr-title,
+.fw-content .module-fw-my-profile h1.text-xl {
   margin: 0;
   color: var(--fw-text, #0f172a);
   font-size: var(--fw-module-title-size);

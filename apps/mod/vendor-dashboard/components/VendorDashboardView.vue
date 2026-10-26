@@ -118,7 +118,6 @@ const quickLinks = [
                     <div class="dv-header-title">
                         <h1 class="dv-page-title">Selamat datang, {{ s.vendor.nama }}</h1>
                     </div>
-                    <p class="dv-page-subtitle">{{ pageSubtitle }}</p>
                     <div class="dv-header-meta">
                         <span>Kode Penyedia: <strong>{{ s.vendor.kode }}</strong></span>
                         <Tag

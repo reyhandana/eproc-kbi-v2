@@ -846,7 +846,6 @@ onMounted(async () => {
                         <i class="pi pi-shield" aria-hidden="true" />
                         Otoritas user &amp; group
                     </h1>
-                    <p class="duo-page-subtitle">{{ pageSubtitle }}</p>
                 </div>
                 <div class="duo-shell-header-actions flex flex-wrap align-items-center gap-2">
                     <Button

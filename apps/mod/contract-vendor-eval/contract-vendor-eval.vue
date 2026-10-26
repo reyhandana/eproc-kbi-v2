@@ -294,7 +294,7 @@ onUnmounted(() => {
       <header class="cve-head">
         <div>
           <h1 class="cve-title">Evaluasi Kinerja Vendor</h1>
-          <p class="cve-sub">{{ contractTitle || 'Nilai berbobot per kontrak. Penilaian final dikunci dan tidak menonaktifkan penyedia.' }}</p>
+          <p v-if="contractTitle" class="cve-sub">{{ contractTitle }}</p>
         </div>
         <div class="cve-actions">
           <Button

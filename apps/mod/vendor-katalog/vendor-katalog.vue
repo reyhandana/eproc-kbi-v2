@@ -187,7 +187,6 @@ onUnmounted(() => window.removeEventListener('fw:katalog-item-saved', onItemSave
             <header class="vk-header">
                 <div>
                     <h1 class="vk-title">{{ moduleTitle }}</h1>
-                    <p v-if="moduleSubtitle" class="vk-subtitle">{{ moduleSubtitle }}</p>
                 </div>
                 <Button label="Tambah item" icon="pi pi-plus" size="small" @click="openVendorKatalogCreate()" />
             </header>

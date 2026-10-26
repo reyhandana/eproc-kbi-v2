@@ -158,7 +158,6 @@ onMounted(() => {
             <header class="ek-header">
                 <div>
                     <h1 class="ek-title">{{ moduleTitle }}</h1>
-                    <p v-if="moduleSubtitle" class="ek-subtitle">{{ moduleSubtitle }}</p>
                 </div>
             </header>
 

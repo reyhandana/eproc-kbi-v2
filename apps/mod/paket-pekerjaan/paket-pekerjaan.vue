@@ -88,7 +88,6 @@ function goApply(row) {
       <header class="pl-head">
         <div class="min-w-0">
           <h1 class="pl-title">{{ moduleTitle }}</h1>
-          <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
         </div>
       </header>
 

@@ -956,9 +956,9 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: center;
     border-radius: 0.375rem;
-    border: 1px solid var(--fw-border, #e2e8f0);
-    background: var(--fw-bg2, #ffffff);
-    color: var(--fw-text-muted, #64748b);
+    border: 1px solid #d1d5db;
+    background: #e5e7eb;
+    color: #4b5563;
     box-shadow:
         0 1px 2px rgba(15, 23, 42, 0.06),
         0 2px 6px rgba(15, 23, 42, 0.08);
@@ -993,9 +993,9 @@ onBeforeUnmount(() => {
 }
 
 .fw-sidebar-collapse-toggle:hover {
-    color: var(--fw-text, #334155);
-    background: var(--fw-bg2, #ffffff);
-    border-color: color-mix(in srgb, var(--fw-border, #e2e8f0) 70%, var(--fw-text-muted, #64748b));
+    color: #374151;
+    background: #d1d5db;
+    border-color: #9ca3af;
     box-shadow:
         0 2px 4px rgba(15, 23, 42, 0.08),
         0 4px 10px rgba(15, 23, 42, 0.1);

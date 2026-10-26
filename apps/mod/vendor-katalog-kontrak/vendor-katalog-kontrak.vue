@@ -227,7 +227,6 @@ onMounted(() => {
 
             <header>
                 <h1 class="ek-title">{{ moduleTitle }}</h1>
-                <p v-if="moduleSubtitle" class="ek-subtitle">{{ moduleSubtitle }}</p>
             </header>
 
             <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>

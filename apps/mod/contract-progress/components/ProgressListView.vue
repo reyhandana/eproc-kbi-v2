@@ -103,7 +103,7 @@ function pct(value) {
     <header class="cp-head">
       <div>
         <h1 class="cp-title">{{ moduleTitle }}</h1>
-        <p class="cp-sub">{{ contractTitle || moduleSubtitle }}</p>
+        <p v-if="contractTitle" class="cp-sub">{{ contractTitle }}</p>
       </div>
       <div class="cp-actions">
         <Button

@@ -738,9 +738,6 @@ defineExpose({ reload: load });
             <i class="ti ti-shopping-cart" aria-hidden="true" />
             <span>Order &amp; Customer</span>
           </h1>
-          <p class="dsc-page-subtitle">
-            Kelola order dan data pelanggan terkait dalam satu daftar.
-          </p>
         </div>
         <div class="dsc-shell-header-actions flex flex-wrap align-items-center gap-2">
           <Button

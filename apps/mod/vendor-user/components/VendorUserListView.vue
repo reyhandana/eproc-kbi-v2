@@ -216,7 +216,6 @@ defineExpose({ reload: loadRows });
       <header class="pl-head">
         <div>
           <h1 class="pl-title">{{ moduleTitle }}</h1>
-          <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
         </div>
         <div class="flex flex-wrap align-items-center gap-2">
           <Button

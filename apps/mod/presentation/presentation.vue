@@ -164,8 +164,7 @@ onMounted(loadPage);
                 <div class="pr-hero__row">
                     <span class="pr-hero__tile" aria-hidden="true"><i class="pi pi-sitemap" /></span>
                     <div>
-                        <h1>{{ moduleTitle }}</h1>
-                        <p>{{ moduleSubtitle }}</p>
+                        <h1 class="pr-title">{{ moduleTitle }}</h1>
                     </div>
                 </div>
             </header>

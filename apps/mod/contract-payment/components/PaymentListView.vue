@@ -81,9 +81,10 @@ function canEditRow(status) {
     <header class="cpm-head">
       <div>
         <h1 class="cpm-title">Termin & Pembayaran</h1>
-        <p class="cpm-sub">
-          {{ contractTitle || 'Jadwal termin, tagihan, dan status bayar' }}
-          <template v-if="summary.current_value != null"> · Nilai berjalan {{ money(summary.current_value) }}</template>
+        <p v-if="contractTitle || summary.current_value != null" class="cpm-sub">
+          <template v-if="contractTitle">{{ contractTitle }}</template>
+          <template v-if="contractTitle && summary.current_value != null"> · </template>
+          <template v-if="summary.current_value != null">Nilai berjalan {{ money(summary.current_value) }}</template>
         </p>
       </div>
       <div class="cpm-actions">

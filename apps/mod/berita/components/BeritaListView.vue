@@ -177,7 +177,6 @@ onMounted(() => { void load(); });
         <header class="pl-head">
             <div>
                 <h1 class="pl-title">{{ moduleTitle }}</h1>
-                <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
             </div>
             <div class="pl-actions">
                 <Button :icon="summaryToggleIcon" :aria-label="summaryToggleLabel" severity="secondary" outlined size="small" @click="toggleSummary" />

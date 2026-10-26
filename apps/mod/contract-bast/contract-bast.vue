@@ -729,9 +729,7 @@ onMounted(boot);
       <header class="cb-head">
         <div>
           <h1 class="cb-title">Berita Acara Serah Terima</h1>
-          <p class="cb-sub">
-            {{ contractTitle || 'Pemeriksaan, temuan, dan BAST. Daftar awal menampilkan pelaksanaan.' }}
-          </p>
+          <p v-if="contractTitle" class="cb-sub">{{ contractTitle }}</p>
         </div>
         <div class="cb-actions">
           <Button

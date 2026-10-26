@@ -50,7 +50,6 @@ const breadcrumbGroup = computed(() => {
       <header class="pl-head">
         <div class="min-w-0">
           <h1 class="pl-title">{{ moduleTitle }}</h1>
-          <p v-if="moduleSubtitle" class="pl-subtitle">{{ moduleSubtitle }}</p>
         </div>
       </header>
       <SayaListView :module-id="MODULE_ID" @view="openPaketSayaView" @ikuti="openProcurementProcessVendor" @error="(m) => (pageError = m)" />

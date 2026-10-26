@@ -695,7 +695,6 @@ onMounted(async () => {
         <header class="pl-head mo-head">
           <div class="min-w-0">
             <h1 class="pl-title">{{ pageTitle }}</h1>
-            <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
           </div>
           <div class="pl-head-actions mo-head-actions">
             <div class="mo-search" aria-label="Cari unit atau jabatan">

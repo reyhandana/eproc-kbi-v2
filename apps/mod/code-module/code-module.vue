@@ -573,13 +573,6 @@ function onChildSetError(msg) {
             />
             <span>{{ codeModuleMainView === 'tree' ? 'Pratinjau menu' : 'Daftar Modul' }}</span>
           </h1>
-          <p class="cm-page-subtitle">
-            {{
-              codeModuleMainView === 'tree'
-                ? 'Kelola struktur menu sidebar: urutan, path folder, dan status modul.'
-                : 'Kelola registrasi modul, action RBAC, export/import, dan salin folder.'
-            }}
-          </p>
         </div>
         <div class="cm-shell-header-actions flex flex-wrap align-items-center gap-2">
           <div class="cm-view-toggle" role="group" aria-label="Pilih tampilan">

@@ -363,7 +363,6 @@ defineExpose({ reload: loadRows });
     <header class="ct-head">
       <div class="min-w-0">
         <h1 class="ct-title">{{ moduleTitle }}</h1>
-        <p v-if="moduleSubtitle" class="ct-subtitle">{{ moduleSubtitle }}</p>
       </div>
       <div class="flex flex-wrap align-items-center gap-2">
         <Button

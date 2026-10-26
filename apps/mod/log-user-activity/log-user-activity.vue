@@ -627,7 +627,6 @@ onMounted(async () => {
                             <i class="pi pi-history" aria-hidden="true" />
                             <span>Log Aktivitas User</span>
                         </h1>
-                        <p class="lua-page-subtitle">Pantau aktivitas pengguna, login, dan aksi modul</p>
                     </div>
                     <div class="lua-shell-header-actions flex flex-wrap align-items-center gap-2">
                         <Button

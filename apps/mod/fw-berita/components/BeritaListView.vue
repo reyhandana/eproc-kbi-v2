@@ -574,9 +574,6 @@ defineExpose({ reload: loadRows });
             <i class="pi pi-megaphone" aria-hidden="true"></i>
             <span>Berita & pengumuman</span>
           </h1>
-          <p class="fb-page-subtitle">
-            Kelola berita, blog, dan pengumuman untuk anggota / publikasi internal
-          </p>
         </div>
         <div class="fb-shell-header-actions flex flex-wrap align-items-center gap-2">
           <Button
