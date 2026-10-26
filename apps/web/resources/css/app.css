@@ -11,6 +11,7 @@
 @import './fw-app-table.css';
 @import './fw-modal-dialog.css';
 @import './fw-form-dialog.css';
+@import './fw-module-chrome.css';
 
 @source '../**/*.js';
 @source '../**/*.vue';

@@ -1,0 +1,70 @@
+/**
+ * Chrome judul halaman modul (list / dashboard di menu).
+ * Selaras pola dashboard-vendor: uppercase ringkas + letter-spacing.
+ * Specificity di atas `.module-* .pl-title` agar menang tanpa menyentuh tiap file CSS modul.
+ */
+
+:root {
+  --fw-module-title-size: 0.95rem;
+  --fw-module-title-weight: 700;
+  --fw-module-title-tracking: 0.14em;
+  --fw-module-title-line: 1.35;
+}
+
+.fw-content [class^='module-'] :is(
+  h1.pl-title,
+  h1.dv-title,
+  h1.de-title,
+  h1.ddp-title,
+  h1.dpm-title,
+  h1.dh-title,
+  h1.dkv-title,
+  h1.cdd-title,
+  h1.ct-title,
+  h1.cp-title,
+  h1.cpm-title,
+  h1.cw-title,
+  h1.cve-title,
+  h1.cb-title,
+  h1.pk-title,
+  h1.pp-title,
+  h1.ppv-title,
+  h1.km-title,
+  h1.kr-title,
+  h1.ek-title,
+  h1.fd-title,
+  h1.vk-title,
+  h1.vke-title,
+  h1.vkv-title,
+  h1.kmv-title,
+  h1.kpv-title,
+  h1.drc-page-title,
+  h1.ddc-page-title,
+  h1.dsc-page-title,
+  h1.duo-page-title,
+  h1.fb-page-title,
+  h1.cm-page-title,
+  h1.lua-page-title,
+  h1.ugm-page-title
+) {
+  margin: 0;
+  color: var(--fw-text, #0f172a);
+  font-size: var(--fw-module-title-size);
+  line-height: var(--fw-module-title-line);
+  font-weight: var(--fw-module-title-weight);
+  letter-spacing: var(--fw-module-title-tracking);
+  text-transform: uppercase;
+}
+
+/* Ikon di samping judul (pola drc) tetap skala proporsional. */
+.fw-content [class^='module-'] :is(h1.drc-page-title, h1.ddc-page-title, h1.dsc-page-title, h1.fb-page-title, h1.duo-page-title) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.fw-content [class^='module-'] :is(h1.drc-page-title, h1.ddc-page-title, h1.dsc-page-title, h1.fb-page-title, h1.duo-page-title) :is(.pi, .ti, .app-menu-icon) {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 1.05rem;
+}
