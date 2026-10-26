@@ -13,6 +13,8 @@ import {
 import { ensureFwGoogleFontFromCssVars } from '@/utils/fwGoogleFontLoader';
 import { resolveLoginMediaPreviewUrl } from '@/utils/previewUrl';
 import welcomeArt from '../../img/Welcoming Business Professional Illustration.png';
+/** Wordmark putih untuk panel kiri login. */
+import loginLogo from '../../img/ChatGPT Image Oct 26, 2026, 10_29_08 PM-2.png';
 
 /** Interval rotasi slideshow latar login (ms). Hanya jalan bila ada unggahan. */
 const LOGIN_BG_ROTATE_MS = 5000;
@@ -214,14 +216,8 @@ const submit = async () => {
         <div class="layout">
             <section class="showcase">
                 <header>
-                    <div class="brand">
-                        <div class="brand-symbol" aria-hidden="true">
-                            <svg viewBox="0 0 32 32" fill="none">
-                                <path d="M7 25V7h11c6 0 8 8 2 11l-7 4" stroke="white" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" />
-                                <path d="m12 16 3 3 8-9" stroke="#052E61" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
-                            </svg>
-                        </div>
-                        <span><span>i</span>-Procurement</span>
+                    <div class="brand brand--logo-only">
+                        <img class="brand-logo-img" :src="loginLogo" alt="i-Procurement" />
                     </div>
                     <div class="top-link">Integrated Digital Procurement Platform</div>
                 </header>
@@ -459,25 +455,33 @@ const submit = async () => {
     gap: 11px;
     font: 800 24px/1 Manrope, 'Plus Jakarta Sans', sans-serif;
     letter-spacing: -1.15px;
+    color: #fff;
 }
 
-.brand-symbol {
-    width: 40px;
-    height: 40px;
-    display: grid;
-    place-items: center;
-    border-radius: 12px;
-    background: linear-gradient(130deg, #04e4d3, #1282f2 80%);
-    box-shadow: 0 8px 24px #001b4569;
+.brand--logo-only {
+    gap: 0;
 }
 
-.brand-symbol svg {
-    width: 27px;
-    height: 27px;
+.brand-logo-wrap,
+.brand-logo-img {
+    width: auto;
+    height: 44px;
+    max-width: min(220px, 55vw);
+    object-fit: contain;
+    display: block;
 }
 
-.brand span span {
-    color: #5af4e1;
+.brand :deep(.fw-brand-logo) {
+    width: auto !important;
+    height: 44px !important;
+    min-width: 0 !important;
+    min-height: 44px !important;
+}
+
+.brand :deep(.fw-brand-logo__img) {
+    width: auto;
+    height: 100%;
+    object-fit: contain;
 }
 
 .top-link {
@@ -994,9 +998,12 @@ const submit = async () => {
         font-size: 21px;
     }
 
-    .brand-symbol {
-        width: 34px;
-        height: 34px;
+    .brand-logo-wrap,
+    .brand-logo-img,
+    .brand :deep(.fw-brand-logo) {
+        height: 36px !important;
+        min-height: 36px !important;
+        max-width: min(180px, 70vw);
     }
 
     .top-link {

@@ -6,7 +6,8 @@ import { useModulesStore } from '@/stores/modules';
 import { useLayoutStore } from '@/stores/layout';
 import { fwModuleMatchesMenuPreviewKeyword, useMenuTree } from '@/composables/useMenuTree';
 import AppMenuIcon from '@/components/ui/AppMenuIcon.vue';
-import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
+/** Wordmark putih untuk sidebar gelap. */
+import sidebarLogo from '../../../img/ChatGPT Image Oct 26, 2026, 10_29_08 PM-2.png';
 import { brandShowsText, normalizeBranding, resolveAppDisplayName } from '@/utils/fwBranding';
 
 const auth = useAuthStore();
@@ -31,25 +32,6 @@ const brandSubAppName = computed(() => {
 
 /** Tampilkan teks brand di samping logo aplikasi. */
 const showAppBrandText = computed(() => brandShowsText(uiBranding.value.logo_app_display));
-
-/** Path + ukuran logo saat sidebar collapsed (logo pendek bila ada). */
-const collapsedBrandLogo = computed(() => {
-    const shortPath = String(uiBranding.value.logo_app_short ?? '').trim();
-    if (shortPath) {
-        return {
-            variant: 'app-short',
-            path: shortPath,
-            width: uiBranding.value.logo_app_short_width,
-            height: uiBranding.value.logo_app_short_height,
-        };
-    }
-    return {
-        variant: 'app',
-        path: uiBranding.value.logo_app,
-        width: uiBranding.value.logo_app_width,
-        height: uiBranding.value.logo_app_height,
-    };
-});
 
 const activeModuleId = computed(() => {
     if (!modulesStore.activeTab) return null;
@@ -569,36 +551,14 @@ onBeforeUnmount(() => {
                 class="fw-sidebar-brand-inner"
                 :class="{ 'fw-sidebar-brand-inner--logo-only': !showAppBrandText }"
             >
-                <AppBrandLogo
-                    variant="app"
-                    :logo-path="uiBranding.logo_app"
-                    :width="uiBranding.logo_app_width"
-                    :height="uiBranding.logo_app_height"
-                >
-                    <template #fallback>
-                        <div class="fw-logo" aria-hidden="true">
-                            <span>FW</span>
-                        </div>
-                    </template>
-                </AppBrandLogo>
+                <img class="fw-sidebar-wordmark" :src="sidebarLogo" alt="i-Procurement" />
                 <div v-if="showAppBrandText" class="fw-brand">
                     <span class="fw-app-name">{{ brandAppName }}</span>
                     <span class="fw-app-sub">{{ brandSubAppName }}</span>
                 </div>
             </div>
             <div v-else class="fw-sidebar-brand-collapsed">
-                <AppBrandLogo
-                    :variant="collapsedBrandLogo.variant"
-                    :logo-path="collapsedBrandLogo.path"
-                    :width="collapsedBrandLogo.width"
-                    :height="collapsedBrandLogo.height"
-                >
-                    <template #fallback>
-                        <div class="fw-logo fw-logo--compact" aria-hidden="true">
-                            <span>FW</span>
-                        </div>
-                    </template>
-                </AppBrandLogo>
+                <img class="fw-sidebar-wordmark" :src="sidebarLogo" alt="" />
             </div>
             <button
                 type="button"
@@ -887,11 +847,12 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.75rem;
     min-height: var(--fw-header-height, 56px);
-    padding: 0.5rem 0.75rem 0.5rem 1rem;
-    border-bottom: 1px solid var(--fw-sidebar-border, var(--fw-border));
-    background: var(--fw-sidebar-background, var(--fw-bg-sidebar));
+    padding: 0.5rem 0.75rem 0.25rem;
+    border-bottom: 0;
+    background: transparent;
     position: relative;
     z-index: 2;
 }
@@ -905,7 +866,7 @@ onBeforeUnmount(() => {
 }
 
 .fw-sidebar-brand-inner--logo-only {
-    justify-content: flex-start;
+    justify-content: center;
 }
 
 .fw-sidebar-brand-collapsed {
@@ -914,6 +875,22 @@ onBeforeUnmount(() => {
     justify-content: center;
     flex: 1;
     min-width: 0;
+}
+
+.fw-sidebar-wordmark {
+    display: block;
+    height: 64px;
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+    object-position: left center;
+}
+
+.fw-sidebar-collapsed .fw-sidebar-wordmark {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    object-position: left center;
 }
 
 .fw-logo {
@@ -1031,18 +1008,22 @@ onBeforeUnmount(() => {
 
 .fw-sidebar-header {
     flex-shrink: 0;
-    padding: 0.35rem 0.5rem 0.35rem 0.75rem;
-    border-bottom: 1px solid var(--fw-sidebar-border, var(--fw-border));
+    padding: 0.15rem 0.75rem 0.55rem;
+    border-bottom: 0;
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    background: var(--fw-sidebar-background, var(--fw-bg-sidebar));
+    background: transparent;
 }
 
 .fw-sidebar-header-search {
     flex: 1;
     min-width: 0;
-    padding-right: 0.5rem;
+    overflow: hidden;
+    background: var(--fw-sidebar-hover);
+    border: 1px solid var(--fw-sidebar-border, var(--fw-border));
+    border-radius: 999px;
+    box-shadow: none;
 }
 
 .fw-sidebar-header-search :deep(.fw-sidebar-header-tree-actions-addon.p-inputgroupaddon) {
@@ -1070,9 +1051,15 @@ html:not(.p-dark) .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext),
 html:not(.p-dark) .fw-sidebar .fw-sidebar-header-search :deep(.p-inputgroupaddon),
 html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext),
 html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputgroupaddon) {
-    background: var(--fw-sidebar-hover);
-    border-color: var(--fw-sidebar-border, var(--fw-border));
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
     color: var(--fw-sidebar-text);
+}
+
+.fw-sidebar .fw-sidebar-header-search:focus-within {
+    border-color: var(--fw-sidebar-active-indicator, var(--fw-accent));
 }
 
 .fw-sidebar .fw-sidebar-header-search :deep(.p-inputgroupaddon) {
@@ -1080,6 +1067,7 @@ html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputgroupaddon) {
     width: 30px;
     color: var(--fw-sidebar-text-muted);
     box-shadow: none;
+    border-left: 1px solid var(--fw-sidebar-border, var(--fw-border));
 }
 
 /* Tombol buka/tutup grup: kotak sama sisi agar hover tetap lingkaran, bukan kapsul. */
@@ -1115,10 +1103,11 @@ html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputgroupaddon) {
 .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext:enabled:focus),
 html:not(.p-dark) .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext:enabled:focus),
 html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext:enabled:focus) {
-    background: color-mix(in srgb, var(--fw-sidebar-hover) 70%, var(--fw-sidebar-active-indicator, var(--fw-accent)) 12%);
-    border-color: var(--fw-sidebar-active-indicator, var(--fw-accent));
+    background: transparent;
+    border-color: transparent;
     color: var(--fw-sidebar-text);
     box-shadow: none;
+    outline: none;
 }
 
 .fw-sidebar-toggle {

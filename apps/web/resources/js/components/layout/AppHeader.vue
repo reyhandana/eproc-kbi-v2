@@ -630,10 +630,6 @@ async function applyAvatarUrl() {
         <div class="fw-header-right">
             <div class="fw-header-actions">
                 <div class="fw-header-actions-tools">
-                <Button icon="pi pi-sun" v-if="theme.mode === 'light'" text rounded severity="secondary" size="small"
-                    aria-label="Mode gelap" @click="theme.toggle" />
-                <Button icon="pi pi-moon" v-else text rounded severity="secondary" size="small" aria-label="Mode terang"
-                    @click="theme.toggle" />
                 <OverlayBadge
                     v-if="showHeaderTabsMenuButton"
                     :value="openTabsBadgeValue"
@@ -1243,7 +1239,8 @@ async function applyAvatarUrl() {
 }
 
 .fw-header--main-column .fw-header-group-box--clickable:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--fw-header-text) 12%, transparent);
+    background: transparent;
+    opacity: 0.85;
 }
 
 .fw-header-left,
@@ -1299,9 +1296,15 @@ async function applyAvatarUrl() {
     background: var(--fw-bg-header-left);
     border-right: 1px solid var(--fw-header-border);
     width: var(--fw-sidebar-width);
+    align-self: stretch;
     justify-content: center;
+    align-items: center;
     position: relative;
     padding: 0 1rem;
+}
+
+.fw-header-left :deep(.fw-brand-logo) {
+    margin-inline: auto;
 }
 
 /* Saat menu horizontal, header-left tidak mengunci lebar sidebar */
@@ -1310,8 +1313,8 @@ async function applyAvatarUrl() {
     min-width: 0;
     background: transparent;
     border-right: none;
-    justify-content: flex-start;
-    padding: 0;
+    justify-content: center;
+    padding: 0 0.5rem;
 }
 
 :deep(.fw-shell.menu-horizontal) .fw-header-left .fw-header-slidebar-toggle {
@@ -1426,10 +1429,10 @@ async function applyAvatarUrl() {
     width: 100%;
     height: 100%;
     box-sizing: border-box;
-    padding: 0.3rem 0.65rem 0.3rem 0.35rem;
-    border-radius: 0.2rem;
-    border: solid 1px var(--fw-header-border);
-    background: color-mix(in srgb, var(--fw-header-text) 7%, transparent);
+    padding: 0.3rem 0.35rem 0.3rem 0.2rem;
+    border-radius: 0;
+    border: none;
+    background: transparent;
     min-width: 0;
     font: inherit;
     text-align: left;
@@ -1437,11 +1440,12 @@ async function applyAvatarUrl() {
 
 .fw-header-group-box--clickable {
     cursor: pointer;
-    transition: background 0.2s ease, border-color 0.15s ease;
+    transition: opacity 0.15s ease;
 }
 
 .fw-header-group-box--clickable:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--fw-header-text) 12%, transparent);
+    background: transparent;
+    opacity: 0.85;
 }
 
 .fw-header-group-box--clickable:focus-visible {

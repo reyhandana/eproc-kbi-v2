@@ -359,22 +359,24 @@ watch(
     background: var(--fw-bg);
 }
 
-/* Tab bar — strip di atas konten, tab aktif menyatu dengan area konten */
+/* Tab bar — pills di dalam strip tinggi tetap (~44px selaras AppShell) */
 .fw-tabbar {
     display: flex;
     min-height: 41px;
-    align-items: flex-end;
+    height: 41px;
+    align-items: center;
     flex-shrink: 0;
     background: var(--fw-bg2);
     border-bottom: 1px solid var(--fw-border);
-    padding-top: 4px;
+    box-sizing: border-box;
 }
 
 .fw-tabbar-chrome .fw-tabbar-scroll {
     display: flex;
-    align-items: flex-end;
-    gap: 0;
+    align-items: center;
+    gap: 6px;
     padding: 0 10px 0 14px;
+    height: 100%;
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: thin;
@@ -395,20 +397,20 @@ watch(
 .fw-tab-chrome {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-width: 88px;
-    max-width: 220px;
-    height: 34px;
-    padding: 0 10px 0 12px;
-    margin-right: 1px;
-    border-radius: calc(var(--fw-radius) / 2) calc(var(--fw-radius) / 2) 0 0;
-    font-size: var(--fw-font-size-md);
+    gap: 6px;
+    width: 7rem;
+    min-width: 7rem;
+    max-width: 7rem;
+    height: 28px;
+    padding: 0 8px 0 10px;
+    margin: 0;
+    border-radius: 999px;
+    font-size: var(--fw-font-size-sm);
     font-weight: 500;
     color: var(--fw-text-muted);
     cursor: pointer;
     background: transparent;
     border: 1px solid transparent;
-    border-bottom: none;
     transition:
         background 0.12s ease,
         color 0.12s ease,
@@ -417,6 +419,7 @@ watch(
     flex-shrink: 0;
     scroll-snap-align: start;
     outline: none;
+    box-sizing: border-box;
 }
 
 .fw-tab-chrome:focus-visible {
@@ -425,20 +428,17 @@ watch(
 }
 
 .fw-tab-chrome .fw-tab-icon {
-    font-size: var(--fw-font-size-sm);
+    font-size: 0.75rem;
     opacity: 0.85;
     flex-shrink: 0;
 }
 
 .fw-tab-chrome .fw-tab-label {
+    flex: 1 1 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     min-width: 0;
-}
-
-.fw-tab-chrome:not(.active):not(:last-child) {
-    border-right-color: color-mix(in srgb, var(--fw-border) 65%, transparent);
 }
 
 .fw-tab-chrome:hover:not(.active) {
@@ -447,14 +447,14 @@ watch(
 }
 
 .fw-tab-chrome.active {
+    width: auto;
+    min-width: 7rem;
+    max-width: 14rem;
     background: var(--fw-bg);
     color: var(--fw-text);
     font-weight: 600;
     border-color: var(--fw-border);
-    border-bottom: 1px solid var(--fw-bg);
-    margin-bottom: -1px;
-    /* box-shadow: inset 0 2px 0 0 var(--fw-accent); */
-    box-shadow: inset 0 2px 0 0 #bccbd7;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
     z-index: 2;
 }
 
@@ -467,16 +467,16 @@ watch(
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
-    margin-left: 2px;
-    margin-right: -4px;
+    width: 14px;
+    height: 14px;
+    margin-left: 0;
+    margin-right: -2px;
     padding: 0;
     border: none;
-    border-radius: 6px;
+    border-radius: 999px;
     background: transparent;
     color: inherit;
-    font-size: var(--fw-font-size-xs);
+    font-size: 0.55rem;
     line-height: 1;
     cursor: pointer;
     opacity: 0;
@@ -484,9 +484,15 @@ watch(
     transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
 }
 
+.fw-tab-chrome .fw-tab-close .pi {
+    font-size: 0.55rem;
+}
+
 @media (pointer: coarse) {
     .fw-tab-chrome .fw-tab-close {
         opacity: 0.55;
+        width: 16px;
+        height: 16px;
     }
 
     .fw-tab-chrome.active .fw-tab-close {
@@ -497,12 +503,12 @@ watch(
 .fw-tab-chrome:hover .fw-tab-close,
 .fw-tab-chrome.active .fw-tab-close,
 .fw-tab-chrome:focus-within .fw-tab-close {
-    opacity: 0.75;
+    opacity: 0.7;
 }
 
 .fw-tab-chrome .fw-tab-close:hover {
     opacity: 1;
-    background: var(--fw-tab-hover);
+    background: color-mix(in srgb, var(--fw-text-muted) 18%, transparent);
     color: var(--fw-text);
 }
 
