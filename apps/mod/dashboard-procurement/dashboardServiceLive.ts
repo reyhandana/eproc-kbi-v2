@@ -5,14 +5,20 @@
 import type { Knex } from 'knex';
 import { listResponse } from '../_shared/fwModuleHelpers.js';
 import {
+    bumpBulan,
     deepLinkForTipeDokumen,
+    emptyBulanSeries,
+    hariRelatif,
     insightTender,
+    isPerluTindakan,
     kelompokProsesPaket,
     labelTipeDokumen,
     num,
     parseTenderFilter,
+    resolveTenggat,
     sudahPublish,
     TENDER_SORT,
+    toIsoDay,
     type TenderFilter,
 } from './helpers.js';
 import type {
@@ -67,6 +73,42 @@ function tahapNamaSql(tables: Record<string, boolean>): string {
           AND pt.paket_tahap_status = 'ongoing'
         ORDER BY pt.paket_tahap_urutan ASC
         LIMIT 1)`;
+}
+
+/** Subquery tanggal selesai tahap ongoing urutan terkecil. */
+function tahapSelesaiSql(tables: Record<string, boolean>): string {
+    if (!tables.paket_tahap) return 'NULL';
+    return `(SELECT pt.paket_tahap_selesai
+        FROM paket_tahap pt
+        WHERE pt.tenant_id = p.tenant_id
+          AND pt.paket_id = p.paket_id
+          AND pt.paket_tahap_status = 'ongoing'
+        ORDER BY pt.paket_tahap_urutan ASC
+        LIMIT 1)`;
+}
+
+/** COALESCE tenggat tahap ongoing lalu tanggal selesai paket untuk sort SQL. */
+function tenggatSortExpr(tables: Record<string, boolean>): string {
+    const tahap = tahapSelesaiSql(tables);
+    if (!tables.paket_detail) return `${tahap}::date`;
+    return `COALESCE(${tahap}::date, pd.paket_tanggal_selesai::date)`;
+}
+
+/** Kerangka chart lengkap dengan seri bulan nol untuk instalasi tanpa paket. */
+function chartsKosong() {
+    const nol = emptyBulanSeries();
+    return {
+        metode: { labels: [] as string[], series: [] as number[] },
+        tahap: { labels: [] as string[], series: [] as number[] },
+        status: { labels: [] as string[], series: [] as number[] },
+        publish: { labels: ['Sudah publish', 'Belum publish'], series: [0, 0] },
+        bulanan: { labels: [...BULAN], series: [...nol] },
+        masuk_selesai: { labels: [...BULAN], masuk: [...nol], selesai: [...nol] },
+        pagu_hps: { labels: [...BULAN], pagu: [...nol], hps: [...nol] },
+        jenis: { labels: [] as string[], series: [] as number[] },
+        pic: { labels: [] as string[], series: [] as number[] },
+        hps_metode: { labels: [] as string[], series: [] as number[] },
+    };
 }
 
 /** Terapkan filter paket dengan pilihan mengecualikan facet metode atau status. */
@@ -137,6 +179,11 @@ function tenderQuery(
             this.on('mm.metode_id', '=', 'p.metode_id').andOn('mm.tenant_id', '=', 'p.tenant_id');
         });
     }
+    if (tables.md_jenis_pengadaan) {
+        q = q.leftJoin('md_jenis_pengadaan as mjp', function joinJenis() {
+            this.on('mjp.jenis_pengadaan_id', '=', 'p.jenis_pengadaan_id').andOn('mjp.tenant_id', '=', 'p.tenant_id');
+        });
+    }
     if (tables.fw_users) q = q.leftJoin('fw_users as u', 'u.user_id', 'p.paket_pic_user_id');
     filterTender(q, filter, tables, options);
     if (filter.q) {
@@ -194,20 +241,21 @@ export async function getTenderSummaryLive(
             filter, tahun: filter.tahun, kartu_metode: [{ metode_id: '', nama: 'Semua', jumlah: 0 }],
             proses: kosong,
             highlight: { metode_teratas: null, persen_metode: null, tahap_teratas: null, gagal: 0, belum_publish: 0, total_pagu: 0, total_hps: 0 },
-            charts: {
-                metode: { labels: [], series: [] }, tahap: { labels: [], series: [] },
-                status: { labels: [], series: [] }, publish: { labels: ['Sudah publish', 'Belum publish'], series: [0, 0] },
-                bulanan: { labels: [...BULAN], series: Array(12).fill(0) },
-            },
+            charts: chartsKosong(),
             insight: insightTender({ metodeTeratas: null, persenMetode: null, tahapTeratas: null, gagal: 0, belumPublish: 0 }),
             data_source: 'live', is_dummy: false,
         };
     }
 
     const selectRows = (query: Knex.QueryBuilder) => query.select(
-        'p.paket_id', 'p.paket_status', 'p.paket_pagu', 'p.paket_hps', 'p.metode_id',
+        'p.paket_id', 'p.paket_status', 'p.paket_pagu', 'p.paket_hps', 'p.metode_id', 'p.created_at', 'p.paket_pic_user_id',
         knex.raw(tables.md_metode ? `COALESCE(mm.metode_nama, 'Tanpa metode') AS metode_nama` : `'Tanpa metode' AS metode_nama`),
+        knex.raw(tables.md_jenis_pengadaan
+            ? `COALESCE(mjp.jenis_pengadaan_nama, 'Tanpa jenis') AS jenis_nama`
+            : `'Tanpa jenis' AS jenis_nama`),
+        knex.raw(tables.fw_users ? `COALESCE(u.nama, 'Tanpa PIC') AS pic_nama` : `'Tanpa PIC' AS pic_nama`),
         knex.raw(tables.paket_detail ? 'pd.paket_tanggal_mulai' : 'NULL AS paket_tanggal_mulai'),
+        knex.raw(tables.paket_detail ? 'pd.paket_tanggal_selesai' : 'NULL AS paket_tanggal_selesai'),
         knex.raw(tables.paket_detail ? 'pd.paket_tanggal_publish' : 'NULL AS paket_tanggal_publish'),
         knex.raw(`${tahapNamaSql(tables)} AS tahap_nama`),
     ) as Promise<Record<string, unknown>[]>;
@@ -248,7 +296,15 @@ export async function getTenderSummaryLive(
 
     const statusMap = new Map<string, number>();
     const tahapMap = new Map<string, number>();
-    const bulanan = Array(12).fill(0) as number[];
+    const jenisMap = new Map<string, number>();
+    const picMap = new Map<string, number>();
+    const hpsMetodeMap = new Map<string, number>();
+    const bulanan = emptyBulanSeries();
+    const masukBulan = emptyBulanSeries();
+    const selesaiBulan = emptyBulanSeries();
+    const paguBulan = emptyBulanSeries();
+    const hpsBulan = emptyBulanSeries();
+    const picAktif = new Set(['selesai', 'dibatalkan', 'tender_ulang']);
     let totalPagu = 0;
     let totalHps = 0;
     for (const row of rows) {
@@ -258,8 +314,22 @@ export async function getTenderSummaryLive(
         if (tahap) tahapMap.set(tahap, (tahapMap.get(tahap) ?? 0) + 1);
         const tanggal = row.paket_tanggal_mulai ? new Date(String(row.paket_tanggal_mulai)) : null;
         if (tanggal && !Number.isNaN(tanggal.getTime()) && tanggal.getFullYear() === filter.tahun) bulanan[tanggal.getMonth()] += 1;
-        totalPagu += angka(row.paket_pagu);
-        totalHps += angka(row.paket_hps);
+        bumpBulan(masukBulan, row.created_at, filter.tahun);
+        if (status === 'selesai') bumpBulan(selesaiBulan, row.paket_tanggal_selesai, filter.tahun);
+        const pagu = angka(row.paket_pagu);
+        const hps = angka(row.paket_hps);
+        bumpBulan(paguBulan, row.created_at, filter.tahun, pagu);
+        bumpBulan(hpsBulan, row.created_at, filter.tahun, hps);
+        const jenisLabel = String(row.jenis_nama ?? 'Tanpa jenis');
+        jenisMap.set(jenisLabel, (jenisMap.get(jenisLabel) ?? 0) + 1);
+        const metodeLabel = String(row.metode_nama ?? 'Tanpa metode');
+        hpsMetodeMap.set(metodeLabel, (hpsMetodeMap.get(metodeLabel) ?? 0) + hps);
+        if (!picAktif.has(status)) {
+            const picLabel = String(row.pic_nama ?? 'Tanpa PIC').trim() || 'Tanpa PIC';
+            picMap.set(picLabel, (picMap.get(picLabel) ?? 0) + 1);
+        }
+        totalPagu += pagu;
+        totalHps += hps;
     }
     const metodeTeratas = [...metodeCount.values()].sort((a, b) => b.jumlah - a.jumlah)[0] ?? null;
     const tahapTeratas = [...tahapMap].sort((a, b) => b[1] - a[1])[0] ?? null;
@@ -278,6 +348,9 @@ export async function getTenderSummaryLive(
     const metodeChart = [...metodeCount.values()].sort((a, b) => b.jumlah - a.jumlah);
     const tahapChart = [...tahapMap].sort((a, b) => b[1] - a[1]);
     const statusChart = [...statusMap].sort((a, b) => b[1] - a[1]);
+    const jenisChart = [...jenisMap].sort((a, b) => b[1] - a[1]);
+    const picChart = [...picMap].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const hpsMetodeChart = [...hpsMetodeMap].sort((a, b) => b[1] - a[1]);
     return {
         filter,
         tahun: filter.tahun,
@@ -290,6 +363,11 @@ export async function getTenderSummaryLive(
             status: { labels: statusChart.map(([label]) => label), series: statusChart.map(([, jumlah]) => jumlah) },
             publish: { labels: ['Sudah publish', 'Belum publish'], series: [proses.sudah_publish, proses.belum_publish] },
             bulanan: { labels: [...BULAN], series: bulanan },
+            masuk_selesai: { labels: [...BULAN], masuk: masukBulan, selesai: selesaiBulan },
+            pagu_hps: { labels: [...BULAN], pagu: paguBulan, hps: hpsBulan },
+            jenis: { labels: jenisChart.map(([label]) => label), series: jenisChart.map(([, jumlah]) => jumlah) },
+            pic: { labels: picChart.map(([label]) => label), series: picChart.map(([, jumlah]) => jumlah) },
+            hps_metode: { labels: hpsMetodeChart.map(([label]) => label), series: hpsMetodeChart.map(([, jumlah]) => jumlah) },
         },
         insight: insightTender({
             metodeTeratas: highlight.metode_teratas,
@@ -317,19 +395,12 @@ export async function getTenderListLive(
     if (!tables.paket) return listResponse<TenderListRow>([], 0, page, limit);
     const base = tenderQuery(knex, tenantId, filter, tables);
     const totalRow = (await base.clone().countDistinct({ c: 'p.paket_id' }).first()) as Record<string, unknown> | undefined;
-    const sortRaw = String(params.sort_field ?? '');
-    const sort = TENDER_SORT.includes(sortRaw as (typeof TENDER_SORT)[number]) ? sortRaw : 'paket_tanggal_mulai';
+    const sortRaw = String(params.sort_field ?? '').trim();
+    const sortWhitelisted = TENDER_SORT.includes(sortRaw as (typeof TENDER_SORT)[number]);
     const direction = String(params.sort_order ?? '').toLowerCase() === 'asc' ? 'asc' : 'desc';
-    const sortColumn: Record<string, string> = {
-        paket_tanggal_mulai: tables.paket_detail ? 'pd.paket_tanggal_mulai' : 'p.created_at',
-        paket_judul: 'p.paket_judul',
-        organisasi_nama: tables.organisasi ? 'o.organisasi_nama' : 'p.paket_judul',
-        metode_nama: tables.md_metode ? 'mm.metode_nama' : 'p.paket_judul',
-        paket_pagu: 'p.paket_pagu',
-        tahap_nama: tables.paket_tahap && tables.md_tahap ? knex.raw(tahapNamaSql(tables)) as unknown as string : 'p.paket_judul',
-        paket_status: 'p.paket_status',
-    };
-    const rows = (await base
+    const tenggatExpr = tenggatSortExpr(tables);
+    const perluTindakanExpr = `(CASE WHEN ${tenggatExpr} IS NOT NULL AND ${tenggatExpr} <= CURRENT_DATE THEN 1 ELSE 0 END)`;
+    const listQuery = base
         .select(
             'p.paket_id', 'p.paket_kode', 'p.paket_judul', 'p.paket_pagu', 'p.paket_hps',
             'p.paket_status', 'p.paket_pic_user_id',
@@ -340,26 +411,59 @@ export async function getTenderListLive(
             knex.raw(tables.paket_detail ? 'pd.paket_tanggal_selesai' : 'NULL AS paket_tanggal_selesai'),
             knex.raw(tables.paket_detail ? 'pd.paket_tanggal_publish' : 'NULL AS paket_tanggal_publish'),
             knex.raw(`${tahapNamaSql(tables)} AS tahap_nama`),
+            knex.raw(`${tahapSelesaiSql(tables)} AS tahap_selesai`),
         )
-        .orderBy(sortColumn[sort] ?? sortColumn.paket_tanggal_mulai!, direction)
         .offset((page - 1) * limit)
-        .limit(limit)) as Record<string, unknown>[];
-    return listResponse(rows.map((row) => ({
-        paket_id: String(row.paket_id ?? ''),
-        paket_kode: String(row.paket_kode ?? ''),
-        paket_judul: String(row.paket_judul ?? ''),
-        organisasi_nama: String(row.organisasi_nama ?? ''),
-        metode_nama: String(row.metode_nama ?? ''),
-        paket_tanggal_mulai: tanggalIso(row.paket_tanggal_mulai),
-        paket_tanggal_selesai: tanggalIso(row.paket_tanggal_selesai),
-        paket_pagu: angka(row.paket_pagu),
-        paket_hps: angka(row.paket_hps),
-        tahap_nama: String(row.tahap_nama ?? ''),
-        paket_status: String(row.paket_status ?? ''),
-        pic_user_id: String(row.paket_pic_user_id ?? ''),
-        pic_nama: String(row.pic_nama ?? ''),
-        sudah_publish: sudahPublish(row.paket_tanggal_publish),
-    })), angka(totalRow?.c), page, limit);
+        .limit(limit);
+    if (!sortWhitelisted) {
+        listQuery
+            .orderByRaw(`${perluTindakanExpr} DESC`)
+            .orderByRaw(`${tenggatExpr} ASC NULLS LAST`);
+    } else if (sortRaw === 'tenggat') {
+        listQuery.orderByRaw(`${tenggatExpr} ${direction === 'asc' ? 'ASC NULLS LAST' : 'DESC NULLS LAST'}`);
+    } else if (sortRaw === 'perlu_tindakan') {
+        listQuery.orderByRaw(`${perluTindakanExpr} ${direction.toUpperCase()}`);
+    } else {
+        const sortColumn: Record<string, string> = {
+            paket_tanggal_mulai: tables.paket_detail ? 'pd.paket_tanggal_mulai' : 'p.created_at',
+            paket_judul: 'p.paket_judul',
+            organisasi_nama: tables.organisasi ? 'o.organisasi_nama' : 'p.paket_judul',
+            metode_nama: tables.md_metode ? 'mm.metode_nama' : 'p.paket_judul',
+            paket_pagu: 'p.paket_pagu',
+            paket_hps: 'p.paket_hps',
+            tahap_nama: tables.paket_tahap && tables.md_tahap ? tahapNamaSql(tables) : 'p.paket_judul',
+            paket_status: 'p.paket_status',
+        };
+        listQuery.orderBy(sortColumn[sortRaw] ?? sortColumn.paket_tanggal_mulai!, direction);
+    }
+    const rows = (await listQuery) as Record<string, unknown>[];
+    const today = toIsoDay(new Date()) ?? '';
+    return listResponse(rows.map((row) => {
+        const { tenggat, sumber } = resolveTenggat({
+            tahapSelesai: row.tahap_selesai,
+            paketSelesai: row.paket_tanggal_selesai,
+        });
+        return {
+            paket_id: String(row.paket_id ?? ''),
+            paket_kode: String(row.paket_kode ?? ''),
+            paket_judul: String(row.paket_judul ?? ''),
+            organisasi_nama: String(row.organisasi_nama ?? ''),
+            metode_nama: String(row.metode_nama ?? ''),
+            paket_tanggal_mulai: tanggalIso(row.paket_tanggal_mulai),
+            paket_tanggal_selesai: tanggalIso(row.paket_tanggal_selesai),
+            paket_pagu: angka(row.paket_pagu),
+            paket_hps: angka(row.paket_hps),
+            tahap_nama: String(row.tahap_nama ?? ''),
+            paket_status: String(row.paket_status ?? ''),
+            pic_user_id: String(row.paket_pic_user_id ?? ''),
+            pic_nama: String(row.pic_nama ?? ''),
+            sudah_publish: sudahPublish(row.paket_tanggal_publish),
+            tenggat,
+            tenggat_sumber: sumber,
+            hari_relatif: hariRelatif(tenggat, today),
+            perlu_tindakan: isPerluTindakan(tenggat, today),
+        };
+    }), angka(totalRow?.c), page, limit);
 }
 
 /** Opsi tahun dan dimensi filter tender live. */
