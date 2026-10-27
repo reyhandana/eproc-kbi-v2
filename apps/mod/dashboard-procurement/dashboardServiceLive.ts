@@ -399,7 +399,8 @@ export async function getTenderListLive(
     const sortWhitelisted = TENDER_SORT.includes(sortRaw as (typeof TENDER_SORT)[number]);
     const direction = String(params.sort_order ?? '').toLowerCase() === 'asc' ? 'asc' : 'desc';
     const tenggatExpr = tenggatSortExpr(tables);
-    const perluTindakanExpr = `(CASE WHEN ${tenggatExpr} IS NOT NULL AND ${tenggatExpr} <= CURRENT_DATE THEN 1 ELSE 0 END)`;
+    const utcTodaySql = `(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date`;
+    const perluTindakanExpr = `(CASE WHEN ${tenggatExpr} IS NOT NULL AND ${tenggatExpr} <= ${utcTodaySql} THEN 1 ELSE 0 END)`;
     const listQuery = base
         .select(
             'p.paket_id', 'p.paket_kode', 'p.paket_judul', 'p.paket_pagu', 'p.paket_hps',
@@ -424,14 +425,14 @@ export async function getTenderListLive(
     } else if (sortRaw === 'perlu_tindakan') {
         listQuery.orderByRaw(`${perluTindakanExpr} ${direction.toUpperCase()}`);
     } else {
-        const sortColumn: Record<string, string> = {
+        const sortColumn: Record<string, string | Knex.Raw> = {
             paket_tanggal_mulai: tables.paket_detail ? 'pd.paket_tanggal_mulai' : 'p.created_at',
             paket_judul: 'p.paket_judul',
             organisasi_nama: tables.organisasi ? 'o.organisasi_nama' : 'p.paket_judul',
             metode_nama: tables.md_metode ? 'mm.metode_nama' : 'p.paket_judul',
             paket_pagu: 'p.paket_pagu',
             paket_hps: 'p.paket_hps',
-            tahap_nama: tables.paket_tahap && tables.md_tahap ? tahapNamaSql(tables) : 'p.paket_judul',
+            tahap_nama: tables.paket_tahap && tables.md_tahap ? knex.raw(tahapNamaSql(tables)) : 'p.paket_judul',
             paket_status: 'p.paket_status',
         };
         listQuery.orderBy(sortColumn[sortRaw] ?? sortColumn.paket_tanggal_mulai!, direction);
