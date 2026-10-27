@@ -4,6 +4,7 @@
 |-------|-------|
 | Status | Implementasi |
 | Plan | `docs/superpowers/plans/2026-10-25-dashboard-procurement-tender.md` |
+| Desain chart & prioritas | `docs/superpowers/specs/2026-10-27-dashboard-procurement-prioritas-charts-design.md` |
 | Requirement | FSD-10.1–10.9; PRD §5 (dashboard & pending approval); Tech Spec §4 |
 
 ## Tujuan Modul
@@ -15,8 +16,8 @@ Semua agregat dan opsi filter dihitung oleh handler `dashboard-procurement` mela
 ## Flow
 
 1. Pengguna membuka modul dan `data_list` mengembalikan opsi filter tahun, organisasi, status paket, tahap berjalan, jenis pengadaan, publish, PIC, dan metode.
-2. UI meminta `stats_summary` untuk kartu metode, highlight, chart, dan insight berdasarkan filter aktif.
-3. `list_monitoring` mengembalikan daftar kegiatan pengadaan berhalaman dengan filter dan pengurutan server-side.
+2. UI meminta `stats_summary` untuk kartu metode, highlight, chart (lama + baru), dan insight berdasarkan filter aktif.
+3. `list_monitoring` mengembalikan **Daftar Paket Prioritas** berhalaman: paket aktif dengan tenggat, status tindakan, filter dan pengurutan server-side (default urut prioritas).
 4. Toggle **PIC saya** memaksa filter `paket.paket_pic_user_id` sama dengan `user_id` pengguna login.
 5. `dash_pending_approval` memuat tugas dengan `approval_tugas_status = 'menunggu'` untuk pengguna login.
 6. Klik paket membuka layar paket terkait; klik tugas approval membuka deep-link berdasarkan tipe dokumen tanpa memanggil API modul lain.
@@ -95,7 +96,7 @@ Tidak boleh: impor handler modul lain atau memanggil `module('modul-lain', …)`
 |-----------|--------|--------|-----------|-------|-----|
 | `data_list` | `data` | `list` | Opsi filter monitoring tender | semua aktor di atas | 0 |
 | `stats_summary` | `stats` | `summary` | Kartu, highlight, chart, dan insight portofolio paket | semua aktor di atas | 0 |
-| `list_monitoring` | `list` | `monitoring` | Daftar kegiatan pengadaan berhalaman | semua aktor di atas | 0 |
+| `list_monitoring` | `list` | `monitoring` | Daftar Paket Prioritas berhalaman (tenggat + perlu tindakan) | semua aktor di atas | 0 |
 | `dash_procurement` | `dash` | `procurement` | Alias payload `stats_summary` selama satu rilis | semua aktor di atas | 0 |
 | `dash_pending_approval` | `dash` | `pending_approval` | Tugas persetujuan menunggu milik pengguna login | semua aktor di atas | 0 |
 
@@ -104,7 +105,38 @@ Tidak boleh: impor handler modul lain atau memanggil `module('modul-lain', …)`
 - Filter: tahun (default tahun berjalan), organisasi, status paket, tahap `ongoing`, jenis pengadaan, metode, status publish, PIC, rentang `paket_detail.paket_tanggal_mulai`, dan pencarian.
 - Pencarian mencakup judul paket, kode paket, nama organisasi, nama metode, dan nama PIC.
 - Toggle **PIC saya** mengabaikan PIC pilihan klien dan memakai `user_id` pengguna login.
-- Whitelist urutan: `paket_tanggal_mulai`, `paket_judul`, `organisasi_nama`, `metode_nama`, `paket_pagu`, `tahap_nama`, dan `paket_status`.
+- Whitelist urutan: `paket_tanggal_mulai`, `paket_judul`, `organisasi_nama`, `metode_nama`, `paket_pagu`, `paket_hps`, `tahap_nama`, `tenggat`, `perlu_tindakan`, dan `paket_status`.
+- Urutan default daftar prioritas (bila klien tidak mengirim `sort_field`): `perlu_tindakan` menurun, lalu `tenggat` menaik (null di akhir).
+
+### `stats_summary.charts` (ApexCharts)
+
+Semua agregat dihitung di handler (live/dummy bentuk payload sama). Chart engine: `vue3-apexcharts` (rule chart dashboard ApexCharts). Chart lama tetap: `metode`, `tahap`, `status`, `publish`.
+
+| Kunci | Tampilan | Definisi agregat |
+|-------|----------|------------------|
+| `masuk_selesai` | Combo bar + line bulanan | `{ labels: BULAN[12], masuk: number[12], selesai: number[12] }`. **Masuk:** jumlah paket per bulan menurut `paket.created_at` pada tahun filter. **Selesai:** jumlah paket dengan `paket_status = 'selesai'` yang `paket_tanggal_selesai` (dari `paket_detail`) jatuh di bulan tersebut pada tahun filter. Menggantikan chart `bulanan` di UI. |
+| `pagu_hps` | Bar grup bulanan (Rp) | `{ labels, pagu, hps }` — jumlah `paket_pagu` / `paket_hps` dikelompokkan bulan `created_at` tahun filter. |
+| `jenis` | Donut | Bentuk `TenderChart` (`labels`, `series`, `total` opsional): jumlah paket per `md_jenis_pengadaan`. |
+| `pic` | Bar horizontal | Bentuk `TenderChart`; jumlah paket **aktif** per PIC (`paket_pic_user_id` / nama). Aktif = status bukan `selesai`, `dibatalkan`, `tender_ulang`; urut menurun, **top 10**. |
+| `hps_metode` | Bar horizontal | Bentuk `TenderChart`; akumulasi `paket_hps` per metode untuk paket aktif (filter yang sama). |
+| `bulanan` | *(legacy)* | `{ labels, series }` — hitungan masuk per `created_at` (bentuk lama). Payload live/dummy **boleh tetap diisi**; UI tidak menampilkannya setelah `masuk_selesai` ada. |
+
+### Daftar Paket Prioritas (`list_monitoring`)
+
+**Tenggat (aturan C):** `resolveTenggat` — prioritas `paket_tahap.paket_tahap_selesai` dari tahap `ongoing`; bila kosong, fallback `paket_detail.paket_tanggal_selesai`. Hasil ISO date atau null.
+
+| Field baris (tambahan / penting) | Arti |
+|----------------------------------|------|
+| `tenggat` | Tanggal ISO `YYYY-MM-DD` atau null |
+| `tenggat_sumber` | `'tahap'` \| `'paket'` \| null |
+| `hari_relatif` | Teks Indonesia singkat (mis. `7 hari lewat`, `Besok`, `Hari ini`, `—`) |
+| `perlu_tindakan` | `true` jika `tenggat` ada dan `tenggat <= hari_ini` (tanggal kalender UTC server, selaras helper) |
+
+**UI tabel:** judul section **Daftar Paket Prioritas**; badge jumlah paket aktif (total setelah filter); kolom paket (kode + judul), unit/PIC, metode, nilai HPS, tahap, status tindakan (`Perlu tindakan` / `Dalam jadwal`), tenggat (`{hari_relatif} / {tanggal DM3Y}` atau `—`), aksi Detail. Kolom periode mulai dan publish **tidak** ditampilkan. Klik baris/Detail = navigasi paket yang sama. Paginasi di dalam kartu.
+
+### Helper lokal modul
+
+File `helpers.ts` (+ `helpers.test.ts`): `resolveTenggat`, `hariRelatif`, `isPerluTindakan`, `bumpBulan` / `emptyBulanSeries`, whitelist sort `TENDER_SORT`. Dummy (`dashboardDummy.ts`) mengisi semua kunci chart baru dan baris list dengan tenggat campuran (lewat / besok / on track).
 
 ## Event / Notifikasi
 

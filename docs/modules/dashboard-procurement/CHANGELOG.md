@@ -1,5 +1,15 @@
 # Changelog: dashboard-procurement
 
+## 2026-10-27
+
+### Added
+- Lima chart ApexCharts baru di `stats_summary.charts`: `masuk_selesai` (tren masuk vs selesai), `pagu_hps`, `jenis`, `pic` (top 10 paket aktif), `hps_metode`.
+- Helper prioritas di `helpers.ts`: `resolveTenggat`, `hariRelatif`, `isPerluTindakan`, builder seri bulanan; unit test `helpers.test.ts`.
+
+### Changed
+- `list_monitoring` ditampilkan sebagai **Daftar Paket Prioritas** (tenggat aturan C, `perlu_tindakan`, sort default prioritas); whitelist sort ditambah `tenggat`, `paket_hps`, `perlu_tindakan`.
+- Chart `bulanan` tetap opsional di payload (legacy); UI memakai `masuk_selesai`.
+
 ## 2026-10-26
 
 ### Changed
