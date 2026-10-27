@@ -242,6 +242,18 @@ html[data-theme="dark"] .module-dashboard-procurement .ddp-section-head h2 {
   font-size: .82rem;
 }
 
+.module-dashboard-procurement .ddp-badge-aktif {
+  flex: 0 0 auto;
+  padding: .28rem .65rem;
+  border-radius: 999px;
+  color: var(--ddp-primary);
+  background: color-mix(in srgb, var(--ddp-primary) 12%, var(--ddp-surface));
+  border: 1px solid color-mix(in srgb, var(--ddp-primary) 28%, var(--ddp-border));
+  font-size: .72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .module-dashboard-procurement .ddp-method-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));

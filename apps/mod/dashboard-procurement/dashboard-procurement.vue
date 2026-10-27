@@ -62,8 +62,8 @@ const page = reactive({
   page: 1,
   limit: 10,
   total: 0,
-  sortField: 'paket_tanggal_mulai',
-  sortOrder: -1,
+  sortField: '',
+  sortOrder: 0,
 });
 /** Kata kunci yang benar-benar sudah diterapkan ke tabel. */
 const appliedKeyword = ref('');
@@ -205,8 +205,8 @@ function changePage(event) {
 
 /** Terapkan urutan kolom server dari event DataTable. */
 function changeSort(event) {
-  page.sortField = String(event.sortField ?? 'paket_tanggal_mulai');
-  page.sortOrder = Number(event.sortOrder ?? -1);
+  page.sortField = event.sortField ? String(event.sortField) : '';
+  page.sortOrder = Number(event.sortOrder ?? 0);
   page.page = 1;
   void loadMonitoring().catch((error) => {
     pageError.value = formatUserFacingError(error);

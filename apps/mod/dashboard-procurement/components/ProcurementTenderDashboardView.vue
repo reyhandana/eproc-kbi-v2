@@ -205,19 +205,87 @@ const publishOptions = computed(() => baseChartOptions({
   plotOptions: { pie: { donut: { size: '66%' } } },
   tooltip: { y: { formatter: (value) => `${props.formatNumber(value)} paket` } },
 }));
-/** Seri garis jumlah paket bulanan. */
-const monthlySeries = computed(() => [{
-  name: 'Paket',
-  data: (s.value?.charts?.bulanan?.series ?? []).map(Number),
-}]);
-/** Opsi garis tren bulanan. */
-const monthlyOptions = computed(() => baseChartOptions({
-  colors: [chartColor('--p-primary-color', '#2563eb')],
-  stroke: { width: 3, curve: 'smooth' },
-  markers: { size: 3 },
-  xaxis: { categories: s.value?.charts?.bulanan?.labels ?? [] },
-  yaxis: { min: 0, forceNiceScale: true },
+/** Seri combo bar+line paket masuk vs selesai per bulan. */
+const masukSelesaiSeries = computed(() => [
+  {
+    name: 'Masuk',
+    type: 'column',
+    data: (s.value?.charts?.masuk_selesai?.masuk ?? []).map(Number),
+  },
+  {
+    name: 'Selesai',
+    type: 'line',
+    data: (s.value?.charts?.masuk_selesai?.selesai ?? []).map(Number),
+  },
+]);
+/** Opsi combo masuk vs selesai. */
+const masukSelesaiOptions = computed(() => {
+  const base = baseChartOptions({
+    colors: [chartColor('--p-primary-color', '#2563eb'), '#16a34a'],
+    stroke: { width: [0, 3], curve: 'smooth' },
+    markers: { size: [0, 3] },
+    plotOptions: { bar: { columnWidth: '55%', borderRadius: 3 } },
+    xaxis: { categories: s.value?.charts?.masuk_selesai?.labels ?? [] },
+    yaxis: { min: 0, forceNiceScale: true, labels: { formatter: (v) => props.formatNumber(v) } },
+    tooltip: { y: { formatter: (value) => `${props.formatNumber(value)} paket` } },
+  });
+  return { ...base, chart: { ...base.chart, type: 'line', stacked: false } };
+});
+/** Seri bar grup pagu dan HPS per bulan. */
+const paguHpsSeries = computed(() => [
+  { name: 'Pagu', data: (s.value?.charts?.pagu_hps?.pagu ?? []).map(Number) },
+  { name: 'HPS', data: (s.value?.charts?.pagu_hps?.hps ?? []).map(Number) },
+]);
+/** Opsi bar pagu vs HPS bulanan. */
+const paguHpsOptions = computed(() => baseChartOptions({
+  colors: [chartColor('--p-primary-color', '#2563eb'), '#0d9488'],
+  plotOptions: { bar: { columnWidth: '62%', borderRadius: 3 } },
+  xaxis: { categories: s.value?.charts?.pagu_hps?.labels ?? [] },
+  yaxis: {
+    labels: {
+      formatter: (value) => {
+        const n = Number(value);
+        if (!Number.isFinite(n)) return '';
+        if (Math.abs(n) >= 1_000_000_000) return `${props.formatNumber(n / 1_000_000_000, 1)} M`;
+        if (Math.abs(n) >= 1_000_000) return `${props.formatNumber(n / 1_000_000, 0)} jt`;
+        return props.formatNumber(n);
+      },
+    },
+  },
+  tooltip: { y: { formatter: (value) => props.formatRupiah(value) } },
+}));
+/** Seri donut jenis pengadaan. */
+const jenisSeries = computed(() => (s.value?.charts?.jenis?.series ?? []).map(Number));
+/** Opsi donut jenis pengadaan. */
+const jenisOptions = computed(() => baseChartOptions({
+  labels: s.value?.charts?.jenis?.labels ?? [],
+  colors: ['#2563eb', '#7c3aed', '#0d9488', '#ea580c', '#64748b', '#16a34a'],
+  plotOptions: { pie: { donut: { size: '66%' } } },
   tooltip: { y: { formatter: (value) => `${props.formatNumber(value)} paket` } },
+}));
+/** Seri bar horizontal beban paket per PIC. */
+const picSeries = computed(() => [{
+  name: 'Paket aktif',
+  data: (s.value?.charts?.pic?.series ?? []).map(Number),
+}]);
+/** Opsi bar horizontal PIC. */
+const picOptions = computed(() => baseChartOptions({
+  colors: [chartColor('--p-primary-color', '#2563eb')],
+  plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
+  xaxis: { categories: s.value?.charts?.pic?.labels ?? [] },
+  tooltip: { y: { formatter: (value) => `${props.formatNumber(value)} paket` } },
+}));
+/** Seri bar horizontal akumulasi HPS per metode. */
+const hpsMetodeSeries = computed(() => [{
+  name: 'HPS',
+  data: (s.value?.charts?.hps_metode?.series ?? []).map(Number),
+}]);
+/** Opsi bar horizontal HPS per metode. */
+const hpsMetodeOptions = computed(() => baseChartOptions({
+  colors: ['#0d9488'],
+  plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
+  xaxis: { categories: s.value?.charts?.hps_metode?.labels ?? [] },
+  tooltip: { y: { formatter: (value) => props.formatRupiah(value) } },
 }));
 
 /** Kirim filter aktif (facet atau dialog) ke orkestrator. */
@@ -308,20 +376,18 @@ function statusLabel(status) {
   return String(status ?? '—').replace(/_/g, ' ');
 }
 
-/** Nada warna status paket pada tabel. */
-function statusSeverity(status) {
-  if (status === 'selesai') return 'success';
-  if (status === 'dibatalkan' || status === 'tender_ulang') return 'danger';
-  if (status === 'draft') return 'secondary';
-  if (status === 'evaluasi') return 'warn';
-  return 'info';
+/** Teks tenggat prioritas: hari relatif / tanggal atau em dash. */
+function tenggatText(row) {
+  if (!row?.tenggat && !row?.hari_relatif) return '—';
+  const rel = String(row.hari_relatif ?? '').trim();
+  if (!row?.tenggat) return rel || '—';
+  const datePart = props.formatDate(row.tenggat, 'DM3Y');
+  return rel ? `${rel} / ${datePart}` : datePart;
 }
 
-/** Format periode tender dalam satu baris. */
-function periodText(row) {
-  const start = row?.paket_tanggal_mulai ? props.formatDate(row.paket_tanggal_mulai, 'DM3Y') : '—';
-  const end = row?.paket_tanggal_selesai ? props.formatDate(row.paket_tanggal_selesai, 'DM3Y') : '—';
-  return `${start} – ${end}`;
+/** Nada tag status tindakan prioritas. */
+function tindakanSeverity(perluTindakan) {
+  return perluTindakan ? 'warn' : 'success';
 }
 
 watch(
@@ -479,19 +545,38 @@ watch(
         <VueApexCharts type="donut" height="280" :options="publishOptions" :series="publishSeries" />
       </section>
       <section class="ddp-card ddp-chart-card ddp-chart-wide">
-        <header><div><h2>Tren bulanan</h2><p>Jumlah paket dimulai pada tahun {{ s.tahun ?? draft.tahun }}</p></div></header>
-        <VueApexCharts type="line" height="280" :options="monthlyOptions" :series="monthlySeries" />
+        <header><div><h2>Paket masuk vs selesai</h2><p>Tren bulanan portofolio tahun {{ s.tahun ?? draft.tahun }}</p></div></header>
+        <VueApexCharts type="line" height="280" :options="masukSelesaiOptions" :series="masukSelesaiSeries" />
+      </section>
+      <section class="ddp-card ddp-chart-card ddp-chart-wide">
+        <header><div><h2>Pagu vs HPS</h2><p>Agregat nilai paket per bulan (tahun {{ s.tahun ?? draft.tahun }})</p></div></header>
+        <VueApexCharts type="bar" height="280" :options="paguHpsOptions" :series="paguHpsSeries" />
+      </section>
+      <section class="ddp-card ddp-chart-card">
+        <header><div><h2>Jenis pengadaan</h2><p>Komposisi paket menurut jenis</p></div></header>
+        <VueApexCharts type="donut" height="280" :options="jenisOptions" :series="jenisSeries" />
+      </section>
+      <section class="ddp-card ddp-chart-card ddp-chart-span4">
+        <header><div><h2>Beban per PIC</h2><p>Paket aktif per penanggung jawab (top 10)</p></div></header>
+        <VueApexCharts type="bar" height="280" :options="picOptions" :series="picSeries" />
+      </section>
+      <section class="ddp-card ddp-chart-card ddp-chart-wide">
+        <header><div><h2>Nilai HPS per metode</h2><p>Akumulasi HPS portofolio menurut metode</p></div></header>
+        <VueApexCharts type="bar" height="280" :options="hpsMetodeOptions" :series="hpsMetodeSeries" />
       </section>
     </div>
 
     <header class="ddp-section-head">
-      <h2>Monitoring &amp; tugas</h2>
+      <h2>Prioritas &amp; tugas</h2>
       <span>Daftar paket dan pending approval</span>
     </header>
     <section class="ddp-card ddp-table-card">
       <header class="ddp-card-head">
-        <div><h2>Monitoring kegiatan pengadaan</h2><p>Klik baris untuk membuka detail atau kertas kerja pengadaan</p></div>
-        <strong>{{ formatNumber(page.total ?? 0) }} paket</strong>
+        <div>
+          <h2>Daftar Paket Prioritas</h2>
+          <p>Paket dengan tenggat terdekat dan yang perlu tindakan — urut otomatis menurut prioritas</p>
+        </div>
+        <span class="ddp-badge-aktif">{{ formatNumber(page.total ?? 0) }} paket aktif</span>
       </header>
       <DataTable
         :value="rows"
@@ -501,49 +586,60 @@ watch(
         size="small"
         striped-rows
         :loading="tableLoading"
-        :sort-field="page.sortField"
-        :sort-order="page.sortOrder"
+        :sort-field="page.sortField || undefined"
+        :sort-order="page.sortField ? page.sortOrder : undefined"
         @sort="emit('sort', $event)"
         @row-click="openTender($event.data)"
       >
-        <Column field="paket_judul" header="Kegiatan" sortable>
+        <Column field="paket_judul" header="Paket" sortable>
           <template #body="{ data }">
             <button type="button" class="ddp-table-link" @click.stop="openTender(data)">
-              <AppHighlightText :text="data.paket_judul" :keyword="appliedKeyword" />
               <small><AppHighlightText :text="data.paket_kode || '—'" :keyword="appliedKeyword" /></small>
+              <AppHighlightText :text="data.paket_judul" :keyword="appliedKeyword" />
             </button>
           </template>
         </Column>
-        <Column field="organisasi_nama" header="Organisasi" sortable>
-          <template #body="{ data }"><AppHighlightText :text="data.organisasi_nama || '—'" :keyword="appliedKeyword" /></template>
+        <Column field="organisasi_nama" header="Unit / PIC">
+          <template #body="{ data }">
+            <AppHighlightText :text="data.organisasi_nama || '—'" :keyword="appliedKeyword" />
+            <small class="ddp-cell-sub"><AppHighlightText :text="data.pic_nama || '—'" :keyword="appliedKeyword" /></small>
+          </template>
         </Column>
-        <Column field="metode_nama" header="Metode" sortable>
+        <Column field="metode_nama" header="Metode">
           <template #body="{ data }"><AppHighlightText :text="data.metode_nama || '—'" :keyword="appliedKeyword" /></template>
         </Column>
-        <Column field="paket_tanggal_mulai" header="Periode" sortable>
-          <template #body="{ data }">{{ periodText(data) }}</template>
-        </Column>
-        <Column field="paket_pagu" header="Pagu" sortable>
+        <Column field="paket_hps" header="HPS" sortable>
           <template #body="{ data }">
-            <span class="ddp-money">{{ formatRupiah(data.paket_pagu ?? 0) }}</span>
-            <small class="ddp-cell-sub">HPS {{ formatRupiah(data.paket_hps ?? 0) }}</small>
+            <span class="ddp-money">{{ formatRupiah(data.paket_hps ?? 0) }}</span>
           </template>
         </Column>
-        <Column field="tahap_nama" header="Tahap" sortable>
+        <Column field="tahap_nama" header="Tahap">
           <template #body="{ data }"><AppHighlightText :text="data.tahap_nama || '—'" :keyword="appliedKeyword" /></template>
         </Column>
-        <Column field="pic_nama" header="PIC">
-          <template #body="{ data }"><AppHighlightText :text="data.pic_nama || '—'" :keyword="appliedKeyword" /></template>
-        </Column>
-        <Column field="paket_status" header="Status" sortable>
-          <template #body="{ data }"><Tag :value="statusLabel(data.paket_status)" :severity="statusSeverity(data.paket_status)" /></template>
-        </Column>
-        <Column header="Publish">
+        <Column field="perlu_tindakan" header="Status" sortable>
           <template #body="{ data }">
-            <Tag :value="data.sudah_publish ? 'Sudah' : 'Belum'" :severity="data.sudah_publish ? 'success' : 'warn'" />
+            <Tag
+              :value="data.perlu_tindakan ? 'Perlu tindakan' : 'Dalam jadwal'"
+              :severity="tindakanSeverity(data.perlu_tindakan)"
+            />
           </template>
         </Column>
-        <template #empty><div class="ddp-empty">Tidak ada paket pada filter ini.</div></template>
+        <Column field="tenggat" header="Tenggat" sortable>
+          <template #body="{ data }">{{ tenggatText(data) }}</template>
+        </Column>
+        <Column header="Detail" style="width: 5.5rem">
+          <template #body="{ data }">
+            <Button
+              label="Detail"
+              icon="pi pi-eye"
+              size="small"
+              text
+              aria-label="Buka detail paket"
+              @click.stop="openTender(data)"
+            />
+          </template>
+        </Column>
+        <template #empty><div class="ddp-empty">Tidak ada paket prioritas pada filter ini.</div></template>
         <template #footer>
           <AppPaginatorBar
             :first="(page.page - 1) * page.limit"
