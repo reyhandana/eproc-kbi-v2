@@ -18,7 +18,10 @@ export const TENDER_SORT = [
     'organisasi_nama',
     'metode_nama',
     'paket_pagu',
+    'paket_hps',
     'tahap_nama',
+    'tenggat',
+    'perlu_tindakan',
     'paket_status',
 ] as const;
 
@@ -76,6 +79,87 @@ export function num(row: Record<string, unknown> | undefined, key = 'c'): number
 /** Publish = tanggal publish paket terisi. */
 export function sudahPublish(tanggal: unknown): boolean {
     return String(tanggal ?? '').trim() !== '';
+}
+
+/** Normalisasi Date atau string ISO ke tanggal kalender UTC `YYYY-MM-DD`. */
+export function toIsoDay(value: unknown): string | null {
+    if (value === null || value === undefined || value === '') {
+        return null;
+    }
+    if (value instanceof Date) {
+        if (Number.isNaN(value.getTime())) return null;
+        const y = value.getUTCFullYear();
+        const m = String(value.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(value.getUTCDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+    const s = String(value).trim();
+    const head = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (head) {
+        return `${head[1]}-${head[2]}-${head[3]}`;
+    }
+    const parsed = new Date(s);
+    if (Number.isNaN(parsed.getTime())) return null;
+    const y = parsed.getUTCFullYear();
+    const m = String(parsed.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+/** Tenggat aktif: tanggal selesai tahap ongoing, fallback tanggal selesai paket. */
+export function resolveTenggat(input: {
+    tahapSelesai: unknown;
+    paketSelesai: unknown;
+}): { tenggat: string | null; sumber: 'tahap' | 'paket' | null } {
+    const tahap = toIsoDay(input.tahapSelesai);
+    if (tahap) {
+        return { tenggat: tahap, sumber: 'tahap' };
+    }
+    const paket = toIsoDay(input.paketSelesai);
+    if (paket) {
+        return { tenggat: paket, sumber: 'paket' };
+    }
+    return { tenggat: null, sumber: null };
+}
+
+/** Milidetik UTC tengah malam untuk string `YYYY-MM-DD`. */
+function utcMidnightMs(isoDay: string): number {
+    const [y, mo, d] = isoDay.split('-').map(Number);
+    return Date.UTC(y, mo - 1, d);
+}
+
+/** Label relatif tenggat terhadap hari acuan (UTC midnight). */
+export function hariRelatif(tenggat: string | null, today: string): string {
+    if (!tenggat) {
+        return '—';
+    }
+    const diff = Math.round((utcMidnightMs(tenggat) - utcMidnightMs(today)) / 86400000);
+    if (diff === 0) return 'Hari ini';
+    if (diff === 1) return 'Besok';
+    if (diff > 1) return `Dalam ${diff} hari`;
+    return `${Math.abs(diff)} hari lewat`;
+}
+
+/** True bila tenggat terisi dan sudah jatuh tempo atau jatuh tempo hari ini. */
+export function isPerluTindakan(tenggat: string | null, today: string): boolean {
+    if (!tenggat) return false;
+    return tenggat <= today;
+}
+
+/** Seri 12 bucket bulan (Jan–Des) bernilai nol. */
+export function emptyBulanSeries(): number[] {
+    return Array.from({ length: 12 }, () => 0);
+}
+
+/** Tambah jumlah ke bucket bulan bila tahun tanggal cocok dengan filter tahun. */
+export function bumpBulan(series: number[], isoOrDate: unknown, tahun: number, amount = 1): void {
+    const day = toIsoDay(isoOrDate);
+    if (!day) return;
+    const y = Number(day.slice(0, 4));
+    if (y !== tahun) return;
+    const monthIdx = Number(day.slice(5, 7)) - 1;
+    if (monthIdx < 0 || monthIdx > 11) return;
+    series[monthIdx] += amount;
 }
 
 /** Kelompok kartu proses. Status lain dikembalikan apa adanya. */
