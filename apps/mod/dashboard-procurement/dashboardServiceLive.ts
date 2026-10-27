@@ -87,11 +87,16 @@ function tahapSelesaiSql(tables: Record<string, boolean>): string {
         LIMIT 1)`;
 }
 
+/** Cast timestamptz ke tanggal kalender UTC (selaras perlu_tindakan / helper). */
+function utcDateFromTimestamptz(sqlExpr: string): string {
+    return `(${sqlExpr} AT TIME ZONE 'UTC')::date`;
+}
+
 /** COALESCE tenggat tahap ongoing lalu tanggal selesai paket untuk sort SQL. */
 function tenggatSortExpr(tables: Record<string, boolean>): string {
     const tahap = tahapSelesaiSql(tables);
-    if (!tables.paket_detail) return `${tahap}::date`;
-    return `COALESCE(${tahap}::date, pd.paket_tanggal_selesai::date)`;
+    if (!tables.paket_detail) return utcDateFromTimestamptz(tahap);
+    return `COALESCE(${utcDateFromTimestamptz(tahap)}, ${utcDateFromTimestamptz('pd.paket_tanggal_selesai')})`;
 }
 
 /** Kerangka chart lengkap dengan seri bulan nol untuk instalasi tanpa paket. */

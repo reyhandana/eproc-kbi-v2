@@ -148,7 +148,7 @@ function chartColor(token, fallback) {
   return value || fallback;
 }
 
-/** Opsi dasar bersama untuk lima ApexCharts. */
+/** Opsi dasar bersama ApexCharts (toolbar, tema, font). */
 function baseChartOptions(extra = {}) {
   return {
     chart: {

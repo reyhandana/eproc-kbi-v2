@@ -118,7 +118,7 @@ Semua agregat dihitung di handler (live/dummy bentuk payload sama). Chart engine
 | `pagu_hps` | Bar grup bulanan (Rp) | `{ labels, pagu, hps }` — jumlah `paket_pagu` / `paket_hps` dikelompokkan bulan `created_at` tahun filter. |
 | `jenis` | Donut | Bentuk `TenderChart` (`labels`, `series`, `total` opsional): jumlah paket per `md_jenis_pengadaan`. |
 | `pic` | Bar horizontal | Bentuk `TenderChart`; jumlah paket **aktif** per PIC (`paket_pic_user_id` / nama). Aktif = status bukan `selesai`, `dibatalkan`, `tender_ulang`; urut menurun, **top 10**. |
-| `hps_metode` | Bar horizontal | Bentuk `TenderChart`; akumulasi `paket_hps` per metode untuk paket aktif (filter yang sama). |
+| `hps_metode` | Bar horizontal | Bentuk `TenderChart`; akumulasi `paket_hps` per metode untuk **semua baris paket** yang memenuhi filter dashboard aktif (bukan subset status-aktif seperti chart `pic`). |
 | `bulanan` | *(legacy)* | `{ labels, series }` — hitungan masuk per `created_at` (bentuk lama). Payload live/dummy **boleh tetap diisi**; UI tidak menampilkannya setelah `masuk_selesai` ada. |
 
 ### Daftar Paket Prioritas (`list_monitoring`)
