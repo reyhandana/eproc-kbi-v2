@@ -11,6 +11,7 @@ import AppMenuIcon from '@/components/ui/AppMenuIcon.vue';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import AppPaginatorBar from '@/components/ui/AppPaginatorBar.vue';
 import { useApi } from '@/composables/useApi';
+import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
@@ -41,6 +42,7 @@ import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import ToggleSwitch from 'primevue/toggleswitch';
 import UgmStatusTag from './components/UgmStatusTag.vue';
+import '../_shared/eprocMasterPage.css';
 import './user-group-management.css';
 
 /** Maksimum chip group di kolom tabel sebelum overflow +N. */
@@ -73,6 +75,39 @@ const { confirm, confirmDelete } = useSwal();
 const { formatDateTime, formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const theme = useThemeStore();
+/** Toggle kartu ringkasan KPI (default tersembunyi). */
+const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
+
+/** Cari node modul di pohon boot. */
+function findAuthModuleById(nodes, moduleId) {
+    const id = String(moduleId ?? '').trim();
+    if (!id || !Array.isArray(nodes)) return null;
+    for (const node of nodes) {
+        if (!node || typeof node !== 'object') continue;
+        if (String(node.module_id ?? '') === id) return node;
+        const found = findAuthModuleById(node.children, moduleId);
+        if (found) return found;
+    }
+    return null;
+}
+
+/** Baris fw_modules untuk layar ini. */
+const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
+/** Judul halaman dari metadata. */
+const pageTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Pengguna & Group');
+/** Subjudul dari description. */
+const pageSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
+/** Grup breadcrumb (segmen ke-2 menu). */
+const breadcrumbGroup = computed(() => {
+    const head = String(fwModule.value?.menu ?? '').split('/')[0];
+    const parts = head.split(';');
+    return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Label breadcrumb terakhir. */
+const breadcrumbCurrent = computed(() => {
+    const match = pageTitle.value.match(/\(([^)]+)\)\s*$/);
+    return match ? match[1] : pageTitle.value;
+});
 
 /** Bahasa JSON untuk CodeMirror meta. */
 const jsonLang = json();
@@ -729,6 +764,18 @@ async function refreshAll() {
 function onSearchUsers() {
     page.value = 1;
     loadUsers();
+}
+
+/** Hapus kata kunci pencarian user lalu muat ulang. */
+function clearUserKeyword() {
+    keyword.value = '';
+    onSearchUsers();
+}
+
+/** Hapus kata kunci pencarian group lalu muat ulang. */
+function clearGroupKeyword() {
+    groupKeyword.value = '';
+    onSearchGroups();
 }
 
 /** Buka Popover daftar lengkap group untuk baris tabel. */
@@ -1556,81 +1603,196 @@ onMounted(() => {
 
 <template>
     <div class="module-user-group-management">
-        <AppPageAlert v-if="pageError" class="mb-2 shrink-0">{{ pageError }}</AppPageAlert>
+        <div class="eproc-master-page">
+            <div class="pl-page">
+                <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+                    <i class="pi pi-home" aria-hidden="true" />
+                    <template v-if="breadcrumbGroup">
+                        <i class="pi pi-angle-right" aria-hidden="true" />
+                        <span>{{ breadcrumbGroup }}</span>
+                    </template>
+                    <span class="pl-crumbs-sep">/</span>
+                    <strong>{{ breadcrumbCurrent }}</strong>
+                </nav>
 
-        <div class="ugm-shell">
-            <header class="ugm-shell-header">
-                <div class="ugm-shell-header-text">
-                    <h1 class="ugm-page-title">
-                        <i class="pi pi-users" aria-hidden="true" />
-                        <span>Pengguna &amp; Group</span>
-                    </h1>
-                </div>
-                <div class="ugm-shell-header-actions flex flex-wrap align-items-center gap-2">
-                    <Button
-                        v-if="mainTab === 'user' && can('user_update')"
-                        label="Tambah Pengguna"
-                        icon="pi pi-plus"
-                        size="small"
-                        @click="openUserCreate"
-                    />
-                    <Button
-                        v-if="mainTab === 'group' && can('group_insert')"
-                        label="Tambah Group"
-                        icon="pi pi-plus"
-                        size="small"
-                        @click="openGroupCreate"
-                    />
-                </div>
-            </header>
+                <header class="pl-head">
+                    <div class="min-w-0">
+                        <h1 class="pl-title">{{ pageTitle }}</h1>
+                        <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
+                    </div>
+                    <div class="flex flex-wrap align-items-center gap-2">
+                        <Button
+                            type="button"
+                            :icon="summaryToggleIcon"
+                            severity="secondary"
+                            outlined
+                            size="small"
+                            :aria-label="summaryToggleLabel"
+                            :aria-pressed="showSummary"
+                            :title="summaryToggleLabel"
+                            @click="toggleSummary"
+                        />
+                        <Button
+                            v-if="mainTab === 'user' && can('user_update')"
+                            label="Tambah Pengguna"
+                            icon="pi pi-plus"
+                            size="small"
+                            class="pl-add"
+                            @click="openUserCreate"
+                        />
+                        <Button
+                            v-if="mainTab === 'group' && can('group_insert')"
+                            label="Tambah Group"
+                            icon="pi pi-plus"
+                            size="small"
+                            class="pl-add"
+                            @click="openGroupCreate"
+                        />
+                    </div>
+                </header>
 
-            <div class="ugm-shell-body">
-                <div class="ugm-kpi-grid">
-                    <div class="ugm-kpi-card">
-                        <span class="ugm-kpi-icon ugm-kpi-icon--blue" aria-hidden="true"><i class="pi pi-users" /></span>
+                <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+                <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan">
+                    <div class="pl-kpi">
+                        <span class="pl-kpi-icon pl-kpi-icon--blue" aria-hidden="true"><i class="pi pi-users" /></span>
                         <div class="min-w-0">
-                            <p class="ugm-kpi-label">Total Pengguna</p>
-                            <p class="ugm-kpi-value">{{ stats.total_user }}</p>
+                            <span class="pl-kpi-label">Total Pengguna</span>
+                            <span class="pl-kpi-value">{{ stats.total_user }}</span>
                         </div>
                     </div>
-                    <div class="ugm-kpi-card">
-                        <span class="ugm-kpi-icon ugm-kpi-icon--green" aria-hidden="true"><i class="pi pi-check-circle" /></span>
+                    <div class="pl-kpi">
+                        <span class="pl-kpi-icon pl-kpi-icon--green" aria-hidden="true"><i class="pi pi-check-circle" /></span>
                         <div class="min-w-0">
-                            <p class="ugm-kpi-label">Pengguna Aktif</p>
-                            <div class="ugm-kpi-value-row">
-                                <p class="ugm-kpi-value">{{ stats.user_aktif }}</p>
-                                <span class="ugm-kpi-meta ugm-kpi-meta--ok">{{ stats.user_aktif_pct }}%</span>
-                            </div>
+                            <span class="pl-kpi-label">Pengguna Aktif</span>
+                            <span class="pl-kpi-value">{{ stats.user_aktif }} <small class="ugm-kpi-meta ugm-kpi-meta--ok">{{ stats.user_aktif_pct }}%</small></span>
                         </div>
                     </div>
-                    <div class="ugm-kpi-card">
-                        <span class="ugm-kpi-icon ugm-kpi-icon--purple" aria-hidden="true"><i class="pi pi-sitemap" /></span>
+                    <div class="pl-kpi">
+                        <span class="pl-kpi-icon pl-kpi-icon--purple" aria-hidden="true"><i class="pi pi-sitemap" /></span>
                         <div class="min-w-0">
-                            <p class="ugm-kpi-label">Total Group</p>
-                            <p class="ugm-kpi-value">{{ stats.total_group }}</p>
+                            <span class="pl-kpi-label">Total Group</span>
+                            <span class="pl-kpi-value">{{ stats.total_group }}</span>
                         </div>
                     </div>
-                    <div class="ugm-kpi-card">
-                        <span class="ugm-kpi-icon ugm-kpi-icon--indigo" aria-hidden="true"><i class="pi pi-shield" /></span>
+                    <div class="pl-kpi">
+                        <span class="pl-kpi-icon pl-kpi-icon--indigo" aria-hidden="true"><i class="pi pi-shield" /></span>
                         <div class="min-w-0">
-                            <p class="ugm-kpi-label">Administrator</p>
-                            <div class="ugm-kpi-value-row">
-                                <p class="ugm-kpi-value">{{ stats.total_admin }}</p>
-                                <span class="ugm-kpi-meta ugm-kpi-meta--accent">{{ stats.admin_pct }}%</span>
-                            </div>
+                            <span class="pl-kpi-label">Administrator</span>
+                            <span class="pl-kpi-value">{{ stats.total_admin }} <small class="ugm-kpi-meta ugm-kpi-meta--accent">{{ stats.admin_pct }}%</small></span>
                         </div>
                     </div>
-                </div>
+                </section>
 
                 <input
                     ref="importInputRef"
                     type="file"
                     accept=".csv,text/csv"
-                    style="display: none"
+                    class="ugm-import-input"
                     @change="onImportFile"
                 >
 
-                <div class="ugm-card ugm-table-panel">
+                <section v-show="mainTab === 'user'" class="pl-filters">
+                    <div class="pl-search">
+                        <i class="pi pi-search" aria-hidden="true" />
+                        <input
+                            v-model="keyword"
+                            type="text"
+                            placeholder="Cari pengguna…"
+                            aria-label="Cari pengguna"
+                            @keydown.enter="onSearchUsers"
+                        >
+                        <button
+                            v-if="keyword"
+                            type="button"
+                            class="pl-search-clear"
+                            aria-label="Hapus kata kunci"
+                            @click="clearUserKeyword"
+                        >
+                            <i class="pi pi-times" aria-hidden="true" />
+                        </button>
+                    </div>
+                    <Button
+                        type="button"
+                        icon="pi pi-filter"
+                        :label="userActiveFilterCount > 0 ? `Filter (${userActiveFilterCount})` : 'Filter'"
+                        size="small"
+                        :severity="userActiveFilterCount > 0 ? 'primary' : 'secondary'"
+                        :outlined="userActiveFilterCount === 0"
+                        aria-label="Buka filter pengguna"
+                        @click="openUserFilterDrawer"
+                    />
+                    <Button
+                        icon="pi pi-refresh"
+                        size="small"
+                        severity="secondary"
+                        outlined
+                        aria-label="Muat ulang"
+                        :loading="loadingUsers"
+                        @click="refreshAll"
+                    />
+                    <Button
+                        v-if="can('user_update')"
+                        label="Import"
+                        icon="pi pi-upload"
+                        size="small"
+                        severity="secondary"
+                        outlined
+                        @click="triggerImport"
+                    />
+                    <Button
+                        v-if="can('user_export')"
+                        label="Export"
+                        icon="pi pi-download"
+                        size="small"
+                        severity="secondary"
+                        outlined
+                        @click="exportUsers"
+                    />
+                </section>
+
+                <section v-show="mainTab === 'group'" class="pl-filters">
+                    <div class="pl-search">
+                        <i class="pi pi-search" aria-hidden="true" />
+                        <input
+                            v-model="groupKeyword"
+                            type="text"
+                            placeholder="Cari group…"
+                            aria-label="Cari group"
+                            @keydown.enter="onSearchGroups"
+                        >
+                        <button
+                            v-if="groupKeyword"
+                            type="button"
+                            class="pl-search-clear"
+                            aria-label="Hapus kata kunci"
+                            @click="clearGroupKeyword"
+                        >
+                            <i class="pi pi-times" aria-hidden="true" />
+                        </button>
+                    </div>
+                    <Button
+                        type="button"
+                        icon="pi pi-filter"
+                        :label="groupActiveFilterCount > 0 ? `Filter (${groupActiveFilterCount})` : 'Filter'"
+                        size="small"
+                        :severity="groupActiveFilterCount > 0 ? 'primary' : 'secondary'"
+                        :outlined="groupActiveFilterCount === 0"
+                        aria-label="Buka filter group"
+                        @click="openGroupFilterDrawer"
+                    />
+                    <Button
+                        icon="pi pi-refresh"
+                        size="small"
+                        severity="secondary"
+                        outlined
+                        aria-label="Muat ulang"
+                        :loading="loadingGroups"
+                        @click="loadGroups"
+                    />
+                </section>
+
+                <section class="pl-table-card ugm-table-card">
                     <div class="ugm-main-tabbar" role="tablist" aria-label="Pilih daftar">
                         <button
                             type="button"
@@ -1659,65 +1821,7 @@ onMounted(() => {
                     </div>
 
                     <div v-show="mainTab === 'user'" class="ugm-view-pane" role="tabpanel">
-                            <div class="ugm-tab-pane">
-                                <div class="ugm-toolbar px-3 py-2">
-                                    <div class="flex flex-wrap align-items-center justify-content-between gap-2 w-full">
-                                        <div class="flex flex-wrap align-items-center gap-2 flex-1 min-w-0">
-                                            <IconField icon-position="left" class="w-full max-w-24rem">
-                                                <InputIcon><i class="pi pi-search" /></InputIcon>
-                                                <InputText
-                                                    v-model="keyword"
-                                                    size="small"
-                                                    fluid
-                                                    placeholder="Cari pengguna…"
-                                                    @keyup.enter="onSearchUsers"
-                                                />
-                                            </IconField>
-                                            <Button
-                                                type="button"
-                                                icon="pi pi-filter"
-                                                :label="userActiveFilterCount > 0 ? `Filter (${userActiveFilterCount})` : 'Filter'"
-                                                size="small"
-                                                :severity="userActiveFilterCount > 0 ? 'primary' : 'secondary'"
-                                                :outlined="userActiveFilterCount === 0"
-                                                aria-label="Buka filter pengguna"
-                                                @click="openUserFilterDrawer"
-                                            />
-                                            <Button
-                                                icon="pi pi-refresh"
-                                                size="small"
-                                                severity="secondary"
-                                                outlined
-                                                rounded
-                                                aria-label="Muat ulang"
-                                                :loading="loadingUsers"
-                                                @click="refreshAll"
-                                            />
-                                        </div>
-                                        <div class="flex flex-wrap align-items-center gap-2">
-                                            <Button
-                                                v-if="can('user_update')"
-                                                label="Import"
-                                                icon="pi pi-upload"
-                                                size="small"
-                                                severity="secondary"
-                                                outlined
-                                                @click="triggerImport"
-                                            />
-                                            <Button
-                                                v-if="can('user_export')"
-                                                label="Export"
-                                                icon="pi pi-download"
-                                                size="small"
-                                                severity="secondary"
-                                                outlined
-                                                @click="exportUsers"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="ugm-table-scroll">
+                        <div class="pl-table-scroll">
                                     <DataTable
                                         :value="users"
                                         :loading="loadingUsers"
@@ -1725,9 +1829,7 @@ onMounted(() => {
                                         lazy
                                         :sort-field="userSortField"
                                         :sort-order="userSortOrder"
-                                        scrollable
-                                        scroll-height="flex"
-                                        class="p-datatable-sm ugm-datatable"
+                                        class="p-datatable-sm pl-table ugm-datatable"
                                         striped-rows
                                         show-gridlines
                                         @sort="onUserSort"
@@ -1853,57 +1955,11 @@ onMounted(() => {
                                             </div>
                                         </template>
                                     </DataTable>
-                                </div>
-                            </div>
+                        </div>
                     </div>
 
                     <div v-show="mainTab === 'group'" class="ugm-view-pane" role="tabpanel">
-                            <div class="ugm-tab-pane">
-                                <div class="ugm-toolbar px-3 py-2">
-                                    <div class="flex flex-wrap align-items-center justify-content-between gap-2 w-full">
-                                        <div class="flex flex-wrap align-items-center gap-2 flex-1 min-w-0">
-                                            <IconField icon-position="left" class="w-full max-w-24rem">
-                                                <InputIcon><i class="pi pi-search" /></InputIcon>
-                                                <InputText
-                                                    v-model="groupKeyword"
-                                                    size="small"
-                                                    fluid
-                                                    placeholder="Cari group…"
-                                                    @keyup.enter="onSearchGroups"
-                                                />
-                                            </IconField>
-                                            <Button
-                                                type="button"
-                                                icon="pi pi-filter"
-                                                :label="groupActiveFilterCount > 0 ? `Filter (${groupActiveFilterCount})` : 'Filter'"
-                                                size="small"
-                                                :severity="groupActiveFilterCount > 0 ? 'primary' : 'secondary'"
-                                                :outlined="groupActiveFilterCount === 0"
-                                                aria-label="Buka filter group"
-                                                @click="openGroupFilterDrawer"
-                                            />
-                                            <Button
-                                                icon="pi pi-refresh"
-                                                size="small"
-                                                severity="secondary"
-                                                outlined
-                                                rounded
-                                                aria-label="Muat ulang"
-                                                :loading="loadingGroups"
-                                                @click="loadGroups"
-                                            />
-                                        </div>
-                                        <Button
-                                            v-if="can('group_insert')"
-                                            label="Tambah Group"
-                                            icon="pi pi-plus"
-                                            size="small"
-                                            @click="openGroupCreate"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div class="ugm-table-scroll">
+                        <div class="pl-table-scroll">
                                     <DataTable
                                         :value="groups"
                                         :loading="loadingGroups"
@@ -1911,9 +1967,7 @@ onMounted(() => {
                                         lazy
                                         :sort-field="groupSortField"
                                         :sort-order="groupSortOrder"
-                                        scrollable
-                                        scroll-height="flex"
-                                        class="p-datatable-sm ugm-datatable"
+                                        class="p-datatable-sm pl-table ugm-datatable"
                                         striped-rows
                                         show-gridlines
                                         @sort="onGroupSort"
@@ -2027,30 +2081,29 @@ onMounted(() => {
                                             </div>
                                         </template>
                                     </DataTable>
-                                </div>
-                            </div>
+                        </div>
                     </div>
-                </div>
-            </div>
 
-            <footer class="ugm-shell-footer">
-                <AppPaginatorBar
-                    v-if="mainTab === 'user'"
-                    :first="first"
-                    :rows="limit"
-                    :total-records="total"
-                    record-label="pengguna"
-                    @page="onPage"
-                />
-                <AppPaginatorBar
-                    v-else
-                    :first="groupFirst"
-                    :rows="groupLimit"
-                    :total-records="totalGroups"
-                    record-label="group"
-                    @page="onGroupPage"
-                />
-            </footer>
+                    <footer class="pl-pager">
+                        <AppPaginatorBar
+                            v-if="mainTab === 'user'"
+                            :first="first"
+                            :rows="limit"
+                            :total-records="total"
+                            record-label="pengguna"
+                            @page="onPage"
+                        />
+                        <AppPaginatorBar
+                            v-else
+                            :first="groupFirst"
+                            :rows="groupLimit"
+                            :total-records="totalGroups"
+                            record-label="group"
+                            @page="onGroupPage"
+                        />
+                    </footer>
+                </section>
+            </div>
         </div>
 
         <Menu ref="userMenuRef" :model="userMenuItems" popup />

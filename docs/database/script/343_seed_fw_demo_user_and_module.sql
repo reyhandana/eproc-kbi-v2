@@ -106,7 +106,7 @@ BEGIN
             'Pengaturan Demo',
             'Daftar user persona untuk mode demo impersonation.',
             '878;Developer;pi pi-th-large|#df0c41/',
-            'ti ti-user-scan',
+            'ti ti-user-cog',
             1,
             1,
             'tabpanel',

@@ -175,6 +175,13 @@ export default defineConfig(({ mode }) => {
                 '@vue-flow/core',
                 '@vue-flow/background',
                 '@vue-flow/controls',
+                // FullCalendar v5 — pastikan core/vdom ikut prebundle agar plugin tidak error di Vite.
+                '@fullcalendar/core',
+                '@fullcalendar/core/vdom',
+                '@fullcalendar/daygrid',
+                '@fullcalendar/timegrid',
+                '@fullcalendar/list',
+                '@fullcalendar/interaction',
             ],
         },
         build: {

@@ -1,5 +1,10 @@
 # Changelog: laporan
 
+## 2026-10-27
+
+### Changed
+- Modul disembunyikan dari menu (`onmenu=0`) lewat skrip `364_hide_laporan_module_from_menu.sql` — sementara.
+
 ## 2026-09-08
 
 ### Changed

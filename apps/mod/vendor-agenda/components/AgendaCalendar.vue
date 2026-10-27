@@ -2,6 +2,8 @@
 /**
  * FullCalendar v5 baca-saja (tanpa pilih rentang / seret); plugin daygrid/timegrid/list.
  */
+// VDOM harus di-load dulu (Vite memecah chunk; plugin butuh global FullCalendarVDom).
+import '@fullcalendar/core/vdom';
 import { Calendar } from '@fullcalendar/core';
 import idLocale from '@fullcalendar/core/locales/id';
 import dayGridPlugin from '@fullcalendar/daygrid';

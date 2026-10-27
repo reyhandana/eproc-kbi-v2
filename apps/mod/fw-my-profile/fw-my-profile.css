@@ -1,0 +1,437 @@
+/* Profil Saya — kontainer gulir mp-page; padding dari --fw-content-padding (chrome). */
+
+.module-fw-my-profile {
+  --mp-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --mp-primary-soft: color-mix(in srgb, var(--mp-primary) 12%, transparent);
+  --mp-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));
+  --mp-page-bg: var(--fw-bg, var(--p-surface-ground, var(--p-surface-50, #f4f7fe)));
+  --mp-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --mp-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --mp-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --mp-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+  --mp-shadow: 0 1px 2px color-mix(in srgb, var(--mp-text) 4%, transparent);
+  --mp-font: var(--fw-font-size-md, 0.875rem);
+
+  font-family: var(--fw-font, inherit);
+  font-size: var(--mp-font);
+  color: var(--mp-text);
+  background: transparent;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+/* Satu kontainer gulir — shell di luar tidak scroll. */
+.module-fw-my-profile .mp-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  background: var(--mp-page-bg);
+  box-sizing: border-box;
+}
+
+.module-fw-my-profile .mp-page > * {
+  flex: 0 0 auto;
+}
+
+.module-fw-my-profile .mp-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--mp-text-muted);
+}
+
+.module-fw-my-profile .mp-crumbs strong {
+  color: var(--mp-text);
+  font-weight: 600;
+}
+
+.module-fw-my-profile .mp-crumbs-sep {
+  opacity: 0.55;
+}
+
+.module-fw-my-profile .mp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.module-fw-my-profile .mp-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: var(--mp-text-muted);
+  line-height: 1.4;
+}
+
+.module-fw-my-profile .mp-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+@media (min-width: 992px) {
+  .module-fw-my-profile .mp-layout {
+    grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  }
+}
+
+.module-fw-my-profile .mp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.module-fw-my-profile .mp-card {
+  background: var(--mp-surface);
+  border: 1px solid var(--mp-border);
+  border-radius: var(--mp-radius);
+  box-shadow: var(--mp-shadow);
+  overflow: hidden;
+}
+
+.module-fw-my-profile .mp-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.85rem 1rem 0;
+}
+
+.module-fw-my-profile .mp-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--mp-text);
+}
+
+.module-fw-my-profile .mp-card-title i {
+  color: var(--mp-primary);
+}
+
+.module-fw-my-profile .mp-card-sub {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--mp-text-muted);
+}
+
+.module-fw-my-profile .mp-card-body {
+  padding: 0.85rem 1rem 1rem;
+}
+
+.module-fw-my-profile .mp-card-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.85rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--mp-border);
+}
+
+.module-fw-my-profile .mp-summary {
+  position: sticky;
+  top: 0;
+}
+
+.module-fw-my-profile .mp-summary-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 1.25rem 1rem 1.35rem;
+  background: linear-gradient(
+    135deg,
+    var(--p-primary-500, var(--mp-primary)) 0%,
+    color-mix(in srgb, var(--p-primary-700, #1d4ed8) 85%, #000) 100%
+  );
+}
+
+.module-fw-my-profile .mp-summary-hero h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  color: #fff;
+}
+
+.module-fw-my-profile .mp-avatar-ring {
+  position: relative;
+  display: inline-flex;
+  margin-bottom: 0.75rem;
+}
+
+.module-fw-my-profile .mp-avatar-lg {
+  width: 6.5rem !important;
+  height: 6.5rem !important;
+  font-size: 2rem !important;
+  border: 3px solid color-mix(in srgb, #fff 85%, transparent);
+}
+
+.module-fw-my-profile .mp-avatar-upload {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--mp-surface);
+  color: var(--mp-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: 2px solid color-mix(in srgb, #fff 90%, transparent);
+  box-shadow: 0 1px 4px color-mix(in srgb, #000 15%, transparent);
+  transition: transform 0.15s ease;
+}
+
+.module-fw-my-profile .mp-avatar-upload:hover {
+  transform: scale(1.05);
+}
+
+.module-fw-my-profile .mp-avatar-upload input {
+  display: none;
+}
+
+.module-fw-my-profile .mp-summary-body {
+  padding: 0.85rem 1rem 1rem;
+}
+
+.module-fw-my-profile .mp-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.module-fw-my-profile .mp-stat {
+  text-align: center;
+  padding: 0.55rem 0.4rem;
+  border: 1px solid var(--mp-border);
+  border-radius: var(--mp-radius);
+  background: var(--mp-page-bg);
+}
+
+.module-fw-my-profile .mp-stat-label {
+  font-size: 0.7rem;
+  color: var(--mp-text-muted);
+}
+
+.module-fw-my-profile .mp-stat-value {
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.module-fw-my-profile .mp-meta {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.module-fw-my-profile .mp-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: var(--mp-radius);
+}
+
+.module-fw-my-profile .mp-meta-row:hover {
+  background: color-mix(in srgb, var(--mp-primary) 6%, transparent);
+}
+
+.module-fw-my-profile .mp-meta-icon {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  background: var(--mp-primary-soft);
+  color: var(--mp-primary);
+}
+
+.module-fw-my-profile .mp-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem 1rem;
+}
+
+@media (min-width: 768px) {
+  .module-fw-my-profile .mp-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.module-fw-my-profile .mp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.module-fw-my-profile .mp-field label {
+  font-size: 0.8rem;
+  font-weight: 550;
+  color: var(--mp-text);
+}
+
+.module-fw-my-profile .mp-field .p-inputtext,
+.module-fw-my-profile .mp-field .p-textarea,
+.module-fw-my-profile .mp-field .p-select,
+.module-fw-my-profile .mp-field .p-password {
+  width: 100%;
+}
+
+.module-fw-my-profile .mp-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .module-fw-my-profile .mp-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .module-fw-my-profile .mp-settings-col:first-child {
+    border-right: 1px solid var(--mp-border);
+    padding-right: 1rem;
+  }
+
+  .module-fw-my-profile .mp-settings-col:last-child {
+    padding-left: 0.25rem;
+  }
+}
+
+.module-fw-my-profile .mp-settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.module-fw-my-profile .mp-section-label {
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mp-text-muted);
+}
+
+.module-fw-my-profile .mp-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--mp-border);
+  border-radius: var(--mp-radius);
+  background: var(--mp-surface);
+  transition: border-color 0.15s ease;
+}
+
+.module-fw-my-profile .mp-setting-row:hover {
+  border-color: color-mix(in srgb, var(--mp-primary) 35%, var(--mp-border));
+}
+
+.module-fw-my-profile .mp-menu-layout-toggle .p-button {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+.module-fw-my-profile .mp-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 3rem 1rem;
+  color: var(--mp-text-muted);
+  font-size: 0.85rem;
+}
+
+/* Dialog teleported keluar root modul — kelas global. */
+.mp-password-dialog .mp-password-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 768px) {
+  .mp-password-dialog .mp-password-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mp-password-dialog .mp-password-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.mp-password-dialog .mp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.mp-password-dialog .mp-field label {
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+.mp-password-dialog .mp-field .p-password,
+.mp-password-dialog .mp-field .p-inputtext {
+  width: 100%;
+}
+
+.mp-password-dialog .mp-password-info {
+  padding: 0.85rem 1rem;
+  background: var(--fw-bg, var(--p-surface-ground, #f4f7fe));
+  border: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  border-radius: var(--fw-radius, var(--p-content-border-radius, 0.5rem));
+}
+
+.mp-password-dialog .mp-password-info-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 650;
+  color: var(--p-primary-color, var(--fw-accent, #2563eb));
+  margin-bottom: 0.55rem;
+}
+
+.mp-password-dialog .mp-password-info-list {
+  margin: 0;
+  padding-left: 1.15rem;
+  font-size: 0.85rem;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  line-height: 1.65;
+}
+
+.mp-password-dialog .mp-password-info-list li + li {
+  margin-top: 0.25rem;
+}

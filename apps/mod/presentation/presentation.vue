@@ -55,15 +55,6 @@ function findAuthModuleById(nodes, moduleId) {
 const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
 /** Judul halaman. */
 const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Penjelasan Sistem');
-/** Subjudul halaman. */
-const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim()
-    || 'Peta alur kerja, daftar modul, dan peran tiap aktor.');
-/** Nama grup menu. */
-const breadcrumbGroup = computed(() => {
-    const head = String(fwModule.value?.menu ?? '').split('/')[0];
-    const parts = head.split(';');
-    return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim() || 'Penjelasan';
-});
 
 /** Galat saat izin baca gagal. */
 const pageError = ref('');
@@ -155,18 +146,7 @@ onMounted(loadPage);
 
         <div v-if="ready" class="pr-scroll">
             <header class="pr-hero">
-                <nav class="pr-crumb" aria-label="Jejak halaman">
-                    <i class="pi pi-home" aria-hidden="true" />
-                    <span>{{ breadcrumbGroup }}</span>
-                    <i class="pi pi-angle-right" aria-hidden="true" />
-                    <span>{{ moduleTitle }}</span>
-                </nav>
-                <div class="pr-hero__row">
-                    <span class="pr-hero__tile" aria-hidden="true"><i class="pi pi-sitemap" /></span>
-                    <div>
-                        <h1 class="pr-title">{{ moduleTitle }}</h1>
-                    </div>
-                </div>
+                <h1 class="pr-title">{{ moduleTitle }}</h1>
             </header>
 
             <nav class="pr-nav" aria-label="Bagian penjelasan">

@@ -1255,7 +1255,6 @@ async function applyAvatarUrl() {
     flex-direction: column;
     gap: 0;
     flex-wrap: nowrap;
-    margin-left: 1.25rem;
 }
 
 .fw-app-env-text {

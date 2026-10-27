@@ -9,14 +9,13 @@ import InputNumber from 'primevue/inputnumber';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Message from 'primevue/message';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useAuthStore } from '@/stores/auth';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { formatUserFacingError } from '@/utils/userErrors';
+import '../_shared/eprocMasterPage.css';
 import './fw-demo.css';
 
 // ── 2. CONSTANTS ────────────────────────────────────────
@@ -69,13 +68,23 @@ const form = ref({
 /** Metadata modul dari pohon boot. */
 const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
 /** Judul halaman dari fw_modules. */
-const pageTitle = computed(() => fwModule.value?.name || 'Pengaturan Demo');
+const pageTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Pengaturan Demo');
 /** Subjudul dari fw_modules. */
-const pageSubtitle = computed(
-    () =>
-        fwModule.value?.description ||
-        'Daftar user yang dapat dipilih akun demo untuk impersonasi.',
-);
+const pageSubtitle = computed(() => {
+    const d = String(fwModule.value?.description ?? '').trim();
+    return d || 'Daftar user yang dapat dipilih akun demo untuk impersonasi.';
+});
+/** Grup breadcrumb (segmen ke-2 menu). */
+const breadcrumbGroup = computed(() => {
+    const head = String(fwModule.value?.menu ?? '').split('/')[0];
+    const parts = head.split(';');
+    return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Label breadcrumb terakhir. */
+const breadcrumbCurrent = computed(() => {
+    const match = pageTitle.value.match(/\(([^)]+)\)\s*$/);
+    return match ? match[1] : pageTitle.value;
+});
 
 // ── 5. HELPERS ──────────────────────────────────────────
 /** Cari entri modul di pohon/list boot. */
@@ -134,6 +143,14 @@ async function loadList() {
 /** Terapkan keyword lalu muat ulang dari halaman 1. */
 function applySearch() {
     appliedKeyword.value = String(keyword.value ?? '').trim();
+    page.value = 1;
+    void loadList();
+}
+
+/** Hapus kata kunci lalu muat ulang. */
+function clearKeyword() {
+    keyword.value = '';
+    appliedKeyword.value = '';
     page.value = 1;
     void loadList();
 }
@@ -235,130 +252,173 @@ onMounted(() => {
 
 <template>
     <div class="module-fw-demo">
-        <div class="fd-page">
-            <AppPageAlert v-if="pageError" :message="pageError" @retry="loadList" />
+        <div class="eproc-master-page">
+            <div class="pl-page">
+                <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+                    <i class="pi pi-home" aria-hidden="true" />
+                    <template v-if="breadcrumbGroup">
+                        <i class="pi pi-angle-right" aria-hidden="true" />
+                        <span>{{ breadcrumbGroup }}</span>
+                    </template>
+                    <span class="pl-crumbs-sep">/</span>
+                    <strong>{{ breadcrumbCurrent }}</strong>
+                </nav>
 
-            <div class="fd-card">
-                <div class="fd-toolbar">
-                    <div>
-                        <h1 class="fd-title">{{ pageTitle }}</h1>
-                        <p class="fd-sub">{{ pageSubtitle }}</p>
+                <header class="pl-head">
+                    <div class="min-w-0">
+                        <h1 class="pl-title">{{ pageTitle }}</h1>
+                        <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
+                    </div>
+                    <div class="flex flex-wrap align-items-center gap-2">
+                        <Button
+                            v-if="can('persona_insert')"
+                            label="Tambah persona"
+                            icon="pi pi-plus"
+                            size="small"
+                            class="pl-add"
+                            @click="openAdd"
+                        />
+                    </div>
+                </header>
+
+                <AppPageAlert v-if="pageError">
+                    {{ pageError }}
+                    <Button
+                        class="mt-2"
+                        label="Coba lagi"
+                        icon="pi pi-refresh"
+                        size="small"
+                        severity="secondary"
+                        outlined
+                        @click="loadList"
+                    />
+                </AppPageAlert>
+
+                <Message severity="info" :closable="false" class="text-sm">
+                    Akun login <strong>demo</strong> tidak punya menu. Persona di bawah muncul di menu
+                    profil akun demo (pojok kanan atas) saat <code>FW_DEMO_MODE=true</code>.
+                </Message>
+
+                <section class="pl-filters">
+                    <div class="pl-search">
+                        <i class="pi pi-search" aria-hidden="true" />
+                        <input
+                            v-model="keyword"
+                            type="text"
+                            placeholder="Cari nama / username…"
+                            aria-label="Cari nama atau username"
+                            @keydown.enter="applySearch"
+                        >
+                        <button
+                            v-if="keyword"
+                            type="button"
+                            class="pl-search-clear"
+                            aria-label="Hapus kata kunci"
+                            @click="clearKeyword"
+                        >
+                            <i class="pi pi-times" aria-hidden="true" />
+                        </button>
                     </div>
                     <Button
-                        v-if="can('persona_insert')"
-                        label="Tambah persona"
-                        icon="pi pi-plus"
+                        icon="pi pi-search"
                         size="small"
-                        @click="openAdd"
+                        severity="secondary"
+                        outlined
+                        aria-label="Cari"
+                        @click="applySearch"
                     />
-                </div>
-            </div>
-
-            <Message severity="info" :closable="false" class="text-sm">
-                Akun login <strong>demo</strong> tidak punya menu. Persona di bawah muncul di menu
-                profil akun demo (pojok kanan atas) saat <code>FW_DEMO_MODE=true</code>.
-            </Message>
-
-            <div class="fd-card">
-                <div class="fd-toolbar mb-3">
-                    <div class="fd-toolbar-left">
-                        <IconField>
-                            <InputIcon class="pi pi-search" />
-                            <InputText
-                                v-model="keyword"
-                                size="small"
-                                placeholder="Cari nama / username…"
-                                class="w-16rem"
-                                @keydown.enter="applySearch"
-                            />
-                        </IconField>
-                        <Button
-                            icon="pi pi-search"
-                            size="small"
-                            severity="secondary"
-                            outlined
-                            aria-label="Cari"
-                            @click="applySearch"
-                        />
-                        <Button
-                            icon="pi pi-refresh"
-                            size="small"
-                            severity="secondary"
-                            outlined
-                            aria-label="Muat ulang"
-                            :loading="loading"
-                            @click="loadList"
-                        />
-                    </div>
-                </div>
-
-                <div class="fd-table-scroll">
-                    <DataTable
-                        :value="rows"
-                        :loading="loading"
-                        data-key="persona_id"
+                    <Button
+                        icon="pi pi-refresh"
                         size="small"
-                        lazy
-                        paginator
-                        :rows="limit"
-                        :total-records="total"
-                        :rows-per-page-options="[10, 20, 50]"
-                        @page="onPage"
-                    >
-                        <template #empty>
-                            <div class="text-center text-sm py-4" style="color: var(--fd-muted)">
-                                Belum ada persona. Tambahkan user yang akan dipakai demo.
-                            </div>
-                        </template>
-                        <Column header="User" style="min-width: 14rem">
-                            <template #body="{ data }">
-                                <div class="fd-user-cell">
-                                    <span class="fd-user-name">{{ data.nama || data.username }}</span>
-                                    <span class="fd-user-sub">@{{ data.username }}</span>
+                        severity="secondary"
+                        outlined
+                        aria-label="Muat ulang"
+                        :loading="loading"
+                        @click="loadList"
+                    />
+                </section>
+
+                <section class="pl-table-card">
+                    <div class="pl-table-scroll">
+                        <DataTable
+                            :value="rows"
+                            :loading="loading"
+                            data-key="persona_id"
+                            size="small"
+                            lazy
+                            paginator
+                            :rows="limit"
+                            :total-records="total"
+                            :rows-per-page-options="[10, 20, 50]"
+                            class="pl-table"
+                            striped-rows
+                            show-gridlines
+                            @page="onPage"
+                        >
+                            <template #empty>
+                                <div class="pl-empty">
+                                    <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-users" /></span>
+                                    <p>
+                                        {{
+                                            appliedKeyword
+                                                ? 'Tidak ada persona yang cocok.'
+                                                : 'Belum ada persona. Tambahkan user yang akan dipakai demo.'
+                                        }}
+                                    </p>
                                 </div>
                             </template>
-                        </Column>
-                        <Column field="label" header="Label menu" style="min-width: 10rem">
-                            <template #body="{ data }">
-                                {{ data.label || data.nama || '—' }}
-                            </template>
-                        </Column>
-                        <Column field="sort_order" header="Urutan" style="width: 6rem" />
-                        <Column header="Status" style="width: 7rem">
-                            <template #body="{ data }">
-                                <Tag
-                                    :value="Number(data.active) === 1 ? 'Aktif' : 'Nonaktif'"
-                                    :severity="Number(data.active) === 1 ? 'success' : 'secondary'"
-                                />
-                            </template>
-                        </Column>
-                        <Column header="Aksi" style="width: 9rem">
-                            <template #body="{ data }">
-                                <div class="flex gap-1">
-                                    <Button
-                                        v-if="can('persona_update')"
-                                        :icon="Number(data.active) === 1 ? 'pi pi-eye-slash' : 'pi pi-eye'"
-                                        size="small"
-                                        text
-                                        rounded
-                                        :aria-label="Number(data.active) === 1 ? 'Nonaktifkan' : 'Aktifkan'"
-                                        @click="toggleActive(data)"
+                            <Column header="User" style="min-width: 14rem">
+                                <template #body="{ data }">
+                                    <div class="fd-user-cell">
+                                        <span class="fd-user-name">{{ data.nama || data.username }}</span>
+                                        <span class="fd-user-sub">@{{ data.username }}</span>
+                                    </div>
+                                </template>
+                            </Column>
+                            <Column field="label" header="Label menu" style="min-width: 10rem">
+                                <template #body="{ data }">
+                                    {{ data.label || data.nama || '—' }}
+                                </template>
+                            </Column>
+                            <Column field="sort_order" header="Urutan" style="width: 6rem" />
+                            <Column header="Status" style="width: 7rem">
+                                <template #body="{ data }">
+                                    <Tag
+                                        :value="Number(data.active) === 1 ? 'Aktif' : 'Nonaktif'"
+                                        :severity="Number(data.active) === 1 ? 'success' : 'secondary'"
                                     />
-                                    <Button
-                                        v-if="can('persona_delete')"
-                                        icon="pi pi-trash"
-                                        size="small"
-                                        text
-                                        rounded
-                                        severity="danger"
-                                        aria-label="Hapus"
-                                        @click="removePersona(data)"
-                                    />
-                                </div>
-                            </template>
-                        </Column>
-                    </DataTable>
-                </div>
+                                </template>
+                            </Column>
+                            <Column header="Aksi" style="width: 9rem">
+                                <template #body="{ data }">
+                                    <div class="pl-actions">
+                                        <button
+                                            v-if="can('persona_update')"
+                                            type="button"
+                                            class="pl-icon-btn"
+                                            :aria-label="Number(data.active) === 1 ? 'Nonaktifkan' : 'Aktifkan'"
+                                            @click="toggleActive(data)"
+                                        >
+                                            <i
+                                                :class="Number(data.active) === 1 ? 'pi pi-eye-slash' : 'pi pi-eye'"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                        <button
+                                            v-if="can('persona_delete')"
+                                            type="button"
+                                            class="pl-icon-btn pl-icon-btn--danger"
+                                            aria-label="Hapus"
+                                            @click="removePersona(data)"
+                                        >
+                                            <i class="pi pi-trash" aria-hidden="true" />
+                                        </button>
+                                    </div>
+                                </template>
+                            </Column>
+                        </DataTable>
+                    </div>
+                </section>
             </div>
         </div>
 

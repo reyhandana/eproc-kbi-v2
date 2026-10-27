@@ -101,7 +101,7 @@ function onEdit(row) {
 </script>
 
 <template>
-  <div class="eproc-paket-page" :class="'module-' + MODULE_ID">
+  <div :class="['module-' + MODULE_ID, 'eproc-paket-page']">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
     <EprocPaketListView
       ref="listRef"

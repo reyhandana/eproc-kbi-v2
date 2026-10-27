@@ -4,9 +4,6 @@
  */
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
-import InputText from 'primevue/inputtext';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { usePaketPekerjaanView } from '@/composables/usePaketPekerjaanView';
@@ -15,6 +12,7 @@ import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import AgendaCalendar from './components/AgendaCalendar.vue';
 import AgendaEventDialog from './components/AgendaEventDialog.vue';
+import '../_shared/eprocMasterPage.css';
 import './vendor-agenda.css';
 
 /** ID modul = folder / RBAC / dispatcher. */
@@ -47,15 +45,20 @@ function unwrapList(data) {
 
 /** Metadata fw_modules untuk judul. */
 const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
-/** Judul halaman. */
-const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Agenda Penyedia');
-/** Subjudul dari description. */
-const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
+/** Judul halaman dari fw_modules.name. */
+const pageTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Agenda Saya');
+/** Subjudul dari description; kosong = sembunyikan. */
+const pageSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
 /** Segmen nama menu untuk breadcrumb. */
 const breadcrumbGroup = computed(() => {
   const head = String(fwModule.value?.menu ?? '').split('/')[0];
   const parts = head.split(';');
   return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Breadcrumb terakhir: singkatan dalam kurung, atau nama utuh. */
+const breadcrumbCurrent = computed(() => {
+  const m = pageTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : pageTitle.value;
 });
 
 /** Kata kunci yang sedang diketik. */
@@ -158,45 +161,63 @@ function onOpenPaket() {
 
 <template>
   <div class="module-vendor-agenda">
-    <div class="va-page">
-      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+    <div class="eproc-master-page">
+      <div class="pl-page">
+        <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+          <i class="pi pi-home" aria-hidden="true" />
+          <template v-if="breadcrumbGroup">
+            <i class="pi pi-angle-right" aria-hidden="true" />
+            <span>{{ breadcrumbGroup }}</span>
+          </template>
+          <span class="pl-crumbs-sep">/</span>
+          <strong>{{ breadcrumbCurrent }}</strong>
+        </nav>
 
-      <nav class="va-crumbs" aria-label="Breadcrumb">
-        <i class="pi pi-home" aria-hidden="true"></i>
-        <template v-if="breadcrumbGroup">
-          <i class="pi pi-angle-right" aria-hidden="true"></i>
-          <span>{{ breadcrumbGroup }}</span>
-        </template>
-        <span class="va-crumbs-sep">/</span>
-        <strong>{{ moduleTitle }}</strong>
-      </nav>
-
-      <header class="va-head">
-        <div>
-          <h1 class="va-title">{{ moduleTitle }}</h1>
-          <p v-if="moduleSubtitle" class="va-subtitle">{{ moduleSubtitle }}</p>
-        </div>
-      </header>
-
-      <div class="va-card va-filters">
-        <label class="va-field va-field-grow">
-          <span>Cari</span>
-          <IconField>
-            <InputIcon class="pi pi-search" />
-            <InputText
-              v-model="keyword"
+        <header class="pl-head">
+          <div class="min-w-0">
+            <h1 class="pl-title">{{ pageTitle }}</h1>
+            <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
+          </div>
+          <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+            <Button
+              icon="pi pi-refresh"
+              severity="secondary"
+              outlined
               size="small"
-              placeholder="Judul atau kode paket, judul kegiatan"
-              @keyup.enter="applySearch"
+              aria-label="Muat ulang"
+              :loading="loading"
+              @click="loadEvents"
             />
-          </IconField>
-        </label>
-        <Button v-if="appliedKeyword" label="Hapus" severity="secondary" text size="small" @click="clearSearch" />
-        <Button icon="pi pi-refresh" severity="secondary" outlined size="small" aria-label="Muat ulang" :loading="loading" @click="loadEvents" />
-      </div>
+          </div>
+        </header>
 
-      <div class="va-card va-cal-card">
-        <AgendaCalendar :events="events" @dates-set="onDatesSet" @event-click="onEventClick" />
+        <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+        <section class="pl-filters">
+          <div class="pl-search">
+            <i class="pi pi-search" aria-hidden="true" />
+            <input
+              v-model="keyword"
+              type="text"
+              placeholder="Judul atau kode paket, judul kegiatan"
+              aria-label="Cari agenda"
+              @keydown.enter="applySearch"
+            />
+            <button
+              v-if="keyword"
+              type="button"
+              class="pl-search-clear"
+              aria-label="Hapus kata kunci"
+              @click="clearSearch"
+            >
+              <i class="pi pi-times" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+
+        <section class="pl-table-card va-cal-card">
+          <AgendaCalendar :events="events" @dates-set="onDatesSet" @event-click="onEventClick" />
+        </section>
       </div>
     </div>
 

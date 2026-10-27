@@ -1,94 +1,40 @@
-.module-paket-agenda {
-  --pa-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
-  --pa-surface: var(--fw-bg2, var(--p-content-background, #fff));
-  --pa-text: var(--fw-text, var(--p-text-color, #0f172a));
-  --pa-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
-  --pa-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
-  --pa-radius: var(--fw-radius, 0.5rem);
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  color: var(--pa-text);
-  font-size: var(--fw-font-size-md, 0.875rem);
-}
+/* Kalender + dialog lokal — chrome halaman memakai eprocMasterPage (pl-*). */
 
-/* Padding kontainer gulir: SSOT --fw-content-padding (fw-module-chrome.css), jangan di sini. */
-.module-paket-agenda .pa-page {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.module-paket-agenda .pa-page > * { flex: 0 0 auto; }
-
-.module-paket-agenda .pa-crumbs {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.8rem;
-  color: var(--pa-text-muted);
-}
-
-.module-paket-agenda .pa-title {
-  margin: 0;
-  font-size: 1.4rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
-.module-paket-agenda .pa-subtitle { margin: 0.15rem 0 0; font-size: 0.85rem; color: var(--pa-text-muted); }
-
-.module-paket-agenda .pa-card {
-  background: var(--pa-surface);
-  border: 1px solid var(--pa-border);
-  border-radius: var(--pa-radius);
+.module-paket-agenda .pa-cal-card {
   padding: 0.75rem 1rem;
 }
 
-.module-paket-agenda .pa-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.5rem;
-}
-
-.module-paket-agenda .pa-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--pa-text-muted);
-}
-
-.module-paket-agenda .pa-field-grow { flex: 1; min-width: 14rem; }
-
 /* FullCalendar v5: selaraskan dengan token tema. */
 .module-paket-agenda .pa-fc {
-  --fc-border-color: var(--pa-border);
-  --fc-page-bg-color: var(--pa-surface);
-  --fc-neutral-bg-color: var(--fw-bg, var(--p-surface-100, #f1f5f9));
-  --fc-today-bg-color: color-mix(in srgb, var(--pa-primary) 10%, transparent);
-  --fc-button-bg-color: var(--pa-primary);
-  --fc-button-border-color: var(--pa-primary);
-  --fc-button-hover-bg-color: var(--pa-primary);
-  --fc-button-hover-border-color: var(--pa-primary);
-  --fc-button-active-bg-color: var(--pa-primary);
-  --fc-button-active-border-color: var(--pa-primary);
+  --fc-border-color: var(--drc-border, var(--fw-border, #e2e8f0));
+  --fc-page-bg-color: var(--drc-surface, var(--fw-bg2, #fff));
+  --fc-neutral-bg-color: var(--drc-page-bg, var(--fw-bg, #f1f5f9));
+  --fc-today-bg-color: color-mix(in srgb, var(--drc-primary, #2563eb) 10%, transparent);
+  --fc-button-bg-color: var(--drc-primary, #2563eb);
+  --fc-button-border-color: var(--drc-primary, #2563eb);
+  --fc-button-hover-bg-color: var(--drc-primary, #2563eb);
+  --fc-button-hover-border-color: var(--drc-primary, #2563eb);
+  --fc-button-active-bg-color: var(--drc-primary, #2563eb);
+  --fc-button-active-border-color: var(--drc-primary, #2563eb);
   font-size: 0.85rem;
 }
 
-.module-paket-agenda .pa-fc .fc-toolbar-title { font-size: 1.1rem; font-weight: 600; }
-.module-paket-agenda .pa-fc .fc-event { cursor: pointer; }
+.module-paket-agenda .pa-fc .fc-toolbar-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.module-paket-agenda .pa-fc .fc-event {
+  cursor: pointer;
+}
+
 .module-paket-agenda .pa-fc .fc-col-header-cell-cushion,
 .module-paket-agenda .pa-fc .fc-daygrid-day-number,
 .module-paket-agenda .pa-fc .fc-list-day-text,
-.module-paket-agenda .pa-fc .fc-list-day-side-text { color: var(--pa-text); text-decoration: none; }
+.module-paket-agenda .pa-fc .fc-list-day-side-text {
+  color: var(--drc-text, var(--fw-text, #0f172a));
+  text-decoration: none;
+}
 
 /* Dialog di-teleport keluar root modul → selector global. */
 .pa-form {
@@ -97,8 +43,13 @@
   gap: 0.75rem 1rem;
 }
 
-.pa-form > .p-message { grid-column: 1 / -1; }
-.pa-form .pa-span { grid-column: 1 / -1; }
+.pa-form > .p-message {
+  grid-column: 1 / -1;
+}
+
+.pa-form .pa-span {
+  grid-column: 1 / -1;
+}
 
 .pa-form .pa-field {
   display: flex;
@@ -108,9 +59,21 @@
   color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
 }
 
-.pa-form .pa-inline { flex-direction: row; align-items: center; gap: 0.5rem; }
-.pa-form .pa-req { color: var(--p-red-500, #ef4444); }
-.pa-form .pa-color { display: flex; align-items: center; gap: 0.5rem; }
+.pa-form .pa-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pa-form .pa-req {
+  color: var(--p-red-500, #ef4444);
+}
+
+.pa-form .pa-color {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 
 .pa-form .pa-color-swatch {
   width: 2.25rem;
@@ -122,8 +85,12 @@
   cursor: pointer;
 }
 
-.fw-modal .pa-footer-left { margin-right: auto; }
+.fw-modal .pa-footer-left {
+  margin-right: auto;
+}
 
 @media (max-width: 640px) {
-  .pa-form { grid-template-columns: minmax(0, 1fr); }
+  .pa-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

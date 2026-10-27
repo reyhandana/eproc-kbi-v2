@@ -1,0 +1,137 @@
+---
+description: Chrome layout daftar/tabel modul — pl-page, breadcrumb, filter card, table card, judul strip; acuan eprocMasterPage / plan.
+globs: apps/mod/**/*.{vue,css},apps/mod/_shared/eprocMasterPage.css,apps/web/resources/css/fw-module-chrome.css
+alwaysApply: false
+---
+
+# Layout daftar / tabel modul
+
+**Untuk layar daftar ber-tabel (CRUD master, admin tools, list transaksi), rule ini melengkapi `25_addon_ui-standar-list-detail-form.mdc` §2–§3** dengan kontrak chrome yang wajib dipakai saat modul **baru** atau layout daftar **disentuh besar**. Detail/form tetap rule 25–26–28. Dashboard → rule 13 + 29. Padding kontainer gulir → **`31_addon_module-page-padding.mdc`**. Judul/breadcrumb dari `fw_modules` → **`21_addon_header-modul-dari-fw-modules.mdc`**.
+
+Modul lama bertipe shell (`drc-shell` / `ugm-shell`) **tidak wajib** direfaktor sampai disentuh; saat disentuh, ikut kontrak di bawah.
+
+---
+
+## 1. Dilarang untuk daftar baru
+
+| Dilarang | Ganti dengan |
+|----------|--------------|
+| Shell `drc-shell` / `*-shell` + header/body/footer sebagai kerangka list | Flat **`pl-page`** (scroll) |
+| Judul hardcode + ikon di `h1` modul | `h1.pl-title` dari `fw_modules.name` |
+| KPI selalu tampil di atas tabel | `useListSummaryToggle` — default **tersembunyi** |
+| Toolbar search di dalam kartu tabel saja | Kartu **`pl-filters`** terpisah di atas kartu tabel |
+| Paginasi di footer shell luar | **`pl-pager`** (atau `AppPaginatorBar`) **di dalam** `pl-table-card` |
+| Hardcode `padding` pada `*-page` / `*-scroll` | Token `--fw-content-padding` (rule 31) |
+
+---
+
+## 2. Kerangka DOM (wajib)
+
+```html
+<div class="module-{module_id}">
+  <div class="eproc-master-page">          <!-- opsional tapi disarankan untuk master/admin -->
+    <div class="pl-page">                 <!-- atau {prefix}-page; wajib anak langsung scroll -->
+      <nav class="pl-crumbs">…</nav>
+      <header class="pl-head">
+        <div>
+          <h1 class="pl-title">{{ pageTitle }}</h1>
+          <p v-if="pageSubtitle" class="pl-subtitle">…</p>
+        </div>
+        <div><!-- Show Summary · refresh · Tambah --></div>
+      </header>
+      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+      <section v-if="showSummary" class="pl-kpis">…</section>
+      <section class="pl-filters">…</section>
+      <section class="pl-table-card">
+        <!-- opsional: tab bar lokal di dalam kartu -->
+        <div class="pl-table-scroll">
+          <DataTable class="pl-table" lazy … />
+        </div>
+        <footer class="pl-pager">…</footer>
+      </section>
+    </div>
+  </div>
+  <!-- dialog / drawer di luar pl-page -->
+</div>
+```
+
+Urutan visual: **breadcrumb → head → alert → (KPI) → filter → table card**.
+
+---
+
+## 3. CSS & token
+
+| Sumber | Peran |
+|--------|--------|
+| `apps/mod/_shared/eprocMasterPage.css` | Token `--drc-*`, kelas `.pl-*` (crumbs, head, filters, table-card, pager, empty) |
+| CSS modul `{id}.css` | Hanya sel/kolom lokal (chip, empty khusus, tab bar) — **jangan** menduplikasi chrome `pl-*` |
+| `fw-module-chrome.css` | Judul `h1.pl-title`: uppercase + strip kiri; padding `*-page` |
+
+**Host chrome:** daftar selector di `eprocMasterPage.css` (`.module-master-*`, …) — **tambahkan** `.module-{module_id}` saat modul baru memakai `eproc-master-page`.
+
+**Root modul:** `height: 100%`; `overflow: hidden`; flex column — biasanya sudah dari host `eprocMasterPage`. Scroll **hanya** di `.pl-page`. Anak `.pl-page > * { flex: 0 0 auto }` (sudah di shared CSS).
+
+**Judul:** pakai `h1.pl-title` agar strip chrome global aktif. Jangan menambah kelas judul ad-hoc ke allowlist chrome kecuali prefiks modul memang unik dan sudah disepakati.
+
+---
+
+## 4. Metadata & aksi head
+
+- `findAuthModuleById(auth.modules, MODULE_ID)` → `pageTitle` / `pageSubtitle` / `breadcrumbGroup` / `breadcrumbCurrent` (pola `master-item.vue` / `plan.vue`).
+- Breadcrumb: rumah › grup (segmen ke-2 `menu`) › singkatan dalam kurung pada `name`, atau nama utuh.
+- Tombol kanan: **Show Summary** (ikon saja + `aria-label` dari `useListSummaryToggle`) bila ada KPI; lalu **Tambah…** bila RBAC mengizinkan.
+- Ringkasan KPI: 4 kartu `pl-kpi` / `pl-kpi-icon--*`; angka dari `summary` API; **jangan** hitung agregat bisnis di Vue.
+
+---
+
+## 5. Filter & tabel
+
+**`pl-filters`:** `Select` berlabel kecil (placeholder `"Semua …"` untuk nilai kosong) + **`pl-search`** (ikon kiri, clear, Enter = terapkan) + refresh / export / import sesuai hak. Filter lanjutan boleh drawer; indikator jumlah filter aktif di tombol.
+
+**Tabel:**
+
+- PrimeVue `DataTable` native (`lazy`, sort server + whitelist), kelas `pl-table`.
+- Bungkus overflow-x: `pl-table-scroll`.
+- Highlight kata kunci: `AppHighlightText` / lokal + `appliedKeyword` (`10-table-search-highlight.mdc`).
+- Status: pil berikon lokal modul (jangan impor lintas-modul).
+- Aksi: mata / pensil / kebab; `aria-label` pada tombol ikon.
+- Empty: teks ramah Indonesia; boleh pola `pl-empty`.
+
+**Pager:** di dalam `pl-table-card` — `pl-pager` native (plan) **atau** `AppPaginatorBar` penuh lebar di footer kartu.
+
+**Tab multi-daftar** (mis. User | Group): tab bar **di dalam** `pl-table-card`; filter boleh `v-show` per tab; pager mengikuti tab aktif. Jangan `display: flex !important` (PrimeFlex `flex`) pada pane `v-show`.
+
+---
+
+## 6. Ikon menu (`fw_modules.icon`)
+
+- Format: `ti ti-{name}` atau `pi pi-{name}` — skill **`fw-icons`**, rule **`15-fw-icons.mdc`**.
+- Ikon Tabler **wajib ada** di subset `tabler-icons-fw.css` / `EXTRA_ICONS` + `icon-list.js`. Jika belum → ganti ke ikon yang sudah ada **atau** regenerate subset (`npm run assets:tabler`) sebelum seed.
+- Jangan pakai nama Tabler yang tidak di subset (ikon sidebar kosong).
+
+---
+
+## 7. Checklist pembuatan / refactor list-tabel
+
+1. [ ] Root `module-{id}` + `pl-page` (bukan shell); daftar di `eprocMasterPage` host bila pakai shared CSS.
+2. [ ] Breadcrumb + `pl-title` / `pl-subtitle` dari `fw_modules`.
+3. [ ] `pl-filters` terpisah; search `pl-search`; filter server-side.
+4. [ ] KPI opsional lewat `useListSummaryToggle` (default off).
+5. [ ] `pl-table-card` → `pl-table-scroll` → `DataTable.pl-table` → `pl-pager` di dalam kartu.
+6. [ ] Tidak hardcode padding pada `*-page` (rule 31).
+7. [ ] `AppPageAlert` + `formatUserFacingError`; teks UI Bahasa Indonesia.
+8. [ ] Ikon menu valid di subset Tabler/PrimeIcons.
+9. [ ] SPEC + CHANGELOG bila modul domain (`22_addon_eproc-module-spec.mdc`).
+
+---
+
+## Acuan kode
+
+| Jenis | Path |
+|-------|------|
+| Transaksi / RUP | `apps/mod/plan/components/PlanListView.vue`, `plan.css` |
+| Master / admin | `apps/mod/master-item/master-item.vue` + `eprocMasterPage.css` |
+| Admin bertab | `apps/mod/user-group-management/` |
+| Tools framework | `apps/mod/fw-demo/fw-demo.vue` |
+
+Skill: **`primevue-development`**, **`fw-icons`**.

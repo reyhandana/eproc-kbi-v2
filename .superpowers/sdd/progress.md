@@ -68,3 +68,25 @@ SQL decision: 316 and 317 were occupied, so `docs/database/script/318_insert_das
 Status: FINISHED waves 2–5; SQL applied 2026-10-25.
 APPLIED: 314 (permintaan), 318 (harga), 319 (vendor populasi) → integra_app/eproc
 Section Dashboard sort: 1 eksekutif · 2 pengadaan · 3 kontrak · 4 penyedia · 5 permintaan · 6 harga
+
+
+## Feature: paket-agenda + vendor-agenda
+Plan: docs/superpowers/plans/2026-10-27-paket-agenda-vendor-agenda.md
+Spec: docs/superpowers/specs/2026-10-27-paket-agenda-vendor-agenda-design.md
+Started: 2026-10-27
+Status: IN_PROGRESS
+
+Task 1: complete (commits 0593fc6..4b44be6, review clean)
+Minor carry: ongoing+single-start test; realisasi fallback test; validate message asserts
+Task 2: complete (commits 4b44be6..c579b93, review clean)
+Minor carry: audit VARCHAR(50) parity optional
+Task 3: complete (commits c579b93..e6ad5b7, review clean after 016 fix)
+Task 4: complete (commits e6ad5b7..0670d77, review clean)
+Minor carry: tahap SQL lower bound; warna length; comment gaps
+Task 5: complete (commits 0670d77..ec20c3f, review clean after fixes)
+Task 6: complete (commits ec20c3f..d93b082, review clean)
+Minor: product confirm vendor sees all tahap types
+Task 7: complete (commits d93b082..974b96e, review clean)
+Status: CODE COMPLETE — await SQL apply confirm
+Final review: merge-ready after SQL (Important: tahap SQL lower bound perf; vendor all-tahap by design)
+Finish option 1: already on development (ahead 11 of origin); no merge needed.

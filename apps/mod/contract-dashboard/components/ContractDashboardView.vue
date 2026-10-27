@@ -27,8 +27,10 @@ const props = defineProps({
   breadcrumbCurrent: { type: String, default: '' },
   /** Formatter angka. */
   formatNumber: { type: Function, required: true },
-  /** Formatter rupiah. */
+  /** Formatter rupiah penuh. */
   formatRupiah: { type: Function, required: true },
+  /** Formatter rupiah ringkas (Juta / Milyar / Triliun). */
+  formatRupiahCompact: { type: Function, required: true },
   /** Opsi live/demo. */
   sourceOptions: { type: Array, default: () => [] },
   /** Tampilkan switcher demo. */
@@ -103,7 +105,7 @@ const cards = computed(() => {
   const k = props.summary?.kpis;
   if (!k) return [];
   const n = props.formatNumber;
-  const rp = props.formatRupiah;
+  const rp = props.formatRupiahCompact;
   return [
     { key: 'active', label: 'Kontrak aktif', value: n(k.active), tone: 'info', icon: 'pi pi-briefcase', moduleId: 'contract', moduleName: 'Pelaksanaan Kontrak', moduleIcon: 'ti ti-file-check' },
     { key: 'late', label: 'Terlambat', value: n(k.late), tone: 'danger', icon: 'pi pi-clock', moduleId: 'contract', moduleName: 'Pelaksanaan Kontrak', moduleIcon: 'ti ti-file-check' },
@@ -122,7 +124,7 @@ const portfolioCards = computed(() => {
   if (!p) return [];
   return [
     { key: 'total', label: 'Total dokumen', value: props.formatNumber(p.total_dokumen), icon: 'pi pi-file', tone: 'info' },
-    { key: 'nilai', label: 'Total nilai', value: props.formatRupiah(p.total_nilai), icon: 'pi pi-wallet', tone: 'info' },
+    { key: 'nilai', label: 'Total nilai', value: props.formatRupiahCompact(p.total_nilai), icon: 'pi pi-wallet', tone: 'info' },
     { key: 'draft', label: 'Draf', value: props.formatNumber(p.draft), icon: 'pi pi-pencil', tone: 'warn' },
     { key: 'aktif', label: 'Aktif', value: props.formatNumber(p.aktif), icon: 'pi pi-play-circle', tone: 'success' },
     { key: 'due', label: 'Akan berakhir', value: props.formatNumber(p.akan_berakhir), icon: 'pi pi-calendar-clock', tone: 'warn' },
@@ -182,7 +184,7 @@ const trendSeries = computed(() => [{
 const trendOptions = computed(() => baseChartOptions({
   colors: [chartColor('--p-primary-color', '#2563eb')],
   xaxis: { categories: (props.summary?.tren_nilai ?? []).map((row) => row.bulan) },
-  yaxis: { labels: { formatter: (value) => props.formatRupiah(value) } },
+  yaxis: { labels: { formatter: (value) => props.formatRupiahCompact(value) } },
   tooltip: { y: { formatter: (value) => props.formatRupiah(value) } },
   stroke: { curve: 'smooth', width: 3 },
   fill: { opacity: 0.2 },
@@ -216,7 +218,10 @@ const vendorSeries = computed(() => [{
 const vendorOptions = computed(() => baseChartOptions({
   colors: [chartColor('--cdd-success', '#16a34a')],
   plotOptions: { bar: { horizontal: true, borderRadius: 4 } },
-  xaxis: { categories: (props.summary?.top_vendor_aktif ?? []).map((row) => row.vendor_nama), labels: { formatter: (value) => props.formatRupiah(value) } },
+  xaxis: {
+    categories: (props.summary?.top_vendor_aktif ?? []).map((row) => row.vendor_nama),
+    labels: { formatter: (value) => props.formatRupiahCompact(value) },
+  },
   tooltip: { y: { formatter: (value) => props.formatRupiah(value) } },
 }));
 
@@ -369,7 +374,7 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
             Milestone selesai {{ formatNumber(summary?.kpis?.milestones_done || 0) }},
             terlambat {{ formatNumber(summary?.kpis?.milestones_late || 0) }},
             menunggu verifikasi {{ formatNumber(summary?.kpis?.milestones_awaiting || 0) }}.
-            Nilai addendum {{ formatRupiah(summary?.kpis?.amendment_value || 0) }}.
+            Nilai addendum {{ formatRupiahCompact(summary?.kpis?.amendment_value || 0) }}.
           </p>
           <Button
             label="Buka progres"
@@ -384,10 +389,10 @@ watch(() => props.filter, (value) => Object.assign(filterDraft, value || {}), { 
       <section class="cdd-card">
         <header><div><h2>Pembayaran</h2><p>Tertagih hingga outstanding</p></div></header>
         <dl class="cdd-dl">
-          <div><dt>Tertagih</dt><dd>{{ formatRupiah(summary?.kpis?.billed || 0) }}</dd></div>
-          <div><dt>Disetujui</dt><dd>{{ formatRupiah(summary?.kpis?.approved || 0) }}</dd></div>
-          <div><dt>Dibayar</dt><dd>{{ formatRupiah(summary?.kpis?.paid || 0) }}</dd></div>
-          <div><dt>Outstanding</dt><dd>{{ formatRupiah(summary?.kpis?.outstanding || 0) }}</dd></div>
+          <div><dt>Tertagih</dt><dd>{{ formatRupiahCompact(summary?.kpis?.billed || 0) }}</dd></div>
+          <div><dt>Disetujui</dt><dd>{{ formatRupiahCompact(summary?.kpis?.approved || 0) }}</dd></div>
+          <div><dt>Dibayar</dt><dd>{{ formatRupiahCompact(summary?.kpis?.paid || 0) }}</dd></div>
+          <div><dt>Outstanding</dt><dd>{{ formatRupiahCompact(summary?.kpis?.outstanding || 0) }}</dd></div>
           <div><dt>Termin jatuh tempo</dt><dd>{{ formatNumber(summary?.kpis?.terms_due || 0) }}</dd></div>
           <div><dt>Invoice tertahan</dt><dd>{{ formatNumber(summary?.kpis?.invoices_held || 0) }}</dd></div>
         </dl>

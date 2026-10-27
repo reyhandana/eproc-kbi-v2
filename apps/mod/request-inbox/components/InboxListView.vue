@@ -503,7 +503,7 @@ defineExpose({ reload: loadRows });
               <p>Belum ada PR disetujui untuk filter ini.</p>
             </div>
           </template>
-          <Column selection-mode="multiple" header="Pilih" header-style="width: 3.5rem" aria-label="Pilih baris" />
+          <Column selection-mode="multiple" header="" header-style="width: 3.5rem" aria-label="Pilih baris" />
           <Column field="nomor" header="Nomor PR / Tanggal" sortable style="min-width: 9rem">
             <template #body="{ data }">
               <button type="button" class="pl-link" @click="emit('view', data)">

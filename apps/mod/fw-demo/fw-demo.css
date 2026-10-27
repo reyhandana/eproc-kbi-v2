@@ -1,83 +1,18 @@
-/* Token lokal modul fw-demo */
-.module-fw-demo {
-    --fd-radius: var(--fw-radius, 0.7rem);
-    --fd-border: var(--fw-border, var(--p-content-border-color));
-    --fd-bg: var(--fw-bg2, var(--p-content-background));
-    --fd-text: var(--fw-text, var(--p-text-color));
-    --fd-muted: var(--fw-text-muted, var(--p-text-muted-color));
-    height: 100%;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-}
-
-.module-fw-demo .fd-page {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-}
-
-.module-fw-demo .fd-page > * {
-    flex: 0 0 auto;
-}
-
-.module-fw-demo .fd-card {
-    background: var(--fd-bg);
-    border: 1px solid var(--fd-border);
-    border-radius: var(--fd-radius);
-    padding: 0.75rem 1rem;
-}
-
-.module-fw-demo .fd-title {
-    margin: 0;
-    font-size: 1.4rem;
-    font-weight: 700;
-    color: var(--fd-text);
-}
-
-.module-fw-demo .fd-sub {
-    margin: 0.25rem 0 0;
-    font-size: 0.85rem;
-    color: var(--fd-muted);
-}
-
-.module-fw-demo .fd-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.module-fw-demo .fd-toolbar-left {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-    flex: 1;
-    min-width: 12rem;
-}
-
-.module-fw-demo .fd-table-scroll {
-    overflow-x: auto;
-}
+/* Sel lokal modul fw-demo — chrome list memakai eprocMasterPage (pl-*). */
 
 .module-fw-demo .fd-user-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
 }
 
 .module-fw-demo .fd-user-name {
-    font-weight: 600;
-    color: var(--fd-text);
-    font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--drc-text, var(--fw-text, var(--p-text-color)));
+  font-size: 0.85rem;
 }
 
 .module-fw-demo .fd-user-sub {
-    font-size: 0.8rem;
-    color: var(--fd-muted);
+  font-size: 0.8rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, var(--p-text-muted-color)));
 }

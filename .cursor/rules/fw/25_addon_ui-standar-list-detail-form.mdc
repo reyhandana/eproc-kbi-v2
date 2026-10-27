@@ -39,6 +39,8 @@ Orkestrator: daftar tetap mounted (`v-show`), detail `v-if` dengan spinner saat 
 
 ## 3. Halaman daftar
 
+> **Chrome DOM/CSS daftar-tabel (wajib saat buat/refactor list):** lihat **`32_addon_modul-list-table-layout.mdc`** — `pl-page` + `eprocMasterPage`, tanpa shell, filter/`table-card`/`pager`, judul strip, ikon menu subset.
+
 Urutan: **breadcrumb → judul + subjudul + aksi kanan atas (tombol **Show Summary** + "Tambah/Buat …") → 4 kartu ringkasan (opsional) → kartu filter → kartu tabel (footer paginasi di dalam kartu)**.
 
 - **Kartu ringkasan (4):** default **tersembunyi**. Tombol **Show Summary** / **Hide Summary** (outlined sekunder) di samping tombol Buat/Tambah — composable `useListSummaryToggle` (`apps/web/resources/js/composables/useListSummaryToggle.js`). Saat tampil: ikon tile 2,75rem (biru/hijau/hijau/oranye), label kecil, angka 1,3rem/700; nilai uang ringkas ("Rp18,75 M"). Angka dari `summary` respons list (mis. `status_counts`, `total_pagu`, `tahun_options`) yang mengikuti filter **kecuali filter status**.

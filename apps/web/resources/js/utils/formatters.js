@@ -349,6 +349,40 @@ export function formatRupiah(amount, withSymbol = true) {
     return formatMoney(amount, 0, withSymbol ? 'Rp' : '');
 }
 
+/**
+ * Rupiah ringkas dengan satuan Indonesia — kartu KPI / sumbu chart.
+ * ≥ 1 Triliun → `Rp1,2 Triliun`; ≥ 1 Milyar → `Rp18,75 Milyar`; ≥ 1 Juta → `Rp850 Juta`;
+ * di bawah itu → `formatRupiah` penuh.
+ *
+ * @param {number|string|null|undefined} amount
+ * @param {{ withSymbol?: boolean, maxFractionDigits?: number }} [options]
+ * @returns {string}
+ */
+export function formatRupiahCompact(amount, options = {}) {
+    const withSymbol = options.withSymbol !== false;
+    const maxFractionDigits = Number.isFinite(Number(options.maxFractionDigits))
+        ? Math.max(0, Number(options.maxFractionDigits))
+        : 2;
+    const raw = Number(amount);
+    const n = Number.isFinite(raw) ? raw : 0;
+    const abs = Math.abs(n);
+    const sign = n < 0 ? '-' : '';
+    const prefix = withSymbol ? `Rp${sign}` : sign;
+
+    /** Angka desimal locale id-ID tanpa trailing nol berlebih. */
+    function fmt(value) {
+        return value.toLocaleString('id-ID', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: maxFractionDigits,
+        });
+    }
+
+    if (abs >= 1e12) return `${prefix}${fmt(abs / 1e12)} Triliun`;
+    if (abs >= 1e9) return `${prefix}${fmt(abs / 1e9)} Milyar`;
+    if (abs >= 1e6) return `${prefix}${fmt(abs / 1e6)} Juta`;
+    return formatRupiah(n, withSymbol);
+}
+
 /** Alias `formatRupiah`. */
 export function formatCurrency(amount, withSymbol = true) {
     return formatRupiah(amount, withSymbol);
@@ -463,6 +497,7 @@ export const VUE_FILTER_NAMES = [
     'reverseDate',
     'reverseDateTime',
     'formatRupiah',
+    'formatRupiahCompact',
     'formatCurrency',
     'formatMoney',
     'formatNumber',
@@ -489,6 +524,7 @@ export const vueFilters = {
     reverseDate,
     reverseDateTime,
     formatRupiah,
+    formatRupiahCompact,
     formatCurrency,
     formatMoney,
     formatNumber,

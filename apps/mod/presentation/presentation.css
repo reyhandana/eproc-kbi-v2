@@ -60,33 +60,6 @@
     line-height: 1.5;
 }
 
-.module-presentation .pr-crumb {
-    display: flex;
-    align-items: center;
-    gap: .35rem;
-    margin-bottom: .7rem;
-    color: var(--pr-muted);
-    font-size: .8rem;
-}
-
-.module-presentation .pr-hero__row {
-    display: flex;
-    align-items: flex-start;
-    gap: .75rem;
-}
-
-.module-presentation .pr-hero__tile {
-    display: grid;
-    flex: 0 0 auto;
-    place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    border-radius: .8rem;
-    background: color-mix(in srgb, var(--pr-primary) 14%, var(--pr-surface));
-    color: var(--pr-primary);
-    font-size: 1.15rem;
-}
-
 .module-presentation .pr-nav {
     position: sticky;
     top: 0;

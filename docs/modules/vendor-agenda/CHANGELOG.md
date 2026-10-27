@@ -12,11 +12,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ### Changed
 
-- (kosongkan bila tidak ada)
+- Layout halaman ke chrome standar `eproc-master-page` + `pl-*` (judul strip, breadcrumb, filter, kartu kalender).
 
 ### Fixed
 
-- (kosongkan bila tidak ada)
+- Import `@fullcalendar/core/vdom` sebelum plugin agar modul tidak gagal load di Vite (error FullCalendarVDom → placeholder “Modul belum tersedia”).
 
 ### Removed
 

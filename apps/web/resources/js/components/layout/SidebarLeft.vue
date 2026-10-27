@@ -945,9 +945,8 @@ onBeforeUnmount(() => {
 /* Tombol di tepi vertikal antara sidebar & header */
 .fw-sidebar-collapse-toggle {
     position: absolute;
-    top: 50%;
     right: 0;
-    transform: translate(50%, -50%);
+    transform: translateX(50%);
     z-index: 30;
     width: 1.75rem;
     height: 1.75rem;

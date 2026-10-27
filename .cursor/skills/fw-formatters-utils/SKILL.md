@@ -41,12 +41,18 @@ apps/web/resources/js/themes/base.css       ← .fw-search-highlight
 ### Script
 
 ```js
-const { formatDate, romanize, lpad, formatBytes } = useUtils();
+const { formatDate, romanize, lpad, formatBytes, formatRupiah, formatRupiahCompact } = useUtils();
 
 formatDate(row.tgl); // default DMY panjang
+formatRupiah(18_750_000_000); // Rp18.750.000.000
+formatRupiahCompact(18_750_000_000); // Rp18,75 Milyar
 this.bulan_romawi = romanize(new Date(val).getMonth() + 1);
 this.sk_no_urut = lpad(nomor, 4, '0');
 ```
+
+### Rupiah ringkas (`formatRupiahCompact`)
+
+Untuk KPI dashboard / sumbu chart. Ambang: **Triliun** (≥1e12), **Milyar** (≥1e9), **Juta** (≥1e6); di bawah itu sama `formatRupiah`. Pipe: `{{ n | formatRupiahCompact }}`.
 
 ---
 

@@ -19,7 +19,7 @@ const MODULE_ID = 'contract-dashboard';
 // Dispatcher API + RBAC + sumber data
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
-const { formatNumber, formatRupiah, formatUserFacingError } = useUtils();
+const { formatNumber, formatRupiah, formatRupiahCompact, formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
   useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
@@ -121,6 +121,7 @@ onMounted(() => {
       :breadcrumb-current="breadcrumbCurrent"
       :format-number="formatNumber"
       :format-rupiah="formatRupiah"
+      :format-rupiah-compact="formatRupiahCompact"
       :source-options="sourceOptions"
       :dummy-selectable="dummySelectable"
       :is-dummy-active="isDummyActive"

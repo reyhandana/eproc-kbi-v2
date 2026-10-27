@@ -1,94 +1,40 @@
-.module-vendor-agenda {
-  --va-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
-  --va-surface: var(--fw-bg2, var(--p-content-background, #fff));
-  --va-text: var(--fw-text, var(--p-text-color, #0f172a));
-  --va-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
-  --va-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
-  --va-radius: var(--fw-radius, 0.5rem);
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  color: var(--va-text);
-  font-size: var(--fw-font-size-md, 0.875rem);
-}
+/* Kalender + dialog lokal — chrome halaman memakai eprocMasterPage (pl-*). */
 
-/* Padding kontainer gulir: SSOT --fw-content-padding (fw-module-chrome.css), jangan di sini. */
-.module-vendor-agenda .va-page {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.module-vendor-agenda .va-page > * { flex: 0 0 auto; }
-
-.module-vendor-agenda .va-crumbs {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.8rem;
-  color: var(--va-text-muted);
-}
-
-.module-vendor-agenda .va-title {
-  margin: 0;
-  font-size: 1.4rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
-.module-vendor-agenda .va-subtitle { margin: 0.15rem 0 0; font-size: 0.85rem; color: var(--va-text-muted); }
-
-.module-vendor-agenda .va-card {
-  background: var(--va-surface);
-  border: 1px solid var(--va-border);
-  border-radius: var(--va-radius);
+.module-vendor-agenda .va-cal-card {
   padding: 0.75rem 1rem;
 }
 
-.module-vendor-agenda .va-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.5rem;
-}
-
-.module-vendor-agenda .va-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--va-text-muted);
-}
-
-.module-vendor-agenda .va-field-grow { flex: 1; min-width: 14rem; }
-
 /* FullCalendar v5: selaraskan dengan token tema. */
 .module-vendor-agenda .va-fc {
-  --fc-border-color: var(--va-border);
-  --fc-page-bg-color: var(--va-surface);
-  --fc-neutral-bg-color: var(--fw-bg, var(--p-surface-100, #f1f5f9));
-  --fc-today-bg-color: color-mix(in srgb, var(--va-primary) 10%, transparent);
-  --fc-button-bg-color: var(--va-primary);
-  --fc-button-border-color: var(--va-primary);
-  --fc-button-hover-bg-color: var(--va-primary);
-  --fc-button-hover-border-color: var(--va-primary);
-  --fc-button-active-bg-color: var(--va-primary);
-  --fc-button-active-border-color: var(--va-primary);
+  --fc-border-color: var(--drc-border, var(--fw-border, #e2e8f0));
+  --fc-page-bg-color: var(--drc-surface, var(--fw-bg2, #fff));
+  --fc-neutral-bg-color: var(--drc-page-bg, var(--fw-bg, #f1f5f9));
+  --fc-today-bg-color: color-mix(in srgb, var(--drc-primary, #2563eb) 10%, transparent);
+  --fc-button-bg-color: var(--drc-primary, #2563eb);
+  --fc-button-border-color: var(--drc-primary, #2563eb);
+  --fc-button-hover-bg-color: var(--drc-primary, #2563eb);
+  --fc-button-hover-border-color: var(--drc-primary, #2563eb);
+  --fc-button-active-bg-color: var(--drc-primary, #2563eb);
+  --fc-button-active-border-color: var(--drc-primary, #2563eb);
   font-size: 0.85rem;
 }
 
-.module-vendor-agenda .va-fc .fc-toolbar-title { font-size: 1.1rem; font-weight: 600; }
-.module-vendor-agenda .va-fc .fc-event { cursor: pointer; }
+.module-vendor-agenda .va-fc .fc-toolbar-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.module-vendor-agenda .va-fc .fc-event {
+  cursor: pointer;
+}
+
 .module-vendor-agenda .va-fc .fc-col-header-cell-cushion,
 .module-vendor-agenda .va-fc .fc-daygrid-day-number,
 .module-vendor-agenda .va-fc .fc-list-day-text,
-.module-vendor-agenda .va-fc .fc-list-day-side-text { color: var(--va-text); text-decoration: none; }
+.module-vendor-agenda .va-fc .fc-list-day-side-text {
+  color: var(--drc-text, var(--fw-text, #0f172a));
+  text-decoration: none;
+}
 
 /* Dialog di-teleport keluar root modul → selector global. */
 .va-detail {
@@ -99,9 +45,19 @@
   font-size: 0.85rem;
 }
 
-.va-detail dt { color: var(--fw-text-muted, var(--p-text-muted-color, #64748b)); }
-.va-detail dd { margin: 0; font-weight: 600; }
-.va-detail .va-detail-uraian { font-weight: 400; white-space: pre-wrap; }
+.va-detail dt {
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.va-detail dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.va-detail .va-detail-uraian {
+  font-weight: 400;
+  white-space: pre-wrap;
+}
 
 .va-detail .va-dot {
   display: inline-block;

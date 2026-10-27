@@ -645,13 +645,7 @@ html[data-theme='dark'] .module-paket .drc-hl-match {
   gap: 0.75rem;
 }
 
-.module-paket .pl-title {
-  margin: 0;
-  font-size: 1.4rem;
-  line-height: 1.25;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
+/* Tipografi .pl-title: SSOT fw-module-chrome.css */
 
 .module-paket .pl-subtitle {
   margin: 0.25rem 0 0;

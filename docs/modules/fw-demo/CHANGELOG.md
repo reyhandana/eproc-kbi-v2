@@ -1,5 +1,12 @@
 # Changelog — fw-demo
 
+## 2026-10-27
+
+### Changed
+
+- Layout daftar mengikuti chrome `pl-page` (breadcrumb, judul metadata, filter card, table card) seperti master admin.
+- Ikon menu diganti `ti ti-user-scan` → `ti ti-user-cog` (subset Tabler); skrip `366_fix_fw_demo_menu_icon.sql`.
+
 ## 2026-10-26
 
 ### Added

@@ -4,9 +4,6 @@
  */
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
-import InputText from 'primevue/inputtext';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useProcReqView } from '@/composables/useProcReqView';
@@ -17,6 +14,7 @@ import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import AgendaCalendar from './components/AgendaCalendar.vue';
 import AgendaEventDialog from './components/AgendaEventDialog.vue';
+import '../_shared/eprocMasterPage.css';
 import './paket-agenda.css';
 
 /** ID modul = folder / RBAC / dispatcher. */
@@ -61,15 +59,20 @@ function parseFcDate(str) {
 
 /** Metadata fw_modules untuk judul. */
 const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
-/** Judul halaman. */
-const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Agenda Paket');
-/** Subjudul dari description. */
-const moduleSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
+/** Judul halaman dari fw_modules.name. */
+const pageTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Agenda Pengadaan');
+/** Subjudul dari description; kosong = sembunyikan. */
+const pageSubtitle = computed(() => String(fwModule.value?.description ?? '').trim());
 /** Segmen nama menu untuk breadcrumb. */
 const breadcrumbGroup = computed(() => {
   const head = String(fwModule.value?.menu ?? '').split('/')[0];
   const parts = head.split(';');
   return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
+});
+/** Breadcrumb terakhir: singkatan dalam kurung, atau nama utuh. */
+const breadcrumbCurrent = computed(() => {
+  const m = pageTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : pageTitle.value;
 });
 
 /** Hak menambah kegiatan manual. */
@@ -314,54 +317,72 @@ async function onEventChange(ev, revert) {
 
 <template>
   <div class="module-paket-agenda">
-    <div class="pa-page">
-      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+    <div class="eproc-master-page">
+      <div class="pl-page">
+        <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+          <i class="pi pi-home" aria-hidden="true" />
+          <template v-if="breadcrumbGroup">
+            <i class="pi pi-angle-right" aria-hidden="true" />
+            <span>{{ breadcrumbGroup }}</span>
+          </template>
+          <span class="pl-crumbs-sep">/</span>
+          <strong>{{ breadcrumbCurrent }}</strong>
+        </nav>
 
-      <nav class="pa-crumbs" aria-label="Breadcrumb">
-        <i class="pi pi-home" aria-hidden="true"></i>
-        <template v-if="breadcrumbGroup">
-          <i class="pi pi-angle-right" aria-hidden="true"></i>
-          <span>{{ breadcrumbGroup }}</span>
-        </template>
-        <span class="pa-crumbs-sep">/</span>
-        <strong>{{ moduleTitle }}</strong>
-      </nav>
-
-      <header class="pa-head">
-        <div>
-          <h1 class="pa-title">{{ moduleTitle }}</h1>
-          <p v-if="moduleSubtitle" class="pa-subtitle">{{ moduleSubtitle }}</p>
-        </div>
-      </header>
-
-      <div class="pa-card pa-filters">
-        <label class="pa-field pa-field-grow">
-          <span>Cari</span>
-          <IconField>
-            <InputIcon class="pi pi-search" />
-            <InputText
-              v-model="keyword"
+        <header class="pl-head">
+          <div class="min-w-0">
+            <h1 class="pl-title">{{ pageTitle }}</h1>
+            <p v-if="pageSubtitle" class="pl-subtitle">{{ pageSubtitle }}</p>
+          </div>
+          <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+            <Button
+              icon="pi pi-refresh"
+              severity="secondary"
+              outlined
               size="small"
-              placeholder="Judul atau kode paket, judul kegiatan"
-              @keyup.enter="applySearch"
+              aria-label="Muat ulang"
+              :loading="loading"
+              @click="loadEvents"
             />
-          </IconField>
-        </label>
-        <Button v-if="appliedKeyword" label="Hapus" severity="secondary" text size="small" @click="clearSearch" />
-        <Button icon="pi pi-refresh" severity="secondary" outlined size="small" aria-label="Muat ulang" :loading="loading" @click="loadEvents" />
-      </div>
+          </div>
+        </header>
 
-      <div class="pa-card pa-cal-card">
-        <AgendaCalendar
-          :events="events"
-          :selectable="canInsert"
-          :editable="canUpdate"
-          @dates-set="onDatesSet"
-          @event-click="onEventClick"
-          @date-select="onDateSelect"
-          @event-drop="onEventChange"
-          @event-resize="onEventChange"
-        />
+        <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+        <section class="pl-filters">
+          <div class="pl-search">
+            <i class="pi pi-search" aria-hidden="true" />
+            <input
+              v-model="keyword"
+              type="text"
+              placeholder="Judul atau kode paket, judul kegiatan"
+              aria-label="Cari agenda"
+              @keydown.enter="applySearch"
+            />
+            <button
+              v-if="keyword"
+              type="button"
+              class="pl-search-clear"
+              aria-label="Hapus kata kunci"
+              @click="clearSearch"
+            >
+              <i class="pi pi-times" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+
+        <section class="pl-table-card pa-cal-card">
+          <AgendaCalendar
+            :events="events"
+            :selectable="canInsert"
+            :editable="canUpdate"
+            @dates-set="onDatesSet"
+            @event-click="onEventClick"
+            @date-select="onDateSelect"
+            @event-drop="onEventChange"
+            @event-resize="onEventChange"
+          />
+        </section>
       </div>
     </div>
 

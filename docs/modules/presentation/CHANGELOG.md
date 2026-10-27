@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-27
+
+### Changed
+
+- Header halaman hanya judul (chrome strip); tanpa ikon tile di samping judul.
+
+### Removed
+
+- Breadcrumb di header penjelasan sistem.
+
 ## 2026-10-25
 
 ### Added
@@ -17,7 +27,3 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 ### Fixed
 
 - Setiap diagram memakai store Vue Flow sendiri, supaya beberapa alur di satu halaman tidak saling menimpa.
-
-### Removed
-
-- (kosongkan bila tidak ada)

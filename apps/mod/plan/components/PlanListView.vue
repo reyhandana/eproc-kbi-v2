@@ -49,7 +49,7 @@ const emit = defineEmits(['add', 'view', 'edit', 'submit', 'delete', 'error', 'm
 const { module } = useApi();
 const { can } = useRbac(props.moduleId);
 const toast = useToast();
-const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
+const { formatUserFacingError, formatRupiah, formatRupiahCompact, formatDate } = useUtils();
 /** Toggle kartu ringkasan — default tersembunyi. */
 const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
 /** Paginasi server-side dengan default dari Konfigurasi Tampilan. */
@@ -166,14 +166,9 @@ function money(v) {
   return v == null || v === '' ? '—' : formatRupiah(Number(v));
 }
 
-/** Rupiah ringkas untuk kartu: Rp18,75 M / Rp850 Jt / Rp1,2 T. */
+/** Rupiah ringkas untuk kartu KPI — SSOT formatRupiahCompact. */
 function compactRupiah(v) {
-  const n = Number(v ?? 0);
-  const fmt = (x) => x.toLocaleString('id-ID', { maximumFractionDigits: 2 });
-  if (n >= 1e12) return `Rp${fmt(n / 1e12)} T`;
-  if (n >= 1e9) return `Rp${fmt(n / 1e9)} M`;
-  if (n >= 1e6) return `Rp${fmt(n / 1e6)} Jt`;
-  return formatRupiah(n);
+  return formatRupiahCompact(v);
 }
 
 /** Rentang jadwal "15 Okt 2026 – 20 Nov 2026". */

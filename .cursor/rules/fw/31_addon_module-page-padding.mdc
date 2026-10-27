@@ -13,7 +13,7 @@ alwaysApply: false
 | Apa | Di mana |
 |-----|---------|
 | Nilai jarak | `--fw-content-padding` di `apps/web/resources/js/themes/base.css` (`:root`) |
-| Penerapan CSS | `apps/web/resources/css/fw-module-chrome.css` — selector di bawah `.fw-content [class^='module-']` |
+| Penerapan CSS | `apps/web/resources/css/fw-module-chrome.css` — di bawah `.fw-content :is([class^='module-'], [class*=' module-'])` (kelas `module-*` boleh bukan token pertama) |
 
 Ubah **hanya** `--fw-content-padding` untuk merapikan jarak semua modul. Jangan hardcode `padding` lagi pada kelas kontainer gulir halaman.
 
