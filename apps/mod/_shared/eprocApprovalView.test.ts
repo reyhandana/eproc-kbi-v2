@@ -40,7 +40,17 @@ describe('prependKonseptorStep', () => {
             tipeDokumen: 'request',
         });
         const steps = prependKonseptorStep(
-            [{ approval_tugas_id: 't1', urutan: 1, approver_user_id: 'kadiv', approver_nama: 'Kadiv', status: 'menunggu', catatan: null, langkah: 'Kepala Unit', diputuskan_pada: null }],
+            [{
+                approval_tugas_id: 't1',
+                urutan: 1,
+                approver_user_id: 'kadiv',
+                approver_nama: 'Kadiv',
+                approver_jabatan_nama: null,
+                status: 'menunggu',
+                catatan: null,
+                langkah: 'Kepala Unit',
+                diputuskan_pada: null,
+            }],
             konseptor,
         );
         assert.equal(steps.length, 2);

@@ -2,6 +2,23 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29 — tab pill seperti procurement-paket-view
+
+### Changed
+- Tab detail: PrimeVue `Tabs` diganti nav pill (`rv-tabs-nav` / `rv-tab-btn`) selaras **`procurement-paket-view`**.
+
+## 2026-10-29 — Buat ProcReq di menu Proses Lanjutan
+
+### Changed
+- **Buat Procurement Requisition** jadi item menu **Proses Lanjutan** (nonaktif sampai PR disetujui + hak `proc_req_insert`); tombol terpisah di header dihapus.
+
+## 2026-10-29 — persetujuan di tab Ringkasan
+
+### Changed
+- Tab **Persetujuan** dihapus; timeline persetujuan vertikal (`ApprovalTimeline`) pindah ke kartu sidebar tab **Ringkasan**.
+- Sidebar Ringkasan: kartu Status & proses / Aktivitas terbaru dihapus.
+- Timeline persetujuan: baris **jabatan** di bawah nama approver (`approver_jabatan_nama` dari `loadApprovalTimeline`; konseptor memakai snapshot `request.jabatan_nama`).
+
 ## 2026-10-28 — hapus aktor keu/kepatuhan
 
 ### Removed

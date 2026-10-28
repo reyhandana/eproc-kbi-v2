@@ -1230,6 +1230,10 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
 
     // Riwayat persetujuan + aktivitas (audit request digabung keputusan approver nyata).
     const approval = await loadRequestApprovalTimeline(knex, instansiId, requestId);
+    const konseptorJabatan = row.jabatan_nama ? String(row.jabatan_nama).trim() : '';
+    if (konseptorJabatan && approval.steps[0]?.status === 'diajukan') {
+        approval.steps[0].approver_jabatan_nama = konseptorJabatan;
+    }
     const aktivitasPr = mergeAktivitas(
         await loadRequestAktivitas(knex, String(row.instansi_id ?? work.instansi_id), requestId),
         approvalStepsToAktivitas(approval.steps),

@@ -10,7 +10,7 @@
 
 Profil **baca** Purchase Request (detail satu tab). Tidak tampil di menu (`onmenu=0`); dibuka sebagai tab multi-instance dari daftar `request` (atau inbox `request-approval`) lewat `openRequestView` (`payload.request_id`). Tanpa id → pesan “tidak ditemukan”.
 
-Mutasi form pemohon tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`request_submit`), **menghapus** request (draft / dikembalikan / ditolak), membuka form `request-edit` bila status masih dapat diubah, **menyalin nomor**, dan **mencetak** halaman. Layout: page head, kartu identitas, 4 KPI, tabs SSOT (**Ringkasan** | **Daftar kebutuhan** | **Persetujuan** | **Riwayat aktivitas** | **Peninjauan** bila dari approval), footer Buat Procurement Requisition (aktif setelah disetujui; disembunyikan dari monitoring/approval).
+Mutasi form pemohon tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`request_submit`), **menghapus** request (draft / dikembalikan / ditolak), membuka form `request-edit` bila status masih dapat diubah, **menyalin nomor**, dan **mencetak** halaman. Layout: page head, kartu identitas, 4 KPI, tabs SSOT (**Ringkasan** — sidebar kartu **Persetujuan** (timeline vertikal) | **Daftar kebutuhan** | **Riwayat aktivitas** | **Peninjauan** bila dari approval), footer Buat Procurement Requisition (aktif setelah disetujui; disembunyikan dari monitoring/approval).
 
 Dari **`request-approval`**: payload menyertakan `approval_tugas_id` + `initial_tab: peninjauan` → tab **Peninjauan** (form catatan + Tolak / Kembalikan / Setujui|Verifikasi) dibuka otomatis; aksi lewat `approval_get` / `approval_decide` di handler modul ini (`_shared/eprocRequestApprovalInbox`).
 

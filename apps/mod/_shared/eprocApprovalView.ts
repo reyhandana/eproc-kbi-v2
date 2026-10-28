@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import { workflowKeyForTipeDokumen } from './eprocApproval.js';
+import { STR_TABLE } from './eprocStruktur.js';
 import { mapInstanceStatusOut } from './eprocWorkflowEngine.js';
 import { WF_TABLE } from './eprocWorkflowTypes.js';
 
@@ -12,6 +13,8 @@ export type ApprovalStep = {
     urutan: number;
     approver_user_id: string;
     approver_nama: string | null;
+    /** Jabatan penempatan utama approver (user_jabatan). */
+    approver_jabatan_nama: string | null;
     status: string;
     catatan: string | null;
     langkah: string | null;
@@ -37,6 +40,7 @@ export function buildKonseptorApprovalStep(params: {
         urutan: 0,
         approver_user_id: userId,
         approver_nama: params.nama,
+        approver_jabatan_nama: null,
         status: 'diajukan',
         catatan: null,
         langkah: labelKonseptor(params.tipeDokumen),
@@ -62,6 +66,35 @@ export type ApprovalTimeline = {
     alur_nama: string | null;
     steps: ApprovalStep[];
 };
+
+/** Nama jabatan utama per user (penempatan aktif, prioritas is_primary). */
+async function resolvePrimaryJabatanNames(
+    knex: Knex,
+    instansiId: string,
+    userIds: string[],
+): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const ids = [...new Set(userIds.map((id) => String(id).trim()).filter(Boolean))];
+    if (!ids.length || !(await knex.schema.hasTable(STR_TABLE.userJabatan))) {
+        return out;
+    }
+    const q = knex(`${STR_TABLE.userJabatan} as uj`).whereIn('uj.user_id', ids).where('uj.active', 1);
+    if (await knex.schema.hasColumn(STR_TABLE.userJabatan, 'instansi_id')) {
+        q.where('uj.instansi_id', instansiId);
+    }
+    const rows = (await q
+        .orderBy('uj.is_primary', 'desc')
+        .orderBy('uj.user_jabatan_id', 'desc')
+        .select('uj.user_id', 'uj.jabatan_nama')) as { user_id?: unknown; jabatan_nama?: unknown }[];
+    for (const r of rows) {
+        const uid = String(r.user_id ?? '').trim();
+        const nama = String(r.jabatan_nama ?? '').trim();
+        if (uid && nama && !out.has(uid)) {
+            out.set(uid, nama);
+        }
+    }
+    return out;
+}
 
 /** Map status task WME → label UI. */
 function mapTaskStatusUi(status: string): string {
@@ -139,32 +172,43 @@ export async function loadApprovalTimeline(
           })
         : null;
 
+    const steps = prependKonseptorStep(
+        rows.map((r) => {
+            const status = mapTaskStatusUi(String(r.status ?? ''));
+            const decided =
+                String(r.status) === 'COMPLETED' || (TUGAS_DIPUTUKAN as readonly string[]).includes(status);
+            return {
+                approval_tugas_id: String(r.task_id),
+                urutan: Number(r.urutan),
+                approver_user_id: String(r.assigned_user_id ?? ''),
+                approver_nama: r.approver_nama ? String(r.approver_nama) : null,
+                approver_jabatan_nama: null,
+                status,
+                catatan: r.comment ? String(r.comment) : null,
+                langkah: r.langkah ? String(r.langkah) : null,
+                diputuskan_pada: decided
+                    ? ((r.completed_at as string | Date | null) ??
+                      (r.updated_at as string | Date | null) ??
+                      null)
+                    : null,
+            };
+        }),
+        konseptor,
+    );
+    const jabatanByUser = await resolvePrimaryJabatanNames(
+        knex,
+        tenantId,
+        steps.map((s) => s.approver_user_id),
+    );
+    for (const step of steps) {
+        step.approver_jabatan_nama = jabatanByUser.get(step.approver_user_id) ?? null;
+    }
+
     return {
         approval_instance_id: String(instance.id),
         status: mapInstanceStatusOut(String(instance.status), instance.outcome as string | null),
         alur_nama: def?.name ? String(def.name) : null,
-        steps: prependKonseptorStep(
-            rows.map((r) => {
-                const status = mapTaskStatusUi(String(r.status ?? ''));
-                const decided =
-                    String(r.status) === 'COMPLETED' || (TUGAS_DIPUTUKAN as readonly string[]).includes(status);
-                return {
-                    approval_tugas_id: String(r.task_id),
-                    urutan: Number(r.urutan),
-                    approver_user_id: String(r.assigned_user_id ?? ''),
-                    approver_nama: r.approver_nama ? String(r.approver_nama) : null,
-                    status,
-                    catatan: r.comment ? String(r.comment) : null,
-                    langkah: r.langkah ? String(r.langkah) : null,
-                    diputuskan_pada: decided
-                        ? ((r.completed_at as string | Date | null) ??
-                          (r.updated_at as string | Date | null) ??
-                          null)
-                        : null,
-                };
-            }),
-            konseptor,
-        ),
+        steps,
     };
 }
 

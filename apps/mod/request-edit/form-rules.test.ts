@@ -66,12 +66,11 @@ describe('validateItemRincian', () => {
     it('baris lengkap valid; harga boleh kosong', () => {
         assert.equal(validateItemRincian(ok), null);
         assert.equal(validateItemRincian({ ...ok, request_lingkup_item_harga_satuan: null }), null);
-        // Draf: jumlah boleh kosong/nol.
-        assert.equal(validateItemRincian({ ...ok, request_lingkup_item_qty: null }), null);
-        assert.equal(validateItemRincian({ ...ok, request_lingkup_item_qty: 0 }), null);
     });
-    it('menolak nama kosong, jumlah negatif/bukan angka, dan harga negatif', () => {
+    it('menolak nama kosong, jumlah kosong/nol/negatif/bukan angka, dan harga negatif', () => {
         assert.match(validateItemRincian({ ...ok, request_lingkup_item_nama: '  ' }) ?? '', /Nama/);
+        assert.match(validateItemRincian({ ...ok, request_lingkup_item_qty: null }) ?? '', /Jumlah/);
+        assert.match(validateItemRincian({ ...ok, request_lingkup_item_qty: 0 }) ?? '', /Jumlah/);
         assert.match(validateItemRincian({ ...ok, request_lingkup_item_qty: -1 }) ?? '', /Jumlah/);
         assert.match(validateItemRincian({ ...ok, request_lingkup_item_qty: 'abc' }) ?? '', /Jumlah/);
         assert.match(validateItemRincian({ ...ok, request_lingkup_item_harga_satuan: -5 }) ?? '', /Harga/);

@@ -9,11 +9,6 @@ import DataTable from 'primevue/datatable';
 import Menu from 'primevue/menu';
 import Message from 'primevue/message';
 import Tag from 'primevue/tag';
-import Tab from 'primevue/tab';
-import TabList from 'primevue/tablist';
-import TabPanel from 'primevue/tabpanel';
-import TabPanels from 'primevue/tabpanels';
-import Tabs from 'primevue/tabs';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
@@ -32,7 +27,7 @@ import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import { useModulesStore } from '@/stores/modules';
 import ActivityTimeline from './components/ActivityTimeline.vue';
-import ApprovalFlowStepper from './components/ApprovalFlowStepper.vue';
+import ApprovalTimeline from './components/ApprovalTimeline.vue';
 import PeninjauanPanel from './components/PeninjauanPanel.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
 import { canDeleteStatus, canEditStatus, canSubmitStatus } from './components/requestStatus.js';
@@ -182,8 +177,15 @@ const menuItems = computed(() => {
       command: () => void submitRequest(),
     });
   }
+  if (items.length) items.push({ separator: true });
+  items.push({
+    label: 'Buat Procurement Requisition',
+    icon: 'pi pi-plus',
+    disabled: !canBuatProcReq.value,
+    command: () => buatProcReq(),
+  });
   if (can('request_delete') && canDeleteStatus(status.value)) {
-    if (items.length) items.push({ separator: true });
+    items.push({ separator: true });
     items.push({ label: 'Hapus', icon: 'pi pi-trash', class: 'pl-menu-danger', command: () => void deleteRequest() });
   }
   return items;
@@ -297,13 +299,27 @@ const showProsesPengadaan = computed(() => linkedPakets.value.length > 0);
 /** Riwayat perjalanan PR → paket sampai tahap saat ini. */
 const aktivitas = computed(() => detail.value?.aktivitas ?? []);
 
-/** Lima aktivitas terbaru (baru → lama) untuk sidebar Ringkasan. */
-const aktivitasTerbaru = computed(() => {
-  const ms = (x) => {
-    const t = Date.parse(String(x?.waktu ?? ''));
-    return Number.isFinite(t) ? t : 0;
-  };
-  return [...aktivitas.value].sort((a, b) => ms(b) - ms(a)).slice(0, 5);
+/** Tab konten detail (pola pill seperti procurement-paket-view). */
+const contentTabs = computed(() => {
+  const tabs = [
+    { id: 'ringkasan', label: 'Ringkasan', icon: 'pi pi-th-large' },
+    {
+      id: 'kebutuhan',
+      label: 'Daftar kebutuhan',
+      icon: 'pi pi-list',
+      count: kebutuhanItems.value.length,
+    },
+    {
+      id: 'riwayat',
+      label: 'Riwayat aktivitas',
+      icon: 'pi pi-history',
+      count: aktivitas.value.length,
+    },
+  ];
+  if (showPeninjauanTab.value) {
+    tabs.push({ id: 'peninjauan', label: 'Peninjauan', icon: 'pi pi-clipboard' });
+  }
+  return tabs;
 });
 
 /** Daftar dokumen lampiran. */
@@ -413,11 +429,6 @@ async function copyNomor() {
   } catch {
     toast.error('Gagal menyalin nomor. Salin secara manual dari layar.');
   }
-}
-
-/** Pindah ke tab Riwayat aktivitas. */
-function goRiwayatTab() {
-  activeTab.value = 'riwayat';
 }
 
 /** Pilih dokumen untuk pratinjau. */
@@ -746,36 +757,26 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
           </article>
         </section>
 
-        <!-- ── Tabs SSOT ── -->
-        <Tabs v-model:value="activeTab" class="rv-tabs">
-          <TabList>
-            <Tab value="ringkasan">
-              <span class="rv-tab"><i class="pi pi-th-large" aria-hidden="true"></i>Ringkasan</span>
-            </Tab>
-            <Tab value="kebutuhan">
-              <span class="rv-tab">
-                <i class="pi pi-list" aria-hidden="true"></i>
-                Daftar kebutuhan
-                <span v-if="kebutuhanItems.length" class="rv-tab-count">({{ kebutuhanItems.length }})</span>
-              </span>
-            </Tab>
-            <Tab value="persetujuan">
-              <span class="rv-tab"><i class="pi pi-sitemap" aria-hidden="true"></i>Persetujuan</span>
-            </Tab>
-            <Tab value="riwayat">
-              <span class="rv-tab">
-                <i class="pi pi-history" aria-hidden="true"></i>
-                Riwayat aktivitas
-                <span v-if="aktivitas.length" class="rv-tab-count">({{ aktivitas.length }})</span>
-              </span>
-            </Tab>
-            <Tab v-if="showPeninjauanTab" value="peninjauan">
-              <span class="rv-tab"><i class="pi pi-clipboard" aria-hidden="true"></i>Peninjauan</span>
-            </Tab>
-          </TabList>
-          <TabPanels>
-            <!-- Ringkasan -->
-            <TabPanel value="ringkasan">
+        <!-- ── Tabs (pola procurement-paket-view) ── -->
+        <nav class="rv-tabs-nav no-print" role="tablist" aria-label="Bagian detail Purchase Request">
+          <button
+            v-for="t in contentTabs"
+            :key="t.id"
+            type="button"
+            role="tab"
+            class="rv-tab-btn"
+            :class="{ 'rv-tab-btn--on': activeTab === t.id }"
+            :aria-selected="activeTab === t.id"
+            @click="activeTab = t.id"
+          >
+            <i :class="t.icon" aria-hidden="true"></i>
+            <span>{{ t.label }}</span>
+            <span v-if="t.count" class="rv-tab-count">({{ t.count }})</span>
+          </button>
+        </nav>
+
+        <!-- Ringkasan -->
+        <div v-show="activeTab === 'ringkasan'" class="rv-tab-body">
               <div class="rv-ringkasan-grid">
                 <div class="rv-ringkasan-main">
                   <section class="pl-d-card">
@@ -928,30 +929,19 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
                 </div>
 
                 <aside class="rv-ringkasan-side">
-                  <section class="pl-d-card">
-                    <h2 class="pl-d-card-title"><i class="pi pi-flag" aria-hidden="true"></i>Status &amp; proses</h2>
-                    <ActivityTimeline :items="aktivitas" />
-                  </section>
-                  <section class="pl-d-card">
-                    <h2 class="pl-d-card-title"><i class="pi pi-bolt" aria-hidden="true"></i>Aktivitas terbaru</h2>
-                    <ul v-if="aktivitasTerbaru.length" class="rv-latest">
-                      <li v-for="(a, i) in aktivitasTerbaru" :key="`latest-${i}-${a.waktu}`" class="rv-latest-item">
-                        <span class="rv-latest-dot" :class="`rv-latest-dot--${a.nada || 'info'}`" aria-hidden="true" />
-                        <div class="rv-latest-body">
-                          <strong>{{ a.judul || 'Aktivitas' }}</strong>
-                          <span class="pl-sub">{{ a.aktor_nama || 'Sistem' }} · {{ a.waktu ? tgl(a.waktu) : '—' }}</span>
-                        </div>
-                      </li>
-                    </ul>
-                    <p v-else class="rv-flow-empty">Belum ada aktivitas.</p>
-                    <button type="button" class="rv-link-btn" @click="goRiwayatTab">Lihat semua aktivitas</button>
+                  <section class="pl-d-card rv-persetujuan-card">
+                    <h2 class="pl-d-card-title"><i class="pi pi-sitemap" aria-hidden="true"></i>Persetujuan</h2>
+                    <Message v-if="catatanApprover" severity="warn" :closable="false" class="rv-persetujuan-msg">
+                      {{ status === 'ditolak' ? 'Request ditolak.' : 'Request dikembalikan untuk revisi.' }} {{ catatanApprover }}
+                    </Message>
+                    <ApprovalTimeline :approval="detail.approval" />
                   </section>
                 </aside>
               </div>
-            </TabPanel>
+        </div>
 
-            <!-- Daftar kebutuhan -->
-            <TabPanel value="kebutuhan">
+        <!-- Daftar kebutuhan -->
+        <div v-show="activeTab === 'kebutuhan'" class="rv-tab-body">
               <section class="pl-d-card">
                 <h2 class="pl-d-card-title"><i class="pi pi-list" aria-hidden="true"></i>Daftar kebutuhan</h2>
                 <div class="pl-table-scroll">
@@ -996,56 +986,26 @@ onUnmounted(() => window.removeEventListener('fw:request-saved', onRequestSaved)
                   <strong class="rv-total-value">{{ money(totalEstimasi) }}</strong>
                 </div>
               </section>
-            </TabPanel>
+        </div>
 
-            <!-- Persetujuan -->
-            <TabPanel value="persetujuan">
-              <Message v-if="catatanApprover" severity="warn" :closable="false" class="mb-3">
-                {{ status === 'ditolak' ? 'Request ditolak.' : 'Request dikembalikan untuk revisi.' }} {{ catatanApprover }}
-              </Message>
-              <section class="pl-d-card">
-                <h2 class="pl-d-card-title"><i class="pi pi-sitemap" aria-hidden="true"></i>Alur persetujuan</h2>
-                <ApprovalFlowStepper :approval="detail.approval" />
-              </section>
-            </TabPanel>
-
-            <!-- Riwayat -->
-            <TabPanel value="riwayat">
+        <!-- Riwayat -->
+        <div v-show="activeTab === 'riwayat'" class="rv-tab-body">
               <section class="pl-d-card">
                 <h2 class="pl-d-card-title"><i class="pi pi-history" aria-hidden="true"></i>Riwayat aktivitas</h2>
                 <ActivityTimeline :items="aktivitas" />
               </section>
-            </TabPanel>
+        </div>
 
-            <!-- Peninjauan (dari request-approval) -->
-            <TabPanel v-if="showPeninjauanTab" value="peninjauan">
-              <PeninjauanPanel
-                :data="approvalCtx"
-                :loading="approvalLoading"
-                :busy="approvalBusy"
-                :error="approvalError"
-                @decide="handleApprovalDecide"
-              />
-            </TabPanel>
-          </TabPanels>
-        </Tabs>
-
-        <!-- ── Footer aksi ProcReq ── -->
-        <footer v-if="!readOnlySource" class="rv-footer">
-          <Button
-            label="Buat Procurement Requisition"
-            icon="pi pi-plus"
-            size="small"
-            class="rv-btn-primary"
-            :disabled="!canBuatProcReq"
-            @click="buatProcReq"
+        <!-- Peninjauan (dari request-approval) -->
+        <div v-if="showPeninjauanTab" v-show="activeTab === 'peninjauan'" class="rv-tab-body">
+          <PeninjauanPanel
+            :data="approvalCtx"
+            :loading="approvalLoading"
+            :busy="approvalBusy"
+            :error="approvalError"
+            @decide="handleApprovalDecide"
           />
-          <p class="rv-footer-hint">
-            <i class="pi pi-info-circle" aria-hidden="true"></i>
-            <template v-if="canBuatProcReq">Purchase Request sudah disetujui — klik tombol untuk membuat Procurement Request.</template>
-            <template v-else>Dapat dibuat setelah seluruh proses persetujuan selesai.</template>
-          </p>
-        </footer>
+        </div>
       </template>
     </div>
   </div>

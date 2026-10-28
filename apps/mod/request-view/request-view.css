@@ -76,7 +76,7 @@ html[data-theme='dark'] .module-request-view .drc-status-tag--inactive { color: 
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.75rem;
 
   background: var(--drc-page-bg);
 }
@@ -403,37 +403,62 @@ html[data-theme='dark'] .module-request-view .rv-badge-proses {
   color: var(--drc-text-muted);
 }
 
-/* ── Tabs ── */
-.module-request-view .rv-tabs {
+/* ── Tabs (selaras procurement-paket-view / ppv-tabs) ── */
+.module-request-view .rv-tabs-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.2rem;
   background: var(--drc-surface);
   border: 1px solid var(--drc-border);
   border-radius: var(--drc-radius);
   box-shadow: var(--drc-shadow);
-  padding: 0.35rem 0.75rem 0.85rem;
   min-width: 0;
 }
 
-.module-request-view .rv-tabs :deep(.p-tablist-tab-list) {
-  gap: 0.15rem;
-  border-bottom: 1px solid var(--drc-border);
-  margin-bottom: 0.85rem;
-}
-
-.module-request-view .rv-tab {
+.module-request-view .rv-tab-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--drc-text-muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.5rem 0.85rem;
+  border-radius: calc(var(--drc-radius) - 0.15rem);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.85rem;
-  font-weight: 600;
 }
 
-.module-request-view .rv-tab .pi {
+.module-request-view .rv-tab-btn .pi {
   font-size: 0.9rem;
+  opacity: 0.9;
+}
+
+.module-request-view .rv-tab-btn:hover {
+  color: var(--drc-text);
+  background: color-mix(in srgb, var(--drc-primary) 6%, transparent);
+}
+
+.module-request-view .rv-tab-btn--on {
+  color: var(--drc-primary);
+  background: var(--drc-primary-soft);
 }
 
 .module-request-view .rv-tab-count {
   font-weight: 500;
-  color: var(--drc-text-muted);
+  color: inherit;
+  opacity: 0.85;
+}
+
+.module-request-view .rv-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
 .module-request-view .rv-ringkasan-grid {
@@ -574,10 +599,133 @@ html[data-theme='dark'] .module-request-view .rv-badge-proses {
   text-decoration: underline;
 }
 
-/* Batasi tinggi timeline di sidebar Ringkasan agar tidak mendominasi */
-.module-request-view .rv-ringkasan-side .rv-act {
-  max-height: 22rem;
+.module-request-view .rv-persetujuan-card {
+  position: sticky;
+  top: 0;
+}
+
+.module-request-view .rv-persetujuan-msg {
+  margin-bottom: 0.75rem;
+  font-size: 0.82rem;
+}
+
+.module-request-view .rv-ringkasan-side .ap-timeline-list {
+  max-height: min(70vh, 36rem);
   overflow-y: auto;
+  padding-right: 0.15rem;
+}
+
+/* ── Timeline persetujuan (sidebar Ringkasan) ── */
+.module-request-view .ap-timeline-alur {
+  margin: 0 0 0.6rem;
+  font-size: 0.78rem;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .ap-timeline-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .ap-timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.module-request-view .ap-timeline-item {
+  position: relative;
+  display: flex;
+  gap: 0.8rem;
+  padding-bottom: 1rem;
+}
+
+.module-request-view .ap-timeline-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 0.8rem;
+  top: 1.7rem;
+  bottom: 0;
+  width: 2px;
+  background: var(--drc-border);
+}
+
+.module-request-view .ap-dot {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, #64748b 22%, transparent);
+  color: #64748b;
+  font-size: 0.7rem;
+}
+
+.module-request-view .ap-dot--active { background: #16a34a; color: #fff; }
+.module-request-view .ap-dot--warn { background: #f59e0b; color: #fff; }
+.module-request-view .ap-dot--danger { background: #ef4444; color: #fff; }
+
+.module-request-view .ap-timeline-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.module-request-view .ap-timeline-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.module-request-view .ap-timeline-head strong {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.module-request-view .ap-timeline-head .drc-status-tag {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.module-request-view .ap-timeline-who {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.module-request-view .ap-timeline-who > div > span {
+  display: block;
+}
+
+.module-request-view .ap-timeline-name {
+  font-weight: 600;
+  color: var(--drc-text);
+}
+
+.module-request-view .ap-timeline-jabatan {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .ap-timeline-meta {
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+  margin-top: 0.1rem;
+}
+
+.module-request-view .ap-timeline-note {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, #64748b 10%, transparent);
+  font-size: 0.8rem;
 }
 
 /* ── Meta strip — 2 baris (4 + 3) ── */
@@ -1257,17 +1405,16 @@ html[data-theme='dark'] .module-request-view .rv-badge-proses {
     margin: 0 !important;
   }
 
-  .module-request-view .rv-ringkasan-side .rv-act {
+  .module-request-view .rv-ringkasan-side .ap-timeline-list {
     max-height: none;
     overflow: visible;
   }
 
-  .module-request-view .rv-tabs :deep(.p-tablist) {
+  .module-request-view .rv-tabs-nav {
     display: none !important;
   }
 
-  .module-request-view .rv-tabs :deep(.p-tabpanels),
-  .module-request-view .rv-tabs :deep(.p-tabpanel) {
-    display: block !important;
+  .module-request-view .rv-tab-body {
+    display: flex !important;
   }
 }

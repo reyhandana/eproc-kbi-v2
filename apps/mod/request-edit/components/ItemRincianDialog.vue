@@ -128,6 +128,7 @@ defineExpose({ pilihMaster });
     save-label="Simpan"
     :error="error"
     :valid="formValid"
+    :save-disabled="!formValid"
     :summary-rows="summary"
     width="min(56rem, 98vw)"
     @update:visible="(v) => emit('update:visible', v)"

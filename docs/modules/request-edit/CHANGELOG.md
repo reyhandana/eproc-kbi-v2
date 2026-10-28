@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29 — dialog item wajib jumlah
+
+### Changed
+- Dialog tambah/ubah item (`ItemRincianDialog`): tombol Simpan nonaktif bila jumlah belum diisi (> 0); `validateItemRincian` selaras.
+
 ## 2026-10-28 — hapus aktor keu/kepatuhan
 
 ### Removed

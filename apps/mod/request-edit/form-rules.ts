@@ -148,15 +148,14 @@ export type ItemRincianValues = {
     request_lingkup_item_harga_satuan?: unknown;
 };
 
-/** Validasi baris rincian sebelum masuk tabel (nama wajib, jumlah/harga angka ≥ 0 bila diisi): pesan galat untuk pengguna, atau null bila valid. */
+/** Validasi baris rincian sebelum masuk tabel (nama + jumlah > 0 wajib; harga angka ≥ 0 bila diisi): pesan galat untuk pengguna, atau null bila valid. */
 export function validateItemRincian(item: ItemRincianValues): string | null {
     if (String(item.request_lingkup_item_nama ?? '').trim() === '') {
         return 'Nama barang/jasa wajib diisi.';
     }
-    // Jumlah boleh kosong pada draf (peringatan di dialog ruang lingkup, server menolak saat diajukan); bila diisi harus angka ≥ 0.
     const q = item.request_lingkup_item_qty;
-    if (q !== null && q !== undefined && q !== '' && (!Number.isFinite(Number(q)) || Number(q) < 0)) {
-        return 'Jumlah tidak valid.';
+    if (q === null || q === undefined || q === '' || !Number.isFinite(Number(q)) || Number(q) <= 0) {
+        return 'Jumlah wajib diisi dan harus lebih dari nol.';
     }
     const harga = item.request_lingkup_item_harga_satuan;
     if (harga !== null && harga !== undefined && harga !== '' && (!Number.isFinite(Number(harga)) || Number(harga) < 0)) {

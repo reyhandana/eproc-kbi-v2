@@ -798,7 +798,8 @@ export async function paketListPage(knex: Knex, ctx: Ctx, params: Params) {
         .where('p.instansi_id', instansiId)
         .distinct(knex.raw('COALESCE(p.tahun_anggaran, EXTRACT(YEAR FROM p.created_at)::int) AS tahun'))
         .orderBy('tahun', 'desc')) as Record<string, unknown>[];
-    const metodeOpts = (await knex(MD_TABLE.metode).where({ instansi_id: tenantId }).orderBy('metode_nama', 'asc').select('metode_id', 'metode_nama')) as Record<string, unknown>[];
+    /** MD `instansi_id` = baris instansi actor (GTN), bukan `config_tenant_id`. */
+    const metodeOpts = (await knex(MD_TABLE.metode).where({ instansi_id: instansiId }).orderBy('metode_nama', 'asc').select('metode_id', 'metode_nama')) as Record<string, unknown>[];
     const unitOpts = hasUnit
         ? ((await knex('paket as p')
               .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'p.organisasi_id')

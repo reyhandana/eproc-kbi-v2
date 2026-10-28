@@ -1,5 +1,10 @@
 # Changelog: paket
 
+## 2026-10-29 — tab metode daftar paket
+
+### Fixed
+- `paket_list` / `summary.metode_options`: filter `md_metode` memakai `instansi_id` actor (bukan `config_tenant_id`) agar strip tab metode terisi di modul `paket`.
+
 ## 2026-10-28 — drop `tenant_id` (isolasi instansi)
 
 ### Changed

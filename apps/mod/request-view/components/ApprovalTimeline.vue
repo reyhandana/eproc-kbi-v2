@@ -67,7 +67,8 @@ const STEP_ICON = {
           <div class="ap-timeline-who">
             <UserAvatar :name="s.approver_nama || s.approver_user_id" size="md" />
             <div>
-              <span>{{ s.approver_nama || s.approver_user_id }}</span>
+              <span class="ap-timeline-name">{{ s.approver_nama || s.approver_user_id }}</span>
+              <span v-if="s.approver_jabatan_nama" class="ap-timeline-jabatan">{{ s.approver_jabatan_nama }}</span>
               <span v-if="s.diputuskan_pada" class="ap-timeline-meta">{{ formatDate(s.diputuskan_pada, 'HARI_DMY_JAM') }}</span>
             </div>
           </div>
