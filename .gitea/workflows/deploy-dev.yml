@@ -66,6 +66,7 @@ jobs:
             npm run typecheck
 
             echo "=== Build frontend + API + modul ==="
+            export NODE_OPTIONS="--max-old-space-size=4096"
             npm run build:prod
             npm run verify:modules
 
