@@ -20,6 +20,7 @@ MVP mengasumsikan `request_form=standalone_form`. Bentuk `embedded_in_letter` (s
 2. **Stempel kolom `request` (simpan):**
    | Kolom | Sumber |
    |-------|--------|
+   | `instansi_id` | Instansi dari jabatan login (kolom ke-2 setelah `request_id`) |
    | `user_jabatan_id` / `user_id` / `jabatan_id` / `jabatan_nama` / `organisasi_id` / `organisasi_nama` | Jabatan & unit **login** aktif |
    | `pengusul_organisasi_id` / `pengusul_organisasi_nama` | Picklist **Unit Pemohon** (jalur hierarki) |
 3. **Visibilitas list/get/mutasi** memakai **`request.jabatan_id`** (jabatan login pengusul). Dua orang dengan `jabatan_id` sama melihat PR yang sama. Fallback: `organisasi_id` bila kolom jabatan belum ada.
@@ -125,7 +126,7 @@ Tidak memotong saldo bila approval bisa ditolak tanpa pernah reserve (mis. loose
 
 | Tabel | Fungsi | Isolasi |
 |-------|--------|---------|
-| `request` | Header + status + HPS (dihitung dari rincian) + identitas pengajuan + FK + `request_saldo_reserved` | `tenant_id` |
+| `request` | Header + status + HPS (dihitung dari rincian) + identitas pengajuan + FK + `request_saldo_reserved` | `instansi_id` (bukan `tenant_id` / `unit_id`) |
 | `request_detail` | Justifikasi / penunjukan / pelaksanaan / kontrak / TKDN / PIC teknis | `tenant_id`; PK = `request_id` |
 | `request_lingkup` | Ruang lingkup (nama, uraian, urutan) | `tenant_id` |
 | `request_lingkup_item` | Rincian kebutuhan / HPS per lingkup | `tenant_id` |

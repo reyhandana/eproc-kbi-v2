@@ -31,19 +31,19 @@ Grup `developer` bawaan FW **tidak** di-insert ulang; tetap wajib mendapat akses
 | `admin-master-data` | Admin Master Data | `master-data` |
 | `unit-pemohon` | Unit Pemohon/Pengusul | `rencana` (buat), `prakondisi` (ajukan), `usulan` (buat/submit) |
 | `approver` | Approver Prakondisi/Rencana/Usulan | `rencana` (approve), `prakondisi` (approve), `usulan` (approve) |
-| `approver-pengadaan` | Kepala Divisi Pengadaan | Review Paket; Monitoring PR; **Request Masuk** (`request-inbox` baca saja, tanpa buat paket); section **Procurement**, **Procurement Stage**, **Vendor Management**, **Dashboard** (`412`, `419`, `420`) |
+| `approver-pengadaan` | Kepala Divisi Pengadaan | Review Paket; Monitoring PR; **Request Masuk** (`request-inbox` baca saja, tanpa buat paket); section **Procurement**, **Procurement Stage**, **Vendor Management**, **Dashboard** analitik (`412`, `419`, `420`); **tanpa** Beranda Pengadaan (`dashboard`, skrip `436`) |
 | `tim-pengadaan` | Tim Pengadaan / UMU-PTI | `paket`, `tender`, `bidding`, `evaluasi`, `penetapan`, `kontrak` (pola B/C); pembayaran/retensi; penilaian kinerja penyedia |
 | `tim-pemeriksa` | Tim Pemeriksa (pluggable, opsional) | `evaluasi` (approval BA) |
 | `legal` | Legal | `kontrak` (pola A — legal handoff) |
 | `pemeriksa-bast` | Pemeriksa BAST | `kontrak` (approval BAST, pola B) |
 | `vendor` | Vendor/Penyedia | `vendor` (profil sendiri), `tender` (lihat undangan/aanwijzing), `bidding` (submit ronde/lelang) — **akses dibatasi ke data miliknya** |
-| `executive` | Executive/Manajemen | Semua modul `dashboard*` + `contract-dashboard`, `inbox`, `request-monitoring` (Monitoring PR); panel `berita-view` untuk baca dari inbox |
+| `executive` | Executive/Manajemen | `home-executive`, modul `dashboard-*` + `contract-dashboard`, `inbox`, `request-monitoring` (Monitoring PR); panel `berita-view` untuk baca dari inbox; **tanpa** Beranda Pengadaan (`dashboard`, skrip `436`) |
 
 **Business Rule**: setiap modul baru wajib assign ke `developer` (akses penuh untuk development) + group bisnis relevan sesuai tabel di atas — ini bagian wajib dari skrip SQL registrasi modul (Tech Spec §8).
 
 ## First-load (beranda setelah login)
 
-Tab pertama setelah login mengikuti `fw_groups.meta.first_load_module`. Skrip `434_home_persona_first_load.sql` menimpa nilai lama untuk tujuh persona `home-*` dan mencabut grant `dashboard` dari `unit-pemohon`. `DEFAULT_HOME_MODULE_ID` di `fwStartupModule.js` tidak diubah.
+Tab pertama setelah login mengikuti `fw_groups.meta.first_load_module`. Skrip `434_home_persona_first_load.sql` menimpa nilai lama untuk tujuh persona `home-*` dan mencabut grant `dashboard` dari `unit-pemohon`. Skrip `436` membatasi Beranda Pengadaan (`dashboard`) ke `tim-pengadaan` (+ `developer`). `DEFAULT_HOME_MODULE_ID` di `fwStartupModule.js` tidak diubah.
 
 | `group_id` | `first_load_module` | Catatan |
 |---|---|---|

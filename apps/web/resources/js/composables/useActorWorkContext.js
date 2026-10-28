@@ -71,6 +71,8 @@ export function useActorWorkContext(moduleId, opts = {}) {
         jabatan_nama: String(r.jabatan_nama ?? ''),
         organisasi_id: r.organisasi_id != null ? String(r.organisasi_id) : '',
         organisasi_nama: String(r.organisasi_nama ?? ''),
+        organisasi_kode: r.organisasi_kode != null ? String(r.organisasi_kode) : '',
+        instansi_id: r.instansi_id != null ? String(r.instansi_id) : '',
         label: String(r.label ?? `${r.jabatan_nama ?? 'Jabatan'} · ${r.organisasi_nama ?? 'Unit'}`),
       }));
       if (rows.length === 0) {

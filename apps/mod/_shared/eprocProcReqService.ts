@@ -555,8 +555,8 @@ async function validateAndLockSources(
     if (rupIds.size > 0) {
         const res = (await trx.raw(
             `SELECT plan_item_id AS id, plan_item_status AS status, plan_item_volume AS volume
-               FROM plan_item WHERE tenant_id = ? AND plan_item_id = ANY(?::uuid[]) FOR UPDATE`,
-            [tenantId, [...rupIds]],
+               FROM plan_item WHERE plan_item_id = ANY(?::uuid[]) FOR UPDATE`,
+            [[...rupIds]],
         )) as { rows: { id: string; status: string; volume: string | number | null }[] };
         for (const r of res.rows) {
             if (!isPlanItemSiap(r.status)) throw errValidate(PROC_REQ_MSG.RUP_BELUM_SIAP);
@@ -567,7 +567,7 @@ async function validateAndLockSources(
             if (!rupRows.has(id)) throw errValidate(PROC_REQ_MSG.SUMBER_INVALID);
             // Paket RUP yang sudah dipakai Purchase Request (selain ditolak) tidak boleh dibentuk langsung.
             const used = await trx('request')
-                .where({ tenant_id: tenantId, plan_item_id: id })
+                .where({ plan_item_id: id })
                 .whereNot({ request_status: 'ditolak' })
                 .first();
             if (used) throw errValidate(PROC_REQ_MSG.RUP_BELUM_SIAP);
@@ -1776,10 +1776,10 @@ export async function procReqRequestPicklist(knex: Knex, ctx: Ctx, params: Param
             'r.request_lokasi',
             'r.request_pagu',
             'r.request_tanggal',
-            'r.unit_id',
             'r.metode_id',
             'r.jenis_pengadaan_id',
             ...(await knex.schema.hasColumn('request', 'organisasi_id') ? ['r.organisasi_id'] : []),
+            'org.organisasi_kode as unit_id',
         )) as Record<string, unknown>[];
     if (rows.length === 0) {
         return [];
@@ -1817,10 +1817,11 @@ async function loadRequestHeaderForProc(knex: Knex, tenantId: string, requestId:
         'request_pagu',
         'request_hps',
         'request_sumber_anggaran',
-        'unit_id',
         'request_status',
     ];
     if (hasOrgCol) cols.push('organisasi_id');
+    const hasUnitIdCol = await knex.schema.hasColumn('request', 'unit_id');
+    if (hasUnitIdCol) cols.push('unit_id');
     // request tidak punya tenant_id — scope lewat organisasi.tenant_id.
     const r = (await knex('request').where({ request_id: requestId }).first(cols)) as Record<string, unknown> | undefined;
     if (!r || String(r.request_status) !== 'disetujui') {
@@ -1842,7 +1843,13 @@ async function loadRequestHeaderForProc(knex: Knex, tenantId: string, requestId:
     const tkdn =
         tkdnRaw != null && String(tkdnRaw).trim() !== '' && Number.isFinite(Number(tkdnRaw)) ? Number(tkdnRaw) : null;
     let organisasiId: string | null = hasOrgCol && r.organisasi_id ? String(r.organisasi_id) : null;
-    const unitKode = r.unit_id != null ? String(r.unit_id).trim() : '';
+    let unitKode = hasUnitIdCol && r.unit_id != null ? String(r.unit_id).trim() : '';
+    if (!unitKode && organisasiId && (await knex.schema.hasTable(STR_TABLE.organisasi))) {
+        const orgRow = await knex(STR_TABLE.organisasi)
+            .where({ organisasi_id: organisasiId })
+            .first('organisasi_kode');
+        unitKode = orgRow?.organisasi_kode != null ? String(orgRow.organisasi_kode).trim() : '';
+    }
     if (!organisasiId && unitKode && (await knex.schema.hasTable(STR_TABLE.organisasi))) {
         const orgByKode = await knex(STR_TABLE.organisasi)
             .where({ tenant_id: tenantId, organisasi_kode: unitKode })
@@ -1960,8 +1967,8 @@ export async function procReqAvailableItems(knex: Knex, ctx: Ctx, params: Params
         'r.request_id',
         'r.request_nomor',
         'r.request_judul',
-        'r.unit_id',
         'r.request_status',
+        'org.organisasi_kode as unit_id',
     ];
     if (hasMdItemCol) itemSelect.push('li.item_id');
     if (hasSpesCol) itemSelect.push('li.request_lingkup_item_spesifikasi as spesifikasi');
@@ -1974,7 +1981,11 @@ export async function procReqAvailableItems(knex: Knex, ctx: Ctx, params: Params
         .where({ 'org.tenant_id': tenantId, 'r.request_status': 'disetujui' });
 
     if (unitFilter) {
-        q = q.andWhere('r.unit_id', unitFilter);
+        if (/^[0-9a-f-]{36}$/i.test(unitFilter) && hasOrgCol) {
+            q = q.andWhere('r.organisasi_id', unitFilter);
+        } else {
+            q = q.andWhere('org.organisasi_kode', unitFilter);
+        }
     }
     if (namaFilter) {
         q = q.andWhere('li.request_lingkup_item_nama', namaFilter);
@@ -1985,7 +1996,7 @@ export async function procReqAvailableItems(knex: Knex, ctx: Ctx, params: Params
             this.whereILike('r.request_nomor', like)
                 .orWhereILike('r.request_judul', like)
                 .orWhereILike('li.request_lingkup_item_nama', like)
-                .orWhereILike('r.unit_id', like);
+                .orWhereILike('org.organisasi_kode', like);
         });
     }
 

@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — Beranda Pengadaan hanya tim-pengadaan
+
+### Changed
+
+- Grant modul/action `dashboard` dicabut dari `approver`, `approver-pengadaan`, dan `executive` — skrip `436_dashboard_rbac_tim-pengadaan_only.sql`. Menu **Beranda Pengadaan** hanya `tim-pengadaan` (+ `developer`).
+
 ## 2026-10-28 — first-load beranda persona
 
 ### Changed

@@ -311,7 +311,7 @@ async function paketInsert(
     if (planItemId) {
         await assertTable(knex, 'plan_item');
         planItem = (await knex('plan_item')
-            .where({ plan_item_id: planItemId, tenant_id: tenantId })
+            .where({ plan_item_id: planItemId })
             .first()) as Record<string, unknown> | null;
         if (!planItem) {
             throw errValidate(PAKET_MSG.PLAN_ITEM_NOT_FOUND);

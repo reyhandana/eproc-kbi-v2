@@ -4,6 +4,7 @@ import { REQUEST_MSG } from './eprocRequestHelpers.js';
 import {
     getActorInstansiId,
     getActorJabatanContext,
+    organisasiKodeAncestorLine,
     picklistOrganisasiForActor,
     STR_TABLE,
     type StrukturUserContext,
@@ -91,6 +92,59 @@ async function toWorkContext(
         organisasi_nama: trim(row.organisasi_nama) || 'Unit',
         jabatan_kode: trim(row.jabatan_kode) || undefined,
         organisasi_kode: trim(row.organisasi_kode) || undefined,
+    };
+}
+
+/** Stempel organisasi dari pilihan unit (pengusul / pemohon). */
+export type OrganisasiStamp = {
+    instansi_id: string;
+    organisasi_id: string;
+    organisasi_kode: string;
+    organisasi_nama: string;
+};
+
+/**
+ * Organisasi aktif di jalur hierarki actor (kode unit → akar).
+ * Dipakai Unit Pemohon (request) dan Unit Pengusul (plan).
+ */
+export async function resolveOrganisasiOnActorHierarchy(
+    knex: Knex,
+    work: RequestWorkContext,
+    organisasiIdRaw: unknown,
+): Promise<OrganisasiStamp | null> {
+    const organisasiId = trim(organisasiIdRaw);
+    if (organisasiId === '' || !UUID_RE.test(organisasiId)) {
+        return null;
+    }
+    if (!(await knex.schema.hasTable(STR_TABLE.organisasi))) {
+        return null;
+    }
+    const row = (await knex(STR_TABLE.organisasi)
+        .where({ organisasi_id: organisasiId, active: 1 })
+        .first('organisasi_id', 'organisasi_nama', 'organisasi_kode', 'instansi_id')) as
+        | Record<string, unknown>
+        | undefined;
+    if (!row?.organisasi_id) {
+        throw errValidate('Unit tidak valid.');
+    }
+    let actorKode = String(work.organisasi_kode ?? '').trim();
+    if (actorKode === '') {
+        const actorOrg = (await knex(STR_TABLE.organisasi)
+            .where({ organisasi_id: work.organisasi_id })
+            .first('organisasi_kode')) as { organisasi_kode?: unknown } | undefined;
+        actorKode = String(actorOrg?.organisasi_kode ?? '').trim();
+    }
+    const line = new Set(organisasiKodeAncestorLine(actorKode));
+    const selectedKode = String(row.organisasi_kode ?? '').trim();
+    if (line.size > 0 && selectedKode !== '' && !line.has(selectedKode)) {
+        throw errValidate('Unit harus berada pada jalur hierarki unit Anda.');
+    }
+    const instansiId = String(row.instansi_id ?? '').trim() || work.instansi_id;
+    return {
+        instansi_id: instansiId,
+        organisasi_id: String(row.organisasi_id),
+        organisasi_kode: selectedKode,
+        organisasi_nama: String(row.organisasi_nama ?? '').trim() || work.organisasi_nama,
     };
 }
 

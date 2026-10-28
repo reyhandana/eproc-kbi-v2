@@ -61,7 +61,7 @@ export async function releaseSaldoIfNeeded(
         return;
     }
     const item = await trx('plan_item')
-        .where({ plan_item_id: itemId, tenant_id: opts.tenantId })
+        .where({ plan_item_id: itemId })
         .forUpdate()
         .first();
     if (!item) {

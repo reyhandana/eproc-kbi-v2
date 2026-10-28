@@ -6,6 +6,7 @@ export type PlanSaveMode = 'draft' | 'lanjut';
 /** Nilai isian form paket yang dievaluasi kelengkapannya. */
 export type PlanFormValues = {
     plan_tahun?: unknown;
+    organisasi_id?: unknown;
     plan_item_unit?: unknown;
     plan_item_nama?: unknown;
     plan_item_pic?: unknown;
@@ -33,7 +34,7 @@ export const PLAN_FORM_SECTIONS: readonly PlanFormSection[] = [
         title: 'Informasi paket',
         fields: [
             { key: 'plan_tahun', label: 'Tahun Anggaran' },
-            { key: 'plan_item_unit', label: 'Unit Pengusul' },
+            { key: 'organisasi_id', label: 'Unit Pengusul' },
             { key: 'plan_item_nama', label: 'Nama Paket' },
             { key: 'plan_item_pic', label: 'Penanggung Jawab' },
         ],

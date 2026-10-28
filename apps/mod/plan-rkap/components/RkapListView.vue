@@ -279,7 +279,7 @@ async function exportCsv() {
       [
         r.plan_rkap_kode,
         r.plan_rkap_nama,
-        r.plan_rkap_unit,
+        r.organisasi_kode ? `${r.organisasi_kode} ${r.organisasi_nama || r.plan_rkap_unit || ''}`.trim() : r.plan_rkap_unit,
         kategoriLabel(r.plan_rkap_kategori),
         r.plan_rkap_akun,
         r.plan_rkap_pagu,
@@ -464,8 +464,9 @@ defineExpose({ reload: loadRows });
           </Column>
           <Column field="unit" header="Unit" sortable style="min-width: 11rem">
             <template #body="{ data }">
-              <RefHighlightText :text="data.plan_rkap_unit || '—'" :keyword="appliedKeyword" />
-              <span v-if="data.plan_rkap_akun" class="pl-sub">Akun {{ data.plan_rkap_akun }}</span>
+              <RefHighlightText :text="data.organisasi_nama || data.plan_rkap_unit || '—'" :keyword="appliedKeyword" />
+              <span v-if="data.organisasi_kode" class="pl-sub">{{ data.organisasi_kode }}</span>
+              <span v-else-if="data.plan_rkap_akun" class="pl-sub">Akun {{ data.plan_rkap_akun }}</span>
             </template>
           </Column>
           <Column field="kategori" header="Kategori" sortable style="min-width: 7rem">

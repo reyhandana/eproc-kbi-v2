@@ -141,18 +141,19 @@ async function loadRup(
     }
     const sudahSql = rupSudahPengadaanSql(tables);
     const q = knex('plan_item as pi')
-        .join('plan as pl', function joinPlan() {
-            this.on('pl.plan_id', '=', 'pi.plan_id').andOn('pl.tenant_id', '=', 'pi.tenant_id');
-        })
-        .where('pi.tenant_id', tenantId)
+        .join('plan as pl', 'pl.plan_id', 'pi.plan_id')
+        .whereIn(
+            'pi.instansi_id',
+            knex('instansi').where({ tenant_id: tenantId }).select('instansi_id'),
+        )
         .andWhere('pl.plan_tahun', filter.tahun);
     filterTanggal(q, 'pi.created_at', filter);
     const row = (await q
         .select(
             knex.raw('COUNT(*)::int AS jumlah'),
             knex.raw('COALESCE(SUM(pi.plan_item_pagu), 0)::float AS nilai'),
-            knex.raw(`COUNT(*) FILTER (WHERE pi.plan_item_status IN ('disetujui','final'))::int AS disetujui`),
-            knex.raw(`COUNT(*) FILTER (WHERE pi.plan_item_status = 'ditolak')::int AS ditolak`),
+            knex.raw(`COUNT(*) FILTER (WHERE pi.plan_item_status = 'dikirim')::int AS disetujui`),
+            knex.raw(`0::int AS ditolak`),
             knex.raw(`COUNT(*) FILTER (WHERE ${sudahSql})::int AS sudah_pengadaan`),
         )
         .first()) as Record<string, unknown> | undefined;
@@ -435,10 +436,11 @@ async function loadTren(
     }));
     if (tables.plan && tables.plan_item) {
         const rows = (await knex('plan_item as pi')
-            .join('plan as pl', function joinPlan() {
-                this.on('pl.plan_id', '=', 'pi.plan_id').andOn('pl.tenant_id', '=', 'pi.tenant_id');
-            })
-            .where('pi.tenant_id', tenantId)
+            .join('plan as pl', 'pl.plan_id', 'pi.plan_id')
+            .whereIn(
+                'pi.instansi_id',
+                knex('instansi').where({ tenant_id: tenantId }).select('instansi_id'),
+            )
             .andWhere('pl.plan_tahun', filter.tahun)
             .groupByRaw('EXTRACT(MONTH FROM pi.created_at)')
             .select(knex.raw('EXTRACT(MONTH FROM pi.created_at)::int AS bulan'))
@@ -751,7 +753,12 @@ export async function getOptionsLive(
     const tables = await cekTabel(knex, ['plan', 'paket', 'contract', 'organisasi', 'md_metode', 'md_jenis_pengadaan']);
     const years = new Set<number>();
     if (tables.plan) {
-        const rows = (await knex('plan').where({ tenant_id: tenantId }).distinct('plan_tahun')) as Record<string, unknown>[];
+        const rows = (await knex('plan')
+            .whereIn(
+                'instansi_id',
+                knex('instansi').where({ tenant_id: tenantId }).select('instansi_id'),
+            )
+            .distinct('plan_tahun')) as Record<string, unknown>[];
         rows.forEach((row) => years.add(angka(row.plan_tahun)));
     }
     if (tables.paket) {

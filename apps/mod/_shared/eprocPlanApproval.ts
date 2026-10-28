@@ -11,8 +11,11 @@ export {
 /** Tipe dokumen approval untuk paket RUP (plan_item). */
 export const PLAN_TIPE_DOKUMEN = 'plan';
 
-/** Status paket saat menunggu keputusan approver. */
-export const PLAN_ITEM_STATUS_MENUNGGU = 'menunggu_approval';
+/** Status paket setelah diajukan (kirim). */
+export const PLAN_ITEM_STATUS_DIKIRIM = 'dikirim';
+
+/** @deprecated Pakai PLAN_ITEM_STATUS_DIKIRIM */
+export const PLAN_ITEM_STATUS_MENUNGGU = PLAN_ITEM_STATUS_DIKIRIM;
 
 /** Status instance approval yang dianggap terminal. */
 const INSTANCE_TERMINAL = ['disetujui', 'ditolak', 'dikembalikan'] as const;
@@ -20,34 +23,38 @@ const INSTANCE_TERMINAL = ['disetujui', 'ditolak', 'dikembalikan'] as const;
 /** Status tugas yang sudah diputuskan approver. */
 const TUGAS_DIPUTUSKAN = ['disetujui', 'ditolak', 'dikembalikan'] as const;
 
-/** Status paket hasil keputusan approval. */
-export type PlanItemDecisionStatus = 'disetujui' | 'ditolak' | 'dikembalikan';
+/** Status paket hasil sinkron approval (hanya draft | dikirim di kolom plan_item). */
+export type PlanItemDecisionStatus = 'draft' | 'dikirim';
 
-/** Map status instance approval → status paket; belum terminal → null. */
+/** Map status instance approval terminal → status paket RUP. */
 export function mapInstanceStatusToPlanItem(instanceStatus: unknown): PlanItemDecisionStatus | null {
     const s = String(instanceStatus ?? '').trim().toLowerCase();
-    if (s === 'disetujui' || s === 'ditolak' || s === 'dikembalikan') {
-        return s;
+    if (s === 'disetujui') {
+        return 'dikirim';
+    }
+    if (s === 'ditolak' || s === 'dikembalikan') {
+        return 'draft';
     }
     return null;
 }
 
 /**
- * Keputusan sinkron: status paket baru bila paket menunggu approval dan instance sudah terminal.
- * approvedBy hanya terisi untuk `disetujui`.
+ * Sinkron bila paket sudah dikirim dan instance approval terminal.
+ * approvedBy terisi bila instance disetujui (paket tetap dikirim).
  */
 export function planSyncDecision(
     itemStatus: unknown,
     instanceStatus: unknown,
 ): { next: PlanItemDecisionStatus; setApprovedBy: boolean } | null {
-    if (String(itemStatus ?? '') !== PLAN_ITEM_STATUS_MENUNGGU) {
+    if (String(itemStatus ?? '') !== PLAN_ITEM_STATUS_DIKIRIM) {
         return null;
     }
     const next = mapInstanceStatusToPlanItem(instanceStatus);
     if (next === null) {
         return null;
     }
-    return { next, setApprovedBy: next === 'disetujui' };
+    const inst = String(instanceStatus ?? '').trim().toLowerCase();
+    return { next, setApprovedBy: inst === 'disetujui' };
 }
 
 /** Satu baris timeline approval untuk detail paket. */
@@ -81,8 +88,8 @@ export async function submitPlanItemForApproval(
                 metode_nama: row.metode_nama ?? null,
             },
         });
-        await trx('plan_item').where({ plan_item_id: itemId, tenant_id: tenantId }).update({
-            plan_item_status: PLAN_ITEM_STATUS_MENUNGGU,
+        await trx('plan_item').where({ plan_item_id: itemId }).update({
+            plan_item_status: PLAN_ITEM_STATUS_DIKIRIM,
             updated_by: ctx.userId,
             updated_at: trx.fn.now(),
         });
@@ -118,7 +125,7 @@ export async function syncPlanItemApproval(
     row: Record<string, unknown>,
     actorUserId?: string | null,
 ): Promise<Record<string, unknown>> {
-    if (String(row.plan_item_status ?? '') !== PLAN_ITEM_STATUS_MENUNGGU) {
+    if (String(row.plan_item_status ?? '') !== PLAN_ITEM_STATUS_DIKIRIM) {
         return row;
     }
     const itemId = String(row.plan_item_id);
@@ -150,7 +157,7 @@ export async function syncPlanItemApproval(
     if (decision.setApprovedBy) {
         patch.approved_by = approver;
     }
-    await knex('plan_item').where({ plan_item_id: itemId, tenant_id: tenantId }).update(patch);
+    await knex('plan_item').where({ plan_item_id: itemId }).update(patch);
     return { ...row, plan_item_status: decision.next };
 }
 
@@ -182,15 +189,19 @@ export function describeAktivitas(aksi: unknown, sesudah: unknown): AktivitasInf
     if (a === 'update') return { judul: 'Data RUP diperbarui', ikon: 'pi pi-pencil', nada: 'info' };
     if (a === 'submit') return { judul: 'Diajukan untuk persetujuan', ikon: 'pi pi-send', nada: 'warn' };
     if (a === 'approval_approve') {
-        return status === 'disetujui'
-            ? { judul: 'Status diubah menjadi Disetujui', ikon: 'pi pi-check-circle', nada: 'success' }
+        return status === 'dikirim'
+            ? { judul: 'Paket tetap Dikirim (persetujuan selesai)', ikon: 'pi pi-check-circle', nada: 'success' }
             : { judul: 'Langkah persetujuan disetujui', ikon: 'pi pi-check', nada: 'success' };
     }
     if (a === 'approval_reject') {
-        return { judul: 'Status diubah menjadi Ditolak', ikon: 'pi pi-times-circle', nada: 'danger' };
+        return status === 'draft'
+            ? { judul: 'Dikembalikan ke Draft', ikon: 'pi pi-times-circle', nada: 'danger' }
+            : { judul: 'Persetujuan ditolak', ikon: 'pi pi-times-circle', nada: 'danger' };
     }
     if (a === 'approval_kembali') {
-        return { judul: 'Status diubah menjadi Revisi', ikon: 'pi pi-exclamation-circle', nada: 'danger' };
+        return status === 'draft'
+            ? { judul: 'Dikembalikan ke Draft', ikon: 'pi pi-exclamation-circle', nada: 'warn' }
+            : { judul: 'Diminta revisi', ikon: 'pi pi-exclamation-circle', nada: 'warn' };
     }
     return { judul: 'Aktivitas paket', ikon: 'pi pi-circle', nada: 'info' };
 }

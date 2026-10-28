@@ -1,5 +1,14 @@
 # Changelog: request
 
+## 2026-10-28 — instansi_id, hapus unit_id (skrip 438)
+
+### Changed
+- Tabel `request`: kolom `instansi_id` (setelah `request_id`), backfill dari organisasi/jabatan; `unit_id` dihapus.
+- Service request: stempel `instansi_id` dari konteks jabatan; filter/list tanpa `unit_id`.
+
+### Added
+- `docs/database/script/438_request_instansi_drop_unit_id.sql`
+
 ## 2026-10-28 — hapus aktor keu/kepatuhan
 
 ### Removed

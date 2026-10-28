@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { PLAN_ITEM_STATUS_MENUNGGU, syncPlanItemApproval } from './eprocPlanApproval.js';
-import { PLAN_ITEM_STATUSES_SIAP } from './eprocPlanHelpers.js';
+import { applyPlanOrganisasiVisibility, PLAN_ITEM_STATUSES_SIAP } from './eprocPlanHelpers.js';
 import { startApproval, workflowKeyForTipeDokumen } from './eprocApproval.js';
 import { writeAudit } from './eprocAudit.js';
 import {
@@ -210,6 +210,9 @@ async function applyRequestWorkSnapshot(
     if (await knex.schema.hasColumn('request', 'organisasi_nama')) {
         target.organisasi_nama = work.organisasi_nama;
     }
+    if (await knex.schema.hasColumn('request', 'instansi_id')) {
+        target.instansi_id = work.instansi_id;
+    }
 
     if (!(await hasPengusulOrganisasiCol(knex))) {
         return;
@@ -312,7 +315,16 @@ async function requestBelongsToInstansi(
     instansiId: string,
 ): Promise<boolean> {
     const iid = String(instansiId ?? '').trim();
-    if (!iid || !(await knex.schema.hasTable(STR_TABLE.organisasi))) {
+    if (!iid) {
+        return false;
+    }
+    if (await knex.schema.hasColumn('request', 'instansi_id')) {
+        const hit = (await knex('request')
+            .where({ request_id: requestId, instansi_id: iid })
+            .first('request_id')) as { request_id?: unknown } | undefined;
+        return Boolean(hit?.request_id);
+    }
+    if (!(await knex.schema.hasTable(STR_TABLE.organisasi))) {
         return false;
     }
     const hit = (await knex('request as r')
@@ -372,7 +384,7 @@ async function reserveSaldo(
     },
 ): Promise<void> {
     const item = await trx('plan_item')
-        .where({ plan_item_id: opts.planItemId, tenant_id: opts.tenantId })
+        .where({ plan_item_id: opts.planItemId })
         .forUpdate()
         .first();
     if (!item) {
@@ -471,7 +483,7 @@ async function applyHeaderIdentitas(
     }
 }
 
-/** Isi organisasi_id + snapshot unit_id dari unit kerja (kolom lama unit_id tetap). */
+/** Isi organisasi_id dari unit kerja (picklist / hierarki). */
 async function applyOrganisasiAndUnit(
     knex: Knex,
     tenantId: string,
@@ -511,14 +523,16 @@ async function applyOrganisasiAndUnit(
     if (orgId && hasOrgTable) {
         const org = await knex(STR_TABLE.organisasi)
             .where({ organisasi_id: orgId, tenant_id: tenantId })
-            .first('organisasi_id', 'organisasi_kode');
+            .first('organisasi_id', 'organisasi_kode', 'instansi_id');
         if (!org) {
             throw errValidate(REQUEST_MSG.UNIT_NOT_FOUND);
         }
         if (hasOrgCol) {
             target.organisasi_id = org.organisasi_id;
         }
-        target.unit_id = org.organisasi_kode != null ? String(org.organisasi_kode) : null;
+        if (await knex.schema.hasColumn('request', 'instansi_id') && org.instansi_id) {
+            target.instansi_id = org.instansi_id;
+        }
         return;
     }
 
@@ -945,7 +959,7 @@ export async function requestList(knex: Knex, ctx: Ctx, params: Record<string, u
     const flags = await loadFlags(knex, configTenantId);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
-    const unitId = String(params.organisasi_id ?? params.unit_id ?? '').trim();
+    const unitId = String(params.organisasi_id ?? '').trim();
     const jenisId = String(params.jenis_pengadaan_id ?? '').trim();
     const tahunRaw = String(params.tahun ?? '').trim();
     const statusRaw = String(params.request_status ?? params.status ?? '').trim().toLowerCase();
@@ -984,18 +998,16 @@ export async function requestList(knex: Knex, ctx: Ctx, params: Record<string, u
             [tahun],
         );
     }
-    if (unitId !== '') {
-        // Filter Unit Pemohon (pengusul) atau kode unit lama.
-        if ((hasPengusulCol || hasOrgCol) && /^[0-9a-f-]{36}$/i.test(unitId)) {
-            q = q.andWhere(hasPengusulCol ? 'r.pengusul_organisasi_id' : 'r.organisasi_id', unitId);
-        } else {
-            q = q.andWhere('r.unit_id', unitId);
-        }
+    if (unitId !== '' && (hasPengusulCol || hasOrgCol) && /^[0-9a-f-]{36}$/i.test(unitId)) {
+        q = q.andWhere(hasPengusulCol ? 'r.pengusul_organisasi_id' : 'r.organisasi_id', unitId);
     }
     if (jenisId !== '' && hasJenisCol) {
         q = q.andWhere('r.jenis_pengadaan_id', requireUuid(jenisId));
     }
-    const kwCols = ['r.request_judul', 'r.request_deskripsi', 'r.unit_id'];
+    const kwCols = ['r.request_judul', 'r.request_deskripsi'];
+    if (await knex.schema.hasColumn('request', 'organisasi_nama')) {
+        kwCols.push('r.organisasi_nama');
+    }
     if (hasNomor) {
         kwCols.push('r.request_nomor');
     }
@@ -1164,18 +1176,19 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
             planItem =
                 ((await knex('plan_item as ri')
                     .leftJoin('plan as r', 'r.plan_id', 'ri.plan_id')
-                    .where({ 'ri.plan_item_id': row.plan_item_id, 'ri.tenant_id': configTenantId })
+                    .where({ 'ri.plan_item_id': row.plan_item_id })
                     .select(
                         'ri.*',
                         'r.plan_tipe',
                         'r.plan_tahun',
-                        'r.unit_id as plan_unit_id',
+                        'r.organisasi_id as plan_organisasi_id',
+                        'r.organisasi_nama as plan_organisasi_nama',
                     )
                     .first()) as Record<string, unknown> | undefined) ?? null;
         } else {
             planItem =
                 ((await knex('plan_item')
-                    .where({ plan_item_id: row.plan_item_id, tenant_id: configTenantId })
+                    .where({ plan_item_id: row.plan_item_id })
                     .first()) as Record<string, unknown> | undefined) ?? null;
         }
     }
@@ -1325,7 +1338,6 @@ export async function requestInsert(knex: Knex, ctx: Ctx, params: Record<string,
     const metodeId = parseOptionalUuid(params.metode_id);
     const hasLingkup = await knex.schema.hasTable('request_lingkup');
     const hps = hasLingkup ? 0 : parseOptionalHps(params.request_hps);
-    const unitId = String(params.unit_id ?? '').trim() || null;
     const planItemId = parseOptionalUuid(params.plan_item_id);
     const prinsipId = parseOptionalUuid(params.prinsip_id);
     const anggaranId = parseOptionalUuid(params.anggaran_id);
@@ -1344,7 +1356,6 @@ export async function requestInsert(knex: Knex, ctx: Ctx, params: Record<string,
     const row: Record<string, unknown> = {
         request_id: requestId,
         organisasi_id: work.organisasi_id,
-        unit_id: unitId,
         metode_id: metodeId,
         plan_item_id: planItemId,
         prinsip_id: prinsipId,
@@ -1363,7 +1374,6 @@ export async function requestInsert(knex: Knex, ctx: Ctx, params: Record<string,
     }
     await applyRequestWorkSnapshot(knex, row, work, params);
     await applyHeaderIdentitas(knex, row, params, 'insert');
-    // organisasi_id login → unit_id kode; jangan timpa dengan Unit Pemohon.
     await applyOrganisasiAndUnit(knex, configTenantId, row, {
         ...params,
         organisasi_id: work.organisasi_id,
@@ -1516,9 +1526,6 @@ export async function requestUpdate(knex: Knex, ctx: Ctx, params: Record<string,
             }
         }
     }
-    if (params.unit_id !== undefined) {
-        patch.unit_id = String(params.unit_id ?? '').trim() || null;
-    }
     if (params.plan_item_id !== undefined) {
         patch.plan_item_id = parseOptionalUuid(params.plan_item_id);
     }
@@ -1669,7 +1676,7 @@ export async function requestSubmit(knex: Knex, ctx: Ctx, params: Record<string,
     let saldo: number | null = null;
     if (planItemId && (await knex.schema.hasTable('plan_item'))) {
         const item = await knex('plan_item')
-            .where({ plan_item_id: planItemId, tenant_id: configTenantId })
+            .where({ plan_item_id: planItemId })
             .first();
         if (item) {
             saldo = Number((item as { plan_item_saldo?: unknown }).plan_item_saldo);
@@ -2138,6 +2145,7 @@ export async function requestPlanItemPicklist(knex: Knex, ctx: Ctx, params: Reco
     }
     const work = await workOf(knex, ctx, params);
     const configTenantId = work.config_tenant_id;
+    const instansiId = work.instansi_id;
     const flags = await loadFlags(knex, configTenantId);
     const keyword = String(params.keyword ?? '').trim();
     const hasItemStatus = await knex.schema.hasColumn('plan_item', 'plan_item_status');
@@ -2147,7 +2155,7 @@ export async function requestPlanItemPicklist(knex: Knex, ctx: Ctx, params: Reco
     if (hasItemStatus) {
         const pending = (await knex('plan_item as ri')
             .join('plan as r', 'r.plan_id', 'ri.plan_id')
-            .where({ 'ri.tenant_id': configTenantId, 'ri.plan_item_status': PLAN_ITEM_STATUS_MENUNGGU })
+            .where({ 'ri.instansi_id': instansiId, 'ri.plan_item_status': PLAN_ITEM_STATUS_MENUNGGU })
             .select('ri.plan_item_id', 'ri.plan_item_status')
             .limit(200)) as Record<string, unknown>[];
         for (const row of pending) {
@@ -2157,7 +2165,8 @@ export async function requestPlanItemPicklist(knex: Knex, ctx: Ctx, params: Reco
 
     let q = knex('plan_item as ri')
         .join('plan as r', 'r.plan_id', 'ri.plan_id')
-        .where({ 'ri.tenant_id': configTenantId });
+        .where({ 'ri.instansi_id': instansiId });
+    q = applyPlanOrganisasiVisibility(q, work);
     if (hasItemStatus) {
         q = q.whereIn('ri.plan_item_status', [...PLAN_ITEM_STATUSES_SIAP]);
     } else {
@@ -2166,14 +2175,15 @@ export async function requestPlanItemPicklist(knex: Knex, ctx: Ctx, params: Reco
     if (flags.plan_type !== 'none') {
         q = q.andWhere({ 'r.plan_tipe': flags.plan_type });
     }
-    q = applyKeywordIlike(q, keyword, ['ri.plan_item_nama', 'ri.plan_item_unit', 'r.unit_id']);
+    q = applyKeywordIlike(q, keyword, ['ri.plan_item_nama', 'ri.plan_item_unit', 'r.organisasi_nama']);
     const selectCols: string[] = [
         'ri.plan_item_id',
         'ri.plan_item_nama',
         'ri.plan_item_pagu',
         'ri.plan_item_saldo',
         'r.plan_tahun',
-        'r.unit_id',
+        'r.organisasi_id',
+        'r.organisasi_nama',
         'r.plan_tipe',
     ];
     if (hasKode) {

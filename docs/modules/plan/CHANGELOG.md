@@ -2,6 +2,34 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — organisasi_kode + unit pengusul hierarki (skrip 442)
+
+### Added
+- Kolom `plan.organisasi_kode` (skrip `442`).
+
+### Changed
+- Simpan paket: `instansi_id`, `organisasi_id`, `organisasi_kode`, `organisasi_nama` dari pilihan Unit Pengusul (jalur hierarki, pola `request-edit`).
+- Header `plan` unik per `(instansi_id, plan_tahun, plan_tipe, organisasi_id)`.
+- Seed `440_seed_10_plan_rup_tono.sql` mengisi `organisasi_kode`.
+- Daftar / get / picklist: filter `organisasi_kode` exact + `LIKE kode.%` (unit atas melihat turunan; `1.02` tidak melihat `1.01.*`).
+
+## 2026-10-28 — status paket: Draft & Dikirim (skrip 441)
+
+### Changed
+- `plan_item_status` hanya `draft` | `dikirim` (constraint DB 441); UI badge/filter/KPI selaras.
+- Kirim approval → status `dikirim`; sinkron approval terminal: disetujui tetap `dikirim`, ditolak/dikembalikan → `draft`.
+- Picklist PR/paket: `draft` dan `dikirim`. Seed contoh: `440_seed_10_plan_rup_tono.sql`.
+
+## 2026-10-28 — instansi_id / organisasi_id (skrip 437)
+
+### Fixed
+- Skrip 437: gabung header plan duplikat (legacy per `unit_id`) sebelum unique `(instansi_id, plan_tahun, plan_tipe)`; `plan_rkap` drop/recreate constraint `uq_plan_rkap_sumber`.
+
+### Changed
+- Tabel `plan`: `tenant_id` → `instansi_id`, `unit_id` → `organisasi_id` + snapshot `organisasi_nama`.
+- Tabel `plan_item`, `plan_rkap`: `tenant_id` → `instansi_id`.
+- Query modul plan/plan-rkap/request picklist/dashboard memakai `work.instansi_id`; MD/approval/audit tetap `config_tenant_id`.
+
 ## 2026-10-28 — list/picklist tanpa meta tenant_id
 
 ### Changed

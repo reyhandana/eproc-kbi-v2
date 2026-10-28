@@ -49,7 +49,7 @@ const menuRef = ref(null);
 // ============================================================
 /** Status paket saat ini. */
 const status = computed(() => String(props.row.plan_item_status ?? ''));
-/** Ubah hanya untuk draft/revisi (disetujui hanya lihat). */
+/** Ubah hanya untuk draft. */
 const showEdit = computed(() => can('plan_update') && canEditStatus(status.value));
 
 /** Aksi menu Proses Lanjutan menurut status + hak akses. */
@@ -57,7 +57,7 @@ const menuItems = computed(() => {
   const items = [];
   if (can('plan_submit') && canSubmitStatus(status.value)) {
     items.push({
-      label: status.value === 'dikembalikan' ? 'Ajukan ulang' : 'Kirim Approval',
+      label: 'Kirim',
       icon: 'pi pi-send',
       command: () => emit('submit'),
     });
@@ -88,9 +88,8 @@ const kontrakRelatif = computed(() => relativeDays(props.row.plan_item_tgl_targe
 /** Aktivitas terakhir dari audit. */
 const aktivitas = computed(() => props.row.aktivitas ?? []);
 
-/** Catatan approver terakhir bila paket dikembalikan atau ditolak. */
+/** Catatan approver terakhir (langkah ditolak/dikembalikan) untuk konteks di detail. */
 const catatanApprover = computed(() => {
-  if (status.value !== 'dikembalikan' && status.value !== 'ditolak') return '';
   const steps = props.row.approval?.steps ?? [];
   const last = [...steps].reverse().find((s) => s.catatan && (s.status === 'dikembalikan' || s.status === 'ditolak'));
   return last ? `${last.approver_nama || 'Approver'}: ${last.catatan}` : '';
@@ -175,11 +174,11 @@ function toggleMenu(event) {
       </div>
     </section>
 
-    <Message v-if="catatanApprover" severity="warn" :closable="false">
-      {{ status === 'ditolak' ? 'Paket ditolak.' : 'Paket dikembalikan untuk revisi.' }} {{ catatanApprover }}
+    <Message v-if="catatanApprover && status === 'draft'" severity="warn" :closable="false">
+      Revisi dari persetujuan: {{ catatanApprover }}
     </Message>
-    <Message v-else-if="status === 'menunggu_approval'" severity="info" :closable="false">
-      Paket sedang menunggu persetujuan dan tidak dapat diubah sampai ada keputusan.
+    <Message v-else-if="status === 'dikirim'" severity="info" :closable="false">
+      Paket sudah dikirim dan tidak dapat diubah.
     </Message>
 
     <div class="pl-d-grid">

@@ -1,11 +1,25 @@
 import { config as loadDotenv } from 'dotenv';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
-/** Muat `apps/api/.env` terlepas dari cwd (`npm run dev:all` dari root). */
-const apiEnvDir = path.dirname(fileURLToPath(import.meta.url));
-loadDotenv({ path: path.resolve(apiEnvDir, '../.env'), override: true });
+/** Cari `apps/api/.env` dari `src/` (dev) atau `artifact/api/` (PM2 production). */
+function resolveApiEnvPath(): string | null {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const candidates = [
+        path.resolve(here, '../.env'),
+        path.resolve(here, '../../apps/api/.env'),
+        path.resolve(process.cwd(), '.env'),
+    ];
+    return candidates.find((p) => existsSync(p)) ?? null;
+}
+
+/** Muat env API; path artifact tidak sama dengan folder sumber. */
+const apiEnvPath = resolveApiEnvPath();
+if (apiEnvPath) {
+    loadDotenv({ path: apiEnvPath, override: true });
+}
 import { loadEnv } from './config/env.js';
 import { buildApp } from './app.js';
 import { verifyModuleDistAtStartup } from './services/verifyModuleDist.js';

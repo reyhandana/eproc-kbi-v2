@@ -57,7 +57,7 @@ Tidak ada form isian. Satu-satunya tulis dari layar adalah waktu sinkron lewat t
 |-------|--------|---------|
 | `plan_rkap` | Cermin pos rencana anggaran | `tenant_id`; unik `(tenant_id, plan_rkap_sumber, plan_rkap_sumber_id)` |
 
-Kolom kunci: `plan_rkap_tahun`, `plan_rkap_kode`, `plan_rkap_nama`, `plan_rkap_uraian`, `plan_rkap_unit`, `plan_rkap_kategori` (`capex`\|`opex`), `plan_rkap_akun`, `plan_rkap_pagu`, `plan_rkap_realisasi`, `plan_rkap_saldo`, `plan_rkap_status` (`aktif`\|`ditutup`), `plan_rkap_sumber`, `plan_rkap_sumber_id`, `plan_rkap_disinkronkan_pada`, audit `created_by` / `updated_by`.
+Kolom kunci: `plan_rkap_tahun`, `plan_rkap_kode`, `plan_rkap_nama`, `plan_rkap_uraian`, `plan_rkap_unit`, `organisasi_id`, `organisasi_kode`, `organisasi_nama`, `plan_rkap_kategori` (`capex`\|`opex`), `plan_rkap_akun`, `plan_rkap_pagu`, `plan_rkap_realisasi`, `plan_rkap_saldo`, `plan_rkap_status` (`aktif`\|`ditutup`), `plan_rkap_sumber`, `plan_rkap_sumber_id`, `plan_rkap_disinkronkan_pada`, audit `created_by` / `updated_by`.
 
 DDL + registrasi + data contoh: `docs/database/script/321_plan-rkap_module.sql`.
 

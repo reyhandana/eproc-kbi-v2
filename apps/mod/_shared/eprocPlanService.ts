@@ -1,9 +1,8 @@
 import {
-    applyWorkVisibility,
     listUserJabatanForRequest,
+    resolveOrganisasiOnActorHierarchy,
     resolveRequestWorkContext,
-    resolveWorkVisibilityScope,
-    type ActorVisibilityScope,
+    type OrganisasiStamp,
     type RequestWorkContext,
 } from './eprocRequestWorkContext.js';
 import { randomUUID } from 'node:crypto';
@@ -14,7 +13,7 @@ import { MD_TABLE } from './eprocMdHelpers.js';
 import {
     loadPlanAktivitas,
     loadPlanApprovalTimeline,
-    PLAN_ITEM_STATUS_MENUNGGU,
+    PLAN_ITEM_STATUS_DIKIRIM,
     submitPlanItemForApproval,
     syncPlanItemApproval,
 } from './eprocPlanApproval.js';
@@ -36,6 +35,7 @@ import {
     mapApprovalMatrixError,
     PLAN_ITEM_STATUSES,
     PLAN_UNIT_LEVEL_SORT,
+    applyPlanOrganisasiVisibility,
     resolvePlanSort,
     formatPlanKode,
     parseOptionalDate,
@@ -74,6 +74,15 @@ async function configTenantOf(
     return work.config_tenant_id;
 }
 
+/** Instansi actor untuk scope baris plan / plan_item / plan_rkap. */
+function instansiIdOf(work: RequestWorkContext): string {
+    const id = String(work.instansi_id ?? '').trim();
+    if (id === '') {
+        throw errValidate(PLAN_MSG.TENANT);
+    }
+    return id;
+}
+
 /** Daftar penempatan jabatan actor (action `user_jabatan_list`). */
 export async function planUserJabatanList(
     knex: Knex,
@@ -86,17 +95,6 @@ export async function planUserJabatanList(
 /** Apakah header plan punya kolom jabatan (skrip 387). */
 async function hasPlanWorkColumns(knex: Knex): Promise<boolean> {
     return knex.schema.hasColumn('plan', 'user_jabatan_id');
-}
-
-/** Scope jabatan pada header plan bila kolom tersedia. */
-async function planVisibilityScope(
-    knex: Knex,
-    work: RequestWorkContext,
-): Promise<ActorVisibilityScope | null> {
-    if (!(await hasPlanWorkColumns(knex))) {
-        return null;
-    }
-    return resolveWorkVisibilityScope(knex, work, 'plan');
 }
 
 /** Pastikan tabel domain ada. */
@@ -155,16 +153,16 @@ async function audit(
     });
 }
 
-/** Ambil header plan milik tenant atau 422. */
+/** Ambil header plan milik instansi actor atau 422. */
 async function fetchPlan(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     planId: string,
-    scope?: ActorVisibilityScope | null,
+    work?: RequestWorkContext | null,
 ): Promise<Record<string, unknown>> {
-    let q = knex('plan as r').where({ 'r.plan_id': planId, 'r.tenant_id': tenantId });
-    if (scope) {
-        q = applyWorkVisibility(q, scope, 'r');
+    let q = knex('plan as r').where({ 'r.plan_id': planId, 'r.instansi_id': instansiId });
+    if (work) {
+        q = applyPlanOrganisasiVisibility(q, work);
     }
     const row = await q.first('r.*');
     if (!row) {
@@ -187,12 +185,12 @@ async function paketJoinFlags(knex: Knex): Promise<PaketJoinFlags> {
 /** Ambil satu paket (item + tahun) atau 422. */
 async function fetchPaket(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     itemId: string,
-    scope?: ActorVisibilityScope | null,
+    work?: RequestWorkContext | null,
 ): Promise<Record<string, unknown>> {
     const join = await paketJoinFlags(knex);
-    const row = await paketSelect(knex, tenantId, join, scope)
+    const row = await paketSelect(knex, instansiId, join, work)
         .where({ 'ri.plan_item_id': itemId })
         .first();
     if (!row) {
@@ -204,17 +202,25 @@ async function fetchPaket(
 /** Query daftar/detail paket — sinkron; jangan di-await sebelum filter selesai. */
 function paketSelect(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     join: PaketJoinFlags,
-    scope?: ActorVisibilityScope | null,
+    work?: RequestWorkContext | null,
 ): Knex.QueryBuilder {
     let q: Knex.QueryBuilder = knex('plan_item as ri')
         .join('plan as r', 'r.plan_id', 'ri.plan_id')
-        .where({ 'ri.tenant_id': tenantId });
-    if (scope) {
-        q = applyWorkVisibility(q, scope, 'r');
+        .where({ 'ri.instansi_id': instansiId });
+    if (work) {
+        q = applyPlanOrganisasiVisibility(q, work);
     }
-    const cols: string[] = ['ri.*', 'r.plan_tahun', 'r.plan_tipe'];
+    const cols: string[] = [
+        'ri.*',
+        'r.plan_tahun',
+        'r.plan_tipe',
+        'r.instansi_id as plan_instansi_id',
+        'r.organisasi_id',
+        'r.organisasi_kode',
+        'r.organisasi_nama',
+    ];
     if (join.hasJenis) {
         q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as jp`, 'jp.jenis_pengadaan_id', 'ri.jenis_pengadaan_id');
         cols.push('jp.jenis_pengadaan_nama');
@@ -234,20 +240,58 @@ function assertEditableStatus(status: unknown, message: string = PLAN_MSG.STATUS
     }
 }
 
-/** Cari atau buat header per tenant + tahun + tipe flag. */
+/** Stempel organisasi header dari pilihan unit pengusul, atau dari jabatan login. */
+function stampFromWorkOrPick(work: RequestWorkContext, pick: OrganisasiStamp | null): OrganisasiStamp {
+    if (pick) {
+        return pick;
+    }
+    return {
+        instansi_id: instansiIdOf(work),
+        organisasi_id: work.organisasi_id,
+        organisasi_kode: String(work.organisasi_kode ?? '').trim(),
+        organisasi_nama: work.organisasi_nama,
+    };
+}
+
+/** True bila kolom plan.organisasi_kode sudah ada. */
+async function hasOrganisasiKodeColumn(knex: Knex): Promise<boolean> {
+    return knex.schema.hasColumn('plan', 'organisasi_kode');
+}
+
+/** Cari atau buat header per instansi + tahun + tipe; organisasi dari unit pengusul. */
 async function ensureHeader(
     knex: Knex,
     ctx: Ctx,
-    tenantId: string,
+    instansiId: string,
     planType: string,
     tahun: number,
     work?: RequestWorkContext | null,
+    orgStamp?: OrganisasiStamp | null,
 ): Promise<Record<string, unknown>> {
-    const existing = await knex('plan')
-        .where({ tenant_id: tenantId, plan_tahun: tahun, plan_tipe: planType })
-        .orderBy('created_at', 'asc')
-        .first();
+    const stamp = orgStamp ?? (work ? stampFromWorkOrPick(work, null) : null);
+    const orgId = String(stamp?.organisasi_id ?? '').trim();
+    const existingQ = knex('plan').where({ instansi_id: instansiId, plan_tahun: tahun, plan_tipe: planType });
+    if (orgId) {
+        existingQ.andWhere({ organisasi_id: orgId });
+    }
+    const existing = await existingQ.orderBy('created_at', 'asc').first();
     if (existing) {
+        const patch: Record<string, unknown> = {};
+        if (stamp) {
+            if (!existing.organisasi_id && stamp.organisasi_id) {
+                patch.organisasi_id = stamp.organisasi_id;
+            }
+            if (stamp.organisasi_nama) {
+                patch.organisasi_nama = stamp.organisasi_nama;
+            }
+            if ((await hasOrganisasiKodeColumn(knex)) && stamp.organisasi_kode) {
+                patch.organisasi_kode = stamp.organisasi_kode;
+            }
+        }
+        if (Object.keys(patch).length > 0) {
+            await knex('plan').where({ plan_id: existing.plan_id }).update(patch);
+            return { ...existing, ...patch };
+        }
         return existing as Record<string, unknown>;
     }
 
@@ -255,23 +299,27 @@ async function ensureHeader(
     const now = knex.fn.now();
     const row: Record<string, unknown> = {
         plan_id: planId,
-        tenant_id: tenantId,
+        instansi_id: instansiId,
         plan_tipe: planType,
         plan_tahun: tahun,
-        unit_id: null,
         plan_status: 'aktif',
         created_by: ctx.userId,
         updated_by: ctx.userId,
         created_at: now,
         updated_at: now,
     };
+    if (stamp) {
+        row.organisasi_id = stamp.organisasi_id;
+        row.organisasi_nama = stamp.organisasi_nama;
+        if (await hasOrganisasiKodeColumn(knex)) {
+            row.organisasi_kode = stamp.organisasi_kode || null;
+        }
+    }
     if (work && (await hasPlanWorkColumns(knex))) {
         row.user_jabatan_id = work.user_jabatan_id;
         row.user_id = work.user_id;
         row.jabatan_id = work.jabatan_id;
         row.jabatan_nama = work.jabatan_nama;
-        row.organisasi_id = work.organisasi_id;
-        row.organisasi_nama = work.organisasi_nama;
     }
     try {
         await knex('plan').insert(row);
@@ -335,14 +383,14 @@ const FORM_OPTIONAL_KEYS = [
 /** Ringkasan buka modul + meta plan. */
 export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
-    const flags = await loadFlags(knex, tenantId);
-    const planBinding = await loadPlanBinding(knex, tenantId);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
+    const flags = await loadFlags(knex, configTenantId);
+    const planBinding = await loadPlanBinding(knex, configTenantId);
 
     let total = 0;
     if (await knex.schema.hasTable('plan_item')) {
-        const countRow = await paketSelect(knex, tenantId, await paketJoinFlags(knex), scope)
+        const countRow = await paketSelect(knex, instansiId, await paketJoinFlags(knex), work)
             .clearSelect()
             .count({ c: '*' })
             .first();
@@ -372,15 +420,15 @@ async function hasKodeColumn(knex: Knex | Knex.Transaction): Promise<boolean> {
 export async function planList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
-    const flags = await loadFlags(knex, tenantId);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
+    const flags = await loadFlags(knex, configTenantId);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const tahunRaw = params.plan_tahun ?? params.tahun;
 
     const join = await paketJoinFlags(knex);
-    let q = paketSelect(knex, tenantId, join, scope);
+    let q = paketSelect(knex, instansiId, join, work);
     if (tahunRaw !== undefined && tahunRaw !== null && String(tahunRaw).trim() !== '') {
         q = q.andWhere({ 'r.plan_tahun': requireTahun(tahunRaw) });
     }
@@ -440,9 +488,9 @@ export async function planList(knex: Knex, ctx: Ctx, params: Record<string, unkn
     }
     const fetched = (await ordered.limit(limit).offset(offset)) as Record<string, unknown>[];
 
-    // Tahun yang tersedia untuk filter (header plan tenant + tipe aktif).
+    // Tahun yang tersedia untuk filter (header plan instansi + tipe aktif).
     const tahunRows = (await knex('plan')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: instansiId })
         .modify((b) => {
             if (flags.plan_type !== 'none') b.andWhere({ plan_tipe: flags.plan_type });
         })
@@ -453,8 +501,8 @@ export async function planList(knex: Knex, ctx: Ctx, params: Record<string, unkn
     const rows: Record<string, unknown>[] = [];
     for (const r of fetched) {
         rows.push(
-            String(r.plan_item_status) === PLAN_ITEM_STATUS_MENUNGGU
-                ? await syncPlanItemApproval(knex, ctx as unknown as EprocCtx, tenantId, r)
+            String(r.plan_item_status) === PLAN_ITEM_STATUS_DIKIRIM
+                ? await syncPlanItemApproval(knex, ctx as unknown as EprocCtx, configTenantId, r)
                 : r,
         );
     }
@@ -463,7 +511,7 @@ export async function planList(knex: Knex, ctx: Ctx, params: Record<string, unkn
         ...listResponse(rows, total, page, limit),
         summary: {
             plan_type: flags.plan_type,
-            plan_binding: await loadPlanBinding(knex, tenantId),
+            plan_binding: await loadPlanBinding(knex, configTenantId),
             status_counts: statusCounts,
             total_pagu: totalPagu,
             tahun_options: tahunRows.map((r) => Number(r.plan_tahun)),
@@ -475,18 +523,18 @@ export async function planList(knex: Knex, ctx: Ctx, params: Record<string, unkn
 export async function planGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
     const itemId = requireUuid(params.plan_item_id);
-    const fetched = await fetchPaket(knex, tenantId, itemId, scope);
-    const row = await syncPlanItemApproval(knex, ctx as unknown as EprocCtx, tenantId, fetched);
-    const flags = await loadFlags(knex, tenantId);
+    const fetched = await fetchPaket(knex, instansiId, itemId, work);
+    const row = await syncPlanItemApproval(knex, ctx as unknown as EprocCtx, configTenantId, fetched);
+    const flags = await loadFlags(knex, configTenantId);
     return {
         ...row,
         plan_type: flags.plan_type,
-        plan_binding: await loadPlanBinding(knex, tenantId),
-        approval: await loadPlanApprovalTimeline(knex, tenantId, itemId),
-        aktivitas: await loadPlanAktivitas(knex, tenantId, itemId),
+        plan_binding: await loadPlanBinding(knex, configTenantId),
+        approval: await loadPlanApprovalTimeline(knex, configTenantId, itemId),
+        aktivitas: await loadPlanAktivitas(knex, configTenantId, itemId),
     };
 }
 
@@ -494,23 +542,30 @@ export async function planGet(knex: Knex, ctx: Ctx, params: Record<string, unkno
 export async function planInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
-    const flags = await loadFlags(knex, tenantId);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
+    const flags = await loadFlags(knex, configTenantId);
     assertPlanMutateAllowed(flags);
     assertPlanTipeMatchesFlag(flags, flags.plan_type);
 
     const tahun = requireTahun(params.plan_tahun ?? params.tahun);
     const nama = requireText(params.plan_item_nama);
     const pagu = requirePagu(params.plan_item_pagu);
-    const header = await ensureHeader(knex, ctx, tenantId, flags.plan_type, tahun, work);
+    const orgPick = await resolveOrganisasiOnActorHierarchy(
+        knex,
+        work,
+        params.organisasi_id ?? params.plan_item_unit,
+    );
+    const stamp = stampFromWorkOrPick(work, orgPick);
+    const headerInstansiId = stamp.instansi_id || instansiId;
+    const header = await ensureHeader(knex, ctx, headerInstansiId, flags.plan_type, tahun, work, stamp);
 
     const itemId = randomUUID();
     const now = knex.fn.now();
     const row: Record<string, unknown> = {
         plan_item_id: itemId,
         plan_id: header.plan_id,
-        tenant_id: tenantId,
+        instansi_id: headerInstansiId,
         plan_item_nama: nama,
         plan_item_pagu: pagu,
         plan_item_saldo: pagu,
@@ -521,17 +576,20 @@ export async function planInsert(knex: Knex, ctx: Ctx, params: Record<string, un
         updated_at: now,
     };
     applyFormFields(row, params, FORM_OPTIONAL_KEYS);
+    if (stamp.organisasi_nama) {
+        row.plan_item_unit = stamp.organisasi_nama;
+    }
 
     try {
         await knex.transaction(async (trx) => {
             if (await hasKodeColumn(trx)) {
-                // Kunci per tenant + tahun agar dua simpan bersamaan tidak mendapat urutan kode yang sama.
-                await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`plan_kode:${tenantId}:${tahun}`]);
+                // Kunci per instansi + tahun agar dua simpan bersamaan tidak mendapat urutan kode yang sama.
+                await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`plan_kode:${headerInstansiId}:${tahun}`]);
                 const last = await trx.raw(
                     `SELECT COALESCE(MAX(NULLIF(substring(ri.plan_item_kode FROM '(\\d+)$'), '')::int), 0) AS m
                      FROM plan_item ri JOIN plan r ON r.plan_id = ri.plan_id
-                     WHERE ri.tenant_id = ? AND r.plan_tahun = ?`,
-                    [tenantId, tahun],
+                     WHERE ri.instansi_id = ? AND r.plan_tahun = ?`,
+                    [headerInstansiId, tahun],
                 );
                 row.plan_item_kode = formatPlanKode(tahun, Number(last.rows?.[0]?.m ?? 0) + 1);
             }
@@ -541,7 +599,7 @@ export async function planInsert(knex: Knex, ctx: Ctx, params: Record<string, un
         reraiseDb(err);
     }
 
-    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'insert', null, row);
+    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'insert', null, row);
 
     return {
         result: { ok: true, plan_item_id: itemId, plan_item_kode: row.plan_item_kode ?? null },
@@ -553,19 +611,33 @@ export async function planInsert(knex: Knex, ctx: Ctx, params: Record<string, un
 export async function planUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
-    const flags = await loadFlags(knex, tenantId);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
+    const flags = await loadFlags(knex, configTenantId);
     assertPlanMutateAllowed(flags);
 
     const itemId = requireUuid(params.plan_item_id);
-    const before = await fetchPaket(knex, tenantId, itemId, scope);
+    const before = await fetchPaket(knex, instansiId, itemId, work);
     assertItemEditable(before.plan_item_status);
 
     const patch: Record<string, unknown> = {
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
+
+    const orgPick = await resolveOrganisasiOnActorHierarchy(
+        knex,
+        work,
+        params.organisasi_id ?? params.plan_item_unit,
+    );
+    if (orgPick) {
+        const stamp = orgPick;
+        const tahun = requireTahun(params.plan_tahun ?? params.tahun ?? before.plan_tahun);
+        const header = await ensureHeader(knex, ctx, stamp.instansi_id, flags.plan_type, tahun, work, stamp);
+        patch.plan_id = header.plan_id;
+        patch.instansi_id = stamp.instansi_id;
+        patch.plan_item_unit = stamp.organisasi_nama;
+    }
 
     if (params.plan_item_nama !== undefined) {
         patch.plan_item_nama = requireText(params.plan_item_nama);
@@ -581,13 +653,13 @@ export async function planUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
     applyFormFields(patch, params, FORM_OPTIONAL_KEYS);
 
     try {
-        await knex('plan_item').where({ plan_item_id: itemId, tenant_id: tenantId }).update(patch);
+        await knex('plan_item').where({ plan_item_id: itemId, instansi_id: instansiId }).update(patch);
     } catch (err) {
         reraiseDb(err);
     }
 
-    const after = await fetchPaket(knex, tenantId, itemId, scope);
-    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'update', before, after);
+    const after = await fetchPaket(knex, instansiId, itemId, work);
+    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'update', before, after);
 
     return {
         result: { ok: true, plan_item_id: itemId },
@@ -599,28 +671,28 @@ export async function planUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
 export async function planSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
-    const flags = await loadFlags(knex, tenantId);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
+    const flags = await loadFlags(knex, configTenantId);
     assertPlanMutateAllowed(flags);
 
     const itemId = requireUuid(params.plan_item_id);
-    const before = await fetchPaket(knex, tenantId, itemId, scope);
+    const before = await fetchPaket(knex, instansiId, itemId, work);
     assertItemCanSubmit(before.plan_item_status);
     assertKirimComplete(before);
 
     // Alur master (atau matrix lama) dipilih menurut pagu; kegagalan dipetakan ke pesan pengguna.
     try {
-        await submitPlanItemForApproval(knex, ctx as unknown as EprocCtx, tenantId, before);
+        await submitPlanItemForApproval(knex, ctx as unknown as EprocCtx, configTenantId, before);
     } catch (err) {
         mapApprovalMatrixError(err);
     }
 
-    const after = await fetchPaket(knex, tenantId, itemId, scope);
-    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'submit', before, after);
+    const after = await fetchPaket(knex, instansiId, itemId, work);
+    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'submit', before, after);
 
     return {
-        result: { ok: true, plan_item_id: itemId, plan_item_status: PLAN_ITEM_STATUS_MENUNGGU },
+        result: { ok: true, plan_item_id: itemId, plan_item_status: PLAN_ITEM_STATUS_DIKIRIM },
         message: 'Paket diajukan untuk persetujuan.',
     };
 }
@@ -629,17 +701,17 @@ export async function planSubmit(knex: Knex, ctx: Ctx, params: Record<string, un
 export async function planDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertPaketSchema(knex);
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
-    const flags = await loadFlags(knex, tenantId);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
+    const flags = await loadFlags(knex, configTenantId);
     assertPlanMutateAllowed(flags);
 
     const itemId = requireUuid(params.plan_item_id);
-    const before = await fetchPaket(knex, tenantId, itemId, scope);
+    const before = await fetchPaket(knex, instansiId, itemId, work);
     assertItemCanDelete(before.plan_item_status);
 
-    await knex('plan_item').where({ plan_item_id: itemId, tenant_id: tenantId }).del();
-    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'delete', before, null);
+    await knex('plan_item').where({ plan_item_id: itemId, instansi_id: instansiId }).del();
+    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'delete', before, null);
 
     return {
         result: { ok: true, plan_item_id: itemId },
@@ -721,13 +793,12 @@ export async function planJenisKontrakPicklist(knex: Knex, ctx: Ctx, params: Rec
 export async function planItemList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'plan_item');
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
+    const instansiId = instansiIdOf(work);
     const planId = requireUuid(params.plan_id);
-    await fetchPlan(knex, tenantId, planId, scope);
+    await fetchPlan(knex, instansiId, planId, work);
 
     const rows = await knex('plan_item')
-        .where({ plan_id: planId, tenant_id: tenantId })
+        .where({ plan_id: planId, instansi_id: instansiId })
         .orderBy('created_at', 'asc')
         .select('*');
 
@@ -738,13 +809,13 @@ export async function planItemList(knex: Knex, ctx: Ctx, params: Record<string, 
 export async function planItemInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'plan_item');
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
-    const flags = await loadFlags(knex, tenantId);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
+    const flags = await loadFlags(knex, configTenantId);
     assertPlanMutateAllowed(flags);
 
     const planId = requireUuid(params.plan_id);
-    const header = await fetchPlan(knex, tenantId, planId, scope);
+    const header = await fetchPlan(knex, instansiId, planId, work);
     assertEditableStatus(header.plan_status, PLAN_MSG.STATUS_ITEM);
 
     const nama = requireText(params.plan_item_nama);
@@ -756,7 +827,7 @@ export async function planItemInsert(knex: Knex, ctx: Ctx, params: Record<string
     const row: Record<string, unknown> = {
         plan_item_id: itemId,
         plan_id: planId,
-        tenant_id: tenantId,
+        instansi_id: instansiId,
         plan_item_nama: nama,
         plan_item_pagu: pagu,
         plan_item_saldo: pagu,
@@ -776,7 +847,7 @@ export async function planItemInsert(knex: Knex, ctx: Ctx, params: Record<string
         reraiseDb(err);
     }
 
-    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'insert', null, row);
+    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'insert', null, row);
 
     return {
         result: { ok: true, plan_item_id: itemId },
@@ -788,19 +859,19 @@ export async function planItemInsert(knex: Knex, ctx: Ctx, params: Record<string
 export async function planItemUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'plan_item');
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
-    const flags = await loadFlags(knex, tenantId);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
+    const flags = await loadFlags(knex, configTenantId);
     assertPlanMutateAllowed(flags);
 
     const itemId = requireUuid(params.plan_item_id);
     const before = await knex('plan_item')
-        .where({ plan_item_id: itemId, tenant_id: tenantId })
+        .where({ plan_item_id: itemId, instansi_id: instansiId })
         .first();
     if (!before) {
         throw errValidate(PLAN_MSG.NOT_FOUND);
     }
-    const header = await fetchPlan(knex, tenantId, String((before as { plan_id: string }).plan_id));
+    const header = await fetchPlan(knex, instansiId, String((before as { plan_id: string }).plan_id), work);
     assertEditableStatus(header.plan_status, PLAN_MSG.STATUS_ITEM);
 
     const patch: Record<string, unknown> = {
@@ -826,7 +897,7 @@ export async function planItemUpdate(knex: Knex, ctx: Ctx, params: Record<string
     }
 
     const after = await knex('plan_item').where({ plan_item_id: itemId }).first();
-    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'update', before, after);
+    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'update', before, after);
 
     return {
         result: { ok: true, plan_item_id: itemId },
@@ -838,23 +909,23 @@ export async function planItemUpdate(knex: Knex, ctx: Ctx, params: Record<string
 export async function planItemDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'plan_item');
     const work = await workOf(knex, ctx, params);
-    const tenantId = work.config_tenant_id;
-    const scope = await planVisibilityScope(knex, work);
-    const flags = await loadFlags(knex, tenantId);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
+    const flags = await loadFlags(knex, configTenantId);
     assertPlanMutateAllowed(flags);
 
     const itemId = requireUuid(params.plan_item_id);
     const before = await knex('plan_item')
-        .where({ plan_item_id: itemId, tenant_id: tenantId })
+        .where({ plan_item_id: itemId, instansi_id: instansiId })
         .first();
     if (!before) {
         throw errValidate(PLAN_MSG.NOT_FOUND);
     }
-    const header = await fetchPlan(knex, tenantId, String((before as { plan_id: string }).plan_id));
+    const header = await fetchPlan(knex, instansiId, String((before as { plan_id: string }).plan_id), work);
     assertEditableStatus(header.plan_status, PLAN_MSG.STATUS_ITEM);
 
     await knex('plan_item').where({ plan_item_id: itemId }).del();
-    await audit(knex, ctx, tenantId, 'plan_item', itemId, 'delete', before, null);
+    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'delete', before, null);
 
     return {
         result: { ok: true, plan_item_id: itemId },

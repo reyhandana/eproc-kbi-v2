@@ -1,7 +1,10 @@
 -- =============================================================================
 -- 415 — RBAC approver: grant modul beranda `dashboard`
 --
--- Perubahan:
+-- DISUPERSEDE oleh 436_dashboard_rbac_tim-pengadaan_only.sql — jangan jalankan
+--   ulang (akan mengembalikan grant `dashboard` ke approver).
+--
+-- Perubahan (historis):
 --   Grant modul dashboard + action data_list & stats_summary ke grup approver
 --   (selaras unit-pemohon / tim-pengadaan — skrip 378 membatasi beranda).
 --

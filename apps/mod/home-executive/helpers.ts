@@ -7,8 +7,8 @@ export type HomeBebanSection = {
     count: number;
 };
 
-/** Status RUP yang dihitung disetujui/final (salinan kondisi dashboard-eksekutif). */
-export const RUP_DISETUJUI_STATUSES = ['disetujui', 'final'] as const;
+/** Status RUP yang dihitung sudah dikirim (salinan kondisi dashboard-eksekutif). */
+export const RUP_DISETUJUI_STATUSES = ['dikirim'] as const;
 
 /** Status paket yang dihitung sebagai berjalan. */
 export const PAKET_BERJALAN_STATUSES = ['published', 'berjalan', 'evaluasi'] as const;
@@ -31,7 +31,7 @@ export function bebanKerjaSections(counts: {
 }): HomeBebanSection[] {
     const total = counts.rup_disetujui + counts.pr_disetujui + counts.paket_berjalan + counts.kontrak_aktif;
     return [
-        { key: 'rup_disetujui', title: 'RUP disetujui', percent: bebanPersen(counts.rup_disetujui, total), complete: counts.rup_disetujui === 0, count: counts.rup_disetujui },
+        { key: 'rup_disetujui', title: 'RUP dikirim', percent: bebanPersen(counts.rup_disetujui, total), complete: counts.rup_disetujui === 0, count: counts.rup_disetujui },
         { key: 'pr_disetujui', title: 'PR disetujui', percent: bebanPersen(counts.pr_disetujui, total), complete: counts.pr_disetujui === 0, count: counts.pr_disetujui },
         { key: 'paket_berjalan', title: 'Paket berjalan', percent: bebanPersen(counts.paket_berjalan, total), complete: counts.paket_berjalan === 0, count: counts.paket_berjalan },
         { key: 'kontrak_aktif', title: 'Kontrak aktif', percent: bebanPersen(counts.kontrak_aktif, total), complete: counts.kontrak_aktif === 0, count: counts.kontrak_aktif },

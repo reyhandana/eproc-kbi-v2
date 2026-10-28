@@ -141,10 +141,8 @@ const jabatanFilter = computed({
 
 /** Kartu ringkasan. */
 const jumlahTotal = computed(() => Object.values(statusCounts.value).reduce((a, b) => a + Number(b), 0));
-const jumlahDisetujui = computed(() => Number(statusCounts.value.disetujui ?? 0));
-const jumlahDraftRevisi = computed(
-  () => Number(statusCounts.value.draft ?? 0) + Number(statusCounts.value.dikembalikan ?? 0),
-);
+const jumlahDikirim = computed(() => Number(statusCounts.value.dikirim ?? 0));
+const jumlahDraft = computed(() => Number(statusCounts.value.draft ?? 0));
 
 /** Halaman aktif, jumlah halaman, dan jendela nomor halaman (maks. 5). */
 const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
@@ -429,15 +427,15 @@ defineExpose({ reload: loadRows, withWorkContext, workContextReady });
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-check-circle" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Disetujui</span>
-          <strong class="pl-kpi-value">{{ jumlahDisetujui }}</strong>
+          <span class="pl-kpi-label">Dikirim</span>
+          <strong class="pl-kpi-value">{{ jumlahDikirim }}</strong>
         </div>
       </article>
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-clock" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Draft &amp; Revisi</span>
-          <strong class="pl-kpi-value">{{ jumlahDraftRevisi }}</strong>
+          <span class="pl-kpi-label">Draft</span>
+          <strong class="pl-kpi-value">{{ jumlahDraft }}</strong>
         </div>
       </article>
     </section>

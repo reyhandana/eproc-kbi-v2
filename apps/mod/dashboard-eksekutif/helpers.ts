@@ -90,12 +90,12 @@ export function requestLinkedToPlanItemSql(): string {
 
 /** EXISTS paket tenant yang merujuk RUP yang sama. */
 export function paketLinkedToPlanItemSql(): string {
-    return 'EXISTS (SELECT 1 FROM paket px WHERE px.tenant_id = pi.tenant_id AND px.plan_item_id = pi.plan_item_id)';
+    return 'EXISTS (SELECT 1 FROM paket px WHERE px.plan_item_id = pi.plan_item_id)';
 }
 
 /** EXISTS sumber item paket yang merujuk RUP yang sama. */
 export function paketItemSourceLinkedToPlanItemSql(): string {
-    return 'EXISTS (SELECT 1 FROM paket_item_source ps WHERE ps.tenant_id = pi.tenant_id AND ps.plan_item_id = pi.plan_item_id)';
+    return 'EXISTS (SELECT 1 FROM paket_item_source ps WHERE ps.plan_item_id = pi.plan_item_id)';
 }
 
 /** Gabungan predikat RUP sudah masuk pengadaan dari tabel yang tersedia. */

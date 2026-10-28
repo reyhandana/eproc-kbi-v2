@@ -1050,7 +1050,6 @@ function headerPayload() {
     // Unit Pemohon → pengusul_organisasi_* (bukan organisasi login).
     pengusul_organisasi_id: form.pengusul_organisasi_id,
     pengusul_organisasi_nama: form.pengusul_organisasi_nama || null,
-    unit_id: form.unit_id || null,
     request_pic: null,
     jenis_pengadaan_id: form.jenis_pengadaan_id || null,
     /** Kategori kebutuhan — opsi sama paket pengadaan (teks, bukan FK jenis). */

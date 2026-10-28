@@ -40,7 +40,14 @@ const MODULE_ID = 'plan-edit';
 
 // Dispatcher API + toast + formatter + store tab
 const { module } = useApi();
-const { withWorkContext, loadJabatanOptions, workContextError } = useActorWorkContext(MODULE_ID);
+const {
+  jabatanOptions,
+  withWorkContext,
+  loadJabatanOptions,
+  workContextError,
+  activeUserJabatanId,
+  setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
 function api(option, action, data = {}) {
   return module(MODULE_ID, option, action, withWorkContext(data));
 }
@@ -54,6 +61,10 @@ const modulesStore = useModulesStore();
 /** Isian form paket RUP. */
 const form = reactive({
   plan_tahun: new Date().getFullYear(),
+  organisasi_id: null,
+  organisasi_kode: '',
+  organisasi_nama: '',
+  instansi_id: '',
   plan_item_unit: '',
   plan_item_nama: '',
   plan_item_pic: '',
@@ -73,7 +84,6 @@ const saldo = ref(null);
 /** Pilihan jenis, metode, dan unit pengusul. */
 const jenisOptions = ref([]);
 const metodeOptions = ref([]);
-const unitOptions = ref([]);
 /** Sedang memuat data awal. */
 const loading = ref(false);
 /** Sedang menyimpan. */
@@ -104,7 +114,7 @@ const formTitle = computed(() => (isEdit.value ? 'Ubah Paket RUP' : 'Tambah Pake
 /** Status untuk badge header (draft bila baru). */
 const headerStatus = computed(() => row.value?.plan_item_status || 'draft');
 /** Hanya draft/revisi yang boleh diubah (selaras server). */
-const editable = computed(() => !isEdit.value || ['draft', 'dikembalikan'].includes(String(row.value?.plan_item_status)));
+const editable = computed(() => !isEdit.value || String(row.value?.plan_item_status) === 'draft');
 
 /** Opsi tahun: tahun ini −1 … +2, ditambah tahun paket yang diubah. */
 const tahunOptions = computed(() => {
@@ -114,13 +124,20 @@ const tahunOptions = computed(() => {
   return [...set].sort((a, b) => b - a).map((t) => ({ label: String(t), value: t }));
 });
 
-/** Opsi unit; nilai lama di luar daftar tetap muncul agar tidak hilang. */
-const unitSelectOptions = computed(() => {
-  const cur = String(form.plan_item_unit || '').trim();
-  if (cur && !unitOptions.value.some((o) => o.value === cur)) {
-    return [...unitOptions.value, { label: cur, value: cur }];
-  }
-  return unitOptions.value;
+/** Opsi Select Unit Pengusul (jalur hierarki organisasi → akar). */
+const unitPengusulOptions = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    ...j,
+    label: String(j.label || j.organisasi_nama || 'Unit'),
+  })),
+);
+
+/** v-model Unit Pengusul = organisasi_id. */
+const unitPengusulModel = computed({
+  get: () => form.organisasi_id || null,
+  set: (id) => {
+    applyUnitPengusul(id);
+  },
 });
 
 /** Pagu terkunci bila saldo sudah terpakai request. */
@@ -136,10 +153,74 @@ function labelOf(options, value) {
   return options.find((o) => o.value === value)?.label ?? '';
 }
 
+/** Label Unit Pengusul = nama organisasi. */
+function unitPengusulLabel() {
+  const id = String(form.organisasi_id || '').trim();
+  const opt = unitPengusulOptions.value.find((j) => String(j.organisasi_id) === id);
+  if (opt?.label) return opt.label;
+  return String(form.organisasi_nama || form.plan_item_unit || '').trim();
+}
+
+/** Pastikan opsi Select memuat unit yang sudah tersimpan. */
+function ensureUnitOption(row) {
+  const organisasiId = String(row?.organisasi_id ?? '').trim();
+  if (!organisasiId) return;
+  if (jabatanOptions.value.some((o) => String(o.organisasi_id) === organisasiId)) return;
+  jabatanOptions.value = [
+    {
+      actor_user_jabatan_id: String(row.user_jabatan_id || activeUserJabatanId.value || ''),
+      user_jabatan_id: String(row.user_jabatan_id || activeUserJabatanId.value || ''),
+      organisasi_id: organisasiId,
+      organisasi_nama: String(row.organisasi_nama || row.plan_item_unit || 'Unit'),
+      organisasi_kode: String(row.organisasi_kode || ''),
+      instansi_id: String(row.instansi_id || row.plan_instansi_id || ''),
+      label: String(row.organisasi_nama || row.plan_item_unit || 'Unit'),
+    },
+    ...jabatanOptions.value,
+  ];
+}
+
+/** Terapkan Unit Pengusul ke instansi_id / organisasi_*. */
+function applyUnitPengusul(organisasiId) {
+  const id = String(organisasiId ?? '').trim();
+  if (!id) {
+    form.organisasi_id = null;
+    form.organisasi_kode = '';
+    form.organisasi_nama = '';
+    form.plan_item_unit = '';
+    return;
+  }
+  const opt = jabatanOptions.value.find((j) => String(j.organisasi_id) === id);
+  form.organisasi_id = id;
+  form.organisasi_kode = opt ? String(opt.organisasi_kode || '') : String(form.organisasi_kode || '');
+  form.organisasi_nama = opt ? String(opt.organisasi_nama || '') : String(form.organisasi_nama || '');
+  form.instansi_id = opt ? String(opt.instansi_id || '') : String(form.instansi_id || '');
+  form.plan_item_unit = form.organisasi_nama;
+  const actorUj = String(opt?.actor_user_jabatan_id || opt?.user_jabatan_id || activeUserJabatanId.value || '');
+  if (actorUj) setActiveUserJabatanId(actorUj);
+}
+
+/** Default Unit Pengusul: tersimpan → unit actor → opsi pertama. */
+function applyDefaultUnitPengusul() {
+  const saved = String(form.organisasi_id || '').trim();
+  if (saved) {
+    ensureUnitOption({
+      organisasi_id: form.organisasi_id,
+      organisasi_nama: form.organisasi_nama || form.plan_item_unit,
+      organisasi_kode: form.organisasi_kode,
+      instansi_id: form.instansi_id,
+    });
+    applyUnitPengusul(saved);
+    return;
+  }
+  const first = jabatanOptions.value[0];
+  if (first?.organisasi_id) applyUnitPengusul(first.organisasi_id);
+}
+
 /** Baris panel Ringkasan Paket (ikon, label, nilai live). */
 const summaryRows = computed(() => [
   { icon: 'pi pi-calendar', label: 'Tahun Anggaran', value: form.plan_tahun ? String(form.plan_tahun) : '' },
-  { icon: 'pi pi-sitemap', label: 'Unit Pengusul', value: form.plan_item_unit },
+  { icon: 'pi pi-sitemap', label: 'Unit Pengusul', value: unitPengusulLabel() },
   { icon: 'pi pi-file', label: 'Nama Paket', value: form.plan_item_nama },
   { icon: 'pi pi-clone', label: 'Jenis Pengadaan', value: labelOf(jenisOptions.value, form.jenis_pengadaan_id) },
   { icon: 'pi pi-cog', label: 'Saran Metode Pengadaan', value: labelOf(metodeOptions.value, form.metode_id) },
@@ -192,7 +273,11 @@ function notifySaved(itemId, openDetail) {
 function applyRow(r) {
   row.value = r;
   form.plan_tahun = r?.plan_tahun ?? form.plan_tahun;
-  form.plan_item_unit = r?.plan_item_unit ?? '';
+  form.organisasi_id = r?.organisasi_id ?? null;
+  form.organisasi_kode = r?.organisasi_kode ?? '';
+  form.organisasi_nama = r?.organisasi_nama ?? r?.plan_item_unit ?? '';
+  form.instansi_id = r?.plan_instansi_id ?? r?.instansi_id ?? '';
+  form.plan_item_unit = r?.organisasi_nama ?? r?.plan_item_unit ?? '';
   form.plan_item_nama = r?.plan_item_nama ?? '';
   form.plan_item_pic = r?.plan_item_pic ?? '';
   form.jenis_pengadaan_id = r?.jenis_pengadaan_id ?? null;
@@ -206,15 +291,12 @@ function applyRow(r) {
   saldo.value = r?.plan_item_saldo != null ? Number(r.plan_item_saldo) : null;
 }
 
-/** Muat pilihan jenis, metode, dan unit pengusul. */
+/** Muat pilihan jenis dan metode. Unit pengusul dari hierarki jabatan. */
 async function loadPicklists() {
-  const [jenisRes, metodeRes, unitRes] = await Promise.all([
+  const [jenisRes, metodeRes] = await Promise.all([
     api('plan', 'jenis_picklist', {}),
     api('plan', 'metode_picklist', {}),
-    api('plan', 'unit_picklist', {}),
   ]);
-  // Unit disimpan sebagai nama (kompatibel autofill request), jadi value = nama unit.
-  unitOptions.value = unwrapList(unitRes.result).map((r) => ({ label: r.organisasi_nama, value: r.organisasi_nama }));
   jenisOptions.value = unwrapList(jenisRes.result).map((r) => ({ label: r.jenis_pengadaan_nama, value: r.jenis_pengadaan_id }));
   metodeOptions.value = unwrapList(metodeRes.result).map((r) => ({ label: r.metode_nama || r.metode_kode, value: r.metode_id }));
 }
@@ -224,12 +306,18 @@ async function boot() {
   loading.value = true;
   pageError.value = '';
   try {
+    await loadJabatanOptions({ flag: 'hierarchy' });
+    if (workContextError.value) {
+      pageError.value = workContextError.value;
+      return;
+    }
     await loadPicklists();
     const id = String(props.payload?.plan_item_id ?? '').trim();
     if (id) {
       const res = await api('plan', 'get', { plan_item_id: id });
       applyRow(res?.result ?? res);
     }
+    applyDefaultUnitPengusul();
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   } finally {
@@ -258,7 +346,11 @@ async function handleSave(mode) {
     const payload = {
       plan_item_id: row.value?.plan_item_id ?? null,
       plan_tahun: form.plan_tahun,
-      plan_item_unit: String(form.plan_item_unit ?? '').trim(),
+      organisasi_id: form.organisasi_id,
+      organisasi_kode: form.organisasi_kode,
+      organisasi_nama: form.organisasi_nama,
+      instansi_id: form.instansi_id,
+      plan_item_unit: String(form.organisasi_nama || form.plan_item_unit || '').trim(),
       plan_item_nama: String(form.plan_item_nama ?? '').trim(),
       plan_item_pic: String(form.plan_item_pic ?? '').trim(),
       jenis_pengadaan_id: form.jenis_pengadaan_id,
@@ -332,14 +424,15 @@ onMounted(boot);
               <label for="pl-unit">Unit Pengusul <span class="pld-req">*</span></label>
               <Select
                 id="pl-unit"
-                v-model="form.plan_item_unit"
-                :options="unitSelectOptions"
+                v-model="unitPengusulModel"
+                :options="unitPengusulOptions"
                 option-label="label"
-                option-value="value"
+                option-value="organisasi_id"
                 filter
                 show-clear
-                placeholder="Pilih unit pengusul"
+                placeholder="Pilih unit kerja"
                 size="small" class="w-full"
+                :disabled="!editable"
               />
             </div>
             <div class="pld-field">

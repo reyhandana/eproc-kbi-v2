@@ -2,6 +2,19 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — organisasi_kode (skrip 442)
+
+### Added
+- Kolom `plan_rkap.organisasi_id`, `organisasi_kode`, `organisasi_nama` (backfill dari master organisasi / `plan_rkap_unit`).
+
+### Changed
+- Daftar pos: filter `organisasi_kode` exact + `LIKE kode.%` (unit atas melihat turunan).
+
+## 2026-10-28 — instansi_id (skrip 437)
+
+### Changed
+- Tabel `plan_rkap`: `tenant_id` → `instansi_id`; list/sync memakai `resolveRequestWorkContext().instansi_id`.
+
 ## 2026-10-28 — grup keu dihapus
 
 ### Removed

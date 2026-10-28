@@ -34,7 +34,7 @@ type TableFlags = {
     contract: boolean;
     organisasi: boolean;
     audit: boolean;
-    planItemTenant: boolean;
+    planItemInstansi: boolean;
     paketTenant: boolean;
     paketKode: boolean;
     requestNomor: boolean;
@@ -244,9 +244,9 @@ async function loadTableFlags(knex: Knex): Promise<TableFlags> {
         knex.schema.hasTable('organisasi'),
         knex.schema.hasTable('audit_log'),
     ]);
-    const [planItemTenant, paketTenant, paketKode, requestNomor, contractTenant, contractTitle, contractNomor, contractOwnerUnit] =
+    const [planItemInstansi, paketTenant, paketKode, requestNomor, contractTenant, contractTitle, contractNomor, contractOwnerUnit] =
         await Promise.all([
-            planItem ? knex.schema.hasColumn('plan_item', 'tenant_id') : Promise.resolve(false),
+            planItem ? knex.schema.hasColumn('plan_item', 'instansi_id') : Promise.resolve(false),
             paket ? knex.schema.hasColumn('paket', 'tenant_id') : Promise.resolve(false),
             paket ? knex.schema.hasColumn('paket', 'paket_kode') : Promise.resolve(false),
             request ? knex.schema.hasColumn('request', 'request_nomor') : Promise.resolve(false),
@@ -263,7 +263,7 @@ async function loadTableFlags(knex: Knex): Promise<TableFlags> {
         contract,
         organisasi,
         audit,
-        planItemTenant,
+        planItemInstansi,
         paketTenant,
         paketKode,
         requestNomor,
@@ -279,14 +279,12 @@ async function loadTableFlags(knex: Knex): Promise<TableFlags> {
  * Kondisi status disalin dari dashboard-eksekutif live (disetujui/final).
  */
 function scopedPlanItem(knex: Knex, tenantId: string, tahun: number, flags: TableFlags): Knex.QueryBuilder {
-    let query = knex('plan_item as pi').join('plan as pl', function joinPlan() {
-        this.on('pl.plan_id', '=', 'pi.plan_id');
-        if (flags.planItemTenant) {
-            this.andOn('pl.tenant_id', '=', 'pi.tenant_id');
-        }
-    });
-    if (flags.planItemTenant) {
-        query = query.where('pi.tenant_id', tenantId);
+    let query = knex('plan_item as pi').join('plan as pl', 'pl.plan_id', 'pi.plan_id');
+    if (flags.planItemInstansi) {
+        query = query.whereIn(
+            'pi.instansi_id',
+            knex('instansi').where({ tenant_id: tenantId }).select('instansi_id'),
+        );
     } else {
         query = query.where('pl.tenant_id', tenantId);
     }

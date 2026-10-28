@@ -114,14 +114,14 @@ async function ownTugas(
 /** Paket RUP (item + tahun + label jenis/metode) untuk satu instance. */
 async function loadPaket(
     knex: Knex | Knex.Transaction,
-    tenantId: string,
+    _configTenantId: string,
     itemId: string,
 ): Promise<Record<string, unknown>> {
     const hasJenis = await knex.schema.hasTable(MD_TABLE.jenisPengadaan);
     const hasMetode = await knex.schema.hasTable(MD_TABLE.metode);
     let q = knex('plan_item as ri')
         .join('plan as r', 'r.plan_id', 'ri.plan_id')
-        .where({ 'ri.plan_item_id': itemId, 'ri.tenant_id': tenantId });
+        .where({ 'ri.plan_item_id': itemId });
     const cols = ['ri.*', 'r.plan_tahun', 'r.plan_tipe'];
     if (hasJenis) {
         q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as jp`, 'jp.jenis_pengadaan_id', 'ri.jenis_pengadaan_id');
@@ -166,7 +166,7 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
         let q = knex('approval_tugas as t')
             .join('approval_instance as i', 'i.approval_instance_id', 't.approval_instance_id')
             .joinRaw(
-                'JOIN plan_item p ON p.plan_item_id::text = i.approval_instance_dokumen_id::text AND p.tenant_id = i.tenant_id',
+                'JOIN plan_item p ON p.plan_item_id::text = i.approval_instance_dokumen_id::text',
             )
             .join('plan as r', 'r.plan_id', 'p.plan_id')
             .leftJoin('fw_users as u', 'u.user_id', 'i.created_by')

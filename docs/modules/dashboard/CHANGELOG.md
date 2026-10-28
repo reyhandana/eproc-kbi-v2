@@ -1,5 +1,11 @@
 # Changelog: dashboard
 
+## 2026-10-28 — RBAC hanya tim-pengadaan
+
+### Changed
+
+- Grant modul/action `dashboard` (Beranda Pengadaan) dicabut dari `approver`, `approver-pengadaan`, dan `executive` — skrip `436_dashboard_rbac_tim-pengadaan_only.sql`. Sisa akses: `developer` + `tim-pengadaan`.
+
 ## 2026-10-28 — section BERANDA
 
 ### Changed

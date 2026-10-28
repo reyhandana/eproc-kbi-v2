@@ -20,13 +20,7 @@ export type PlanStatus =
     | 'arsip';
 
 /** Status satu paket RUP di plan_item. */
-export type PlanItemStatus =
-    | 'draft'
-    | 'menunggu_approval'
-    | 'disetujui'
-    | 'ditolak'
-    | 'dikembalikan'
-    | 'final';
+export type PlanItemStatus = 'draft' | 'dikirim';
 
 /** Pesan validasi domain plan untuk pengguna. */
 export const PLAN_MSG = {
@@ -42,9 +36,7 @@ export const PLAN_MSG = {
     STATUS_FINAL: 'Paket plan final tidak dapat diubah.',
     STATUS_KIRIM: 'Hanya paket berstatus draf atau dikembalikan yang dapat diajukan untuk persetujuan.',
     STATUS_HAPUS: 'Paket yang sedang diproses atau sudah disetujui tidak dapat dihapus.',
-    STATUS_MENUNGGU: 'Paket sedang menunggu persetujuan dan tidak dapat diubah.',
-    STATUS_DITOLAK: 'Paket yang ditolak tidak dapat diubah. Buat paket baru bila masih diperlukan.',
-    STATUS_DISETUJUI: 'Paket yang sudah disetujui hanya dapat dilihat dan tidak dapat diubah.',
+    STATUS_DIKIRIM: 'Paket yang sudah dikirim tidak dapat diubah.',
     PAGU_LOCKED: 'Pagu tidak dapat diubah karena sudah terikat request.',
     KIRIM_INCOMPLETE: 'Lengkapi unit pengusul, jenis pengadaan, metode, dan pagu sebelum mengajukan persetujuan.',
     ITEM_EMPTY: 'Tambahkan minimal satu item pagu sebelum mengajukan plan.',
@@ -53,6 +45,8 @@ export const PLAN_MSG = {
     IMPORT_STUB: 'Impor E-RKAP belum aktif (Fase 2).',
     MATRIX_MISSING: 'Alur persetujuan plan belum diatur di master alur sistem. Hubungi administrator.',
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
+    UNIT_PENGUSUL: 'Unit pengusul tidak valid.',
+    UNIT_HIERARKI: 'Unit pengusul harus berada pada jalur hierarki unit Anda.',
 } as const;
 
 /** Nilai plan_binding yang diizinkan. */
@@ -65,29 +59,19 @@ export const PLAN_TIPES = ['rup', 'rkat', 'rkap'] as const;
 export const PLAN_EDITABLE_STATUS: readonly PlanStatus[] = ['draft', 'ditolak'];
 
 /** Nilai status paket yang diizinkan. */
-export const PLAN_ITEM_STATUSES = [
-    'draft',
-    'menunggu_approval',
-    'disetujui',
-    'ditolak',
-    'dikembalikan',
-    'final',
-] as const;
+export const PLAN_ITEM_STATUSES = ['draft', 'dikirim'] as const;
 
-/** Status paket yang boleh diubah (disetujui hanya dilihat). */
-export const PLAN_ITEM_EDITABLE: readonly PlanItemStatus[] = ['draft', 'dikembalikan'];
+/** Status paket yang boleh diubah. */
+export const PLAN_ITEM_EDITABLE: readonly PlanItemStatus[] = ['draft'];
 
-/** Status paket yang boleh diajukan (ulang) untuk persetujuan. */
-export const PLAN_ITEM_SUBMITTABLE: readonly PlanItemStatus[] = ['draft', 'dikembalikan'];
+/** Status paket yang boleh diajukan (kirim). */
+export const PLAN_ITEM_SUBMITTABLE: readonly PlanItemStatus[] = ['draft'];
 
 /** Status paket yang boleh dihapus. */
-export const PLAN_ITEM_DELETABLE: readonly PlanItemStatus[] = ['draft', 'dikembalikan', 'ditolak'];
+export const PLAN_ITEM_DELETABLE: readonly PlanItemStatus[] = ['draft'];
 
-/**
- * Status paket yang boleh dipakai request/paket (picklist + validasi sumber).
- * Approval RUP tidak wajib — `draft` cukup; `disetujui` tetap diterima.
- */
-export const PLAN_ITEM_STATUSES_SIAP: readonly PlanItemStatus[] = ['draft', 'disetujui'];
+/** Status paket yang boleh dipakai request/paket (picklist + validasi sumber). */
+export const PLAN_ITEM_STATUSES_SIAP: readonly PlanItemStatus[] = ['draft', 'dikirim'];
 
 /** Alias picklist: sama dengan status siap pakai. */
 export const REQUEST_PLAN_PICKLIST_STATUSES = PLAN_ITEM_STATUSES_SIAP;
@@ -96,6 +80,43 @@ export const REQUEST_PLAN_PICKLIST_STATUSES = PLAN_ITEM_STATUSES_SIAP;
 export function isPlanItemSiap(status: unknown): boolean {
     const s = String(status ?? '').trim().toLowerCase();
     return (PLAN_ITEM_STATUSES_SIAP as readonly string[]).includes(s);
+}
+
+/** True bila kode paket terlihat bagi actor: sama atau turunan (`1.02` melihat `1.02.01`). */
+export function isOrganisasiKodeVisible(planKode: unknown, actorKode: unknown): boolean {
+    const plan = String(planKode ?? '').trim();
+    const actor = String(actorKode ?? '').trim();
+    if (actor === '' || plan === '') {
+        return false;
+    }
+    return plan === actor || plan.startsWith(`${actor}.`);
+}
+
+/** Pola LIKE turunan kode (`1.02` → `1.02.%`); escape % _ \\. */
+export function organisasiKodeChildLike(kode: string): string {
+    const escaped = kode.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+    return `${escaped}.%`;
+}
+
+/** Filter query: kode actor sama atau turunan (`1.02` melihat `1.02` dan `1.02.%`). */
+export function applyPlanOrganisasiVisibility(
+    q: Knex.QueryBuilder,
+    work: { organisasi_kode?: string | null; organisasi_id?: string | null },
+    kodeColumn = 'r.organisasi_kode',
+    idColumn = 'r.organisasi_id',
+): Knex.QueryBuilder {
+    const kode = String(work.organisasi_kode ?? '').trim();
+    if (kode !== '') {
+        const childLike = organisasiKodeChildLike(kode);
+        return q.andWhere(function filterKodeDanTurunan() {
+            this.where(kodeColumn, kode).orWhereRaw(`${kodeColumn} LIKE ? ESCAPE '\\'`, [childLike]);
+        });
+    }
+    const orgId = String(work.organisasi_id ?? '').trim();
+    if (orgId !== '') {
+        return q.andWhere(idColumn, orgId);
+    }
+    return q;
 }
 
 /** level_sort unit pengusul RUP: Direktorat / Kantor Cabang (level 1 di pohon organisasi; Direksi = 0). */
@@ -275,22 +296,13 @@ export function parseItemStatus(value: unknown): PlanItemStatus {
     throw errValidate(PLAN_MSG.CHECK_FAILED);
 }
 
-/** Tolak ubah bila status tidak boleh diedit (menunggu, ditolak, disetujui, final). */
+/** Tolak ubah bila status bukan draft. */
 export function assertItemEditable(status: unknown): void {
     const s = parseItemStatus(status);
     if ((PLAN_ITEM_EDITABLE as readonly string[]).includes(s)) {
         return;
     }
-    if (s === 'menunggu_approval') {
-        throw errValidate(PLAN_MSG.STATUS_MENUNGGU);
-    }
-    if (s === 'ditolak') {
-        throw errValidate(PLAN_MSG.STATUS_DITOLAK);
-    }
-    if (s === 'disetujui') {
-        throw errValidate(PLAN_MSG.STATUS_DISETUJUI);
-    }
-    throw errValidate(PLAN_MSG.STATUS_FINAL);
+    throw errValidate(PLAN_MSG.STATUS_DIKIRIM);
 }
 
 /** Ajukan persetujuan hanya dari draft atau dikembalikan. */

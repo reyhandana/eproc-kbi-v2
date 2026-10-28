@@ -5,6 +5,7 @@ import { evaluateForm, validateForSave, type PlanFormValues } from './form-rules
 /** Semua 12 isian lengkap. */
 const FULL: PlanFormValues = {
     plan_tahun: 2026,
+    organisasi_id: '9af62bab-9128-fa8c-17bc-1a78c6c0b132',
     plan_item_unit: 'Direktorat Pengadaan',
     plan_item_nama: 'Pengadaan Laptop',
     plan_item_pic: 'Rina',

@@ -8,9 +8,13 @@
 -- Grup: executive (tidak menyentuh developer / grup lain)
 --
 -- Modul izin:
---   dashboard, dashboard-eksekutif, dashboard-procurement, dashboard-harga,
+--   home-executive, dashboard-eksekutif, dashboard-procurement, dashboard-harga,
 --   dashboard-permintaan, dashboard-kinerja-vendor, dashboard-vendor,
 --   contract-dashboard, inbox, request-monitoring, berita-view (panel inbox)
+--
+-- Catatan: Beranda Pengadaan (`dashboard`) dicabut dari executive oleh skrip 436.
+--   Jangan menambah `dashboard` lagi ke v_mods. `home-executive` wajib di daftar
+--   agar re-run skrip ini tidak mencabut beranda pimpinan.
 --
 -- Eksekusi setelah konfirmasi:
 --   ./script/run-pg-sql.sh docs/database/script/403_executive_rbac_dashboard_inbox_monitoring.sql
@@ -26,7 +30,7 @@ DECLARE
     v_gid text := 'executive';
     v_mod text;
     v_mods text[] := ARRAY[
-        'dashboard',
+        'home-executive',
         'dashboard-eksekutif',
         'dashboard-procurement',
         'dashboard-harga',

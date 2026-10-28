@@ -20,7 +20,7 @@ Beranda pekerjaan tim pengadaan setelah login: kartu sapaan, empat KPI PIC, beba
 6. Klik baris antrian approval → `openModule` ke `module_id` dari `deep_link` (pemetaan tipe dokumen sama konsep dengan `dashboard-procurement`: `request`, `plan`, `paket`, …; fallback `inbox`).
 7. Akses cepat: `paket`, `dashboard-procurement`, `inbox`, `plan` lewat `modulesStore.openModule` — **bukan** `module('modul-lain', …)`.
 
-Grup lain (unit pemohon, vendor, executive, …) tetap di luar kecuali digrant eksplisit. Beranda unit pemohon adalah `home-unit-pemohon` (skrip `434` mencabut grant `dashboard` dari `unit-pemohon`).
+Grup lain tidak melihat menu ini. Grant sisa `approver` / `approver-pengadaan` / `executive` dicabut skrip `436` (setelah `415` / `419` / `403`). Beranda unit pemohon adalah `home-unit-pemohon`.
 
 ### Status / state
 
@@ -33,7 +33,7 @@ Tidak ada status transaksi di modul ini. Angka dan daftar hanya baca; definisi K
 | `developer` | Akses penuh (wajib grant); boleh membuka beranda untuk verifikasi |
 | `tim-pengadaan` | Beranda default setelah login; own-data PIC + approval |
 
-Grant modul/action `dashboard` untuk grup lain (selain `developer`, `tim-pengadaan`) tidak diberikan kecuali skrip RBAC eksplisit.
+Grant modul/action `dashboard` hanya `developer` + `tim-pengadaan` (skrip `378` + `436`).
 
 ## Requirement yang Dicakup
 

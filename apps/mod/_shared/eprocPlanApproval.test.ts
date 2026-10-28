@@ -10,10 +10,10 @@ import {
 } from './eprocPlanApproval.js';
 
 describe('mapInstanceStatusToPlanItem', () => {
-    it('memetakan status terminal instance', () => {
-        assert.equal(mapInstanceStatusToPlanItem('disetujui'), 'disetujui');
-        assert.equal(mapInstanceStatusToPlanItem('Ditolak'), 'ditolak');
-        assert.equal(mapInstanceStatusToPlanItem('dikembalikan'), 'dikembalikan');
+    it('memetakan status terminal instance ke draft | dikirim', () => {
+        assert.equal(mapInstanceStatusToPlanItem('disetujui'), 'dikirim');
+        assert.equal(mapInstanceStatusToPlanItem('Ditolak'), 'draft');
+        assert.equal(mapInstanceStatusToPlanItem('dikembalikan'), 'draft');
     });
     it('belum terminal → null', () => {
         assert.equal(mapInstanceStatusToPlanItem('menunggu'), null);
@@ -22,29 +22,28 @@ describe('mapInstanceStatusToPlanItem', () => {
 });
 
 describe('planSyncDecision', () => {
-    it('hanya paket menunggu_approval yang disinkronkan', () => {
+    it('hanya paket dikirim yang disinkronkan', () => {
         assert.equal(planSyncDecision('draft', 'disetujui'), null);
-        assert.equal(planSyncDecision('disetujui', 'ditolak'), null);
+        assert.equal(planSyncDecision('dikirim', 'menunggu'), null);
     });
-    it('instance masih berjalan → tidak berubah', () => {
-        assert.equal(planSyncDecision('menunggu_approval', 'menunggu'), null);
+    it('instance disetujui → tetap dikirim + approved_by', () => {
+        assert.deepEqual(planSyncDecision('dikirim', 'disetujui'), { next: 'dikirim', setApprovedBy: true });
     });
-    it('disetujui mengisi approved_by; ditolak/dikembalikan tidak', () => {
-        assert.deepEqual(planSyncDecision('menunggu_approval', 'disetujui'), { next: 'disetujui', setApprovedBy: true });
-        assert.deepEqual(planSyncDecision('menunggu_approval', 'ditolak'), { next: 'ditolak', setApprovedBy: false });
-        assert.deepEqual(planSyncDecision('menunggu_approval', 'dikembalikan'), {
-            next: 'dikembalikan',
+    it('instance ditolak/dikembalikan → draft', () => {
+        assert.deepEqual(planSyncDecision('dikirim', 'ditolak'), { next: 'draft', setApprovedBy: false });
+        assert.deepEqual(planSyncDecision('dikirim', 'dikembalikan'), {
+            next: 'draft',
             setApprovedBy: false,
         });
     });
 });
 
 describe('konstanta & terminal', () => {
-    it('status siap = draft atau disetujui (approval tidak wajib)', () => {
-        assert.deepEqual([...PLAN_ITEM_STATUSES_SIAP], ['draft', 'disetujui']);
+    it('status siap = draft atau dikirim', () => {
+        assert.deepEqual([...PLAN_ITEM_STATUSES_SIAP], ['draft', 'dikirim']);
         assert.equal(isPlanItemSiap('draft'), true);
-        assert.equal(isPlanItemSiap('Disetujui'), true);
-        assert.equal(isPlanItemSiap('menunggu_approval'), false);
+        assert.equal(isPlanItemSiap('Dikirim'), true);
+        assert.equal(isPlanItemSiap('disetujui'), false);
     });
     it('isInstanceTerminal', () => {
         assert.equal(isInstanceTerminal('disetujui'), true);
@@ -58,17 +57,17 @@ describe('describeAktivitas', () => {
         assert.equal(describeAktivitas('update', null).judul, 'Data RUP diperbarui');
         assert.equal(describeAktivitas('submit', null).judul, 'Diajukan untuk persetujuan');
     });
-    it('persetujuan: menjadi Disetujui hanya bila status sesudah disetujui', () => {
+    it('persetujuan: status paket draft | dikirim', () => {
         assert.equal(
-            describeAktivitas('approval_approve', { plan_item_status: 'disetujui' }).judul,
-            'Status diubah menjadi Disetujui',
+            describeAktivitas('approval_approve', { plan_item_status: 'dikirim' }).judul,
+            'Paket tetap Dikirim (persetujuan selesai)',
         );
         assert.equal(
-            describeAktivitas('approval_approve', { plan_item_status: 'menunggu_approval' }).judul,
+            describeAktivitas('approval_approve', { plan_item_status: 'draft' }).judul,
             'Langkah persetujuan disetujui',
         );
-        assert.equal(describeAktivitas('approval_reject', {}).nada, 'danger');
-        assert.equal(describeAktivitas('approval_kembali', {}).judul, 'Status diubah menjadi Revisi');
+        assert.equal(describeAktivitas('approval_reject', { plan_item_status: 'draft' }).judul, 'Dikembalikan ke Draft');
+        assert.equal(describeAktivitas('approval_kembali', { plan_item_status: 'draft' }).judul, 'Dikembalikan ke Draft');
     });
     it('aksi tak dikenal → judul umum', () => {
         assert.equal(describeAktivitas('xyz', undefined).judul, 'Aktivitas paket');

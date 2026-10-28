@@ -1,8 +1,12 @@
 import type { Knex } from 'knex';
 import type { EprocCtx } from '../_shared/eprocTenant.js';
-import { listUserJabatanForRequest, resolveActorConfigTenantId } from '../_shared/eprocRequestWorkContext.js';
+import {
+    listUserJabatanForRequest,
+    resolveRequestWorkContext,
+} from '../_shared/eprocRequestWorkContext.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
+import { applyPlanOrganisasiVisibility } from '../_shared/eprocPlanHelpers.js';
 import {
     parseRkapKategori,
     parseRkapStatus,
@@ -27,6 +31,9 @@ const LIST_COLUMNS = [
     'r.plan_rkap_nama',
     'r.plan_rkap_uraian',
     'r.plan_rkap_unit',
+    'r.organisasi_id',
+    'r.organisasi_kode',
+    'r.organisasi_nama',
     'r.plan_rkap_kategori',
     'r.plan_rkap_akun',
     'r.plan_rkap_pagu',
@@ -43,6 +50,8 @@ const KEYWORD_COLUMNS = [
     'r.plan_rkap_kode',
     'r.plan_rkap_nama',
     'r.plan_rkap_unit',
+    'r.organisasi_kode',
+    'r.organisasi_nama',
     'r.plan_rkap_akun',
     'r.plan_rkap_uraian',
 ] as const;
@@ -74,19 +83,28 @@ function dataList() {
     return { read_only: true };
 }
 
-/** Tandai ulang waktu sinkron seluruh pos tenant. Angka pagu tidak diubah. */
+/** Instansi actor dari konteks jabatan aktif. */
+async function instansiIdOf(
+    knex: Knex,
+    ctx: Ctx,
+    params: Record<string, unknown> = {},
+): Promise<string> {
+    const work = await resolveRequestWorkContext(knex, { userId: ctx.userId }, params);
+    const id = String(work.instansi_id ?? '').trim();
+    if (id === '') {
+        throw errValidate(RKAP_MSG.BELUM_TERSEDIA);
+    }
+    return id;
+}
+
+/** Tandai ulang waktu sinkron seluruh pos instansi. Angka pagu tidak diubah. */
 async function rkapSync(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
     await assertRkapTable(knex);
-    /** Tenant konfigurasi dari jabatan aktif. */
-    const tenantId = await resolveActorConfigTenantId(
-        knex,
-        ctx.userId,
-        params.user_jabatan_id != null ? String(params.user_jabatan_id) : null,
-    );
+    const instansiId = await instansiIdOf(knex, ctx, params);
     /** Jumlah baris yang waktu sinkronnya diperbarui. */
     const jumlah = Number(
         await knex(RKAP_TABLE)
-            .where({ tenant_id: tenantId })
+            .where({ instansi_id: instansiId })
             .update({
                 plan_rkap_disinkronkan_pada: knex.fn.now(),
                 updated_at: knex.fn.now(),
@@ -102,12 +120,12 @@ async function rkapSync(knex: Knex, ctx: Ctx, params: Record<string, unknown> = 
 /** Daftar pos anggaran sesuai filter, urutan, dan halaman. */
 async function rkapList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertRkapTable(knex);
-    /** Tenant sesi; baris anggaran tidak dicampur antar organisasi. */
-    const tenantId = await resolveActorConfigTenantId(
-        knex,
-        ctx.userId,
-        params.user_jabatan_id != null ? String(params.user_jabatan_id) : null,
-    );
+    /** Instansi sesi; baris anggaran tidak dicampur antar instansi. */
+    const work = await resolveRequestWorkContext(knex, { userId: ctx.userId }, params);
+    const instansiId = String(work.instansi_id ?? '').trim();
+    if (instansiId === '') {
+        throw errValidate(RKAP_MSG.BELUM_TERSEDIA);
+    }
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const unit = String(params.unit ?? '').trim();
@@ -115,7 +133,8 @@ async function rkapList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const kategoriRaw = String(params.kategori ?? '').trim();
     const statusRaw = String(params.status ?? '').trim();
 
-    let q = knex(`${RKAP_TABLE} as r`).where('r.tenant_id', tenantId);
+    let q = knex(`${RKAP_TABLE} as r`).where('r.instansi_id', instansiId);
+    q = applyPlanOrganisasiVisibility(q, work);
     if (tahunRaw !== undefined && tahunRaw !== null && String(tahunRaw).trim() !== '') {
         q = q.andWhere('r.plan_rkap_tahun', parseRkapTahun(tahunRaw));
     }
@@ -157,7 +176,11 @@ async function rkapList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const total = countNum(countRow);
     /** Urutan kolom dari whitelist; kosong = tahun lalu kode. */
     const sort = resolveRkapSort(params.sort_field, params.sort_order);
-    let ordered = q.clone().select(LIST_COLUMNS);
+    const hasOrgKode = await knex.schema.hasColumn(RKAP_TABLE, 'organisasi_kode');
+    const listCols = hasOrgKode
+        ? LIST_COLUMNS
+        : LIST_COLUMNS.filter((c) => !c.includes('organisasi_'));
+    let ordered = q.clone().select(listCols);
     if (sort) {
         ordered = ordered.orderBy(sort.column, sort.dir).orderBy('r.plan_rkap_kode', 'asc');
     } else {
@@ -175,12 +198,12 @@ async function rkapList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 
     /** Tahun yang ada di cermin, untuk isian filter. */
     const tahunRows = (await knex(RKAP_TABLE)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: instansiId })
         .distinct('plan_rkap_tahun')
         .orderBy('plan_rkap_tahun', 'desc')) as Record<string, unknown>[];
 
     let unitQuery = knex(RKAP_TABLE)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: instansiId })
         .whereNot('plan_rkap_unit', '')
         .distinct('plan_rkap_unit')
         .orderBy('plan_rkap_unit', 'asc');

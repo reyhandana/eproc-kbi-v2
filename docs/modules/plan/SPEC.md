@@ -74,13 +74,13 @@ Tidak assign `admin-master-data`.
 
 | Tabel | Fungsi | Isolasi |
 |-------|--------|---------|
-| `plan` | Header otomatis per tahun/tipe (+ organisasi); stempel pengusul | `tenant_id`; `user_id`, `organisasi_id`, `user_jabatan_id`, `jabatan_id`, snapshot `jabatan_nama` / `organisasi_nama` |
-| `plan_item` | Paket RUP + pagu/saldo + form A–E | `tenant_id`; FK `plan_id` |
+| `plan` | Header otomatis per instansi+tahun+tipe+unit pengusul | `instansi_id`; daftar/get: `organisasi_kode` = kode actor **atau** `LIKE kode.%` (unit atas melihat turunan); snapshot `organisasi_id` / `organisasi_nama`; `user_jabatan_id`, `jabatan_id`, … |
+| `plan_item` | Paket RUP + pagu/saldo + form A–E | `instansi_id`; FK `plan_id` |
 
 Kolom kunci:
 
-- `plan`: `plan_id`, `tenant_id`, `plan_tipe`, `plan_tahun`, `unit_id` nullable tanpa FK, `plan_status` (header selalu `aktif` pada insert baru), audit.
-- `plan_item`: `plan_item_nama`, `plan_item_pagu`, `plan_item_saldo`, `plan_item_status` (`draft`\|`menunggu_approval`\|`disetujui`\|`ditolak`\|`dikembalikan`\|`final`), `plan_item_unit`, `jenis_pengadaan_id`, `metode_id`, uraian/latar/tujuan/lingkup, volume/satuan, sumber/kode anggaran, jenis kontrak, empat tanggal, PIC/unit kerja/catatan, `plan_item_kategori` (tetap di DB, tidak di form).
+- `plan`: `plan_id`, `instansi_id`, `plan_tipe`, `plan_tahun`, `organisasi_id`, `organisasi_kode`, `organisasi_nama` (snapshot dari Unit Pengusul), `plan_status` (header selalu `aktif` pada insert baru), audit.
+- `plan_item`: `plan_item_nama`, `plan_item_pagu`, `plan_item_saldo`, `plan_item_status` (`draft`\|`dikirim` — label UI Draft/Dikirim; skrip `441`), `plan_item_unit`, `jenis_pengadaan_id`, `metode_id`, uraian/latar/tujuan/lingkup, volume/satuan, sumber/kode anggaran, jenis kontrak, empat tanggal, PIC/unit kerja/catatan, `plan_item_kategori` (tetap di DB, tidak di form).
 
 DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`; status approval: `121_alter_plan_item_status_approval.sql`; kode paket `plan_item_kode` (format `RUP-{tahun}-{urut 4 digit}`, per tenant+tahun, diisi otomatis saat insert dengan kunci advisory): `130_alter_plan_item_kode.sql`.
 
@@ -90,7 +90,7 @@ DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`; status approval:
 |-------|---------|-------------|
 | `tenant_config` | `config-engine` | `plan_type`; `plan_binding` |
 | `md_jenis_pengadaan` / `md_metode` | master-data-* | Picklist + label list |
-| `organisasi` | `master-organisasi` | Picklist unit pengusul (level 1) |
+| `organisasi` | `master-organisasi` | Picklist Unit Pengusul (jalur hierarki actor → akar, pola request-edit) |
 | `approval_instance` / `approval_tugas` | `_shared` (engine) | Sinkron status + timeline |
 | `fw_users` | framework | FK audit + nama approver |
 | `audit_log` | `_shared` | Jejak mutasi; dibaca untuk Aktivitas Terakhir |
@@ -100,7 +100,7 @@ DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`; status approval:
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `config-engine` | baca flags | `loadFlags` |
-| `request` | baca item siap pakai; tulis saldo | Knex; picklist `plan_item_status IN (draft, disetujui)` |
+| `request` | baca item siap pakai; tulis saldo | Knex; picklist `plan_item_status IN (draft, dikirim)` |
 | `plan-approval` | keputusan approver | Modul terpisah; sama-sama memakai `_shared/eprocPlanApproval.ts` |
 | `paket` | tulis saldo; **Final nanti** | Knex ke `plan_item` (bukan `module('plan')`) |
 | `prakondisi` | terpisah | Bukan modul ini |

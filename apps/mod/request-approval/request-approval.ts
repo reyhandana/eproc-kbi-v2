@@ -117,7 +117,6 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     const hasNomor = await hasNomorColumn(knex);
     const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
     const hasOrg = hasOrgCol && (await knex.schema.hasTable(STR_TABLE.organisasi));
-    const hasUnitId = await knex.schema.hasColumn('request', 'unit_id');
     const hasPagu = await knex.schema.hasColumn('request', 'request_pagu');
     const hasJabatanNama = await knex.schema.hasColumn('request', 'jabatan_nama');
     const hasRequestUserId = await knex.schema.hasColumn('request', 'user_id');
@@ -189,8 +188,6 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     if (unitFilter !== '') {
         if (hasOrgCol && /^[0-9a-f-]{36}$/i.test(unitFilter)) {
             q = q.andWhere('r.organisasi_id', unitFilter);
-        } else if (hasUnitId) {
-            q = q.andWhere('r.unit_id', unitFilter);
         } else if (hasOrg) {
             q = q.andWhere('org.organisasi_nama', unitFilter);
         }
