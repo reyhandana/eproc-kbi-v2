@@ -406,7 +406,7 @@ async function _paketInsertFromProcReqLegacy(knex: Knex, ctx: Ctx, params: Param
         await writePaketHistory(trx, tenantId, paketId, null, 'draft', ctx.userId, `Dibentuk dari ${ids.length} Procurement Request`);
     });
 
-    await audit(knex, ctx, tenantId, paketId, 'insert', null, { paket_id: paketId, paket_kode: kode, proc_req_ids: ids });
+    await audit(knex, ctx, instansiId, paketId, 'insert', null, { paket_id: paketId, paket_kode: kode, proc_req_ids: ids });
     return { result: { ok: true, paket_id: paketId, paket_kode: kode }, message: 'Paket berhasil dibentuk.' };
 }
 
@@ -532,7 +532,7 @@ export async function _paketUpdateDraftLegacy(knex: Knex, ctx: Ctx, params: Para
         }
     });
 
-    await audit(knex, ctx, tenantId, paketId, 'update', before, patch);
+    await audit(knex, ctx, instansiId, paketId, 'update', before, patch);
     return { result: { ok: true, paket_id: paketId }, message: 'Paket diperbarui.' };
 }
 
@@ -568,7 +568,7 @@ export async function paketCancel(knex: Knex, ctx: Ctx, params: Params) {
         await releaseProcReqs(trx, tenantId, paketId, ctx.userId, `Paket ${String(before.paket_kode ?? '')} dibatalkan`);
         await writePaketHistory(trx, tenantId, paketId, String(before.paket_status), 'dibatalkan', ctx.userId, alasan);
     });
-    await audit(knex, ctx, tenantId, paketId, 'cancel', before, { paket_status: 'dibatalkan', alasan });
+    await audit(knex, ctx, instansiId, paketId, 'cancel', before, { paket_status: 'dibatalkan', alasan });
 
     // Penyedia diundang diberi tahu lewat PIC-nya (gagal diam).
     const pics = (await knex('paket_vendor as pv')
@@ -636,7 +636,7 @@ export async function paketRetender(knex: Knex, ctx: Ctx, params: Params) {
         await writePaketHistory(trx, tenantId, oldId, String(before.paket_status), 'tender_ulang', ctx.userId, alasan);
         await writePaketHistory(trx, tenantId, newId, null, 'draft', ctx.userId, `Tender ulang dari ${String(before.paket_kode ?? '')}`);
     });
-    await audit(knex, ctx, tenantId, oldId, 'retender', before, { paket_status: 'tender_ulang', paket_baru: newId });
+    await audit(knex, ctx, instansiId, oldId, 'retender', before, { paket_status: 'tender_ulang', paket_baru: newId });
     return { result: { ok: true, paket_id: newId, paket_kode: kode, paket_lama_id: oldId }, message: 'Paket baru untuk tender ulang dibuat.' };
 }
 

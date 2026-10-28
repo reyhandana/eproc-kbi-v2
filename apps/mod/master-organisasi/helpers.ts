@@ -119,7 +119,7 @@ export async function saveOrganisasi(
             updated_at: knex.fn.now(),
         });
         await writeAudit(knex, {
-            tenantId: configTenantId,
+            tenantId: instansiId,
             entity: 'organisasi',
             id: organisasiId,
             action: 'insert',

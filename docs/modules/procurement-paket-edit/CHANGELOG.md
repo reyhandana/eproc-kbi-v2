@@ -1,5 +1,28 @@
 # Changelog: procurement-paket-edit
 
+## 2026-10-29 — centang item pool
+
+### Fixed
+- Checkbox item PR: handler eksplisit + hitung sisa fallback (qty − alokasi); hapus deep-watch yang mengganggu toggle.
+
+## 2026-10-29 — konsolidasi multi PR: muat semua item
+
+### Fixed
+- MultiSelect: handler memakai nilai PR terbaru dari event (hindari pool hanya PR pertama).
+- Pool menampilkan semua baris item tiap PR terpilih; sisa 0 nonaktif + toast penjelasan.
+- Kolom sisa pada opsi PR diselaraskan setelah `request_items` dimuat.
+
+## 2026-10-29 — simpan paket: instansi
+
+### Fixed
+- `validateAndLockSources`: kunci item PR memakai `instansi_id` penempatan jabatan (bukan field `tenant_id` yang salah dibaca).
+
+## 2026-10-29 — PR, item pool, tahapan default
+
+### Fixed
+- Backend `eprocProcReqService`: picklist PR, `request_items`, katalog item, tahap/persyaratan default memakai `instansi_id` penempatan jabatan (selaras organisasi/MD), bukan `config_tenant_id`.
+- Form: setelah header PR disalin, muat otomatis jadwal tahap dan persyaratan default bila metode terisi.
+
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
 ## 2026-10-28 — drop `tenant_id` pada `paket*`

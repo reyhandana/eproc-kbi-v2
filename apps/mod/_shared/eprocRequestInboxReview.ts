@@ -55,7 +55,7 @@ async function workOf(knex: Knex, ctx: InboxReviewCtx, params: Params): Promise<
 /** Map alokasi qty aktif per request (untuk gate review). */
 async function loadAlokasiStatus(
     knex: Knex,
-    tenantId: string,
+    scopeInstansiId: string,
     requestId: string,
 ): Promise<'belum' | 'sebagian' | 'penuh'> {
     let total = 0;
@@ -77,7 +77,7 @@ async function loadAlokasiStatus(
             .where('l.request_id', requestId)
             .whereNotIn('p.paket_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI]);
         if (await knex.schema.hasColumn('paket', 'instansi_id')) {
-            aq = aq.where('p.instansi_id', tenantId);
+            aq = aq.where('p.instansi_id', scopeInstansiId);
         }
         const row = (await aq.sum({ q: 's.qty_alokasi' }).first()) as { q?: unknown } | undefined;
         qty = Number(row?.q ?? 0);
@@ -135,7 +135,7 @@ export async function inboxReviewGet(
     const work = await workOf(knex, ctx, params);
     const requestId = String(params.request_id ?? '').trim();
     const row = await loadApprovedInInstansi(knex, work, requestId);
-    const alokasi = await loadAlokasiStatus(knex, work.config_tenant_id, requestId);
+    const alokasi = await loadAlokasiStatus(knex, work.instansi_id, requestId);
     const inboxStatus = resolveInboxReviewStatus(row.request_reviewed_at, alokasi);
     return {
         request_id: String(row.request_id),
@@ -161,7 +161,7 @@ export async function inboxMarkReady(
     const work = await workOf(knex, ctx, params);
     const requestId = String(params.request_id ?? '').trim();
     const row = await loadApprovedInInstansi(knex, work, requestId);
-    const alokasi = await loadAlokasiStatus(knex, work.config_tenant_id, requestId);
+    const alokasi = await loadAlokasiStatus(knex, work.instansi_id, requestId);
     const inboxStatus = resolveInboxReviewStatus(row.request_reviewed_at, alokasi);
     if (inboxStatus !== 'menunggu_review') {
         if (inboxStatus === 'siap_dikonsolidasi') throw errValidate(INBOX_REVIEW_MSG.ALREADY_READY);
@@ -179,7 +179,7 @@ export async function inboxMarkReady(
     }
     await knex('request').where({ request_id: requestId }).update(patch);
 
-    await audit(knex, ctx, work.config_tenant_id, requestId, 'inbox_mark_ready', {
+    await audit(knex, ctx, work.instansi_id, requestId, 'inbox_mark_ready', {
         request_reviewed_by: ctx.userId,
     });
 
@@ -199,7 +199,7 @@ export async function inboxReject(
     const work = await workOf(knex, ctx, params);
     const requestId = String(params.request_id ?? '').trim();
     const row = await loadApprovedInInstansi(knex, work, requestId);
-    const alokasi = await loadAlokasiStatus(knex, work.config_tenant_id, requestId);
+    const alokasi = await loadAlokasiStatus(knex, work.instansi_id, requestId);
     const inboxStatus = resolveInboxReviewStatus(row.request_reviewed_at, alokasi);
     if (inboxStatus === 'diproses') {
         throw errValidate(INBOX_REVIEW_MSG.ALREADY_ALLOCATED);
@@ -236,7 +236,7 @@ export async function inboxReject(
             patch.approved_at = null;
         }
         await trx('request').where({ request_id: requestId }).update(patch);
-        await audit(trx as unknown as Knex, ctx, work.config_tenant_id, requestId, 'inbox_reject', {
+        await audit(trx as unknown as Knex, ctx, work.instansi_id, requestId, 'inbox_reject', {
             catatan: note,
             request_status: 'dikembalikan',
         });

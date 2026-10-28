@@ -452,9 +452,6 @@ watch(sumberMode, (mode) => {
   form.proc_req_pola = mode === 'banyak' ? 'konsolidasi' : 'pr_langsung';
 });
 
-/** Sinkron item paket dari baris pool yang dicentang. */
-watch(poolRows, () => syncItemsFromPool(), { deep: true });
-
 /** Prune assignment lingkup bila item tab 1 berubah. */
 watch(
   items,
@@ -1217,10 +1214,6 @@ async function ensurePrOptionsForIds(ids) {
 function applySeedSelectionSync(ids) {
   const list = (ids ?? []).map((x) => String(x ?? '').trim()).filter(Boolean);
   if (!list.length) return;
-  for (const id of list) {
-    const opt = prOptions.value.find((p) => String(p.value) === id);
-    if (opt && Number(opt.sisa_qty) <= 0) opt.sisa_qty = 1;
-  }
   if (list.length === 1) {
     sumberMode.value = 'satu';
     form.proc_req_pola = 'pr_langsung';
@@ -1295,10 +1288,21 @@ function currentPrIds() {
 }
 
 /** Bentuk baris pool dari item PR (sisa > 0). Default: semua item terpilih. */
+/** Sisa qty baris pool (API atau qty − alokasi). */
+function poolRowSisa(r) {
+  const diminta = Number(r.qty ?? 0);
+  const dialok = Number(r.alokasi_qty ?? 0);
+  const fromApi = Number(r.sisa_qty);
+  if (Number.isFinite(fromApi) && fromApi > 0) return fromApi;
+  if (Number.isFinite(diminta) && diminta > dialok) return diminta - dialok;
+  return Number.isFinite(fromApi) ? Math.max(0, fromApi) : 0;
+}
+
 function poolRowFromPrItem(r, prevMap, defaultDipilih = true) {
   const id = String(r.request_lingkup_item_id);
   const prev = prevMap?.get(id);
-  const sisa = Number(r.sisa_qty ?? 0);
+  const sisa = poolRowSisa(r);
+  const bolehAlokasi = sisa > 0;
   // Boleh > sisa (pengadaan lebih); default = sisa agar PR tertutup.
   const qty = prev ? Math.max(0, Number(prev.qty_alokasi ?? sisa)) : sisa;
   return {
@@ -1318,8 +1322,10 @@ function poolRowFromPrItem(r, prevMap, defaultDipilih = true) {
     qty: Number(r.qty ?? 0),
     alokasi_qty: Number(r.alokasi_qty ?? 0),
     sisa_qty: sisa,
-    qty_alokasi: qty > 0 ? qty : sisa,
-    dipilih: prev ? Boolean(prev.dipilih) : defaultDipilih,
+    qty_alokasi: bolehAlokasi ? (qty > 0 ? qty : sisa) : 0,
+    dipilih: bolehAlokasi ? (prev ? Boolean(prev.dipilih) : defaultDipilih) : false,
+    /** PR item sudah habis dialokasikan ke paket lain. */
+    tidak_ada_sisa: !bolehAlokasi,
   };
 }
 
@@ -1330,8 +1336,7 @@ function syncItemsFromPool() {
   const fromPool = poolRows.value
     .filter((r) => r.dipilih)
     .map((r) => {
-      const qty =
-        Number(r.qty_alokasi) > 0 ? Number(r.qty_alokasi) : Number(r.sisa_qty) || 0;
+      const qty = Number(r.qty_alokasi) > 0 ? Number(r.qty_alokasi) : poolRowSisa(r);
       if (Number(r.qty_alokasi) !== qty) r.qty_alokasi = qty;
       return {
         _key: r._key,
@@ -1393,10 +1398,15 @@ async function loadPoolFromSelectedPrs(opts = {}) {
   poolLoading.value = true;
   try {
     const next = [];
+    const prTanpaItemAlokasi = [];
     let headerApplied = false;
     let namaSynced = false;
     for (const requestId of ids) {
       const { header, items: rows, dokumen: prDocs } = await fetchRequestItems(requestId);
+      const sisaPr = rows.reduce((a, x) => a + Math.max(0, Number(x.sisa_qty ?? 0)), 0);
+      const optPr = prOptions.value.find((p) => String(p.value) === String(requestId));
+      if (optPr) optPr.sisa_qty = sisaPr;
+      if (sisaPr <= 0) prTanpaItemAlokasi.push(header?.request_nomor || requestId);
       if (syncNamaPaket && !namaSynced && header) {
         syncNamaPaketFromPrHeader(header);
         namaSynced = true;
@@ -1404,6 +1414,10 @@ async function loadPoolFromSelectedPrs(opts = {}) {
       if (applyHeader && !headerApplied && header) {
         applyFromPrHeader(header);
         headerApplied = true;
+        if (form.metode_id) {
+          if (!tahap.value.length) await loadTahapDefault();
+          if (!persyaratan.value.length) await loadSyaratDefault();
+        }
       }
       if (ids.length === 1 && prDocs?.length && !dokumen.value.length) {
         dokumen.value = mapPrDokumenRows(prDocs);
@@ -1418,7 +1432,7 @@ async function loadPoolFromSelectedPrs(opts = {}) {
         const opt = prOptions.value.find((p) => String(p.value) === String(requestId));
         if (opt) opt.jenis_pengadaan_id = jenisPr;
       }
-      for (const r of rows.filter((x) => Number(x.sisa_qty) > 0)) {
+      for (const r of rows) {
         next.push(
           poolRowFromPrItem(
             {
@@ -1436,8 +1450,13 @@ async function loadPoolFromSelectedPrs(opts = {}) {
     }
     poolRows.value = next;
     syncItemsFromPool();
+    if (prTanpaItemAlokasi.length) {
+      toast.info(
+        `Beberapa PR tidak punya sisa item (sudah dipakai paket lain): ${prTanpaItemAlokasi.join(', ')}.`,
+      );
+    }
     if (!next.length) {
-      toast.info('Purchase Request terpilih tidak memiliki sisa jumlah yang dapat dialokasikan.');
+      toast.info('Purchase Request terpilih tidak memiliki item yang dapat ditampilkan.');
     }
   } catch (e) {
     poolRows.value = [];
@@ -1461,25 +1480,52 @@ async function setSumberMode(mode) {
 }
 
 /** Setelah pilih / ganti PR (satu). */
-async function onSelectSatuPr() {
+async function onSelectSatuPr(nextId) {
   if (seedingPr.value) return;
   selectedPrIds.value = [];
+  if (nextId != null && String(nextId).trim() !== '') {
+    selectedPrId.value = String(nextId);
+  }
   await loadPoolFromSelectedPrs({ keepSelection: false, syncNamaPaket: true, applyHeader: true });
 }
 
 /** Setelah pilih / ganti PR (multi) — Nama Paket mengikuti PR pertama. */
-async function onSelectBanyakPr() {
+async function onSelectBanyakPr(nextIds) {
   if (seedingPr.value) return;
   selectedPrId.value = null;
+  if (Array.isArray(nextIds)) {
+    selectedPrIds.value = nextIds.map((x) => String(x ?? '').trim()).filter(Boolean);
+  }
   await loadPoolFromSelectedPrs({ keepSelection: false, syncNamaPaket: true, applyHeader: true });
 }
 
 /** Centang semua / kosongkan semua di pool. */
+/** Centang / hapus centang satu baris pool. */
+function setPoolRowDipilih(row, on) {
+  if (!editable.value || !row) return;
+  const sisa = poolRowSisa(row);
+  if (on && sisa <= 0) {
+    toast.info('Item ini tidak memiliki sisa jumlah yang bisa dialokasikan.');
+    row.dipilih = false;
+    return;
+  }
+  row.dipilih = Boolean(on);
+  if (on && !(Number(row.qty_alokasi) > 0)) {
+    row.qty_alokasi = sisa;
+  }
+  syncItemsFromPool();
+}
+
 function setPoolDipilihAll(on) {
   for (const r of poolRows.value) {
+    if (poolRowSisa(r) <= 0) {
+      r.dipilih = false;
+      continue;
+    }
     r.dipilih = on;
-    if (on && !(Number(r.qty_alokasi) > 0)) r.qty_alokasi = Number(r.sisa_qty) || 0;
+    if (on && !(Number(r.qty_alokasi) > 0)) r.qty_alokasi = poolRowSisa(r);
   }
+  syncItemsFromPool();
 }
 
 /** Kelompok sejenis untuk induk item baru. */
@@ -1957,8 +2003,10 @@ function removeItem(index) {
     return;
   }
   const row = poolRows.value.find((r) => String(r.request_lingkup_item_id) === String(lid));
-  if (row) row.dipilih = false;
-  else items.value.splice(index, 1);
+  if (row) {
+    row.dipilih = false;
+    syncItemsFromPool();
+  } else items.value.splice(index, 1);
 }
 
 /** Reset isian form (buat baru) atau muat ulang (ubah). */
@@ -3396,7 +3444,12 @@ onMounted(boot);
               </template>
               <Column v-if="editable" header="Pilih" style="width: 4rem">
                 <template #body="{ data }">
-                  <Checkbox v-model="data.dipilih" binary :input-id="`pool-${data.request_lingkup_item_id}`" />
+                  <Checkbox
+                    :model-value="Boolean(data.dipilih)"
+                    binary
+                    :input-id="`pool-${data.request_lingkup_item_id}`"
+                    @update:model-value="(v) => setPoolRowDipilih(data, v)"
+                  />
                 </template>
               </Column>
               <Column header="PR / Unit" style="min-width: 9rem">

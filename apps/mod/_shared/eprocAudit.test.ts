@@ -30,7 +30,7 @@ describe('writeAudit', () => {
             userId: 'user-audit-1',
         });
 
-        assert.equal(inserted?.tenant_id, TENANT_UUID);
+        assert.equal(inserted?.instansi_id, TENANT_UUID);
         assert.equal(inserted?.audit_log_tipe_entitas, 'usulan');
         assert.equal(inserted?.audit_log_id_entitas, ENTITY_UUID);
         assert.equal(inserted?.audit_log_aksi, 'update');

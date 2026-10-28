@@ -3,7 +3,6 @@ import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { catalogInstansiLevelQuery } from '../_shared/eprocMasterConfigTenant.js';
 import {
-    configTenantForInstansiRow,
     masterInstansiId,
     masterInstansiIdList,
 } from '../_shared/eprocMasterInstansiScope.js';
@@ -83,7 +82,6 @@ async function listLevels(knex: Knex, _ctx: Ctx, params: Record<string, unknown>
 /** Tambah katalog. */
 async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
     const instansiId = await masterInstansiId(knex, ctx.userId, raw);
-    const tenantId = await configTenantForInstansiRow(knex, instansiId);
     const payload = parseLevelPayload(raw);
     await assertCatalogUnique(knex, payload, null);
     const hasKet = await knex.schema.hasColumn(STR_TABLE.instansiLevel, 'instansi_level_keterangan');
@@ -103,7 +101,7 @@ async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
         updated_at: knex.fn.now(),
     });
     await writeAudit(knex, {
-        tenantId,
+        tenantId: instansiId,
         entity: 'instansi_level',
         id,
         action: 'insert',
@@ -116,7 +114,6 @@ async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
 /** Ubah katalog. */
 async function updateLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
     const instansiId = await masterInstansiId(knex, ctx.userId, raw);
-    const tenantId = await configTenantForInstansiRow(knex, instansiId);
     const id = uuidOrNull(raw.instansi_level_id);
     if (!id) throw errValidate(STRUKTUR_MSG.LEVEL_REQUIRED);
     const payload = parseLevelPayload(raw);
@@ -136,7 +133,7 @@ async function updateLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
         });
     if (!n) throw errValidate('Data tidak ditemukan.');
     await writeAudit(knex, {
-        tenantId,
+        tenantId: instansiId,
         entity: 'instansi_level',
         id,
         action: 'update',
@@ -150,7 +147,6 @@ async function updateLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
 async function deleteLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
     const scopeIds = await masterInstansiIdList(knex, ctx.userId, raw);
     const instansiId = scopeIds[0] ?? (await masterInstansiId(knex, ctx.userId, raw));
-    const tenantId = await configTenantForInstansiRow(knex, instansiId);
     const id = uuidOrNull(raw.instansi_level_id);
     if (!id) throw errValidate(STRUKTUR_MSG.LEVEL_REQUIRED);
     const instN = Number(
@@ -176,7 +172,7 @@ async function deleteLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
     const n = await catalogInstansiLevelQuery(knex).where({ instansi_level_id: id }).del();
     if (!n) throw errValidate('Data tidak ditemukan.');
     await writeAudit(knex, {
-        tenantId,
+        tenantId: instansiId,
         entity: 'instansi_level',
         id,
         action: 'delete',

@@ -128,11 +128,11 @@ function reraiseDb(err: unknown): never {
     throw err;
 }
 
-/** Tulis jejak audit bila tabel tersedia. */
+/** Tulis jejak audit bila tabel tersedia (`instansiId` = `instansi.instansi_id`). */
 async function audit(
     knex: Knex,
     ctx: Ctx,
-    tenantId: string,
+    instansiId: string,
     entity: string,
     id: string,
     action: string,
@@ -143,7 +143,7 @@ async function audit(
         return;
     }
     await writeAudit(knex, {
-        tenantId,
+        tenantId: instansiId,
         entity,
         id,
         action,
@@ -534,7 +534,7 @@ export async function planGet(knex: Knex, ctx: Ctx, params: Record<string, unkno
         plan_type: flags.plan_type,
         plan_binding: await loadPlanBinding(knex, configTenantId),
         approval: await loadPlanApprovalTimeline(knex, configTenantId, itemId),
-        aktivitas: await loadPlanAktivitas(knex, configTenantId, itemId),
+        aktivitas: await loadPlanAktivitas(knex, instansiIdOf(work), itemId),
     };
 }
 
@@ -599,7 +599,7 @@ export async function planInsert(knex: Knex, ctx: Ctx, params: Record<string, un
         reraiseDb(err);
     }
 
-    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'insert', null, row);
+    await audit(knex, ctx, instansiId, 'plan_item', itemId, 'insert', null, row);
 
     return {
         result: { ok: true, plan_item_id: itemId, plan_item_kode: row.plan_item_kode ?? null },
@@ -659,7 +659,7 @@ export async function planUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
     }
 
     const after = await fetchPaket(knex, instansiId, itemId, work);
-    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'update', before, after);
+    await audit(knex, ctx, instansiId, 'plan_item', itemId, 'update', before, after);
 
     return {
         result: { ok: true, plan_item_id: itemId },
@@ -689,7 +689,7 @@ export async function planSubmit(knex: Knex, ctx: Ctx, params: Record<string, un
     }
 
     const after = await fetchPaket(knex, instansiId, itemId, work);
-    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'submit', before, after);
+    await audit(knex, ctx, instansiId, 'plan_item', itemId, 'submit', before, after);
 
     return {
         result: { ok: true, plan_item_id: itemId, plan_item_status: PLAN_ITEM_STATUS_DIKIRIM },
@@ -711,7 +711,7 @@ export async function planDelete(knex: Knex, ctx: Ctx, params: Record<string, un
     assertItemCanDelete(before.plan_item_status);
 
     await knex('plan_item').where({ plan_item_id: itemId, instansi_id: instansiId }).del();
-    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'delete', before, null);
+    await audit(knex, ctx, instansiId, 'plan_item', itemId, 'delete', before, null);
 
     return {
         result: { ok: true, plan_item_id: itemId },
@@ -847,7 +847,7 @@ export async function planItemInsert(knex: Knex, ctx: Ctx, params: Record<string
         reraiseDb(err);
     }
 
-    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'insert', null, row);
+    await audit(knex, ctx, instansiId, 'plan_item', itemId, 'insert', null, row);
 
     return {
         result: { ok: true, plan_item_id: itemId },
@@ -897,7 +897,7 @@ export async function planItemUpdate(knex: Knex, ctx: Ctx, params: Record<string
     }
 
     const after = await knex('plan_item').where({ plan_item_id: itemId }).first();
-    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'update', before, after);
+    await audit(knex, ctx, instansiId, 'plan_item', itemId, 'update', before, after);
 
     return {
         result: { ok: true, plan_item_id: itemId },
@@ -925,7 +925,7 @@ export async function planItemDelete(knex: Knex, ctx: Ctx, params: Record<string
     assertEditableStatus(header.plan_status, PLAN_MSG.STATUS_ITEM);
 
     await knex('plan_item').where({ plan_item_id: itemId }).del();
-    await audit(knex, ctx, configTenantId, 'plan_item', itemId, 'delete', before, null);
+    await audit(knex, ctx, instansiId, 'plan_item', itemId, 'delete', before, null);
 
     return {
         result: { ok: true, plan_item_id: itemId },

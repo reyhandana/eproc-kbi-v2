@@ -113,7 +113,7 @@ async function workOf(
     return resolveRequestWorkContext(knex, { userId: ctx.userId }, params);
 }
 
-/** Scope actor: instansi untuk tabel paket, tenant konfigurasi untuk MD/vendor. */
+/** Scope actor: `instansiId` = penempatan jabatan (paket, PR, organisasi, MD); `tenantId` = legacy config (flags). */
 async function scopeOf(
     knex: Knex,
     ctx: { userId: string },
@@ -127,22 +127,22 @@ async function scopeOf(
  * Scope PR lewat organisasi.instansi_id (kolom request.instansi_id sudah dihapus skrip 386).
  * Query harus memakai alias `r` untuk request.
  */
-function joinRequestAtTenant(knex: Knex, tenantId: string): Knex.QueryBuilder {
+function joinRequestAtTenant(knex: Knex, scopeInstansiId: string): Knex.QueryBuilder {
     return knex('request as r')
         .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id')
-        .where({ 'org.instansi_id': tenantId });
+        .where({ 'org.instansi_id': scopeInstansiId });
 }
 
-/** True bila organisasi PR berada pada tenant konfigurasi actor. */
-async function requestBelongsToTenant(
+/** True bila organisasi PR berada pada instansi actor (GTN / penempatan jabatan). */
+async function requestBelongsToInstansi(
     knex: Knex,
-    tenantId: string,
+    scopeInstansiId: string,
     organisasiId: unknown,
 ): Promise<boolean> {
     const oid = String(organisasiId ?? '').trim();
     if (!oid || !(await knex.schema.hasTable(STR_TABLE.organisasi))) return false;
     const hit = await knex(STR_TABLE.organisasi)
-        .where({ organisasi_id: oid, instansi_id: tenantId })
+        .where({ organisasi_id: oid, instansi_id: scopeInstansiId })
         .first('organisasi_id');
     return Boolean(hit);
 }
@@ -527,11 +527,8 @@ async function validateAndLockSources(
     items: ItemInput[],
     excludeProcReqId: string | null,
 ): Promise<void> {
-    const instRow = (await trx('instansi').where({ instansi_id: instansiId }).first('tenant_id')) as
-        | { instansi_id?: string }
-        | undefined;
-    const configTenantId = String(instRow?.instansi_id ?? '').trim();
-    if (!configTenantId) {
+    const scopeInstansiId = String(instansiId ?? '').trim();
+    if (!scopeInstansiId) {
         throw errValidate(PROC_REQ_MSG.TENANT);
     }
     if (items.length === 0) {
@@ -571,7 +568,7 @@ async function validateAndLockSources(
                JOIN organisasi o ON o.organisasi_id = r.organisasi_id
               WHERE o.instansi_id = ? AND li.request_lingkup_item_id = ANY(?::uuid[])
               FOR UPDATE OF li`,
-            [configTenantId, [...prIds]],
+            [scopeInstansiId, [...prIds]],
         )) as { rows: { id: string; qty: string | number; request_id: string; status: string }[] };
         for (const r of res.rows) {
             prRows.set(String(r.id), { qty: Number(r.qty), request_id: String(r.request_id), status: String(r.status) });
@@ -744,7 +741,7 @@ export async function procReqList(knex: Knex, ctx: Ctx, params: Params) {
     for (const row of rows) {
         const apiRow = (paketRowToProcReqApi(row) ?? row) as Record<string, unknown>;
         const afterDue = await promoteScheduledIfDue(knex, ctx, instansiId, apiRow);
-        synced.push(await syncProcReqApproval(knex, ctx as unknown as EprocCtx, tenantId, afterDue));
+        synced.push(await syncProcReqApproval(knex, ctx as unknown as EprocCtx, instansiId, afterDue));
     }
 
     const tahunRows = (await knex('paket as p')
@@ -1044,18 +1041,18 @@ export async function procReqGet(knex: Knex, ctx: Ctx, params: Params) {
     const id = requireUuid(params.proc_req_id);
     let row = await fetchProcReq(knex, instansiId, id);
     row = await promoteScheduledIfDue(knex, ctx, instansiId, row);
-    row = await syncProcReqApproval(knex, ctx as unknown as EprocCtx, tenantId, row);
+    row = await syncProcReqApproval(knex, ctx as unknown as EprocCtx, instansiId, row);
 
     const metode = row.metode_id
-        ? await knex(MD_TABLE.metode).where({ metode_id: row.metode_id, instansi_id: tenantId }).first('metode_nama', 'metode_kode')
+        ? await knex(MD_TABLE.metode).where({ metode_id: row.metode_id, instansi_id: instansiId }).first('metode_nama', 'metode_kode')
         : null;
     const jenis = row.jenis_pengadaan_id && (await knex.schema.hasTable(MD_TABLE.jenisPengadaan))
         ? await knex(MD_TABLE.jenisPengadaan)
-              .where({ jenis_pengadaan_id: row.jenis_pengadaan_id, instansi_id: tenantId })
+              .where({ jenis_pengadaan_id: row.jenis_pengadaan_id, instansi_id: instansiId })
               .first('jenis_pengadaan_nama')
         : null;
     const org = row.organisasi_id
-        ? await knex(STR_TABLE.organisasi).where({ organisasi_id: row.organisasi_id, instansi_id: tenantId }).first('organisasi_nama')
+        ? await knex(STR_TABLE.organisasi).where({ organisasi_id: row.organisasi_id, instansi_id: instansiId }).first('organisasi_nama')
         : null;
 
     // Item + sumber (PR: nomor/judul PR + total & sisa; RUP: kode/nama paket).
@@ -1177,8 +1174,8 @@ export async function procReqGet(knex: Knex, ctx: Ctx, params: Params) {
     const history = await knex('paket_status_history').where({ paket_id: id }).orderBy('created_at', 'desc').limit(20);
     const summaryPengadaan = await loadPaketSummaryPengadaan(knex, id, row as Record<string, unknown>, peserta, tahap as Record<string, unknown>[]);
 
-    const approval = await loadProcReqApprovalTimeline(knex, tenantId, id);
-    const aktivitas = await loadProcReqAktivitas(knex, tenantId, id, approval.steps);
+    const approval = await loadProcReqApprovalTimeline(knex, instansiId, id);
+    const aktivitas = await loadProcReqAktivitas(knex, instansiId, id, approval.steps);
 
     /** Ruang lingkup + assignment item (mode multi). */
     let lingkup: Record<string, unknown>[] = [];
@@ -1247,7 +1244,7 @@ export async function procReqGet(knex: Knex, ctx: Ctx, params: Params) {
 async function resolveOrganisasi(
     knex: Knex,
     ctx: Ctx,
-    tenantId: string,
+    scopeInstansiId: string,
     params: Params,
 ): Promise<{ organisasi_id: string | null; unit_id: string | null }> {
     let orgId = parseOptionalUuid(params.organisasi_id);
@@ -1263,7 +1260,7 @@ async function resolveOrganisasi(
         return { organisasi_id: null, unit_id: null };
     }
     const org = await knex(STR_TABLE.organisasi)
-        .where({ organisasi_id: orgId, instansi_id: tenantId })
+        .where({ organisasi_id: orgId, instansi_id: scopeInstansiId })
         .first('organisasi_id', 'organisasi_kode');
     if (!org) {
         throw errValidate('Unit kerja tidak ditemukan.');
@@ -1298,10 +1295,10 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
     const items = parseItems(params.items);
 
     const metodeId = parseOptionalUuid(params.metode_id);
-    if (metodeId && !(await knex(MD_TABLE.metode).where({ metode_id: metodeId, instansi_id: tenantId }).first())) {
+    if (metodeId && !(await knex(MD_TABLE.metode).where({ metode_id: metodeId, instansi_id: instansiId }).first())) {
         throw errValidate(PROC_REQ_MSG.METODE_REQUIRED);
     }
-    const org = await resolveOrganisasi(knex, ctx, tenantId, params);
+    const org = await resolveOrganisasi(knex, ctx, instansiId, params);
     const tahun =
         Number.isInteger(Number(params.tahun_anggaran)) && Number(params.tahun_anggaran) > 0
             ? Number(params.tahun_anggaran)
@@ -1314,7 +1311,7 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
     const vendorIds = [...new Set((Array.isArray(params.vendor_ids) ? params.vendor_ids : []).map((v) => requireUuid(v)))];
     if (vendorIds.length > 0) {
         const aktif = await knex('vendor')
-            .where({ instansi_id: tenantId, vendor_status: 'active' })
+            .where({ instansi_id: instansiId, vendor_status: 'active' })
             .whereIn('vendor_id', vendorIds)
             .count({ c: '*' })
             .first();
@@ -1581,7 +1578,7 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
         reraiseDb(err);
     }
 
-    await audit(knex, ctx, tenantId, procReqId, mode, existing, { ...header, items: items.length });
+    await audit(knex, ctx, instansiId, procReqId, mode, existing, { ...header, items: items.length });
     const saved = await fetchProcReq(knex, instansiId, procReqId);
     return {
         result: { ok: true, proc_req_id: procReqId, proc_req_nomor: saved.proc_req_nomor },
@@ -1684,7 +1681,7 @@ export async function procReqSubmit(knex: Knex, ctx: Ctx, params: Params) {
             throw mapped;
         }
     }
-    await audit(knex, ctx, tenantId, id, 'submit', row, { paket_status: 'pending' });
+    await audit(knex, ctx, instansiId, id, 'submit', row, { paket_status: 'pending' });
     return { result: { ok: true, proc_req_id: id, proc_req_status: 'pending' }, message: 'Paket diajukan untuk review.' };
 }
 
@@ -1696,7 +1693,7 @@ export async function procReqDelete(knex: Knex, ctx: Ctx, params: Params) {
     const row = await fetchProcReq(knex, instansiId, id);
     assertProcReqDeletable(row.proc_req_status);
     await knex('paket').where({ paket_id: id, instansi_id: instansiId }).del();
-    await audit(knex, ctx, tenantId, id, 'delete', row, null);
+    await audit(knex, ctx, instansiId, id, 'delete', row, null);
     return { result: { ok: true }, message: 'Procurement Request dihapus.' };
 }
 
@@ -1718,7 +1715,7 @@ export async function procReqCancel(knex: Knex, ctx: Ctx, params: Params) {
         });
         await writeHistory(trx, tenantId, id, String(row.proc_req_status), 'dibatalkan', ctx.userId, alasan);
     });
-    await audit(knex, ctx, tenantId, id, 'cancel', row, { paket_status: 'dibatalkan', alasan });
+    await audit(knex, ctx, instansiId, id, 'cancel', row, { paket_status: 'dibatalkan', alasan });
     return { result: { ok: true, paket_status: 'dibatalkan' }, message: 'Procurement Request dibatalkan.' };
 }
 
@@ -1754,7 +1751,7 @@ export async function procReqPublish(knex: Knex, ctx: Ctx, params: Params) {
             updated_at: trx.fn.now(),
         });
     });
-    await audit(knex, ctx, tenantId, id, 'publish_schedule', row, {
+    await audit(knex, ctx, instansiId, id, 'publish_schedule', row, {
         mode: 'terjadwal',
         tgl_publish: at.toISOString(),
     });
@@ -1783,7 +1780,7 @@ export async function procReqRequestPicklist(knex: Knex, ctx: Ctx, params: Param
     if (!(await knex.schema.hasTable(STR_TABLE.organisasi))) {
         return [];
     }
-    let q = joinRequestAtTenant(knex, tenantId).where({ 'r.request_status': 'disetujui' });
+    let q = joinRequestAtTenant(knex, instansiId).where({ 'r.request_status': 'disetujui' });
     q = applyKeywordIlike(q, keyword, ['r.request_judul', 'r.request_nomor']);
     const rows = (await q
         .orderBy('r.updated_at', 'desc')
@@ -1825,7 +1822,7 @@ export async function procReqRequestPicklist(knex: Knex, ctx: Ctx, params: Param
 }
 
 /** Header PR untuk mengisi form ProcReq (field yang selaras dengan request-edit). */
-async function loadRequestHeaderForProc(knex: Knex, tenantId: string, requestId: string) {
+async function loadRequestHeaderForProc(knex: Knex, scopeInstansiId: string, requestId: string) {
     const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
     const cols = [
         'request_id',
@@ -1850,7 +1847,7 @@ async function loadRequestHeaderForProc(knex: Knex, tenantId: string, requestId:
     if (!r || String(r.request_status) !== 'disetujui') {
         throw errValidate(PROC_REQ_MSG.PR_BELUM_SETUJU);
     }
-    if (hasOrgCol && !(await requestBelongsToTenant(knex, tenantId, r.organisasi_id))) {
+    if (hasOrgCol && !(await requestBelongsToInstansi(knex, scopeInstansiId, r.organisasi_id))) {
         throw errValidate(PROC_REQ_MSG.PR_BELUM_SETUJU);
     }
     const detail =
@@ -1875,7 +1872,7 @@ async function loadRequestHeaderForProc(knex: Knex, tenantId: string, requestId:
     }
     if (!organisasiId && unitKode && (await knex.schema.hasTable(STR_TABLE.organisasi))) {
         const orgByKode = await knex(STR_TABLE.organisasi)
-            .where({ instansi_id: tenantId, organisasi_kode: unitKode })
+            .where({ instansi_id: scopeInstansiId, organisasi_kode: unitKode })
             .first('organisasi_id');
         if (orgByKode?.organisasi_id) organisasiId = String(orgByKode.organisasi_id);
     }
@@ -1911,7 +1908,7 @@ export async function procReqRequestItems(knex: Knex, ctx: Ctx, params: Params) 
     const { work, tenantId, instansiId } = await scopeOf(knex, ctx, params);
     const requestId = requireUuid(params.request_id);
     const excludeId = parseOptionalUuid(params.exclude_paket_id ?? params.exclude_proc_req_id);
-    const header = await loadRequestHeaderForProc(knex, tenantId, requestId);
+    const header = await loadRequestHeaderForProc(knex, instansiId, requestId);
     const hasMdItemCol = await knex.schema.hasColumn('request_lingkup_item', 'item_id');
     const hasSpesCol = await knex.schema.hasColumn('request_lingkup_item', 'request_lingkup_item_spesifikasi');
     const itemSelect: string[] = [
@@ -2001,7 +1998,7 @@ export async function procReqAvailableItems(knex: Knex, ctx: Ctx, params: Params
         .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
         .join('request as r', 'r.request_id', 'l.request_id')
         .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id')
-        .where({ 'org.instansi_id': tenantId, 'r.request_status': 'disetujui' });
+        .where({ 'org.instansi_id': instansiId, 'r.request_status': 'disetujui' });
 
     if (unitFilter) {
         if (/^[0-9a-f-]{36}$/i.test(unitFilter) && hasOrgCol) {
@@ -2046,7 +2043,7 @@ export async function procReqAvailableItems(knex: Knex, ctx: Ctx, params: Params
     const orgMap = new Map<string, string>();
     if (orgIds.length && (await knex.schema.hasTable(STR_TABLE.organisasi))) {
         const orgs = (await knex(STR_TABLE.organisasi)
-            .where({ instansi_id: tenantId })
+            .where({ instansi_id: instansiId })
             .whereIn('organisasi_id', orgIds)
             .select('organisasi_id', 'organisasi_nama')) as { organisasi_id: string; organisasi_nama: string }[];
         for (const o of orgs) orgMap.set(String(o.organisasi_id), String(o.organisasi_nama));
@@ -2115,7 +2112,7 @@ export async function procReqPlanItemPicklist(knex: Knex, ctx: Ctx, params: Para
         ? new Set(
               ((await knex('request as r')
                   .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id')
-                  .where({ 'org.instansi_id': tenantId })
+                  .where({ 'org.instansi_id': instansiId })
                   .whereIn('r.plan_item_id', ids)
                   .whereNot({ 'r.request_status': 'ditolak' })
                   .select('r.plan_item_id')) as { plan_item_id: string }[]).map((r) => String(r.plan_item_id)),
@@ -2146,7 +2143,7 @@ export async function procReqTahapDefault(knex: Knex, ctx: Ctx, params: Params) 
     const metodeId = requireUuid(params.metode_id, PROC_REQ_MSG.METODE_REQUIRED);
     const rows = (await knex(`${MD_TABLE.metodeTahap} as mt`)
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'mt.tahap_id')
-        .where({ 'mt.instansi_id': tenantId, 'mt.metode_id': metodeId, 'mt.metode_tahap_default': true })
+        .where({ 'mt.instansi_id': instansiId, 'mt.metode_id': metodeId, 'mt.metode_tahap_default': true })
         .orderBy('mt.metode_tahap_urutan', 'asc')
         .select('t.tahap_id', 't.tahap_kode', 't.tahap_nama', 't.default_day', 'mt.metode_tahap_urutan as urutan', 'mt.metode_tahap_wajib as wajib')) as Record<string, unknown>[];
     return rows;
@@ -2195,7 +2192,7 @@ export async function procReqDokumenInsert(knex: Knex, ctx: Ctx, params: Params)
         row.akses = akses;
     }
     await knex('paket_dokumen').insert(row);
-    await audit(knex, ctx, tenantId, procReqId, 'dokumen_insert', null, row);
+    await audit(knex, ctx, instansiId, procReqId, 'dokumen_insert', null, row);
 
     return {
         result: { ok: true, paket_dokumen_id: id },
@@ -2219,7 +2216,7 @@ export async function procReqDokumenDelete(knex: Knex, ctx: Ctx, params: Params)
         throw errValidate(PROC_REQ_MSG.NOT_FOUND);
     }
     await knex('paket_dokumen').where({ paket_dokumen_id: dokumenId }).del();
-    await audit(knex, ctx, tenantId, procReqId, 'dokumen_delete', before, null);
+    await audit(knex, ctx, instansiId, procReqId, 'dokumen_delete', before, null);
 
     return {
         result: { ok: true },
@@ -2232,7 +2229,7 @@ export async function procReqPersyaratanDefault(knex: Knex, ctx: Ctx, params: Pa
     const { work, tenantId, instansiId } = await scopeOf(knex, ctx, params);
     const metodeId = requireUuid(params.metode_id, PROC_REQ_MSG.METODE_REQUIRED);
     return knex(MD_TABLE.dokumenMetode)
-        .where({ instansi_id: tenantId, metode_id: metodeId })
+        .where({ instansi_id: instansiId, metode_id: metodeId })
         .orderBy('dokumen_metode_nama', 'asc')
         .select('dokumen_metode_nama as nama', 'dokumen_metode_wajib as wajib');
 }
@@ -2255,7 +2252,7 @@ export async function procReqVendorPicklist(knex: Knex, ctx: Ctx, params: Params
               .split(',')
               .map((x) => x.trim())
               .filter(Boolean);
-    let q = knex('vendor as v').where({ 'v.instansi_id': tenantId, 'v.vendor_status': 'active' });
+    let q = knex('vendor as v').where({ 'v.instansi_id': instansiId, 'v.vendor_status': 'active' });
     q = applyKeywordIlike(q, keyword, [
         'v.vendor_nama',
         'v.vendor_npwp',
@@ -2271,7 +2268,7 @@ export async function procReqVendorPicklist(knex: Knex, ctx: Ctx, params: Params
             void this.select(knex.raw('1'))
                 .from('vendor_detail as vd')
                 .whereRaw('vd.vendor_id = v.vendor_id')
-                .andWhere('vd.instansi_id', tenantId)
+                .andWhere('vd.instansi_id', instansiId)
                 .where(function overlap() {
                     for (const kode of kbliCodes) {
                         void this.orWhereRaw('? = ANY(vd.vendor_kbli)', [kode]);
@@ -2305,5 +2302,5 @@ export async function procReqVendorPicklist(knex: Knex, ctx: Ctx, params: Params
 /** Picklist master item aktif untuk baris item ProcReq. */
 export async function procReqItemPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const { work, tenantId, instansiId } = await scopeOf(knex, ctx, params);
-    return listMdItemPicklist(knex, tenantId, params);
+    return listMdItemPicklist(knex, instansiId, params);
 }

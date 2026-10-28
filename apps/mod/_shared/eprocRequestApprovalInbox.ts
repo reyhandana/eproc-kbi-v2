@@ -12,7 +12,7 @@ import {
     REQUEST_TIPE_DOKUMEN,
     syncRequestApproval,
 } from './eprocRequestApproval.js';
-import { resolveRequestWorkContext } from './eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from './eprocRequestWorkContext.js';
 import { loadRequestLingkupTree } from './eprocRequestService.js';
 import { mapInstanceStatusOut } from './eprocWorkflowEngine.js';
 import { WF_TABLE } from './eprocWorkflowTypes.js';
@@ -108,14 +108,17 @@ export function decisionMessage(keputusan: Keputusan): string {
 /** Tahun PR: tanggal pengajuan, fallback tanggal dibuat. */
 const REQUEST_TAHUN_SQL = 'EXTRACT(YEAR FROM COALESCE(r.request_tanggal, r.created_at))::int';
 
-/** Tenant konfigurasi workflow/MD dari penempatan jabatan aktif. */
-async function configTenantOf(
+/** `instansi_id` penempatan jabatan — selaras kolom `workflow_*` (bukan `config_tenant_id`). */
+async function instansiOf(
     knex: Knex,
     ctx: RequestApprovalInboxCtx,
     params: Params,
 ): Promise<string> {
-    const work = await resolveRequestWorkContext(knex, { userId: ctx.userId }, params ?? {});
-    return work.config_tenant_id;
+    try {
+        return await resolveActorInstansiId(knex, ctx.userId, params ?? {});
+    } catch {
+        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
+    }
 }
 
 /** Ekspresi tahun; tanpa kolom tanggal pakai tahun created_at. */
@@ -149,11 +152,11 @@ async function assertSchema(knex: Knex): Promise<void> {
     }
 }
 
-/** Tulis jejak audit entitas request bila tabel tersedia. */
+/** Tulis jejak audit entitas request bila tabel tersedia (`instansiId` = `instansi.instansi_id`). */
 async function audit(
     knex: Knex,
     ctx: RequestApprovalInboxCtx,
-    tenantId: string,
+    instansiId: string,
     id: string,
     action: string,
     after?: unknown,
@@ -162,7 +165,7 @@ async function audit(
         return;
     }
     await writeAudit(knex, {
-        tenantId,
+        tenantId: instansiId,
         entity: 'request',
         id,
         action,
@@ -280,7 +283,7 @@ export async function approvalGet(
     params: Params,
 ): Promise<Record<string, unknown>> {
     await assertSchema(knex);
-    const tenantId = await configTenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tugasId = requireUuid(params.approval_tugas_id, REQUEST_APPROVAL_MSG.TUGAS_REQUIRED);
     const { tugas, instance } = await ownTugas(knex, tenantId, tugasId, ctx.userId);
     const requestId = String(instance.approval_instance_dokumen_id);
@@ -308,7 +311,11 @@ export async function approvalGet(
         },
         request,
         approval: await loadRequestApprovalTimeline(knex, tenantId, requestId),
-        aktivitas: await loadRequestApprovalAktivitas(knex, tenantId, requestId),
+        aktivitas: await loadRequestApprovalAktivitas(
+            knex,
+            String(request.instansi_id ?? tenantId),
+            requestId,
+        ),
         boleh_memutuskan: boleh,
         available_actions: available.actions,
         next_routing: available.next_routing,
@@ -322,7 +329,7 @@ export async function approvalDecide(
     params: Params,
 ): Promise<{ result: Record<string, unknown>; message: string }> {
     await assertSchema(knex);
-    const tenantId = await configTenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tugasId = requireUuid(params.approval_tugas_id, REQUEST_APPROVAL_MSG.TUGAS_REQUIRED);
     const keputusan = parseKeputusan(params.keputusan);
     const catatan = parseCatatan(keputusan, params.catatan);
@@ -330,6 +337,7 @@ export async function approvalDecide(
 
     let requestId = '';
     let finalStatus = '';
+    let auditInstansiId = '';
     try {
         await knex.transaction(async (trx) => {
             const { instance } = await ownTugas(trx, tenantId, tugasId, ctx.userId);
@@ -347,13 +355,20 @@ export async function approvalDecide(
             if (!row) {
                 throw errValidate(REQUEST_APPROVAL_MSG.REQUEST_HILANG);
             }
+            auditInstansiId = String(row.instansi_id ?? '').trim();
             const synced = await syncRequestApproval(trx, ctx as unknown as EprocCtx, tenantId, row, ctx.userId);
             finalStatus = String(synced.request_status);
         });
     } catch (err) {
         mapDecideError(err);
     }
-    await audit(knex, ctx, tenantId, requestId, `approval_${keputusan}`, {
+    if (auditInstansiId === '') {
+        const hdr = (await knex('request').where({ request_id: requestId }).first('instansi_id')) as
+            | { instansi_id?: unknown }
+            | undefined;
+        auditInstansiId = String(hdr?.instansi_id ?? '').trim();
+    }
+    await audit(knex, ctx, auditInstansiId, requestId, `approval_${keputusan}`, {
         keputusan,
         catatan,
         next_routing: nextRouting,

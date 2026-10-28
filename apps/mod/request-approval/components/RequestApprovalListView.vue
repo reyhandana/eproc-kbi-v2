@@ -455,7 +455,6 @@ defineExpose({ reload: loadRows });
                 <i :class="TUGAS_ICON[data.approval_tugas_status] || 'pi pi-circle'" aria-hidden="true"></i>
                 {{ TUGAS_LABEL[data.approval_tugas_status] || data.approval_tugas_status }}
               </span>
-              <span class="pl-sub">Langkah {{ data.approval_tugas_urutan }}</span>
             </template>
           </Column>
           <Column header="Aksi" style="width: 4.5rem">

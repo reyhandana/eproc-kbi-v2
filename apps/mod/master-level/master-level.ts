@@ -3,7 +3,6 @@ import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { catalogInstansiLevelQuery } from '../_shared/eprocMasterConfigTenant.js';
 import {
-    configTenantForInstansiRow,
     masterInstansiId,
 } from '../_shared/eprocMasterInstansiScope.js';
 import { STR_TABLE, STRUKTUR_MSG, trimStr, uuidOrNull } from '../_shared/eprocStruktur.js';
@@ -104,7 +103,6 @@ async function listJenjang(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 /** Tambah jenjang. */
 async function insertJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
     const instansiId = await masterInstansiId(knex, ctx.userId, raw);
-    const configTenantId = await configTenantForInstansiRow(knex, instansiId);
     const payload = parseJenjangPayload(raw);
     await assertLevelInstansi(knex, payload.instansi_level_id);
     await assertJenjangUnique(knex, instansiId, payload, null);
@@ -119,7 +117,7 @@ async function insertJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>)
         updated_at: knex.fn.now(),
     });
     await writeAudit(knex, {
-        tenantId: configTenantId,
+        tenantId: instansiId,
         entity: 'organisasi_level',
         id,
         action: 'insert',
@@ -132,7 +130,6 @@ async function insertJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>)
 /** Ubah jenjang. */
 async function updateJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
     const instansiId = await masterInstansiId(knex, ctx.userId, raw);
-    const configTenantId = await configTenantForInstansiRow(knex, instansiId);
     const id = uuidOrNull(raw.organisasi_level_id);
     if (!id) throw errValidate('Jenjang wajib dipilih.');
     const payload = parseJenjangPayload(raw);
@@ -153,7 +150,7 @@ async function updateJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>)
             updated_at: knex.fn.now(),
         });
     await writeAudit(knex, {
-        tenantId: configTenantId,
+        tenantId: instansiId,
         entity: 'organisasi_level',
         id,
         action: 'update',
@@ -166,7 +163,6 @@ async function updateJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>)
 /** Hapus jenjang jika tidak ada unit dengan sort yang sama. */
 async function deleteJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
     const instansiId = await masterInstansiId(knex, ctx.userId, raw);
-    const configTenantId = await configTenantForInstansiRow(knex, instansiId);
     const id = uuidOrNull(raw.organisasi_level_id);
     if (!id) throw errValidate('Jenjang wajib dipilih.');
     const row = await jenjangInInstansi(knex, instansiId)
@@ -187,7 +183,7 @@ async function deleteJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>)
     if (used > 0) throw errValidate(STRUKTUR_MSG.STILL_REFERENCED);
     await knex(STR_TABLE.organisasiLevel).where({ organisasi_level_id: id, instansi_id: instansiId }).del();
     await writeAudit(knex, {
-        tenantId: configTenantId,
+        tenantId: instansiId,
         entity: 'organisasi_level',
         id,
         action: 'delete',

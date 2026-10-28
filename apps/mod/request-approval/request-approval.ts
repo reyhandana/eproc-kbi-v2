@@ -6,7 +6,7 @@ import {
     REQUEST_APPROVAL_MSG,
 } from '../_shared/eprocRequestApprovalInbox.js';
 import { REQUEST_TIPE_DOKUMEN } from '../_shared/eprocRequestApproval.js';
-import { resolveRequestWorkContext } from '../_shared/eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { WF_TABLE } from '../_shared/eprocWorkflowTypes.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
@@ -35,10 +35,13 @@ const REQUEST_TAHUN_SQL = 'EXTRACT(YEAR FROM COALESCE(r.request_tanggal, r.creat
 /** Cache ada-tidaknya kolom request_nomor. */
 let nomorColumnCache: boolean | null = null;
 
-/** Tenant konfigurasi workflow/MD dari penempatan jabatan aktif (auto bila hanya satu). */
-async function configTenantOf(knex: Knex, ctx: Ctx, params: Params): Promise<string> {
-    const work = await resolveRequestWorkContext(knex, { userId: ctx.userId }, params ?? {});
-    return work.config_tenant_id;
+/** `instansi_id` penempatan jabatan — selaras kolom `workflow_*` (bukan `config_tenant_id`). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Params): Promise<string> {
+    try {
+        return await resolveActorInstansiId(knex, ctx.userId, params ?? {});
+    } catch {
+        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
+    }
 }
 
 /** Ambil angka count/sum Knex. */
@@ -109,7 +112,7 @@ async function hasNomorColumn(knex: Knex): Promise<boolean> {
 /** Daftar tugas approval PR milik user: filter, urut, paginasi + ringkasan personal. */
 async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = await configTenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const status = parseApprovalStatus(params.status ?? params.filter);
     const keyword = String(params.keyword ?? '').trim();

@@ -49,7 +49,7 @@ async function assertSchema(knex: Knex): Promise<void> {
 /** Map alokasi aktif per request_id (qty dialokasi + status). */
 async function loadAlokasiMap(
     knex: Knex,
-    tenantId: string,
+    scopeInstansiId: string,
     requestIds: string[],
 ): Promise<Map<string, { qty: number; total: number; status: 'belum' | 'sebagian' | 'penuh' }>> {
     const map = new Map<string, { qty: number; total: number; status: 'belum' | 'sebagian' | 'penuh' }>();
@@ -80,7 +80,7 @@ async function loadAlokasiMap(
         .join('paket as p', 'p.paket_id', 'i.paket_id')
         .join('request_lingkup_item as li', 'li.request_lingkup_item_id', 's.request_lingkup_item_id')
         .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
-        .where('p.instansi_id', tenantId)
+        .where('p.instansi_id', scopeInstansiId)
         .whereIn('l.request_id', requestIds)
         .whereNotIn('p.paket_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI])
         .groupBy('l.request_id')
@@ -157,7 +157,7 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
     if (!hasOrgTable) {
         throw errValidate(INBOX_MSG.NOT_AVAILABLE);
     }
-    const configTenantId = work.config_tenant_id;
+    const scopeInstansiId = work.instansi_id;
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const unitId = String(params.organisasi_id ?? '').trim();
@@ -191,7 +191,7 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
     }[]).map((r) => ({ id: String(r.request_id), reviewed: r.request_reviewed_at }));
 
     const allIds = baseIds.map((x) => x.id);
-    const alokasiAll = await loadAlokasiMap(knex, configTenantId, allIds);
+    const alokasiAll = await loadAlokasiMap(knex, scopeInstansiId, allIds);
     const statusCounts: Record<string, number> = {
         menunggu_review: 0,
         siap_dikonsolidasi: 0,
@@ -266,7 +266,7 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
 
     const rows = (await pageQ.select(selectCols)) as Record<string, unknown>[];
     const jenisMap = await loadItemJenisMap(knex, pageIds);
-    const alokasiPage = await loadAlokasiMap(knex, configTenantId, pageIds);
+    const alokasiPage = await loadAlokasiMap(knex, scopeInstansiId, pageIds);
     const enriched = rows.map((r) => enrichRow(r, alokasiPage, jenisMap));
 
     if (!sort) {
@@ -316,7 +316,7 @@ async function inboxGet(knex: Knex, ctx: Ctx, params: Params) {
     if (!(await knex.schema.hasTable(STR_TABLE.organisasi))) {
         throw errValidate(INBOX_MSG.NOT_AVAILABLE);
     }
-    const configTenantId = work.config_tenant_id;
+    const scopeInstansiId = work.instansi_id;
     const requestId = String(params.request_id ?? '').trim();
     if (!/^[0-9a-f-]{36}$/i.test(requestId)) {
         throw errValidate(INBOX_MSG.CHECK_FAILED);
@@ -328,7 +328,7 @@ async function inboxGet(knex: Knex, ctx: Ctx, params: Params) {
 
     if (!row) throw errValidate(INBOX_MSG.NOT_FOUND);
 
-    const alokasi = await loadAlokasiMap(knex, configTenantId, [requestId]);
+    const alokasi = await loadAlokasiMap(knex, scopeInstansiId, [requestId]);
     const jenisMap = await loadItemJenisMap(knex, [requestId]);
     const header = enrichRow(row, alokasi, jenisMap);
 
@@ -354,7 +354,7 @@ async function inboxGet(knex: Knex, ctx: Ctx, params: Params) {
                 .whereIn('s.request_lingkup_item_id', itemIds)
                 .whereNotIn('p.paket_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI]);
             if (await knex.schema.hasColumn('paket', 'instansi_id')) {
-                aq = aq.where('p.instansi_id', configTenantId);
+                aq = aq.where('p.instansi_id', scopeInstansiId);
             }
             const alloc = (await aq
                 .groupBy('s.request_lingkup_item_id')

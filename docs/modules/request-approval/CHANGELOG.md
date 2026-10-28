@@ -1,5 +1,15 @@
 # Changelog: request-approval
 
+## 2026-10-29 — daftar tanpa subteks Langkah N
+
+### Changed
+- Kolom Status daftar inbox: hanya pil status tugas (subteks «Langkah …» dihapus).
+
+## 2026-10-29 — inbox kosong approver GTN
+
+### Fixed
+- `approval_list` / `approval_get` / `approval_decide` memfilter `workflow_*` dengan `instansi_id` penempatan jabatan (selaras WME), bukan `config_tenant_id` (`instansi.tenant_id`).
+
 ## 2026-10-28 — kolom daftar: Konseptor + Anggaran
 
 ### Changed

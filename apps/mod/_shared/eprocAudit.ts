@@ -2,6 +2,7 @@ import type { Knex } from 'knex';
 
 /** Parameter insert jejak audit append-only domain. */
 export type WriteAuditParams = {
+    /** Nilai untuk kolom `audit_log.instansi_id` (FK ke `instansi.instansi_id`, bukan `instansi.tenant_id`). */
     tenantId: string;
     entity: string;
     id: string;

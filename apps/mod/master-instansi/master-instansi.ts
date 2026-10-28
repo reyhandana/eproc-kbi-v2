@@ -162,7 +162,7 @@ async function insertInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
             updated_at: now,
         });
         await writeAudit(trx, {
-            tenantId: configTenantId,
+            tenantId: instansiId,
             entity: 'instansi',
             id: instansiId,
             action: 'insert',
@@ -178,7 +178,6 @@ async function updateInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
     const instansiId = uuidOrNull(raw.instansi_id);
     if (!instansiId) throw errValidate('Instansi wajib dipilih.');
     await assertInstansiInScope(knex, ctx.userId, instansiId, raw);
-    const configTenantId = await configTenantForInstansiRow(knex, instansiId);
     const scopeIds = await masterInstansiIdList(knex, ctx.userId, raw);
     const payload = parseInstansiPayload(raw);
     await assertLevelInCatalog(knex, payload.level_instansi_id);
@@ -198,7 +197,7 @@ async function updateInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
         });
     if (!n) throw errValidate('Data tidak ditemukan.');
     await writeAudit(knex, {
-        tenantId: configTenantId,
+        tenantId: instansiId,
         entity: 'instansi',
         id: instansiId,
         action: 'update',
@@ -213,7 +212,6 @@ async function deleteInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
     const instansiId = uuidOrNull(raw.instansi_id);
     if (!instansiId) throw errValidate('Instansi wajib dipilih.');
     await assertInstansiInScope(knex, ctx.userId, instansiId, raw);
-    const configTenantId = await configTenantForInstansiRow(knex, instansiId);
     const orgN = Number(
         (await knex(STR_TABLE.organisasi).where({ instansi_id: instansiId }).count('* as c').first())?.c ?? 0,
     );
@@ -229,7 +227,7 @@ async function deleteInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
     const n = await knex(STR_TABLE.instansi).where({ instansi_id: instansiId }).del();
     if (!n) throw errValidate('Data tidak ditemukan.');
     await writeAudit(knex, {
-        tenantId: configTenantId,
+        tenantId: instansiId,
         entity: 'instansi',
         id: instansiId,
         action: 'delete',

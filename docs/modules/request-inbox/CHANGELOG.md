@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29 — status alokasi paket (instansi penempatan)
+
+### Fixed
+- Perhitungan alokasi aktif (`loadAlokasiMap`, `inbox_get` item, `eprocRequestInboxReview.loadAlokasiStatus`) memakai `instansi_id` penempatan jabatan actor — sama dengan `paket.instansi_id` — bukan `config_tenant_id`. PR yang sudah dialokasi penuh ke paket tidak lagi tampil **Siap Dikonsolidasi**; status turunan menjadi **Diproses**.
+
 ## 2026-10-28 — RBAC approver-pengadaan
 
 ### Added
