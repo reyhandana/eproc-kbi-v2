@@ -1,5 +1,10 @@
 # Changelog: vendor-profile-edit
 
+## 2026-10-28 — perbaikan import CSS
+
+### Fixed
+- `vendor-profile-edit.vue` mengimpor `vendor-profile-edit.css` (bukan `vendor-edit.css` dari modul admin) agar Vite build resolve.
+
 ## 2026-10-25 — Dokumen Kelengkapan
 
 ### Added

@@ -28,7 +28,7 @@ import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import RefStatusTag from './components/RefStatusTag.vue';
 import { CURRENCY_OPTIONS, KATEGORI_OPTIONS, KLASIFIKASI_OPTIONS, ROW_TABS, TAB_ORDER } from './components/rowTabs.js';
 import { evaluateForm, validateForSave, visibleSections } from './form-rules.ts';
-import './vendor-edit.css';
+import './vendor-profile-edit.css';
 
 // ============================================================
 // PROPS
