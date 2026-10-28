@@ -1,68 +1,47 @@
 <script setup>
 /**
- * Timeline vertikal riwayat perjalanan PR → paket sampai tahap saat ini (lama → baru).
+ * Riwayat aktivitas ala timeline, dikelompokkan per orang.
  */
 import { computed } from 'vue';
-import Tag from 'primevue/tag';
 import { useUtils } from '@/composables/useUtils';
+import { groupActivityFeed } from '../requestActivityFeed.ts';
 import UserAvatar from './UserAvatar.vue';
 
 const props = defineProps({
-  /** Daftar aktivitas (judul, ikon, nada, aktor, waktu, fase). */
+  /** Daftar aktivitas (judul, aksi, aktor, waktu). */
   items: { type: Array, default: () => [] },
 });
 
-// Formatter tanggal
+/** Formatter tanggal singkat. */
 const { formatDate } = useUtils();
 
-/** Daftar terurut lama → baru agar terbaca sebagai perjalanan. */
-const rows = computed(() => {
-  const ms = (x) => {
-    const t = Date.parse(String(x?.waktu ?? ''));
-    return Number.isFinite(t) ? t : 0;
-  };
-  return [...(Array.isArray(props.items) ? props.items : [])].sort((a, b) => ms(a) - ms(b));
-});
+/** Kelompok lama → baru per aktor berurutan. */
+const groups = computed(() => groupActivityFeed(props.items));
 
-/** Label badge fase. */
-function faseLabel(fase) {
-  if (fase === 'pr') return 'PR';
-  if (fase === 'paket') return 'Paket';
-  return '';
-}
-
-/** Severity PrimeVue Tag per fase. */
-function faseSeverity(fase) {
-  return fase === 'paket' ? 'info' : 'secondary';
+/** Waktu aktivitas: hari, tanggal, jam seperti sebelumnya. */
+function tglWaktu(v) {
+  return formatDate(v, 'HARI_DM3Y_JAM');
 }
 </script>
 
 <template>
   <div class="rv-act">
-    <p v-if="!rows.length" class="rv-flow-empty">Belum ada aktivitas.</p>
-    <ol v-else class="rv-act-list">
-      <li
-        v-for="(a, i) in rows"
-        :key="`${a.waktu || i}-${a.judul || i}`"
-        class="rv-act-item"
-        :class="`rv-act-item--${a.nada || 'info'}`"
-      >
+    <p v-if="!groups.length" class="rv-flow-empty">Belum ada aktivitas.</p>
+    <ol v-else class="rv-act-groups">
+      <li v-for="(g, gi) in groups" :key="`${g.aktor}-${gi}`" class="rv-act-group">
         <div class="rv-act-rail" aria-hidden="true">
-          <span class="rv-act-dot"><i :class="a.ikon || 'pi pi-circle'" /></span>
-          <span v-if="i < rows.length - 1" class="rv-act-line" />
+          <UserAvatar :name="g.aktor" size="sm" />
+          <span v-if="gi < groups.length - 1" class="rv-act-stem" />
         </div>
         <div class="rv-act-card">
-          <div class="rv-act-head">
-            <strong class="rv-act-title">{{ a.judul || 'Aktivitas' }}</strong>
-            <Tag v-if="faseLabel(a.fase)" :value="faseLabel(a.fase)" :severity="faseSeverity(a.fase)" rounded />
-          </div>
-          <div class="rv-act-who">
-            <UserAvatar :name="a.aktor_nama || 'Sistem'" size="sm" />
-            <div class="rv-act-who-text">
-              <span>Oleh {{ a.aktor_nama || 'Sistem' }}</span>
-              <time v-if="a.waktu" class="rv-act-meta">{{ formatDate(a.waktu, 'HARI_DM3Y_JAM') }}</time>
-            </div>
-          </div>
+          <h3 class="rv-act-aktor">{{ g.aktor }}</h3>
+          <ul class="rv-act-lines">
+            <li v-for="(line, li) in g.lines" :key="`${gi}-${li}`" class="rv-act-line">
+              <span class="rv-act-bullet" aria-hidden="true" />
+              <span class="rv-act-text">{{ line.text }}</span>
+              <time v-if="line.dateLabel" class="rv-act-date">{{ tglWaktu(line.dateLabel) }}</time>
+            </li>
+          </ul>
         </div>
       </li>
     </ol>

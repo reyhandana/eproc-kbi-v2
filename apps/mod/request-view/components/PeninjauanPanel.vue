@@ -21,6 +21,10 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
   /** Galat muat / putuskan. */
   error: { type: String, default: '' },
+  /** `form` = kartu aksi di tab Approval; `standalone` = tab lama. */
+  variant: { type: String, default: 'standalone' },
+  /** Payload membawa approval_tugas_id (inbox approval). */
+  hasApprovalTask: { type: Boolean, default: false },
 });
 const emit = defineEmits(['decide']);
 
@@ -47,6 +51,40 @@ const localError = ref('');
 // ============================================================
 /** Boleh menekan tombol keputusan. */
 const bolehMemutuskan = computed(() => Boolean(props.data?.boleh_memutuskan));
+/** Kartu form di tab Approval. */
+const isFormVariant = computed(() => props.variant === 'form');
+/** Tampilan ikon + keterangan bila tidak ada form keputusan (variant form). */
+const approvalIdle = computed(() => {
+  if (!isFormVariant.value || props.loading || bolehMemutuskan.value) {
+    return null;
+  }
+  if (!props.hasApprovalTask) {
+    return {
+      icon: 'pi pi-inbox',
+      title: 'Tidak ada aksi approval',
+      hint: 'Keputusan hanya tersedia bila Purchase Request dibuka dari daftar Approval dengan tugas yang ditugaskan kepada Anda.',
+    };
+  }
+  if (props.error && !props.data) {
+    return {
+      icon: 'pi pi-exclamation-circle',
+      title: 'Konteks approval belum dimuat',
+      hint: props.error,
+    };
+  }
+  if (props.data) {
+    return {
+      icon: 'pi pi-eye',
+      title: 'Tidak ada aksi untuk Anda',
+      hint: 'Anda tidak sedang diminta memutuskan Purchase Request ini. Lihat riwayat persetujuan di kartu sebelah kiri.',
+    };
+  }
+  return {
+    icon: 'pi pi-clock',
+    title: 'Menunggu konteks approval',
+    hint: 'Muat ulang halaman atau buka kembali dari daftar Approval bila Anda seharusnya memutuskan.',
+  };
+});
 /** Aksi primer dari WME (APPROVE atau VERIFY). */
 const primaryAction = computed(() => {
   const actions = Array.isArray(props.data?.available_actions) ? props.data.available_actions : [];
@@ -151,16 +189,25 @@ watch(
 
 <template>
   <section class="pl-d-card rv-peninjauan">
-    <h2 class="pl-d-card-title"><i class="pi pi-clipboard" aria-hidden="true"></i>Peninjauan</h2>
+    <h2 class="pl-d-card-title">
+      <i :class="isFormVariant ? 'pi pi-check-square' : 'pi pi-clipboard'" aria-hidden="true"></i>
+      {{ isFormVariant ? 'Keputusan' : 'Peninjauan' }}
+    </h2>
 
     <div v-if="loading" class="rv-peninjauan-loading">Memuat konteks persetujuan…</div>
 
+    <div v-else-if="approvalIdle" class="rv-approval-idle">
+      <span class="rv-approval-idle-icon" aria-hidden="true"><i :class="approvalIdle.icon" /></span>
+      <p class="rv-approval-idle-title">{{ approvalIdle.title }}</p>
+      <p class="rv-approval-idle-hint">{{ approvalIdle.hint }}</p>
+    </div>
+
     <template v-else-if="data">
-      <Message v-if="!bolehMemutuskan" severity="info" :closable="false" class="mb-3">
+      <Message v-if="!isFormVariant && !bolehMemutuskan" severity="info" :closable="false" class="mb-3">
         Anda tidak sedang diminta memutuskan Purchase Request ini. Tab ini hanya untuk dilihat.
       </Message>
 
-      <Message v-if="localError || error" severity="error" class="mb-3" :closable="false">
+      <Message v-if="localError || (!isFormVariant && error)" severity="error" class="mb-3" :closable="false">
         {{ localError || error }}
       </Message>
 
@@ -228,7 +275,7 @@ watch(
       </template>
     </template>
 
-    <template v-else-if="!loading">
+    <template v-else-if="!loading && !isFormVariant">
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
       <Message v-else severity="warn" :closable="false">
         Konteks persetujuan tidak tersedia untuk Purchase Request ini. Pastikan dibuka dari inbox Approval dengan tugas yang valid.

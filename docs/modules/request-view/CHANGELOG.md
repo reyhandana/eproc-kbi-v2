@@ -2,6 +2,92 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29 — daftar kebutuhan tabel halus
+
+### Changed
+
+- **Daftar kebutuhan** kembali memakai `DataTable` dengan shell rounded, stripe lembut, hover, dan tipografi angka tabular.
+
+## 2026-10-29 — preferensi metode & vendor seragam
+
+### Changed
+
+- **Preferensi pengadaan**: **Metode usulan** dan **Calon vendor** memakai pola sama — judul di atas, isi kartu atau keterangan kosong.
+
+## 2026-10-29 — calon vendor hanya bila ada daftar
+
+### Changed
+
+- **Preferensi pengadaan**: daftar **Calon vendor** (bukan tabel) selalu tampil; bila kosong, keterangan sesuai flag usulan unit.
+
+## 2026-10-29 — dokumen tanpa pratinjau
+
+### Changed
+
+- Kartu **Dokumen & lampiran**: daftar kartu (bukan tabel) dengan meta jenis/tanggal/nomor dan tautan **Buka** / **Unduh**; pratinjau inline dihapus.
+
+## 2026-10-29 — tautan View milestone
+
+### Added
+
+- Kartu **Milestone**: tautan **View** di kanan tahap yang sudah ada (RUP / paket pengadaan / kontrak).
+
+## 2026-10-29 — riwayat aktivitas per orang
+
+### Changed
+
+- Tab **Riwayat aktivitas**: timeline per orang (titik + garis) dengan daftar aksi di bawah nama; **setiap kegiatan** menampilkan tanggal singkat.
+
+## 2026-10-29 — layout Ringkasan 70/30
+
+### Changed
+
+- Tab **Ringkasan**: **70%** informasi + daftar kebutuhan + dokumen; **30%** milestone (atas) + preferensi (bawah).
+
+## 2026-10-29 — auto-tab Approval
+
+### Changed
+
+- Tab **Approval** aktif otomatis hanya bila dibuka dari **`request-approval`** dan `approval_get.boleh_memutuskan`; buka dari daftar PR / monitoring / deeplink tanpa aksi tetap di **Ringkasan**.
+
+## 2026-10-29 — milestone di bawah preferensi
+
+### Changed
+
+- Kartu **Milestone** pindah ke kolom preferensi (40%), tepat di bawah **Preferensi pengadaan**; dokumen tetap 60% kanan.
+
+## 2026-10-29 — milestone di tab Ringkasan
+
+### Added
+- Kolom **30%** kartu **Milestone** (Rencana → PR → Pengadaan → Kontrak → Pekerjaan → Selesai); tahap aktif dari `requestMilestone.ts` (plan_item, status request, paket terkait).
+
+## 2026-10-29 — subjudul identitas kategori · item
+
+### Added
+- Di bawah nomor PR: `{kategori} - {n} item` (dari kategori request + jumlah baris kebutuhan).
+
+## 2026-10-29 — hero identitas tanpa grid meta
+
+### Changed
+- Kartu identitas: grid Unit / Pemohon / Tanggal / Kategori / Sumber Anggaran dihapus (detail ada di tab Ringkasan).
+
+## 2026-10-29 — daftar kebutuhan di Ringkasan
+
+### Changed
+- Tab **Daftar kebutuhan** dihapus; tabel kebutuhan + total estimasi pindah ke tab **Ringkasan** (di bawah informasi permintaan).
+
+## 2026-10-29 — Ringkasan preferensi / dokumen 40/60
+
+### Changed
+- Tab **Ringkasan**: kartu **Preferensi pengadaan** (40%) dan **Dokumen & lampiran** (60%) sejajar; informasi permintaan tetap full-width di atas.
+
+## 2026-10-29 — tab Approval (timeline + form)
+
+### Changed
+- Tab **Approval** selalu ada; label menggantikan **Peninjauan**.
+- Kartu **Persetujuan** (timeline) pindah dari Ringkasan ke tab Approval; layout **40/60** dengan kartu **Keputusan** (`PeninjauanPanel` variant form).
+- Kartu **Keputusan** selalu tampil; bila tidak ada aksi, isi diganti ikon + keterangan (bukan form).
+
 ## 2026-10-29 — tab pill seperti procurement-paket-view
 
 ### Changed

@@ -10,9 +10,9 @@
 
 Profil **baca** Purchase Request (detail satu tab). Tidak tampil di menu (`onmenu=0`); dibuka sebagai tab multi-instance dari daftar `request` (atau inbox `request-approval`) lewat `openRequestView` (`payload.request_id`). Tanpa id → pesan “tidak ditemukan”.
 
-Mutasi form pemohon tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`request_submit`), **menghapus** request (draft / dikembalikan / ditolak), membuka form `request-edit` bila status masih dapat diubah, **menyalin nomor**, dan **mencetak** halaman. Layout: page head, kartu identitas, 4 KPI, tabs SSOT (**Ringkasan** — sidebar kartu **Persetujuan** (timeline vertikal) | **Daftar kebutuhan** | **Riwayat aktivitas** | **Peninjauan** bila dari approval), footer Buat Procurement Requisition (aktif setelah disetujui; disembunyikan dari monitoring/approval).
+Mutasi form pemohon tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`request_submit`), **menghapus** request (draft / dikembalikan / ditolak), membuka form `request-edit` bila status masih dapat diubah, **menyalin nomor**, dan **mencetak** halaman. Layout: page head, kartu identitas, 4 KPI, tabs SSOT (**Ringkasan** — kolom 70%: informasi, daftar kebutuhan, dokumen & lampiran (daftar kartu + Buka/Unduh, tanpa pratinjau) · kolom 30%: milestone, preferensi | **Approval** — timeline + kartu keputusan 40/60 | **Riwayat aktivitas**). **Buat Procurement Requisition** di menu Proses Lanjutan (aktif setelah disetujui; disembunyikan dari monitoring/approval).
 
-Dari **`request-approval`**: payload menyertakan `approval_tugas_id` + `initial_tab: peninjauan` → tab **Peninjauan** (form catatan + Tolak / Kembalikan / Setujui|Verifikasi) dibuka otomatis; aksi lewat `approval_get` / `approval_decide` di handler modul ini (`_shared/eprocRequestApprovalInbox`).
+Dari **`request-approval`**: payload `from_module_id: request-approval`, `approval_tugas_id`, opsional `initial_tab: peninjauan` — tab **Approval** dibuka otomatis **hanya** bila `approval_get.boleh_memutuskan`; selain itu tetap **Ringkasan**. Kartu keputusan menampilkan form bila boleh memutuskan, otherwise state kosong berikon; aksi lewat `approval_get` / `approval_decide` (`_shared/eprocRequestApprovalInbox`).
 
 ## Flow
 
@@ -20,7 +20,7 @@ Dari **`request-approval`**: payload menyertakan `approval_tugas_id` + `initial_
 2. Handler `request_get` (plus sync approval) mengisi meta, informasi, kebutuhan (flat dari `lingkup`), calon vendor, lampiran, alur, dan aktivitas. Baca diizinkan bila PR dalam scope jabatan/unit actor, **atau** user punya tugas WME pada PR, **atau** unit pengusul se-`instansi_id` (monitoring). Alur persetujuan **diawali Konseptor** (user yang mengajukan), lalu langkah atasan. Bila ada `approval_tugas_id`, muat juga `approval_get`.
 3. Tombol Ubah → `useRequestEdit` (panel/tab) — disembunyikan dari monitoring/approval.
 4. Proses Lanjutan → Ajukan (`request_submit`) / Hapus → event `fw:request-saved`.
-5. Tab Peninjauan → `approval_decide` → toast + `fw:request-approval-decided` + tutup tab kembali ke inbox.
+5. Tab Approval → `approval_decide` (bila kartu keputusan tampil) → toast + `fw:request-approval-decided` + tutup tab kembali ke inbox.
 
 ### Status / state
 
