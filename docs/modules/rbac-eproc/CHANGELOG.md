@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — first-load beranda persona
+
+### Changed
+
+- `fw_groups.meta.first_load_module` tujuh persona → `home-*` (skrip `434_home_persona_first_load.sql`): `developer` → `home-developer`, `admin-sistem` → `home-admin`, `unit-pemohon` → `home-unit-pemohon`, `approver` → `home-approver`, `approver-pengadaan` → `home-approver-pengadaan`, `legal` → `home-legal`, `executive` → `home-executive`.
+- Grant modul/action `dashboard` dicabut dari `unit-pemohon`.
+- `tim-pengadaan` tetap `dashboard`; `vendor` tetap `vendor-dashboard`.
+
 ## 2026-10-28 — hapus keu, kepatuhan, penilai-vendor
 
 ### Removed

@@ -2,6 +2,19 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — kelompok katalog Beranda
+
+### Changed
+
+- Tujuh modul `home-*` dikelompokkan **Beranda** (bukan Dasbor & laporan), selaras section sidebar `003;BERANDA`.
+
+## 2026-10-28 — katalog beranda persona
+
+### Added
+
+- Tujuh modul beranda persona di katalog: `home-developer`, `home-admin`, `home-unit-pemohon`, `home-approver`, `home-approver-pengadaan`, `home-legal`, `home-executive`.
+- Kode grup `approver-pengadaan` (`G.apprProc`) dan kartu aktor Approver Pengadaan.
+
 ## 2026-10-28 — hapus aktor keu/kepatuhan/penilai-vendor
 
 ### Removed

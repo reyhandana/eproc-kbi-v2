@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Beranda pekerjaan approver setelah login: kartu sapaan, empat KPI tugas persetujuan (menunggu, tertunda ≥ 3 hari, diputus minggu ini, antrian), beban kerja, perlu tindakan, daftar kerja, antrian persetujuan, akses cepat, dan aktivitas terakhir — scoped ke tugas WME milik user login (`listPendingForUser`). Bukan analitik portofolio; itu peran dashboard analitik. UI mengikuti chrome `dashboard` / `vendor-dashboard` (tanpa chart, tanpa switch live/demo). Modul `onmenu=1` (entri **Beranda Approver** di section menu Dashboard), `onview=tab-no-close`. First-load grup `approver` diarahkan ke modul ini pada Task 8, bukan di task ini.
+Beranda pekerjaan approver setelah login: kartu sapaan, empat KPI tugas persetujuan (menunggu, tertunda ≥ 3 hari, diputus minggu ini, antrian), beban kerja, perlu tindakan, daftar kerja, antrian persetujuan, akses cepat, dan aktivitas terakhir — scoped ke tugas WME milik user login (`listPendingForUser`). Bukan analitik portofolio; itu peran dashboard analitik. UI mengikuti chrome `dashboard` / `vendor-dashboard` (tanpa chart, tanpa switch live/demo). Modul `onmenu=1` (entri **Beranda Approver** di section menu BERANDA, `003;BERANDA;ti ti-home/`), `onview=tab-no-close`. First-load grup `approver` diarahkan ke modul ini pada Task 8, bukan di task ini.
 
 ## Flow
 
@@ -78,7 +78,7 @@ Tidak boleh: impor handler modul lain, `module('request-approval', …)` atau mo
 |-----------|--------|--------|-----------|-------|-----|
 | `data_list` | `data` | `list` | Ringkasan beranda (payload sama dengan stats) | `developer`, `approver` | 0 |
 | `stats_summary` | `stats` | `summary` | Ringkasan beranda approver | `developer`, `approver` | 0 |
-| `user_instansi_picklist` | `picklist` | `user_instansi` | Picklist instansi actor | `developer`, `approver` | 0 |
+| `picklist_user_instansi` | `picklist` | `user_instansi` | Picklist instansi actor | `developer`, `approver` | 0 |
 
 `data_list` dan `stats_summary` mengembalikan objek `ApproverHomeSummary` identik (`data_source`, `is_dummy`, `profile`, `stats`, `beban_kerja`, `perlu_tindakan`, `daftar_kerja`, `antrian`, `aktivitas`).
 

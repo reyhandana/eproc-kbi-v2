@@ -10,6 +10,7 @@ const G = {
     md: 'admin-master-data',
     unit: 'unit-pemohon',
     appr: 'approver',
+    apprProc: 'approver-pengadaan',
     tim: 'tim-pengadaan',
     periksa: 'tim-pemeriksa',
     legal: 'legal',
@@ -112,6 +113,7 @@ export const SECTIONS: Array<{ id: string; label: string }> = [
 
 /** Urutan kelompok pada katalog. */
 export const GROUP_ORDER = [
+    'Beranda',
     'Penjelasan',
     'Master & konfigurasi',
     'Perencanaan',
@@ -464,6 +466,12 @@ export const ACTORS: CatalogActor[] = [
         does: ['Menyetujui, mengembalikan, atau menolak', 'Melihat riwayat keputusan', 'Bekerja dari kotak tugas'],
     },
     {
+        id: G.apprProc,
+        name: 'Approver Pengadaan',
+        summary: 'Kepala divisi pengadaan. Meninjau paket dan permintaan masuk tanpa membentuk paket.',
+        does: ['Meninjau paket', 'Membaca permintaan masuk', 'Membuka beranda review'],
+    },
+    {
         id: G.tim,
         name: 'Tim Pengadaan',
         summary: 'Menyusun paket, menjalankan tahap, mengevaluasi penawaran, dan menuntun kontrak sampai penetapan.',
@@ -633,6 +641,13 @@ export const MODULES: CatalogModule[] = [
     mod('customer', 'Mitra', 'Pendukung', 'Data mitra yang bukan penyedia.', [G.sys, G.md]),
 
     mod('dashboard', 'Beranda aplikasi', 'Framework', 'Halaman selamat datang setelah login.', [G.all], 'framework'),
+    mod('home-developer', 'Beranda pengembang', 'Beranda', 'Beranda setelah login untuk pengembang.', [G.dev]),
+    mod('home-admin', 'Beranda admin', 'Beranda', 'Beranda setelah login untuk admin sistem.', [G.dev, G.sys]),
+    mod('home-unit-pemohon', 'Beranda pemohon', 'Beranda', 'Beranda pekerjaan unit pemohon.', [G.unit]),
+    mod('home-approver', 'Beranda approver', 'Beranda', 'Beranda tugas persetujuan.', [G.appr]),
+    mod('home-approver-pengadaan', 'Beranda approver pengadaan', 'Beranda', 'Beranda review paket dan PR masuk.', [G.apprProc]),
+    mod('home-legal', 'Beranda legal', 'Beranda', 'Beranda handoff kontrak.', [G.legal]),
+    mod('home-executive', 'Beranda eksekutif', 'Beranda', 'Beranda pimpinan; analitik tetap di dasbor eksekutif.', [G.ex]),
     mod('fw-my-profile', 'Profil saya', 'Framework', 'Pengguna mengubah profil akunnya.', [G.all], 'framework'),
     mod('fw-notifikasi', 'Notifikasi', 'Framework', 'Pemberitahuan tugas dan kejadian.', [G.all], 'framework'),
     mod('fw-inbox-message', 'Pesan masuk', 'Framework', 'Pesan internal antar pengguna.', [G.all], 'framework'),

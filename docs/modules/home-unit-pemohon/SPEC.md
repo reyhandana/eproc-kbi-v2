@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Beranda pekerjaan unit pemohon setelah login: kartu sapaan, empat KPI PR (draf, menunggu, dikembalikan, disetujui tahun ini), beban kerja, perlu tindakan, daftar kerja, antrian menunggu, akses cepat, dan aktivitas terakhir — scoped ke user login atau unit jabatan aktif. Bukan statistik portofolio permintaan lintas organisasi; itu peran `dashboard-permintaan`. UI mengikuti chrome `dashboard` / `vendor-dashboard` (tanpa chart, tanpa switch live/demo). Modul `onmenu=1` (entri **Beranda Pemohon** di section menu Dashboard), `onview=tab-no-close`. First-load grup `unit-pemohon` diarahkan ke modul ini pada Task 8, bukan di task ini.
+Beranda pekerjaan unit pemohon setelah login: kartu sapaan, empat KPI PR (draf, menunggu, dikembalikan, disetujui tahun ini), beban kerja, perlu tindakan, daftar kerja, antrian menunggu, akses cepat, dan aktivitas terakhir — scoped ke user login atau unit jabatan aktif. Bukan statistik portofolio permintaan lintas organisasi; itu peran `dashboard-permintaan`. UI mengikuti chrome `dashboard` / `vendor-dashboard` (tanpa chart, tanpa switch live/demo). Modul `onmenu=1` (entri **Beranda Pemohon** di section menu BERANDA, `003;BERANDA;ti ti-home/`), `onview=tab-no-close`. First-load grup `unit-pemohon` diarahkan ke modul ini pada Task 8, bukan di task ini.
 
 ## Flow
 
@@ -79,7 +79,7 @@ Tidak boleh: impor handler modul lain, `module('request', …)` atau modul domai
 |-----------|--------|--------|-----------|-------|-----|
 | `data_list` | `data` | `list` | Ringkasan beranda (payload sama dengan stats) | `developer`, `unit-pemohon` | 0 |
 | `stats_summary` | `stats` | `summary` | Ringkasan beranda pemohon | `developer`, `unit-pemohon` | 0 |
-| `user_instansi_picklist` | `picklist` | `user_instansi` | Picklist instansi actor | `developer`, `unit-pemohon` | 0 |
+| `picklist_user_instansi` | `picklist` | `user_instansi` | Picklist instansi actor | `developer`, `unit-pemohon` | 0 |
 
 `data_list` dan `stats_summary` mengembalikan objek `UnitPemohonHomeSummary` identik (`data_source`, `is_dummy`, `profile`, `stats`, `beban_kerja`, `perlu_tindakan`, `daftar_kerja`, `antrian`, `aktivitas`).
 

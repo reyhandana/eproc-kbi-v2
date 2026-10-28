@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Beranda pekerjaan Kepala Divisi Pengadaan setelah login: kartu sapaan, empat KPI (paket perlu ditinjau, PR masuk disetujui, paket berjalan, monitoring PR pending/dikirim), beban kerja, perlu tindakan, daftar kerja review paket, antrian PR masuk, akses cepat, dan aktivitas terakhir — scoped ke instansi/tenant actor. Bukan analitik portofolio pengadaan lintas tahun; itu peran `dashboard-procurement`. UI mengikuti chrome `dashboard` / `vendor-dashboard` (tanpa chart, tanpa switch live/demo). Modul `onmenu=1` (entri **Beranda Approver Pengadaan** di section menu Dashboard), `onview=tab-no-close`. First-load grup `approver-pengadaan` diarahkan ke modul ini pada Task 8, bukan di task ini.
+Beranda pekerjaan Kepala Divisi Pengadaan setelah login: kartu sapaan, empat KPI (paket perlu ditinjau, PR masuk disetujui, paket berjalan, monitoring PR pending/dikirim), beban kerja, perlu tindakan, daftar kerja review paket, antrian PR masuk, akses cepat, dan aktivitas terakhir — scoped ke instansi/tenant actor. Bukan analitik portofolio pengadaan lintas tahun; itu peran `dashboard-procurement`. UI mengikuti chrome `dashboard` / `vendor-dashboard` (tanpa chart, tanpa switch live/demo). Modul `onmenu=1` (entri **Beranda Approver Pengadaan** di section menu BERANDA, `003;BERANDA;ti ti-home/`), `onview=tab-no-close`. First-load grup `approver-pengadaan` diarahkan ke modul ini pada Task 8, bukan di task ini.
 
 ## Flow
 
@@ -86,7 +86,7 @@ Tidak boleh: impor handler `paket` / `procurement-paket-view`, `module('modul-la
 |-----------|--------|--------|-----------|-------|-----|
 | `data_list` | `data` | `list` | Ringkasan beranda (payload sama dengan stats) | `developer`, `approver-pengadaan` | 0 |
 | `stats_summary` | `stats` | `summary` | Ringkasan beranda approver pengadaan | `developer`, `approver-pengadaan` | 0 |
-| `user_instansi_picklist` | `picklist` | `user_instansi` | Picklist instansi actor | `developer`, `approver-pengadaan` | 0 |
+| `picklist_user_instansi` | `picklist` | `user_instansi` | Picklist instansi actor | `developer`, `approver-pengadaan` | 0 |
 
 `data_list` dan `stats_summary` mengembalikan objek `ApproverPengadaanHomeSummary` identik (`data_source`, `is_dummy`, `profile`, `stats`, `beban_kerja`, `perlu_tindakan`, `daftar_kerja`, `antrian`, `aktivitas`). `stats` = `{ review_paket, pr_masuk, paket_berjalan, monitoring }`.
 

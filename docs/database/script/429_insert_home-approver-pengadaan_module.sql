@@ -6,8 +6,8 @@
 --   database : dari apps/api/.env (DB_NAME)
 --   schema   : DB_PG_SCHEMA=eproc (apps/api/.env)
 --
--- Menu: 005;Dashboard;ti ti-layout-dashboard/ · sort_order 3 · onmenu=1 · onview=tab-no-close
--- Action: data_list, stats_summary, user_instansi_picklist (log=0)
+-- Menu: 003;BERANDA;ti ti-home/ · sort_order 3 · onmenu=1 · onview=tab-no-close
+-- Action: data_list, stats_summary, picklist_user_instansi (log=0)
 -- Grup: developer, approver-pengadaan
 --
 -- Idempoten: ON CONFLICT DO UPDATE / DO NOTHING.
@@ -33,7 +33,7 @@ BEGIN
         ) VALUES (
             'home-approver-pengadaan', 'HomeApproverPengadaan', 'Beranda Approver Pengadaan',
             'Beranda review paket dan PR masuk: paket perlu ditinjau, PR disetujui, paket berjalan, dan monitoring.',
-            '005;Dashboard;ti ti-layout-dashboard/', 'ti ti-home',
+            '003;BERANDA;ti ti-home/', 'ti ti-home',
             1, 1, 'tab-no-close', 3, NOW(), NOW()
         )
         ON CONFLICT (module_id) DO UPDATE SET
@@ -48,7 +48,7 @@ BEGIN
         VALUES
             ('home-approver-pengadaan', 'data_list', 'data', 'list', 'Akses Beranda Approver Pengadaan', 0, NOW(), NOW()),
             ('home-approver-pengadaan', 'stats_summary', 'stats', 'summary', 'Ringkasan Beranda Approver Pengadaan', 0, NOW(), NOW()),
-            ('home-approver-pengadaan', 'user_instansi_picklist', 'picklist', 'user_instansi', 'Picklist instansi actor', 0, NOW(), NOW())
+            ('home-approver-pengadaan', 'picklist_user_instansi', 'picklist', 'user_instansi', 'Picklist instansi actor', 0, NOW(), NOW())
         ON CONFLICT (module_id, action_id) DO UPDATE SET
             "option" = EXCLUDED."option", action = EXCLUDED.action,
             description = EXCLUDED.description, updated_at = NOW()

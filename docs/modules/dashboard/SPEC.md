@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Beranda pekerjaan tim pengadaan setelah login: kartu sapaan, empat KPI PIC, beban kerja, perlu tindakan, daftar paket prioritas, antrian persetujuan, akses cepat, dan aktivitas terakhir — semuanya scoped ke user login (`paket_pic_user_id` dan tugas workflow menunggu). Bukan statistik portofolio lintas organisasi; itu peran `dashboard-procurement` di menu. UI mengikuti pola `vendor-dashboard` (tanpa switch live/demo di halaman). Modul `onmenu=1` (entri **Beranda Pengadaan** di section menu Dashboard, skrip `392`), `onview=tab-no-close`; first-load grup `tim-pengadaan` / `unit-pemohon` mengarah ke modul ini (skrip `378`, `391`).
+Beranda pekerjaan tim pengadaan setelah login: kartu sapaan, empat KPI PIC, beban kerja, perlu tindakan, daftar paket prioritas, antrian persetujuan, akses cepat, dan aktivitas terakhir — semuanya scoped ke user login (`paket_pic_user_id` dan tugas workflow menunggu). Bukan statistik portofolio lintas organisasi; itu peran `dashboard-procurement` di menu. UI mengikuti pola `vendor-dashboard` (tanpa switch live/demo di halaman). Modul `onmenu=1` (entri **Beranda Pengadaan** di section menu BERANDA, skrip `392` + `435`), `onview=tab-no-close`; first-load grup `tim-pengadaan` mengarah ke modul ini (skrip `378`).
 
 ## Flow
 
@@ -20,7 +20,7 @@ Beranda pekerjaan tim pengadaan setelah login: kartu sapaan, empat KPI PIC, beba
 6. Klik baris antrian approval → `openModule` ke `module_id` dari `deep_link` (pemetaan tipe dokumen sama konsep dengan `dashboard-procurement`: `request`, `plan`, `paket`, …; fallback `inbox`).
 7. Akses cepat: `paket`, `dashboard-procurement`, `inbox`, `plan` lewat `modulesStore.openModule` — **bukan** `module('modul-lain', …)`.
 
-Grup `unit-pemohon` memakai modul ini sebagai beranda setelah login (grant skrip `391`); first-load → `dashboard`. Grup lain (vendor, executive, …) tetap di luar kecuali digrant eksplisit.
+Grup lain (unit pemohon, vendor, executive, …) tetap di luar kecuali digrant eksplisit. Beranda unit pemohon adalah `home-unit-pemohon` (skrip `434` mencabut grant `dashboard` dari `unit-pemohon`).
 
 ### Status / state
 
@@ -32,9 +32,8 @@ Tidak ada status transaksi di modul ini. Angka dan daftar hanya baca; definisi K
 |------------|-------------------|
 | `developer` | Akses penuh (wajib grant); boleh membuka beranda untuk verifikasi |
 | `tim-pengadaan` | Beranda default setelah login; own-data PIC + approval |
-| `unit-pemohon` | Beranda default setelah login (skrip `391`); payload beranda saat ini masih own-data PIC pengadaan |
 
-Grant modul/action `dashboard` untuk grup lain (selain `developer`, `tim-pengadaan`, `unit-pemohon`) tidak diberikan kecuali skrip RBAC eksplisit.
+Grant modul/action `dashboard` untuk grup lain (selain `developer`, `tim-pengadaan`) tidak diberikan kecuali skrip RBAC eksplisit.
 
 ## Requirement yang Dicakup
 
@@ -107,6 +106,6 @@ Helper presentasi murni di `apps/mod/dashboard/helpers.ts` (tenggat, perlu tinda
 
 - Analitik portofolio: chart, filter tahun/organisasi, daftar prioritas berhalaman, agregat lintas PIC (`dashboard-procurement`).
 - Mutasi paket, keputusan approval, unggah dokumen, atau aksi workflow.
-- Beranda vendor (`vendor-dashboard`), eksekutif (`dashboard-eksekutif`), atau permintaan (`dashboard-permintaan`).
+- Beranda vendor (`vendor-dashboard`), unit pemohon (`home-unit-pemohon`), eksekutif (`dashboard-eksekutif` / `home-executive`), atau permintaan (`dashboard-permintaan`).
 - Feed berita/pengumuman, heatmap customer, Chart.js / `primevue/chart` di beranda.
 - Mengubah profil user atau konfigurasi workflow.

@@ -41,6 +41,24 @@ Grup `developer` bawaan FW **tidak** di-insert ulang; tetap wajib mendapat akses
 
 **Business Rule**: setiap modul baru wajib assign ke `developer` (akses penuh untuk development) + group bisnis relevan sesuai tabel di atas — ini bagian wajib dari skrip SQL registrasi modul (Tech Spec §8).
 
+## First-load (beranda setelah login)
+
+Tab pertama setelah login mengikuti `fw_groups.meta.first_load_module`. Skrip `434_home_persona_first_load.sql` menimpa nilai lama untuk tujuh persona `home-*` dan mencabut grant `dashboard` dari `unit-pemohon`. `DEFAULT_HOME_MODULE_ID` di `fwStartupModule.js` tidak diubah.
+
+| `group_id` | `first_load_module` | Catatan |
+|---|---|---|
+| `developer` | `home-developer` | Timpa (sebelumnya kosong / lain) |
+| `admin-sistem` | `home-admin` | Timpa (sebelumnya `inbox`) |
+| `unit-pemohon` | `home-unit-pemohon` | Timpa; grant `dashboard` dicabut (skrip `391` diganti `434`) |
+| `approver` | `home-approver` | Timpa (sebelumnya `request-approval`) |
+| `approver-pengadaan` | `home-approver-pengadaan` | Timpa (sebelumnya kosong / lain) |
+| `legal` | `home-legal` | Timpa (sebelumnya `inbox`) |
+| `executive` | `home-executive` | Timpa (sebelumnya `dashboard-eksekutif`) |
+| `tim-pengadaan` | `dashboard` | Tidak diubah skrip `434` |
+| `vendor` | `vendor-dashboard` | Tidak diubah skrip `434` |
+
+Analitik eksekutif tetap di `dashboard-eksekutif` (dibuka dari akses cepat `home-executive`). Modul `dashboard` dan `vendor-dashboard` tidak di-rename.
+
 ## Aktor (grup yang di-seed skrip 029)
 
 | `group_id` | Label (`name`) | Peran ringkas |

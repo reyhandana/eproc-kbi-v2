@@ -120,7 +120,7 @@ Query `fw_*` di handler modul sendiri. Jangan impor handler `dev-modules`.
 ## Registrasi modul
 
 - `onmenu=1`, `onview=tab-no-close`, `icon=ti ti-home`
-- `menu=005;Dashboard;ti ti-layout-dashboard/` (satu section dengan Beranda Pengadaan)
+- `menu=003;BERANDA;ti ti-home/` (satu section dengan Beranda Pengadaan dan beranda penyedia)
 - `sort_order`: 1–7 di bawah `dashboard` (0)
 - Grant: `developer` + grup pemilik
 - Skrip di `docs/database/script/` nomor mulai **422**; eksekusi hanya setelah konfirmasi user

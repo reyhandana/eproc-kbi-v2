@@ -1,5 +1,10 @@
 # Changelog: vendor-dashboard
 
+## 2026-10-28 — section BERANDA
+
+### Changed
+- Menu pindah dari `005;Dashboard` ke `003;BERANDA;ti ti-home/` (skrip `435_menu_home_persona_section_beranda.sql`).
+
 ## 2026-10-28 — section Dashboard
 
 ### Changed

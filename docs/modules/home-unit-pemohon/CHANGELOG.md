@@ -7,12 +7,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 ### Added
 
 - Modul beranda persona `unit-pemohon`: sapaan, 4 KPI PR, beban kerja, perlu tindakan, daftar kerja, antrian menunggu, akses cepat, aktivitas.
-- Handler `data_list` / `stats_summary` / `user_instansi_picklist`; live + dummy payload identik.
+- Handler `data_list` / `stats_summary` / `picklist_user_instansi`; live + dummy payload identik.
 - Registrasi RBAC skrip `425_insert_home-unit-pemohon_module.sql` (grup `developer` + `unit-pemohon`).
 
 ### Changed
 
-- (kosongkan bila tidak ada)
+- Menu section `003;BERANDA;ti ti-home/` (bukan `005;Dashboard`) — skrip insert `425` dan `435_menu_home_persona_section_beranda.sql`.
 
 ### Fixed
 

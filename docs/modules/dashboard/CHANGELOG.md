@@ -1,5 +1,17 @@
 # Changelog: dashboard
 
+## 2026-10-28 — section BERANDA
+
+### Changed
+
+- Menu `dashboard` (Beranda Pengadaan) pindah ke `003;BERANDA;ti ti-home/` — skrip `435_menu_home_persona_section_beranda.sql`. Analitik tetap di `005;Dashboard`.
+
+## 2026-10-28 — cabut unit-pemohon dari beranda PIC
+
+### Changed
+
+- Grup `unit-pemohon` tidak lagi memakai `dashboard` sebagai beranda; grant modul/action dicabut — skrip `434_home_persona_first_load.sql`. First-load unit pemohon → `home-unit-pemohon`. Modul ini tetap beranda `tim-pengadaan` saja.
+
 ## 2026-10-28 — tenant dari jabatan (bukan meta sesi)
 
 ### Fixed
