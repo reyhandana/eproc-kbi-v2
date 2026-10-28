@@ -7,6 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 ### Changed
 - Kertas kerja memakai `vendor_user` (`requireVendorActor`) untuk `vendor_id` dan `tenant_id`.
 
+### Fixed
+- Kurung penutup blok `.pp-step-status` di CSS (Tailwind/Vite build gagal parse).
+
 ## 2026-10-25 — host panel tahap
 
 ### Changed

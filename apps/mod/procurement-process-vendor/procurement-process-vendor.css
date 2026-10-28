@@ -318,6 +318,9 @@
 
 .module-procurement-process-vendor .pp-step-status {
   font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--pp-tone);
+}
 
 /* ── Workspace / panel vendor ── */
 .module-procurement-process-vendor .ppv-workspace {
