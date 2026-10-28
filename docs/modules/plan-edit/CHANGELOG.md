@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — pesan isian wajib + daftar field
+
+### Changed
+- `validateForSave` memakai `formatRequiredFieldsMessage` (`Lengkapi isian yang wajib: …`).
+
 ## 2026-10-15
 
 ### Changed

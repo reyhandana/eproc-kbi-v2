@@ -9,6 +9,7 @@ import Message from 'primevue/message';
 import MultiSelect from 'primevue/multiselect';
 import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
@@ -21,7 +22,7 @@ import './vendor-usulan-edit.css';
 // PROPS
 // ============================================================
 const props = defineProps({
-  /** Payload tab: mode, vendor_id, title, from_module_id. */
+  /** Payload tab: mode, vendor_id, title, from_module_id, user_jabatan_id. */
   payload: { type: Object, default: () => ({}) },
 });
 
@@ -42,6 +43,22 @@ const KATEGORI_OPTIONS = [...EPROC_KATEGORI_OPTIONS];
 // COMPOSABLES
 // ============================================================
 const { module } = useApi();
+/** Konteks jabatan (dari payload tab atau daftar penempatan). */
+const { withWorkContext, loadJabatanOptions, setActiveUserJabatanId, workContextError } =
+  useActorWorkContext(MODULE_ID);
+/** API dengan user_jabatan_id. */
+function api(option, action, data = {}) {
+  return module(MODULE_ID, option, action, withWorkContext(data));
+}
+/** Siapkan jabatan dari payload atau daftar penempatan. */
+async function ensureWorkContext() {
+  const fromPayload = String(props.payload?.user_jabatan_id ?? '').trim();
+  if (fromPayload) {
+    setActiveUserJabatanId(fromPayload);
+    return true;
+  }
+  return loadJabatanOptions();
+}
 const toast = useToast();
 const { formatUserFacingError } = useUtils();
 const modulesStore = useModulesStore();
@@ -105,7 +122,7 @@ async function loadRow() {
   loading.value = true;
   formError.value = '';
   try {
-    const res = await module(MODULE_ID, 'usulan', 'get', { vendor_id: vendorId.value });
+    const res = await api('usulan', 'get', { vendor_id: vendorId.value });
     const row = res.result?.result ?? res.result ?? res;
     fillForm(row);
   } catch (e) {
@@ -150,12 +167,12 @@ async function saveDraft() {
   formError.value = '';
   try {
     if (mode.value === 'create' && !vendorId.value) {
-      const res = await module(MODULE_ID, 'usulan', 'insert', savePayload());
+      const res = await api('usulan', 'insert', savePayload());
       const id = res.result?.vendor_id ?? res.result?.result?.vendor_id;
       if (id) vendorId.value = String(id);
       toast.success(res.message || 'Usulan disimpan.');
     } else {
-      const res = await module(MODULE_ID, 'usulan', 'update', savePayload());
+      const res = await api('usulan', 'update', savePayload());
       toast.success(res.message || 'Usulan diperbarui.');
     }
     window.dispatchEvent(new CustomEvent('fw:vendor-usulan-saved', { detail: { pk: vendorId.value } }));
@@ -178,12 +195,12 @@ async function saveAndClose() {
   formError.value = '';
   try {
     if (mode.value === 'create' && !vendorId.value) {
-      const res = await module(MODULE_ID, 'usulan', 'insert', savePayload());
+      const res = await api('usulan', 'insert', savePayload());
       const id = res.result?.vendor_id ?? res.result?.result?.vendor_id;
       if (id) vendorId.value = String(id);
       toast.success(res.message || 'Usulan disimpan.');
     } else {
-      const res = await module(MODULE_ID, 'usulan', 'update', savePayload());
+      const res = await api('usulan', 'update', savePayload());
       toast.success(res.message || 'Usulan diperbarui.');
     }
     window.dispatchEvent(new CustomEvent('fw:vendor-usulan-saved', { detail: { pk: vendorId.value } }));
@@ -195,7 +212,12 @@ async function saveAndClose() {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  const ok = await ensureWorkContext();
+  if (!ok) {
+    formError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+    return;
+  }
   if (vendorId.value) void loadRow();
 });
 </script>

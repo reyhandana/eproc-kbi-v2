@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28
+
+### Changed
+
+- Katalog pengadaan publik (`pengadaan/list`, beranda) hanya menampilkan **metode terbuka** (Tender), selaras `isMetodeTerbuka` — tender terbatas, pengadaan langsung, dan penunjukan langsung tidak dipublikasikan di `/front`.
+- Halaman Daftar Pengadaan: filter **Metode** dihapus; teks bantuan menyebut tender terbuka yang sudah diumumkan.
+
 ## 2026-10-25
 
 ### Added

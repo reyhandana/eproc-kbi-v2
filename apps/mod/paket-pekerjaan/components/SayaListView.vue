@@ -23,6 +23,12 @@ import { SAYA_FILTER_OPTIONS, SAYA_STATUS, SUMBER_LABEL } from './pekerjaanStatu
 const props = defineProps({
   /** ID modul = folder / RBAC / dispatcher. */
   moduleId: { type: String, required: true },
+  /** Judul halaman dari metadata fw_modules. */
+  moduleTitle: { type: String, default: '' },
+  /** Grup menu untuk breadcrumb. */
+  breadcrumbGroup: { type: String, default: '' },
+  /** Segmen terakhir breadcrumb. */
+  breadcrumbCurrent: { type: String, default: '' },
 });
 const emit = defineEmits(['view', 'ikuti', 'error']);
 
@@ -137,8 +143,21 @@ defineExpose({ reload: loadRows });
 
 <template>
   <div class="pp-section">
-    <!-- ── Kartu ringkasan ── -->
-    <div class="pl-head-actions flex flex-wrap align-items-center gap-2" style="justify-content:flex-end;display:flex;margin-bottom:0.5rem">
+    <nav v-if="breadcrumbCurrent" class="pl-crumbs" aria-label="Breadcrumb">
+      <i class="pi pi-home" aria-hidden="true"></i>
+      <template v-if="breadcrumbGroup">
+        <i class="pi pi-angle-right" aria-hidden="true"></i>
+        <span>{{ breadcrumbGroup }}</span>
+      </template>
+      <span class="pl-crumbs-sep">/</span>
+      <strong>{{ breadcrumbCurrent }}</strong>
+    </nav>
+
+    <header class="pl-head">
+      <div class="min-w-0">
+        <h1 class="pl-title">{{ moduleTitle }}</h1>
+      </div>
+      <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
         <Button
           :icon="summaryToggleIcon"
           severity="secondary"
@@ -149,7 +168,10 @@ defineExpose({ reload: loadRows });
           @click="toggleSummary"
         />
         <Button icon="pi pi-refresh" severity="secondary" outlined size="small" class="pl-refresh" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
-    </div>
+      </div>
+    </header>
+
+    <!-- ── Kartu ringkasan ── -->
     <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan paket saya">
       <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-briefcase" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Total Paket</span><strong class="pl-kpi-value">{{ summary.total }}</strong></div></article>
       <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-envelope" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Diundang</span><strong class="pl-kpi-value">{{ summary.diundang }}</strong></div></article>

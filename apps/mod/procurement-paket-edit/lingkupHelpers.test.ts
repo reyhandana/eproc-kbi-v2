@@ -2,10 +2,21 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     assignItemKeysExclusive,
+    countDistinctJenisPengadaan,
     emptyLingkup,
+    mayUseMultiLingkup,
     usedItemKeysExcept,
     validateMultiLingkup,
 } from './lingkupHelpers.js';
+
+describe('mayUseMultiLingkup', () => {
+    it('hanya true bila ≥ 2 jenis berbeda', () => {
+        assert.equal(countDistinctJenisPengadaan([]), 0);
+        assert.equal(countDistinctJenisPengadaan(['j1', null, '']), 1);
+        assert.equal(mayUseMultiLingkup(['j1', 'j1', '']), false);
+        assert.equal(mayUseMultiLingkup(['j1', 'j2']), true);
+    });
+});
 
 describe('assignItemKeysExclusive', () => {
     it('memindahkan item ke lingkup target dan melepas dari yang lain', () => {

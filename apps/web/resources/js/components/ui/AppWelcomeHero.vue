@@ -14,7 +14,7 @@ const showDemoHint = computed(
 
 <template>
     <div class="fw-welcome-hero-wrap w-full">
-        <Card class="fw-welcome-card w-full surface-card border-1 surface-border shadow-sm">
+        <Card class="fw-welcome-card w-full surface-card border-1 surface-border shadow-none">
             <template #content>
                 <section
                     v-if="showDemoHint"
@@ -69,14 +69,16 @@ const showDemoHint = computed(
 }
 
 .fw-welcome-card {
-    border-radius: var(--fw-radius, 0.75rem);
+    border-radius: 0;
+    box-shadow: none;
     background: var(--fw-bg2, #ffffff);
 }
 
 .fw-welcome-card :deep(.p-card) {
     width: 100%;
     background: var(--fw-bg2, #ffffff);
-    border-radius: inherit;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 .fw-welcome-card :deep(.p-card-body),

@@ -13,7 +13,7 @@ import {
     type StageLifecycleAction,
     type TahapWajibStatus,
 } from './helpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import './stages/bootstrap.js';
 import { stageRegistry } from './stages/registry.js';
@@ -28,10 +28,10 @@ export type StageCtx = {
 };
 type Ctx = StageCtx;
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+/** tenant konfigurasi dari penempatan jabatan actor. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(PAKET_MSG.TENANT);
     }
@@ -237,7 +237,7 @@ export async function handleStage(
     action: StageLifecycleAction,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await assertTable(knex, 'paket_tahap');
     const paketTahapId = requireUuid(
         params.paket_tahap_id ?? params.paketTahapId,

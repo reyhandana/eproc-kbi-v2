@@ -1,3 +1,5 @@
+import { formatRequiredFieldsMessage } from '../_shared/eprocFormValidation.js';
+
 /** Mode simpan form request: draf (isian minimal) atau lanjutkan (siap diajukan). */
 export type RequestSaveMode = 'draft' | 'lanjut';
 
@@ -5,7 +7,12 @@ export type RequestSaveMode = 'draft' | 'lanjut';
 export type RequestFormValues = {
     request_judul?: unknown;
     request_tanggal?: unknown;
+    /** Penempatan login (konteks API). */
+    user_jabatan_id?: unknown;
+    jabatan_id?: unknown;
     organisasi_id?: unknown;
+    /** Unit Pemohon picklist → pengusul_organisasi_id. */
+    pengusul_organisasi_id?: unknown;
     request_pic?: unknown;
     jenis_pengadaan_id?: unknown;
     metode_id?: unknown;
@@ -39,7 +46,7 @@ export const REQUEST_FORM_SECTIONS: readonly RequestFormSection[] = [
         fields: [
             { key: 'request_judul', label: 'Nama Kegiatan' },
             { key: 'request_tanggal', label: 'Tanggal Pengajuan' },
-            { key: 'organisasi_id', label: 'Unit Pemohon' },
+            { key: 'pengusul_organisasi_id', label: 'Unit Pemohon' },
             { key: 'request_kategori', label: 'Kategori Kebutuhan' },
             { key: 'request_tanggal_dibutuhkan', label: 'Tanggal Dibutuhkan' },
             { key: 'request_justifikasi', label: 'Justifikasi / Alasan Permintaan' },
@@ -53,7 +60,11 @@ export const REQUEST_FORM_SECTIONS: readonly RequestFormSection[] = [
             { key: 'request_pagu', label: 'Pagu' },
         ],
     },
-    { key: 'lingkup', title: 'Daftar kebutuhan', fields: [{ key: 'lingkup_lengkap', label: 'Daftar kebutuhan lengkap' }] },
+    {
+        key: 'lingkup',
+        title: 'Daftar kebutuhan',
+        fields: [{ key: 'lingkup_lengkap', label: 'Daftar kebutuhan (nama, satuan, jumlah, harga)' }],
+    },
 ];
 
 /** Bobot isian pada persen kelengkapan; sisanya dicadangkan untuk lampiran. */
@@ -111,26 +122,21 @@ export function evaluateForm(values: RequestFormValues): {
 
 /** Validasi sebelum simpan; pesan untuk pengguna atau null bila lolos. */
 export function validateForSave(values: RequestFormValues, mode: RequestSaveMode): string | null {
-    if (!isFilled('request_judul', values.request_judul)) {
-        return 'Nama kegiatan wajib diisi.';
-    }
     if (mode === 'draft') {
+        if (!isFilled('request_judul', values.request_judul)) {
+            return formatRequiredFieldsMessage(['Nama Kegiatan']);
+        }
         return null;
     }
-    if (!isFilled('request_kategori', values.request_kategori)) {
-        return 'Kategori kebutuhan wajib dipilih.';
-    }
-    if (!isFilled('request_tanggal_dibutuhkan', values.request_tanggal_dibutuhkan)) {
-        return 'Tanggal dibutuhkan wajib diisi.';
-    }
-    if (!isFilled('request_justifikasi', values.request_justifikasi)) {
-        return 'Justifikasi / alasan permintaan wajib diisi.';
-    }
-    if (values.lingkup_lengkap !== true) {
-        return 'Lengkapi daftar kebutuhan (nama, satuan, jumlah) sebelum melanjutkan.';
-    }
+    // Lanjut: kumpulkan semua isian wajib yang kosong (bukan satu per satu).
+    const missing = evaluateForm(values).sections.flatMap((s) => s.missing);
     if (values.justifikasi_wajib === true && !isFilled('request_justifikasi', values.request_justifikasi)) {
-        return 'Justifikasi wajib diisi untuk metode penunjukan.';
+        if (!missing.includes('Justifikasi / Alasan Permintaan')) {
+            missing.push('Justifikasi / Alasan Permintaan');
+        }
+    }
+    if (missing.length > 0) {
+        return formatRequiredFieldsMessage(missing);
     }
     return null;
 }

@@ -12,7 +12,7 @@ import { durationDays, relativeDays, utilisasiPersen } from '../../_shared/eproc
 import ApprovalTimeline from './ApprovalTimeline.vue';
 import RefStatusTag from './RefStatusTag.vue';
 import UserAvatar from './UserAvatar.vue';
-import { canDeleteStatus, canEditStatus, canSubmitStatus } from './planStatus.js';
+import { canCreateRequestStatus, canDeleteStatus, canEditStatus, canSubmitStatus } from './planStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -62,7 +62,7 @@ const menuItems = computed(() => {
       command: () => emit('submit'),
     });
   }
-  if (status.value === 'disetujui') {
+  if (canCreateRequestStatus(status.value)) {
     items.push({ label: 'Buat Purchase Request', icon: 'pi pi-file-plus', command: () => emit('request') });
   }
   if (can('plan_delete') && canDeleteStatus(status.value)) {

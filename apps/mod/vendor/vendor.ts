@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { listUserJabatanForRequest } from '../_shared/eprocRequestWorkContext.js';
 import {
     dataList,
     vendorBlacklist,
@@ -30,7 +31,9 @@ export async function handle(
 
     switch (key) {
         case 'data_list':
-            return dataList(knex, ctx);
+            return dataList(knex, ctx, params);
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'vendor_list':
             return vendorList(knex, ctx, params);
         case 'vendor_get':

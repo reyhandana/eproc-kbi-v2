@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — grup keu dihapus
+
+### Removed
+
+- Aktor `keu` dari lingkup baca profil. Skrip `421`.
+
 ## 2026-10-24 — Ubah membuka form
 
 ### Added

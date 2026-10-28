@@ -1,5 +1,10 @@
 import type { Knex } from 'knex';
+import { approvalDecide, approvalGet } from '../_shared/eprocProcReqApprovalInbox.js';
 import { loadProcReqJourneyAktivitas } from '../_shared/eprocProcReqApproval.js';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import {
     dataList,
     procReqCancel,
@@ -8,7 +13,6 @@ import {
     procReqPublish,
     procReqSubmit,
 } from '../_shared/eprocProcReqService.js';
-import { resolveTenantId } from '../_shared/eprocTenant.js';
 
 /** Context dispatcher modul. */
 type Ctx = {
@@ -48,7 +52,7 @@ async function procReqGetWithJourney(knex: Knex, ctx: Ctx, params: Record<string
         : [];
     const riwayat = await loadProcReqJourneyAktivitas(
         knex,
-        resolveTenantId(ctx),
+        await resolveActorTenantId(knex, ctx.userId, params),
         String(detail.proc_req_id),
         ids,
         steps,
@@ -69,6 +73,8 @@ export async function handle(
     await ctx.authorize(ctx.moduleId, key);
 
     switch (key) {
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return dataList(knex, ctx);
         case 'proc_req_get':
@@ -81,6 +87,10 @@ export async function handle(
             return procReqCancel(knex, ctx, params);
         case 'proc_req_publish':
             return procReqPublish(knex, ctx, params);
+        case 'approval_get':
+            return approvalGet(knex, ctx, params);
+        case 'approval_decide':
+            return approvalDecide(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

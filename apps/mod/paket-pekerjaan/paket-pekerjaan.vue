@@ -79,19 +79,16 @@ function goApply(row) {
     <!-- ── Daftar (tetap mounted agar filter tidak hilang) ── -->
     <div class="pl-page">
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
-      <nav class="pl-crumbs" aria-label="Breadcrumb">
-        <i class="pi pi-home" aria-hidden="true"></i>
-        <template v-if="breadcrumbGroup"><i class="pi pi-angle-right" aria-hidden="true"></i><span>{{ breadcrumbGroup }}</span></template>
-        <span class="pl-crumbs-sep">/</span>
-        <strong>{{ breadcrumbCurrent }}</strong>
-      </nav>
-      <header class="pl-head">
-        <div class="min-w-0">
-          <h1 class="pl-title">{{ moduleTitle }}</h1>
-        </div>
-      </header>
-
-      <PengumumanListView ref="pengumumanRef" :module-id="MODULE_ID" @view="goDetail" @apply="goApply" @error="(m) => (pageError = m)" />
+      <PengumumanListView
+        ref="pengumumanRef"
+        :module-id="MODULE_ID"
+        :module-title="moduleTitle"
+        :breadcrumb-group="breadcrumbGroup"
+        :breadcrumb-current="breadcrumbCurrent"
+        @view="goDetail"
+        @apply="goApply"
+        @error="(m) => (pageError = m)"
+      />
     </div>
   </div>
 </template>

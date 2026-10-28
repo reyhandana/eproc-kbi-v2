@@ -3,7 +3,7 @@
  */
 import type { Knex } from 'knex';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { listUserJabatanForRequest, resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -24,9 +24,9 @@ type Ctx = {
 };
 
 /** tenant_id sesi, pesan tanpa nama kolom. */
-function tenantOf(ctx: Ctx): string {
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(KALENDER_MSG.TENANT);
     }
@@ -40,7 +40,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     } catch {
         throw errValidate(KALENDER_MSG.TAHUN);
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
 
     let q = knex('paket as p')
@@ -88,7 +88,11 @@ const paketKalenderModule = {
     async handle(knex: Knex, ctx: Ctx, option: string, action: string, params: Record<string, unknown>) {
         const actionId = `${option}_${action}`;
         await ctx.authorize(ctx.moduleId, actionId);
-        if (`${option}.${action}` === 'data.list') {
+        const key = `${option}.${action}`;
+        if (key === 'user_jabatan.list') {
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params ?? {});
+        }
+        if (key === 'data.list') {
             return dataList(knex, ctx, params ?? {});
         }
         throw new Error(`ERR_ACTION_404: ${actionId}`);

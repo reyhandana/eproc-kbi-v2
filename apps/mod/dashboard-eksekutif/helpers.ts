@@ -83,6 +83,34 @@ export function parseExecFilter(params: Record<string, unknown>, tahunIni: numbe
     };
 }
 
+/** EXISTS PR yang merujuk RUP. Request tidak punya tenant_id (skrip 386); plan_item_id sudah unik. */
+export function requestLinkedToPlanItemSql(): string {
+    return 'EXISTS (SELECT 1 FROM request r WHERE r.plan_item_id = pi.plan_item_id)';
+}
+
+/** EXISTS paket tenant yang merujuk RUP yang sama. */
+export function paketLinkedToPlanItemSql(): string {
+    return 'EXISTS (SELECT 1 FROM paket px WHERE px.tenant_id = pi.tenant_id AND px.plan_item_id = pi.plan_item_id)';
+}
+
+/** EXISTS sumber item paket yang merujuk RUP yang sama. */
+export function paketItemSourceLinkedToPlanItemSql(): string {
+    return 'EXISTS (SELECT 1 FROM paket_item_source ps WHERE ps.tenant_id = pi.tenant_id AND ps.plan_item_id = pi.plan_item_id)';
+}
+
+/** Gabungan predikat RUP sudah masuk pengadaan dari tabel yang tersedia. */
+export function rupSudahPengadaanSql(tables: {
+    request?: boolean;
+    paket?: boolean;
+    paket_item_source?: boolean;
+}): string {
+    const checks: string[] = [];
+    if (tables.request) checks.push(requestLinkedToPlanItemSql());
+    if (tables.paket) checks.push(paketLinkedToPlanItemSql());
+    if (tables.paket_item_source) checks.push(paketItemSourceLinkedToPlanItemSql());
+    return checks.length ? checks.join(' OR ') : 'FALSE';
+}
+
 /** Tiga kalimat dari angka yang sudah dihitung. */
 export function insightEksekutif(input: {
     metodeTeratas: string | null;

@@ -1,5 +1,16 @@
 # Changelog: vendor-blacklist
 
+## 2026-10-28 — grup kepatuhan dihapus
+
+### Removed
+
+- Aktor `kepatuhan` dari grant baca/ekspor. Skrip `421`.
+
+## 2026-10-28 — konteks jabatan (tenant internal)
+
+### Changed
+- Resolusi `tenant_id` lewat `resolveActorTenantId`; action `user_jabatan_list` + picker jabatan di UI.
+
 ## 2026-10-26
 
 ### Added

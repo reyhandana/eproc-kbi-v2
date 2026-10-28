@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
-import { isVendorOwnDataActor, resolveVendorId } from '../_shared/eprocVendorHelpers.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
+import { isVendorOwnDataActor, requireVendorActor, resolveVendorId } from '../_shared/eprocVendorHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     PPV_MSG,
@@ -52,13 +52,21 @@ export async function dataList(): Promise<unknown[]> {
     return [];
 }
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate(PPV_MSG.TENANT);
+/** Tenant dari tautan vendor_user, atau dari vendor uji (developer). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+    if (await isVendorOwnDataActor(knex, ctx.userId)) {
+        const link = await requireVendorActor(knex, ctx.userId);
+        return link.tenant_id;
     }
+    const asked = String(params.vendor_id ?? '').trim();
+    if (asked && UUID_RE.test(asked)) {
+        const row = (await knex('vendor').where({ vendor_id: asked }).first('tenant_id')) as
+            | { tenant_id?: unknown }
+            | undefined;
+        const tenantId = String(row?.tenant_id ?? '').trim();
+        if (tenantId) return tenantId;
+    }
+    throw errValidate(PPV_MSG.TENANT);
 }
 
 /**
@@ -109,7 +117,7 @@ function kunciPesan(status: string): string | null {
  * Muat kertas kerja: paket ringkas (tanpa HPS) + tahap tampil vendor + flag can_act.
  */
 export async function prosesGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { vendorId } = await resolveActor(knex, ctx, params, true);
 
     const paketId = String(params.paket_id ?? '').trim();

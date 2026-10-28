@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     STR_TABLE,
@@ -7,7 +11,6 @@ import {
     trimStr,
     uuidOrNull,
 } from '../_shared/eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -19,14 +22,11 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Payload instansi dari form. */
 function parseInstansiPayload(raw: Record<string, unknown>) {
@@ -113,7 +113,7 @@ async function assertLevelInTenant(knex: Knex, tenantId: string, levelId: string
 
 /** Daftar instansi tenant. */
 async function listInstansi(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = trimStr(params.keyword);
     let qb = knex(`${STR_TABLE.instansi} as a`)
         .leftJoin(`${STR_TABLE.instansiLevel} as b`, 'b.instansi_level_id', 'a.level_instansi_id')
@@ -146,7 +146,7 @@ async function listInstansi(knex: Knex, ctx: Ctx, params: Record<string, unknown
 
 /** Tambah instansi; level diambil dari katalog (bukan dibuat otomatis). */
 async function insertInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, raw);
     await ensureDefaultInstansiLevels(knex, tenantId, ctx.userId);
     const payload = parseInstansiPayload(raw);
     await assertLevelInTenant(knex, tenantId, payload.level_instansi_id);
@@ -186,7 +186,7 @@ async function insertInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
 
 /** Ubah instansi. */
 async function updateInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, raw);
     const instansiId = uuidOrNull(raw.instansi_id);
     if (!instansiId) throw errValidate('Instansi wajib dipilih.');
     const payload = parseInstansiPayload(raw);
@@ -218,7 +218,7 @@ async function updateInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
 
 /** Hapus instansi jika tidak ada rujukan. */
 async function deleteInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, raw);
     const instansiId = uuidOrNull(raw.instansi_id);
     if (!instansiId) throw errValidate('Instansi wajib dipilih.');
     const orgN = Number(
@@ -246,8 +246,8 @@ async function deleteInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
 }
 
 /** Picklist katalog level instansi (urut sort), alias kolom selaras eoffice. */
-async function picklistLevelInstansi(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+async function picklistLevelInstansi(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     await ensureDefaultInstansiLevels(knex, tenantId, ctx.userId);
     const rows = await knex(STR_TABLE.instansiLevel)
         .where({ tenant_id: tenantId })
@@ -266,7 +266,7 @@ async function picklistLevelInstansi(knex: Knex, ctx: Ctx) {
 
 /** Picklist parent: instansi dengan sort level di bawah level terpilih. */
 async function picklistParent(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const levelId = uuidOrNull(params.level_instansi_id);
     const excludeId = uuidOrNull(params.exclude_id);
     if (!levelId) return [];
@@ -304,6 +304,8 @@ export async function handle(
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
     switch (key) {
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return await listInstansi(knex, ctx, params);
         case 'data_insert':

@@ -5,6 +5,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorInstansiContext } from '@/composables/useActorInstansiContext';
 import { useApi } from '@/composables/useApi';
 import { useFwDashboardSource } from '@/composables/useFwDashboardSource';
 import { useRbac } from '@/composables/useRbac';
@@ -23,6 +24,12 @@ const { formatNumber, formatRupiah, formatRupiahCompact, formatUserFacingError }
 const auth = useAuthStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
   useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
+const {
+  workContextReady,
+  workContextError,
+  loadInstansiOptions,
+  withWorkContext,
+} = useActorInstansiContext(MODULE_ID);
 
 /** Flag loading ringkasan. */
 const loading = ref(false);
@@ -79,7 +86,7 @@ async function loadSummary() {
   try {
     const option = can('stats_summary') ? 'stats' : 'data';
     const action = can('stats_summary') ? 'summary' : 'list';
-    const res = await module(MODULE_ID, option, action, apiPayload({ ...filter }));
+    const res = await module(MODULE_ID, option, action, apiPayload(withWorkContext({ ...filter })));
     summary.value = res.result ?? null;
   } catch (e) {
     pageError.value = formatUserFacingError(e);
@@ -99,8 +106,17 @@ watch(dataSource, () => {
   void loadSummary();
 });
 
-onMounted(() => {
-  void loadSummary();
+onMounted(async () => {
+  await loadInstansiOptions();
+  if (workContextReady.value) {
+    void loadSummary();
+  } else if (workContextError.value) {
+    pageError.value = workContextError.value;
+  }
+});
+
+watch(workContextReady, (ready) => {
+  if (ready) void loadSummary();
 });
 </script>
 

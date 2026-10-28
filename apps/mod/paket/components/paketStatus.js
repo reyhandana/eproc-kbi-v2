@@ -23,7 +23,7 @@ export const STATUS_NOMOR_KATALOG_MIN = STATUS_NOMOR.published;
 export const STATUS_LABEL = {
   draft: 'Draft',
   dikembalikan: 'Revisi',
-  pending: 'Proses Persetujuan',
+  pending: 'Menunggu Review',
   ditolak: 'Ditolak',
   disetujui: 'Disetujui',
   published: 'Diumumkan',

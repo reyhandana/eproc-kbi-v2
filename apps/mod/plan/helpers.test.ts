@@ -16,7 +16,8 @@ import {
     parsePlanBinding,
     requirePagu,
     requireTahun,
-    REQUEST_PLAN_PICKLIST_STATUS,
+    REQUEST_PLAN_PICKLIST_STATUSES,
+    isPlanItemSiap,
     resolvePlanSort,
     formatPlanKode,
 } from './helpers.js';
@@ -185,8 +186,12 @@ describe('status paket RUP', () => {
         assert.doesNotThrow(() => assertKirimComplete(ok));
     });
 
-    it('picklist request/paket hanya disetujui', () => {
-        assert.equal(REQUEST_PLAN_PICKLIST_STATUS, 'disetujui');
+    it('picklist request/paket: draft dan disetujui (approval RUP tidak wajib)', () => {
+        assert.deepEqual([...REQUEST_PLAN_PICKLIST_STATUSES], ['draft', 'disetujui']);
+        assert.equal(isPlanItemSiap('draft'), true);
+        assert.equal(isPlanItemSiap('disetujui'), true);
+        assert.equal(isPlanItemSiap('menunggu_approval'), false);
+        assert.equal(isPlanItemSiap('ditolak'), false);
     });
 });
 

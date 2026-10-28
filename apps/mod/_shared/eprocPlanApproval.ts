@@ -3,11 +3,13 @@ import { startApproval } from './eprocApproval.js';
 import { loadApprovalTimeline, type ApprovalStep, type ApprovalTimeline } from './eprocApprovalView.js';
 import type { EprocCtx } from './eprocTenant.js';
 
+export {
+    isPlanItemSiap,
+    PLAN_ITEM_STATUSES_SIAP,
+} from './eprocPlanHelpers.js';
+
 /** Tipe dokumen approval untuk paket RUP (plan_item). */
 export const PLAN_TIPE_DOKUMEN = 'plan';
-
-/** Status paket yang boleh dipakai request/paket (picklist). */
-export const PLAN_ITEM_STATUS_SIAP = 'disetujui';
 
 /** Status paket saat menunggu keputusan approver. */
 export const PLAN_ITEM_STATUS_MENUNGGU = 'menunggu_approval';
@@ -67,6 +69,7 @@ export async function submitPlanItemForApproval(
         const started = await startApproval(trx, ctx, {
             tipeDokumen: PLAN_TIPE_DOKUMEN,
             dokumenId: itemId,
+            user_jabatan_id: row.user_jabatan_id != null ? String(row.user_jabatan_id) : null,
             nilai: Number.isFinite(pagu) ? pagu : null,
             snapshot: {
                 plan_item_id: itemId,

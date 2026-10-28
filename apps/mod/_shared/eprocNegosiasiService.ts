@@ -91,7 +91,7 @@ async function loadLastSubmission(knex: Knex, tenantId: string, paketId: string,
 export async function negoGet(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, NEGO_MSG.REQUIRED));
     const ids = await loadPesertaIds(knex, tenantId, tahap.paket_id);
     if (ids.length === 0) {
@@ -130,7 +130,7 @@ export async function negoGet(knex: Knex, ctx: NegoCtx, params: Record<string, u
 export async function negoDetail(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, NEGO_MSG.REQUIRED));
     const vendor = await assertVendor(knex, tenantId, requireUuid(params.vendor_id, NEGO_MSG.REQUIRED));
     if (!(await loadPesertaIds(knex, tenantId, tahap.paket_id)).includes(vendor.vendor_id)) {
@@ -180,7 +180,7 @@ export async function negoDetail(knex: Knex, ctx: NegoCtx, params: Record<string
 export async function negoSimpan(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, NEGO_MSG.REQUIRED));
     const vendor = await assertVendor(knex, tenantId, requireUuid(params.vendor_id, NEGO_MSG.REQUIRED));
     // Hanya penyedia peserta negosiasi paket ini, dan ronde harus berurutan.
@@ -238,7 +238,7 @@ export async function negoSimpan(knex: Knex, ctx: NegoCtx, params: Record<string
 export async function negoBaUpload(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, NEGO_MSG.REQUIRED));
     const info = validateVendorUpload('lampiran', params.file_name, params.file);
     const url = await saveVendorFile(`nego_${tahap.paket_id}`, info.purpose, info.ext, params.file as Buffer);
@@ -249,7 +249,7 @@ export async function negoBaUpload(knex: Knex, ctx: NegoCtx, params: Record<stri
 export async function negoBaAjukan(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, NEGO_MSG.REQUIRED));
     const vendorId = requireUuid(params.vendor_id, NEGO_MSG.REQUIRED);
     const ronde = Math.max(1, Math.floor(Number(params.ronde ?? 1)) || 1);
@@ -336,7 +336,7 @@ const NEGO_STATUS_EXPR = "CASE WHEN x.total <= 0 THEN 'belum' WHEN x.terkunci >=
 export async function negoList(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parseNegoFilter(params.status);

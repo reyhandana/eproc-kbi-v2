@@ -12,7 +12,7 @@ defineProps({
 
 <template>
   <div
-    class="app-page-alert border-1 border-round-lg p-3 surface-card w-full"
+    class="app-page-alert border-1 p-3 surface-card w-full"
     :class="`app-page-alert--${severity}`"
     role="alert"
     aria-live="polite"
@@ -25,6 +25,14 @@ defineProps({
 </template>
 
 <style scoped>
+.app-page-alert {
+  border-radius: 0;
+}
+
+.app-page-alert :deep(.p-message) {
+  border-radius: 0;
+}
+
 .app-page-alert--error {
   border-color: var(--p-red-200, #fecaca);
   background: color-mix(in srgb, var(--p-red-50, #fef2f2) 80%, var(--p-content-background, #fff));

@@ -8,6 +8,7 @@ export const INBOX_MSG = {
     ALREADY_READY: 'Purchase Request ini sudah ditandai siap dikonsolidasi.',
     ALREADY_ALLOCATED: 'Purchase Request ini sudah dialokasikan ke permintaan pengadaan.',
     CHECK_FAILED: 'Filter atau parameter tidak valid.',
+    TENANT_MISSING: 'Instansi pada penempatan jabatan Anda belum terpasang. Hubungi administrator.',
 } as const;
 
 /** Kode status inbox (turunan UI). */

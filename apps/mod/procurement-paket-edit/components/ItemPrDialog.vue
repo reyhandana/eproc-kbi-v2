@@ -1,7 +1,8 @@
 <script setup>
 /**
- * Dialog ubah satu item Procurement Request — tabel item hanya tampilan.
- * Item berasal dari Purchase Request; di sini nama, spesifikasi, satuan, harga, dan jumlah per sumber boleh disesuaikan.
+ * Dialog tambah/ubah item paket pengadaan.
+ * Item dari PR: sesuaikan nama/spesifikasi/harga/qty per sumber.
+ * Item tambahan pengadaan: tanpa sumber PR, isi qty langsung.
  */
 import { computed, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
@@ -17,12 +18,14 @@ import { validateItemPr } from '../form-rules.ts';
 const props = defineProps({
   /** v-model:visible. */
   visible: { type: Boolean, default: false },
-  /** Item yang diubah (baris tabel). */
+  /** Item yang diubah (baris tabel); null/kosong sumber = mode tambah. */
   item: { type: Object, default: null },
   /** Opsi master item untuk pilihan. */
   mdItemOptions: { type: Array, default: () => [] },
   /** Boleh membuka dialog tambah master item. */
   canTambahMaster: { type: Boolean, default: false },
+  /** Mode dialog: ubah | tambah. */
+  mode: { type: String, default: 'ubah' },
 });
 const emit = defineEmits(['update:visible', 'save', 'cari-master', 'master-baru']);
 
@@ -30,13 +33,30 @@ const emit = defineEmits(['update:visible', 'save', 'cari-master', 'master-baru'
 const { formatRupiah } = useUtils();
 
 /** Draf isian dialog (jumlah per sumber disalin berurutan dengan item.sources). */
-const draft = reactive({ item_id: null, nama: '', spesifikasi: '', satuan: '', harga: null, qty: [] });
+const draft = reactive({
+  item_id: null,
+  nama: '',
+  spesifikasi: '',
+  satuan: '',
+  harga: null,
+  qty: [],
+  qty_manual: 1,
+});
 /** Galat validasi tampil di dalam dialog. */
 const error = ref('');
 /** Kata kunci terakhir di pencarian master (nama awal master baru). */
 const kataKunci = ref('');
 /** Master yang sedang dipilih, untuk menampilkan jalur kelompok. */
 const masterTerpilih = computed(() => props.mdItemOptions.find((row) => String(row.item_id) === String(draft.item_id)) || null);
+/** Item tambahan tanpa sumber PR/RUP. */
+const isManual = computed(() => {
+  const src = props.item?.sources ?? [];
+  return props.mode === 'tambah' || !src.some((s) => s.request_lingkup_item_id || s.plan_item_id);
+});
+/** Judul dialog. */
+const dialogTitle = computed(() => (props.mode === 'tambah' || isManual.value ? 'Tambah Item' : 'Ubah Item'));
+/** Badge dialog. */
+const dialogBadge = computed(() => (isManual.value ? 'Tambahan pengadaan' : 'Dari Purchase Request'));
 
 /** Isi draf tiap dialog dibuka. */
 watch(() => props.visible, (v) => {
@@ -48,12 +68,16 @@ watch(() => props.visible, (v) => {
   draft.satuan = it?.satuan ?? '';
   draft.harga = it?.harga_satuan ?? null;
   draft.qty = (it?.sources ?? []).map((s) => s.qty_alokasi ?? 0);
+  draft.qty_manual = Number(it?.qty ?? 1) > 0 ? Number(it.qty) : 1;
   error.value = '';
   kataKunci.value = '';
 });
 
 /** Total jumlah dan subtotal. */
-const totalQty = computed(() => draft.qty.reduce((a, q) => a + Number(q || 0), 0));
+const totalQty = computed(() => {
+  if (isManual.value) return Number(draft.qty_manual || 0);
+  return draft.qty.reduce((a, q) => a + Number(q || 0), 0);
+});
 const subtotal = computed(() => Math.round(totalQty.value * Number(draft.harga || 0) * 100) / 100);
 /** Ringkasan kanan. */
 const summary = computed(() => [
@@ -90,15 +114,27 @@ function onCari(keyword) {
 
 /** Validasi lalu kirim item ke form pemanggil. */
 function onSave() {
-  const baris = {
-    ...(props.item ?? {}),
-    item_id: draft.item_id,
-    nama: draft.nama.trim(),
-    spesifikasi: draft.spesifikasi.trim(),
-    satuan: draft.satuan.trim(),
-    harga_satuan: Number(draft.harga || 0),
-    sources: (props.item?.sources ?? []).map((s, i) => ({ ...s, qty_alokasi: Number(draft.qty[i] || 0) })),
-  };
+  const baris = isManual.value
+    ? {
+        ...(props.item ?? {}),
+        item_id: draft.item_id,
+        nama: draft.nama.trim(),
+        spesifikasi: draft.spesifikasi.trim(),
+        satuan: draft.satuan.trim(),
+        harga_satuan: Number(draft.harga || 0),
+        qty: Number(draft.qty_manual || 0),
+        sources: [],
+        manual: true,
+      }
+    : {
+        ...(props.item ?? {}),
+        item_id: draft.item_id,
+        nama: draft.nama.trim(),
+        spesifikasi: draft.spesifikasi.trim(),
+        satuan: draft.satuan.trim(),
+        harga_satuan: Number(draft.harga || 0),
+        sources: (props.item?.sources ?? []).map((s, i) => ({ ...s, qty_alokasi: Number(draft.qty[i] || 0) })),
+      };
   const galat = validateItemPr(baris);
   if (galat) {
     error.value = galat;
@@ -114,8 +150,8 @@ defineExpose({ pilihMaster });
   <AppFormDialog
     :visible="visible"
     icon="pi pi-box"
-    title="Ubah Item"
-    badge="Procurement Request"
+    :title="dialogTitle"
+    :badge="dialogBadge"
     subtitle="Sesuaikan item dan jumlah; perubahan masuk ke tabel setelah disimpan"
     save-label="Simpan"
     :error="error"
@@ -181,8 +217,20 @@ defineExpose({ pilihMaster });
             <InputNumber v-model="draft.harga" input-id="ipd-harga" locale="id-ID" :min="0" :max-fraction-digits="2" size="small" class="w-full" />
           </InputGroup>
         </div>
-        <div v-for="(s, i) in item?.sources ?? []" :key="i" class="afd-field" style="grid-column: 1 / -1">
-          <label :for="`ipd-qty-${i}`">Jumlah dari {{ s.label || 'sumber' }}<template v-if="s.sisa_qty != null"> <small>(sisa {{ s.sisa_qty }})</small></template> <span class="afd-req">*</span></label>
+        <div v-if="isManual" class="afd-field" style="grid-column: 1 / -1">
+          <label for="ipd-qty-manual">Jumlah <span class="afd-req">*</span></label>
+          <InputNumber
+            id="ipd-qty-manual"
+            v-model="draft.qty_manual"
+            locale="id-ID"
+            :min="0"
+            :max-fraction-digits="4"
+            size="small"
+            class="w-full"
+          />
+        </div>
+        <div v-for="(s, i) in isManual ? [] : (item?.sources ?? [])" :key="i" class="afd-field" style="grid-column: 1 / -1">
+          <label :for="`ipd-qty-${i}`">Jumlah dari {{ s.label || 'sumber' }}<template v-if="s.sisa_qty != null"> <small>(diminta PR tersisa {{ s.sisa_qty }}; boleh lebih)</small></template> <span class="afd-req">*</span></label>
           <InputNumber v-model="draft.qty[i]" :input-id="`ipd-qty-${i}`" locale="id-ID" :min="0" :max-fraction-digits="4" size="small" class="w-full" />
         </div>
       </div>

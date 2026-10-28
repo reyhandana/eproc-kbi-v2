@@ -44,64 +44,20 @@
   flex: 0 0 auto;
 }
 
-/* ── Header ── */
-.module-procurement-paket-view .ppv-head {
+/* ── Page header — chrome pl-title (fw-module-chrome) ── */
+.module-procurement-paket-view .pl-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem 1rem;
+  gap: 0.75rem;
 }
 
-.module-procurement-paket-view .ppv-crumbs {
+.module-procurement-paket-view .pl-head-actions {
   display: flex;
   flex-wrap: wrap;
+  gap: 0.5rem;
   align-items: center;
-  gap: 0.35rem;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--drc-text-muted);
-  margin-bottom: 0.35rem;
-}
-
-.module-procurement-paket-view .ppv-crumbs .pi {
-  font-size: 0.65rem;
-  opacity: 0.7;
-}
-
-.module-procurement-paket-view .ppv-crumbs strong {
-  color: var(--drc-text);
-  font-weight: 700;
-}
-
-.module-procurement-paket-view .ppv-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.65rem;
-}
-
-.module-procurement-paket-view .ppv-title {
-  margin: 0;
-  font-size: 1.4rem;
-  font-weight: 700;
-  line-height: 1.25;
-  color: var(--drc-text);
-}
-
-.module-procurement-paket-view .ppv-kode {
-  margin: 0.3rem 0 0;
-  font-size: 0.85rem;
-  color: var(--drc-text-muted);
-}
-
-.module-procurement-paket-view .ppv-head-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
 }
 
 /* ── KPI ── */
@@ -209,8 +165,8 @@
 .module-procurement-paket-view .ppv-ident-head {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: flex-start;
+  justify-content: space-between;
   gap: 0.5rem 1rem;
   margin-bottom: 0.85rem;
 }
@@ -221,6 +177,16 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0.4rem;
+  margin-left: auto;
+}
+
+.module-procurement-paket-view .ppv-ident-nomor {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--drc-text-muted);
 }
 
 .module-procurement-paket-view .ppv-prio-badge {
@@ -265,12 +231,7 @@
   margin: 0;
   font-size: 1.05rem;
   font-weight: 700;
-}
-
-.module-procurement-paket-view .ppv-ident-sub {
-  margin: 0.2rem 0 0;
-  font-size: 0.8rem;
-  color: var(--drc-text-muted);
+  line-height: 1.3;
 }
 
 .module-procurement-paket-view .ppv-ident-grid {
@@ -1481,4 +1442,26 @@
   border-radius: 999px;
   color: #15803d;
   background: color-mix(in srgb, var(--drc-success) 16%, transparent);
+}
+
+/* Review form */
+.module-procurement-paket-view .ppv-review-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.module-procurement-paket-view .ppv-review-hint {
+  font-weight: 500;
+  color: var(--drc-text-muted);
+}
+.module-procurement-paket-view .ppv-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+.module-procurement-paket-view .ppv-review-loading {
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
 }

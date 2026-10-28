@@ -1,6 +1,9 @@
 import type { Knex } from 'knex';
+import {
+    resolveActorTenantId,
+} from '../../_shared/eprocRequestWorkContext.js';
 import { AANWIJZING_MSG, canTandaiSelesai, isAanwijzingDimulai, isSesiSelesai, statusRiwayatTampil } from '../../_shared/eprocAanwijzingHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../../_shared/eprocTenant.js';
+import { type EprocCtx } from '../../_shared/eprocTenant.js';
 import { errValidate } from '../../_shared/fwUserFacingErrors.js';
 import { PAKET_AKTIF, PROCESS_MSG, UUID_RE, collectOpenBlockers, fetchTahap, safe } from '../stage-common.js';
 import type { StageHandler } from './types.js';
@@ -9,7 +12,7 @@ import type { StageHandler } from './types.js';
  * Ringkasan operasional tahap Aanwijzing: jadwal, metode (onsite/online/e-aanwijzing), kehadiran, berkas BA.
  */
 export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);

@@ -18,7 +18,7 @@ Bukan pengganti `request-inbox` (antrian review PR) maupun form PR unit.
 
 1. Pengguna membuka modul → `summary_list` (paginasi, filter, urut server).
 2. Setiap baris = satu `request_lingkup_item` + header PR + lingkup + jenis kontrak.
-3. **Hanya PR `request_status = disetujui`.**
+3. **Hanya PR `request_status = disetujui`** pada unit se-`instansi_id` actor (lintas unit; bukan scope jabatan pribadi).
 4. Filter: tahun, unit, jenis kontrak (lumpsum / non-lumpsum), kata kunci.
 5. Klik nomor/judul PR atau tombol **Detail** (kolom Aksi) membuka detail di modul `request-view` (tab).
 6. Ekspor CSV sesuai filter aktif (UI).

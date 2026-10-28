@@ -16,7 +16,7 @@ Beranda akun penyedia tetap menjadi tanggung jawab `vendor-dashboard`. Grup `ven
 
 1. Pengguna membuka **Dashboard Penyedia** dari section `005;Dashboard`.
 2. UI memanggil `data_list` untuk opsi filter, `stats_summary` untuk seluruh agregat, dan `list_vendor` untuk 10 penyedia terdaftar paling baru.
-3. Handler mengotorisasi action, menyelesaikan `tenant_id` sesi, lalu facade memilih sumber `live` atau `dummy` yang diizinkan.
+3. Handler mengotorisasi action, menyelesaikan tenant konfigurasi dari jabatan aktif (`resolveActorTenantId` + `user_jabatan_id`), lalu facade memilih sumber `live` atau `dummy` yang diizinkan. Bukan `fw_users.meta.tenant_id`.
 4. Status, klasifikasi, provinsi, tipe, periode terdaftar, dan tahun tren dipilih lewat dialog Filter di samping tombol muat ulang. Tahun hanya menentukan seri registrasi dan aktivasi.
 5. Klik penyedia — dari peta atau daftar — membuka modul staf `vendor` memakai deep-link shell (`vendor_id`, `from_module_id`). Vue tidak memanggil API modul lain.
 
@@ -81,6 +81,7 @@ Tidak ada impor handler atau komponen dari folder modul fitur lain.
 | `data_list` | `data` | `list` | Opsi tahun, provinsi, status, klasifikasi, tipe, dan metadata sumber | Lima grup aktor |
 | `stats_summary` | `stats` | `summary` | KPI, chart ApexCharts (klasifikasi, status, tren registrasi+aktivasi, kelengkapan dokumen, bidang, badan, kanal, masa berlaku, antrean), peta Leaflet, KBLI. Field terbaru, aktivitas, kontrak, kinerja, dan transaksi tetap ada di payload tetapi tidak ditampilkan. | Lima grup aktor |
 | `list_vendor` | `list` | `vendor` | Sepuluh penyedia dengan tanggal daftar paling baru, mengikuti filter aktif | Lima grup aktor |
+| `user_jabatan_list` | `user_jabatan` | `list` | Penempatan jabatan aktif untuk konteks kerja / tenant konfigurasi | Lima grup aktor |
 
 Semua action `log=0`.
 
@@ -94,7 +95,7 @@ Tidak ada notifikasi atau mutasi audit karena dashboard hanya membaca data.
 
 ## Shared
 
-- `eprocTenant.ts`: menyelesaikan tenant sesi.
+- `eprocRequestWorkContext.ts`: `resolveActorTenantId` + `userJabatanListForModule` (tenant dari organisasi/instansi jabatan aktif).
 - `fwModuleHelpers.ts`: pagination dan bentuk respons list.
 - `fwUserFacingErrors.ts`: pesan validasi yang ramah pengguna.
 

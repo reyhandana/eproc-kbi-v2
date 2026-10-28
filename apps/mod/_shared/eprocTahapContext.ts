@@ -1,7 +1,9 @@
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { eprocNotify } from './eprocNotify.js';
+import { resolveTenantFromUserInstansi } from './eprocRequestWorkContext.js';
 import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { resolveVendorId, resolveVendorTenantId } from './eprocVendorHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 
 /** Pesan pengguna umum untuk modul tahap pengadaan. */
@@ -44,13 +46,49 @@ export function optUuid(value: unknown, message: string = TAHAP_MSG.REQUIRED_FIE
     return String(value ?? '').trim() === '' ? null : requireUuid(value, message);
 }
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-export function tenantOf(ctx: TahapCtx): string {
+/** tenant_id dari meta sesi JWT (vendor / legacy sync). */
+export function tenantOfSession(ctx: TahapCtx): string {
     try {
         return resolveTenantId(ctx as unknown as EprocCtx);
     } catch {
         throw errValidate(TAHAP_MSG.TENANT);
     }
+}
+
+/**
+ * Tenant konfigurasi modul tahap (`stage-*` + service _shared terkait).
+ * Staf internal: `user_instansi` → `instansi.tenant_id`;
+ * penyedia: `vendor_user` → `vendor.tenant_id` (bukan meta sesi / jabatan).
+ */
+export async function tenantOf(
+    knex: Knex,
+    ctx: TahapCtx,
+    params: Record<string, unknown> = {},
+): Promise<string> {
+    const fromCtx = String((ctx as unknown as EprocCtx).tenantId ?? '').trim();
+    if (fromCtx !== '') {
+        return fromCtx;
+    }
+    if (await isVendorActor(knex, ctx.userId)) {
+        return resolveVendorTenantId(knex, ctx.userId, TAHAP_MSG.TENANT);
+    }
+    try {
+        return await resolveTenantFromUserInstansi(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
+        throw errValidate(TAHAP_MSG.TENANT);
+    }
+}
+
+/** Alias eksplisit — sama dengan `tenantOf` (instansi actor / meta vendor). */
+export async function tenantOfActor(
+    knex: Knex,
+    ctx: TahapCtx,
+    params: Record<string, unknown> = {},
+): Promise<string> {
+    return tenantOf(knex, ctx, params);
 }
 
 /** User anggota grup tertentu? */
@@ -72,14 +110,9 @@ export async function isVendorActor(knex: Knex, userId: string): Promise<boolean
     return true;
 }
 
-/** vendor_id milik user penyedia (null bila tidak terhubung). */
+/** vendor_id milik user penyedia lewat `vendor_user` (null bila tidak terhubung). */
 export async function ownVendorId(knex: Knex, userId: string): Promise<string | null> {
-    if (!(await knex.schema.hasTable('vendor_user'))) {
-        return null;
-    }
-    const row = (await knex('vendor_user').where({ user_id: userId }).orderBy('created_at', 'asc').first()) as { vendor_id?: unknown } | undefined;
-    const id = String(row?.vendor_id ?? '').trim();
-    return id === '' ? null : id;
+    return resolveVendorId(knex, userId);
 }
 
 /** URL berkas berada di folder penyimpanan penyedia tertentu (tanpa `..`). */

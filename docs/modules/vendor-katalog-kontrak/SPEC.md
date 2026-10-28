@@ -4,6 +4,7 @@
 |-------|-------|
 | Status | Gelombang C (aktif) |
 | Plan | `docs/plans/22-e-katalog.md` |
+| Menu | `017;Katalog Vendor;ti ti-tags/` (skrip `423`; sebelumnya Portal Vendor) |
 
 ## Tujuan Modul
 

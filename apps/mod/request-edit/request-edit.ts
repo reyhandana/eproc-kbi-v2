@@ -20,6 +20,7 @@ import {
     requestVendorAdd,
     requestVendorPicklist,
     requestVendorRemove,
+    userJabatanList,
 } from '../_shared/eprocRequestService.js';
 import { insertMdItem } from '../_shared/eprocMdItemService.js';
 
@@ -44,7 +45,7 @@ export async function handle(
 
     switch (key) {
         case 'data_list':
-            return dataList(knex, ctx);
+            return dataList(knex, ctx, params);
         case 'request_get':
             return requestGet(knex, ctx, params);
         case 'request_insert':
@@ -80,7 +81,9 @@ export async function handle(
         case 'request_jenis_kontrak_picklist':
             return requestJenisKontrakPicklist(knex, ctx, params);
         case 'request_organisasi_picklist':
-            return requestOrganisasiPicklist(knex, ctx);
+            return requestOrganisasiPicklist(knex, ctx, params);
+        case 'user_jabatan_list':
+            return userJabatanList(knex, ctx, params);
         case 'data_item_insert':
             return insertMdItem(knex, ctx, params);
         case 'data_item_picklist':

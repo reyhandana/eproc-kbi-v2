@@ -23,7 +23,7 @@
 | `vendor-edit` | Tetap form **staf**. Grup `vendor` berhenti memakainya setelah portal baru hidup |
 | `vendor-contract` | Hanya digambar di dokumen ini. Implementasi = plan terpisah |
 | `dashboard-vendor` | Tetap dashboard **pengadaan** (statistik penyedia terdaftar). Tidak pindah ke section Vendor dan bukan beranda akun penyedia |
-| `vendor-dashboard` | Beranda akun grup `vendor` (own-data). `onmenu=1` di `015;Vendor`, `onview=tab-no-close`, `first_load_module` grup `vendor` |
+| `vendor-dashboard` | Beranda akun grup `vendor` (own-data). `onmenu=1` di `005;Dashboard` (skrip `424`), `onview=tab-no-close`, `first_load_module` grup `vendor` |
 | Data | Tidak ada tabel baru untuk profil/kualifikasi. Service tetap `_shared/eprocVendorService.ts` |
 | RBAC portal baru | `developer` (penuh) + `vendor`. Own-data: `vendor_id` dari `vendor_user`, abaikan `vendor_id` klien |
 
@@ -53,7 +53,7 @@ Staf mengisi penyedia lewat `vendor` + `vendor-edit`. Penyedia mengisi data yang
 
 | `module_id` | Peran setelah rencana ini | Menu |
 |-------------|---------------------------|------|
-| `vendor-dashboard` | Beranda penyedia, own-data. Tautan cepat ke profil (termasuk dokumen), paket pekerjaan, dan paket saya | `015;Vendor`, `onmenu=1`, `onview=tab-no-close` |
+| `vendor-dashboard` | Beranda penyedia, own-data. Tautan cepat ke profil (termasuk dokumen), paket pekerjaan, dan paket saya | `005;Dashboard`, `onmenu=1`, `onview=tab-no-close` |
 | `paket-pekerjaan` | Daftar pengumuman tender terbuka (filter, cari, highlight) | `015;Vendor`, `onmenu=1` |
 | `procurement-process-vendor` | Timeline + panel tahap satu paket. Pintasan Bidding dan Masa Sanggah tidak lagi membuka `paket-pekerjaan` | `onmenu=0` |
 | `vendor-bidding-edit` | Form kirim/revisi penawaran. Tetap dibuka dari kertas kerja | `onmenu=0` |

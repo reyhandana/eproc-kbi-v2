@@ -34,8 +34,13 @@ export const STRUKTUR_MSG = {
 /** Flag konteks user: jabatan utama aktif (default) atau semua penugasan aktif. */
 export type StrukturUserFlag = 'primary' | 'all';
 
-/** Flag daftar jabatan: per unit organisasi atau seluruh instansi. */
-export type StrukturJabatanListFlag = 'unit' | 'instansi';
+/**
+ * Flag daftar jabatan:
+ * - `unit` — satu organisasi
+ * - `instansi` — seluruh instansi actor
+ * - `hierarchy` — segaris kode jabatan actor naik ke akar (Dirut), bukan seluruh tenant
+ */
+export type StrukturJabatanListFlag = 'unit' | 'instansi' | 'hierarchy';
 
 /** Satu penugasan jabatan user. */
 export type StrukturUserJabatanRow = {
@@ -131,7 +136,32 @@ export function parseStrukturUserFlag(raw: unknown): StrukturUserFlag {
 export function parseStrukturJabatanListFlag(raw: unknown): StrukturJabatanListFlag {
     const f = trimStr(raw).toLowerCase();
     if (f === 'instansi') return 'instansi';
+    if (f === 'hierarchy' || f === 'line' || f === 'to_root') return 'hierarchy';
     return 'unit';
+}
+
+/**
+ * Rantai kode jabatan dari diri sendiri naik ke akar (Dirut).
+ * Contoh: `1.01.01.01.1000` → `1.01.01.01.1000`, `1.01.01.01`, `1.01.01`, `1.01`, `1`.
+ */
+export function jabatanKodeAncestorLine(kode: unknown): string[] {
+    const raw = trimStr(kode);
+    if (raw === '') return [];
+    const parts = raw.split('.').map((p) => p.trim()).filter((p) => p !== '');
+    if (parts.length === 0) return [];
+    const line: string[] = [];
+    for (let i = parts.length; i >= 1; i -= 1) {
+        line.push(parts.slice(0, i).join('.'));
+    }
+    return line;
+}
+
+/**
+ * Rantai kode organisasi dari unit naik ke akar (perusahaan).
+ * Pola sama dengan jabatan (titik sebagai pemisah hierarki).
+ */
+export function organisasiKodeAncestorLine(kode: unknown): string[] {
+    return jabatanKodeAncestorLine(kode);
 }
 
 /** Pilih penugasan utama: is_primary=1, else baris pertama. */
@@ -410,6 +440,243 @@ export async function picklistInstansiForActor(knex: Knex, userId: string): Prom
 }
 
 /**
+ * Instansi aktif actor dari `user_instansi` (sumber utama).
+ * Prefer `prefer_instansi_id` bila diizinkan; else instansi jabatan utama jika ada di daftar;
+ * else baris pertama `user_instansi`; fallback terakhir: instansi dari jabatan utama.
+ */
+export async function getActorInstansiId(
+    knex: Knex,
+    userId: string,
+    opts: { prefer_instansi_id?: string | null } = {},
+): Promise<string | null> {
+    const uid = trimStr(userId);
+    if (!uid) return null;
+    const list = await picklistInstansiForActor(knex, uid);
+
+    const preferred = uuidOrNull(opts.prefer_instansi_id);
+    if (preferred && list.some((r) => r.instansi_id === preferred)) {
+        return preferred;
+    }
+
+    let jabatanInstansiId: string | null = null;
+    try {
+        if (await knex.schema.hasTable(STR_TABLE.userJabatan)) {
+            const struktur = await getStrukturUserContext(knex, { user_id: uid, flag: 'primary' });
+            jabatanInstansiId = struktur.instansi_id;
+            if (jabatanInstansiId && list.some((r) => r.instansi_id === jabatanInstansiId)) {
+                return jabatanInstansiId;
+            }
+        }
+    } catch {
+        /* lanjut ke fallback */
+    }
+
+    if (list.length) {
+        return list[0]?.instansi_id ?? null;
+    }
+    return jabatanInstansiId;
+}
+
+/**
+ * Konteks jabatan + organisasi + instansi user login (sumber: `user_jabatan`).
+ * Wrapper dokumentatif atas `getStrukturUserContext` — wajib dipakai modul domain.
+ */
+export async function getActorJabatanContext(
+    knex: Knex,
+    userId: string,
+    opts: { flag?: StrukturUserFlag | string | null; user_jabatan_id?: string | null } = {},
+): Promise<StrukturUserContext> {
+    const uid = trimStr(userId);
+    if (!uid) throw errValidate(STRUKTUR_MSG.USER_REQUIRED);
+
+    const requestedUj = uuidOrNull(opts.user_jabatan_id);
+    if (!requestedUj) {
+        return getStrukturUserContext(knex, { user_id: uid, flag: opts.flag ?? 'primary' });
+    }
+
+    const all = await getStrukturUserContext(knex, { user_id: uid, flag: 'all' });
+    const match = (all.jabatan_list ?? []).find((r) => r.user_jabatan_id === requestedUj);
+    if (!match) {
+        throw errValidate('Penempatan jabatan tidak ditemukan atau tidak aktif.');
+    }
+
+    return {
+        user_id: all.user_id,
+        nama: all.nama,
+        username: all.username,
+        jabatan_id: match.jabatan_id,
+        user_jabatan_id: match.user_jabatan_id,
+        jabatan: match.jabatan,
+        jabatan_singkat: match.jabatan_singkat,
+        jabatan_kode: match.jabatan_kode,
+        status_kepala: match.status_kepala,
+        level_sort: match.level_sort,
+        organisasi_id: match.organisasi_id,
+        organisasi_kode: match.organisasi_kode,
+        organisasi_nama: match.organisasi_nama,
+        instansi_id: match.instansi_id,
+        instansi_nama: match.instansi_nama,
+        instansi_kode: match.instansi_kode,
+        jabatan_list: opts.flag === 'all' || parseStrukturUserFlag(opts.flag) === 'all' ? all.jabatan_list : undefined,
+    };
+}
+
+/**
+ * Jabatan segaris hierarki kode (diri → … → Dirut) di instansi yang sama.
+ * Urutan: dari jabatan actor naik ke akar.
+ */
+export async function listJabatanHierarchyLine(
+    knex: Knex,
+    params: { jabatan_kode: string; instansi_id: string },
+): Promise<StrukturJabatanListRow[]> {
+    const kode = trimStr(params.jabatan_kode);
+    const instansiId = uuidOrNull(params.instansi_id);
+    if (!kode || !instansiId) return [];
+    if (!(await knex.schema.hasTable(STR_TABLE.jabatan))) return [];
+
+    const line = jabatanKodeAncestorLine(kode);
+    if (line.length === 0) return [];
+
+    const rows = (await knex(`${STR_TABLE.jabatan} as j`)
+        .select(
+            'j.*',
+            knex.raw('o.organisasi_nama'),
+            knex.raw('o.organisasi_kode AS organisasi_kode_unit'),
+            knex.raw("COALESCE(pb.pejabat, '[]'::json) AS pejabat"),
+        )
+        .innerJoin(`${STR_TABLE.organisasi} as o`, 'o.organisasi_id', 'j.organisasi_id')
+        .leftJoin(pejabatAggSubquery(knex).as('pb'), 'pb.jabatan_id', 'j.jabatan_id')
+        .where('j.instansi_id', instansiId)
+        .where('j.active', 1)
+        .where('o.active', 1)
+        .whereIn('j.jabatan_kode', line)) as Record<string, unknown>[];
+
+    const byKode = new Map<string, StrukturJabatanListRow>();
+    for (const row of rows) {
+        const k = trimStr(row.jabatan_kode);
+        if (k === '' || byKode.has(k)) continue;
+        byKode.set(k, {
+            ...row,
+            jabatan_id: String(row.jabatan_id),
+            pejabat: parsePejabat(row.pejabat),
+        });
+    }
+
+    // Pertahankan urutan ancestor line (self → root); skip kode tanpa master.
+    return line.map((k) => byKode.get(k)).filter((r): r is StrukturJabatanListRow => Boolean(r));
+}
+
+/**
+ * Picklist jabatan aktif sesuai actor.
+ * Default `flag=instansi`. `unit` → satu organisasi. `hierarchy` → segaris kode ke Dirut.
+ */
+export async function picklistJabatanForActor(
+    knex: Knex,
+    userId: string,
+    params: {
+        flag?: StrukturJabatanListFlag | string | null;
+        instansi_id?: string | null;
+        organisasi_id?: string | null;
+        /** Penempatan actor untuk flag hierarchy (default jabatan utama). */
+        user_jabatan_id?: string | null;
+    } = {},
+): Promise<StrukturJabatanListRow[]> {
+    const uid = trimStr(userId);
+    if (!uid) return [];
+
+    const flag = parseStrukturJabatanListFlag(params.flag ?? 'instansi');
+    if (flag === 'hierarchy') {
+        const ctx = await getActorJabatanContext(knex, uid, {
+            flag: 'primary',
+            user_jabatan_id: params.user_jabatan_id,
+        });
+        const kode = trimStr(ctx.jabatan_kode);
+        const instansiId = uuidOrNull(ctx.instansi_id) ?? (await getActorInstansiId(knex, uid));
+        if (!kode || !instansiId) return [];
+        return listJabatanHierarchyLine(knex, { jabatan_kode: kode, instansi_id: instansiId });
+    }
+    if (flag === 'unit') {
+        const organisasiId = uuidOrNull(params.organisasi_id);
+        if (!organisasiId) {
+            const ctx = await getActorJabatanContext(knex, uid, { flag: 'primary' });
+            if (!ctx.organisasi_id) throw errValidate(STRUKTUR_MSG.ORG_ID_REQUIRED);
+            return listStrukturJabatan(knex, { flag: 'unit', organisasi_id: ctx.organisasi_id });
+        }
+        return listStrukturJabatan(knex, { flag: 'unit', organisasi_id: organisasiId });
+    }
+
+    let instansiId = uuidOrNull(params.instansi_id);
+    if (instansiId) {
+        const allowed = await picklistInstansiForActor(knex, uid);
+        if (allowed.length && !allowed.some((r) => r.instansi_id === instansiId)) {
+            throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
+        }
+    } else {
+        instansiId = await getActorInstansiId(knex, uid);
+    }
+    if (!instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
+
+    return listStrukturJabatan(knex, { flag: 'instansi', instansi_id: instansiId });
+}
+
+/**
+ * Picklist organisasi/unit aktif sesuai actor.
+ * Default: seluruh unit di instansi jabatan aktif.
+ * `flag=hierarchy`: segaris `organisasi_kode` dari unit actor naik ke akar.
+ */
+export async function picklistOrganisasiForActor(
+    knex: Knex,
+    userId: string,
+    params: {
+        user_jabatan_id?: string | null;
+        instansi_id?: string | null;
+        flag?: 'instansi' | 'hierarchy' | string | null;
+    } = {},
+): Promise<Array<Record<string, unknown>>> {
+    const uid = trimStr(userId);
+    if (!uid) return [];
+
+    const flag = trimStr(params.flag).toLowerCase();
+    const ctx = await getActorJabatanContext(knex, uid, {
+        flag: 'primary',
+        user_jabatan_id: params.user_jabatan_id,
+    });
+
+    let instansiId = uuidOrNull(params.instansi_id) ?? uuidOrNull(ctx.instansi_id);
+    if (!instansiId) {
+        instansiId = await getActorInstansiId(knex, uid);
+    }
+    if (!instansiId) return [];
+
+    const allowed = await picklistInstansiForActor(knex, uid);
+    if (allowed.length && !allowed.some((r) => r.instansi_id === instansiId)) {
+        throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
+    }
+
+    if (flag === 'hierarchy' || flag === 'line' || flag === 'to_root') {
+        const orgKode = trimStr(ctx.organisasi_kode);
+        if (!orgKode || !(await knex.schema.hasTable(STR_TABLE.organisasi))) return [];
+        const line = organisasiKodeAncestorLine(orgKode);
+        if (line.length === 0) return [];
+        const rows = (await knex(STR_TABLE.organisasi)
+            .where({ instansi_id: instansiId, active: 1 })
+            .whereIn('organisasi_kode', line)
+            .select(
+                'organisasi_id',
+                'organisasi_kode',
+                'organisasi_nama',
+                'instansi_id',
+                'parent_id',
+                'level_sort',
+            )) as Record<string, unknown>[];
+        const byKode = new Map(rows.map((r) => [trimStr(r.organisasi_kode), r]));
+        return line.map((k) => byKode.get(k)).filter((r): r is Record<string, unknown> => Boolean(r));
+    }
+
+    return listOrganisasiByInstansi(knex, instansiId);
+}
+
+/**
  * Konteks domain untuk `/api/fw/boot` — instansi aktif dari user_jabatan.is_primary = 1.
  */
 export async function buildUserDomainContextForBoot(
@@ -525,6 +792,29 @@ export async function refreshUserInstansi(knex: Knex, userId: string, tenantId?:
           );
     await tenantSql;
     return { ok: true };
+}
+
+/** Picklist unit kerja aktif per `instansi_id` (tanpa wajib tenant). */
+export async function listOrganisasiByInstansi(
+    knex: Knex,
+    instansiId: string,
+): Promise<Array<Record<string, unknown>>> {
+    const iid = uuidOrNull(instansiId);
+    if (!iid) return [];
+    if (!(await knex.schema.hasTable(STR_TABLE.organisasi))) {
+        return [];
+    }
+    return knex(STR_TABLE.organisasi)
+        .where({ instansi_id: iid, active: 1 })
+        .select(
+            'organisasi_id',
+            'organisasi_kode',
+            'organisasi_nama',
+            'instansi_id',
+            'parent_id',
+            'level_sort',
+        )
+        .orderBy('organisasi_kode');
 }
 
 /** Picklist unit kerja aktif (untuk usulan / filter). */

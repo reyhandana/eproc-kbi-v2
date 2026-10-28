@@ -2,7 +2,8 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
@@ -31,6 +32,28 @@ const props = defineProps({
 // ============================================================
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
+/** Konteks jabatan aktif (modul internal). */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextError,
+  workContextReady,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
+/** Opsi Select jabatan. */
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+/** API dengan user_jabatan_id. */
+function api(option, action, data = {}) {
+  return module(MODULE_ID, option, action, withWorkContext(data));
+}
 const toast = useToast();
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
@@ -109,7 +132,7 @@ function openCreate(payload) {
 /** Muat satu catatan lalu tampilkan. */
 async function openDetail(row) {
   try {
-    const res = await module(MODULE_ID, 'blacklist', 'get', {
+    const res = await api('blacklist', 'get', {
       vendor_blacklist_id: row.vendor_blacklist_id,
     });
     detailRow.value = res.result?.result ?? res.result;
@@ -132,7 +155,7 @@ async function handleSave(payload) {
   saving.value = true;
   formError.value = '';
   try {
-    const res = await module(MODULE_ID, 'blacklist', 'insert', payload);
+    const res = await api('blacklist', 'insert', payload);
     toast.success(res.message || 'Penyedia masuk daftar hitam.');
     showForm.value = false;
     window.dispatchEvent(new CustomEvent('fw:vendor-blacklist-saved', {
@@ -151,7 +174,7 @@ async function handleRevoke(payload) {
   saving.value = true;
   formError.value = '';
   try {
-    const res = await module(MODULE_ID, 'blacklist', 'revoke', payload);
+    const res = await api('blacklist', 'revoke', payload);
     toast.success(res.message || 'Daftar hitam dicabut.');
     showRevoke.value = false;
     showDetail.value = false;
@@ -166,6 +189,19 @@ async function handleRevoke(payload) {
   }
 }
 
+/** Ganti jabatan → muat ulang daftar. */
+function onJabatanChange(id) {
+  setActiveUserJabatanId(id);
+  void listRef.value?.reload?.();
+}
+
+onMounted(async () => {
+  const ok = await loadJabatanOptions();
+  if (!ok) {
+    pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+  }
+});
+
 /** Dari detail vendor: buka form bila diminta. */
 watch(() => props.payload, (p) => {
   if (p?.open_form && p.vendor_id) openCreate(p);
@@ -177,21 +213,28 @@ watch(() => props.payload, (p) => {
     <AppPageAlert v-if="pageError" :message="pageError" class="m-3" @close="pageError = ''" />
 
     <BlacklistListView
+      v-if="workContextReady"
       ref="listRef"
       :module-id="MODULE_ID"
       :module-title="moduleTitle"
       :module-subtitle="moduleSubtitle"
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
+      :with-work-context="withWorkContext"
+      :needs-jabatan-picker="needsJabatanPicker"
+      :jabatan-select="jabatanSelect"
+      :active-user-jabatan-id="activeUserJabatanId"
       @add="openCreate"
       @open="openDetail"
       @revoke="openRevoke"
       @error="pageError = $event"
+      @jabatan-change="onJabatanChange"
     />
 
     <BlacklistFormDialog
       v-model:visible="showForm"
       :module-id="MODULE_ID"
+      :with-work-context="withWorkContext"
       :preset-vendor-id="presetVendorId"
       :preset-vendor-nama="presetVendorNama"
       :saving="saving"

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { requireUuid } from '../_shared/eprocVendorHelpers.js';
@@ -30,11 +30,14 @@ export type Ctx = {
 /** Baris daftar yang dikirim ke UI. */
 type BlacklistRow = Record<string, unknown>;
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
+/** Tenant konfigurasi dari jabatan aktif (modul internal). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        return await resolveActorTenantId(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
         throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
     }
 }
@@ -192,7 +195,7 @@ async function loadSummary(knex: Knex, tenantId: string, params: Record<string, 
 /** Daftar berhalaman. */
 export async function blacklistList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await syncState(knex, tenantId, ctx.userId);
     const { page, limit, offset } = parsePageLimit(params, 10);
     const sort = resolveBlacklistSort(params.sort_field, params.sort_order);
@@ -212,7 +215,7 @@ export async function blacklistList(knex: Knex, ctx: Ctx, params: Record<string,
 /** Ekspor mengikuti filter aktif, dibatasi 5000 baris. */
 export async function blacklistExport(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await syncState(knex, tenantId, ctx.userId);
     const sort = resolveBlacklistSort(params.sort_field, params.sort_order);
     const rows = (await applyFilters(baseQuery(knex, tenantId), params, { status: true })
@@ -225,7 +228,7 @@ export async function blacklistExport(knex: Knex, ctx: Ctx, params: Record<strin
 /** Satu catatan. */
 export async function blacklistGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await syncState(knex, tenantId, ctx.userId);
     const id = requireUuid(params.vendor_blacklist_id, BL_MSG.NOT_FOUND);
     const row = (await baseQuery(knex, tenantId).where('b.vendor_blacklist_id', id).first(...SELECT_COLS)) as
@@ -327,7 +330,7 @@ async function audit(
 /** Catat daftar hitam baru. */
 export async function blacklistInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await syncState(knex, tenantId, ctx.userId);
     const vendorId = requireUuid(params.vendor_id, BL_MSG.VENDOR_REQUIRED);
     const jenis = requireJenis(params.vendor_blacklist_jenis ?? params.jenis);
@@ -405,7 +408,7 @@ export async function blacklistInsert(knex: Knex, ctx: Ctx, params: Record<strin
 /** Cabut daftar hitam yang masih berlaku. */
 export async function blacklistRevoke(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await syncState(knex, tenantId, ctx.userId);
     const id = requireUuid(params.vendor_blacklist_id, BL_MSG.NOT_FOUND);
     const alasan = requireAlasanCabut(params.vendor_blacklist_cabut_alasan ?? params.alasan);
@@ -466,7 +469,7 @@ export async function blacklistRevoke(knex: Knex, ctx: Ctx, params: Record<strin
 /** Unggah bukti sebelum simpan. */
 export async function blacklistFileUpload(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id, BL_MSG.VENDOR_REQUIRED);
     await loadVendor(knex, tenantId, vendorId);
     const info = validateVendorUpload('dokumen', params.file_name, params.file);
@@ -486,7 +489,7 @@ export async function blacklistFileUpload(knex: Knex, ctx: Ctx, params: Record<s
 /** Pilihan penyedia untuk form. */
 export async function vendorPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     let q = knex('vendor')
         .where({ tenant_id: tenantId })
         .whereIn('vendor_status', ['active', 'blacklisted'])

@@ -1,5 +1,17 @@
 # Changelog: procurement-paket-view
 
+## 2026-10-28 — tab Review (dari Review Paket)
+
+### Changed
+- Tab **Persetujuan** diganti **Review**; dari inbox Review Paket dibuka dengan `approval_tugas_id` + form catatan + **Publish** / **Koreksi kembali**.
+- Action `approval_get` / `approval_decide` (skrip `411`).
+
+## 2026-10-27
+
+### Changed
+- Judul halaman memakai `h1.pl-title` + metadata `fw_modules` (chrome strip/uppercase).
+- Kartu identitas: judul + nomor di kiri, badge status/tahap/prioritas di kanan, grid meta di bawah.
+
 ## 2026-10-22 — tombol Proses Pengadaan
 
 ### Changed

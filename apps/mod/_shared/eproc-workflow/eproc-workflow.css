@@ -1,0 +1,398 @@
+/* Kanvas + hero rancangan workflow (dipakai workflow-view / workflow-edit). */
+
+.wf-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--drc-primary, var(--p-primary-color, #2563eb));
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wf-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted, var(--fw-text-muted, #64748b));
+}
+
+.wf-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.wf-hero {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.85rem;
+  background: var(--drc-surface, var(--fw-bg2, #fff));
+  border: 1px solid var(--drc-border, var(--fw-border, #e2e8f0));
+  border-radius: 0.7rem;
+}
+
+.wf-hero-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  background: var(--drc-primary-soft, color-mix(in srgb, var(--p-primary-color, #3b82f6) 14%, transparent));
+  color: var(--drc-primary, var(--p-primary-color, #3b82f6));
+  font-size: 1.05rem;
+}
+
+.wf-hero-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.wf-ver {
+  align-self: center;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted, #64748b);
+}
+
+.wf-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: var(--drc-text-muted, #64748b);
+}
+
+.wf-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem 0;
+}
+
+.wf-card-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.wf-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 12rem;
+}
+
+.wf-designer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  height: 100%;
+  min-height: 0;
+}
+
+.wf-designer-spacer {
+  flex: 1 1 auto;
+}
+
+.p-dialog.wf-designer-dialog {
+  max-height: min(96vh, 100%);
+}
+
+.p-dialog.wf-designer-dialog .fw-modal__content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.p-dialog.wf-designer-dialog .wf-designer {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.wf-flow-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 18rem;
+  overflow: hidden;
+}
+
+.wf-versions-card {
+  flex: 0 0 auto;
+  max-height: 10rem;
+  overflow: auto;
+}
+
+.wf-flow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.wf-flow-hint {
+  padding: 0 0.85rem;
+}
+
+.wf-flow {
+  --wf-flow-edge: var(--fw-text-muted, #94a3b8);
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 20rem;
+  overflow: hidden;
+  margin: 0 0.65rem 0.65rem;
+  border: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--fw-bg, #f8fafc) 75%, var(--fw-surface, #fff));
+}
+
+.wf-flow-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 100%;
+  min-height: 12rem;
+  color: var(--fw-text-muted, #64748b);
+  font-size: 0.9rem;
+}
+
+.wf-flow .vue-flow {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.wf-flow .vue-flow__node-wf {
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.wf-flow-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  width: 15rem;
+  min-height: 5.6rem;
+  padding: 0.6rem 2.1rem 0.55rem 0.8rem;
+  border: 1px solid var(--fw-border, #cbd5e1);
+  border-radius: 0.7rem;
+  background: var(--fw-surface, var(--p-content-background, #fff));
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+}
+
+.wf-flow-node:hover {
+  border-color: var(--fw-accent, var(--p-primary-color, #2563eb));
+}
+
+.wf-flow-node__type {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--fw-text-muted, #64748b);
+}
+
+.wf-flow-node__label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--fw-text, #0f172a);
+}
+
+.wf-flow-node__key,
+.wf-flow-node__meta {
+  color: var(--fw-text-muted, #64748b);
+  font-size: 0.7rem;
+}
+
+.wf-flow-node__ops {
+  position: absolute;
+  top: 0.28rem;
+  right: 0.28rem;
+  display: inline-flex;
+  gap: 0.1rem;
+}
+
+.wf-flow-node__edit,
+.wf-flow-node__del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fw-text-muted, #64748b);
+  cursor: pointer;
+}
+
+.wf-flow-node__edit:hover {
+  color: var(--fw-accent, #2563eb);
+  background: color-mix(in srgb, var(--fw-accent, #2563eb) 14%, transparent);
+}
+
+.wf-flow-node__del:hover {
+  color: #b91c1c;
+  background: color-mix(in srgb, #ef4444 14%, transparent);
+}
+
+.wf-flow-node[data-tone='start'] {
+  border-color: color-mix(in srgb, #16a34a 45%, var(--fw-border, #cbd5e1));
+  background: color-mix(in srgb, #16a34a 8%, var(--fw-surface, #fff));
+}
+
+.wf-flow-node[data-tone='end'] {
+  border-color: color-mix(in srgb, #64748b 45%, var(--fw-border, #cbd5e1));
+}
+
+.wf-flow-node[data-tone='approval'] {
+  border-color: color-mix(in srgb, var(--p-primary-color, #2563eb) 40%, var(--fw-border, #cbd5e1));
+}
+
+.wf-flow-node[data-tone='verify'] {
+  border-color: color-mix(in srgb, #0d9488 45%, var(--fw-border, #cbd5e1));
+}
+
+.wf-flow-node[data-tone='review'] {
+  border-color: color-mix(in srgb, #7c3aed 40%, var(--fw-border, #cbd5e1));
+}
+
+.wf-flow-node[data-tone='condition'] {
+  border-color: color-mix(in srgb, #d97706 50%, var(--fw-border, #cbd5e1));
+  background: color-mix(in srgb, #d97706 8%, var(--fw-surface, #fff));
+}
+
+.wf-flow-node[data-tone='assign'] {
+  border-color: color-mix(in srgb, #4f46e5 40%, var(--fw-border, #cbd5e1));
+}
+
+.wf-flow .vue-flow__handle {
+  width: 7px;
+  height: 7px;
+  border: none;
+  background: var(--wf-flow-edge, #94a3b8);
+}
+
+.wf-flow .vue-flow__edge-path {
+  stroke: var(--wf-flow-edge, #94a3b8);
+}
+
+.wf-flow .vue-flow__edge-text {
+  font-size: 0.68rem;
+  fill: var(--fw-text, #334155);
+}
+
+.wf-flow .vue-flow__controls {
+  border: 1px solid var(--fw-border, #e2e8f0);
+  box-shadow: none;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.p-dialog.wf-designer-dialog .fw-modal__content,
+.p-dialog.wf-designer-dialog .p-dialog-content.fw-modal__content {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.p-dialog.wf-designer-dialog.p-dialog-maximized .fw-modal__content,
+.p-dialog.wf-designer-dialog.p-dialog-maximized .p-dialog-content.fw-modal__content {
+  height: calc(100vh - 7.5rem);
+  overflow: hidden;
+}
+
+.p-dialog.wf-designer-dialog.p-dialog-maximized .wf-designer {
+  overflow: hidden;
+}
+
+.p-dialog.wf-designer-dialog.p-dialog-maximized .wf-flow-card {
+  min-height: 0;
+}
+
+.p-dialog.wf-designer-dialog.p-dialog-maximized .wf-flow {
+  height: 100% !important;
+  min-height: 16rem;
+}
+
+html.p-dark .wf-flow,
+html[data-theme='dark'] .wf-flow {
+  background: color-mix(in srgb, var(--fw-bg, #0f172a) 70%, var(--fw-surface, #1e293b));
+}
+
+.p-dialog.wf-designer-dialog .fw-modal__content {
+  min-height: 16rem;
+}
+
+.p-dialog.wf-designer-dialog .fw-modal__footer {
+  justify-content: flex-start;
+}
+
+.module-workflow-view .drc-status-tag,
+.module-workflow-edit .drc-status-tag,
+.wf-designer .drc-status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.module-workflow-view .drc-status-tag--active,
+.module-workflow-edit .drc-status-tag--active,
+.wf-designer .drc-status-tag--active {
+  background: var(--drc-success-soft, color-mix(in srgb, #16a34a 16%, transparent));
+  color: #15803d;
+}
+
+.module-workflow-view .drc-status-tag--draft,
+.module-workflow-edit .drc-status-tag--draft,
+.wf-designer .drc-status-tag--draft {
+  background: var(--drc-warn-soft, color-mix(in srgb, #f59e0b 16%, transparent));
+  color: #b45309;
+}
+
+.module-workflow-view .drc-status-tag--inactive,
+.module-workflow-edit .drc-status-tag--inactive,
+.wf-designer .drc-status-tag--inactive {
+  background: color-mix(in srgb, #64748b 14%, transparent);
+  color: #475569;
+}
+
+html.p-dark .module-workflow .drc-status-tag--active,
+html[data-theme='dark'] .module-workflow .drc-status-tag--active,
+html.p-dark .wf-designer .drc-status-tag--active,
+html[data-theme='dark'] .wf-designer .drc-status-tag--active {
+  color: #4ade80;
+}
+
+html.p-dark .module-workflow .drc-status-tag--draft,
+html[data-theme='dark'] .module-workflow .drc-status-tag--draft,
+html.p-dark .wf-designer .drc-status-tag--draft,
+html[data-theme='dark'] .wf-designer .drc-status-tag--draft {
+  color: #fbbf24;
+}
+
+html.p-dark .module-workflow .drc-status-tag--inactive,
+html[data-theme='dark'] .module-workflow .drc-status-tag--inactive,
+html.p-dark .wf-designer .drc-status-tag--inactive,
+html[data-theme='dark'] .wf-designer .drc-status-tag--inactive {
+  color: #cbd5e1;
+}

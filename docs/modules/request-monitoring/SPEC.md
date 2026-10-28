@@ -10,7 +10,7 @@
 
 **Menu:** section **Requisition** (`009;Requisition`), setelah Approval PR.
 
-**Monitoring PR (`request-monitoring`)** adalah daftar baca-saja untuk tim pengadaan. Modul menampilkan Purchase Request yang **sedang berjalan** dari seluruh unit pengusul dalam tenant, supaya pengadaan dapat memantau progres tanpa membuka form unit.
+**Monitoring PR (`request-monitoring`)** adalah daftar baca-saja untuk tim pengadaan. Modul menampilkan Purchase Request yang **sedang berjalan** dari **seluruh unit pengusul pada `instansi_id` yang sama** dengan penempatan jabatan pengguna (lintas user/unit), supaya pengadaan dapat memantau progres tanpa membuka form unit.
 
 Bukan daftar milik unit (`request`), bukan antrian persetujuan (`request-approval`), dan bukan antrian pembentukan paket (`request-inbox`).
 
@@ -42,7 +42,7 @@ Di luar daftar: `draft` dan `dikembalikan` (masih di unit), `ditolak` (selesai d
 | `executive` | Baca |
 | `admin-sistem` | Baca |
 
-`unit-pemohon` tidak mendapat modul ini: query mencakup seluruh unit tenant.
+`unit-pemohon` tidak mendapat modul ini: query mencakup seluruh unit pada instansi actor (bukan scope jabatan/unit pribadi).
 
 ## Requirement yang Dicakup
 
@@ -59,7 +59,7 @@ Tidak ada. Daftar tidak menyinkronkan status persetujuan (tidak menulis).
 | Tabel | Pemilik | Alasan |
 |-------|---------|--------|
 | `request` | `request` | Nomor, judul, status, nilai, tanggal |
-| `organisasi` | struktur | Nama unit pengusul + filter |
+| `organisasi` | struktur | Nama unit pengusul + filter; scope daftar lewat `organisasi.instansi_id` |
 | `md_jenis_pengadaan`, `md_metode` | master | Label kategori dan metode |
 | `fw_users` | framework | Nama pemohon |
 

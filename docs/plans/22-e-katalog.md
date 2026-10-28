@@ -33,7 +33,7 @@
 | Kontrak | Cukup **`katalog_kontrak*`** mandiri — **tanpa** bridge wajib ke `contract*` |
 | Cara beli | **Keduanya**: beli langsung (harga katalog) **dan** lewat penawaran/RFQ |
 | Menu pembeli | Grup baru **`016;E-Katalog;ti ti-shopping-cart/`** |
-| Menu penyedia | **`015;Portal Vendor;…`** (+ inbox penawaran/kontrak vendor) |
+| Menu penyedia | **`017;Katalog Vendor;ti ti-tags/`** (Katalog Saya / Penawaran / Kontrak; skrip `423`) |
 | Jalur bisnis | Paralel tender; **tidak** memakai `paket_tahap` / bidding |
 | Master item | Opsional FK `md_item.item_id` |
 | Dokumen | Brosur/gambar/PDF; preview di `-view` |
@@ -53,10 +53,10 @@
 
 | `module_id` | Peran | Menu | Aktor utama | Gelombang |
 |-------------|--------|------|-------------|-----------|
-| `vendor-katalog` | Katalog milik vendor | `015;Portal Vendor` onmenu=1 | `vendor` | menu → A |
-| `vendor-katalog-edit` / `-view` | Form / detail item | onmenu=0 | `vendor` | A |
-| `vendor-katalog-penawaran` | Inbox penawaran (sisi vendor) | `015;Portal Vendor` onmenu=1 | `vendor` | menu → B |
-| `vendor-katalog-kontrak` | Kontrak katalog (sisi vendor) | `015;Portal Vendor` onmenu=1 | `vendor` | menu → C |
+| `vendor-katalog` | Katalog milik vendor | `017;Katalog Vendor` onmenu=1 | `vendor` | menu → A |
+| `vendor-katalog-edit` / `-view` | Form / detail item | `017;Katalog Vendor` onmenu=0 | `vendor` | A |
+| `vendor-katalog-penawaran` | Inbox penawaran (sisi vendor) | `017;Katalog Vendor` onmenu=1 | `vendor` | menu → B |
+| `vendor-katalog-kontrak` | Kontrak katalog (sisi vendor) | `017;Katalog Vendor` onmenu=1 | `vendor` | menu → C |
 | `katalog-marketplace` | Browse marketplace | `016;E-Katalog` onmenu=1 | pembeli | menu → A |
 | `katalog-marketplace-view` | Detail + beli / minta penawaran | onmenu=0 | pembeli | A |
 | `katalog-review` | Antrian review publish item | `016;E-Katalog` onmenu=1 | `tim-pengadaan` | menu → A |
@@ -154,7 +154,7 @@ Handler tiap `module_id` tipis: `authorize` → panggil service.
 | `admin-sistem` / `admin-master-data` | Flag + baca penuh (opsional) |
 
 Registrasi: `fw_modules` → `fw_actions` (minimal `data_list` per modul list) → `fw_group_has_*`.  
-Setelah grant vendor: pastikan skrip portal vendor (pola `344`/`345`) ikut memasukkan menu e-katalog ke allowlist Portal Vendor.
+Grant grup `vendor` untuk cluster ini di skrip `347`/`356`/`357`/`358` dan diulang idempotent di `423` (section terpisah dari Portal Vendor).
 
 ---
 

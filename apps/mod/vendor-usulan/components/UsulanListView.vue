@@ -36,8 +36,16 @@ const props = defineProps({
   breadcrumbGroup: { type: String, default: '' },
   /** Breadcrumb akhir. */
   breadcrumbCurrent: { type: String, default: '' },
+  /** Gabungkan user_jabatan_id ke payload API. */
+  withWorkContext: { type: Function, default: (p) => p ?? {} },
+  /** Tampilkan Select jabatan. */
+  needsJabatanPicker: { type: Boolean, default: false },
+  /** Opsi Select jabatan. */
+  jabatanSelect: { type: Array, default: () => [] },
+  /** UUID jabatan aktif. */
+  activeUserJabatanId: { type: String, default: '' },
 });
-const emit = defineEmits(['add', 'edit', 'submit', 'delete', 'error']);
+const emit = defineEmits(['add', 'edit', 'submit', 'delete', 'error', 'jabatan-change']);
 
 // ============================================================
 // COMPOSABLES
@@ -113,12 +121,17 @@ async function loadRows() {
   appliedKeyword.value = keyword.value.trim();
   loading.value = true;
   try {
-    const res = await module(props.moduleId, 'data', 'list', {
-      page: currentPage.value,
-      limit: limit.value,
-      keyword: appliedKeyword.value || undefined,
-      status: filterStatus.value || undefined,
-    });
+    const res = await module(
+      props.moduleId,
+      'data',
+      'list',
+      props.withWorkContext({
+        page: currentPage.value,
+        limit: limit.value,
+        keyword: appliedKeyword.value || undefined,
+        status: filterStatus.value || undefined,
+      }),
+    );
     rows.value = unwrapList(res.result);
     total.value = Number(res.total ?? 0);
     if (res.summary) summary.value = res.summary;
@@ -230,6 +243,20 @@ defineExpose({ reload: loadRows });
       </section>
 
       <section class="pl-filters">
+        <div v-if="needsJabatanPicker" class="pl-filter pl-filter--jabatan">
+          <label for="vu-jabatan">Jabatan aktif</label>
+          <Select
+            id="vu-jabatan"
+            :model-value="activeUserJabatanId"
+            :options="jabatanSelect"
+            option-label="label"
+            option-value="value"
+            placeholder="Pilih jabatan…"
+            size="small"
+            class="w-full"
+            @update:model-value="emit('jabatan-change', $event)"
+          />
+        </div>
         <div class="pl-filter">
           <label for="vu-st">Status</label>
           <Select

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    REQUEST_TENANT_COLUMN,
     buildPermintaanInsight,
     kelompokStatusRequest,
     parsePermintaanFilter,
@@ -88,6 +89,13 @@ describe('resolveOrganisationScope', () => {
         const result = resolveOrganisationScope(['unit-pemohon'], []);
         assert.equal(result.empty, true);
         assert.match(result.message, /administrator/i);
+    });
+});
+
+describe('REQUEST_TENANT_COLUMN', () => {
+    it('tidak memakai request.tenant_id', () => {
+        assert.equal(REQUEST_TENANT_COLUMN, 'o.tenant_id');
+        assert.doesNotMatch(REQUEST_TENANT_COLUMN, /^r\.tenant_id$/);
     });
 });
 

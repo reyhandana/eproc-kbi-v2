@@ -4,30 +4,31 @@
 |-------|-------|
 | Status | Implementasi |
 | Plan | 08b approval PR — inbox Purchase Request (`request`) |
-| Requirement | FSD-3.2, FSD-3.3; Tech Spec §4 (approval engine) |
+| Requirement | FSD-3.2, FSD-3.3; Tech Spec §4 (Workflow Management Engine) |
 
 ## Tujuan Modul
 
-Approver melihat **Purchase Request yang menunggu persetujuannya**, membuka **detail** (PR + timeline persetujuan), lalu **menyetujui, menolak, atau mengembalikan** untuk revisi. Modul ini adalah UI + handler keputusan; pembentukan tugas dan urutan langkah dilakukan engine (`_shared/eprocApproval.ts`) berdasarkan alur master (`master-alur-sistem`, flag `request`).
+Approver melihat **Purchase Request yang menunggu persetujuannya** di daftar inbox, lalu **Tinjau** membuka profil **`request-view`** (tab **Peninjauan** otomatis aktif) untuk menyetujui, memverifikasi, menolak, atau mengembalikan. Modul ini adalah **daftar + handler** keputusan (`approval_list` / `approval_get` / `approval_decide`); UI detail/keputusan hidup di `request-view`. Pembentukan tugas dan urutan langkah dilakukan **Workflow Management Engine** (`_shared/eprocApproval.ts` → `eprocWorkflowEngine.ts`) dengan definisi `PURCHASE_REQUEST_APPROVAL` (modul `workflow`). Logika get/decide bersama: `_shared/eprocRequestApprovalInbox.ts`.
 
 `request_submit` di modul `request` yang memulai instance. Inbox ini yang memutuskan tugas milik user, lalu menyinkronkan `request_status` dan saldo pagu.
 
 ## Flow
 
-1. Pemohon mengajukan Purchase Request di modul `request` (`request_submit`) → engine membuat `approval_instance` (tipe `request`) + `approval_tugas` per langkah alur (flag `request`, rentang nilai = HPS); `request_status` menjadi `pending`. Bila ikatan pagu mengharuskan, saldo `plan_item` dicadangkan (`request_saldo_reserved`).
-2. Approver membuka modul → halaman daftar standar UI (rule 25): breadcrumb, judul, 4 kartu ringkasan personal (Menunggu Anda, Total HPS Menunggu, Disetujui, Ditolak & Revisi), filter Tahun/Unit/Metode/Status (default **Menunggu Anda**) + cari + Export CSV, tabel (judul + nomor, unit, metode, diajukan oleh, HPS, status tugas, aksi Tinjau) dengan urut server-side dan paginasi bernomor (`approval_list`).
-3. **Tinjau** → detail (`approval_get`): hero (nomor, unit • tahun, status PR, kartu HPS), Informasi Purchase Request, Ruang Lingkup, Dokumen Pendukung (kosong), Riwayat Persetujuan, Aktivitas Terakhir; tombol **Kembalikan / Tolak / Setujui** di hero (hanya bila tugas `menunggu` dan milik user).
-4. Keputusan (`approval_decide`) lewat dialog catatan:
-   - **Setujui** — catatan opsional; langkah berikutnya aktif, atau PR `disetujui` bila langkah terakhir (`approved_by` = approver langkah terakhir; flag reserved di-commit tanpa mengembalikan saldo).
-   - **Kembalikan** — catatan wajib (≥ 3 karakter); PR `dikembalikan` (pemohon dapat mengubah dan mengajukan ulang); saldo yang tercadang dilepas.
-   - **Tolak** — catatan wajib; PR `ditolak` (final); saldo yang tercadang dilepas.
-5. `decideApproval` dan `syncRequestApproval` berjalan dalam **satu transaksi** (status dokumen + lepas/commit saldo). `syncRequestApproval` memakai trx pemanggil bila sudah ada; pemanggil lazy (daftar/detail) membuka transaksi sendiri. Bila `actorUserId` kosong, `approved_by` / `updated_by` diambil dari tugas terakhir berstatus `disetujui` | `ditolak` | `dikembalikan`. Jejak audit entitas `request` ditulis setelah transaksi (`approval_approve` / `approval_reject` / `approval_kembali`).
+1. Pemohon mengajukan Purchase Request di modul `request` (`request_submit`) → WME membuat `workflow_instances` + task OPEN/PENDING sesuai graph seed (Unit → Divisi → [opsional Anggaran] → gerbang Direktur); `request_status` menjadi `pending`. Bila ikatan pagu mengharuskan, saldo `plan_item` dicadangkan (`request_saldo_reserved`).
+2. Approver membuka modul → halaman daftar standar UI (rule 25): breadcrumb, judul, 4 kartu ringkasan personal, filter + cari + Export CSV, tabel dengan urut server-side (`approval_list`).
+3. **Tinjau** → `useRequestView('request-approval')` membuka `request-view` dengan payload `request_id`, `approval_tugas_id`, `initial_tab: 'peninjauan'`. Profil memuat PR + tab Peninjauan (form catatan + Tolak / Kembalikan / Setujui|Verifikasi).
+4. Keputusan (`approval_decide` lewat action modul `request-view`, service `_shared`):
+   - **Setujui** (`approve`) — catatan opsional; lanjut task berikutnya atau PR `disetujui` bila selesai. Pada node **HYBRID** (Kepala Divisi), UI menampilkan pilihan langkah berikutnya; opsi non-default dikirim sebagai `next_routing.selected_option_id`.
+   - **Verifikasi** (`verify`) — sama seperti setuju untuk node `VERIFICATION` (label tombol dari WME).
+   - **Kembalikan** — catatan wajib (≥ 3 karakter); PR `dikembalikan`; saldo tercadang dilepas.
+   - **Tolak** — catatan wajib; PR `ditolak` (final); saldo tercadang dilepas.
+5. Setelah sukses: event `fw:request-approval-decided` → daftar inbox memuat ulang; tab profil ditutup. `decideApproval` dan `syncRequestApproval` dalam **satu transaksi**. Jejak audit entitas `request` setelah transaksi.
 
 ### Status / state
 
-Tugas: `menunggu` → `disetujui` \| `ditolak` \| `dikembalikan` (langkah berikutnya `tertunda` → `menunggu`; sisa langkah `dilewati` bila ditolak/dikembalikan).
+Tugas WME: `OPEN`/`CLAIMED` → UI `menunggu`; terminal `COMPLETED` → UI `disetujui` (hasil keputusan disimpan di comment/outcome instance).
 
-Purchase Request: `pending` (dan `dikirim`, bila masih menunggu) → `disetujui` \| `ditolak` \| `dikembalikan`. Status lain tidak diubah oleh sinkron ini.
+Purchase Request: `pending` → `disetujui` \| `ditolak` \| `dikembalikan`.
 
 ## Aktor
 
@@ -35,16 +36,16 @@ Purchase Request: `pending` (dan `dikirim`, bila masih menunggu) → `disetujui`
 |------------|-------------------|
 | `developer` | Akses penuh semua action |
 | `approver` | Aktor utama: daftar, detail, keputusan |
-| `direksi` | Sama seperti `approver` (untuk langkah level Direksi) |
+| `direksi` | Sama seperti `approver` (langkah Direktur) |
 | `admin-sistem` | Akses modul (melihat tugas milik sendiri) |
 
-Keputusan hanya dapat diambil oleh **pemilik tugas** (engine juga memeriksa kepemilikan/delegasi). Delegasi (`approval_delegasi`) di UI belum didukung.
+Keputusan hanya oleh **assignee** tugas (engine juga memeriksa delegasi WME). Delegasi di UI belum didukung.
 
 ## Requirement yang Dicakup
 
 - FSD-3.2 — Submit request masuk approval berjenjang; keputusan approver di inbox ini
-- FSD-3.3 — Monitoring status tugas (menunggu / disetujui / ditolak / revisi)
-- Tech Spec §4 — approval engine (`decideApproval`, instance tipe `request`)
+- FSD-3.3 — Monitoring status tugas
+- Tech Spec §4 — WME (`decideApproval` / `completeTask`, workflow key `PURCHASE_REQUEST_APPROVAL`)
 
 ## Tabel DB
 
@@ -52,18 +53,17 @@ Keputusan hanya dapat diambil oleh **pemilik tugas** (engine juga memeriksa kepe
 
 | Tabel | Fungsi |
 |-------|--------|
-| `approval_tugas` | Status keputusan + catatan (via `decideApproval`) |
-| `approval_instance` | Status instance (menunggu → terminal) |
-| `request` | Sinkron `request_status`, `approved_by` (bila disetujui), `request_saldo_reserved` (milik modul `request`, ditulis dari handler ini lewat Knex) |
-| `plan_item` | Lepas saldo pagu hanya bila ditolak/dikembalikan dan saldo sempat dicadangkan (milik `plan`) |
-| `audit_log` | Jejak keputusan (`approval_approve` / `approval_reject` / `approval_kembali`) |
+| `workflow_tasks` / `workflow_instances` / terkait WME | Status keputusan + routing (via `decideApproval`) |
+| `request` | Sinkron `request_status`, `approved_by`, `request_saldo_reserved` |
+| `plan_item` | Lepas saldo pagu bila ditolak/dikembalikan dan sempat dicadangkan |
+| `audit_log` | Jejak keputusan |
 
 ### Dibaca
 
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
 | `request`, `request_detail`, `request_lingkup` | `request` | Header, deskripsi, ruang lingkup |
-| `md_alur_level` | `master-alur-sistem` | Nama langkah pada timeline |
+| `workflow_*` | WME / `workflow` | Timeline + tugas |
 | `fw_users` | framework | Nama pemohon/approver |
 | `md_metode` | master | Label metode di daftar/detail |
 | `organisasi` | struktur | Nama unit |
@@ -73,9 +73,11 @@ Keputusan hanya dapat diambil oleh **pemilik tugas** (engine juga memeriksa kepe
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
+| `request-view` | buka profil + tab Peninjauan | `useRequestView` + payload `approval_tugas_id` / `initial_tab` (bukan `module('request-view')` dari Vue untuk data) |
 | `request` | baca/tulis status PR | Knex + `_shared/eprocRequestApproval.ts` (bukan `module('request')`). Submit tetap `request_submit` |
-| `master-alur-sistem` | konfigurasi | Alur flag `request` menentukan langkah & approver |
-| `_shared/eprocApproval` | engine | `decideApproval` |
+| `workflow` | konfigurasi | Definisi `PURCHASE_REQUEST_APPROVAL` (nodes, edges, routing HYBRID) |
+| `_shared/eprocApproval` | engine | `decideApproval`, `availableActionsForTugas` |
+| `_shared/eprocRequestApprovalInbox` | get/decide | Dipakai handler `request-approval` dan `request-view` |
 | `plan` | tulis saldo (tolak/kembali) | `releaseSaldoIfNeeded` ke `plan_item` |
 
 Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue.
@@ -88,26 +90,26 @@ Tidak ada.
 
 | action_id | option | action | Deskripsi | Group | log |
 |-----------|--------|--------|-----------|-------|-----|
-| `data_list` | `data` | `list` | Bootstrap modul (buka tab); return `{ ok: true }` | `developer`, `approver`, `direksi`, `admin-sistem` | 0 |
-| `approval_list` | `approval` | `list` | Daftar tugas milik user: `status` (`menunggu` default, `disetujui`, `ditolak`, `dikembalikan`, `selesai`, `semua`), `tahun` / `request_tahun`, `organisasi_id` / `unit`, `metode_id`, `keyword`, urut `sort_field`+`sort_order` (whitelist: judul, unit, metode, diajukan, hps, status), paginasi; `summary`: `status_counts`, `hps_menunggu`, opsi tahun/unit/metode | sama | 0 |
-| `approval_get` | `approval` | `get` | Detail PR + timeline + `aktivitas` (audit) untuk satu tugas milik user; `boleh_memutuskan` bila tugas `menunggu` | sama | 0 |
-| `approval_decide` | `approval` | `decide` | `keputusan` (`approve` \| `reject` \| `kembali`) + `catatan`; sinkron status + saldo dalam satu transaksi | sama | 1 |
+| `data_list` | `data` | `list` | Bootstrap modul; return `{ ok: true }` | `developer`, `approver`, `direksi`, `admin-sistem` | 0 |
+| `approval_list` | `approval` | `list` | Daftar tugas milik user + filter/summary | sama | 0 |
+| `approval_get` | `approval` | `get` | Detail PR + timeline + `available_actions` + `next_routing` + `boleh_memutuskan` | sama | 0 |
+| `approval_decide` | `approval` | `decide` | `keputusan` (`approve` \| `verify` \| `reject` \| `kembali`) + `catatan` + opsional `next_routing`; sinkron status + saldo | sama | 1 |
 
 Registrasi: `docs/database/script/134_insert_request-approval_module.sql` (termasuk `data_list`).
 
 ## Event / Notifikasi
 
-Belum ada notifikasi otomatis ke approver berikutnya (tahap lanjut). Keputusan menulis `audit_log` (`log=1` pada `approval_decide`).
+Belum ada notifikasi otomatis ke approver berikutnya. Keputusan menulis `audit_log` (`log=1` pada `approval_decide`).
 
 ## Dependensi Helper `_shared`
 
-`eprocApproval` (`decideApproval`), `eprocRequestApproval` (`syncRequestApproval`, `loadRequestApprovalTimeline`, `loadRequestApprovalAktivitas`, `REQUEST_TIPE_DOKUMEN`), `eprocAudit`, `eprocMdHelpers`, `eprocStruktur`, `eprocTenant`, `fwModuleHelpers`, `fwUserFacingErrors`. Helper lokal: `request-approval-helpers.ts`. `loadRequestAktivitas` di `eprocApprovalView` tetap untuk detail pemohon (`request` / `request-view`).
+`eprocRequestApprovalInbox` (`approvalGet`, `approvalDecide`), `eprocApproval` (`decideApproval`, `availableActionsForTugas`), `eprocRequestApproval`, `eprocWorkflowEngine`, `eprocAudit`, `eprocMdHelpers`, `eprocStruktur`, `eprocTenant`, `fwModuleHelpers`, `fwUserFacingErrors`. Helper lokal: `request-approval-helpers.ts` (filter/sort daftar + re-export parse keputusan).
 
 ## Bukan Tanggung Jawab Modul Ini
 
 - Form / ubah / ajukan Purchase Request — modul `request` + `request-edit` (`request_submit`)
-- Profil PR untuk pemohon — `request-view`
-- Mengatur alur & approver — `master-alur-sistem` (flag `request`)
+- Profil PR + UI tab Peninjauan (form keputusan) — `request-view` (action `approval_*` di sana; service `_shared`)
+- Mengatur definisi alur kerja — modul `workflow`
 - Notifikasi ke approver berikutnya
-- Tautan publik OTP untuk approver eksternal — jalur `apps/api` (`publicApproval`), UI belum ada
+- Tautan publik OTP — dinonaktifkan pada hard-cut WME
 - Delegasi di UI

@@ -43,9 +43,6 @@ export const MD_TABLE = {
     jenisDokumenFlag: 'md_jenis_dokumen_flag',
     jenisKontrak: 'md_jenis_kontrak',
     item: 'md_item',
-    alur: 'md_alur',
-    alurLevel: 'md_alur_level',
-    alurJenisDokumen: 'md_alur_jenis_dokumen',
 } as const;
 
 /** Draft komponen profil evaluasi (validasi bobot, belum baris DB). */

@@ -19,6 +19,7 @@ import {
     decodeBrandAssetUpload,
     deleteBrandLogo,
     ensureBrandingMetaRows,
+    ensureDefaultFavicon,
     loadBrandingPaths,
     normalizeBrandingSlot,
     uploadBrandLogo,
@@ -47,6 +48,7 @@ type Ctx = {
 async function dataList(knex: Knex, userId: string) {
     await ensureUiAppearanceMetaRows(knex, userId);
     await ensureBrandingMetaRows(knex, userId);
+    await ensureDefaultFavicon(knex, userId);
     const fields = await listAppearanceConfigRows(knex);
     const brandingPaths = await loadBrandingPaths(knex);
     const loginMedia = await listLoginMedia().catch(() => []);

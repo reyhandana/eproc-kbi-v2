@@ -13,7 +13,7 @@ import {
     requireUuid,
     VENDOR_MSG,
 } from './eprocVendorHelpers.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import { startVendorOnboarding } from './eprocVendorApproval.js';
@@ -26,11 +26,15 @@ export type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
+/**
+ * Tenant konfigurasi dari jabatan aktif (modul internal unit).
+ * Bukan `fw_users.meta.tenant_id`.
+ */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        return await resolveActorTenantId(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) throw e;
         throw errValidate(VENDOR_MSG.TENANT);
     }
 }
@@ -158,7 +162,7 @@ async function audit(
 /** Daftar usulan (sumber=usulan). */
 export async function usulanList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const status = String(params.status ?? params.vendor_status ?? '').trim();
@@ -234,7 +238,7 @@ export async function usulanList(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Detail satu usulan. */
 export async function usulanGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id, VENDOR_MSG.NOT_FOUND);
     const row = await loadUsulan(knex, tenantId, vendorId);
     if (await isUnitPemohonOnly(knex, ctx.userId)) {
@@ -251,7 +255,7 @@ export async function usulanInsert(knex: Knex, ctx: Ctx, params: Record<string, 
     if (!(await knex.schema.hasColumn('vendor', 'vendor_sumber'))) {
         throw errValidate('Fitur usulan vendor belum tersedia. Hubungi administrator.');
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const patch = await stripMissingVendorCols(knex, usulanPatch(params));
     if (patch.vendor_nama === undefined) {
         throw errValidate('Nama penyedia wajib diisi.');
@@ -287,7 +291,7 @@ export async function usulanInsert(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Ubah usulan (hanya draft/rejected). */
 export async function usulanUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id, VENDOR_MSG.NOT_FOUND);
     const existing = await loadUsulan(knex, tenantId, vendorId);
     if (await isUnitPemohonOnly(knex, ctx.userId)) {
@@ -313,7 +317,7 @@ export async function usulanUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Ajukan usulan ke onboarding (pending + approval bertahap). */
 export async function usulanSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id, VENDOR_MSG.NOT_FOUND);
     const vendor = await loadUsulan(knex, tenantId, vendorId);
     if (await isUnitPemohonOnly(knex, ctx.userId)) {
@@ -375,7 +379,7 @@ export async function usulanSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Hapus usulan draft. */
 export async function usulanDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id, VENDOR_MSG.NOT_FOUND);
     const vendor = await loadUsulan(knex, tenantId, vendorId);
     if (await isUnitPemohonOnly(knex, ctx.userId)) {

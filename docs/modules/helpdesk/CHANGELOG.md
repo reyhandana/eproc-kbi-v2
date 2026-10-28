@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — tenant portal penyedia
+
+### Changed
+- Tiket akun penyedia memakai tenant dari tautan `vendor_user`; staf tetap lewat instansi.
+
 ## 2026-10-26
 
 ### Added

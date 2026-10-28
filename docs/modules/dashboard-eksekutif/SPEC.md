@@ -16,7 +16,7 @@ Grup `executive` diarahkan ke modul ini sebagai `first_load_module` pada gelomba
 
 ## Flow
 
-1. Pengguna membuka **`dashboard-eksekutif`**. Handler memanggil `authorize`, lalu `resolveTenantId`. Lingkup **seluruh tenant** (bukan filter unit pemohon).
+1. Pengguna membuka **`dashboard-eksekutif`**. Handler memanggil `authorize`, lalu `resolveActorTenantId` (tenant konfigurasi dari jabatan aktif). Lingkup **seluruh tenant** (bukan filter unit pemohon). PR di-scope lewat `organisasi.tenant_id` karena `request` tidak punya `tenant_id`.
 2. **`data_list`** — opsi filter: tahun, organisasi, metode, jenis pengadaan, sumber anggaran (nilai distinct dari `paket.sumber_anggaran`), plus meta akses dan `data_source`.
 3. **`stats_summary`** — KPI kartu, chart, 1–3 kalimat insight (Bahasa Indonesia, tanpa nama tabel/kolom), daftar pendek (maks. 5 atau 12 sesuai widget). Body `data` boleh memuat filter umum: `tahun`, `tgl_from`, `tgl_to`, `organisasi_id`, `metode_id`, `jenis_pengadaan_id`, `status`, `q`, `data_source`.
 4. Klik kartu KPI mengisi tabel **`list_aktif`** atau **`list_belum_kontrak`** dengan filter status yang sama (halaman server-side).
@@ -143,7 +143,7 @@ Kartu "dikembalikan dari legal"; master sumber dana (hanya filter distinct `pake
 
 ## Dependensi Helper `_shared`
 
-- `resolveTenantId` / konteks tenant (pola dashboard existing)
+- `resolveActorTenantId` / `userJabatanListForModule` (`eprocRequestWorkContext`) — tenant konfigurasi dari jabatan aktif; PR tenant-wide via `organisasi.tenant_id`
 - `fwModuleHelpers` — `listResponse` untuk `list_aktif` / `list_belum_kontrak`
 - `fwUserFacingErrors` — pesan validasi filter
 - Helper agregat khusus modul: **gelombang 1** di folder `apps/mod/dashboard-eksekutif/` (bukan `_shared` kecuali modul kedua mengulang query yang sama)

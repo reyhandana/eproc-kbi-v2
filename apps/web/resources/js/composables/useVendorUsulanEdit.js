@@ -15,6 +15,7 @@ export function useVendorUsulanEdit(fromModuleId) {
         const vendorId = String(row?.vendor_id ?? '').trim();
         if (!vendorId) return;
         const nama = String(row?.vendor_nama ?? '').trim() || 'Ubah usulan';
+        const uj = String(row?.user_jabatan_id ?? '').trim();
         modulesStore.openModule(
             { module_id: 'vendor-usulan-edit', name: nama, icon: 'pi pi-pencil' },
             false,
@@ -22,6 +23,7 @@ export function useVendorUsulanEdit(fromModuleId) {
                 mode: 'edit',
                 vendor_id: vendorId,
                 title: 'Ubah Usulan Vendor',
+                ...(uj ? { user_jabatan_id: uj } : {}),
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
             true,
@@ -31,10 +33,16 @@ export function useVendorUsulanEdit(fromModuleId) {
     /** Tambah usulan baru. */
     function openUsulanCreate(opts = {}) {
         const title = String(opts.title ?? '').trim() || 'Usulan Vendor';
+        const uj = String(opts.user_jabatan_id ?? '').trim();
         modulesStore.openModule(
             { module_id: 'vendor-usulan-edit', name: title, icon: 'pi pi-plus' },
             false,
-            { mode: 'create', title, ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}) },
+            {
+                mode: 'create',
+                title,
+                ...(uj ? { user_jabatan_id: uj } : {}),
+                ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
+            },
             true,
         );
     }

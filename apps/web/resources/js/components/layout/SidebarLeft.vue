@@ -774,6 +774,8 @@ onBeforeUnmount(() => {
     width: 100%;
     max-width: var(--fw-sidebar-width);
     position: relative;
+    /* Di atas header/main agar tombol collapse (menonjol ke kanan) tidak tertutup */
+    z-index: 40;
 }
 
 /* Ikon menu — PrimeIcons / Tabler; lewati warna khusus (hex / severity) */
@@ -849,11 +851,15 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: center;
     gap: 0.75rem;
+    box-sizing: border-box;
+    height: var(--fw-header-height, 56px);
     min-height: var(--fw-header-height, 56px);
-    padding: 0.5rem 0.75rem 0.25rem;
+    padding: 0 0.75rem;
     border-bottom: 0;
     background: transparent;
     position: relative;
+    /* overflow visible: tombol collapse boleh menonjol keluar tepi sidebar */
+    overflow: visible;
     z-index: 2;
 }
 
@@ -863,6 +869,9 @@ onBeforeUnmount(() => {
     gap: 0.75rem;
     min-width: 0;
     flex: 1;
+    align-self: stretch;
+    height: 100%;
+    min-height: 0;
 }
 
 .fw-sidebar-brand-inner--logo-only {
@@ -875,11 +884,14 @@ onBeforeUnmount(() => {
     justify-content: center;
     flex: 1;
     min-width: 0;
+    align-self: stretch;
+    height: 100%;
+    min-height: 0;
 }
 
 .fw-sidebar-wordmark {
     display: block;
-    height: 64px;
+    height: 100%;
     width: auto;
     max-width: 100%;
     object-fit: contain;
@@ -887,10 +899,11 @@ onBeforeUnmount(() => {
 }
 
 .fw-sidebar-collapsed .fw-sidebar-wordmark {
-    width: 48px;
-    height: 48px;
-    object-fit: cover;
-    object-position: left center;
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+    object-fit: contain;
+    object-position: center;
 }
 
 .fw-logo {
@@ -945,8 +958,9 @@ onBeforeUnmount(() => {
 /* Tombol di tepi vertikal antara sidebar & header */
 .fw-sidebar-collapse-toggle {
     position: absolute;
+    top: 50%;
     right: 0;
-    transform: translateX(50%);
+    transform: translate(50%, -50%);
     z-index: 30;
     width: 1.75rem;
     height: 1.75rem;

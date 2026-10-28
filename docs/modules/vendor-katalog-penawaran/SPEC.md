@@ -4,6 +4,7 @@
 |-------|-------|
 | Status | Gelombang B (aktif) |
 | Plan | `docs/plans/22-e-katalog.md` |
+| Menu | `017;Katalog Vendor;ti ti-tags/` (skrip `423`; sebelumnya Portal Vendor) |
 | Requirement | Kandidat / Pluggable e-katalog |
 
 ## Tujuan Modul

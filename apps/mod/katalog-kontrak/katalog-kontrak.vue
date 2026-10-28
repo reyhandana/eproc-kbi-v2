@@ -9,6 +9,7 @@ import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useKatalogKontrakView } from '@/composables/useKatalogKontrakView';
 import { useUtils } from '@/composables/useUtils';
@@ -45,6 +46,35 @@ function statusSeverity(status) {
 
 /** API. */
 const { module } = useApi();
+/** Konteks jabatan aktif. */
+const {
+    jabatanOptions,
+    activeUserJabatanId,
+    workContextError,
+    needsJabatanPicker,
+    withWorkContext,
+    loadJabatanOptions,
+    setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
+/** Opsi Select jabatan. */
+const jabatanSelect = computed(() =>
+    jabatanOptions.value.map((j) => ({
+        label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+        value: String(j.user_jabatan_id),
+    })),
+);
+/** Filter jabatan + reload. */
+const jabatanFilter = computed({
+    get: () => activeUserJabatanId.value,
+    set: (v) => {
+        setActiveUserJabatanId(v);
+        void loadList();
+    },
+});
+/** API modul dengan user_jabatan_id. */
+function api(option, action, data = {}) {
+    return module(MODULE_ID, option, action, withWorkContext(data));
+}
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 const auth = useAuthStore();
 const { openKatalogKontrakView } = useKatalogKontrakView(MODULE_ID);
@@ -93,7 +123,7 @@ async function loadList() {
     loading.value = true;
     pageError.value = '';
     try {
-        const res = await module(MODULE_ID, 'kontrak', 'list', {
+        const res = await api('kontrak', 'list', {
             page: page.value,
             limit: limit.value,
             keyword: appliedKeyword.value,
@@ -127,7 +157,12 @@ function onPage(event) {
     void loadList();
 }
 
-onMounted(() => {
+onMounted(async () => {
+    const ok = await loadJabatanOptions();
+    if (!ok) {
+        pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+        return;
+    }
     void loadList();
 });
 </script>
@@ -147,6 +182,20 @@ onMounted(() => {
             </header>
 
             <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+                <div v-if="needsJabatanPicker" class="km-jabatan" style="margin-bottom: .75rem; max-width: 22rem;">
+                    <label for="wc-jabatan" style="display:block;font-size:.75rem;margin-bottom:.25rem;opacity:.8;">Jabatan aktif</label>
+                    <Select
+                        id="wc-jabatan"
+                        v-model="jabatanFilter"
+                        :options="jabatanSelect"
+                        option-label="label"
+                        option-value="value"
+                        placeholder="Pilih jabatan…"
+                        size="small"
+                        class="w-full"
+                    />
+                </div>
 
             <section class="ek-card ek-filter">
                 <Select
@@ -187,7 +236,7 @@ onMounted(() => {
                 <DataTable :value="rows" :loading="loading" data-key="katalog_kontrak_id" size="small" striped-rows lazy>
                     <Column header="Kode / Judul" style="min-width: 14rem">
                         <template #body="{ data }">
-                            <button type="button" class="ek-link" @click="openKatalogKontrakView(data)">
+                            <button type="button" class="ek-link" @click="openKatalogKontrakView({ ...data, user_jabatan_id: activeUserJabatanId })">
                                 {{ data.katalog_kontrak_kode }}
                             </button>
                             <div class="ek-sub">{{ data.katalog_kontrak_judul }}</div>
@@ -229,7 +278,7 @@ onMounted(() => {
                                 rounded
                                 size="small"
                                 aria-label="Lihat detail"
-                                @click="openKatalogKontrakView(data)"
+                                @click="openKatalogKontrakView({ ...data, user_jabatan_id: activeUserJabatanId })"
                             />
                         </template>
                     </Column>

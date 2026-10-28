@@ -130,7 +130,7 @@ async function loadPeserta(knex: Knex, tenantId: string, paketId: string): Promi
 /** Daftar tahap masa sanggah lintas paket + hitungan sanggah. Staf: semua paket diumumkan; penyedia: paket yang diikuti (hanya sanggah miliknya). */
 export async function sanggahList(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parseMasaStatus(params.status);
@@ -203,7 +203,7 @@ export async function sanggahList(knex: Knex, ctx: SgCtx, params: Record<string,
 /** Detail masa sanggah satu paket. Staf: seluruh sanggah + calon penyedia; penyedia: sanggah miliknya + dokumen + izin ajukan. */
 export async function sanggahGet(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     const paket = paketOf(tahap);
     const masaBerjalan = canCatatSanggah(tahap.paket_tahap_status);
@@ -259,7 +259,7 @@ export async function sanggahGet(knex: Knex, ctx: SgCtx, params: Record<string, 
 export async function sanggahDetail(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     const s = await loadSanggah(knex, tenantId, tahap.paket_id, requireUuid(params.sanggah_id, SGH_MSG.REQUIRED));
     const vendor = (await knex('vendor as v')
@@ -291,7 +291,7 @@ export async function sanggahDetail(knex: Knex, ctx: SgCtx, params: Record<strin
 export async function sanggahCatat(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     if (tahap.paket_tahap_status !== 'ongoing') {
         throw errValidate(SGH_MSG.BUKAN_MASA);
@@ -314,7 +314,7 @@ export async function sanggahAjukan(knex: Knex, ctx: SgCtx, params: Record<strin
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SGH_MSG.VENDOR_ONLY);
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -354,7 +354,7 @@ async function loadSanggahForActor(knex: Knex, ctx: SgCtx, tenantId: string, tah
 /** Unggah dokumen sanggah (hanya selama belum diputuskan). Penyedia: sanggah miliknya, folder penyimpanan sendiri. */
 export async function sanggahDokumenUpload(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     const s = await loadSanggahForActor(knex, ctx, tenantId, tahap, requireUuid(params.sanggah_id, SGH_MSG.REQUIRED));
     if (!bisaDiubah(s.sanggah_status)) {
@@ -382,7 +382,7 @@ export async function sanggahDokumenUpload(knex: Knex, ctx: SgCtx, params: Recor
 /** Hapus dokumen sanggah (hanya selama belum diputuskan). Penyedia: dokumen pada sanggah miliknya. */
 export async function sanggahDokumenDelete(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     const id = requireUuid(params.sanggah_dokumen_id, SGH_MSG.REQUIRED);
     const doc = (await knex('sanggah_dokumen').where({ sanggah_dokumen_id: id, tenant_id: tenantId }).first('sanggah_id')) as { sanggah_id: string } | undefined;
@@ -401,7 +401,7 @@ export async function sanggahDokumenDelete(knex: Knex, ctx: SgCtx, params: Recor
 export async function sanggahPutuskan(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     const s = await loadSanggah(knex, tenantId, tahap.paket_id, requireUuid(params.sanggah_id, SGH_MSG.REQUIRED));
     if (!bisaDiubah(s.sanggah_status)) {

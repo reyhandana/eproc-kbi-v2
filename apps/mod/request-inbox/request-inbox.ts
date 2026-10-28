@@ -1,12 +1,16 @@
 import type { Knex } from 'knex';
-import { writeAudit } from '../_shared/eprocAudit.js';
 import { alokasiStatus, PROC_REQ_STATUS_LEPAS_ALOKASI } from '../_shared/eprocProcReqHelpers.js';
+import { inboxMarkReady, inboxReject } from '../_shared/eprocRequestInboxReview.js';
+import {
+    approvedRequestsAtInstansi,
+    listUserJabatanForRequest,
+    resolveRequestWorkContext,
+    type RequestWorkContext,
+} from '../_shared/eprocRequestWorkContext.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
-    canMarkReady,
     INBOX_MSG,
     INBOX_STATUS_ORDER,
     resolveInboxSort,
@@ -25,16 +29,9 @@ type Ctx = {
 /** Payload bisnis. */
 type Params = Record<string, unknown>;
 
-/** Tahun PR: tanggal pengajuan, fallback created_at. */
-const REQUEST_TAHUN_SQL = 'EXTRACT(YEAR FROM COALESCE(r.request_tanggal, r.created_at))::int';
-
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** Konteks jabatan aktif dari payload. */
+async function workOf(knex: Knex, ctx: Ctx, params: Params = {}): Promise<RequestWorkContext> {
+    return resolveRequestWorkContext(knex, { userId: ctx.userId }, params);
 }
 
 /** Ambil angka count Knex. */
@@ -47,27 +44,6 @@ async function assertSchema(knex: Knex): Promise<void> {
     if (!(await knex.schema.hasTable('request'))) {
         throw errValidate(INBOX_MSG.NOT_AVAILABLE);
     }
-}
-
-/** Tulis jejak audit bila tabel ada. */
-async function audit(
-    knex: Knex,
-    ctx: Ctx,
-    tenantId: string,
-    id: string,
-    action: string,
-    after?: unknown,
-): Promise<void> {
-    if (!(await knex.schema.hasTable('audit_log'))) return;
-    await writeAudit(knex, {
-        tenantId,
-        entity: 'request',
-        id,
-        action,
-        before: null,
-        after: after ?? null,
-        userId: ctx.userId,
-    });
 }
 
 /** Map alokasi aktif per request_id (qty dialokasi + status). */
@@ -169,10 +145,19 @@ async function dataList(knex: Knex, _ctx: Ctx) {
     return { ok: true };
 }
 
-/** Daftar PR disetujui + summary kartu / filter. */
+/** Daftar PR disetujui + summary kartu / filter (seluruh unit se-instansi). */
 async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const work = await workOf(knex, ctx, params);
+    if (!work.instansi_id) {
+        throw errValidate(INBOX_MSG.TENANT_MISSING);
+    }
+    const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
+    const hasOrgTable = hasOrgCol && (await knex.schema.hasTable(STR_TABLE.organisasi));
+    if (!hasOrgTable) {
+        throw errValidate(INBOX_MSG.NOT_AVAILABLE);
+    }
+    const configTenantId = work.config_tenant_id;
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const unitId = String(params.organisasi_id ?? '').trim();
@@ -183,25 +168,18 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
     const hasNomor = await knex.schema.hasColumn('request', 'request_nomor');
     const hasPrioritas = await knex.schema.hasColumn('request', 'request_prioritas');
     const hasReviewed = await knex.schema.hasColumn('request', 'request_reviewed_at');
-    const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
-    const hasOrgTable = hasOrgCol && (await knex.schema.hasTable(STR_TABLE.organisasi));
 
-    let q = knex('request as r').where({ 'r.tenant_id': tenantId, 'r.request_status': 'disetujui' });
-    if (hasOrgTable) {
-        q = q.leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id');
-    }
-    if (unitId !== '' && hasOrgCol) {
+    let q = approvedRequestsAtInstansi(knex, work.instansi_id);
+    if (unitId !== '') {
         q = q.andWhere('r.organisasi_id', unitId);
     }
     if (prioritas !== '' && hasPrioritas) {
         q = q.andWhere('r.request_prioritas', prioritas);
     }
-    const kwCols = ['r.request_judul', 'r.request_deskripsi'];
+    const kwCols = ['r.request_judul', 'r.request_deskripsi', 'org.organisasi_nama'];
     if (hasNomor) kwCols.push('r.request_nomor');
-    if (hasOrgTable) kwCols.push('org.organisasi_nama');
     q = applyKeywordIlike(q, keyword, kwCols);
 
-    // Ambil semua id disetujui (filter ringan) untuk hitung summary inbox — tanpa filter inbox_status.
     const baseIds = ((await q
         .clone()
         .clearSelect()
@@ -213,7 +191,7 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
     }[]).map((r) => ({ id: String(r.request_id), reviewed: r.request_reviewed_at }));
 
     const allIds = baseIds.map((x) => x.id);
-    const alokasiAll = await loadAlokasiMap(knex, tenantId, allIds);
+    const alokasiAll = await loadAlokasiMap(knex, configTenantId, allIds);
     const statusCounts: Record<string, number> = {
         menunggu_review: 0,
         siap_dikonsolidasi: 0,
@@ -226,7 +204,6 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
     }
     const totalDisetujui = allIds.length;
 
-    // Filter status inbox di memori (status turunan).
     let filteredIds = allIds;
     if (inboxFilter && INBOX_STATUS_ORDER.includes(inboxFilter as InboxStatus)) {
         filteredIds = baseIds
@@ -237,12 +214,11 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
             .map((x) => x.id);
     }
 
-    /** Ringkasan kartu + opsi filter (tanpa filter status inbox). */
     const summary = {
         total_disetujui: totalDisetujui,
         status_counts: statusCounts,
-        unit_options: await loadUnitOptions(knex, tenantId, hasOrgTable),
-        prioritas_options: hasPrioritas ? await loadPrioritasOptions(knex, tenantId) : [],
+        unit_options: await loadUnitOptions(knex, work.instansi_id),
+        prioritas_options: hasPrioritas ? await loadPrioritasOptions(knex, work.instansi_id) : [],
     };
 
     const total = filteredIds.length;
@@ -250,14 +226,10 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
         return { ...listResponse([], 0, page, limit), summary };
     }
 
-    // Paginasi id lalu muat baris.
     const pageIds = filteredIds.slice(offset, offset + limit);
-    let pageQ = knex('request as r').whereIn('r.request_id', pageIds).where('r.tenant_id', tenantId);
-    if (hasOrgTable) {
-        pageQ = pageQ.leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id');
-    }
+    let pageQ = approvedRequestsAtInstansi(knex, work.instansi_id).whereIn('r.request_id', pageIds);
     const sort = resolveInboxSort(params.sort_field, params.sort_order, {
-        hasUnit: hasOrgTable,
+        hasUnit: true,
         hasNomor,
         hasTanggal,
         hasPrioritas,
@@ -265,7 +237,6 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
     if (sort) {
         pageQ = pageQ.orderBy(sort.column, sort.dir).orderBy('r.request_id', 'asc');
     } else {
-        // Pertahankan urutan pageIds.
         pageQ = pageQ.orderByRaw(
             `array_position(ARRAY[${pageIds.map(() => '?').join(',')}]::uuid[], r.request_id)`,
             pageIds,
@@ -281,6 +252,7 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
         'r.updated_at',
         'r.created_at',
         'r.organisasi_id',
+        knex.raw('org.organisasi_nama as unit_nama') as unknown as string,
     ];
     if (hasNomor) selectCols.push('r.request_nomor');
     if (hasTanggal) selectCols.push('r.request_tanggal');
@@ -291,14 +263,12 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
             selectCols.push('r.request_reviewed_by');
         }
     }
-    if (hasOrgTable) selectCols.push(knex.raw('org.organisasi_nama as unit_nama') as unknown as string);
 
     const rows = (await pageQ.select(selectCols)) as Record<string, unknown>[];
     const jenisMap = await loadItemJenisMap(knex, pageIds);
-    const alokasiPage = await loadAlokasiMap(knex, tenantId, pageIds);
+    const alokasiPage = await loadAlokasiMap(knex, configTenantId, pageIds);
     const enriched = rows.map((r) => enrichRow(r, alokasiPage, jenisMap));
 
-    // Tanpa sort SQL eksplisit, susun ulang sesuai pageIds.
     if (!sort) {
         const byId = new Map(enriched.map((r) => [String(r.request_id), r]));
         const ordered = pageIds.map((id) => byId.get(id)).filter(Boolean) as Record<string, unknown>[];
@@ -308,16 +278,12 @@ async function inboxList(knex: Knex, ctx: Ctx, params: Params) {
     return { ...listResponse(enriched, total, page, limit), summary };
 }
 
-/** Opsi unit yang punya PR disetujui. */
+/** Opsi unit yang punya PR disetujui (se-instansi). */
 async function loadUnitOptions(
     knex: Knex,
-    tenantId: string,
-    hasOrgTable: boolean,
+    instansiId: string,
 ): Promise<{ organisasi_id: string; organisasi_nama: string }[]> {
-    if (!hasOrgTable) return [];
-    const rows = (await knex('request as r')
-        .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id')
-        .where({ 'r.tenant_id': tenantId, 'r.request_status': 'disetujui' })
+    const rows = (await approvedRequestsAtInstansi(knex, instansiId)
         .whereNotNull('r.organisasi_id')
         .groupBy('org.organisasi_id', 'org.organisasi_nama')
         .orderBy('org.organisasi_nama', 'asc')
@@ -328,52 +294,44 @@ async function loadUnitOptions(
     return rows;
 }
 
-/** Nilai prioritas unik pada PR disetujui. */
-async function loadPrioritasOptions(knex: Knex, tenantId: string): Promise<string[]> {
+/** Nilai prioritas unik pada PR disetujui (se-instansi). */
+async function loadPrioritasOptions(knex: Knex, instansiId: string): Promise<string[]> {
     if (!(await knex.schema.hasColumn('request', 'request_prioritas'))) return [];
-    const rows = (await knex('request')
-        .where({ tenant_id: tenantId, request_status: 'disetujui' })
-        .whereNotNull('request_prioritas')
-        .where('request_prioritas', '!=', '')
-        .distinct('request_prioritas')
-        .orderBy('request_prioritas')
-        .select('request_prioritas')) as { request_prioritas: string }[];
+    const rows = (await approvedRequestsAtInstansi(knex, instansiId)
+        .whereNotNull('r.request_prioritas')
+        .where('r.request_prioritas', '!=', '')
+        .distinct('r.request_prioritas')
+        .orderBy('r.request_prioritas')
+        .select('r.request_prioritas')) as { request_prioritas: string }[];
     return rows.map((r) => String(r.request_prioritas));
 }
 
 /** Detail satu PR + item + progres. */
 async function inboxGet(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const work = await workOf(knex, ctx, params);
+    if (!work.instansi_id) {
+        throw errValidate(INBOX_MSG.TENANT_MISSING);
+    }
+    if (!(await knex.schema.hasTable(STR_TABLE.organisasi))) {
+        throw errValidate(INBOX_MSG.NOT_AVAILABLE);
+    }
+    const configTenantId = work.config_tenant_id;
     const requestId = String(params.request_id ?? '').trim();
     if (!/^[0-9a-f-]{36}$/i.test(requestId)) {
         throw errValidate(INBOX_MSG.CHECK_FAILED);
     }
 
-    const hasOrgTable =
-        (await knex.schema.hasColumn('request', 'organisasi_id')) &&
-        (await knex.schema.hasTable(STR_TABLE.organisasi));
-
-    let q = knex('request as r').where({ 'r.request_id': requestId, 'r.tenant_id': tenantId });
-    if (hasOrgTable) {
-        q = q.leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id');
-    }
-    const row = (await q
-        .first(
-            'r.*',
-            ...(hasOrgTable ? [knex.raw('org.organisasi_nama as unit_nama')] : []),
-        )) as Record<string, unknown> | undefined;
+    const row = (await approvedRequestsAtInstansi(knex, work.instansi_id)
+        .where({ 'r.request_id': requestId })
+        .first('r.*', knex.raw('org.organisasi_nama as unit_nama'))) as Record<string, unknown> | undefined;
 
     if (!row) throw errValidate(INBOX_MSG.NOT_FOUND);
-    if (String(row.request_status) !== 'disetujui') {
-        throw errValidate(INBOX_MSG.NOT_APPROVED);
-    }
 
-    const alokasi = await loadAlokasiMap(knex, tenantId, [requestId]);
+    const alokasi = await loadAlokasiMap(knex, configTenantId, [requestId]);
     const jenisMap = await loadItemJenisMap(knex, [requestId]);
     const header = enrichRow(row, alokasi, jenisMap);
 
-    // Item rincian + qty dialokasi per baris.
     let items: Record<string, unknown>[] = [];
     if (await knex.schema.hasTable('request_lingkup_item')) {
         const itemRows = (await knex('request_lingkup_item as li')
@@ -390,12 +348,15 @@ async function inboxGet(knex: Knex, ctx: Ctx, params: Params) {
         const itemIds = itemRows.map((r) => String(r.request_lingkup_item_id));
         const qtyByItem = new Map<string, number>();
         if (itemIds.length && (await knex.schema.hasTable('paket_item_source'))) {
-            const alloc = (await knex('paket_item_source as s')
+            let aq = knex('paket_item_source as s')
                 .join('paket_item as i', 'i.paket_item_id', 's.paket_item_id')
                 .join('paket as p', 'p.paket_id', 'i.paket_id')
                 .whereIn('s.request_lingkup_item_id', itemIds)
-                .where({ 'p.tenant_id': tenantId })
-                .whereNotIn('p.paket_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI])
+                .whereNotIn('p.paket_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI]);
+            if (await knex.schema.hasColumn('paket', 'tenant_id')) {
+                aq = aq.andWhere({ 'p.tenant_id': configTenantId });
+            }
+            const alloc = (await aq
                 .groupBy('s.request_lingkup_item_id')
                 .select('s.request_lingkup_item_id')
                 .sum({ q: 's.qty_alokasi' })) as Record<string, unknown>[];
@@ -418,59 +379,12 @@ async function inboxGet(knex: Knex, ctx: Ctx, params: Params) {
 
     let dokumen: Record<string, unknown>[] = [];
     if (await knex.schema.hasTable('request_dokumen')) {
-        let dq = knex('request_dokumen').where({ request_id: requestId });
-        if (await knex.schema.hasColumn('request_dokumen', 'tenant_id')) {
-            dq = dq.andWhere({ tenant_id: tenantId });
-        }
-        dokumen = (await dq.orderBy('created_at', 'asc')) as Record<string, unknown>[];
+        dokumen = (await knex('request_dokumen')
+            .where({ request_id: requestId })
+            .orderBy('created_at', 'asc')) as Record<string, unknown>[];
     }
 
     return { ...header, items, dokumen };
-}
-
-/** Tandai PR siap dikonsolidasi. */
-async function inboxMarkReady(knex: Knex, ctx: Ctx, params: Params) {
-    await assertSchema(knex);
-    if (!(await knex.schema.hasColumn('request', 'request_reviewed_at'))) {
-        throw errValidate(INBOX_MSG.NOT_AVAILABLE);
-    }
-    const tenantId = tenantOf(ctx);
-    const requestId = String(params.request_id ?? '').trim();
-    if (!/^[0-9a-f-]{36}$/i.test(requestId)) {
-        throw errValidate(INBOX_MSG.CHECK_FAILED);
-    }
-
-    const row = (await knex('request')
-        .where({ request_id: requestId, tenant_id: tenantId })
-        .first()) as Record<string, unknown> | undefined;
-    if (!row) throw errValidate(INBOX_MSG.NOT_FOUND);
-    if (String(row.request_status) !== 'disetujui') {
-        throw errValidate(INBOX_MSG.NOT_APPROVED);
-    }
-
-    const alokasi = await loadAlokasiMap(knex, tenantId, [requestId]);
-    const a = alokasi.get(requestId)?.status ?? 'belum';
-    const inboxStatus = resolveInboxStatus(row.request_reviewed_at, a);
-    if (!canMarkReady(inboxStatus)) {
-        if (inboxStatus === 'siap_dikonsolidasi') throw errValidate(INBOX_MSG.ALREADY_READY);
-        throw errValidate(INBOX_MSG.ALREADY_ALLOCATED);
-    }
-
-    const now = knex.fn.now();
-    await knex('request')
-        .where({ request_id: requestId, tenant_id: tenantId })
-        .update({
-            request_reviewed_at: now,
-            request_reviewed_by: ctx.userId,
-            updated_at: now,
-            updated_by: ctx.userId,
-        });
-
-    await audit(knex, ctx, tenantId, requestId, 'inbox_mark_ready', {
-        request_reviewed_by: ctx.userId,
-    });
-
-    return { result: { ok: true, request_id: requestId }, message: 'Purchase Request ditandai siap dikonsolidasi.' };
 }
 
 /** Modul PR Masuk (inbox pengadaan). */
@@ -486,12 +400,16 @@ const requestInboxModule = {
         switch (key) {
             case 'data.list':
                 return dataList(knex, ctx);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             case 'inbox.list':
                 return inboxList(knex, ctx, params);
             case 'inbox.get':
                 return inboxGet(knex, ctx, params);
             case 'inbox.mark_ready':
                 return inboxMarkReady(knex, ctx, params);
+            case 'inbox.reject':
+                return inboxReject(knex, ctx, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

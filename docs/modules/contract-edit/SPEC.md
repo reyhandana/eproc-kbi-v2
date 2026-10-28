@@ -34,7 +34,7 @@ Sama dengan header `contract`. Yang boleh diubah metanya: `draft`, `pending_appr
 | `tim-pengadaan` | Semua action, termasuk aktifkan |
 | `contract-owner` | Baca + ubah meta + picklist unit dan PIC (hanya kontrak yang menjadi PIC-nya, lewat lingkup service) |
 
-`vendor`, `executive`, dan `keu` tidak mendapat modul ini. Mereka membaca profil di `contract-view`.
+`vendor` dan `executive` tidak mendapat modul ini. Mereka membaca profil di `contract-view`.
 
 ## Requirement yang Dicakup
 

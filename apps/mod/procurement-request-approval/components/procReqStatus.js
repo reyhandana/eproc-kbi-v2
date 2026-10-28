@@ -19,7 +19,7 @@ export const STATUS_NOMOR = {
 /** Label status paket (ex-ProcReq) untuk pengguna. */
 export const STATUS_LABEL = {
   draft: 'Draft',
-  pending: 'Proses Persetujuan',
+  pending: 'Menunggu Review',
   disetujui: 'Disetujui',
   ditolak: 'Ditolak',
   dikembalikan: 'Revisi',
@@ -70,6 +70,30 @@ export const STATUS_ORDER = Object.entries(STATUS_NOMOR)
 export function statusNomor(status) {
   return STATUS_NOMOR[status] || 0;
 }
+
+/** Label status tugas review (bukan status dokumen paket). */
+export const TUGAS_LABEL = {
+  menunggu: 'Menunggu',
+  disetujui: 'Diumumkan',
+  ditolak: 'Ditolak',
+  dikembalikan: 'Koreksi kembali',
+};
+
+/** Nada warna badge tugas review. */
+export const TUGAS_TONE = {
+  menunggu: 'warn',
+  disetujui: 'active',
+  ditolak: 'danger',
+  dikembalikan: 'danger',
+};
+
+/** Ikon PrimeIcons untuk status tugas review. */
+export const TUGAS_ICON = {
+  menunggu: 'pi pi-clock',
+  disetujui: 'pi pi-check-circle',
+  ditolak: 'pi pi-times-circle',
+  dikembalikan: 'pi pi-replay',
+};
 
 /** Label pola pembentukan. */
 export const POLA_LABEL = {

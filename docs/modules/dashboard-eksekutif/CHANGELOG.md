@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — query PR tanpa request.tenant_id
+
+### Fixed
+
+- Agregat RUP/PR live tidak lagi memakai `request.tenant_id` (kolom sudah di-drop skrip 386). RUP "sudah pengadaan" merujuk `request.plan_item_id`; kartu PR dan tren PR di-scope lewat `organisasi.tenant_id`.
+
 ## 2026-10-26 — layout selaras dashboard-vendor
 
 ### Changed

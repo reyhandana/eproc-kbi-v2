@@ -40,3 +40,8 @@ Daftar kontrak e-katalog sisi pembeli (beli langsung atau hasil RFQ).
 ## `_shared`
 
 `eprocKatalogService`, `eprocKatalogHelpers`
+
+## Konteks kerja actor (2026-10-28)
+
+Modul ini (pembeli/internal) memakai `user_jabatan_id` dari penempatan jabatan aktif untuk resolve `config_tenant_id` (filter `tenant_id` domain). Bukan `fw_users.meta.tenant_id`. Action `user_jabatan_list` wajib. Modul `vendor-katalog-*` tetap meta sesi vendor.
+

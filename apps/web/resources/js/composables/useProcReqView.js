@@ -75,12 +75,16 @@ export function useProcReqView(fromModuleId) {
         const o = row && typeof row === 'object' ? /** @type {Record<string, unknown>} */ (row) : {};
         const judul = String(o.proc_req_judul ?? '').trim() || 'Detail Paket Pengadaan';
         const nomor = String(o.proc_req_nomor ?? '').trim();
+        const tugasId = String(o.approval_tugas_id ?? '').trim();
+        const initialTab = String(o.initial_tab ?? '').trim();
         const tabName = nomor || judul;
         const payload = {
             proc_req_id: id,
             proc_req_judul: judul,
             proc_req_nomor: nomor || null,
             ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
+            ...(tugasId ? { approval_tugas_id: tugasId } : {}),
+            ...(initialTab ? { initial_tab: initialTab } : {}),
             t: Date.now(),
         };
 
@@ -104,6 +108,8 @@ export function useProcReqView(fromModuleId) {
                 proc_req_judul: judul,
                 proc_req_nomor: nomor || null,
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
+                ...(tugasId ? { approval_tugas_id: tugasId } : {}),
+                ...(initialTab ? { initial_tab: initialTab } : {}),
             },
             true,
         );

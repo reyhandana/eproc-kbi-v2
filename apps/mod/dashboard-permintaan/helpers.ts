@@ -14,6 +14,9 @@ export const MONITORING_SORT = {
 /** Grup yang memperoleh pandangan seluruh tenant. */
 const TENANT_GROUPS = new Set(['developer', 'admin-sistem', 'tim-pengadaan', 'approver']);
 
+/** Kolom tenant PR — request.tenant_id sudah di-drop (skrip 386); scope lewat organisasi. */
+export const REQUEST_TENANT_COLUMN = 'o.tenant_id';
+
 /** Bentuk filter terverifikasi untuk seluruh action. */
 export type PermintaanFilter = {
     tahun: number;

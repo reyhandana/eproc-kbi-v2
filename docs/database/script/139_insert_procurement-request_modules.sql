@@ -5,8 +5,8 @@
 -- Schema target: DB_PG_SCHEMA di apps/api/.env (v_schema_default: eproc)
 -- Prasyarat: 138 (tabel proc_req*), modul request-approval (134) sebagai acuan menu
 -- Menu     : '011;Pre Procurement' (mengikuti request-approval), sort 134 / 135 / 136
--- Grup     : developer + tim-pengadaan (kelola); approver + executive (baca daftar/detail);
---            inbox: developer, approver, admin-sistem, direksi (hanya bila grup ada)
+-- Grup     : developer + tim-pengadaan (kelola); executive (baca daftar/detail);
+--            inbox: developer, admin-sistem, direksi (approver Pre Procurement → skrip 402)
 --
 -- Idempoten: INSERT ... ON CONFLICT
 -- Eksekusi manual user (atau setelah konfirmasi, rule 23):
@@ -108,8 +108,8 @@ BEGIN
         END LOOP;
     END LOOP;
 
-    -- Baca: approver + executive → daftar & detail saja.
-    FOREACH v_gid IN ARRAY ARRAY['approver', 'executive']
+    -- Baca: executive → daftar & detail saja.
+    FOREACH v_gid IN ARRAY ARRAY['executive']
     LOOP
         EXECUTE format($sql$
             INSERT INTO %1$I.fw_group_has_modules (group_id, module_id, created_at, updated_at)
@@ -127,8 +127,8 @@ BEGIN
         $sql$, v_schema, v_gid);
     END LOOP;
 
-    -- Inbox approval: developer, approver, admin-sistem, direksi.
-    FOREACH v_gid IN ARRAY ARRAY['developer', 'approver', 'admin-sistem', 'direksi']
+    -- Inbox approval: developer, admin-sistem, direksi.
+    FOREACH v_gid IN ARRAY ARRAY['developer', 'admin-sistem', 'direksi']
     LOOP
         EXECUTE format($sql$
             INSERT INTO %1$I.fw_group_has_modules (group_id, module_id, created_at, updated_at)

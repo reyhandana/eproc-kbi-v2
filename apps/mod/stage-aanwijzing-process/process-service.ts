@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
+import {
     AANWIJZING_MSG,
     needText,
     assertSesiBolehDibuka,
@@ -11,7 +14,7 @@ import {
 import { aanwijzingGet, jawab, sesiTandaiSelesai as tandaiSelesaiShared, tanyaInsert } from '../_shared/eprocAanwijzingService.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { auditSafe, isVendorActor, ownVendorId, requireUuid, type TahapCtx } from '../_shared/eprocTahapContext.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { joinPresence, leavePresence, listOnline, notifyRoom, refreshPresence, type PresenceEntry } from './presence.js';
 
@@ -38,7 +41,7 @@ export async function dataList(): Promise<unknown[]> {
  * Bundel ruang kerja: paket + tahap + meeting aktif + bahan materi + peserta + forum.
  */
 export async function prosesGet(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     if (!paketId) throw errValidate(SAP_MSG.PAKET_REQUIRED);
     if (!UUID_RE.test(paketId)) throw errValidate(SAP_MSG.PAKET_NOT_FOUND);
@@ -299,7 +302,7 @@ async function catatHadirOtomatis(knex: Knex, tenantId: string, aanwijzingId: st
 
 /** Buka sesi (boleh berulang setelah ditutup): periode baru tercatat di riwayat; waktu & pembuka tercatat. */
 export async function sesiBuka(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const meeting = await loadMeetingRuang(knex, tenantId, params.aanwijzing_id);
     assertSesiBolehDibuka(meeting);
     // Riwayat sesi wajib ada (skrip 250); tanpa itu buka ulang akan menimpa jejak sebelumnya.
@@ -340,7 +343,7 @@ export async function sesiBuka(knex: Knex, ctx: EprocCtx, params: Record<string,
 
 /** Tutup sesi: waktu & penutup tercatat di riwayat; forum terkunci sampai sesi dibuka lagi. */
 export async function sesiTutup(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const meeting = await loadMeetingRuang(knex, tenantId, params.aanwijzing_id);
     assertSesiBolehDitutup(meeting);
     if (!(await knex.schema.hasTable('aanwijzing_sesi'))) throw errValidate(SAP_MSG.RIWAYAT_BELUM_SIAP);
@@ -375,7 +378,7 @@ export async function sesiTandaiSelesai(knex: Knex, ctx: EprocCtx, params: Recor
 
 /** Pertanyaan di ruang: hanya saat sesi dibuka. */
 export async function tanyaDiRuang(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const meeting = await loadMeetingRuang(knex, tenantId, params.aanwijzing_id);
     assertSesiForumTerbuka(meeting);
     const hasil = await tanyaInsert(knex, ctx as TahapCtx, params);
@@ -390,7 +393,7 @@ export async function tanyaDiRuang(knex: Knex, ctx: EprocCtx, params: Record<str
 
 /** Jawaban di ruang: hanya saat sesi dibuka (setelah ditutup tidak ada yang dapat menjawab). */
 export async function jawabDiRuang(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const tjId = requireUuid(params.aanwijzing_tanya_jawab_id, AANWIJZING_MSG.REQUIRED_FIELD);
     const tj = (await knex('aanwijzing_tanya_jawab')
         .where({ aanwijzing_tanya_jawab_id: tjId, tenant_id: tenantId })
@@ -405,7 +408,7 @@ export async function jawabDiRuang(knex: Knex, ctx: EprocCtx, params: Record<str
 
 /** Pesan bebas panitia di chat (di luar tanya-jawab): hanya saat sesi dibuka. */
 export async function pesanKirim(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const meeting = await loadMeetingRuang(knex, tenantId, params.aanwijzing_id);
     assertSesiForumTerbuka(meeting);
     // Tabel baru (skrip 248): bila belum ada, beri pesan ramah tanpa istilah teknis.
@@ -429,7 +432,7 @@ export async function pesanKirim(knex: Knex, ctx: EprocCtx, params: Record<strin
  * balasan memuat daftar online terbaru untuk pemirsa.
  */
 export async function presencePing(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const meeting = await loadMeetingRuang(knex, tenantId, params.aanwijzing_id);
     const roomId = String(meeting.aanwijzing_id);
     const aktif = !(params.aktif === false || params.aktif === 'false' || params.aktif === 0 || params.aktif === '0');

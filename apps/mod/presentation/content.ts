@@ -5,13 +5,12 @@
 
 /** Kode grup yang dipakai katalog. Bintang = semua pengguna yang login. */
 const G = {
+    dev: 'developer',
     sys: 'admin-sistem',
     md: 'admin-master-data',
     unit: 'unit-pemohon',
     appr: 'approver',
     tim: 'tim-pengadaan',
-    keu: 'keu',
-    patuh: 'kepatuhan',
     periksa: 'tim-pemeriksa',
     legal: 'legal',
     bast: 'pemeriksa-bast',
@@ -19,7 +18,6 @@ const G = {
     ex: 'executive',
     pic: 'contract-owner',
     was: 'pengawas-teknis',
-    nilai: 'penilai-vendor',
     all: '*',
 } as const;
 
@@ -409,7 +407,7 @@ export const DOMAIN_FLOWS: FlowGraph[] = [
             box('peta', 'Pemetaan metode', 2, 1, 'master', 'master-pemetaan'),
             box('jenis', 'Jenis pengadaan', 3, 1, 'master', 'master-jenis-pengadaan'),
             box('org', 'Struktur organisasi', 0.5, 2, 'master', 'master-organisasi'),
-            box('alur', 'Alur persetujuan', 2, 2, 'master', 'master-alur-sistem'),
+            box('alur', 'Alur persetujuan', 2, 2, 'master', 'workflow'),
             box('dok', 'Jenis dokumen', 3.2, 2, 'master', 'master-jenis-dokumen'),
             box('plan', 'Persetujuan rencana', 0.5, 3, 'decide', 'plan-approval'),
             box('pr', 'Persetujuan permintaan', 1.7, 3, 'decide', 'request-approval'),
@@ -472,18 +470,6 @@ export const ACTORS: CatalogActor[] = [
         does: ['Membentuk procurement request dan paket', 'Mengelola tahap pemilihan', 'Memantau permintaan dan kontrak'],
     },
     {
-        id: G.keu,
-        name: 'Keuangan',
-        summary: 'Menjaga sisi anggaran dan pembayaran. Ikut membaca portofolio, bukan mengubah pemenang.',
-        does: ['Melihat pagu dan realisasi', 'Mencatat pembayaran kontrak', 'Membaca dasbor harga dan kontrak'],
-    },
-    {
-        id: G.patuh,
-        name: 'Kepatuhan',
-        summary: 'Memeriksa kepatuhan proses bila tenant mengaktifkan peran ini.',
-        does: ['Meninjau permintaan dan evaluasi', 'Membaca jejak persetujuan'],
-    },
-    {
         id: G.periksa,
         name: 'Tim Pemeriksa',
         summary: 'Memeriksa berita acara evaluasi sebelum hasil dikunci.',
@@ -525,17 +511,11 @@ export const ACTORS: CatalogActor[] = [
         summary: 'Memeriksa kemajuan pekerjaan di lapangan dan hasil inspeksi.',
         does: ['Mencatat progres', 'Meninjau kesiapan serah terima'],
     },
-    {
-        id: G.nilai,
-        name: 'Penilai Vendor',
-        summary: 'Menilai kinerja penyedia setelah pekerjaan berjalan.',
-        does: ['Mengisi penilaian berbobot', 'Membaca riwayat kinerja'],
-    },
 ];
 
 /** Katalog modul domain dan framework. */
 export const MODULES: CatalogModule[] = [
-    mod('presentation', 'Penjelasan sistem', 'Penjelasan', 'Halaman ini: peta alur, katalog modul, dan peran aktor.', [G.all]),
+    mod('presentation', 'Penjelasan sistem', 'Penjelasan', 'Halaman ini: peta alur, katalog modul, dan peran aktor.', [G.dev]),
 
     mod('config-engine', 'Konfigurasi mesin', 'Master & konfigurasi', 'Mengatur jenis rencana, bentuk permintaan, dan perilaku mesin per instansi.', [G.sys]),
     mod('master-metode', 'Metode pengadaan', 'Master & konfigurasi', 'Daftar metode: tender, penunjukan, pengadaan langsung, dan lainnya.', [G.md, G.sys]),
@@ -547,14 +527,14 @@ export const MODULES: CatalogModule[] = [
     mod('master-kbli', 'KBLI', 'Master & konfigurasi', 'Kode klasifikasi usaha untuk mencocokkan penyedia dan paket.', [G.md, G.sys]),
     mod('master-profil-evaluasi', 'Profil evaluasi', 'Master & konfigurasi', 'Bobot penilaian harga, teknis, dan komponen lain.', [G.md, G.sys]),
     mod('master-item', 'Barang dan jasa', 'Master & konfigurasi', 'Referensi item yang bisa dipakai pada permintaan dan paket.', [G.md, G.sys]),
-    mod('master-alur-sistem', 'Alur persetujuan', 'Master & konfigurasi', 'Langkah persetujuan berjenjang menurut unit, jabatan, dan nilai.', [G.md, G.sys]),
+    mod('workflow', 'Workflow', 'Master & konfigurasi', 'Katalog alur kerja berversi: langkah, penerima, routing, dan publikasi.', [G.md, G.sys]),
     mod('master-instansi', 'Instansi', 'Master & konfigurasi', 'Akar struktur organisasi tiap instansi.', [G.md, G.sys]),
     mod('master-level-instansi', 'Level instansi', 'Master & konfigurasi', 'Tingkatan instansi, misalnya pusat, regional, atau cabang.', [G.md, G.sys]),
     mod('master-level', 'Jenjang unit', 'Master & konfigurasi', 'Jenjang unit kerja di dalam satu level instansi.', [G.md, G.sys]),
     mod('master-organisasi', 'Organisasi', 'Master & konfigurasi', 'Pohon unit kerja, jabatan, dan pejabat yang menjabat.', [G.md, G.sys]),
     mod('master-user-instansi', 'Pengguna instansi', 'Master & konfigurasi', 'Membatasi pengguna pada instansi yang menjadi cakupannya.', [G.md, G.sys]),
 
-    mod('plan-rkap', 'RKAP', 'Perencanaan', 'Pagu anggaran tahunan yang menjadi acuan rencana paket.', [G.unit, G.keu, G.appr, G.ex, G.tim]),
+    mod('plan-rkap', 'RKAP', 'Perencanaan', 'Pagu anggaran tahunan yang menjadi acuan rencana paket.', [G.unit, G.appr, G.ex, G.tim]),
     mod('plan', 'RUP', 'Perencanaan', 'Daftar paket rencana berikut status persetujuannya.', [G.unit, G.appr, G.tim, G.ex]),
     mod('plan-edit', 'Form RUP', 'Perencanaan', 'Form lengkap untuk menambah atau memperbaiki satu paket rencana.', [G.unit]),
     mod('plan-approval', 'Persetujuan RUP', 'Perencanaan', 'Antrian keputusan atas paket rencana.', [G.appr]),
@@ -562,13 +542,13 @@ export const MODULES: CatalogModule[] = [
     mod('request', 'Purchase Request', 'Permintaan', 'Daftar permintaan dari unit pemohon.', [G.unit, G.appr, G.tim, G.ex]),
     mod('request-edit', 'Form permintaan', 'Permintaan', 'Form penyusun Purchase Request.', [G.unit]),
     mod('request-view', 'Detail permintaan', 'Permintaan', 'Profil permintaan, riwayat, dan tombol ajukan.', [G.unit, G.appr, G.tim, G.ex]),
-    mod('request-approval', 'Persetujuan permintaan', 'Permintaan', 'Keputusan approver atas Purchase Request.', [G.appr, G.patuh]),
+    mod('request-approval', 'Persetujuan permintaan', 'Permintaan', 'Keputusan approver atas Purchase Request.', [G.appr]),
     mod('request-inbox', 'Kotak tugas', 'Permintaan', 'Tugas persetujuan yang menunggu pengguna yang sedang login.', [G.appr, G.unit]),
     mod('request-monitoring', 'Monitoring permintaan', 'Permintaan', 'Pantauan permintaan berjalan dari seluruh unit. Hanya baca.', [G.tim, G.ex, G.sys]),
     mod('request-summary', 'Ringkasan permintaan', 'Permintaan', 'Ikhtisar permintaan untuk tim pengadaan.', [G.tim, G.ex]),
     mod('procurement-request', 'Procurement Request', 'Permintaan', 'Dokumen tim pengadaan yang menyiapkan pembentukan paket.', [G.tim, G.appr]),
     mod('procurement-request-approval', 'Persetujuan Procurement Request', 'Permintaan', 'Keputusan atas Procurement Request sebelum menjadi paket.', [G.appr, G.tim]),
-    mod('prakondisi', 'Prakondisi', 'Permintaan', 'Izin prinsip atau persetujuan anggaran bila fitur ini diaktifkan.', [G.unit, G.appr, G.keu]),
+    mod('prakondisi', 'Prakondisi', 'Permintaan', 'Izin prinsip atau persetujuan anggaran bila fitur ini diaktifkan.', [G.unit, G.appr]),
 
     mod('paket', 'Paket', 'Pengadaan', 'Daftar paket dan pintu masuk ke proses pemilihan.', [G.tim, G.ex]),
     mod('paket-edit', 'Form paket', 'Pengadaan', 'Menyusun paket dari procurement request yang sudah disetujui.', [G.tim]),
@@ -609,21 +589,21 @@ export const MODULES: CatalogModule[] = [
     mod('stage-negosiasi', 'Negosiasi', 'Tahap pengadaan', 'Klarifikasi dan negosiasi dengan calon pemenang.', [G.tim]),
     mod('stage-masa-sanggah', 'Masa sanggah', 'Tahap pengadaan', 'Jendela sanggahan setelah pengumuman hasil.', [G.tim, G.vendor]),
 
-    mod('evaluasi', 'Evaluasi', 'Evaluasi & penetapan', 'Mesin nilai: harga terendah atau skor berbobot, berikut sanggahan.', [G.tim, G.periksa, G.patuh]),
+    mod('evaluasi', 'Evaluasi', 'Evaluasi & penetapan', 'Mesin nilai: harga terendah atau skor berbobot, berikut sanggahan.', [G.tim, G.periksa]),
     mod('penetapan', 'Penetapan', 'Evaluasi & penetapan', 'Menetapkan pemenang dan menunjuk pelaksana.', [G.tim, G.appr]),
 
     mod('contract-closure', 'Penutupan pengadaan', 'Kontrak', 'Menerbitkan PO, SPK, atau perjanjian dari paket yang sudah ditetapkan.', [G.tim, G.legal]),
-    mod('contract', 'Kontrak', 'Kontrak', 'Daftar kontrak yang sedang atau selesai dilaksanakan.', [G.tim, G.pic, G.vendor, G.ex, G.keu]),
-    mod('contract-view', 'Profil kontrak', 'Kontrak', 'Hero, dokumen, addendum, dan riwayat satu kontrak.', [G.tim, G.pic, G.vendor, G.ex, G.keu, G.legal]),
+    mod('contract', 'Kontrak', 'Kontrak', 'Daftar kontrak yang sedang atau selesai dilaksanakan.', [G.tim, G.pic, G.vendor, G.ex]),
+    mod('contract-view', 'Profil kontrak', 'Kontrak', 'Hero, dokumen, addendum, dan riwayat satu kontrak.', [G.tim, G.pic, G.vendor, G.ex, G.legal]),
     mod('contract-edit', 'Form kontrak', 'Kontrak', 'Mengubah data induk kontrak yang masih boleh diubah.', [G.tim, G.pic]),
     mod('contract-progress', 'Progres', 'Kontrak', 'Laporan kemajuan pekerjaan yang diverifikasi pengawas.', [G.tim, G.pic, G.was, G.vendor]),
-    mod('contract-payment', 'Pembayaran', 'Kontrak', 'Termin, tagihan, dan pencatatan bayar.', [G.tim, G.keu, G.pic, G.vendor]),
+    mod('contract-payment', 'Pembayaran', 'Kontrak', 'Termin, tagihan, dan pencatatan bayar.', [G.tim, G.pic, G.vendor]),
     mod('contract-bast', 'BAST', 'Kontrak', 'Antrean pemeriksaan dan berita acara serah terima.', [G.tim, G.bast, G.was]),
     mod('contract-bast-view', 'Detail BAST', 'Kontrak', 'Profil satu berita acara serah terima.', [G.tim, G.bast, G.was, G.vendor]),
     mod('contract-warranty', 'Garansi', 'Kontrak', 'Masa garansi dan klaim setelah serah terima.', [G.tim, G.pic, G.vendor]),
-    mod('contract-vendor-eval', 'Kinerja penyedia', 'Kontrak', 'Daftar penilaian kinerja setelah pelaksanaan.', [G.tim, G.nilai, G.ex]),
-    mod('contract-vendor-eval-edit', 'Form kinerja', 'Kontrak', 'Mengisi skor kinerja berbobot.', [G.tim, G.nilai]),
-    mod('contract-dashboard', 'Dasbor kontrak', 'Kontrak', 'Potret portofolio kontrak.', [G.tim, G.ex, G.keu, G.pic]),
+    mod('contract-vendor-eval', 'Kinerja penyedia', 'Kontrak', 'Daftar penilaian kinerja setelah pelaksanaan.', [G.tim, G.ex]),
+    mod('contract-vendor-eval-edit', 'Form kinerja', 'Kontrak', 'Mengisi skor kinerja berbobot.', [G.tim]),
+    mod('contract-dashboard', 'Dasbor kontrak', 'Kontrak', 'Potret portofolio kontrak.', [G.tim, G.ex, G.pic]),
 
     mod('vendor-usulan', 'Usulan penyedia', 'Penyedia', 'Daftar calon penyedia yang mendaftar.', [G.vendor, G.tim, G.md]),
     mod('vendor-usulan-edit', 'Form usulan', 'Penyedia', 'Form pendaftaran calon penyedia.', [G.vendor]),
@@ -635,7 +615,7 @@ export const MODULES: CatalogModule[] = [
     mod('vendor-user', 'Akun penyedia', 'Penyedia', 'Menghubungkan pengguna login dengan perusahaan penyedia.', [G.sys, G.tim, G.vendor]),
     mod('vendor-dashboard', 'Beranda penyedia', 'Penyedia', 'Halaman awal akun penyedia.', [G.vendor]),
     mod('portal-publik', 'Portal publik', 'Penyedia', 'Halaman pengunjung di /front: pengadaan, pengumuman, dan kebijakan, tanpa login.', [G.all], 'panel'),
-    mod('berita', 'Berita', 'Komunikasi', 'Daftar berita dan pengumuman beserta kategori.', [G.sys, G.tim, G.unit, G.vendor, G.ex]),
+    mod('berita', 'Berita', 'Komunikasi', 'Daftar berita dan pengumuman beserta kategori.', [G.dev, G.sys, G.tim]),
     mod('berita-entry', 'Tulis berita', 'Komunikasi', 'Form berita: editor, sampul, dan tujuan pembaca.', [G.sys, G.tim], 'panel'),
     mod('berita-view', 'Baca berita', 'Komunikasi', 'Halaman baca satu berita atau pengumuman.', [G.sys, G.tim, G.unit, G.vendor, G.ex], 'panel'),
     mod('dashboard-vendor', 'Dasbor populasi penyedia', 'Penyedia', 'Gambaran populasi penyedia untuk pengguna internal.', [G.tim, G.ex, G.md]),
@@ -645,9 +625,9 @@ export const MODULES: CatalogModule[] = [
     mod('dashboard-eksekutif', 'Dasbor eksekutif', 'Dasbor & laporan', 'Ringkasan pimpinan lintas pengadaan.', [G.ex, G.sys, G.tim]),
     mod('dashboard-procurement', 'Dasbor pengadaan', 'Dasbor & laporan', 'Ringkasan operasional paket dan tahap.', [G.tim, G.ex]),
     mod('dashboard-permintaan', 'Dasbor permintaan', 'Dasbor & laporan', 'Ringkasan Purchase Request.', [G.tim, G.ex, G.unit]),
-    mod('dashboard-harga', 'Dasbor harga', 'Dasbor & laporan', 'Gambaran harga dan perbandingan.', [G.tim, G.keu, G.ex]),
-    mod('dashboard-kinerja-vendor', 'Dasbor kinerja penyedia', 'Dasbor & laporan', 'Peringkat kinerja penyedia setelah pelaksanaan.', [G.tim, G.nilai, G.ex]),
-    mod('laporan', 'Laporan', 'Dasbor & laporan', 'Rekap operasional untuk dibaca dan diunduh.', [G.ex, G.tim, G.keu]),
+    mod('dashboard-harga', 'Dasbor harga', 'Dasbor & laporan', 'Gambaran harga dan perbandingan.', [G.tim, G.ex]),
+    mod('dashboard-kinerja-vendor', 'Dasbor kinerja penyedia', 'Dasbor & laporan', 'Peringkat kinerja penyedia setelah pelaksanaan.', [G.tim, G.ex]),
+    mod('laporan', 'Laporan', 'Dasbor & laporan', 'Rekap operasional untuk dibaca dan diunduh.', [G.ex, G.tim]),
 
     mod('inventory', 'Persediaan', 'Pendukung', 'Permintaan barang internal. Dapat disembunyikan dari menu bila belum dipakai.', [G.unit, G.sys]),
     mod('customer', 'Mitra', 'Pendukung', 'Data mitra yang bukan penyedia.', [G.sys, G.md]),

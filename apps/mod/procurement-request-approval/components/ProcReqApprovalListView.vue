@@ -114,9 +114,8 @@ const metodeSelect = computed(() => [
 /** Opsi status tugas (bukan status dokumen PR). */
 const statusSelect = [
   { label: 'Menunggu Anda', value: 'menunggu' },
-  { label: 'Disetujui', value: 'disetujui' },
-  { label: 'Ditolak', value: 'ditolak' },
-  { label: 'Revisi', value: 'dikembalikan' },
+  { label: 'Diumumkan', value: 'disetujui' },
+  { label: 'Koreksi kembali', value: 'dikembalikan' },
   { label: 'Semua Status', value: 'semua' },
 ];
 
@@ -343,14 +342,14 @@ defineExpose({ reload: loadRows });
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-check-circle" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Disetujui</span>
+          <span class="pl-kpi-label">Diumumkan</span>
           <strong class="pl-kpi-value">{{ jumlahDisetujui }}</strong>
         </div>
       </article>
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--red"><i class="pi pi-replay" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Ditolak &amp; Revisi</span>
+          <span class="pl-kpi-label">Koreksi kembali</span>
           <strong class="pl-kpi-value">{{ jumlahDitolakRevisi }}</strong>
         </div>
       </article>
@@ -461,13 +460,6 @@ defineExpose({ reload: loadRows });
                 <button type="button" class="pl-icon-btn" aria-label="Lihat detail" @click="emit('view', data)">
                   <i class="pi pi-eye" aria-hidden="true"></i>
                 </button>
-                <Button
-                  v-if="data.approval_tugas_status === 'menunggu'"
-                  label="Tinjau"
-                  icon="pi pi-check-square"
-                  size="small"
-                  @click="emit('view', data)"
-                />
               </div>
             </template>
           </Column>

@@ -18,6 +18,7 @@ import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import AppTable from '@/components/ui/AppTable.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
@@ -38,6 +39,17 @@ const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatCurrency, formatDate } = useUtils();
+const {
+  workContextReady,
+  workContextError,
+  loadJabatanOptions,
+  withWorkContext,
+} = useActorWorkContext(MODULE_ID);
+
+/** Panggil API modul dengan konteks jabatan aktif. */
+function callModule(option, action, data = {}) {
+  return module(MODULE_ID, option, action, withWorkContext(data));
+}
 
 // ============================================================
 // LOCAL STATE
@@ -229,7 +241,7 @@ async function loadPaketPicklist() {
     return;
   }
   try {
-    const res = await module(MODULE_ID, 'evaluasi', 'paket_picklist', {});
+    const res = await callModule( 'evaluasi', 'paket_picklist', {});
     paketOptions.value = unwrapList(res.result).map((p) => ({
       label: `${p.paket_judul || 'Paket'} (${p.evaluasi_metode_nama || 'metode'})`,
       value: p.paket_id,
@@ -249,7 +261,7 @@ async function loadSkor() {
     skorRows.value = [];
     return;
   }
-  const res = await module(MODULE_ID, 'evaluasi_skor', 'list', {
+  const res = await callModule( 'evaluasi_skor', 'list', {
     paket_id: selectedPaketId.value,
   });
   const payload = res.result?.result ?? res.result;
@@ -268,7 +280,7 @@ async function loadHasil() {
     hasilRows.value = [];
     return;
   }
-  const res = await module(MODULE_ID, 'evaluasi_hasil', 'get', {
+  const res = await callModule( 'evaluasi_hasil', 'get', {
     paket_id: selectedPaketId.value,
   });
   hasilRows.value = unwrapList(res.result);
@@ -280,7 +292,7 @@ async function loadNegosiasi() {
     negosiasiRows.value = [];
     return;
   }
-  const res = await module(MODULE_ID, 'negosiasi', 'list', {
+  const res = await callModule( 'negosiasi', 'list', {
     paket_id: selectedPaketId.value,
   });
   negosiasiRows.value = unwrapList(res.result);
@@ -292,7 +304,7 @@ async function loadSanggah() {
     sanggahRows.value = [];
     return;
   }
-  const res = await module(MODULE_ID, 'sanggah', 'list', {
+  const res = await callModule( 'sanggah', 'list', {
     paket_id: selectedPaketId.value,
   });
   sanggahRows.value = unwrapList(res.result);
@@ -304,7 +316,7 @@ async function loadMpv() {
     mpvRows.value = [];
     return;
   }
-  const res = await module(MODULE_ID, 'mpv', 'list', {
+  const res = await callModule( 'mpv', 'list', {
     paket_id: selectedPaketId.value,
   });
   mpvRows.value = unwrapList(res.result);
@@ -316,7 +328,7 @@ async function loadFppmkl() {
     fppmklRows.value = [];
     return;
   }
-  const res = await module(MODULE_ID, 'fppmkl', 'list', {
+  const res = await callModule( 'fppmkl', 'list', {
     paket_id: selectedPaketId.value,
   });
   fppmklRows.value = unwrapList(res.result);
@@ -347,6 +359,11 @@ async function loadPaketData() {
 
 /** Boot halaman. */
 async function boot() {
+  await loadJabatanOptions();
+  if (!workContextReady.value) {
+    pageError.value = workContextError.value || 'Pilih jabatan aktif terlebih dahulu.';
+    return;
+  }
   pageError.value = '';
   loading.value = true;
   try {
@@ -373,7 +390,7 @@ async function saveSkor() {
   if (!can('evaluasi_skor_submit')) return;
   saving.value = true;
   try {
-    await module(MODULE_ID, 'evaluasi_skor', 'submit', {
+    await callModule( 'evaluasi_skor', 'submit', {
       paket_id: selectedPaketId.value,
       vendor_id: skorForm.vendor_id,
       evaluasi_metode_komponen_id: skorForm.evaluasi_metode_komponen_id,
@@ -399,7 +416,7 @@ async function hitungHasil() {
   if (!ok) return;
   saving.value = true;
   try {
-    const res = await module(MODULE_ID, 'evaluasi_hasil', 'hitung', {
+    const res = await callModule( 'evaluasi_hasil', 'hitung', {
       paket_id: selectedPaketId.value,
     });
     toast.success(res.message || 'Hasil dihitung');
@@ -437,7 +454,7 @@ async function saveNego() {
   if (!can('negosiasi_upsert')) return;
   saving.value = true;
   try {
-    await module(MODULE_ID, 'negosiasi', 'upsert', {
+    await callModule( 'negosiasi', 'upsert', {
       paket_id: selectedPaketId.value,
       negosiasi_id: negoForm.negosiasi_id,
       vendor_id: negoForm.vendor_id,
@@ -468,7 +485,7 @@ async function saveBa() {
   if (!can('negosiasi_submit_ba')) return;
   saving.value = true;
   try {
-    const res = await module(MODULE_ID, 'negosiasi', 'submit_ba', {
+    const res = await callModule( 'negosiasi', 'submit_ba', {
       negosiasi_id: baForm.negosiasi_id,
       negosiasi_ba_url: baForm.negosiasi_ba_url,
     });
@@ -503,7 +520,7 @@ async function saveMpv() {
   if (!can('mpv_upsert')) return;
   saving.value = true;
   try {
-    await module(MODULE_ID, 'mpv', 'upsert', {
+    await callModule( 'mpv', 'upsert', {
       paket_id: selectedPaketId.value,
       mpv_id: mpvForm.mpv_id,
       vendor_id: mpvForm.vendor_id,
@@ -541,7 +558,7 @@ async function saveFppmkl() {
   if (!can('fppmkl_upsert')) return;
   saving.value = true;
   try {
-    await module(MODULE_ID, 'fppmkl', 'upsert', {
+    await callModule( 'fppmkl', 'upsert', {
       paket_id: selectedPaketId.value,
       fppmkl_id: fppmklForm.fppmkl_id,
       vendor_id: fppmklForm.vendor_id,
@@ -588,7 +605,7 @@ async function saveSanggah() {
   if (!can('sanggah_upsert')) return;
   saving.value = true;
   try {
-    await module(MODULE_ID, 'sanggah', 'upsert', {
+    await callModule( 'sanggah', 'upsert', {
       paket_id: selectedPaketId.value,
       sanggah_id: sanggahForm.sanggah_id,
       vendor_id: sanggahForm.vendor_id,

@@ -1,3 +1,4 @@
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { mapLegacyContractStatus } from './eprocContractHelpers.js';
@@ -25,7 +26,7 @@ import {
     type TermAmountInput,
 } from './eprocContractPaymentHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { type EprocCtx } from './eprocTenant.js';
 import { ownVendorId } from './eprocTahapContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
@@ -52,7 +53,7 @@ type PaymentColumns = {
 };
 
 /** Grup yang melihat seluruh kontrak tenant. */
-const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'keu', 'executive'] as const;
+const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'executive'] as const;
 
 /** Grup yang boleh mengatur termin dan syarat. */
 const EDITOR_GROUPS = ['developer', 'tim-pengadaan', 'contract-owner'] as const;
@@ -61,7 +62,7 @@ const EDITOR_GROUPS = ['developer', 'tim-pengadaan', 'contract-owner'] as const;
 const SUBMITTER_GROUPS = ['developer', 'vendor'] as const;
 
 /** Grup yang boleh memutuskan tagihan dan menerima sinkron bayar. */
-const FINANCE_GROUPS = ['developer', 'keu'] as const;
+const FINANCE_GROUPS = ['developer', 'tim-pengadaan'] as const;
 
 /** Status kontrak yang masih boleh diubah jadwalnya. */
 const TERM_PHASE = new Set(['draft', 'pending_approval', 'active', 'suspended']);
@@ -86,10 +87,9 @@ function round2(value: number): number {
     return Math.round(value * 100) / 100;
 }
 
-/** tenant_id sesi. */
-function tenantOf(ctx: PaymentCtx): string {
+async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(PAYMENT_MSG.TENANT);
     }
@@ -367,10 +367,10 @@ async function notifyUsers(
     }
 }
 
-/** Anggota grup keuangan. */
+/** Anggota grup yang memutuskan tagihan (tim pengadaan). */
 async function financeIds(knex: Knex): Promise<string[]> {
     if (!(await knex.schema.hasTable('fw_group_has_users'))) return [];
-    const rows = (await knex('fw_group_has_users').where({ group_id: 'keu' }).select('user_id')) as { user_id?: string }[];
+    const rows = (await knex('fw_group_has_users').where({ group_id: 'tim-pengadaan' }).select('user_id')) as { user_id?: string }[];
     return rows.map((row) => String(row.user_id ?? ''));
 }
 
@@ -616,7 +616,7 @@ function decisionEvent(raw: unknown): string {
 /** Ringkasan akses modul. */
 export async function dataList(knex: Knex, ctx: PaymentCtx) {
     await assertPaymentTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     let q = knex('contract_payment_term as t')
@@ -638,7 +638,7 @@ export async function dataList(knex: Knex, ctx: PaymentCtx) {
 /** Daftar termin, syarat pada halaman ini, dan ringkasan uang bila satu kontrak. */
 export async function termList(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = optionalId(params.contract_id, PAYMENT_MSG.CONTRACT_NOT_FOUND);
@@ -759,7 +759,7 @@ export async function termList(knex: Knex, ctx: PaymentCtx, params: Record<strin
 export async function termUpsert(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, PAYMENT_MSG.EDIT_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireId(params.contract_id, PAYMENT_MSG.CONTRACT_NOT_FOUND);
@@ -843,7 +843,7 @@ export async function termUpsert(knex: Knex, ctx: PaymentCtx, params: Record<str
 export async function requirementUpsert(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, PAYMENT_MSG.EDIT_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const termId = requireId(params.contract_payment_term_id, PAYMENT_MSG.TERM_NOT_FOUND);
@@ -903,7 +903,7 @@ export async function requirementUpsert(knex: Knex, ctx: PaymentCtx, params: Rec
 export async function invoiceSubmit(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, SUBMITTER_GROUPS, PAYMENT_MSG.SUBMIT_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireId(params.contract_id, PAYMENT_MSG.CONTRACT_NOT_FOUND);
@@ -995,7 +995,7 @@ export async function invoiceSubmit(knex: Knex, ctx: PaymentCtx, params: Record<
 export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, FINANCE_GROUPS, PAYMENT_MSG.DECIDE_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const requestId = requireId(params.payment_request_id, PAYMENT_MSG.INVOICE_NOT_FOUND);
@@ -1123,7 +1123,7 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
 export async function paymentSync(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, FINANCE_GROUPS, PAYMENT_MSG.SYNC_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const requestId = requireId(params.payment_request_id, PAYMENT_MSG.INVOICE_NOT_FOUND);
@@ -1205,7 +1205,7 @@ export async function paymentSync(knex: Knex, ctx: PaymentCtx, params: Record<st
 /** Daftar transaksi pembayaran dalam lingkup. */
 export async function paymentList(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = optionalId(params.contract_id, PAYMENT_MSG.CONTRACT_NOT_FOUND);

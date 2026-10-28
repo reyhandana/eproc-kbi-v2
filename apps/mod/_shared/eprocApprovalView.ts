@@ -1,7 +1,10 @@
 import type { Knex } from 'knex';
+import { workflowKeyForTipeDokumen } from './eprocApproval.js';
+import { mapInstanceStatusOut } from './eprocWorkflowEngine.js';
+import { WF_TABLE } from './eprocWorkflowTypes.js';
 
-/** Status tugas yang sudah diputuskan approver. */
-const TUGAS_DIPUTUKAN = ['disetujui', 'ditolak', 'dikembalikan'] as const;
+/** Status tugas yang sudah diputuskan approver (label UI lama). */
+const TUGAS_DIPUTUKAN = ['disetujui', 'ditolak', 'dikembalikan', 'COMPLETED'] as const;
 
 /** Satu baris timeline approval untuk halaman detail dokumen. */
 export type ApprovalStep = {
@@ -15,6 +18,43 @@ export type ApprovalStep = {
     diputuskan_pada: string | Date | null;
 };
 
+/** Label langkah awal: konseptor (PR) atau pengusul. */
+function labelKonseptor(tipeDokumen: string): string {
+    return tipeDokumen === 'request' ? 'Konseptor' : 'Pengusul';
+}
+
+/** Langkah sintetis user yang mengajukan (bukan task WME). */
+export function buildKonseptorApprovalStep(params: {
+    instanceId: string;
+    userId: string;
+    nama: string | null;
+    at: string | Date | null;
+    tipeDokumen: string;
+}): ApprovalStep {
+    const userId = String(params.userId ?? '').trim();
+    return {
+        approval_tugas_id: `konseptor:${params.instanceId}`,
+        urutan: 0,
+        approver_user_id: userId,
+        approver_nama: params.nama,
+        status: 'diajukan',
+        catatan: null,
+        langkah: labelKonseptor(params.tipeDokumen),
+        diputuskan_pada: params.at,
+    };
+}
+
+/** Sisipkan konseptor di depan langkah persetujuan. */
+export function prependKonseptorStep(
+    steps: ApprovalStep[],
+    konseptor: ApprovalStep | null,
+): ApprovalStep[] {
+    if (!konseptor || !String(konseptor.approver_user_id ?? '').trim()) {
+        return steps;
+    }
+    return [konseptor, ...steps];
+}
+
 /** Timeline approval dokumen: instance terbaru + langkah berurutan. */
 export type ApprovalTimeline = {
     approval_instance_id: string | null;
@@ -23,7 +63,28 @@ export type ApprovalTimeline = {
     steps: ApprovalStep[];
 };
 
-/** Timeline approval (langkah + approver + catatan) untuk dokumen bertipe `tipeDokumen`. */
+/** Map status task WME → label UI. */
+function mapTaskStatusUi(status: string): string {
+    switch (status) {
+        case 'OPEN':
+        case 'CLAIMED':
+            return 'menunggu';
+        case 'PENDING':
+            return 'tertunda';
+        case 'COMPLETED':
+            return 'disetujui';
+        case 'SKIPPED':
+            return 'dilewati';
+        case 'PAUSED':
+            return 'paused';
+        case 'CANCELLED':
+            return 'dibatalkan';
+        default:
+            return status.toLowerCase();
+    }
+}
+
+/** Timeline approval dari workflow_instances / workflow_tasks. */
 export async function loadApprovalTimeline(
     knex: Knex,
     tenantId: string,
@@ -31,60 +92,79 @@ export async function loadApprovalTimeline(
     dokumenId: string,
 ): Promise<ApprovalTimeline> {
     const empty: ApprovalTimeline = { approval_instance_id: null, status: null, alur_nama: null, steps: [] };
-    if (!(await knex.schema.hasTable('approval_instance'))) {
+    if (!(await knex.schema.hasTable(WF_TABLE.instances))) {
         return empty;
     }
-    const instance = (await knex('approval_instance')
-        .where({
-            tenant_id: tenantId,
-            approval_instance_tipe_dokumen: tipeDokumen,
-            approval_instance_dokumen_id: dokumenId,
-        })
-        .orderBy('created_at', 'desc')
+    const workflowKey = workflowKeyForTipeDokumen(tipeDokumen);
+    const instance = (await knex(WF_TABLE.instances)
+        .where({ tenant_id: tenantId, workflow_key: workflowKey, entity_id: dokumenId })
+        .orderBy('started_at', 'desc')
         .first()) as Record<string, unknown> | undefined;
     if (!instance) {
         return empty;
     }
-    const snapshot = instance.approval_instance_snapshot as { _alur?: { alur_nama?: string } } | null;
 
-    const linkCol = await knex.schema.hasColumn('approval_tugas', 'approval_tugas_alur_level_id');
-    let q = knex('approval_tugas as t')
-        .leftJoin('fw_users as u', 'u.user_id', 't.approval_tugas_user_id')
-        .where({ 't.tenant_id': tenantId, 't.approval_instance_id': instance.approval_instance_id })
-        .orderBy('t.approval_tugas_urutan', 'asc');
-    const cols = [
-        't.approval_tugas_id',
-        't.approval_tugas_urutan',
-        't.approval_tugas_user_id',
-        't.approval_tugas_status',
-        't.approval_tugas_catatan',
-        't.updated_at',
-        'u.nama as approver_nama',
-    ];
-    if (linkCol && (await knex.schema.hasTable('md_alur_level'))) {
-        q = q.leftJoin('md_alur_level as l', 'l.alur_level_id', 't.approval_tugas_alur_level_id');
-        cols.push('l.alur_level_deskripsi');
-    }
-    const rows = (await q.select(cols)) as Record<string, unknown>[];
+    const def = (await knex(WF_TABLE.definitions).where({ id: instance.definition_id }).first()) as
+        | { name?: string }
+        | undefined;
+
+    const rows = (await knex(`${WF_TABLE.tasks} as t`)
+        .leftJoin('fw_users as u', 'u.user_id', 't.assigned_user_id')
+        .leftJoin(`${WF_TABLE.instanceNodes} as n`, 'n.id', 't.instance_node_id')
+        .where({ 't.tenant_id': tenantId, 't.instance_id': instance.id })
+        .orderBy('t.urutan', 'asc')
+        .select(
+            't.id as task_id',
+            't.urutan',
+            't.assigned_user_id',
+            't.status',
+            't.comment',
+            't.completed_at',
+            't.updated_at',
+            'u.nama as approver_nama',
+            'n.label as langkah',
+        )) as Record<string, unknown>[];
+
+    const startedBy = String(instance.started_by ?? '').trim();
+    const konseptorUser = startedBy
+        ? ((await knex('fw_users').where({ user_id: startedBy }).first('nama')) as { nama?: unknown } | undefined)
+        : undefined;
+    const konseptor = startedBy
+        ? buildKonseptorApprovalStep({
+              instanceId: String(instance.id),
+              userId: startedBy,
+              nama: konseptorUser?.nama != null ? String(konseptorUser.nama) : null,
+              at: (instance.started_at as string | Date | null) ?? null,
+              tipeDokumen,
+          })
+        : null;
+
     return {
-        approval_instance_id: String(instance.approval_instance_id),
-        status: String(instance.approval_instance_status ?? ''),
-        alur_nama: snapshot?._alur?.alur_nama ?? null,
-        steps: rows.map((r) => {
-            const status = String(r.approval_tugas_status ?? '');
-            return {
-                approval_tugas_id: String(r.approval_tugas_id),
-                urutan: Number(r.approval_tugas_urutan),
-                approver_user_id: String(r.approval_tugas_user_id),
-                approver_nama: r.approver_nama ? String(r.approver_nama) : null,
-                status,
-                catatan: r.approval_tugas_catatan ? String(r.approval_tugas_catatan) : null,
-                langkah: r.alur_level_deskripsi ? String(r.alur_level_deskripsi) : null,
-                diputuskan_pada: (TUGAS_DIPUTUKAN as readonly string[]).includes(status)
-                    ? ((r.updated_at as string | Date | null) ?? null)
-                    : null,
-            };
-        }),
+        approval_instance_id: String(instance.id),
+        status: mapInstanceStatusOut(String(instance.status), instance.outcome as string | null),
+        alur_nama: def?.name ? String(def.name) : null,
+        steps: prependKonseptorStep(
+            rows.map((r) => {
+                const status = mapTaskStatusUi(String(r.status ?? ''));
+                const decided =
+                    String(r.status) === 'COMPLETED' || (TUGAS_DIPUTUKAN as readonly string[]).includes(status);
+                return {
+                    approval_tugas_id: String(r.task_id),
+                    urutan: Number(r.urutan),
+                    approver_user_id: String(r.assigned_user_id ?? ''),
+                    approver_nama: r.approver_nama ? String(r.approver_nama) : null,
+                    status,
+                    catatan: r.comment ? String(r.comment) : null,
+                    langkah: r.langkah ? String(r.langkah) : null,
+                    diputuskan_pada: decided
+                        ? ((r.completed_at as string | Date | null) ??
+                          (r.updated_at as string | Date | null) ??
+                          null)
+                        : null,
+                };
+            }),
+            konseptor,
+        ),
     };
 }
 
@@ -98,8 +178,11 @@ export type AktivitasItem = {
     waktu: unknown;
 };
 
-/** Judul aktivitas paket/request dari aksi audit (request: insert/update/submit/lampiran). */
-export function describeRequestAktivitas(aksi: unknown, entity: unknown): Pick<AktivitasItem, 'judul' | 'ikon' | 'nada'> {
+/** Judul aktivitas paket/request dari aksi audit. */
+export function describeRequestAktivitas(
+    aksi: unknown,
+    entity: unknown,
+): Pick<AktivitasItem, 'judul' | 'ikon' | 'nada'> {
     const a = String(aksi ?? '').trim();
     const e = String(entity ?? '').trim();
     if (e === 'request_dokumen') {
@@ -113,8 +196,12 @@ export function describeRequestAktivitas(aksi: unknown, entity: unknown): Pick<A
     return { judul: 'Aktivitas request', ikon: 'pi pi-circle', nada: 'info' };
 }
 
-/** Aktivitas request dari audit_log (entity request + lampiran milik request), 10 terbaru. */
-export async function loadRequestAktivitas(knex: Knex, tenantId: string, requestId: string): Promise<AktivitasItem[]> {
+/** Aktivitas request dari audit_log. */
+export async function loadRequestAktivitas(
+    knex: Knex,
+    tenantId: string,
+    requestId: string,
+): Promise<AktivitasItem[]> {
     if (!(await knex.schema.hasTable('audit_log'))) {
         return [];
     }
@@ -125,7 +212,6 @@ export async function loadRequestAktivitas(knex: Knex, tenantId: string, request
             void b
                 .where({ 'a.audit_log_tipe_entitas': 'request', 'a.audit_log_id_entitas': requestId })
                 .orWhere((c) => {
-                    // Lampiran dicatat dengan id lampiran; payload sesudah/sebelum memuat request_id.
                     void c
                         .where('a.audit_log_tipe_entitas', 'request_dokumen')
                         .andWhereRaw(
@@ -136,12 +222,10 @@ export async function loadRequestAktivitas(knex: Knex, tenantId: string, request
         })
         .orderBy('a.audit_log_waktu', 'desc')
         .limit(10)
-        .select(
-            'a.audit_log_tipe_entitas',
-            'a.audit_log_aksi',
-            'a.audit_log_waktu',
-            'u.nama as aktor_nama',
-        )) as Record<string, unknown>[];
+        .select('a.audit_log_tipe_entitas', 'a.audit_log_aksi', 'a.audit_log_waktu', 'u.nama as aktor_nama')) as Record<
+        string,
+        unknown
+    >[];
     return rows.map((r) => ({
         ...describeRequestAktivitas(r.audit_log_aksi, r.audit_log_tipe_entitas),
         aksi: String(r.audit_log_aksi ?? ''),
@@ -150,24 +234,45 @@ export async function loadRequestAktivitas(knex: Knex, tenantId: string, request
     }));
 }
 
-/** Keputusan approver pada timeline → aktivitas (aktor dan waktu nyata dari tugas). */
+/** Keputusan approver pada timeline → aktivitas. */
 export function approvalStepsToAktivitas(steps: ApprovalStep[]): AktivitasItem[] {
     const out: AktivitasItem[] = [];
     for (const s of steps) {
         if (!s.diputuskan_pada) continue;
         const nama = s.langkah || `Langkah ${s.urutan}`;
         if (s.status === 'disetujui') {
-            out.push({ judul: `${nama} disetujui`, ikon: 'pi pi-check-circle', nada: 'success', aksi: 'approval_approve', aktor_nama: s.approver_nama, waktu: s.diputuskan_pada });
+            out.push({
+                judul: `${nama} disetujui`,
+                ikon: 'pi pi-check-circle',
+                nada: 'success',
+                aksi: 'approval_approve',
+                aktor_nama: s.approver_nama,
+                waktu: s.diputuskan_pada,
+            });
         } else if (s.status === 'ditolak') {
-            out.push({ judul: `${nama} ditolak`, ikon: 'pi pi-times-circle', nada: 'danger', aksi: 'approval_reject', aktor_nama: s.approver_nama, waktu: s.diputuskan_pada });
+            out.push({
+                judul: `${nama} ditolak`,
+                ikon: 'pi pi-times-circle',
+                nada: 'danger',
+                aksi: 'approval_reject',
+                aktor_nama: s.approver_nama,
+                waktu: s.diputuskan_pada,
+            });
         } else if (s.status === 'dikembalikan') {
-            out.push({ judul: `${nama} dikembalikan untuk revisi`, ikon: 'pi pi-exclamation-circle', nada: 'danger', aksi: 'approval_kembali', aktor_nama: s.approver_nama, waktu: s.diputuskan_pada });
+            out.push({
+                judul: `${nama} dikembalikan untuk revisi`,
+                ikon: 'pi pi-exclamation-circle',
+                nada: 'danger',
+                aksi: 'approval_kembali',
+                aktor_nama: s.approver_nama,
+                waktu: s.diputuskan_pada,
+            });
         }
     }
     return out;
 }
 
-/** Gabung dua daftar aktivitas, urut waktu terbaru dahulu, batasi `limit`. */
+/** Gabung dua daftar aktivitas, urut waktu terbaru dahulu. */
 export function mergeAktivitas(a: AktivitasItem[], b: AktivitasItem[], limit = 10): AktivitasItem[] {
     const ms = (x: unknown) => {
         const t = x instanceof Date ? x.getTime() : Date.parse(String(x ?? ''));

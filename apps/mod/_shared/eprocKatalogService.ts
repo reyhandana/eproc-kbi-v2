@@ -28,30 +28,64 @@ import {
     validateKatalogItemUpload,
     validateKatalogKontrakUpload,
 } from './katalogFileStorage.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
-import { resolveVendorId } from './eprocVendorHelpers.js';
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
+import { isVendorActor } from './eprocTahapContext.js';
+import { type EprocCtx } from './eprocTenant.js';
+import { requireVendorActor, resolveVendorId, resolveVendorTenantId } from './eprocVendorHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 
 /** Konteks dispatcher e-katalog. */
 export type KatalogCtx = EprocCtx & { userId: string };
 
-/** Tolak akses bila flag katalog_enabled=false. */
-async function assertKatalogEnabled(knex: Knex, ctx: KatalogCtx): Promise<void> {
-    const tenantId = resolveTenantId(ctx);
+/** Preferensi sumber tenant: actor (internal), vendor (meta), atau auto. */
+type KatalogTenantPrefer = 'vendor' | 'actor' | 'auto';
+
+/**
+ * Tenant konfigurasi — internal lewat instansi/jabatan; penyedia lewat vendor_user.
+ */
+async function tenantOf(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown> = {},
+    prefer: KatalogTenantPrefer = 'auto',
+): Promise<string> {
+    const fromCtx = String((ctx as EprocCtx).tenantId ?? '').trim();
+    if (fromCtx !== '') {
+        return fromCtx;
+    }
+    if (prefer === 'vendor') {
+        return resolveVendorTenantId(knex, ctx.userId, KATALOG_MSG.DISABLED);
+    }
+    if (prefer === 'actor') {
+        return await resolveActorTenantId(knex, ctx.userId, params);
+    }
+    if (await isVendorActor(knex, ctx.userId)) {
+        return resolveVendorTenantId(knex, ctx.userId, KATALOG_MSG.DISABLED);
+    }
+    return await resolveActorTenantId(knex, ctx.userId, params);
+}
+
+/** Tolak akses bila flag katalog_enabled=false; kembalikan tenantId. */
+async function assertKatalogEnabled(
+    knex: Knex,
+    ctx: KatalogCtx,
+    params: Record<string, unknown> = {},
+    prefer: KatalogTenantPrefer = 'auto',
+): Promise<string> {
+    const tenantId = await tenantOf(knex, ctx, params, prefer);
     const flags = await loadFlags(knex, tenantId);
     if (!flags.katalog_enabled) {
         throw errValidate(KATALOG_MSG.DISABLED);
     }
+    return tenantId;
 }
 
 /** Ambil vendor aktif milik user; lempar bila tidak ada / tidak aktif. */
 async function requireActiveVendor(knex: Knex, ctx: KatalogCtx): Promise<{ vendorId: string; tenantId: string }> {
-    const tenantId = resolveTenantId(ctx);
-    const vendorId = await resolveVendorId(knex, ctx.userId);
-    if (!vendorId) {
-        throw errValidate(KATALOG_MSG.VENDOR_REQUIRED);
-    }
+    const link = await requireVendorActor(knex, ctx.userId);
+    const tenantId = link.tenant_id;
+    const vendorId = link.vendor_id;
     const vendor = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
     if (!vendor || String((vendor as { vendor_status?: unknown }).vendor_status ?? '') !== 'active') {
         throw errValidate(KATALOG_MSG.VENDOR_NOT_ACTIVE);
@@ -151,7 +185,7 @@ export async function katalogItemListVendor(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
+    await assertKatalogEnabled(knex, ctx, params, 'vendor');
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params, 25);
     const { column, direction } = resolveKatalogItemSort(params.sort_field, params.sort_order);
@@ -201,8 +235,8 @@ export async function katalogItemGet(
     params: Record<string, unknown>,
     opts: { ownVendor?: boolean; publishedOnly?: boolean } = {},
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const prefer = opts.ownVendor ? 'vendor' : 'actor';
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, prefer);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
     const q = knex('katalog_item as ki')
         .leftJoin('vendor as v', 'v.vendor_id', 'ki.vendor_id')
@@ -244,7 +278,7 @@ export async function katalogItemDokumenUpload(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
+    await assertKatalogEnabled(knex, ctx, params, 'vendor');
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
 
@@ -301,7 +335,7 @@ export async function katalogItemDokumenDelete(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
+    await assertKatalogEnabled(knex, ctx, params, 'vendor');
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const dokumenId = requireKatalogText(params.katalog_item_dokumen_id, KATALOG_MSG.DOKUMEN_NOT_FOUND);
 
@@ -367,7 +401,7 @@ export async function katalogItemInsert(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
+    await assertKatalogEnabled(knex, ctx, params, 'vendor');
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const p = parseItemPayload(params, false);
 
@@ -429,7 +463,7 @@ export async function katalogItemUpdate(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
+    await assertKatalogEnabled(knex, ctx, params, 'vendor');
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
     const p = parseItemPayload(params, false);
@@ -506,7 +540,7 @@ export async function katalogItemSubmit(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
+    await assertKatalogEnabled(knex, ctx, params, 'vendor');
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
 
@@ -549,7 +583,7 @@ export async function katalogItemArchive(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
+    await assertKatalogEnabled(knex, ctx, params, 'vendor');
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
 
@@ -584,8 +618,7 @@ export async function katalogItemListReview(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const { page, limit, offset } = parsePageLimit(params, 25);
     const { column, direction } = resolveKatalogItemSort(params.sort_field, params.sort_order);
     const statusFilter = String(params.status ?? '').trim() || 'pending_review';
@@ -633,8 +666,7 @@ export async function katalogItemReviewDecide(
     params: Record<string, unknown>,
     decision: 'approve' | 'reject' | 'return',
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
     const catatan = String(params.catatan ?? '').trim();
     if ((decision === 'reject' || decision === 'return') && catatan === '') {
@@ -692,8 +724,7 @@ export async function katalogItemBrowse(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const { page, limit, offset } = parsePageLimit(params, 24);
     const { column, direction } = resolveKatalogItemSort(params.sort_field, params.sort_order);
 
@@ -746,8 +777,7 @@ export async function katalogKontrakBeliLangsung(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
     const qty = requirePositiveNumber(params.qty ?? 1, KATALOG_MSG.QTY_INVALID);
 
@@ -863,8 +893,7 @@ export async function katalogPenawaranListBuyer(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const { page, limit, offset } = parsePageLimit(params, 25);
     const { column, direction } = resolveKatalogPenawaranSort(params.sort_field, params.sort_order);
 
@@ -926,7 +955,7 @@ export async function katalogPenawaranListVendor(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
+    await assertKatalogEnabled(knex, ctx, params, 'vendor');
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params, 25);
     const { column, direction } = resolveKatalogPenawaranSort(params.sort_field, params.sort_order);
@@ -977,8 +1006,8 @@ export async function katalogPenawaranGet(
     params: Record<string, unknown>,
     opts: { vendorOnly?: boolean } = {},
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const prefer = opts.vendorOnly ? 'vendor' : 'actor';
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, prefer);
     const penawaranId = requireKatalogText(params.katalog_penawaran_id, KATALOG_MSG.PENAWARAN_NOT_FOUND);
 
     let ownVendorId: string | null = null;
@@ -1052,8 +1081,7 @@ export async function katalogPenawaranCreate(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const judul = requireKatalogText(params.katalog_penawaran_judul ?? params.judul, KATALOG_MSG.PENAWARAN_JUDUL_REQUIRED);
     const catatan = params.katalog_penawaran_catatan !== undefined
         ? String(params.katalog_penawaran_catatan ?? '').trim() || null
@@ -1198,7 +1226,7 @@ export async function katalogPenawaranVendorRespond(
     params: Record<string, unknown>,
     mode: 'tawar' | 'tolak' = 'tawar',
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
+    await assertKatalogEnabled(knex, ctx, params, 'vendor');
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const penawaranId = requireKatalogText(params.katalog_penawaran_id, KATALOG_MSG.PENAWARAN_NOT_FOUND);
     const catatan = String(params.catatan ?? params.katalog_penawaran_vendor_catatan ?? '').trim() || null;
@@ -1321,8 +1349,7 @@ export async function katalogPenawaranBuyerDecide(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const penawaranId = requireKatalogText(params.katalog_penawaran_id, KATALOG_MSG.PENAWARAN_NOT_FOUND);
     const pvId = requireKatalogText(params.katalog_penawaran_vendor_id, KATALOG_MSG.PENAWARAN_VENDOR_ROW);
     const decision = String(params.decision ?? '').trim() as 'terima' | 'tolak' | 'revisi';
@@ -1498,8 +1525,7 @@ export async function katalogPenawaranCancel(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const penawaranId = requireKatalogText(params.katalog_penawaran_id, KATALOG_MSG.PENAWARAN_NOT_FOUND);
     const catatan = String(params.catatan ?? '').trim() || null;
 
@@ -1545,8 +1571,7 @@ export async function katalogKontrakListBuyer(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const { page, limit, offset } = parsePageLimit(params, 25);
     const { column, direction } = resolveKatalogKontrakSort(params.sort_field, params.sort_order);
 
@@ -1610,7 +1635,7 @@ export async function katalogKontrakListVendor(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
+    await assertKatalogEnabled(knex, ctx, params, 'vendor');
     const { vendorId, tenantId } = await requireActiveVendor(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params, 25);
     const { column, direction } = resolveKatalogKontrakSort(params.sort_field, params.sort_order);
@@ -1658,8 +1683,8 @@ export async function katalogKontrakGet(
     params: Record<string, unknown>,
     opts: { vendorOnly?: boolean } = {},
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const prefer = opts.vendorOnly ? 'vendor' : 'actor';
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, prefer);
     const kontrakId = requireKatalogText(params.katalog_kontrak_id, KATALOG_MSG.KONTRAK_NOT_FOUND);
 
     let q = knex('katalog_kontrak as kk')
@@ -1708,8 +1733,8 @@ export async function katalogKontrakDokumenUpload(
     params: Record<string, unknown>,
     opts: { vendorOnly?: boolean } = {},
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const prefer = opts.vendorOnly ? 'vendor' : 'actor';
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, prefer);
     const kontrakId = requireKatalogText(params.katalog_kontrak_id, KATALOG_MSG.KONTRAK_NOT_FOUND);
 
     let q = knex('katalog_kontrak')
@@ -1757,8 +1782,8 @@ export async function katalogKontrakDokumenDelete(
     params: Record<string, unknown>,
     opts: { vendorOnly?: boolean } = {},
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const prefer = opts.vendorOnly ? 'vendor' : 'actor';
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, prefer);
     const dokumenId = requireKatalogText(params.katalog_kontrak_dokumen_id, KATALOG_MSG.KONTRAK_DOKUMEN_NOT_FOUND);
 
     let q = knex('katalog_kontrak_dokumen as d')
@@ -1795,8 +1820,7 @@ export async function katalogKontrakComplete(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const kontrakId = requireKatalogText(params.katalog_kontrak_id, KATALOG_MSG.KONTRAK_NOT_FOUND);
     const catatan = String(params.catatan ?? '').trim() || null;
 
@@ -1837,8 +1861,7 @@ export async function katalogKontrakCancel(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    await assertKatalogEnabled(knex, ctx);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
     const kontrakId = requireKatalogText(params.katalog_kontrak_id, KATALOG_MSG.KONTRAK_NOT_FOUND);
     const catatan = String(params.catatan ?? '').trim() || null;
 

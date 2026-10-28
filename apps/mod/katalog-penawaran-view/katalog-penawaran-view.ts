@@ -5,6 +5,7 @@ import {
     katalogPenawaranGet,
     type KatalogCtx,
 } from '../_shared/eprocKatalogService.js';
+import { listUserJabatanForRequest } from '../_shared/eprocRequestWorkContext.js';
 import { listResponse } from '../_shared/fwModuleHelpers.js';
 
 /** Konteks dispatcher dengan otorisasi wajib. */
@@ -24,6 +25,8 @@ export async function handle(
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
     switch (key) {
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return listResponse([], 0, 1, 25);
         case 'penawaran_get':

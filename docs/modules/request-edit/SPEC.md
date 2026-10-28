@@ -14,13 +14,13 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 
 ## Flow
 
-1. Daftar `request` memanggil `openRequestCreate` / `openRequestEdit` (`useRequestEdit`). Detail RUP (`plan`) juga memanggil `openRequestCreate({ plan_item_id })`: form baru langsung memilih paket RUP itu dan mengisi otomatis field yang cocok (paket harus berstatus `disetujui` agar ada di picklist).
-2. Satu halaman berisi kartu bagian: Informasi Request (nomor, tanggal pengajuan, unit, nama kegiatan, deskripsi, **kategori kebutuhan**, **tanggal dibutuhkan**, **prioritas**, **lokasi penggunaan**, **justifikasi/alasan**), Anggaran (**sumber anggaran** teks bebas selaras plan, mis. RKAP 2026 + pagu), **Daftar Kebutuhan** (tabel tampilan; tambah/ubah lewat dialog — pilih master item atau isi manual; spesifikasi, qty, satuan, estimasi harga), **Preferensi Pengadaan** (opsional: usulan metode; calon vendor terdaftar dari master atau vendor baru + estimasi/quotation/alasan — tidak mengikat tim pengadaan), Lampiran Pendukung. Panel kanan: Ringkasan Request + Kelengkapan Informasi (maks. 90%, aturan di `form-rules.ts`). Data kebutuhan disimpan sebagai satu `request_lingkup` implisit + `request_lingkup_item`; calon vendor di `request_vendor`.
+1. Daftar `request` memanggil `openRequestCreate` / `openRequestEdit` (`useRequestEdit`). Detail RUP (`plan`) juga memanggil `openRequestCreate({ plan_item_id })`: form baru langsung memilih paket RUP itu dan mengisi otomatis field yang cocok (paket berstatus `draft` atau `disetujui` agar ada di picklist).
+2. Satu halaman berisi kartu bagian: Informasi Request (nomor, tanggal pengajuan, **Unit Pemohon** = picklist hierarki → `pengusul_organisasi_id`/`pengusul_organisasi_nama`; konteks login `user_jabatan_id` + `user_id` + `jabatan_*` + `organisasi_*` diisi otomatis dari penempatan aktif), Anggaran (**sumber anggaran** teks bebas selaras plan, mis. RKAP 2026 + pagu), **Daftar Kebutuhan** (tabel tampilan; tambah/ubah lewat dialog — pilih master item atau isi manual; spesifikasi, qty, satuan, estimasi harga), **Preferensi Pengadaan** (opsional: usulan metode; calon vendor terdaftar dari master atau vendor baru + estimasi/quotation/alasan — tidak mengikat tim pengadaan), Lampiran Pendukung. Panel kanan: Ringkasan Request + Kelengkapan Informasi (maks. 90%, aturan di `form-rules.ts`). Data kebutuhan disimpan sebagai satu `request_lingkup` implisit + `request_lingkup_item`; calon vendor di `request_vendor`.
 3. Lampiran aktif setelah `request_id` ada (draft tersimpan).
 4. Footer: **Simpan Draft** (`request_insert` / `request_update`, tetap di form) dan **Simpan & Lanjutkan** (validasi judul + kategori + tanggal dibutuhkan + justifikasi + lingkup lengkap + HPS > 0 → simpan → tutup tab → buka `request-view`). Pengajuan (`request_submit`) dilakukan dari detail lewat Proses Lanjutan.
    Nomor request boleh kosong → otomatis `PR-{tahun}-{urut}` di server.
 5. Setelah simpan, event window `fw:request-saved` agar daftar/profil memuat ulang.
-6. Picklist RUP menyelaraskan dulu paket `menunggu_approval` dengan instance approval terminal, lalu hanya menampilkan `disetujui`. Action RBAC: `request_plan_item_picklist` (skrip `133`; bukan `request_rencana_item_picklist`).
+6. Picklist RUP menyelaraskan dulu paket `menunggu_approval` dengan instance approval terminal, lalu menampilkan paket berstatus **`draft` atau `disetujui`** (approval RUP tidak wajib). Action RBAC: `request_plan_item_picklist` (skrip `133`; bukan `request_rencana_item_picklist`).
 
 ### Status / state
 
@@ -32,7 +32,7 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 |------------|-------------------|
 | `developer` | Akses penuh (wajib) |
 | `unit-pemohon` | CRUD draft, dokumen, submit, picklist |
-| `approver` / `keu` / `kepatuhan` / `tim-pengadaan` | Baca get + picklist (tanpa mutasi) |
+| `approver` / `tim-pengadaan` | Baca get + picklist (tanpa mutasi) |
 
 ## Requirement yang Dicakup
 
@@ -46,7 +46,7 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 
 | Tabel | Fungsi |
 |-------|--------|
-| `request` | Header + identitas + `metode_id` usulan + `request_punya_calon_vendor` + status + HPS |
+| `request` | Header + identitas + login (`user_id`, `user_jabatan_id`, `jabatan_*`, `organisasi_*`) + Unit Pemohon (`pengusul_organisasi_*`) + `metode_id` usulan + `request_punya_calon_vendor` + status + HPS |
 | `request_detail` | Justifikasi / alasan permintaan + penunjukan / pelaksanaan / kontrak |
 | `request_lingkup` | Nama + uraian ruang lingkup |
 | `request_lingkup_item` | Rincian kebutuhan (HPS) |
@@ -61,7 +61,7 @@ Aturan bisnis (status draft/dikembalikan, justifikasi penunjukan, ikatan pagu, s
 | `md_metode` | `master-metode` | Picklist usulan metode (`request_metode_picklist`) |
 | `vendor` | `vendor` | Picklist calon vendor terdaftar (`request_vendor_picklist`) |
 | — | `_shared/eprocKategoriOptions` | Kategori Kebutuhan = opsi tetap sama paket (`request_kategori`) |
-| `organisasi` | `master-organisasi` | Picklist unit kerja (`request_organisasi_picklist`) |
+| `user_jabatan` / `jabatan` / `organisasi` | `master-organisasi` | Picklist Unit Pemohon (`user_jabatan_list`) + stempel snapshot |
 | `plan` / `plan_item` | `plan` | Ikatan pagu |
 | `tenant_config` | `config-engine` | Flags |
 | `approval_*` | approval shared | `startApproval` |
@@ -95,9 +95,10 @@ Tidak boleh: impor handler `request.ts`, `module('request', …)` dari Vue.
 | `request_dokumen_insert` | `request_dokumen` | `insert` | Tambah lampiran | `developer`, `unit-pemohon` | 1 |
 | `request_dokumen_delete` | `request_dokumen` | `delete` | Hapus lampiran | `developer`, `unit-pemohon` | 1 |
 | `request_metode_picklist` | `request` | `metode_picklist` | Picklist metode | semua | 0 |
-| `request_plan_item_picklist` | `request` | `plan_item_picklist` | Picklist paket RUP berstatus disetujui (+ field autofill) | semua | 0 |
+| `request_plan_item_picklist` | `request` | `plan_item_picklist` | Picklist paket RUP `draft`/`disetujui` (+ field autofill) | semua | 0 |
 | `request_jenis_pengadaan_picklist` | `request` | `jenis_pengadaan_picklist` | Picklist jenis pengadaan | semua | 0 |
-| `request_organisasi_picklist` | `request` | `organisasi_picklist` | Picklist unit kerja (organisasi aktif) | semua | 0 |
+| `request_organisasi_picklist` | `request` | `organisasi_picklist` | Picklist organisasi (legacy / filter) | semua | 0 |
+| `user_jabatan_list` | `user_jabatan` | `list` | Unit Pemohon — penempatan jabatan aktif (+ snapshot fields) | semua | 0 |
 
 ## Event / Notifikasi
 
@@ -109,8 +110,9 @@ Tidak boleh: impor handler `request.ts`, `module('request', …)` dari Vue.
 
 ## Dependensi Helper `_shared`
 
-- `eprocStruktur` — default unit dari jabatan utama; picklist organisasi
-- `eprocRequestService.ts` — query/mutasi domain
+- `eprocRequestWorkContext` — resolve `user_jabatan_id` + picklist Unit Pemohon
+- `eprocStruktur` — fallback struktur user
+- `eprocRequestService.ts` — query/mutasi domain + stempel snapshot pengusul
 - `eprocRequestHelpers.ts` — validasi pagu, penunjukan, pesan
 - `eprocFlags` / `eprocTenant` / `eprocApproval` / `eprocAudit`
 

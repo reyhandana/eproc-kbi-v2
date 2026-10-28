@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { applyKnexMetodeTerbukaFilter } from '../_shared/eprocTenderEligibility.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { KEBIJAKAN, SYARAT } from './catalog.js';
 import {
@@ -47,6 +48,9 @@ async function pengadaanQuery(knex: Knex, tenantId: string): Promise<{ q: Knex.Q
     const hasDeskripsi = await knex.schema.hasColumn('paket', 'paket_deskripsi');
     const hasJenis = (await knex.schema.hasColumn('paket', 'jenis_pengadaan_id')) && (await knex.schema.hasTable('md_jenis_pengadaan'));
     const hasMetode = await knex.schema.hasTable('md_metode');
+    if (!hasMetode) {
+        return null;
+    }
     const cols = [
         'pg.pengumuman_nomor',
         'pg.pengumuman_judul',
@@ -61,9 +65,7 @@ async function pengadaanQuery(knex: Knex, tenantId: string): Promise<{ q: Knex.Q
     if (hasDeskripsi) {
         cols.push('p.paket_deskripsi');
     }
-    if (hasMetode) {
-        cols.push('m.metode_nama');
-    }
+    cols.push('m.metode_nama');
     if (hasJenis) {
         cols.push('j.jenis_pengadaan_nama');
     }
@@ -73,13 +75,12 @@ async function pengadaanQuery(knex: Knex, tenantId: string): Promise<{ q: Knex.Q
         .where('p.tenant_id', tenantId)
         .where('pg.pengumuman_status', 'diterbitkan')
         .whereNull('pg.pengumuman_ditarik_pada');
-    if (hasMetode) {
-        q = q.leftJoin('md_metode as m', 'm.metode_id', 'p.metode_id');
-    }
+    q = q.innerJoin('md_metode as m', 'm.metode_id', 'p.metode_id');
+    applyKnexMetodeTerbukaFilter(q, 'm');
     if (hasJenis) {
         q = q.leftJoin('md_jenis_pengadaan as j', 'j.jenis_pengadaan_id', 'p.jenis_pengadaan_id');
     }
-    return { q: q.select(cols), hasKode, hasMetode };
+    return { q: q.select(cols), hasKode, hasMetode: true };
 }
 
 /** Saringan status pada jendela waktu pengumuman. */
@@ -114,25 +115,18 @@ export async function listPengadaan(
         return empty;
     }
     const status = publicStatus(params);
-    const metode = publicText(params, 'metode');
     const q = publicText(params, 'q');
     const kode = publicText(params, 'kode');
-    if (status === null || metode === null || q === null || kode === null) {
+    if (status === null || q === null || kode === null) {
         return empty;
     }
     const built = await pengadaanQuery(knex, tenantId);
     if (built === null) {
         return empty;
     }
-    if (metode !== '' && !built.hasMetode) {
-        return empty;
-    }
     const now = knex.fn.now();
     const filtered = built.q.clone();
     applyStatus(filtered, status, now);
-    if (metode !== '') {
-        void filtered.where('m.metode_nama', metode);
-    }
     if (kode !== '') {
         void filtered.where((b) => {
             void b.where('pg.pengumuman_nomor', kode);
@@ -153,19 +147,7 @@ export async function listPengadaan(
         .limit(window.limit)
         .offset(window.offset)) as Record<string, unknown>[];
     const items = rows.map((row) => mapPengadaan(row)).filter((row): row is PublicProcurement => row !== null);
-    let methods: string[] = [];
-    if (built.hasMetode) {
-        const methodRows = (await built.q
-            .clone()
-            .clearSelect()
-            .clearOrder()
-            .whereNotNull('m.metode_nama')
-            .distinct('m.metode_nama')
-            .orderBy('m.metode_nama', 'asc')
-            .limit(MAX_LIST)) as { metode_nama: string }[];
-        methods = methodRows.map((row) => String(row.metode_nama)).filter((name) => name !== '');
-    }
-    return { items, total: countValue(totalRow), page: window.page, limit: window.limit, methods };
+    return { items, total: countValue(totalRow), page: window.page, limit: window.limit, methods: [] as string[] };
 }
 
 /** Satu paket menurut nomor pengumuman atau kode paket. Hanya yang terbit. */

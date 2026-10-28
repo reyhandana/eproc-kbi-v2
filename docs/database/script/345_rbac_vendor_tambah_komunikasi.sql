@@ -9,9 +9,9 @@
 --   schema   : DB_PG_SCHEMA (proyek ini: eproc)
 --
 -- Ditambahkan (menu 012;Komunikasi;…):
---   inbox, berita, berita-view
+--   inbox, berita-view
 --   (helpdesk-view sudah di 344)
--- Tidak ditambahkan: helpdesk (antrian staf), berita-entry (tulis berita)
+-- Tidak ditambahkan: helpdesk (staf), berita (daftar pengelola), berita-entry (tulis)
 --
 -- Idempoten.
 --   ./script/run-pg-sql.sh docs/database/script/345_rbac_vendor_tambah_komunikasi.sql
@@ -52,7 +52,7 @@ BEGIN
         FROM %I.fw_modules m
         WHERE m.active = 1
           AND m.menu LIKE '012;Komunikasi;%%'
-          AND m.module_id NOT IN ('helpdesk', 'berita-entry')
+          AND m.module_id NOT IN ('helpdesk', 'berita', 'berita-entry')
         ON CONFLICT DO NOTHING
         $sql$,
         v_schema

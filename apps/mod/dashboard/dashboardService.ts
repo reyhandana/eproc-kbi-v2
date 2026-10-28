@@ -1,26 +1,18 @@
 import type { Knex } from 'knex';
-import { getDashboardSummaryDummy } from './dashboardDummy.js';
-import type { DashboardSummary } from './dashboardModel.js';
-import { getDashboardSummaryLive } from './dashboardServiceLive.js';
+import type { EprocCtx } from '../_shared/eprocTenant.js';
+import { getProcurementHomeSummaryDummy, type ProcurementHomeSummary } from './dashboardDummy.js';
+import { getProcurementHomeSummaryLive } from './dashboardServiceLive.js';
 import { resolveDashboardDataSource } from './dashboardSource.js';
 
-/** Arahkan permintaan dashboard ke sumber live atau demo yang diizinkan. */
-export async function getDashboardSummary(
+/** Arahkan beranda pengadaan ke live atau dummy. */
+export async function getProcurementHomeSummary(
     knex: Knex,
-    userId: string,
+    ctx: EprocCtx,
     params: Record<string, unknown>,
-): Promise<DashboardSummary> {
-    /** Sumber efektif setelah guard environment dijalankan. */
+): Promise<ProcurementHomeSummary> {
     const source = resolveDashboardDataSource(params);
     if (source === 'dummy') {
-        /** Profil asli tetap dipakai agar panel welcome relevan dalam mode demo. */
-        const user = await knex('fw_users')
-            .where({ user_id: userId })
-            .select('user_id', 'username', 'nama', 'avatar', 'last_login')
-            .first();
-
-        return getDashboardSummaryDummy({ ...params, user: user ?? {} });
+        return getProcurementHomeSummaryDummy(params);
     }
-
-    return getDashboardSummaryLive(knex, userId, params);
+    return getProcurementHomeSummaryLive(knex, ctx);
 }

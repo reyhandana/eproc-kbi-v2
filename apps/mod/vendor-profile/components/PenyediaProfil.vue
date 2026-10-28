@@ -235,7 +235,7 @@ function edit(section) {
 </script>
 
 <template>
-  <div class="pl-page">
+  <div class="vp-profil">
     <!-- ── Breadcrumb ── -->
     <nav class="pl-crumbs" aria-label="Breadcrumb">
       <span v-if="breadcrumbGroup">{{ breadcrumbGroup }}</span>

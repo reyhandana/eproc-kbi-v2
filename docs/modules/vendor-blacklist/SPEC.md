@@ -34,7 +34,6 @@ Jenis: `sementara` | `permanen`
 | `tim-pengadaan` | Lihat, catat, unggah bukti, cabut, ekspor |
 | `admin-master-data` | Lihat dan ekspor |
 | `executive` | Lihat dan ekspor |
-| `kepatuhan` | Lihat dan ekspor |
 
 ## Requirement yang Dicakup
 
@@ -84,7 +83,7 @@ Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue.
 
 | action_id | option | action | Deskripsi | Group | log |
 |-----------|--------|--------|-----------|-------|-----|
-| `data_list` | `data` | `list` | Daftar + ringkasan | `developer`, `tim-pengadaan`, `admin-master-data`, `executive`, `kepatuhan` | 0 |
+| `data_list` | `data` | `list` | Daftar + ringkasan | `developer`, `tim-pengadaan`, `admin-master-data`, `executive` | 0 |
 | `blacklist_get` | `blacklist` | `get` | Satu catatan | sama dengan daftar | 0 |
 | `blacklist_export` | `blacklist` | `export` | Ekspor sesuai filter | sama dengan daftar | 0 |
 | `blacklist_insert` | `blacklist` | `insert` | Catat sanksi | `developer`, `tim-pengadaan` | 1 |

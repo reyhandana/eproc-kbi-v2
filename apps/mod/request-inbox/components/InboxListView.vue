@@ -3,6 +3,7 @@
 // IMPORTS
 // ============================================================
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRequestWorkContext } from '@/composables/useRequestWorkContext';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
@@ -60,6 +61,17 @@ const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
 /** Paginasi server-side. */
 const { first, limit, rowsPerPageOptions } = useFwTablePagination();
+/** Konteks jabatan aktif (scope list). */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextReady,
+  workContextError,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useRequestWorkContext(props.moduleId);
 
 // ============================================================
 // STATE
@@ -125,6 +137,24 @@ const statusTabs = computed(() => [
   { label: 'Semua', value: 'semua' },
   ...INBOX_STATUS_ORDER.map((s) => ({ label: inboxStatusLabel(s), value: s })),
 ]);
+/** Opsi Select jabatan aktif (multi penempatan). */
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+/** v-model jabatan + reload list saat ganti penempatan. */
+const jabatanFilter = computed({
+  get: () => activeUserJabatanId.value,
+  set: (v) => {
+    setActiveUserJabatanId(v);
+    filterUnit.value = '';
+    first.value = 0;
+    selected.value = [];
+    void loadRows();
+  },
+});
 
 /** Paginasi. */
 const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
@@ -175,12 +205,12 @@ function progressText(row) {
 
 /** Parameter filter ke server. */
 function filterParams() {
-  return {
+  return withWorkContext({
     organisasi_id: filterUnit.value || undefined,
     prioritas: filterPrioritas.value || undefined,
     inbox_status: filterStatus.value === 'semua' ? undefined : filterStatus.value || undefined,
     keyword: appliedKeyword.value || undefined,
-  };
+  });
 }
 
 /** Sinkronkan selected: buang baris yang tidak selectable / hilang dari halaman. */
@@ -198,6 +228,11 @@ watch([rows, selected], () => {
 /** Muat daftar PR masuk. */
 async function loadRows() {
   appliedKeyword.value = keyword.value.trim();
+  if (!workContextReady.value) {
+    rows.value = [];
+    total.value = 0;
+    return;
+  }
   if (!can('inbox_list')) {
     rows.value = [];
     total.value = 0;
@@ -353,9 +388,22 @@ function isRowSelectable(event) {
 // ============================================================
 // LIFECYCLE
 // ============================================================
-onMounted(loadRows);
+/** Muat jabatan lalu daftar inbox. */
+async function initList() {
+  const ok = await loadJabatanOptions();
+  if (!ok) {
+    emit('error', workContextError.value || 'Penempatan jabatan belum siap.');
+    return;
+  }
+  emit('error', '');
+  await loadRows();
+}
 
-defineExpose({ reload: loadRows });
+onMounted(() => {
+  void initList();
+});
+
+defineExpose({ reload: loadRows, withWorkContext, workContextReady });
 </script>
 
 <template>
@@ -437,6 +485,18 @@ defineExpose({ reload: loadRows });
     <!-- ── Kartu daftar ── -->
     <section class="pl-table-card ri-list-card">
       <div class="ri-toolbar">
+        <Select
+          v-if="needsJabatanPicker"
+          v-model="jabatanFilter"
+          :options="jabatanSelect"
+          option-label="label"
+          option-value="value"
+          filter
+          size="small"
+          placeholder="Jabatan aktif"
+          class="ri-filter-select ri-filter-jabatan"
+          aria-label="Jabatan aktif"
+        />
         <div class="pl-search ri-search">
           <i class="pi pi-search" aria-hidden="true"></i>
           <input
@@ -504,7 +564,7 @@ defineExpose({ reload: loadRows });
             </div>
           </template>
           <Column selection-mode="multiple" header="" header-style="width: 3.5rem" aria-label="Pilih baris" />
-          <Column field="nomor" header="Nomor PR / Tanggal" sortable style="min-width: 9rem">
+          <Column field="nomor" header="Nomor PR / Tanggal" sortable style="min-width: 11.5rem">
             <template #body="{ data }">
               <button type="button" class="pl-link" @click="emit('view', data)">
                 <RefHighlightText :text="data.request_nomor || '—'" :keyword="appliedKeyword" />

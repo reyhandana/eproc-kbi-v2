@@ -82,9 +82,9 @@ describe('mapDecideError', () => {
 });
 
 describe('decisionMessage', () => {
-    it('pesan per keputusan menyebut Procurement Request', () => {
-        assert.match(decisionMessage('approve'), /Procurement Request.*disetujui/);
+    it('pesan per keputusan (publish / tolak / koreksi)', () => {
+        assert.match(decisionMessage('approve'), /dipublish|publish/i);
         assert.match(decisionMessage('reject'), /ditolak/);
-        assert.match(decisionMessage('kembali'), /dikembalikan/);
+        assert.match(decisionMessage('kembali'), /koreksi|diperbaiki/i);
     });
 });

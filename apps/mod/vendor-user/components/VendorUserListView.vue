@@ -40,6 +40,7 @@ function linkPayload(vendorRow, user) {
     vendor_nama: vendorRow.vendor_nama,
     vendor_kode: vendorRow.vendor_kode,
     vendor_status: vendorRow.vendor_status,
+    user_count: vendorRow.user_count ?? vendorRow.users?.length ?? 0,
   };
 }
 

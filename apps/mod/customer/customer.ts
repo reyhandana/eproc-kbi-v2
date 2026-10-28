@@ -6,7 +6,11 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import {
+    listUserJabatanForRequest,
+    resolveActorConfigTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
+import { getActorJabatanContext } from '../_shared/eprocStruktur.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { assertCustomerEnabled, CUSTOMER_MSG, requireText, requireUuid } from './helpers.js';
@@ -19,11 +23,20 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        const requested = String(params.user_jabatan_id ?? '').trim();
+        if (requested) {
+            return await resolveActorConfigTenantId(knex, ctx.userId, requested);
+        }
+        const primary = await getActorJabatanContext(knex, ctx.userId, { flag: 'primary' });
+        if (!primary.user_jabatan_id) {
+            throw errValidate(CUSTOMER_MSG.TENANT);
+        }
+        return await resolveActorConfigTenantId(knex, ctx.userId, primary.user_jabatan_id);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) throw e;
         throw errValidate(CUSTOMER_MSG.TENANT);
     }
 }
@@ -62,8 +75,8 @@ async function audit(
 }
 
 /** Akses modul + flag. */
-async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     return { customer_enabled: flags.customer_enabled };
 }
@@ -71,7 +84,7 @@ async function dataList(knex: Knex, ctx: Ctx) {
 /** Daftar mitra. */
 async function customerList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'customer');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertCustomerEnabled(flags);
     const { page, limit, offset } = parsePageLimit(params);
@@ -85,7 +98,7 @@ async function customerList(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Detail mitra. */
 async function customerGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'customer');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertCustomerEnabled(flags);
     const id = requireUuid(params.customer_id, CUSTOMER_MSG.NOT_FOUND);
@@ -99,7 +112,7 @@ async function customerGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 /** Tambah mitra. */
 async function customerInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'customer');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertCustomerEnabled(flags);
     const id = randomUUID();
@@ -120,7 +133,7 @@ async function customerInsert(knex: Knex, ctx: Ctx, params: Record<string, unkno
 /** Ubah mitra. */
 async function customerUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'customer');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertCustomerEnabled(flags);
     const id = requireUuid(params.customer_id, CUSTOMER_MSG.NOT_FOUND);
@@ -144,7 +157,7 @@ async function customerUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
 /** Hapus mitra. */
 async function customerDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'customer');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertCustomerEnabled(flags);
     const id = requireUuid(params.customer_id, CUSTOMER_MSG.NOT_FOUND);
@@ -170,7 +183,9 @@ export async function handle(
 
     switch (key) {
         case 'data_list':
-            return dataList(knex, ctx);
+            return dataList(knex, ctx, params);
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'customer_list':
             return customerList(knex, ctx, params);
         case 'customer_get':

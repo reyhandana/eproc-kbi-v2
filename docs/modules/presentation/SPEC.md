@@ -26,26 +26,11 @@ Tidak ada status dokumen. Halaman hanya baca.
 
 ## Aktor
 
-Semua grup bisnis boleh membaca. Pengembang wajib.
+Hanya grup **`developer`** yang diberi grant modul ini (skrip `398_presentation_developer_only_rbac.sql`). Grup bisnis lain tidak melihat menu Penjelasan Sistem.
 
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
-| `developer` | Baca |
-| `admin-sistem` | Baca |
-| `admin-master-data` | Baca |
-| `unit-pemohon` | Baca |
-| `approver` | Baca |
-| `tim-pengadaan` | Baca |
-| `keu` | Baca |
-| `kepatuhan` | Baca |
-| `tim-pemeriksa` | Baca |
-| `legal` | Baca |
-| `pemeriksa-bast` | Baca |
-| `vendor` | Baca |
-| `executive` | Baca |
-| `contract-owner` | Baca |
-| `pengawas-teknis` | Baca |
-| `penilai-vendor` | Baca |
+| `developer` | Baca (`data_list`) |
 
 ## Requirement yang Dicakup
 

@@ -1,0 +1,48 @@
+---
+description: Pesan validasi form wajib harus menyebut label field yang belum diisi (bukan hanya "Lengkapi isian yang wajib.").
+globs: ["apps/mod/**/form-rules.ts", "apps/mod/**/*Form*.vue", "apps/mod/**/*-edit/**/*.vue", "apps/mod/**/*Dialog.vue"]
+alwaysApply: false
+---
+
+# Form — pesan isian wajib + daftar field kosong
+
+**Melengkapi** `26_addon_form-tab-modul-transaksi.mdc` §7, skill `fw-form-dialog-standard`, dan `16-user-facing-errors.mdc`.
+
+## Kebijakan
+
+Saat validasi klien menolak simpan karena isian wajib kosong, pesan **wajib** menyebut **label field** yang belum diisi — jangan hanya teks generik.
+
+| Jangan | Pakai |
+|--------|--------|
+| `Lengkapi isian yang wajib.` | `Lengkapi isian yang wajib: Unit Pemohon, Kategori Kebutuhan.` |
+| Satu toast per field bergiliran tanpa daftar | Satu pesan yang mendaftar **semua** yang kurang (mode lanjut) |
+
+## Format SSOT
+
+Helper: `apps/mod/_shared/eprocFormValidation.ts` → `formatRequiredFieldsMessage(labels)`.
+
+```text
+Lengkapi isian yang wajib: {Label 1}, {Label 2}.
+```
+
+- Label = teks label UI (Bahasa Indonesia), sama dengan checklist Kelengkapan / `form-rules` `fields[].label`.
+- Kosong total label → boleh fallback `Lengkapi isian yang wajib.` (hindari bila memungkinkan).
+- Mode **draft**: cukup daftar field minimal yang wajib untuk draft.
+- Mode **lanjut** / Simpan: kumpulkan dari `evaluateForm(…).sections.flatMap(s => s.missing)` (atau daftar setara).
+
+## Di mana diterapkan
+
+1. **`form-rules.ts`** — `validateForSave(values, mode)` mengembalikan string dari `formatRequiredFieldsMessage`.
+2. **Dialog `AppFormDialog`** — prop `error` diisi pesan yang sama (bukan toast generik tanpa daftar).
+3. Panel Kelengkapan (kanan) tetap boleh menampilkan `Belum diisi: …` per bagian — itu pelengkap, bukan pengganti pesan simpan.
+
+## Acuan
+
+- `apps/mod/request-edit/form-rules.ts`
+- `apps/mod/plan-edit/form-rules.ts`
+- Tes: assert pesan memuat `Lengkapi isian yang wajib` **dan** minimal satu label field.
+
+## Jangan
+
+- Jangan memakai konstanta `REQUIRED_FIELD: 'Lengkapi isian yang wajib.'` saja untuk **validasi form UI** tanpa menyertakan label.
+- Backend `requireText` / `requireUuid` tetap boleh pesan generik bila tidak tahu label UI; utamakan pesan spesifik field di service bila memungkinkan.

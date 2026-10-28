@@ -26,7 +26,6 @@
   background: transparent;
   min-width: 0;
   min-height: 0;
-  /* Rapat ke tepi .fw-content: batalkan padding horizontal container utama */
   height: 100%;
   max-height: 100%;
   display: flex;
@@ -602,7 +601,7 @@ html[data-theme='dark'] .module-vendor-profile .drc-hl-match {
   flex: 1;
 }
 
-/* ── Halaman daftar (desain RUP) ── */
+/* Satu kontainer gulir — padding dari --fw-content-padding (chrome). */
 .module-vendor-profile .pl-page {
   min-width: 0;
   flex: 1 1 auto;
@@ -612,8 +611,16 @@ html[data-theme='dark'] .module-vendor-profile .drc-hl-match {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-
   background: var(--drc-page-bg);
+  box-sizing: border-box;
+}
+
+/* Isi profil (bukan *-page) agar chrome tidak menambah padding kedua. */
+.module-vendor-profile .vp-profil {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
 /* Anak jangan menyusut: halaman yang lebih tinggi dari layar harus bisa di-scroll. */
@@ -622,11 +629,15 @@ html[data-theme='dark'] .module-vendor-profile .drc-hl-match {
 }
 
 .module-vendor-profile .vp-unlinked {
-  padding-bottom: 1rem;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.module-vendor-profile .vp-unlinked .pl-head {
+  margin-bottom: 0.75rem;
 }
 
 .module-vendor-profile .vp-unlinked-msg {
-  margin: 0.75rem 1rem 1rem;
+  margin: 0;
 }
 
 .module-vendor-profile .pl-crumbs {

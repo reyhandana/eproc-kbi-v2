@@ -1,4 +1,8 @@
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     isPgCheckViolation,
@@ -11,7 +15,6 @@ import {
     requireText,
     requireUuid,
 } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -23,14 +26,11 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -165,8 +165,8 @@ async function getTenantRow(
 }
 
 /** Ringkasan jumlah baris KBLI + daftar tahun edisi yang ada. */
-async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     const countTenant = async (table: string) => countIfTable(knex, table, { tenant_id: tenantId });
     /** Tahun edisi unik di katalog tenant (desc). */
     let tahun: number[] = [];
@@ -187,7 +187,7 @@ async function dataList(knex: Knex, ctx: Ctx) {
 
 /** Daftar KBLI + nama/kode induk; picklist mengabaikan cap paginasi 200. */
 async function kbliList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const picklist = isPicklist(params);
     if (!(await knex.schema.hasTable(MD_TABLE.kbli))) {
         if (picklist) {
@@ -250,7 +250,7 @@ async function assertIndukSameYear(
 /** Tambah KBLI. */
 async function kbliInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.kbli);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahun = requireKbliTahun(params.kbli_tahun);
     const indukId = parseOptionalUuid(params.kbli_induk_id);
     if (indukId) {
@@ -276,7 +276,7 @@ async function kbliInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Ubah KBLI. */
 async function kbliUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.kbli_id, 'KBLI belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.kbli, 'kbli_id', id, tenantId);
     const tahun = requireKbliTahun(params.kbli_tahun);
@@ -308,7 +308,7 @@ async function kbliUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Hapus KBLI bila tidak punya anak / tidak dipakai vendor atau usulan. */
 async function kbliDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.kbli_id, 'KBLI belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.kbli, 'kbli_id', id, tenantId);
     await assertNotReferenced(knex, [
@@ -330,7 +330,7 @@ const masterDataKbliModule = {
 
         switch (key) {
             case 'data.list':
-                return dataList(knex, ctx);
+                return dataList(knex, ctx, params);
             case 'kbli.list':
                 return kbliList(knex, ctx, params);
             case 'kbli.insert':
@@ -339,6 +339,8 @@ const masterDataKbliModule = {
                 return kbliUpdate(knex, ctx, params);
             case 'kbli.delete':
                 return kbliDelete(knex, ctx, params);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

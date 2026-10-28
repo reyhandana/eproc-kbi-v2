@@ -83,8 +83,20 @@ export const PLAN_ITEM_SUBMITTABLE: readonly PlanItemStatus[] = ['draft', 'dikem
 /** Status paket yang boleh dihapus. */
 export const PLAN_ITEM_DELETABLE: readonly PlanItemStatus[] = ['draft', 'dikembalikan', 'ditolak'];
 
-/** Status paket yang muncul di picklist request/paket. */
-export const REQUEST_PLAN_PICKLIST_STATUS: PlanItemStatus = 'disetujui';
+/**
+ * Status paket yang boleh dipakai request/paket (picklist + validasi sumber).
+ * Approval RUP tidak wajib — `draft` cukup; `disetujui` tetap diterima.
+ */
+export const PLAN_ITEM_STATUSES_SIAP: readonly PlanItemStatus[] = ['draft', 'disetujui'];
+
+/** Alias picklist: sama dengan status siap pakai. */
+export const REQUEST_PLAN_PICKLIST_STATUSES = PLAN_ITEM_STATUSES_SIAP;
+
+/** True bila status paket boleh dipilih di request/paket. */
+export function isPlanItemSiap(status: unknown): boolean {
+    const s = String(status ?? '').trim().toLowerCase();
+    return (PLAN_ITEM_STATUSES_SIAP as readonly string[]).includes(s);
+}
 
 /** level_sort unit pengusul RUP: Direktorat / Kantor Cabang (level 1 di pohon organisasi; Direksi = 0). */
 export const PLAN_UNIT_LEVEL_SORT = 1;

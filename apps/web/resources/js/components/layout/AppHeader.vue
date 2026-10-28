@@ -132,7 +132,14 @@ const initials = computed(() => {
         .join('');
 });
 
+/** Nama tampilan user di strip header. */
 const displayName = computed(() => auth.user?.nama || auth.user?.username || 'User');
+
+/** Nama jabatan utama dari boot `user_context` (`is_primary`). */
+const primaryJabatanName = computed(() => {
+    const name = auth.user_context?.jabatan?.jabatan;
+    return typeof name === 'string' ? name.trim() : '';
+});
 
 const switchGroupLoading = ref(false);
 /** Loading ganti / hentikan persona demo. */
@@ -623,7 +630,9 @@ async function applyAvatarUrl() {
         <div v-if="showHeaderCenterStrip" class="fw-header-app-env" role="status">
             <span v-if="appDescriptionLabel" class="fw-app-env-text">{{ appDescriptionLabel }}</span>
             <span class="fw-app-loged-as-text">
-                Anda <strong class="fw-app-loged-as-name">{{ displayName }}</strong>
+                Login As
+                <strong class="fw-app-loged-as-name">{{ displayName }}</strong>
+                <span v-if="primaryJabatanName" class="fw-app-loged-as-jabatan">- {{ primaryJabatanName }}</span>
             </span>
         </div>
 
@@ -1937,14 +1946,20 @@ async function applyAvatarUrl() {
     gap: 0.35rem;
 }
 
-/* Nama pengguna di strip login — kuning emas agak oranye */
+/* Nama pengguna di strip login — warna info */
 .fw-app-loged-as-name {
-    color: #d4a017;
+    color: var(--fw-info, #2563eb);
     font-weight: 700;
 }
 
 .fw-header--main-column .fw-app-loged-as-name {
-    color: #e0a820;
+    color: var(--fw-info, #3b82f6);
+}
+
+/* Jabatan utama — bobot dan warna sama dengan label Login As */
+.fw-app-loged-as-jabatan {
+    font-weight: 500;
+    color: inherit;
 }
 
 /* User menu overlay */
@@ -2063,8 +2078,9 @@ async function applyAvatarUrl() {
     text-align: left;
 }
 
+/* Hover panel menu user — netral light, tidak ikut token sidebar */
 .fw-menu-item:hover {
-    background: var(--fw-sidebar-hover);
+    background: color-mix(in srgb, var(--fw-border, #e2e8f0) 55%, var(--fw-bg, #fff));
 }
 
 .fw-menu-item i {

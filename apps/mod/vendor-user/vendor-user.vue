@@ -128,10 +128,14 @@ async function handleSave(payload) {
 /** Konfirmasi lalu lepas pasangan. */
 async function handleDelete(row) {
   const label = `${row.nama || row.username} · ${row.vendor_nama}`;
-  const ok = await confirmDelete(
-    'Lepas pasangan?',
-    `Lepas tautan ${label}? Akun pengguna tidak dinonaktifkan.`,
-  );
+  const count = Number(row.user_count ?? 0);
+  const lastLink = count <= 1;
+  const status = String(row.vendor_status ?? '').toLowerCase();
+  let detail = `Lepas tautan ${label}? Akun pengguna tidak dinonaktifkan.`;
+  if (lastLink && status !== 'draft') {
+    detail += ' Ini pasangan terakhir penyedia — login portal vendor tidak akan punya badan usaha sampai Anda menambah pasangan baru.';
+  }
+  const ok = await confirmDelete('Lepas pasangan?', detail);
   if (!ok) return;
   try {
     await module(MODULE_ID, 'data', 'delete', { vendor_user_id: row.vendor_user_id });

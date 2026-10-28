@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { usePaketEdit } from '@/composables/usePaketEdit';
 import { useProcReqView } from '@/composables/useProcReqView';
@@ -33,6 +34,7 @@ const MODULE_ID = 'paket';
 
 // Dispatcher API + toast + konfirmasi + formatter; edit dialihkan ke procurement-request; detail dibuka di procurement-paket-view
 const { module } = useApi();
+const { withWorkContext, loadJabatanOptions } = useActorWorkContext(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError } = useUtils();
@@ -144,7 +146,7 @@ async function handlePublish(row) {
   if (!ok) return;
   saving.value = true;
   try {
-    const res = await module(MODULE_ID, 'paket', 'publish', { paket_id: row.paket_id });
+    const res = await module(MODULE_ID, 'paket', 'publish', withWorkContext({ paket_id: row.paket_id }));
     toast.success(res.message || 'Paket diumumkan.');
     await refreshAfter();
   } catch (e) {
@@ -174,7 +176,7 @@ async function submitCancel() {
   if (!row) return;
   saving.value = true;
   try {
-    const res = await module(MODULE_ID, 'paket', 'cancel', { paket_id: row.paket_id, alasan: alasan.value });
+    const res = await module(MODULE_ID, 'paket', 'cancel', withWorkContext({ paket_id: row.paket_id, alasan: alasan.value }));
     toast.success(res.message || 'Paket dibatalkan.');
     showCancel.value = false;
     await refreshAfter();
@@ -191,7 +193,7 @@ async function submitRetender() {
   if (!row) return;
   saving.value = true;
   try {
-    const res = await module(MODULE_ID, 'paket', 'retender', { paket_id: row.paket_id, alasan: alasan.value });
+    const res = await module(MODULE_ID, 'paket', 'retender', withWorkContext({ paket_id: row.paket_id, alasan: alasan.value }));
     toast.success(res.message || 'Paket tender ulang dibuat.');
     showRetender.value = false;
     const baru = res.result?.result ?? res.result;

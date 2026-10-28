@@ -128,7 +128,7 @@ async function tutupJikaBerakhir(knex: Knex, lelang: Record<string, unknown>): P
  */
 export async function lelangList(knex: Knex, ctx: LelangCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parseLelangFilter(params.status);
@@ -205,7 +205,7 @@ export async function lelangList(knex: Knex, ctx: LelangCtx, params: Record<stri
  */
 export async function lelangGet(knex: Knex, ctx: LelangCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, LELANG_MSG.REQUIRED_FIELD));
     const paket = paketOf(tahap);
     const vendorView = await isVendorActor(knex, ctx.userId);
@@ -274,7 +274,7 @@ export async function lelangGet(knex: Knex, ctx: LelangCtx, params: Record<strin
 export async function lelangKonfigurasi(knex: Knex, ctx: LelangCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, LELANG_MSG.REQUIRED_FIELD));
     const existing = await fetchLelang(knex, tenantId, tahap.paket_tahap_id);
     if (existing && !canKonfigurasiLelang(existing.lelang_status)) {
@@ -320,7 +320,7 @@ export async function lelangKonfigurasi(knex: Knex, ctx: LelangCtx, params: Reco
 export async function lelangBuka(knex: Knex, ctx: LelangCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, LELANG_MSG.REQUIRED_FIELD));
     const before = await fetchLelang(knex, tenantId, tahap.paket_tahap_id);
     if (!before) {
@@ -338,7 +338,7 @@ export async function lelangBuka(knex: Knex, ctx: LelangCtx, params: Record<stri
 export async function lelangTutup(knex: Knex, ctx: LelangCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, LELANG_MSG.REQUIRED_FIELD));
     const before = await fetchLelang(knex, tenantId, tahap.paket_tahap_id);
     if (!before) {
@@ -368,7 +368,7 @@ export async function lelangBidSubmit(knex: Knex, ctx: LelangCtx, params: Record
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(LELANG_MSG.VENDOR_ONLY);
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, LELANG_MSG.REQUIRED_FIELD));
     await assertIkut(knex, tenantId, tahap.paket_id, own);

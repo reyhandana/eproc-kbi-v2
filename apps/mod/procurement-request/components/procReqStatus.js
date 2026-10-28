@@ -19,7 +19,7 @@ export const STATUS_NOMOR = {
 /** Label status paket (ex-ProcReq) untuk pengguna. */
 export const STATUS_LABEL = {
   draft: 'Draft',
-  pending: 'Proses Persetujuan',
+  pending: 'Menunggu Review',
   disetujui: 'Disetujui',
   ditolak: 'Ditolak',
   dikembalikan: 'Revisi',
@@ -113,7 +113,7 @@ export function canEditPublishedStatus(status) {
   return ['published', 'berjalan', 'evaluasi', 'selesai', 'tender_ulang'].includes(status);
 }
 
-/** Boleh diajukan (ulang) untuk persetujuan. */
+/** Boleh diajukan (ulang) untuk review. */
 export function canSubmitStatus(status) {
   return ['draft', 'dikembalikan'].includes(status);
 }

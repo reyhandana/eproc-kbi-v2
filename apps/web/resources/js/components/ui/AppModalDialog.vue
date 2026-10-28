@@ -3,7 +3,7 @@
  * Dialog standar FW-Integra — header berwarna + body + footer (token --fw-*).
  * Global: terdaftar di app.js. Acuan visual: modul dev-ref-customer.
  */
-import { computed } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import Dialog from 'primevue/dialog';
 
 /** Peta ukuran preset → style width. */
@@ -33,13 +33,21 @@ const props = defineProps({
   width: { type: String, default: '' },
   /** Tampilkan tombol maximize — saran untuk size=form / konten panjang. */
   maximizable: { type: Boolean, default: false },
+  /**
+   * Buka sudah maximized. PrimeVue Dialog menyimpan maximized di state internal
+   * (bukan prop), jadi kita panggil maximize() saat @show.
+   */
+  maximized: { type: Boolean, default: false },
   /** Tutup saat klik mask. */
   dismissableMask: { type: Boolean, default: true },
   /** Kelas ekstra pada root Dialog (mis. fw-modal--form). */
   dialogClass: { type: String, default: '' },
 });
 
-const emit = defineEmits(['update:visible', 'hide']);
+const emit = defineEmits(['update:visible', 'hide', 'show']);
+
+/** Instansi Dialog untuk maximize programatik. */
+const dialogRef = ref(null);
 
 /** Lebar efektif dari width atau preset size. */
 const dialogWidth = computed(() => {
@@ -66,6 +74,17 @@ function onVisibleUpdate(val) {
   emit('update:visible', val);
 }
 
+/** Setelah dialog terbuka — optional maximize awal. */
+async function onShow() {
+  emit('show');
+  if (!props.maximized || !props.maximizable) return;
+  await nextTick();
+  const dlg = dialogRef.value;
+  if (dlg && !dlg.maximized && typeof dlg.maximize === 'function') {
+    dlg.maximize({});
+  }
+}
+
 /** Setelah dialog tertutup. */
 function onHide() {
   emit('hide');
@@ -74,6 +93,7 @@ function onHide() {
 
 <template>
   <Dialog
+    ref="dialogRef"
     :visible="visible"
     modal
     :maximizable="maximizable"
@@ -90,6 +110,7 @@ function onHide() {
       closeButton: { class: 'fw-modal__close' },
     }"
     @update:visible="onVisibleUpdate"
+    @show="onShow"
     @hide="onHide"
   >
     <template #header>

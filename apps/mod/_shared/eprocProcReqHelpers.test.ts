@@ -41,6 +41,7 @@ describe('status & transisi', () => {
     });
     it('matriks transisi', () => {
         assert.equal(canTransition('draft', 'pending'), true);
+        assert.equal(canTransition('pending', 'published'), true);
         assert.equal(canTransition('pending', 'disetujui'), true);
         assert.equal(canTransition('pending', 'dikembalikan'), true);
         assert.equal(canTransition('dikembalikan', 'pending'), true);

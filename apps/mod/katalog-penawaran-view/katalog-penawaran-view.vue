@@ -7,6 +7,7 @@ import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import AppModalDialog from '@/components/ui/AppModalDialog.vue';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useKatalogKontrakView } from '@/composables/useKatalogKontrakView';
 import { useToast } from '@/composables/useToast';
@@ -45,6 +46,22 @@ const VENDOR_LABEL = {
 
 /** Dispatcher. */
 const { module } = useApi();
+/** Konteks jabatan (dari payload tab atau picker otomatis). */
+const { withWorkContext, loadJabatanOptions, setActiveUserJabatanId, workContextError } =
+    useActorWorkContext(MODULE_ID);
+/** API dengan user_jabatan_id. */
+function api(option, action, data = {}) {
+    return module(MODULE_ID, option, action, withWorkContext(data));
+}
+/** Siapkan jabatan dari payload atau daftar penempatan. */
+async function ensureWorkContext() {
+    const fromPayload = String(props.payload?.user_jabatan_id ?? '').trim();
+    if (fromPayload) {
+        setActiveUserJabatanId(fromPayload);
+        return true;
+    }
+    return loadJabatanOptions();
+}
 const toast = useToast();
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 const modulesStore = useModulesStore();
@@ -98,7 +115,7 @@ async function loadDetail() {
     loading.value = true;
     pageError.value = '';
     try {
-        const res = await module(MODULE_ID, 'penawaran', 'get', { katalog_penawaran_id: id });
+        const res = await api('penawaran', 'get', { katalog_penawaran_id: id });
         detail.value = res.result?.result ?? res.result;
     } catch (e) {
         pageError.value = formatUserFacingError(e);
@@ -132,7 +149,7 @@ async function submitDecide() {
     }
     deciding.value = true;
     try {
-        const res = await module(MODULE_ID, 'penawaran', 'decide', {
+        const res = await api('penawaran', 'decide', {
             katalog_penawaran_id: penawaranId.value,
             katalog_penawaran_vendor_id: decideVendor.value?.katalog_penawaran_vendor_id,
             decision: decideMode.value,
@@ -157,7 +174,7 @@ async function handleCancel() {
     deciding.value = true;
     pageError.value = '';
     try {
-        const res = await module(MODULE_ID, 'penawaran', 'cancel', {
+        const res = await api('penawaran', 'cancel', {
             katalog_penawaran_id: penawaranId.value,
         });
         toast.success(res.message || 'Penawaran dibatalkan.');
@@ -177,7 +194,12 @@ function hargaVendor(vendorId, itemId) {
 
 watch(
     () => props.payload?.katalog_penawaran_id,
-    () => {
+    async () => {
+        const ok = await ensureWorkContext();
+        if (!ok) {
+            pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+            return;
+        }
         void loadDetail();
     },
     { immediate: true },

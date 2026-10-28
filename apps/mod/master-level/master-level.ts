@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { STR_TABLE, STRUKTUR_MSG, trimStr, uuidOrNull } from '../_shared/eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -14,14 +17,11 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Pastikan level instansi milik tenant. */
 async function assertLevelInstansi(knex: Knex, tenantId: string, levelId: string): Promise<void> {
@@ -78,7 +78,7 @@ async function assertJenjangUnique(
 
 /** Daftar jenjang untuk satu level instansi. */
 async function listJenjang(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const levelId = uuidOrNull(params.instansi_level_id);
     if (!levelId) return [];
     await assertLevelInstansi(knex, tenantId, levelId);
@@ -105,7 +105,7 @@ async function listJenjang(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Tambah jenjang. */
 async function insertJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, raw);
     const payload = parseJenjangPayload(raw);
     await assertLevelInstansi(knex, tenantId, payload.instansi_level_id);
     await assertJenjangUnique(knex, tenantId, payload, null);
@@ -132,7 +132,7 @@ async function insertJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>)
 
 /** Ubah jenjang. */
 async function updateJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, raw);
     const id = uuidOrNull(raw.organisasi_level_id);
     if (!id) throw errValidate('Jenjang wajib dipilih.');
     const payload = parseJenjangPayload(raw);
@@ -159,7 +159,7 @@ async function updateJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>)
 
 /** Hapus jenjang jika tidak ada unit dengan sort yang sama. */
 async function deleteJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, raw);
     const id = uuidOrNull(raw.organisasi_level_id);
     if (!id) throw errValidate('Jenjang wajib dipilih.');
     const row = await knex(STR_TABLE.organisasiLevel)
@@ -191,8 +191,8 @@ async function deleteJenjang(knex: Knex, ctx: Ctx, raw: Record<string, unknown>)
 }
 
 /** Picklist katalog level instansi (filter toolbar). */
-async function picklistLevelInstansi(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+async function picklistLevelInstansi(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     return knex(STR_TABLE.instansiLevel)
         .where({ tenant_id: tenantId })
         .whereNull('instansi_id')
@@ -218,6 +218,8 @@ export async function handle(
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
     switch (key) {
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return await listJenjang(knex, ctx, params);
         case 'data_insert':

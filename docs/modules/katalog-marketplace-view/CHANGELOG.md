@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — actor work context
+
+### Changed
+
+- Scope tenant dari jabatan aktif (`user_jabatan_id` + `resolveActorTenantId`), bukan `fw_users.meta.tenant_id`.
+- Action `user_jabatan_list` + picker jabatan di UI (bila multi-penempatan).
+
 ## 2026-10-26 — Galeri dokumen
 
 ### Added

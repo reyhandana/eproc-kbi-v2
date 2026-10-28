@@ -60,8 +60,9 @@ BEGIN
             ('legal',          'lina',      'Lina Handayani',         'lina@eproc.local'),
             ('penilai-vendor', 'joko',      'Joko Susilo',            'joko@eproc.local'),
             ('penilai-vendor', 'maya',      'Maya Putri',             'maya@eproc.local'),
-            ('tim-pengadaan',  'hari',      'Hari Setiawan',          'hari@eproc.local'),
+            ('approver-pengadaan', 'hari',  'Hari Setiawan',          'hari@eproc.local'),
             ('tim-pengadaan',  'ani',       'Ani Rahayu',             'ani@eproc.local'),
+            ('tim-pengadaan',  'wawan',     'Wawan Nugroho',          'wawan@eproc.local'),
             ('unit-pemohon',   'tono',      'Tono Wibowo',            'tono@eproc.local'),
             ('unit-pemohon',   'yuni',      'Yuni Astuti',            'yuni@eproc.local'),
             -- vendor: nama PT (bukan nama orang)

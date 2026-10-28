@@ -14,9 +14,9 @@ import {
     saveJabatan,
     saveOrganisasi,
     searchJabatan,
-    tenantOf,
     type OrgCtx,
 } from './helpers.js';
+import { listUserJabatanForRequest } from '../_shared/eprocRequestWorkContext.js';
 import { STRUKTUR_MSG, uuidOrNull } from '../_shared/eprocStruktur.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -35,9 +35,9 @@ export async function handle(
 ): Promise<unknown> {
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
-    void tenantOf(ctx);
-
     switch (key) {
+        case 'user_jabatan_list':
+            return await listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return await listOrganisasi(knex, ctx, params);
         case 'data_insert':
@@ -85,7 +85,7 @@ export async function handle(
                 message: 'Penugasan diakhiri',
             };
         case 'picklist_instansi':
-            return await picklistInstansiTenant(knex, ctx);
+            return await picklistInstansiTenant(knex, ctx, params);
         case 'picklist_user_instansi':
             return await picklistInstansiForActor(knex, ctx.userId);
         case 'picklist_level':

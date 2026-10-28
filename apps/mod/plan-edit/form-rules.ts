@@ -1,3 +1,5 @@
+import { formatRequiredFieldsMessage } from '../_shared/eprocFormValidation.js';
+
 /** Mode simpan dialog paket RUP: draf (isian minimal) atau lanjutkan (semua isian wajib). */
 export type PlanSaveMode = 'draft' | 'lanjut';
 
@@ -114,17 +116,19 @@ export function evaluateForm(values: PlanFormValues): {
 /** Validasi sebelum simpan; pesan untuk pengguna atau null bila lolos. */
 export function validateForSave(values: PlanFormValues, mode: PlanSaveMode): string | null {
     if (mode === 'draft') {
-        if (!isFilled('plan_tahun', values.plan_tahun)) return 'Tahun anggaran wajib diisi.';
-        if (!isFilled('plan_item_nama', values.plan_item_nama)) return 'Nama paket wajib diisi.';
+        const missing: string[] = [];
+        if (!isFilled('plan_tahun', values.plan_tahun)) missing.push('Tahun Anggaran');
+        if (!isFilled('plan_item_nama', values.plan_item_nama)) missing.push('Nama Paket');
         const pagu = values.plan_item_pagu;
         if (pagu === null || pagu === undefined || pagu === '' || !Number.isFinite(Number(pagu)) || Number(pagu) < 0) {
-            return 'Pagu wajib diisi dengan angka nol atau lebih.';
+            missing.push('Pagu');
         }
+        if (missing.length > 0) return formatRequiredFieldsMessage(missing);
         return null;
     }
     const missing = evaluateForm(values).sections.flatMap((s) => s.missing);
     if (missing.length > 0) {
-        return `Lengkapi isian berikut: ${missing.join(', ')}.`;
+        return formatRequiredFieldsMessage(missing);
     }
     return null;
 }

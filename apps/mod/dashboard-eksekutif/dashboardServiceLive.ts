@@ -16,6 +16,7 @@ import {
     persen,
     predikatSkor,
     progressTahap,
+    rupSudahPengadaanSql,
     type ExecFilter,
 } from './helpers.js';
 
@@ -87,6 +88,13 @@ function paketQuery(knex: Knex, tenantId: string, filter: ExecFilter, hasDetail:
     return filterPaket(q, filter, hasDetail);
 }
 
+/** Query PR tenant-wide lewat organisasi — request tidak punya tenant_id (skrip 386). */
+function requestByTenant(knex: Knex, tenantId: string): Knex.QueryBuilder {
+    return knex('request as r')
+        .join('organisasi as o', 'o.organisasi_id', 'r.organisasi_id')
+        .where('o.tenant_id', tenantId);
+}
+
 /** Terapkan tahun dan dimensi yang berlaku pada request. */
 function filterRequest(q: Knex.QueryBuilder, filter: ExecFilter): Knex.QueryBuilder {
     q.andWhereRaw('EXTRACT(YEAR FROM r.created_at) = ?', [filter.tahun]);
@@ -131,17 +139,7 @@ async function loadRup(
     if (!tables.plan || !tables.plan_item) {
         return { jumlah: 0, nilai: 0, disetujui: 0, disetujui_persen: null, ditolak: 0, ditolak_persen: null, sudah_pengadaan: 0 };
     }
-    const procurementChecks: string[] = [];
-    if (tables.request) {
-        procurementChecks.push('EXISTS (SELECT 1 FROM request r WHERE r.tenant_id = pi.tenant_id AND r.plan_item_id = pi.plan_item_id)');
-    }
-    if (tables.paket) {
-        procurementChecks.push('EXISTS (SELECT 1 FROM paket px WHERE px.tenant_id = pi.tenant_id AND px.plan_item_id = pi.plan_item_id)');
-    }
-    if (tables.paket_item_source) {
-        procurementChecks.push('EXISTS (SELECT 1 FROM paket_item_source ps WHERE ps.tenant_id = pi.tenant_id AND ps.plan_item_id = pi.plan_item_id)');
-    }
-    const sudahSql = procurementChecks.length ? procurementChecks.join(' OR ') : 'FALSE';
+    const sudahSql = rupSudahPengadaanSql(tables);
     const q = knex('plan_item as pi')
         .join('plan as pl', function joinPlan() {
             this.on('pl.plan_id', '=', 'pi.plan_id').andOn('pl.tenant_id', '=', 'pi.tenant_id');
@@ -173,9 +171,14 @@ async function loadRup(
 }
 
 /** Ambil KPI purchase request sesuai dimensi request. */
-async function loadPr(knex: Knex, tenantId: string, filter: ExecFilter, hasRequest: boolean): Promise<LiveSummary['pr']> {
-    if (!hasRequest) return { jumlah: 0, nilai: 0 };
-    const q = filterRequest(knex('request as r').where('r.tenant_id', tenantId), filter);
+async function loadPr(
+    knex: Knex,
+    tenantId: string,
+    filter: ExecFilter,
+    tables: Record<string, boolean>,
+): Promise<LiveSummary['pr']> {
+    if (!tables.request || !tables.organisasi) return { jumlah: 0, nilai: 0 };
+    const q = filterRequest(requestByTenant(knex, tenantId), filter);
     const row = (await q
         .select(knex.raw('COUNT(*)::int AS jumlah'), knex.raw('COALESCE(SUM(r.request_hps), 0)::float AS nilai'))
         .first()) as Record<string, unknown> | undefined;
@@ -442,8 +445,8 @@ async function loadTren(
             .count({ c: '*' })) as Record<string, unknown>[];
         for (const row of rows) if (result[angka(row.bulan) - 1]) result[angka(row.bulan) - 1]!.rup_baru = angka(row.c);
     }
-    if (tables.request) {
-        const rows = (await filterRequest(knex('request as r').where('r.tenant_id', tenantId), { ...filter, tgl_from: null, tgl_to: null })
+    if (tables.request && tables.organisasi) {
+        const rows = (await filterRequest(requestByTenant(knex, tenantId), { ...filter, tgl_from: null, tgl_to: null })
             .groupByRaw('EXTRACT(MONTH FROM r.created_at)')
             .select(knex.raw('EXTRACT(MONTH FROM r.created_at)::int AS bulan'))
             .count({ c: '*' })) as Record<string, unknown>[];
@@ -689,7 +692,7 @@ export async function getEksekutifLive(
         'md_metode', 'md_jenis_pengadaan', 'md_tahap', 'organisasi', 'fw_users',
     ]);
     const rup = await loadRup(knex, tenantId, filter, tables);
-    const pr = await loadPr(knex, tenantId, filter, tables.request);
+    const pr = await loadPr(knex, tenantId, filter, tables);
     const paketRows = await loadPaketRows(knex, tenantId, filter, tables);
     /** Distribusi metode sengaja mengabaikan filter metode tanpa memengaruhi KPI lain. */
     const metodeRows = await loadPaketRows(knex, tenantId, { ...filter, metode_id: null }, tables);

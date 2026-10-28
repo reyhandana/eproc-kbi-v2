@@ -2,7 +2,7 @@
 /**
  * Dialog CRUD anak (nested) untuk EprocMasterPage — daftar + form modal.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
@@ -37,6 +37,8 @@ const { can } = useRbac(props.moduleId);
 const toast = useToast();
 const { confirmDelete } = useSwal();
 const { formatUserFacingError } = useUtils();
+/** Payload + user_jabatan_id dari induk EprocMasterPage. */
+const withWorkContext = inject('eprocWithWorkContext', (p) => p || {});
 
 /** Baris daftar anak. */
 const childRows = ref([]);
@@ -98,11 +100,16 @@ async function loadChildList() {
   if (!props.child || !props.parentRow) return;
   childLoading.value = true;
   try {
-    const res = await module(props.moduleId, props.child.option, 'list', {
-      page: 1,
-      limit: 200,
-      [props.child.fk]: props.parentRow[props.parentPk],
-    });
+    const res = await module(
+      props.moduleId,
+      props.child.option,
+      'list',
+      withWorkContext({
+        page: 1,
+        limit: 200,
+        [props.child.fk]: props.parentRow[props.parentPk],
+      }),
+    );
     childRows.value = unwrapList(res.result);
   } catch (e) {
     toast.error(formatUserFacingError(e));
@@ -131,7 +138,12 @@ async function saveChildForm() {
   childSaving.value = true;
   try {
     const action = childFormMode.value === 'edit' ? 'update' : 'insert';
-    await module(props.moduleId, props.child.option, action, { ...childForm.value });
+    await module(
+      props.moduleId,
+      props.child.option,
+      action,
+      withWorkContext({ ...childForm.value }),
+    );
     toast.success(childFormMode.value === 'edit' ? 'Data diperbarui.' : 'Data disimpan.');
     showChildForm.value = false;
     await loadChildList();
@@ -148,9 +160,14 @@ async function handleChildDelete(row) {
   const ok = await confirmDelete('Hapus data?', 'Data yang dihapus tidak dapat dikembalikan.');
   if (!ok) return;
   try {
-    await module(props.moduleId, props.child.option, 'delete', {
-      [props.child.pk]: row[props.child.pk],
-    });
+    await module(
+      props.moduleId,
+      props.child.option,
+      'delete',
+      withWorkContext({
+        [props.child.pk]: row[props.child.pk],
+      }),
+    );
     toast.success('Data dihapus.');
     await loadChildList();
     emit('changed');

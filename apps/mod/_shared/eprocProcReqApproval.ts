@@ -15,10 +15,13 @@ export const PROC_REQ_STATUS_MENUNGGU = ['pending'] as const;
 /** Status tugas yang sudah diputuskan approver. */
 const TUGAS_DIPUTUSKAN = ['disetujui', 'ditolak', 'dikembalikan'] as const;
 
-/** Status ProcReq hasil keputusan approval. */
-export type ProcReqDecisionStatus = 'disetujui' | 'ditolak' | 'dikembalikan';
+/**
+ * Status paket hasil keputusan review.
+ * Approve pada instance → paket `published` (bukan `disetujui`); lalu masuk katalog modul paket.
+ */
+export type ProcReqDecisionStatus = 'published' | 'ditolak' | 'dikembalikan';
 
-/** Keputusan sinkron status ProcReq terhadap instance approval; null bila belum terminal / bukan menunggu. */
+/** Keputusan sinkron status paket terhadap instance approval; null bila belum terminal / bukan menunggu. */
 export function procReqSyncDecision(
     procReqStatus: unknown,
     instanceStatus: unknown,
@@ -27,10 +30,14 @@ export function procReqSyncDecision(
         return null;
     }
     const s = String(instanceStatus ?? '').trim().toLowerCase();
-    if (s !== 'disetujui' && s !== 'ditolak' && s !== 'dikembalikan') {
-        return null;
+    if (s === 'disetujui') {
+        // Review setuju = publish langsung (alur Review Paket, bukan multi-level persetujuan).
+        return { next: 'published', setApprovedBy: true };
     }
-    return { next: s, setApprovedBy: s === 'disetujui' };
+    if (s === 'ditolak' || s === 'dikembalikan') {
+        return { next: s, setApprovedBy: false };
+    }
+    return null;
 }
 
 /** Jalankan callback dalam transaksi — pakai trx pemanggil bila sudah ada. */
@@ -94,6 +101,27 @@ export async function syncProcReqApproval(
         }
         const paketId = String(row.proc_req_id ?? row.paket_id);
         await trx('paket').where({ paket_id: paketId, tenant_id: tenantId }).update(patch);
+        // Publish dari review: isi tanggal pengumuman/mulai agar siap masuk modul paket.
+        if (decision.next === 'published' && (await trx.schema.hasTable('paket_detail'))) {
+            const now = trx.fn.now();
+            const detailExists = await trx('paket_detail').where({ paket_id: paketId }).first('paket_id');
+            const detailPatch: Record<string, unknown> = {
+                paket_tanggal_publish: now,
+                paket_tanggal_mulai: now,
+                updated_by: approver,
+                updated_at: now,
+            };
+            if (detailExists) {
+                await trx('paket_detail').where({ paket_id: paketId }).update(detailPatch);
+            } else {
+                await trx('paket_detail').insert({
+                    paket_id: paketId,
+                    tenant_id: tenantId,
+                    created_by: approver,
+                    ...detailPatch,
+                });
+            }
+        }
         if (await trx.schema.hasTable('paket_status_history')) {
             await trx('paket_status_history').insert({
                 tenant_id: tenantId,
@@ -123,7 +151,7 @@ function describeProcReqAktivitas(aksi: unknown): Pick<AktivitasItem, 'judul' | 
     const a = String(aksi ?? '').trim();
     if (a === 'insert') return { judul: 'Procurement Request dibuat', ikon: 'pi pi-plus', nada: 'info' };
     if (a === 'update') return { judul: 'Data Procurement Request diperbarui', ikon: 'pi pi-pencil', nada: 'info' };
-    if (a === 'submit') return { judul: 'Diajukan untuk persetujuan', ikon: 'pi pi-send', nada: 'warn' };
+    if (a === 'submit') return { judul: 'Diajukan untuk review', ikon: 'pi pi-send', nada: 'warn' };
     if (a === 'cancel') return { judul: 'Procurement Request dibatalkan', ikon: 'pi pi-ban', nada: 'danger' };
     return { judul: 'Aktivitas Procurement Request', ikon: 'pi pi-circle', nada: 'info' };
 }
@@ -206,7 +234,7 @@ const PAKET_STATUS_PERJALANAN: Record<string, Pick<AktivitasItem, 'judul' | 'iko
 /** Judul aksi audit paket yang ikut perjalanan (aksi lain — ubah data, lampiran — diabaikan agar ringkas). */
 const AUDIT_PAKET_PERJALANAN: Record<string, Pick<AktivitasItem, 'judul' | 'ikon' | 'nada'>> = {
     insert: { judul: 'Paket pengadaan dibentuk', ikon: 'pi pi-box', nada: 'info' },
-    submit: { judul: 'Paket diajukan untuk persetujuan', ikon: 'pi pi-send', nada: 'warn' },
+    submit: { judul: 'Paket diajukan untuk review', ikon: 'pi pi-send', nada: 'warn' },
     cancel: { judul: 'Paket dibatalkan', ikon: 'pi pi-ban', nada: 'danger' },
     publish_schedule: { judul: 'Pengumuman paket dijadwalkan', ikon: 'pi pi-clock', nada: 'info' },
 };

@@ -189,24 +189,26 @@ html[data-theme='dark'] .module-request-view .drc-status-tag--inactive { color: 
 
 .module-request-view .pl-d-card-title.m-0 { margin: 0; }
 
-/* ── Page header ── */
-.module-request-view .rv-page-head {
+/* ── Page header — selaras modul request / plan (pl-head + chrome pl-title) ── */
+.module-request-view .pl-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem 1rem;
+  gap: 0.75rem;
 }
 
-.module-request-view .rv-page-title {
-  margin: 0 0 0.25rem;
-  font-size: 1.4rem;
-  font-weight: 700;
-  line-height: 1.25;
-  color: var(--drc-text);
+.module-request-view .pl-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+  max-width: 36rem;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
 }
 
-.module-request-view .rv-page-actions {
+.module-request-view .pl-head-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -220,6 +222,362 @@ html[data-theme='dark'] .module-request-view .drc-status-tag--inactive { color: 
 
 .module-request-view .rv-btn-primary:disabled {
   opacity: 0.45;
+}
+
+/* ── Identitas (pola procurement-paket-view) ── */
+.module-request-view .rv-ident-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.module-request-view .rv-ident-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--drc-text);
+}
+
+.module-request-view .rv-ident-nomor {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .rv-ident-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.module-request-view .rv-badge-proses {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.7rem 0.28rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: color-mix(in srgb, #8b5cf6 16%, transparent);
+  color: #6d28d9;
+  white-space: nowrap;
+}
+
+html.p-dark .module-request-view .rv-badge-proses,
+html[data-theme='dark'] .module-request-view .rv-badge-proses {
+  color: #c4b5fd;
+}
+
+.module-request-view .rv-ident-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+@media (max-width: 1100px) {
+  .module-request-view .rv-ident-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .module-request-view .rv-ident-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.module-request-view .rv-ident-grid dt {
+  font-size: 0.72rem;
+  color: var(--drc-text-muted);
+  font-weight: 500;
+  margin: 0 0 0.15rem;
+}
+
+.module-request-view .rv-ident-grid dd {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--drc-text);
+}
+
+.module-request-view .rv-ident .rv-meta-hint {
+  margin-top: 0.75rem;
+}
+
+/* ── KPI row ── */
+.module-request-view .rv-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 1100px) {
+  .module-request-view .rv-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .module-request-view .rv-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-request-view .rv-kpi {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+  min-width: 0;
+}
+
+.module-request-view .rv-kpi-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.65rem;
+  font-size: 1rem;
+}
+
+.module-request-view .rv-kpi-icon--blue {
+  background: var(--drc-info-soft);
+  color: var(--drc-primary);
+}
+
+.module-request-view .rv-kpi-icon--green {
+  background: var(--drc-success-soft);
+  color: #15803d;
+}
+
+.module-request-view .rv-kpi-icon--teal {
+  background: color-mix(in srgb, #14b8a6 14%, transparent);
+  color: #0f766e;
+}
+
+.module-request-view .rv-kpi-icon--orange {
+  background: var(--drc-warn-soft);
+  color: #b45309;
+}
+
+.module-request-view .rv-kpi-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.module-request-view .rv-kpi-label {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .rv-kpi-value {
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--drc-text);
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.module-request-view .rv-kpi-hint {
+  font-size: 0.72rem;
+  color: var(--drc-text-muted);
+}
+
+/* ── Tabs ── */
+.module-request-view .rv-tabs {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  box-shadow: var(--drc-shadow);
+  padding: 0.35rem 0.75rem 0.85rem;
+  min-width: 0;
+}
+
+.module-request-view .rv-tabs :deep(.p-tablist-tab-list) {
+  gap: 0.15rem;
+  border-bottom: 1px solid var(--drc-border);
+  margin-bottom: 0.85rem;
+}
+
+.module-request-view .rv-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.module-request-view .rv-tab .pi {
+  font-size: 0.9rem;
+}
+
+.module-request-view .rv-tab-count {
+  font-weight: 500;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .rv-ringkasan-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(14rem, 0.85fr);
+  gap: 0.85rem;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .module-request-view .rv-ringkasan-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-request-view .rv-ringkasan-main,
+.module-request-view .rv-ringkasan-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.module-request-view .rv-info-tujuan {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--drc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.module-request-view .rv-info-tujuan .rv-info-value {
+  margin: 0;
+}
+
+.module-request-view .rv-inline-tag {
+  margin-left: 0.4rem;
+  font-size: 0.7rem !important;
+  vertical-align: middle;
+}
+
+.module-request-view .rv-doc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.module-request-view .rv-doc-count {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--drc-text-muted);
+}
+
+.module-request-view .rv-doc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+@media (max-width: 800px) {
+  .module-request-view .rv-doc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-request-view .rv-doc-preview {
+  min-height: 12rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.55rem;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--drc-page-bg) 55%, var(--drc-surface));
+}
+
+.module-request-view .rv-file {
+  cursor: pointer;
+}
+
+.module-request-view .rv-file--active {
+  border-color: color-mix(in srgb, var(--drc-primary) 45%, var(--drc-border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--drc-primary) 25%, transparent);
+}
+
+.module-request-view .rv-latest {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.module-request-view .rv-latest-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+.module-request-view .rv-latest-dot {
+  flex: 0 0 auto;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-top: 0.4rem;
+  border-radius: 50%;
+  background: var(--drc-primary);
+}
+
+.module-request-view .rv-latest-dot--success { background: var(--drc-success); }
+.module-request-view .rv-latest-dot--warn { background: var(--drc-warn); }
+.module-request-view .rv-latest-dot--danger { background: var(--drc-danger); }
+.module-request-view .rv-latest-dot--info { background: var(--drc-primary); }
+
+.module-request-view .rv-latest-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  font-size: 0.82rem;
+}
+
+.module-request-view .rv-link-btn {
+  margin-top: 0.75rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--drc-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.module-request-view .rv-link-btn:hover {
+  text-decoration: underline;
+}
+
+/* Batasi tinggi timeline di sidebar Ringkasan agar tidak mendominasi */
+.module-request-view .rv-ringkasan-side .rv-act {
+  max-height: 22rem;
+  overflow-y: auto;
 }
 
 /* ── Meta strip — 2 baris (4 + 3) ── */
@@ -858,20 +1216,58 @@ html[data-theme='dark'] .module-request-view .drc-status-tag--inactive { color: 
 /* ── Menu bahaya ── */
 .module-request-view .pl-menu-danger { color: var(--drc-danger) !important; }
 
+/* ── Tab Peninjauan (dari request-approval) ── */
+.module-request-view .rv-peninjauan-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.module-request-view .rv-peninjauan-hint {
+  font-weight: 500;
+  color: var(--drc-text-muted);
+}
+.module-request-view .rv-peninjauan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+.module-request-view .rv-peninjauan-loading {
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
 /* ── Print ── */
 @media print {
-  .module-request-view .rv-page-actions,
-  .module-request-view .rv-footer {
+  .module-request-view .pl-head-actions,
+  .module-request-view .rv-footer,
+  .module-request-view .rv-link-btn,
+  .module-request-view .rv-doc-preview {
     display: none !important;
   }
 
   .module-request-view,
   .module-request-view .pl-page {
-  min-width: 0;
+    min-width: 0;
     height: auto !important;
     max-height: none !important;
     overflow: visible !important;
     width: 100% !important;
     margin: 0 !important;
+  }
+
+  .module-request-view .rv-ringkasan-side .rv-act {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .module-request-view .rv-tabs :deep(.p-tablist) {
+    display: none !important;
+  }
+
+  .module-request-view .rv-tabs :deep(.p-tabpanels),
+  .module-request-view .rv-tabs :deep(.p-tabpanel) {
+    display: block !important;
   }
 }

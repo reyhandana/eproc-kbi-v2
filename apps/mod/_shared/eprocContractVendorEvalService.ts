@@ -1,3 +1,4 @@
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { mapLegacyContractStatus } from './eprocContractHelpers.js';
@@ -21,7 +22,7 @@ import {
     type ScoreScale,
 } from './eprocContractVendorEvalHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
 
@@ -45,13 +46,13 @@ type ContractColumns = {
 };
 
 /** Grup yang melihat seluruh kontrak tenant. */
-const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'penilai-vendor', 'executive'] as const;
+const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'executive'] as const;
 
 /** Grup yang boleh mengisi dan mengajukan. */
-const EDITOR_GROUPS = ['developer', 'tim-pengadaan', 'penilai-vendor'] as const;
+const EDITOR_GROUPS = ['developer', 'tim-pengadaan'] as const;
 
 /** Grup yang boleh meninjau, menyetujui, dan mengunci. */
-const APPROVER_GROUPS = ['developer', 'tim-pengadaan', 'penilai-vendor'] as const;
+const APPROVER_GROUPS = ['developer', 'tim-pengadaan'] as const;
 
 /** Status kontrak yang boleh dinilai. */
 const EVAL_PHASE = new Set(['active', 'completed', 'suspended', 'closed']);
@@ -69,10 +70,9 @@ function insertedId(rows: unknown, key: string): string {
     return String(first ?? '');
 }
 
-/** tenant_id sesi. */
-function tenantOf(ctx: VendorEvalCtx): string {
+async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(EVAL_MSG.TENANT);
     }
@@ -289,7 +289,7 @@ function mapReviewRow(row: Record<string, unknown>, scores: Record<string, unkno
 /** Akses modul: hitungan dalam lingkup. */
 export async function dataList(knex: Knex, ctx: VendorEvalCtx) {
     await assertEvalTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     let q = knex('vendor_performance_review as r')
@@ -311,7 +311,7 @@ export async function dataList(knex: Knex, ctx: VendorEvalCtx) {
 /** Daftar indikator aktif. Bobot bawaan diisi bila tenant masih kosong. */
 export async function criterionList(knex: Knex, ctx: VendorEvalCtx) {
     await assertEvalTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await ensureDefaultCriteria(knex, tenantId, ctx.userId);
     const rows = await loadActiveCriteria(knex, tenantId);
     return rows.map((row) => ({
@@ -326,7 +326,7 @@ export async function criterionList(knex: Knex, ctx: VendorEvalCtx) {
 /** Satu penilaian beserta skor indikator, dalam lingkup aktor. */
 export async function reviewGet(knex: Knex, ctx: VendorEvalCtx, params: Record<string, unknown>) {
     await assertEvalTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const reviewId = String(params.vendor_performance_review_id ?? params.review_id ?? '').trim();
@@ -406,7 +406,7 @@ export async function reviewGet(knex: Knex, ctx: VendorEvalCtx, params: Record<s
 /** Daftar penilaian beserta nilai indikator pada halaman ini. */
 export async function reviewList(knex: Knex, ctx: VendorEvalCtx, params: Record<string, unknown>) {
     await assertEvalTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const { page, limit, offset } = parsePageLimit(params, 20);
@@ -514,7 +514,7 @@ export async function reviewList(knex: Knex, ctx: VendorEvalCtx, params: Record<
 export async function reviewUpsert(knex: Knex, ctx: VendorEvalCtx, params: Record<string, unknown>) {
     await assertEvalTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, EVAL_MSG.EDIT_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const meta = parseReviewMeta(params);
@@ -620,7 +620,7 @@ async function transition(
     await assertEvalTables(knex);
     const groups = step === 'submit' ? EDITOR_GROUPS : APPROVER_GROUPS;
     await assertGroups(knex, ctx.userId, groups, step === 'submit' ? EVAL_MSG.EDIT_DENIED : EVAL_MSG.APPROVE_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const reviewId = String(params.vendor_performance_review_id ?? params.review_id ?? '').trim();
@@ -695,7 +695,7 @@ export async function reviewFinalize(knex: Knex, ctx: VendorEvalCtx, params: Rec
 /** Rekap nilai final per penyedia. Filter periode dan jenis pekerjaan. */
 export async function vendorScoreSummary(knex: Knex, ctx: VendorEvalCtx, params: Record<string, unknown>) {
     await assertEvalTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const vendorId = String(params.vendor_id ?? '').trim();

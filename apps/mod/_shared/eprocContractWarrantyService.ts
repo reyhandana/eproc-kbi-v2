@@ -1,3 +1,4 @@
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { mapLegacyContractStatus } from './eprocContractHelpers.js';
@@ -19,7 +20,7 @@ import {
     resolveWarrantyStatusFilter,
 } from './eprocContractWarrantyHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { type EprocCtx } from './eprocTenant.js';
 import { ownVendorId } from './eprocTahapContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
@@ -45,7 +46,7 @@ type WarrantyColumns = {
 };
 
 /** Grup yang melihat seluruh kontrak tenant. */
-const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'keu', 'executive', 'pengawas-teknis'] as const;
+const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'executive', 'pengawas-teknis'] as const;
 
 /** Grup yang boleh mencatat masa garansi. */
 const EDITOR_GROUPS = ['developer', 'tim-pengadaan', 'contract-owner'] as const;
@@ -57,7 +58,7 @@ const SUBMITTER_GROUPS = ['developer', 'tim-pengadaan', 'contract-owner', 'vendo
 const RESOLVER_GROUPS = ['developer', 'tim-pengadaan', 'contract-owner', 'pengawas-teknis'] as const;
 
 /** Grup yang boleh melepas retensi. */
-const RETENTION_GROUPS = ['developer', 'tim-pengadaan', 'keu'] as const;
+const RETENTION_GROUPS = ['developer', 'tim-pengadaan'] as const;
 
 /** Status kontrak yang boleh punya masa garansi. */
 const WARRANTY_PHASE = new Set(['active', 'completed', 'suspended', 'closed']);
@@ -99,10 +100,9 @@ function insertedId(rows: unknown, key: string): string {
     return String(first ?? '');
 }
 
-/** tenant_id sesi. */
-function tenantOf(ctx: WarrantyCtx): string {
+async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(WARRANTY_MSG.TENANT);
     }
@@ -332,7 +332,7 @@ async function notifyNearEnds(
 /** Ringkasan akses modul. */
 export async function dataList(knex: Knex, ctx: WarrantyCtx) {
     await assertWarrantyTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     let q = knex('contract_warranty as w').where('w.tenant_id', tenantId);
@@ -360,7 +360,7 @@ export async function dataList(knex: Knex, ctx: WarrantyCtx) {
 /** Daftar masa garansi, ringkasan, dan klaim bila satu baris dipilih. */
 export async function warrantyList(knex: Knex, ctx: WarrantyCtx, params: Record<string, unknown>) {
     await assertWarrantyTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const today = todayUtc();
@@ -490,7 +490,7 @@ export async function warrantyUpsert(knex: Knex, ctx: WarrantyCtx, params: Recor
     await assertWarrantyTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, WARRANTY_MSG.EDIT_DENIED);
     const draft = parseWarrantyUpsert(params);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contract = await fetchContract(knex, tenantId, draft.contractId, scope, columns.pic);
@@ -585,7 +585,7 @@ export async function claimSubmit(knex: Knex, ctx: WarrantyCtx, params: Record<s
     const draft = parseClaimSubmit(params);
     const warrantyId = String(params.contract_warranty_id ?? '').trim();
     if (!/^[0-9a-f-]{36}$/i.test(warrantyId)) throw errValidate(WARRANTY_MSG.ID);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const today = todayUtc();
@@ -637,7 +637,7 @@ export async function claimResolve(knex: Knex, ctx: WarrantyCtx, params: Record<
     const decision = parseClaimResolve(params);
     const claimId = String(params.warranty_claim_id ?? '').trim();
     if (!/^[0-9a-f-]{36}$/i.test(claimId)) throw errValidate(WARRANTY_MSG.ID);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const claim = (await knex('warranty_claim as k')
@@ -671,7 +671,7 @@ export async function retentionRelease(knex: Knex, ctx: WarrantyCtx, params: Rec
     if (!/^[0-9a-f-]{36}$/i.test(warrantyId)) throw errValidate(WARRANTY_MSG.ID);
     const note = String(params.retention_note ?? params.catatan ?? '').trim();
     if (note.length > 2000) throw errValidate(WARRANTY_MSG.NOTE_LONG);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const warranty = (await joinContract(knex('contract_warranty as w').where({ 'w.tenant_id': tenantId, 'w.contract_warranty_id': warrantyId }))

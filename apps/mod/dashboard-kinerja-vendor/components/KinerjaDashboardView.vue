@@ -43,6 +43,12 @@ const props = defineProps({
   dummySelectable: { type: Boolean, default: false },
   /** Data demo sedang dipakai. */
   isDummyActive: { type: Boolean, default: false },
+  /** Tampilkan Select instansi bila user punya lebih dari satu baris user_instansi. */
+  needsInstansiPicker: { type: Boolean, default: false },
+  /** Opsi instansi aktif. */
+  instansiOptions: { type: Array, default: () => [] },
+  /** ID instansi yang sedang dipakai. */
+  activeInstansiId: { type: String, default: '' },
   /** Formatter tanggal global. */
   formatDate: { type: Function, required: true },
   /** Formatter angka global. */
@@ -52,6 +58,7 @@ const props = defineProps({
 /** Event aksi ke orkestrator. */
 const emit = defineEmits([
   'update:dataSource',
+  'instansi-change',
   'apply-filter',
   'select-predikat',
   'refresh',
@@ -244,6 +251,18 @@ function resetFilters() {
         <p v-if="scopeNote" class="dkv-scope-note">{{ scopeNote }}</p>
       </div>
       <div class="dkv-head-actions">
+        <Select
+          v-if="needsInstansiPicker"
+          :model-value="activeInstansiId"
+          :options="instansiOptions"
+          option-label="label"
+          option-value="instansi_id"
+          size="small"
+          placeholder="Instansi"
+          class="dkv-jabatan-select"
+          aria-label="Instansi aktif"
+          @update:model-value="emit('instansi-change', $event)"
+        />
         <span
           class="dkv-mode"
           :class="showDemoMode ? 'dkv-mode--demo' : 'dkv-mode--live'"

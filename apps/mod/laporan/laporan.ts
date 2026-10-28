@@ -3,8 +3,11 @@
  */
 
 import type { Knex } from 'knex';
+import {
+    resolveActorTenantId,
+    userJabatanListForModule,
+} from '../_shared/eprocRequestWorkContext.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     isReportType,
@@ -22,11 +25,14 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
+/** Tenant konfigurasi dari penempatan jabatan aktif. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        return await resolveActorTenantId(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
         throw errValidate(LAPORAN_MSG.TENANT);
     }
 }
@@ -324,27 +330,28 @@ const laporanModule = {
         await ctx.authorize(ctx.moduleId, actionId);
         const key = `${option}.${action}`;
         const p = params ?? {};
-        const tenantId = key === 'data.list' ? '' : tenantOf(ctx);
 
         switch (key) {
+            case 'user_jabatan_list':
+                return userJabatanListForModule(knex, { userId: ctx.userId }, p);
             case 'data.list':
                 return dataList();
             case 'lap.request':
-                return runReport(knex, tenantId, 'request', p);
+                return runReport(knex, await tenantOf(knex, ctx, p), 'request', p);
             case 'lap.pengadaan':
-                return runReport(knex, tenantId, 'pengadaan', p);
+                return runReport(knex, await tenantOf(knex, ctx, p), 'pengadaan', p);
             case 'lap.vendor':
-                return runReport(knex, tenantId, 'vendor', p);
+                return runReport(knex, await tenantOf(knex, ctx, p), 'vendor', p);
             case 'lap.metode_jenis':
-                return runReport(knex, tenantId, 'metode_jenis', p);
+                return runReport(knex, await tenantOf(knex, ctx, p), 'metode_jenis', p);
             case 'lap.kontrak':
-                return runReport(knex, tenantId, 'kontrak', p);
+                return runReport(knex, await tenantOf(knex, ctx, p), 'kontrak', p);
             case 'lap.kinerja':
-                return runReport(knex, tenantId, 'kinerja', p);
+                return runReport(knex, await tenantOf(knex, ctx, p), 'kinerja', p);
             case 'lap.helpdesk':
-                return runReport(knex, tenantId, 'helpdesk', p);
+                return runReport(knex, await tenantOf(knex, ctx, p), 'helpdesk', p);
             case 'lap.export':
-                return lapExport(knex, tenantId, p);
+                return lapExport(knex, await tenantOf(knex, ctx, p), p);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

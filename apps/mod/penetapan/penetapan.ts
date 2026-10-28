@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import {
+    resolveActorTenantId,
+    userJabatanListForModule,
+} from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -27,11 +30,14 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+/** Tenant konfigurasi dari penempatan jabatan aktif. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        return await resolveActorTenantId(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
         throw errValidate(PENETAPAN_MSG.TENANT);
     }
 }
@@ -180,7 +186,7 @@ function parseDasarRanking(raw: unknown): unknown {
 
 /** Ringkasan modul + list penetapan paginasi. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
 
@@ -245,7 +251,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Daftar penetapan (filter paket opsional). */
 async function penetapanList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'penetapan');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const paketId = parseOptionalUuid(params.paket_id);
@@ -289,7 +295,7 @@ async function penetapanList(knex: Knex, ctx: Ctx, params: Record<string, unknow
 /** Detail penetapan + dasar ranking. */
 async function penetapanGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'penetapan');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const penetapanId = parseOptionalUuid(params.penetapan_id);
     const paketId = parseOptionalUuid(params.paket_id);
 
@@ -341,7 +347,7 @@ async function penetapanGet(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Ajukan/ubah rekomendasi pemenang — wajib evaluasi_hasil untuk vendor. */
 async function penetapanRekomendasi(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'penetapan');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id_pemenang, PENETAPAN_MSG.VENDOR_REQUIRED);
     await fetchPaket(knex, tenantId, paketId);
@@ -431,7 +437,7 @@ async function penetapanRekomendasi(knex: Knex, ctx: Ctx, params: Record<string,
 /** Tetapkan pemenang — wajib ada evaluasi_hasil paket; tidak dari lelang otomatis. */
 async function penetapanTetapkan(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'penetapan');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const penetapanId = parseOptionalUuid(params.penetapan_id);
     const paketIdParam = parseOptionalUuid(params.paket_id);
 
@@ -528,7 +534,7 @@ async function penetapanTetapkan(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Daftar PIC per paket. */
 async function picList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'pic');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
 
@@ -552,7 +558,7 @@ async function picList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Assign / ganti PIC aktif — paling banyak satu aktif per paket. */
 async function picAssign(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'pic');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const userId = requireText(params.user_id, PENETAPAN_MSG.PIC_USER_REQUIRED);
     await fetchPaket(knex, tenantId, paketId);
@@ -646,7 +652,7 @@ async function picAssign(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
 /** Picklist paket untuk penetapan. */
 async function penetapanPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
 
     let q = knex('paket as p').where({ 'p.tenant_id': tenantId });
@@ -683,7 +689,7 @@ async function penetapanPaketPicklist(knex: Knex, ctx: Ctx, params: Record<strin
 
 /** Picklist ranking evaluasi_hasil per paket. */
 async function penetapanHasilPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
     return fetchEvaluasiHasilRows(knex, tenantId, paketId);
@@ -701,6 +707,8 @@ export async function handle(
     await ctx.authorize(ctx.moduleId, key);
 
     switch (key) {
+        case 'user_jabatan_list':
+            return userJabatanListForModule(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return dataList(knex, ctx, params);
         case 'penetapan_list':

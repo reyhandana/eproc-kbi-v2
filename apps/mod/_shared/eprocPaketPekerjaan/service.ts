@@ -173,7 +173,7 @@ function toPengumuman(row: Record<string, unknown>, state: ApplyState, sudahAppl
 /** data.list — ringkasan akses + penyedia aktif. */
 export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const actor = await resolveActor(knex, ctx, params, false);
     const vs = await loadVendorState(knex, tenantId, actor.vendorId);
     return { ok: true, vendor_id: actor.vendorId, vendor_nama: vs.nama, vendor_aktif: vs.aktif, diblacklist: vs.diblacklist };
@@ -182,7 +182,7 @@ export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** pengumuman.list — paket tender terbuka yang sedang/telah diumumkan, sesuai KBLI penyedia. */
 export async function pengumumanList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const actor = await resolveActor(knex, ctx, params, false);
     const vs = await loadVendorState(knex, tenantId, actor.vendorId);
     const { page, limit, offset } = parsePageLimit(params);
@@ -242,7 +242,7 @@ async function buildDetail(knex: Knex, tenantId: string, row: Record<string, unk
 /** pengumuman.get — detail pengumuman satu paket. */
 export async function pengumumanGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const actor = await resolveActor(knex, ctx, params, false);
     const vs = await loadVendorState(knex, tenantId, actor.vendorId);
     const row = await loadPaketRow(knex, tenantId, needUuid(params.paket_id));
@@ -254,7 +254,7 @@ export async function pengumumanGet(knex: Knex, ctx: Ctx, params: Record<string,
 /** apply.get — data wizard: pengumuman, persyaratan, dokumen profil penyedia, teks pakta. */
 export async function applyGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const actor = await resolveActor(knex, ctx, params, true);
     const vs = await loadVendorState(knex, tenantId, actor.vendorId);
     const row = await loadPaketRow(knex, tenantId, needUuid(params.paket_id));
@@ -272,7 +272,7 @@ export async function applyGet(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** apply.dokumen_upload — unggah berkas persyaratan ke folder penyedia (belum terkait apply sampai dikirim). */
 export async function applyDokumenUpload(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const actor = await resolveActor(knex, ctx, params, true);
     const vendorId = actor.vendorId as string;
     const vs = await loadVendorState(knex, tenantId, vendorId);
@@ -289,7 +289,7 @@ export async function applyDokumenUpload(knex: Knex, ctx: Ctx, params: Record<st
 /** apply.submit — validasi ulang lalu simpan apply + persyaratan + keikutsertaan secara atomik. */
 export async function applySubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const actor = await resolveActor(knex, ctx, params, true);
     const vendorId = actor.vendorId as string;
     const paketId = needUuid(params.paket_id);
@@ -434,7 +434,7 @@ function withStatus(r: Record<string, unknown>, vendorId: string): Record<string
 /** saya.list — paket yang diikuti/diundang beserta ringkasan. */
 export async function sayaList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const actor = await resolveActor(knex, ctx, params, true);
     const vendorId = actor.vendorId as string;
     const { page, limit, offset } = parsePageLimit(params);
@@ -457,7 +457,7 @@ export async function sayaList(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** saya.get — detail keikutsertaan: persyaratan terkirim, persetujuan pakta, dan progres tahap (tanpa HPS). */
 export async function sayaGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const actor = await resolveActor(knex, ctx, params, true);
     const vendorId = actor.vendorId as string;
     const paketId = needUuid(params.paket_id);

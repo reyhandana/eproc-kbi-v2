@@ -3,6 +3,7 @@
 // IMPORTS
 // ============================================================
 import { computed, onMounted, ref } from 'vue';
+import { useRequestWorkContext } from '@/composables/useRequestWorkContext';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
@@ -48,6 +49,17 @@ const { formatUserFacingError, formatDate, formatRupiah } = useUtils();
 const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
 /** Paginasi server-side. */
 const { first, limit, rowsPerPageOptions } = useFwTablePagination();
+/** Konteks jabatan aktif (scope list). */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextReady,
+  workContextError,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useRequestWorkContext(props.moduleId);
 
 // ============================================================
 // STATE
@@ -100,6 +112,23 @@ const statusSelect = computed(() => [
   { label: 'Semua Status', value: '' },
   ...STATUS_ORDER.map((s) => ({ label: statusLabel(s), value: s })),
 ]);
+/** Opsi Select jabatan aktif (multi penempatan). */
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+/** v-model jabatan + reload list saat ganti penempatan. */
+const jabatanFilter = computed({
+  get: () => activeUserJabatanId.value,
+  set: (v) => {
+    setActiveUserJabatanId(v);
+    filterUnit.value = '';
+    first.value = 0;
+    void loadRows();
+  },
+});
 
 /** Kartu: total berjalan (tanpa filter status). */
 const jumlahTotal = computed(() => Object.values(statusCounts.value).reduce((a, b) => a + Number(b), 0));
@@ -153,12 +182,12 @@ function hpsText(row) {
 
 /** Parameter filter ke server. */
 function filterParams() {
-  return {
+  return withWorkContext({
     tahun: filterTahun.value || undefined,
     organisasi_id: filterUnit.value || undefined,
     status: filterStatus.value || undefined,
     keyword: appliedKeyword.value || undefined,
-  };
+  });
 }
 
 // ============================================================
@@ -167,6 +196,11 @@ function filterParams() {
 /** Muat daftar PR berjalan. */
 async function loadRows() {
   appliedKeyword.value = keyword.value.trim();
+  if (!workContextReady.value) {
+    rows.value = [];
+    total.value = 0;
+    return;
+  }
   if (!can('monitor_list')) {
     rows.value = [];
     total.value = 0;
@@ -282,9 +316,22 @@ async function exportCsv() {
 // ============================================================
 // LIFECYCLE
 // ============================================================
-onMounted(loadRows);
+/** Muat jabatan lalu daftar monitoring. */
+async function initList() {
+  const ok = await loadJabatanOptions();
+  if (!ok) {
+    emit('error', workContextError.value || 'Penempatan jabatan belum siap.');
+    return;
+  }
+  emit('error', '');
+  await loadRows();
+}
 
-defineExpose({ reload: loadRows });
+onMounted(() => {
+  void initList();
+});
+
+defineExpose({ reload: loadRows, withWorkContext, workContextReady });
 </script>
 
 <template>
@@ -357,6 +404,20 @@ defineExpose({ reload: loadRows });
     </section>
 
     <section class="pl-filters">
+      <div v-if="needsJabatanPicker" class="pl-filter pl-filter--jabatan">
+        <label for="rm-f-jabatan">Jabatan aktif</label>
+        <Select
+          id="rm-f-jabatan"
+          v-model="jabatanFilter"
+          :options="jabatanSelect"
+          option-label="label"
+          option-value="value"
+          filter
+          size="small"
+          placeholder="Pilih jabatan aktif"
+          class="w-full"
+        />
+      </div>
       <div class="pl-filter">
         <label for="rm-f-tahun">Tahun</label>
         <Select id="rm-f-tahun" v-model="filterTahun" :options="tahunOptions" option-label="label" option-value="value" size="small" placeholder="Semua Tahun" class="w-full" @change="applyFilters" />

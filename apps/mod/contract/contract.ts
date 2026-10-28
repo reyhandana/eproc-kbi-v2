@@ -26,7 +26,7 @@ export async function handle(
 
     switch (key) {
         case 'data_list':
-            return dataList(knex, ctx);
+            return dataList(knex, ctx, params);
         case 'contract_list':
             return contractList(knex, ctx, params);
         case 'contract_get':

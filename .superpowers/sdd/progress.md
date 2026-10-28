@@ -90,3 +90,64 @@ Task 7: complete (commits d93b082..974b96e, review clean)
 Status: CODE COMPLETE — await SQL apply confirm
 Final review: merge-ready after SQL (Important: tahap SQL lower bound perf; vendor all-tahap by design)
 Finish option 1: already on development (ahead 11 of origin); no merge needed.
+
+
+## Feature: dashboard-procurement prioritas + charts
+Plan: docs/superpowers/plans/2026-10-27-dashboard-procurement-prioritas-charts.md
+Spec: docs/superpowers/specs/2026-10-27-dashboard-procurement-prioritas-charts-design.md
+Started: 2026-10-27
+BASE: dd96d7edda18518863570f3f24ea9e7bc561b502
+Status: IN_PROGRESS
+Task 1: complete (commits dd96d7e..38e1e04, review clean)
+Minor carry: toIsoDay ISO-with-time UTC edge; no dedicated toIsoDay tests
+Task 2: complete (commits 38e1e04..3101b22, review clean)
+Minor carry: report said 7 hari lewat vs helper 8; live TS until Task 3
+Task 3: complete (commits 3101b22..56c3f24, review clean after Important fixes)
+Minor carry: tenggatSortExpr ::date vs UTC edge
+Task 4: complete (commits 56c3f24..cc4195a, review clean)
+Important carry: manual browser smoke pending user
+Minor carry: baseChartOptions comment still says lima
+Task 5: complete (commits cc4195a..5c68a60, review clean)
+Status: CODE COMPLETE — await final review + user browser smoke
+Final fix: 6761a63 (SPEC hps_metode, UTC tenggat, comment)
+Status: CODE COMPLETE — merge-ready with nits; user browser smoke recommended
+Feature commits: 38e1e04..6761a63
+
+## Feature: dashboard home pengadaan
+Plan: docs/superpowers/plans/2026-10-27-dashboard-home-pengadaan.md
+Spec: docs/superpowers/specs/2026-10-27-dashboard-home-pengadaan-design.md
+Started: 2026-10-27
+BASE: ccf9ef0b1e32c75fad2301417cb70c93279340db
+Status: IN_PROGRESS
+Constraint: no commit unless user asks; no SQL exec without confirm
+Task 1: complete (working tree helpers.ts + helpers.test.ts, review clean)
+Minor carry: STATUS_SELESAI not exported (not needed); STATUS_LABEL/TIPE_TO_MODULE comment; untested toIsoDay/ember/labelTipe/moduleIdFromDeepLink
+Task 2: complete (dashboardDummy.ts + dummy test, review clean)
+Minor carry: leftover getDashboardSummaryDummy imports — Task 3 must replace facade
+Task 3: complete (handler + facade + live stub + contract test, review clean)
+Minor carry: stub sections []; unit_nama ''; Vue still old
+Task 4: complete (dashboardServiceLive.ts PIC+WME, review clean)
+Minor carry: danger card only past tenggat; live query untested vs DB
+Task 5: complete (Vue home + CSS + deletes, review clean)
+Minor carry: greeting uses auth.nama; leftover unused CSS; no browser smoke
+Task 6: complete (378 SQL written, not executed, review clean)
+Minor carry: 377 prerequisite; fw_user_has_* overrides not cleared
+Task 7: complete (SPEC + CHANGELOG, review by controller — matches brief)
+Status: CODE COMPLETE — await SQL 378 confirm + final review
+Final review: Important fixed (unit_nama struktur, HPS caption, selesai year fallback)
+SQL 378: APPLIED 2026-10-27 integra_app/eproc
+
+## Feature: home persona (`home-*`)
+Plan: docs/superpowers/plans/2026-10-28-home-persona.md
+Spec: docs/superpowers/specs/2026-10-28-home-persona-design.md
+Started: 2026-10-28
+BASE: working tree (no per-task commits — plan forbids commit unless user asks)
+SQL numbering: 422–424 taken → start 425
+Status: IN_PROGRESS
+Task 1: complete (home-unit-pemohon, SQL 425, review Important changelog 424→425 fixed)
+Minor carry: daftar kerja button-only; dummy stale-draft module_id request-edit vs live request; UTC year in live stats
+Task 2: complete (home-approver, SQL 426, Important: no swallow pending; aktivitas WME tenant)
+Minor carry: beban double-count; truncated entity_id titles; Lihat semua always request-approval; deep-link to request/plan not approval modules
+Task 3: complete (home-approver-pengadaan, SQL 429 after 427/428 collision, review Approved)
+Minor carry: akses cepat procurement-paket-view tanpa PK
+Task 4: in progress

@@ -1,0 +1,20 @@
+/* Modul workflow-edit — halaman ubah rancangan (tab penuh). */
+
+.module-workflow-edit {
+  height: 100%;
+  overflow: hidden;
+}
+
+.module-workflow-edit .wf-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.module-workflow-edit .wf-page > * {
+  flex: 0 0 auto;
+}
+
+.module-workflow-edit .wf-flow-card {
+  min-height: 24rem;
+}

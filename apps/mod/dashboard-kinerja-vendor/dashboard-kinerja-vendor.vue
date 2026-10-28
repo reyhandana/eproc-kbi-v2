@@ -5,6 +5,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorInstansiContext } from '@/composables/useActorInstansiContext';
 import { useApi } from '@/composables/useApi';
 import { useFwDashboardSource } from '@/composables/useFwDashboardSource';
 import { useRbac } from '@/composables/useRbac';
@@ -25,6 +26,17 @@ const auth = useAuthStore();
 const modulesStore = useModulesStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
   useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
+/** Konteks instansi aktif untuk tenant konfigurasi (bukan meta sesi). */
+const {
+  instansiOptions,
+  activeInstansiId,
+  workContextReady,
+  workContextError,
+  needsInstansiPicker,
+  loadInstansiOptions,
+  setActiveInstansiId,
+  withWorkContext,
+} = useActorInstansiContext(MODULE_ID);
 
 /** Opsi tahun, predikat, jenis, dan lingkup akses. */
 const options = ref({ tahun_options: [], predikat: [], jenis: [], scope: null });
@@ -77,9 +89,23 @@ const breadcrumbCurrent = computed(() => {
   return match ? match[1] : moduleTitle.value;
 });
 
-/** Gabungkan filter dengan metadata sumber dashboard. */
+/** Opsi Select instansi bila user punya lebih dari satu baris user_instansi. */
+const instansiSelectOptions = computed(() =>
+  instansiOptions.value.map((row) => ({
+    instansi_id: row.instansi_id,
+    label: String(row.instansi_singkat || row.instansi_nama || row.instansi_kode || row.instansi_id),
+  })),
+);
+
+/** Gabungkan filter dengan jabatan aktif dan metadata sumber dashboard. */
 function requestPayload(extra = {}) {
-  return apiPayload({ ...filter, ...extra });
+  return apiPayload(withWorkContext({ ...filter, ...extra }));
+}
+
+/** Ganti instansi aktif lalu muat ulang agregat tenant. */
+function onInstansiChange(id) {
+  setActiveInstansiId(id);
+  void loadDashboard({ includeOptions: true });
 }
 
 /** Muat opsi filter serta lingkup akses. */
@@ -186,11 +212,20 @@ function openEval(row) {
 
 watch(dataSource, () => {
   page.page = 1;
-  void loadDashboard({ includeOptions: true });
+  if (workContextReady.value) void loadDashboard({ includeOptions: true });
 });
 
-onMounted(() => {
-  void loadDashboard({ includeOptions: true });
+onMounted(async () => {
+  await loadInstansiOptions();
+  if (workContextReady.value) {
+    void loadDashboard({ includeOptions: true });
+  } else if (workContextError.value) {
+    pageError.value = workContextError.value;
+  }
+});
+
+watch(workContextReady, (ready) => {
+  if (ready) void loadDashboard({ includeOptions: true });
 });
 </script>
 
@@ -217,8 +252,12 @@ onMounted(() => {
       :source-options="sourceOptions"
       :dummy-selectable="dummySelectable"
       :is-dummy-active="isDummyActive"
+      :needs-instansi-picker="needsInstansiPicker"
+      :instansi-options="instansiSelectOptions"
+      :active-instansi-id="activeInstansiId"
       :format-date="formatDate"
       :format-number="formatNumber"
+      @instansi-change="onInstansiChange"
       @apply-filter="applyFilter"
       @select-predikat="selectPredikat"
       @refresh="loadDashboard({ includeOptions: true })"

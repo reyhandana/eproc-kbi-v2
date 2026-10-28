@@ -1,5 +1,12 @@
 # Changelog: vendor-usulan-edit
 
+## 2026-10-28 — actor work context
+
+### Changed
+
+- Form memakai `user_jabatan_id` (payload dari daftar atau picker otomatis) untuk resolve tenant.
+
+
 ## 2026-10-23 — justifikasi usulan
 
 ### Added

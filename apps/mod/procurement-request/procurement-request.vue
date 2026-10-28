@@ -93,11 +93,11 @@ const publishAt = ref(null);
 // ============================================================
 // AKSI
 // ============================================================
-/** Ajukan persetujuan setelah konfirmasi. */
+/** Ajukan review setelah konfirmasi. */
 async function handleSubmit(row) {
   const ok = await confirm(
-    'Ajukan untuk persetujuan?',
-    `Paket "${row.proc_req_judul}" akan dikirim ke approver dan tidak dapat diubah sampai ada keputusan.`,
+    'Ajukan Review?',
+    `Paket "${row.proc_req_judul}" akan dikirim ke Kepala Divisi Pengadaan untuk ditinjau dan tidak dapat diubah sampai ada keputusan.`,
     'Ya, ajukan',
   );
   if (!ok) return;

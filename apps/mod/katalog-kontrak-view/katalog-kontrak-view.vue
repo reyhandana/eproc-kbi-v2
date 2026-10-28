@@ -8,6 +8,7 @@ import Textarea from 'primevue/textarea';
 import AppFileDropzone from '@/components/ui/AppFileDropzone.vue';
 import AppModalDialog from '@/components/ui/AppModalDialog.vue';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
@@ -29,6 +30,26 @@ const SUMBER_LABEL = { langsung: 'Beli langsung', penawaran: 'Hasil penawaran' }
 
 /** API. */
 const { module, moduleWithFiles } = useApi();
+/** Konteks jabatan (dari payload tab atau picker otomatis). */
+const { withWorkContext, loadJabatanOptions, setActiveUserJabatanId, workContextError } =
+    useActorWorkContext(MODULE_ID);
+/** API dengan user_jabatan_id. */
+function api(option, action, data = {}) {
+    return module(MODULE_ID, option, action, withWorkContext(data));
+}
+/** Upload berkas dengan user_jabatan_id. */
+function apiWithFiles(option, action, data = {}, files = {}) {
+    return moduleWithFiles(MODULE_ID, option, action, withWorkContext(data), files);
+}
+/** Siapkan jabatan dari payload atau daftar penempatan. */
+async function ensureWorkContext() {
+    const fromPayload = String(props.payload?.user_jabatan_id ?? '').trim();
+    if (fromPayload) {
+        setActiveUserJabatanId(fromPayload);
+        return true;
+    }
+    return loadJabatanOptions();
+}
 const toast = useToast();
 const { confirm } = useSwal();
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
@@ -76,7 +97,7 @@ async function loadDetail() {
     pageError.value = '';
     dokumenError.value = '';
     try {
-        const res = await module(MODULE_ID, 'kontrak', 'get', { katalog_kontrak_id: id });
+        const res = await api( 'kontrak', 'get', { katalog_kontrak_id: id });
         detail.value = res.result?.result ?? res.result;
     } catch (e) {
         pageError.value = formatUserFacingError(e);
@@ -106,7 +127,7 @@ async function submitAction() {
     acting.value = true;
     try {
         const action = actionMode.value === 'complete' ? 'complete' : 'cancel';
-        const res = await module(MODULE_ID, 'kontrak', action, {
+        const res = await api( 'kontrak', action, {
             katalog_kontrak_id: kontrakId.value,
             catatan: actionCatatan.value,
         });
@@ -126,8 +147,7 @@ async function handleDokumenSelect(file) {
     uploading.value = true;
     dokumenError.value = '';
     try {
-        const res = await moduleWithFiles(
-            MODULE_ID,
+        const res = await apiWithFiles(
             'kontrak',
             'dokumen_upload',
             { katalog_kontrak_id: kontrakId.value },
@@ -154,7 +174,7 @@ async function handleDokumenDelete(row) {
     const ok = await confirm('Hapus dokumen?', 'Berkas akan dihapus dari kontrak katalog.', 'Hapus');
     if (!ok) return;
     try {
-        const res = await module(MODULE_ID, 'kontrak', 'dokumen_delete', {
+        const res = await api( 'kontrak', 'dokumen_delete', {
             katalog_kontrak_dokumen_id: id,
         });
         toast.success(res.message || 'Dokumen dihapus.');
@@ -166,7 +186,12 @@ async function handleDokumenDelete(row) {
 
 watch(
     () => props.payload?.katalog_kontrak_id,
-    () => {
+    async () => {
+        const ok = await ensureWorkContext();
+        if (!ok) {
+            pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+            return;
+        }
         void loadDetail();
     },
     { immediate: true },

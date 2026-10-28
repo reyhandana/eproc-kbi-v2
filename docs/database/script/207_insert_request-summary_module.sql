@@ -4,7 +4,7 @@
 -- Schema target: DB_PG_SCHEMA di apps/api/.env (v_schema_default: eproc)
 -- Prasyarat: tabel request, request_lingkup, request_lingkup_item
 -- Menu     : 010;Procurement — sort 12 (setelah Request Masuk)
--- Grup     : developer + tim-pengadaan (penuh); approver + executive (baca)
+-- Grup     : developer + tim-pengadaan (penuh); executive (baca); approver dicabut skrip 402
 --
 -- Idempoten. Eksekusi setelah konfirmasi:
 --   ./script/run-pg-sql.sh docs/database/script/207_insert_request-summary_module.sql
@@ -71,7 +71,7 @@ BEGIN
             updated_at = NOW()
     $sql$, v_schema);
 
-    FOREACH v_gid IN ARRAY ARRAY['developer', 'tim-pengadaan', 'approver', 'executive']
+    FOREACH v_gid IN ARRAY ARRAY['developer', 'tim-pengadaan', 'executive']
     LOOP
         EXECUTE format($sql$
             INSERT INTO %1$I.fw_group_has_modules (group_id, module_id, created_at, updated_at)

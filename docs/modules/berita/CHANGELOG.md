@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — RBAC pengelola saja
+
+### Changed
+- Grant modul `berita` (dan `berita-entry`) hanya `developer`, `admin-sistem`, `tim-pengadaan` — skrip `425_berita_rbac_pengelola_only.sql`; matriks `351` / vendor `345` diselaraskan.
+- Pembaca tetap lewat `inbox` + `berita-view`.
+
 ## 2026-10-26
 
 ### Added

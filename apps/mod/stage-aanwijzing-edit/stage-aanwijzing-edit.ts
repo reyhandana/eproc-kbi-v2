@@ -1,4 +1,6 @@
 import type { Knex } from 'knex';
+import type { TahapCtx } from '../_shared/eprocTahapContext.js';
+import type { EprocCtx } from '../_shared/eprocTenant.js';
 import { aanwijzingBatal, berkasDelete, berkasUpload } from '../_shared/eprocAanwijzingService.js';
 import { aanwijzingFormGet, aanwijzingFormSave, dataList } from './aanwijzing-edit-service.js';
 
@@ -25,15 +27,15 @@ export async function handle(
         case 'data_list':
             return dataList();
         case 'aanwijzing_get':
-            return aanwijzingFormGet(knex, ctx, params);
+            return aanwijzingFormGet(knex, ctx as EprocCtx, params);
         case 'aanwijzing_save':
-            return aanwijzingFormSave(knex, ctx, params);
+            return aanwijzingFormSave(knex, ctx as EprocCtx, params);
         case 'aanwijzing_batal':
-            return aanwijzingBatal(knex, ctx, params);
+            return aanwijzingBatal(knex, ctx as TahapCtx, params);
         case 'aanwijzing_berkas_upload':
-            return berkasUpload(knex, ctx, { ...params, jenis: params.jenis ?? 'materi' });
+            return berkasUpload(knex, ctx as TahapCtx, { ...params, jenis: params.jenis ?? 'materi' });
         case 'aanwijzing_berkas_delete':
-            return berkasDelete(knex, ctx, params);
+            return berkasDelete(knex, ctx as TahapCtx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

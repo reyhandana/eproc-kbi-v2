@@ -1,6 +1,11 @@
 import type { Knex } from 'knex';
+import {
+    applyInstansiVisibility,
+    listUserJabatanForRequest,
+    resolveRequestWorkContext,
+    type RequestWorkContext,
+} from '../_shared/eprocRequestWorkContext.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -24,13 +29,9 @@ type Params = Record<string, unknown>;
 /** Tahun PR. */
 const REQUEST_TAHUN_SQL = 'EXTRACT(YEAR FROM COALESCE(r.request_tanggal, r.created_at))::int';
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** Konteks jabatan aktif dari payload. */
+async function workOf(knex: Knex, ctx: Ctx, params: Params = {}): Promise<RequestWorkContext> {
+    return resolveRequestWorkContext(knex, { userId: ctx.userId }, params);
 }
 
 /** Ambil angka count/sum Knex. */
@@ -52,10 +53,30 @@ async function dataList(_knex: Knex, _ctx: Ctx) {
     return { ok: true };
 }
 
-/** Daftar baris kebutuhan lintas PR + summary kartu. */
+/** Query item kebutuhan dari PR disetujui se-instansi (join `org` wajib). */
+function baseApprovedItemsAtInstansi(knex: Knex, instansiId: string): Knex.QueryBuilder {
+    return applyInstansiVisibility(
+        knex('request_lingkup_item as li')
+            .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
+            .join('request as r', 'r.request_id', 'l.request_id')
+            .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id')
+            .where({ 'r.request_status': 'disetujui' }),
+        instansiId,
+    );
+}
+
+/** Daftar baris kebutuhan lintas PR + summary kartu (seluruh unit se-instansi). */
 async function summaryList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const work = await workOf(knex, ctx, params);
+    if (!work.instansi_id) {
+        throw errValidate(SUMMARY_MSG.TENANT_MISSING);
+    }
+    const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
+    const hasOrgTable = hasOrgCol && (await knex.schema.hasTable(STR_TABLE.organisasi));
+    if (!hasOrgTable) {
+        throw errValidate(SUMMARY_MSG.NOT_AVAILABLE);
+    }
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const unitId = String(params.organisasi_id ?? '').trim();
@@ -64,21 +85,12 @@ async function summaryList(knex: Knex, ctx: Ctx, params: Params) {
 
     const hasTanggal = await knex.schema.hasColumn('request', 'request_tanggal');
     const hasNomor = await knex.schema.hasColumn('request', 'request_nomor');
-    const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
-    const hasOrgTable = hasOrgCol && (await knex.schema.hasTable(STR_TABLE.organisasi));
     const hasDetail = await knex.schema.hasTable('request_detail');
     const hasJenisCol = hasDetail && (await knex.schema.hasColumn('request_detail', 'request_jenis_kontrak'));
     const hasSpec = await knex.schema.hasColumn('request_lingkup_item', 'request_lingkup_item_spesifikasi');
 
-    // Hanya PR yang sudah disetujui (sumber kebutuhan untuk pengadaan).
-    let q = knex('request_lingkup_item as li')
-        .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
-        .join('request as r', 'r.request_id', 'l.request_id')
-        .where({ 'r.tenant_id': tenantId, 'r.request_status': 'disetujui' });
-
-    if (hasOrgTable) {
-        q = q.leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id');
-    }
+    // Hanya PR yang sudah disetujui (sumber kebutuhan untuk pengadaan), lintas unit se-instansi.
+    let q = baseApprovedItemsAtInstansi(knex, work.instansi_id);
     if (hasDetail) {
         q = q.leftJoin('request_detail as d', 'd.request_id', 'r.request_id');
     }
@@ -93,7 +105,7 @@ async function summaryList(knex: Knex, ctx: Ctx, params: Params) {
             [tahun],
         );
     }
-    if (unitId !== '' && hasOrgCol) {
+    if (unitId !== '') {
         q = q.andWhere('r.organisasi_id', unitId);
     }
 
@@ -112,20 +124,14 @@ async function summaryList(knex: Knex, ctx: Ctx, params: Params) {
         'li.request_lingkup_item_nama',
         'l.request_lingkup_nama',
         'r.request_judul',
+        'org.organisasi_nama',
     ];
     if (hasNomor) kwCols.push('r.request_nomor');
-    if (hasOrgTable) kwCols.push('org.organisasi_nama');
     if (hasSpec) kwCols.push('li.request_lingkup_item_spesifikasi');
     q = applyKeywordIlike(q, keyword, kwCols);
 
     // Ringkasan kartu: PR disetujui saja + filter aktif (kecuali jenis kontrak).
-    let sumQ = knex('request_lingkup_item as li')
-        .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
-        .join('request as r', 'r.request_id', 'l.request_id')
-        .where({ 'r.tenant_id': tenantId, 'r.request_status': 'disetujui' });
-    if (hasOrgTable) {
-        sumQ = sumQ.leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id');
-    }
+    let sumQ = baseApprovedItemsAtInstansi(knex, work.instansi_id);
     if (hasDetail) {
         sumQ = sumQ.leftJoin('request_detail as d', 'd.request_id', 'r.request_id');
     }
@@ -136,7 +142,7 @@ async function summaryList(knex: Knex, ctx: Ctx, params: Params) {
             [tahun],
         );
     }
-    if (unitId !== '' && hasOrgCol) {
+    if (unitId !== '') {
         sumQ = sumQ.andWhere('r.organisasi_id', unitId);
     }
     sumQ = applyKeywordIlike(sumQ, keyword, kwCols);
@@ -194,35 +200,39 @@ async function summaryList(knex: Knex, ctx: Ctx, params: Params) {
         statusCounts[String(r.request_status)] = countNum(r);
     }
 
-    // Opsi filter.
+    // Opsi filter (se-instansi).
     const tahunOpts = hasTanggal
-        ? ((await knex('request as r')
-              .where({ 'r.tenant_id': tenantId, 'r.request_status': 'disetujui' })
-              .whereNotNull('r.request_tanggal')
+        ? ((await applyInstansiVisibility(
+              knex('request as r')
+                  .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id')
+                  .where({ 'r.request_status': 'disetujui' })
+                  .whereNotNull('r.request_tanggal'),
+              work.instansi_id,
+          )
               .distinct(knex.raw(`${REQUEST_TAHUN_SQL} as tahun`))
               .orderBy('tahun', 'desc')) as { tahun: number }[])
         : [];
     const tahun_options = tahunOpts.map((t) => Number(t.tahun)).filter((n) => Number.isFinite(n));
 
-    let unit_options: { organisasi_id: string; organisasi_nama: string }[] = [];
-    if (hasOrgTable) {
-        unit_options = (await knex('request as r')
+    const unit_options = (await applyInstansiVisibility(
+        knex('request as r')
             .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id')
-            .where({ 'r.tenant_id': tenantId, 'r.request_status': 'disetujui' })
-            .whereNotNull('r.organisasi_id')
-            .groupBy('org.organisasi_id', 'org.organisasi_nama')
-            .orderBy('org.organisasi_nama')
-            .select('org.organisasi_id', 'org.organisasi_nama')) as {
-            organisasi_id: string;
-            organisasi_nama: string;
-        }[];
-    }
+            .where({ 'r.request_status': 'disetujui' })
+            .whereNotNull('r.organisasi_id'),
+        work.instansi_id,
+    )
+        .groupBy('org.organisasi_id', 'org.organisasi_nama')
+        .orderBy('org.organisasi_nama')
+        .select('org.organisasi_id', 'org.organisasi_nama')) as {
+        organisasi_id: string;
+        organisasi_nama: string;
+    }[];
 
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
 
     const sort = resolveSummarySort(params.sort_field, params.sort_order, {
-        hasUnit: hasOrgTable,
+        hasUnit: true,
         hasNomor,
         hasTanggal,
     });
@@ -261,7 +271,7 @@ async function summaryList(knex: Knex, ctx: Ctx, params: Params) {
         selectCols.push('r.request_prioritas');
     }
     if (hasJenisCol) selectCols.push('d.request_jenis_kontrak');
-    if (hasOrgTable) selectCols.push(knex.raw('org.organisasi_nama as unit_nama'));
+    selectCols.push(knex.raw('org.organisasi_nama as unit_nama'));
 
     const rows = (await ordered
         .clone()
@@ -303,6 +313,8 @@ const requestSummaryModule = {
         switch (key) {
             case 'data.list':
                 return dataList(knex, ctx);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             case 'summary.list':
                 return summaryList(knex, ctx, params);
             default:

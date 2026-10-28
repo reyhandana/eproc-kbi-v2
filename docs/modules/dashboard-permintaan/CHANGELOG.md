@@ -1,5 +1,16 @@
 # Changelog — dashboard-permintaan
 
+## [2026-10-28]
+
+### Fixed
+
+- Query live PR tidak lagi memakai `request.tenant_id` (kolom sudah di-drop skrip 386). Scope tenant lewat `organisasi.tenant_id`.
+
+### Changed
+
+- Grant RBAC grup `approver` dicabut — skrip `397_approver_revoke_dashboard-permintaan_rbac.sql` (`first_load_module` approver dari `dashboard-permintaan` → `request-approval` bila masih terpasang).
+- Grant RBAC grup `unit-pemohon` dicabut — skrip `391_unit_pemohon_dashboard_rbac.sql` (beranda unit pemohon → modul `dashboard`).
+
 ## [2026-10-27]
 
 ### Changed

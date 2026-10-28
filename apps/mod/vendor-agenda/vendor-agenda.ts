@@ -13,14 +13,10 @@ import {
     type AgendaTahapRow,
     type FcEvent,
 } from '../_shared/eprocPaketAgendaHelpers.js';
-import { ownVendorId, tenantOf, type TahapCtx } from '../_shared/eprocTahapContext.js';
+import { type TahapCtx } from '../_shared/eprocTahapContext.js';
+import { requireVendorActor } from '../_shared/eprocVendorHelpers.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
-
-/** Pesan user-facing khusus modul ini. */
-const VENDOR_AGENDA_MSG = {
-    NOT_LINKED: 'Akun Anda belum terhubung dengan data penyedia. Hubungi pengelola pengadaan.',
-} as const;
 
 /** Subquery paket_id yang mengundang penyedia di tenant ini (own-data). */
 function undanganPaketIds(knex: Knex, tenantId: string, vendorId: string): Knex.QueryBuilder {
@@ -126,10 +122,9 @@ async function dataList(knex: Knex, ctx: TahapCtx, params: Record<string, unknow
     } catch {
         throw errValidate(AGENDA_MSG.RANGE);
     }
-    const tenantId = tenantOf(ctx);
-    // Own-data: hanya paket tempat penyedia akun ini diundang.
-    const vendorId = await ownVendorId(knex, ctx.userId);
-    if (!vendorId) throw errValidate(VENDOR_AGENDA_MSG.NOT_LINKED);
+    const link = await requireVendorActor(knex, ctx.userId);
+    const tenantId = link.tenant_id;
+    const vendorId = link.vendor_id;
     if (!(await knex.schema.hasTable('tender_undangan'))) return [];
     const keyword = String(params.keyword ?? '').trim();
 

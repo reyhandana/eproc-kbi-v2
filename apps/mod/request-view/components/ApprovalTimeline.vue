@@ -14,6 +14,7 @@ const { formatDate } = useUtils();
 
 /** Label status langkah. */
 const STEP_LABEL = {
+  diajukan: 'Diajukan',
   menunggu: 'Menunggu',
   tertunda: 'Belum giliran',
   disetujui: 'Disetujui',
@@ -24,6 +25,7 @@ const STEP_LABEL = {
 
 /** Nada warna per status langkah. */
 const STEP_TONE = {
+  diajukan: 'active',
   menunggu: 'warn',
   tertunda: 'inactive',
   disetujui: 'active',
@@ -34,6 +36,7 @@ const STEP_TONE = {
 
 /** Ikon status langkah pada lingkaran. */
 const STEP_ICON = {
+  diajukan: 'pi pi-check',
   menunggu: 'pi pi-clock',
   tertunda: 'pi pi-minus',
   disetujui: 'pi pi-check',

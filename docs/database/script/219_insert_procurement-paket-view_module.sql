@@ -4,7 +4,7 @@
 -- Schema target: DB_PG_SCHEMA di apps/api/.env (v_schema_default: eproc)
 -- Prasyarat: modul procurement-request (139), tabel proc_req
 -- Menu     : sama grup Pre Procurement / Procurement; onmenu=0 (panel tab)
--- Grup     : developer + tim-pengadaan (penuh); approver + executive (baca get)
+-- Grup     : developer + tim-pengadaan (penuh); executive (baca get); approver dicabut skrip 402
 --
 -- Idempoten. Eksekusi setelah konfirmasi:
 --   ./script/run-pg-sql.sh docs/database/script/219_insert_procurement-paket-view_module.sql
@@ -95,7 +95,7 @@ BEGIN
         $sql$, v_schema, v_gid, v_mid);
     END LOOP;
 
-    FOREACH v_gid IN ARRAY ARRAY['approver', 'executive']
+    FOREACH v_gid IN ARRAY ARRAY['executive']
     LOOP
         EXECUTE format($sql$
             INSERT INTO %1$I.fw_group_has_modules (group_id, module_id, created_at, updated_at)

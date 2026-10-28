@@ -3,7 +3,10 @@
  */
 
 import type { Knex } from 'knex';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import {
+    dashboardInstansiPicklist,
+    dashboardTenantOf,
+} from '../_shared/eprocDashboardInstansi.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { getPopulasiOptions, getPopulasiSummary, listPopulasiVendor } from './dashboardVendorService.js';
 
@@ -15,25 +18,29 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
+/** Tenant konfigurasi dari instansi aktif actor. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+    return dashboardTenantOf(knex, ctx.userId, params, 'Data sesi tidak ditemukan. Silakan login ulang.');
+}
+
 const dashboardVendorModule = {
-    /** Otorisasi lalu agregat populasi pada tenant sesi. */
+    /** Otorisasi lalu agregat populasi pada tenant jabatan aktif. */
     async handle(knex: Knex, ctx: Ctx, option: string, action: string, params: Record<string, unknown>) {
         const actionId = `${option}_${action}`;
         await ctx.authorize(ctx.moduleId, actionId);
         const key = `${option}.${action}`;
-        if (key !== 'data.list' && key !== 'stats.summary' && key !== 'list.vendor') {
-            throw new Error(`ERR_ACTION_404: ${actionId}`);
-        }
-        let tenantId: string;
+        const payload = params ?? {};
         try {
-            tenantId = resolveTenantId(ctx as unknown as EprocCtx);
-        } catch {
-            throw errValidate('Data sesi tidak ditemukan. Silakan login ulang.');
-        }
-        try {
-            if (key === 'data.list') return await getPopulasiOptions(knex, tenantId, params ?? {});
-            if (key === 'list.vendor') return await listPopulasiVendor(knex, tenantId, params ?? {});
-            return await getPopulasiSummary(knex, tenantId, params ?? {});
+            if (key === 'picklist.user_instansi') {
+                return dashboardInstansiPicklist(knex, ctx.userId);
+            }
+            if (key !== 'data.list' && key !== 'stats.summary' && key !== 'list.vendor') {
+                throw new Error(`ERR_ACTION_404: ${actionId}`);
+            }
+            const tenantId = await tenantOf(knex, ctx, payload);
+            if (key === 'data.list') return await getPopulasiOptions(knex, tenantId, payload);
+            if (key === 'list.vendor') return await listPopulasiVendor(knex, tenantId, payload);
+            return await getPopulasiSummary(knex, tenantId, payload);
         } catch (caught) {
             const error = caught as Error & { code?: string };
             if (error.code === 'ERR_VALIDATE_422' || String(error.message || '').includes('demo')) {

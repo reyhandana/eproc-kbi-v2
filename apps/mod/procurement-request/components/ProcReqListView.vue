@@ -171,7 +171,7 @@ const rowMenuItems = computed(() => {
     items.push({ label: 'Ubah', icon: 'pi pi-pencil', command: () => emit('edit', r) });
   }
   if (canSubmit.value && canSubmitStatus(r.proc_req_status)) {
-    items.push({ label: 'Ajukan persetujuan', icon: 'pi pi-send', command: () => emit('submit', r) });
+    items.push({ label: 'Ajukan Review', icon: 'pi pi-send', command: () => emit('submit', r) });
   }
   if (canPublish.value && canPublishStatus(r.proc_req_status)) {
     items.push({

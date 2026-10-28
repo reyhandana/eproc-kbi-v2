@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { STR_TABLE, STRUKTUR_MSG, trimStr, uuidOrNull } from '../_shared/eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -14,14 +17,11 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Urutan numerik dari payload (alias eoffice: sort). */
 function parseSort(raw: Record<string, unknown>): number {
@@ -63,7 +63,7 @@ async function assertCatalogUnique(
 
 /** Daftar katalog level instansi. */
 async function listLevels(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = trimStr(params.keyword);
     const hasKet = await knex.schema.hasColumn(STR_TABLE.instansiLevel, 'instansi_level_keterangan');
     const cols = [
@@ -93,7 +93,7 @@ async function listLevels(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Tambah katalog. */
 async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, raw);
     const payload = parseLevelPayload(raw);
     await assertCatalogUnique(knex, tenantId, payload, null);
     const hasKet = await knex.schema.hasColumn(STR_TABLE.instansiLevel, 'instansi_level_keterangan');
@@ -126,7 +126,7 @@ async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
 
 /** Ubah katalog. */
 async function updateLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, raw);
     const id = uuidOrNull(raw.instansi_level_id);
     if (!id) throw errValidate(STRUKTUR_MSG.LEVEL_REQUIRED);
     const payload = parseLevelPayload(raw);
@@ -159,7 +159,7 @@ async function updateLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
 
 /** Hapus katalog jika tidak dipakai instansi / jenjang. */
 async function deleteLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, raw);
     const id = uuidOrNull(raw.instansi_level_id);
     if (!id) throw errValidate(STRUKTUR_MSG.LEVEL_REQUIRED);
     const instN = Number(
@@ -198,6 +198,8 @@ export async function handle(
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
     switch (key) {
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return await listLevels(knex, ctx, params);
         case 'data_insert':

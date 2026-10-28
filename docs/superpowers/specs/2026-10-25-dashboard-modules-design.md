@@ -15,7 +15,7 @@
 |-------|-----------|
 | Satu halaman, satu `module_id` | Enam layar zip tidak digabung menjadi tab di `dashboard-procurement` |
 | `dashboard` (framework) | Tetap beranda FW. Tidak diubah |
-| `vendor-dashboard` | Tetap beranda akun grup `vendor` (own-data, section `015;Vendor`). Dokumen portal 2026-10-25 tetap berlaku |
+| `vendor-dashboard` | Tetap beranda akun grup `vendor` (own-data). Menu di section `005;Dashboard` (skrip `424`; sebelumnya Portal Vendor). Dokumen portal 2026-10-25 tetap berlaku |
 | `dashboard-vendor` | Diubah peran menjadi statistik populasi penyedia (layar Manajemen Vendor di zip). Bukan modul baru `dashboard-penyedia`. Grant grup `vendor` dicabut saat gelombang itu |
 | `contract-dashboard` | Tetap satu-satunya dashboard kontrak. Widget zip yang datanya ada ditambahkan di sini |
 | `dashboard-procurement` | Menjadi dashboard tender (portofolio `paket`). Tab Vendor, PIC, dan Eksekutif dihapus dari UI. Pending Approval tetap di modul ini |

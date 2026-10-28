@@ -7,9 +7,11 @@ import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
+import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import AppModalDialog from '@/components/ui/AppModalDialog.vue';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
@@ -26,6 +28,35 @@ function unwrapList(data) {
 
 /** Dispatcher + toast. */
 const { module } = useApi();
+/** Konteks jabatan aktif. */
+const {
+    jabatanOptions,
+    activeUserJabatanId,
+    workContextError,
+    needsJabatanPicker,
+    withWorkContext,
+    loadJabatanOptions,
+    setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
+/** Opsi Select jabatan. */
+const jabatanSelect = computed(() =>
+    jabatanOptions.value.map((j) => ({
+        label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+        value: String(j.user_jabatan_id),
+    })),
+);
+/** Filter jabatan + reload. */
+const jabatanFilter = computed({
+    get: () => activeUserJabatanId.value,
+    set: (v) => {
+        setActiveUserJabatanId(v);
+        void loadList();
+    },
+});
+/** API modul dengan user_jabatan_id. */
+function api(option, action, data = {}) {
+    return module(MODULE_ID, option, action, withWorkContext(data));
+}
 const toast = useToast();
 const { formatUserFacingError, formatRupiah } = useUtils();
 const auth = useAuthStore();
@@ -92,7 +123,7 @@ async function loadList() {
     loading.value = true;
     pageError.value = '';
     try {
-        const res = await module(MODULE_ID, 'item', 'list', {
+        const res = await api('item', 'list', {
             page: page.value,
             limit: limit.value,
             keyword: appliedKeyword.value,
@@ -132,7 +163,7 @@ async function handleApprove(row) {
     if (!id) return;
     deciding.value = true;
     try {
-        const res = await module(MODULE_ID, 'item', 'approve', { katalog_item_id: id });
+        const res = await api('item', 'approve', { katalog_item_id: id });
         toast.success(res.message || 'Item disetujui.');
         await loadList();
     } catch (e) {
@@ -164,7 +195,7 @@ async function submitReject() {
     deciding.value = true;
     try {
         const action = rejectMode.value === 'return' ? 'return' : 'reject';
-        const res = await module(MODULE_ID, 'item', action, {
+        const res = await api('item', action, {
             katalog_item_id: id,
             catatan,
         });
@@ -183,7 +214,12 @@ const rejectDialogTitle = computed(() =>
     rejectMode.value === 'return' ? 'Kembalikan ke draf' : 'Tolak item katalog',
 );
 
-onMounted(() => {
+onMounted(async () => {
+    const ok = await loadJabatanOptions();
+    if (!ok) {
+        pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+        return;
+    }
     void loadList();
 });
 </script>
@@ -205,6 +241,20 @@ onMounted(() => {
             </header>
 
             <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+                <div v-if="needsJabatanPicker" class="km-jabatan" style="margin-bottom: .75rem; max-width: 22rem;">
+                    <label for="wc-jabatan" style="display:block;font-size:.75rem;margin-bottom:.25rem;opacity:.8;">Jabatan aktif</label>
+                    <Select
+                        id="wc-jabatan"
+                        v-model="jabatanFilter"
+                        :options="jabatanSelect"
+                        option-label="label"
+                        option-value="value"
+                        placeholder="Pilih jabatan…"
+                        size="small"
+                        class="w-full"
+                    />
+                </div>
 
             <section class="kr-card kr-filter">
                 <IconField class="kr-search">

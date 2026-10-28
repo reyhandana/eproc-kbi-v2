@@ -10,6 +10,7 @@ import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import Tree from 'primevue/tree';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
@@ -33,6 +34,31 @@ import './master-organisasi.css';
 const MODULE_ID = 'master-organisasi';
 
 const { module } = useApi();
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextError,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+const jabatanFilter = computed({
+  get: () => activeUserJabatanId.value,
+  set: (v) => {
+    setActiveUserJabatanId(v);
+    void loadOrg();
+  },
+});
+function api(option, action, data = {}) {
+  return module(MODULE_ID, option, action, withWorkContext(data));
+}
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
@@ -315,7 +341,7 @@ async function onSearchComplete(event) {
     let jabHits = [];
     if (can('jabatan_search') || can('jabatan_list')) {
       try {
-        const res = await module(MODULE_ID, 'jabatan', 'search', {
+        const res = await api('jabatan', 'search', {
           instansi_id: instansiId.value,
           keyword,
         });
@@ -381,7 +407,7 @@ async function loadInstansi() {
     await loadToolbarInstansi();
     let rows = toolbarInstansiOptions.value ?? [];
     if (!rows.length) {
-      const all = await module(MODULE_ID, 'picklist', 'instansi', {});
+      const all = await api('picklist', 'instansi', {});
       rows = unwrapList(all.result);
     }
     instansiOptions.value = rows;
@@ -403,7 +429,7 @@ async function loadOrg() {
   }
   loading.value = true;
   try {
-    const res = await module(MODULE_ID, 'data', 'list', { instansi_id: instansiId.value });
+    const res = await api('data', 'list', { instansi_id: instansiId.value });
     orgRows.value = unwrapList(res.result);
     treeNodes.value = buildOrgTreeNodes(orgRows.value);
     // Default: seluruh cabang terbuka.
@@ -422,7 +448,7 @@ async function loadJabatan() {
     jabatanRows.value = [];
     return;
   }
-  const res = await module(MODULE_ID, 'jabatan', 'list', { organisasi_id: oid, flag: 'unit' });
+  const res = await api('jabatan', 'list', { organisasi_id: oid, flag: 'unit' });
   jabatanRows.value = unwrapList(res.result);
 }
 
@@ -470,7 +496,7 @@ async function openOrgCreate() {
     organisasi_nama_singkat: '',
     level_sort: 1,
   };
-  const res = await module(MODULE_ID, 'picklist', 'parent', { instansi_id: instansiId.value });
+  const res = await api('picklist', 'parent', { instansi_id: instansiId.value });
   parentOptions.value = unwrapList(res.result);
   showOrgForm.value = true;
 }
@@ -479,7 +505,7 @@ async function openOrgCreate() {
 async function openOrgEdit() {
   if (!selectedOrg.value) return;
   orgForm.value = { ...selectedOrg.value };
-  const res = await module(MODULE_ID, 'picklist', 'parent', {
+  const res = await api('picklist', 'parent', {
     instansi_id: instansiId.value,
     exclude_id: selectedOrg.value.organisasi_id,
   });
@@ -492,7 +518,7 @@ async function saveOrg() {
   saving.value = true;
   try {
     const action = orgForm.value.organisasi_id ? 'update' : 'insert';
-    await module(MODULE_ID, 'data', action, { ...orgForm.value, instansi_id: instansiId.value });
+    await api('data', action, { ...orgForm.value, instansi_id: instansiId.value });
     toast.success('Unit kerja disimpan');
     showOrgForm.value = false;
     await loadOrg();
@@ -509,7 +535,7 @@ async function deleteOrg() {
   const ok = await confirm({ title: 'Hapus unit kerja?', text: selectedOrg.value.organisasi_nama, icon: 'warning' });
   if (!ok) return;
   try {
-    await module(MODULE_ID, 'data', 'delete', { organisasi_id: selectedOrg.value.organisasi_id });
+    await api('data', 'delete', { organisasi_id: selectedOrg.value.organisasi_id });
     toast.success('Unit kerja dihapus');
     selectedOrg.value = null;
     await loadOrg();
@@ -599,7 +625,7 @@ async function saveJab() {
   saving.value = true;
   try {
     const action = jabForm.value.jabatan_id ? 'update' : 'insert';
-    await module(MODULE_ID, 'jabatan', action, {
+    await api('jabatan', action, {
       ...jabForm.value,
       organisasi_id: selectedOrg.value.organisasi_id,
     });
@@ -618,7 +644,7 @@ async function deleteJab(row) {
   const ok = await confirm({ title: 'Hapus jabatan?', text: row.jabatan_nama, icon: 'warning' });
   if (!ok) return;
   try {
-    await module(MODULE_ID, 'jabatan', 'delete', { jabatan_id: row.jabatan_id });
+    await api('jabatan', 'delete', { jabatan_id: row.jabatan_id });
     toast.success('Jabatan dihapus');
     await loadJabatan();
   } catch (e) {
@@ -640,7 +666,7 @@ async function openAssign(row) {
 
 /** Cari user. */
 async function searchUsers() {
-  const res = await module(MODULE_ID, 'picklist', 'users', { keyword: userKeyword.value, limit: 20 });
+  const res = await api('picklist', 'users', { keyword: userKeyword.value, limit: 20 });
   userOptions.value = unwrapList(res.result);
 }
 
@@ -648,7 +674,7 @@ async function searchUsers() {
 async function saveAssign() {
   saving.value = true;
   try {
-    await module(MODULE_ID, 'user_jabatan', 'insert', { ...assignForm.value });
+    await api('user_jabatan', 'insert', { ...assignForm.value });
     toast.success('Pejabat ditugaskan');
     showAssign.value = false;
     await loadJabatan();
@@ -664,7 +690,7 @@ async function endAssign(pejabat) {
   const ok = await confirm({ title: 'Akhiri penugasan?', text: pejabat.nama, icon: 'warning' });
   if (!ok) return;
   try {
-    await module(MODULE_ID, 'user_jabatan', 'delete', { user_jabatan_id: pejabat.user_jabatan_id });
+    await api('user_jabatan', 'delete', { user_jabatan_id: pejabat.user_jabatan_id });
     toast.success('Penugasan diakhiri');
     await loadJabatan();
   } catch (e) {
@@ -673,6 +699,11 @@ async function endAssign(pejabat) {
 }
 
 onMounted(async () => {
+  const ok = await loadJabatanOptions();
+  if (!ok && workContextError.value) {
+    toast.error(workContextError.value);
+    return;
+  }
   await loadInstansi();
   await loadOrg();
 });
@@ -697,6 +728,10 @@ onMounted(async () => {
             <h1 class="pl-title">{{ pageTitle }}</h1>
           </div>
           <div class="pl-head-actions mo-head-actions">
+            <div v-if="needsJabatanPicker" class="flex align-items-center gap-2">
+              <label for="mo-jabatan" class="text-sm white-space-nowrap">Jabatan aktif</label>
+              <Select id="mo-jabatan" v-model="jabatanFilter" :options="jabatanSelect" option-label="label" option-value="value" placeholder="Pilih jabatan…" size="small" class="w-16rem" />
+            </div>
             <div class="mo-search" aria-label="Cari unit atau jabatan">
               <i class="pi pi-search mo-search__ico" aria-hidden="true"></i>
               <AutoComplete

@@ -21,6 +21,9 @@ export function useKatalogPenawaranView(fromModuleId) {
             {
                 katalog_penawaran_id: id,
                 title: judul,
+                ...(String(row?.user_jabatan_id ?? '').trim()
+                    ? { user_jabatan_id: String(row.user_jabatan_id).trim() }
+                    : {}),
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
             true,

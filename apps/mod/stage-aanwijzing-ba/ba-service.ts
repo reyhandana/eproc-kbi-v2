@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import {
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { AANWIJZING_MSG, isSesiSelesai, sesiStatusOf } from '../_shared/eprocAanwijzingHelpers.js';
 import { aanwijzingGet } from '../_shared/eprocAanwijzingService.js';
 import { auditSafe, requireUuid, type TahapCtx } from '../_shared/eprocTahapContext.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { saveVendorFile } from '../_shared/vendorFileStorage.js';
 import { buildBeritaAcaraDocx, type BaDokumen } from './ba-docx.js';
@@ -38,8 +41,13 @@ async function assertBaTable(knex: Knex): Promise<void> {
 }
 
 /** Muat meeting aktif + daftar hadir/forum + berita acara tersimpan (galat bila meeting sudah dibatalkan). */
-async function muatBahan(knex: Knex, ctx: EprocCtx, aanwijzingId: unknown): Promise<BahanBa> {
-    const tenantId = resolveTenantId(ctx);
+async function muatBahan(
+    knex: Knex,
+    ctx: EprocCtx,
+    params: Record<string, unknown>,
+    aanwijzingId: unknown,
+): Promise<BahanBa> {
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const meeting = await loadMeeting(knex, tenantId, aanwijzingId);
     // aanwijzingGet hanya mengembalikan meeting aktif → dibatalkan/riwayat ditolak.
     const detail = (await aanwijzingGet(knex, ctx as TahapCtx, { paket_tahap_id: String(meeting.paket_tahap_id) })) as unknown as {
@@ -79,7 +87,7 @@ function butirTersimpan(ba: Record<string, unknown> | null): ButirTersimpan[] {
 /** Bahan dialog berita acara: status boleh-dibuat, butir kandidat, peserta, isian tersimpan. */
 export async function baGet(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
     await assertBaTable(knex);
-    const b = await muatBahan(knex, ctx, params.aanwijzing_id);
+    const b = await muatBahan(knex, ctx, params, params.aanwijzing_id);
     const syarat = bolehDibuat(b);
     const tersimpan = butirTersimpan(b.ba);
     const dipilihSaved = new Set(tersimpan.map((x) => String(x.forum_id ?? '')).filter(Boolean));
@@ -136,8 +144,8 @@ export async function baGet(knex: Knex, ctx: EprocCtx, params: Record<string, un
 /** Simpan berita acara: sinkronkan kehadiran/final, hasilkan .docx, simpan sebagai berkas aanwijzing. */
 export async function baSimpan(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
     await assertBaTable(knex);
-    const tenantId = resolveTenantId(ctx);
-    const b = await muatBahan(knex, ctx, params.aanwijzing_id);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const b = await muatBahan(knex, ctx, params, params.aanwijzing_id);
     const syarat = bolehDibuat(b);
     if (!syarat.ok) throw errValidate(syarat.alasan ?? BA_MSG.SESI_BELUM_DITUTUP);
 

@@ -6,8 +6,11 @@ import {
     averageSkorIndikator,
     VENDOR_MSG,
     mapDrtSimpleDecision,
+    requireVendorActor,
     resolveTargetVendorId,
+    resolveVendorActor,
     resolveVendorId,
+    resolveVendorTenantId,
     unwrapList,
     vendorHasPaketBerjalan,
 } from './helpers.js';
@@ -23,14 +26,14 @@ import {
     resolveVendorSort,
 } from './helpers.js';
 
-/** Mock query builder minimal untuk resolveVendorId / paket. */
+/** Mock query builder minimal untuk resolveVendorActor / paket. */
 function mockKnex(opts: {
     hasTable?: Record<string, boolean>;
     hasColumn?: Record<string, boolean>;
     vendorUserRow?: Record<string, unknown> | null;
     paketRow?: Record<string, unknown> | null;
 }): Knex {
-    const hasTable = opts.hasTable ?? { vendor_user: true, paket: false };
+    const hasTable = opts.hasTable ?? { vendor_user: true, vendor: true, paket: false };
     const hasColumn = opts.hasColumn ?? {};
     const vendorUserRow = opts.vendorUserRow ?? null;
     const paketRow = opts.paketRow ?? null;
@@ -40,22 +43,34 @@ function mockKnex(opts: {
             where: {},
         };
         const chain: Record<string, unknown> = {
-            where(w: Record<string, unknown>) {
-                state.where = { ...state.where, ...w };
+            where(w: Record<string, unknown> | string) {
+                if (w && typeof w === 'object') {
+                    state.where = { ...state.where, ...w };
+                }
                 return chain;
             },
             whereIn(col: string, vals: string[]) {
                 state.whereIn = { col, vals };
                 return chain;
             },
+            leftJoin() {
+                return chain;
+            },
+            select() {
+                return chain;
+            },
             orderBy() {
                 return chain;
             },
+            orderByRaw() {
+                return chain;
+            },
             async first() {
-                if (table === 'vendor_user') {
+                const name = String(table);
+                if (name.includes('vendor_user')) {
                     return vendorUserRow ?? undefined;
                 }
-                if (table === 'paket') {
+                if (name.includes('paket')) {
                     return paketRow ?? undefined;
                 }
                 return undefined;
@@ -65,6 +80,7 @@ function mockKnex(opts: {
     };
 
     const knexFn = ((table: string) => makeChain(table)) as unknown as Knex;
+    (knexFn as unknown as { raw: (sql: string) => string }).raw = (sql: string) => sql;
     (knexFn as unknown as { schema: unknown }).schema = {
         async hasTable(name: string) {
             return Boolean(hasTable[name]);
@@ -90,7 +106,12 @@ describe('resolveVendorId', () => {
 
     it('mengembalikan vendor_id dari baris vendor_user', async () => {
         const knex = mockKnex({
-            vendorUserRow: { vendor_id: '11111111-1111-4111-8111-111111111111', user_id: 'user-a' },
+            vendorUserRow: {
+                vendor_id: '11111111-1111-4111-8111-111111111111',
+                tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                vendor_user_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+                user_id: 'user-a',
+            },
         });
         assert.equal(await resolveVendorId(knex, 'user-a'), '11111111-1111-4111-8111-111111111111');
     });
@@ -98,6 +119,29 @@ describe('resolveVendorId', () => {
     it('mengembalikan null bila baris tidak ada', async () => {
         const knex = mockKnex({ vendorUserRow: null });
         assert.equal(await resolveVendorId(knex, 'user-b'), null);
+    });
+});
+
+describe('resolveVendorActor', () => {
+    const vendorId = '11111111-1111-4111-8111-111111111111';
+    const tenantId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const vendorUserId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+    it('mengembalikan vendor_id + tenant_id dari vendor_user', async () => {
+        const knex = mockKnex({
+            vendorUserRow: { vendor_id: vendorId, tenant_id: tenantId, vendor_user_id: vendorUserId },
+        });
+        assert.deepEqual(await resolveVendorActor(knex, 'user-a'), {
+            vendor_id: vendorId,
+            tenant_id: tenantId,
+            vendor_user_id: vendorUserId,
+        });
+        assert.equal(await resolveVendorTenantId(knex, 'user-a'), tenantId);
+    });
+
+    it('requireVendorActor menolak akun tanpa tautan', async () => {
+        const knex = mockKnex({ vendorUserRow: null });
+        await assert.rejects(() => requireVendorActor(knex, 'user-b'), /ERR_VALIDATE_422/);
     });
 });
 

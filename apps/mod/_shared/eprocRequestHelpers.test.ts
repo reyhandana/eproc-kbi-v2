@@ -13,9 +13,22 @@ import {
     formatPlanItemPicklistLabel,
     normalizeLingkupItemNumbers,
     planAutofillPatch,
+    parseOptionalUuid,
     requireHps,
     sumLingkupHps,
 } from './eprocRequestHelpers.js';
+
+describe('parseOptionalUuid', () => {
+    it('menerima UUID seed domain (bukan variant RFC ketat)', () => {
+        const orgId = '9af62bab-9128-fa8c-17bc-1a78c6c0b132';
+        assert.equal(parseOptionalUuid(orgId), orgId);
+    });
+    it('kosong → null; bukan UUID → galat', () => {
+        assert.equal(parseOptionalUuid(''), null);
+        assert.equal(parseOptionalUuid(null), null);
+        assert.throws(() => parseOptionalUuid('bukan-uuid'));
+    });
+});
 
 describe('formatPlanItemPicklistLabel', () => {
     it('menyusun nama, kode, tahun, dan saldo', () => {
@@ -121,7 +134,7 @@ describe('assertLingkupForSubmit', () => {
         );
     });
 
-    it('menolak item tidak lengkap', () => {
+    it('menolak item tidak lengkap dan menyebut field yang kurang', () => {
         assert.throws(
             () =>
                 assertLingkupForSubmit([
@@ -137,7 +150,9 @@ describe('assertLingkupForSubmit', () => {
                         ],
                     },
                 ]),
-            (err: Error) => String(err.message).includes(REQUEST_MSG.LINGKUP_ITEM_INCOMPLETE),
+            (err: Error) =>
+                String(err.message).includes('Lengkapi isian yang wajib pada rincian kebutuhan')
+                && String(err.message).includes('nama'),
         );
     });
 
@@ -157,7 +172,27 @@ describe('assertLingkupForSubmit', () => {
                         ],
                     },
                 ]),
-            (err: Error) => String(err.message).includes(REQUEST_MSG.LINGKUP_ITEM_INCOMPLETE),
+            (err: Error) => String(err.message).includes('jumlah'),
+        );
+    });
+
+    it('menolak harga satuan kosong', () => {
+        assert.throws(
+            () =>
+                assertLingkupForSubmit([
+                    {
+                        request_lingkup_nama: 'A',
+                        items: [
+                            {
+                                request_lingkup_item_nama: 'X',
+                                request_lingkup_item_qty: 1,
+                                request_lingkup_item_satuan: 'Unit',
+                                request_lingkup_item_harga_satuan: null,
+                            },
+                        ],
+                    },
+                ]),
+            (err: Error) => String(err.message).includes('harga satuan'),
         );
     });
 

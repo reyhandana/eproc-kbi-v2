@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
+import { resolveTenantFromUserInstansi } from '../_shared/eprocRequestWorkContext.js';
+import { isVendorActor } from '../_shared/eprocTahapContext.js';
 import {
     isPgUniqueViolation,
     parseOptionalText,
     requireText,
     requireUuid,
+    resolveVendorTenantId,
     VENDOR_MSG,
 } from '../_shared/eprocVendorHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { generateUniqueFwUserId } from '../_shared/fwUserId.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
@@ -29,11 +31,17 @@ export type Ctx = {
     hashPassword: (plain: string) => Promise<string>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+/** Tenant konfigurasi: staf lewat user_instansi; vendor portal lewat meta sesi. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    if (await isVendorActor(knex, ctx.userId)) {
+        return resolveVendorTenantId(knex, ctx.userId);
+    }
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        return await resolveTenantFromUserInstansi(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
         throw errValidate(VENDOR_MSG.TENANT);
     }
 }
@@ -179,7 +187,7 @@ function applyListFilters(
 /** Daftar satu baris per penyedia + nested users; summary hitungan. */
 export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const filters = {
         vendorId: String(params.vendor_id ?? '').trim(),
@@ -292,7 +300,7 @@ export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Detail satu baris pasangan. */
 export async function dataGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.vendor_user_id, VENDOR_USER_MSG.NOT_FOUND);
     const row = await baseListQuery(knex, tenantId)
         .where('vu.vendor_user_id', id)
@@ -322,7 +330,7 @@ export async function dataGet(knex: Knex, ctx: Ctx, params: Record<string, unkno
 /** Insert: tautkan existing atau buat akun baru. */
 export async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id, VENDOR_USER_MSG.VENDOR_REQUIRED);
     await loadVendor(knex, tenantId, vendorId);
     const mode = parseInsertMode(params.mode);
@@ -420,7 +428,7 @@ export async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Ubah peran / flag utama. */
 export async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.vendor_user_id, VENDOR_USER_MSG.NOT_FOUND);
     const link = (await knex('vendor_user').where({ vendor_user_id: id, tenant_id: tenantId }).first()) as
         | { vendor_user_id: string; vendor_id: string; vendor_user_peran: string; vendor_user_utama: boolean }
@@ -478,7 +486,7 @@ export async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Lepas pasangan (tidak menonaktifkan fw_users). */
 export async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.vendor_user_id, VENDOR_USER_MSG.NOT_FOUND);
     const link = (await knex('vendor_user').where({ vendor_user_id: id, tenant_id: tenantId }).first()) as
         | {
@@ -490,14 +498,6 @@ export async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, un
         | undefined;
     if (!link) {
         throw errValidate(VENDOR_USER_MSG.NOT_FOUND);
-    }
-
-    const vendor = await loadVendor(knex, tenantId, link.vendor_id);
-    const links = (await knex('vendor_user')
-        .where({ vendor_id: link.vendor_id })
-        .select('vendor_user_id', 'vendor_user_utama')) as { vendor_user_id: string; vendor_user_utama: boolean }[];
-    if (links.length <= 1 && String(vendor.vendor_status) !== 'draft') {
-        throw errValidate(VENDOR_USER_MSG.LAST_PIC);
     }
 
     await knex.transaction(async (trx) => {
@@ -522,7 +522,7 @@ export async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Picklist penyedia (tenant). */
 export async function vendorPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
     const limit = Math.min(Math.max(Number(params.limit ?? 50) || 50, 1), 200);
     let qb = knex('vendor')

@@ -1,9 +1,12 @@
 import type { Knex } from 'knex';
+import {
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { AANWIJZING_STATUS_AKTIF, assertBolehDiubah } from '../_shared/eprocAanwijzingHelpers.js';
 import { aanwijzingGet, aanwijzingUpsert } from '../_shared/eprocAanwijzingService.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import type { TahapCtx } from '../_shared/eprocTahapContext.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
 /** Pesan pengguna form setup aanwijzing. */
@@ -25,7 +28,7 @@ export async function dataList(): Promise<unknown[]> {
  * Muat konteks form: header paket + baris tahap aanwijzing + data meeting (bila ada).
  */
 export async function aanwijzingFormGet(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     if (!paketId) throw errValidate(SAE_MSG.PAKET_REQUIRED);
     if (!UUID_RE.test(paketId)) throw errValidate(SAE_MSG.PAKET_NOT_FOUND);
@@ -141,7 +144,7 @@ export async function aanwijzingFormSave(knex: Knex, ctx: EprocCtx, params: Reco
     if (!tahapId || !UUID_RE.test(tahapId)) throw errValidate(SAE_MSG.TAHAP_NOT_FOUND);
     // Setup hanya boleh diubah sebelum sesi dimulai (meeting aktif yang sudah berjalan ditolak).
     const aktif = (await knex('aanwijzing')
-        .where({ paket_tahap_id: tahapId, tenant_id: resolveTenantId(ctx) })
+        .where({ paket_tahap_id: tahapId, tenant_id: await resolveActorTenantId(knex, ctx.userId, params) })
         .whereIn('aanwijzing_status', [...AANWIJZING_STATUS_AKTIF])
         .first()) as Record<string, unknown> | undefined;
     if (aktif) assertBolehDiubah(aktif);

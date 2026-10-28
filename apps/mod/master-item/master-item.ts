@@ -1,4 +1,8 @@
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { listMdItemPicklist, listMdJenisNomorOrder } from '../_shared/eprocMdItemService.js';
 import {
@@ -15,7 +19,6 @@ import {
     requireUuid,
 } from '../_shared/eprocMdHelpers.js';
 import { applyKeywordIlike, listResponse } from '../_shared/fwModuleHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     ITEM_TREE_MSG,
@@ -64,14 +67,11 @@ type ItemBody = {
     jenis_pengadaan_id: string | null;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -319,7 +319,7 @@ function treePatch(flags: TreeFlags, body: ItemBody): Record<string, unknown> {
 
 /** Daftar pohon item. Nomor dihitung dari katalog utuh, lalu disaring. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const table = MD_TABLE.item;
     if (!(await domainTableExists(knex, table))) {
         return { ...listResponse([], 0, 1, 1), summary: { hierarchy_ready: false, truncated: false } };
@@ -387,13 +387,13 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 
 /** Picklist item aktif (kelompok tidak ikut). */
 async function dataPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     return listMdItemPicklist(knex, tenantId, params);
 }
 
 /** Picklist jenis pengadaan tenant (form item). */
 async function picklistJenisPengadaan(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await domainTableExists(knex, MD_TABLE.jenisPengadaan))) {
         return [];
     }
@@ -412,7 +412,7 @@ async function picklistJenisPengadaan(knex: Knex, ctx: Ctx, params: Record<strin
 /** Tambah kelompok atau item. */
 async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.item);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await treeFlags(knex);
     const body = await resolveTree(knex, tenantId, flags, parseBody(params, flags.ready), null);
     const row = {
@@ -439,7 +439,7 @@ async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Ubah kelompok atau item, lalu turunkan jenis pengadaan ke subkategori. */
 async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.item_id, 'Item belum dipilih.');
     const flags = await treeFlags(knex);
     const before = await getTenantRow(knex, id, tenantId);
@@ -474,7 +474,7 @@ async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Hapus bila belum punya subkategori dan belum dipakai transaksi. */
 async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.item_id, 'Item belum dipilih.');
     const flags = await treeFlags(knex);
     const before = await getTenantRow(knex, id, tenantId);
@@ -534,6 +534,8 @@ const masterItemModule = {
                 return dataPicklist(knex, ctx, params);
             case 'picklist.jenis_pengadaan':
                 return picklistJenisPengadaan(knex, ctx, params);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

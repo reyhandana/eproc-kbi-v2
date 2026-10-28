@@ -24,7 +24,7 @@ import { alokasiStatus, assertTransition } from './eprocProcReqHelpers.js';
 import { computeItemSubtotal, parseOptionalDate, parseOptionalUuid, requireText, requireUuid, roundMoney2 } from './eprocRequestHelpers.js';
 import { requestJenisKontrakPicklist, requestJenisPengadaanPicklist, requestMetodePicklist, requestOrganisasiPicklist, requestVendorPicklist } from './eprocRequestService.js';
 import { getStrukturUserContext, STR_TABLE } from './eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import { vendorKbliPicklist } from './eprocVendorService.js';
 import { procReqPersyaratanDefault, procReqTahapDefault, procReqUserPicklist } from './eprocProcReqService.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
@@ -41,10 +41,10 @@ export type Ctx = {
 /** Parameter payload dispatcher. */
 type Params = Record<string, unknown>;
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+/** tenant konfigurasi dari penempatan jabatan actor. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Params = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(PAKET_PR_MSG.TENANT);
     }
@@ -144,8 +144,8 @@ export async function paketProcReqPicklist(_knex: Knex, _ctx: Ctx, _params: Para
 }
 
 /** Profil evaluasi aktif/draft tenant. */
-export async function paketEvaluasiPicklist(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+export async function paketEvaluasiPicklist(knex: Knex, ctx: Ctx, params: Params = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.evaluasiMetode))) return [];
     return knex(MD_TABLE.evaluasiMetode)
         .where({ tenant_id: tenantId })
@@ -313,7 +313,7 @@ async function _paketInsertFromProcReqLegacy(knex: Knex, ctx: Ctx, params: Param
     await assertTable(knex, 'paket');
     await assertTable(knex, 'paket_proc_req');
     await assertTable(knex, 'proc_req');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const ids = [...new Set((Array.isArray(params.proc_req_ids) ? params.proc_req_ids : []).map((v) => requireUuid(v, PAKET_PR_MSG.PROC_REQ_REQUIRED)))];
     if (ids.length === 0) throw errValidate(PAKET_PR_MSG.PROC_REQ_REQUIRED);
 
@@ -412,7 +412,7 @@ export async function paketUpdateDraft(_knex: Knex, _ctx: Ctx, _params: Params) 
 /** @internal Legacy update draft — tidak dipanggil setelah edit dipusatkan ke procurement-paket-edit. */
 export async function _paketUpdateDraftLegacy(knex: Knex, ctx: Ctx, params: Params) {
     await assertTable(knex, 'paket_item');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const before = await fetchPaket(knex, tenantId, paketId);
     assertPaketEditable(before.paket_status);
@@ -541,7 +541,7 @@ async function releaseProcReqs(trx: Knex, _tenantId: string, paketId: string, _u
 /** Batalkan paket (alasan wajib, sebelum kontrak): status dibatalkan, ProcReq dilepas, penyedia diundang diberi tahu. */
 export async function paketCancel(knex: Knex, ctx: Ctx, params: Params) {
     await assertTable(knex, 'paket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const alasan = requireText(params.alasan, PAKET_PR_MSG.ALASAN_BATAL);
     const before = await fetchPaket(knex, tenantId, paketId);
@@ -573,7 +573,7 @@ export async function paketCancel(knex: Knex, ctx: Ctx, params: Params) {
 /** Tender ulang: salin paket menjadi draft baru (tanpa junction proc_req usang). */
 export async function paketRetender(knex: Knex, ctx: Ctx, params: Params) {
     await assertTable(knex, 'paket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const oldId = requireUuid(params.paket_id);
     const alasan = optText(params.alasan);
     const before = await fetchPaket(knex, tenantId, oldId);
@@ -689,7 +689,7 @@ async function copyPaketChildren(
 /** Daftar paket: filter, urutan server, ringkasan kartu/tab metode (menggantikan list lama). */
 export async function paketListPage(knex: Knex, ctx: Ctx, params: Params) {
     await assertTable(knex, 'paket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? params.q ?? '').trim();
     const status = String(params.status ?? params.paket_status ?? '').trim();
@@ -914,7 +914,7 @@ export async function paketDefaultOrganisasi(knex: Knex, ctx: Ctx): Promise<stri
 /** Muat paket + detail + data tambahan untuk form ubah (tanpa registry tahap). */
 export async function paketGetForEdit(knex: Knex, ctx: Ctx, params: Params) {
     await assertTable(knex, 'paket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const paket = await fetchPaket(knex, tenantId, paketId);
     const detail = (await knex('paket_detail').where({ paket_id: paketId, tenant_id: tenantId }).first()) ?? null;

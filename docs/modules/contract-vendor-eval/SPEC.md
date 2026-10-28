@@ -34,8 +34,7 @@ Setujui boleh langsung dari `submitted`. `finalized` kembali ke `draft` hanya le
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer` | Akses penuh (wajib) |
-| `penilai-vendor` | Mengisi, mengajukan, meninjau, menyetujui, mengunci, dan membaca rekap |
-| `tim-pengadaan` | Sama dengan penilai (kelola dan baca) |
+| `tim-pengadaan` | Mengisi, mengajukan, meninjau, menyetujui, mengunci, dan membaca rekap |
 | `contract-owner` | Membaca penilaian kontrak yang menjadi tanggung jawabnya |
 | `executive` | Membaca |
 
@@ -90,7 +89,7 @@ Tidak boleh: impor handler modul lain, `module('modul-lain', …)` dari Vue, men
 | `data_list` | `data` | `list` | Buka modul | semua grup modul | 0 |
 | `criterion_list` | `criterion` | `list` | Indikator aktif | semua grup modul | 0 |
 | `review_list` | `review` | `list` | Daftar + `summary.status_counts` | semua grup modul | 0 |
-| `review_upsert` | `review` | `upsert` | Simpan draf atau revisi final | `developer`, `penilai-vendor`, `tim-pengadaan` | 1 |
+| `review_upsert` | `review` | `upsert` | Simpan draf atau revisi final | `developer`, `tim-pengadaan` | 1 |
 | `review_submit` | `review` | `submit` | Ajukan | grup yang sama | 1 |
 | `review_approve` | `review` | `approve` | Tinjau (`mode=tinjau`) atau setujui | grup yang sama | 1 |
 | `review_finalize` | `review` | `finalize` | Kunci | grup yang sama | 1 |

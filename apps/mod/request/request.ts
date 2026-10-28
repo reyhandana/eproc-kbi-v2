@@ -19,6 +19,7 @@ import {
     requestVendorAdd,
     requestVendorPicklist,
     requestVendorRemove,
+    userJabatanList,
 } from '../_shared/eprocRequestService.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
@@ -42,7 +43,9 @@ export async function handle(
 
     switch (key) {
         case 'data_list':
-            return dataList(knex, ctx);
+            return dataList(knex, ctx, params);
+        case 'user_jabatan_list':
+            return userJabatanList(knex, ctx, params);
         case 'request_list':
             return requestList(knex, ctx, params);
         case 'request_get':

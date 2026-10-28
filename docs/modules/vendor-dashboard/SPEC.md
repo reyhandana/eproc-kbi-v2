@@ -4,6 +4,7 @@
 |-------|-------|
 | Status | Implementasi |
 | Plan | `docs/superpowers/specs/2026-10-25-vendor-portal-modules-design.md` |
+| Menu | `005;Dashboard;ti ti-layout-dashboard/` (`sort_order` 8, skrip `424`) |
 | Requirement | Beranda akun grup vendor (own-data) |
 
 ## Tujuan Modul
@@ -29,7 +30,7 @@ Tidak ada status transaksi. Angka dibaca dari tabel milik modul lain.
 
 ## Requirement yang Dicakup
 
-- Beranda portal penyedia di section menu `015;Vendor`.
+- Beranda portal penyedia di section menu `005;Dashboard` (skrip `424`; sebelumnya Portal Vendor).
 
 ## Tabel DB
 

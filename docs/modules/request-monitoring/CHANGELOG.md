@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28
+
+### Fixed
+
+- `monitor_list` tidak lagi memakai scope jabatan/unit pribadi (`applyWorkVisibility`); daftar memuat semua PR berjalan (`dikirim` / `pending` / `disetujui`) pada unit dengan `organisasi.instansi_id` sama dengan penempatan actor.
+
 ## 2026-10-25
 
 ### Added

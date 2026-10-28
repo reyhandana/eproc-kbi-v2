@@ -1,5 +1,10 @@
 # Changelog: paket
 
+## 2026-10-28 — picklist RUP longgar
+
+### Changed
+- Picklist / validasi `plan_item` menerima status **`draft` atau `disetujui`** (approval RUP tidak wajib).
+
 ## 2026-10-23 — tautan modul Bidding
 
 ### Changed

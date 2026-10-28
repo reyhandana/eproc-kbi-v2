@@ -10,6 +10,7 @@ import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import ToggleSwitch from 'primevue/toggleswitch';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
@@ -28,6 +29,29 @@ const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { formatUserFacingError } = useUtils();
+/** Konteks jabatan aktif. */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextError,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+const jabatanFilter = computed({
+  get: () => activeUserJabatanId.value,
+  set: (v) => {
+    setActiveUserJabatanId(v);
+    void loadConfig();
+  },
+});
 
 // ============================================================
 // LOCAL STATE
@@ -125,7 +149,7 @@ async function loadConfig() {
   pageError.value = '';
   loading.value = true;
   try {
-    const res = await module(MODULE_ID, 'config', 'get', {});
+    const res = await module(MODULE_ID, 'config', 'get', withWorkContext({}));
     applyConfig(res);
   } catch (e) {
     pageError.value = formatUserFacingError(e);
@@ -142,7 +166,7 @@ async function saveConfig() {
   saving.value = true;
   pageError.value = '';
   try {
-    const res = await module(MODULE_ID, 'config', 'update', {
+    const res = await module(MODULE_ID, 'config', 'update', withWorkContext({
       plan_type: form.plan_type,
       request_form: form.request_form,
       verification_model: form.verification_model,
@@ -156,7 +180,7 @@ async function saveConfig() {
       blast_vendor_enabled: form.blast_vendor_enabled,
       katalog_enabled: form.katalog_enabled,
       extensions: { plan_binding: form.plan_binding },
-    });
+    }));
     applyConfig(res);
     toast.success(res?.message || 'Konfigurasi berhasil disimpan.');
   } catch (e) {
@@ -186,7 +210,20 @@ onMounted(() => {
         />
       </template>
 
-      <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+      <div v-if="needsJabatanPicker" class="flex align-items-center gap-2 mb-3">
+      <label for="ce-jabatan" class="text-sm">Jabatan aktif</label>
+      <Select
+        id="ce-jabatan"
+        v-model="jabatanFilter"
+        :options="jabatanSelect"
+        option-label="label"
+        option-value="value"
+        placeholder="Pilih jabatan…"
+        size="small"
+        class="w-20rem"
+      />
+    </div>
+    <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
 
       <div v-if="loading" class="ece-loading">
         <ProgressSpinner style="width: 2rem; height: 2rem" stroke-width="4" />

@@ -1,6 +1,8 @@
+import type { Knex } from 'knex';
+
 /**
- * Kelayakan paket & penyedia untuk apply tender terbuka — dipakai modul `tender` dan `paket-pekerjaan`.
- * Fungsi murni (tanpa akses DB).
+ * Kelayakan paket & penyedia untuk apply tender terbuka — dipakai modul `tender`, `paket-pekerjaan`, dan portal publik.
+ * Fungsi murni (tanpa akses DB), kecuali `applyKnexMetodeTerbukaFilter`.
  */
 
 /** Status paket yang tampil di portal publik. */
@@ -74,6 +76,28 @@ export function isMetodeTerbuka(metodeKode: unknown, metodeNama?: unknown): bool
         return true;
     }
     return false;
+}
+
+/**
+ * Saring query yang sudah join `md_metode` (alias default `m`) — selaras `isMetodeTerbuka`.
+ * Dipakai katalog portal publik: hanya pengadaan terbuka, bukan langsung/penunjukan/terbatas.
+ */
+export function applyKnexMetodeTerbukaFilter(q: Knex.QueryBuilder, alias = 'm'): void {
+    const k = `${alias}.metode_kode`;
+    const n = `${alias}.metode_nama`;
+    const text = `lower(trim(coalesce(${k}, '') || ' ' || coalesce(${n}, '')))`;
+    void q.whereRaw(`${text} <> ''`);
+    void q.whereRaw(`${text} NOT LIKE '%terbatas%'`);
+    void q.whereRaw(`${text} NOT LIKE '%penunjukan%'`);
+    void q.whereRaw(`${text} NOT LIKE '%langsung%'`);
+    void q.where((b) => {
+        void b
+            .whereRaw(`lower(trim(coalesce(${k}, ''))) = ?`, ['tender'])
+            .orWhereRaw(`lower(trim(coalesce(${n}, ''))) = ?`, ['tender'])
+            .orWhereRaw(`${text} LIKE '%terbuka%'`)
+            .orWhereRaw(`${text} LIKE '%umum%'`)
+            .orWhereRaw(`${text} LIKE '%lelang%'`);
+    });
 }
 
 /** True bila status paket boleh tampil di portal. */

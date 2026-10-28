@@ -46,7 +46,7 @@ type Scope =
     | { kind: 'pic'; userId: string };
 
 /** Grup yang melihat seluruh portofolio tenant. */
-const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'executive', 'keu'] as const;
+const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'executive'] as const;
 
 /** Status tagihan yang dihitung sebagai nilai tertagih. */
 const BILLED_STATUSES = ['submitted', 'under_review', 'revision_required', 'approved'] as const;
@@ -758,7 +758,7 @@ export async function getContractDashboardSummaryLive(
     if (!(await knex.schema.hasTable('contract'))) {
         throw errValidate(CONTRACT_MSG.NOT_AVAILABLE);
     }
-    const tenantId = tenantOf(ctx as unknown as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as unknown as TahapCtx, params);
     const hasPic = await knex.schema.hasColumn('contract', 'pic_user_id');
     const hasTitle = await knex.schema.hasColumn('contract', 'contract_title');
     const hasCurrent = await knex.schema.hasColumn('contract', 'current_value');

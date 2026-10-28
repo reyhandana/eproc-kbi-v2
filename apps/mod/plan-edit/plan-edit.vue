@@ -14,6 +14,7 @@ import ProgressSpinner from 'primevue/progressspinner';
 import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
@@ -39,6 +40,10 @@ const MODULE_ID = 'plan-edit';
 
 // Dispatcher API + toast + formatter + store tab
 const { module } = useApi();
+const { withWorkContext, loadJabatanOptions, workContextError } = useActorWorkContext(MODULE_ID);
+function api(option, action, data = {}) {
+  return module(MODULE_ID, option, action, withWorkContext(data));
+}
 const toast = useToast();
 const { formatUserFacingError, formatRupiah } = useUtils();
 const modulesStore = useModulesStore();
@@ -204,9 +209,9 @@ function applyRow(r) {
 /** Muat pilihan jenis, metode, dan unit pengusul. */
 async function loadPicklists() {
   const [jenisRes, metodeRes, unitRes] = await Promise.all([
-    module(MODULE_ID, 'plan', 'jenis_picklist', {}),
-    module(MODULE_ID, 'plan', 'metode_picklist', {}),
-    module(MODULE_ID, 'plan', 'unit_picklist', {}),
+    api('plan', 'jenis_picklist', {}),
+    api('plan', 'metode_picklist', {}),
+    api('plan', 'unit_picklist', {}),
   ]);
   // Unit disimpan sebagai nama (kompatibel autofill request), jadi value = nama unit.
   unitOptions.value = unwrapList(unitRes.result).map((r) => ({ label: r.organisasi_nama, value: r.organisasi_nama }));
@@ -222,7 +227,7 @@ async function boot() {
     await loadPicklists();
     const id = String(props.payload?.plan_item_id ?? '').trim();
     if (id) {
-      const res = await module(MODULE_ID, 'plan', 'get', { plan_item_id: id });
+      const res = await api('plan', 'get', { plan_item_id: id });
       applyRow(res?.result ?? res);
     }
   } catch (e) {
@@ -265,7 +270,7 @@ async function handleSave(mode) {
       plan_item_tgl_target_kontrak: toIsoDate(form.plan_item_tgl_target_kontrak),
       plan_item_uraian: String(form.plan_item_uraian ?? '').trim(),
     };
-    const res = await module(MODULE_ID, 'plan', isEdit.value ? 'update' : 'insert', payload);
+    const res = await api('plan', isEdit.value ? 'update' : 'insert', payload);
     toast.success(res.message || 'Paket disimpan.');
     const id = payload.plan_item_id || res?.result?.plan_item_id;
     if (mode === 'lanjut') {
@@ -276,7 +281,7 @@ async function handleSave(mode) {
     }
     // Draft: tetap di form; muat ulang agar status/saldo/kode terbaru terbaca.
     if (id) {
-      const fresh = await module(MODULE_ID, 'plan', 'get', { plan_item_id: id });
+      const fresh = await api('plan', 'get', { plan_item_id: id });
       applyRow(fresh?.result ?? fresh);
     }
     notifySaved(id, false);

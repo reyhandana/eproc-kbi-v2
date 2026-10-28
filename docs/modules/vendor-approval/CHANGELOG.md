@@ -1,5 +1,17 @@
 # Changelog: vendor-approval
 
+## 2026-10-28 — grup kepatuhan dihapus
+
+### Changed
+
+- Grant grup `kepatuhan` dicabut bersama penghapusan grup (skrip `421`). Sisa: `developer`, `tim-pengadaan`.
+
+## 2026-10-28
+
+### Changed
+
+- Grant RBAC grup `approver` dicabut — skrip `399_approver_revoke_vendor-approval_rbac.sql` (menu Onboarding Penyedia tidak untuk persona approver generik).
+
 ## 2026-10-23 — ikon menu
 
 ### Fixed

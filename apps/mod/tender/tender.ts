@@ -3,7 +3,10 @@ import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import {
+    resolveActorTenantId,
+    userJabatanListForModule,
+} from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -31,11 +34,14 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+/** Tenant konfigurasi dari penempatan jabatan aktif. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        return await resolveActorTenantId(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
         throw errValidate(TENDER_MSG.TENANT);
     }
 }
@@ -212,7 +218,7 @@ async function assertVendorActive(
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'tender_undangan');
     await assertTable(knex, 'paket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const { page, limit, offset } = parsePageLimit(params);
@@ -270,7 +276,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Portal daftar paket published/berjalan (tanpa HPS untuk vendor). */
 async function paketPublikList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const { page, limit, offset } = parsePageLimit(params);
@@ -340,7 +346,7 @@ async function undanganKirim(knex: Knex, ctx: Ctx, params: Record<string, unknow
     await assertTable(knex, 'tender_undangan');
     await assertTable(knex, 'paket');
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const paket = await fetchPaketPublik(knex, tenantId, paketId);
 
@@ -462,7 +468,7 @@ async function applyPaket(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     await assertTable(knex, 'tender_undangan');
     await assertTable(knex, 'paket');
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const paketId = requireUuid(params.paket_id);
 
@@ -530,7 +536,7 @@ async function applyPaket(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 /** Detail aanwijzing + ringkas presensi/Q&A. */
 async function aanwijzingGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'aanwijzing');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const aanwijzingId = parseOptionalUuid(params.aanwijzing_id);
     const paketTahapId = parseOptionalUuid(params.paket_tahap_id);
 
@@ -626,7 +632,7 @@ async function aanwijzingGet(knex: Knex, ctx: Ctx, params: Record<string, unknow
 async function aanwijzingUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'aanwijzing');
     await assertTable(knex, 'paket_tahap');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketTahapId = requireUuid(params.paket_tahap_id);
 
     const tahap = await knex('paket_tahap')
@@ -700,7 +706,7 @@ async function aanwijzingUpsert(knex: Knex, ctx: Ctx, params: Record<string, unk
 async function aanwijzingPresensiSet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'aanwijzing_presensi');
     await assertTable(knex, 'aanwijzing');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const aanwijzingId = requireUuid(params.aanwijzing_id);
     const meeting = await knex('aanwijzing')
         .where({ aanwijzing_id: aanwijzingId, tenant_id: tenantId })
@@ -768,7 +774,7 @@ async function aanwijzingPresensiSet(knex: Knex, ctx: Ctx, params: Record<string
 async function aanwijzingTanyaInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'aanwijzing_tanya_jawab');
     await assertTable(knex, 'aanwijzing');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const aanwijzingId = requireUuid(params.aanwijzing_id);
     const meeting = await knex('aanwijzing')
         .where({ aanwijzing_id: aanwijzingId, tenant_id: tenantId })
@@ -811,7 +817,7 @@ async function aanwijzingTanyaInsert(knex: Knex, ctx: Ctx, params: Record<string
 /** Panitia jawab Q&A. */
 async function aanwijzingJawab(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'aanwijzing_tanya_jawab');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tjId = requireUuid(params.aanwijzing_tanya_jawab_id);
     const jawaban = requireText(params.aanwijzing_jawaban ?? params.jawaban, TENDER_MSG.JAWABAN_REQUIRED);
 
@@ -853,7 +859,7 @@ async function beautyContestList(knex: Knex, ctx: Ctx, params: Record<string, un
     if (!(await knex.schema.hasTable('beauty_contest'))) {
         return [];
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketTahapId = parseOptionalUuid(params.paket_tahap_id);
     const paketId = parseOptionalUuid(params.paket_id);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
@@ -893,7 +899,7 @@ async function beautyContestList(knex: Knex, ctx: Ctx, params: Record<string, un
 async function beautyContestUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'beauty_contest');
     await assertTable(knex, 'paket_tahap');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketTahapId = requireUuid(params.paket_tahap_id);
     const vendorId = requireUuid(params.vendor_id);
 
@@ -961,7 +967,7 @@ async function beautyContestUpsert(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Isi skor BC ≥ 0. */
 async function beautyContestSkor(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'beauty_contest');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.beauty_contest_id);
     const skor = requireSkorNonNegatif(params.beauty_contest_skor ?? params.skor);
 
@@ -987,7 +993,7 @@ async function beautyContestSkor(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Picklist paket published/berjalan. */
 async function tenderPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
     let q = knex('paket')
         .where({ tenant_id: tenantId })
@@ -1003,7 +1009,7 @@ async function tenderPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Picklist vendor active (+ opsional filter request). */
 async function tenderVendorPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
     const requestId = parseOptionalUuid(params.request_id);
     const paketId = parseOptionalUuid(params.paket_id);
@@ -1054,6 +1060,8 @@ export async function handle(
     await ctx.authorize(ctx.moduleId, key);
 
     switch (key) {
+        case 'user_jabatan_list':
+            return userJabatanListForModule(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return dataList(knex, ctx, params);
         case 'paket_publik_list':

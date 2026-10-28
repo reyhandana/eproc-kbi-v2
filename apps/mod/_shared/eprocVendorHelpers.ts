@@ -111,11 +111,19 @@ export function isPgCheckViolation(err: unknown): boolean {
     return e?.code === '23514';
 }
 
+/** Tautan akun login ke penyedia (`vendor_user` + tenant baris vendor). */
+export type VendorActorLink = {
+    vendor_id: string;
+    tenant_id: string;
+    vendor_user_id: string;
+};
+
 /**
- * Resolve vendor_id dari user_id lewat vendor_user.
- * Jangan percaya vendor_id dari client untuk group vendor.
+ * Tautan penyedia milik user login dari `vendor_user` (bukan `user_jabatan_id`).
+ * PIC utama diutamakan; tenant dari `vendor.tenant_id` (fallback kolom tautan).
+ * Null bila akun belum terhubung. Jangan percaya `vendor_id` dari klien.
  */
-export async function resolveVendorId(knex: Knex, userId: string): Promise<string | null> {
+export async function resolveVendorActor(knex: Knex, userId: string): Promise<VendorActorLink | null> {
     const uid = String(userId ?? '').trim();
     if (uid === '') {
         return null;
@@ -123,12 +131,68 @@ export async function resolveVendorId(knex: Knex, userId: string): Promise<strin
     if (!(await knex.schema.hasTable('vendor_user'))) {
         return null;
     }
-    const row = await knex('vendor_user').where({ user_id: uid }).orderBy('created_at', 'asc').first();
+    const hasVendor = await knex.schema.hasTable('vendor');
+    let q = knex('vendor_user as vu').where('vu.user_id', uid);
+    if (hasVendor) {
+        q = q.leftJoin('vendor as v', 'v.vendor_id', 'vu.vendor_id');
+    }
+    q = hasVendor
+        ? q.select(
+              'vu.vendor_user_id',
+              'vu.vendor_id',
+              knex.raw('COALESCE(v.tenant_id, vu.tenant_id) AS tenant_id'),
+          )
+        : q.select('vu.vendor_user_id', 'vu.vendor_id', 'vu.tenant_id');
+    const row = (await q
+        .orderByRaw('vu.vendor_user_utama DESC NULLS LAST')
+        .orderBy('vu.created_at', 'asc')
+        .first()) as { vendor_user_id?: unknown; vendor_id?: unknown; tenant_id?: unknown } | undefined;
     if (!row) {
         return null;
     }
-    const vendorId = String((row as { vendor_id?: unknown }).vendor_id ?? '').trim();
-    return vendorId === '' ? null : vendorId;
+    const vendorId = String(row.vendor_id ?? '').trim();
+    if (vendorId === '') {
+        return null;
+    }
+    return {
+        vendor_id: vendorId,
+        tenant_id: String(row.tenant_id ?? '').trim(),
+        vendor_user_id: String(row.vendor_user_id ?? '').trim(),
+    };
+}
+
+/**
+ * Resolve vendor_id dari user_id lewat vendor_user.
+ * Jangan percaya vendor_id dari client untuk group vendor.
+ */
+export async function resolveVendorId(knex: Knex, userId: string): Promise<string | null> {
+    const link = await resolveVendorActor(knex, userId);
+    return link?.vendor_id ?? null;
+}
+
+/** Tautan penyedia wajib (vendor_id + tenant_id); lempar bila belum terhubung. */
+export async function requireVendorActor(knex: Knex, userId: string): Promise<VendorActorLink> {
+    const link = await resolveVendorActor(knex, userId);
+    if (!link) {
+        throw errValidate(VENDOR_MSG.NOT_LINKED);
+    }
+    if (!link.tenant_id) {
+        throw errValidate(VENDOR_MSG.TENANT);
+    }
+    return link;
+}
+
+/** Tenant konfigurasi portal penyedia dari `vendor_user` → `vendor.tenant_id`. */
+export async function resolveVendorTenantId(
+    knex: Knex,
+    userId: string,
+    message: string = VENDOR_MSG.TENANT,
+): Promise<string> {
+    const link = await resolveVendorActor(knex, userId);
+    if (!link?.tenant_id) {
+        throw errValidate(message);
+    }
+    return link.tenant_id;
 }
 
 /** True bila user punya group_id target di fw_group_has_users. */

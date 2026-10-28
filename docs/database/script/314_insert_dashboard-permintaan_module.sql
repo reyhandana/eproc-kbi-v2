@@ -8,7 +8,7 @@
 --
 -- Menu: 005;Dashboard;ti ti-layout-dashboard/ · sort_order 5
 -- Action baca: data_list, stats_summary, list_monitoring (log=0)
--- Grup: developer, unit-pemohon, tim-pengadaan, admin-sistem, approver
+-- Grup: developer, unit-pemohon, tim-pengadaan, admin-sistem (approver dicabut skrip 397)
 --
 -- Idempoten: ON CONFLICT DO UPDATE / DO NOTHING.
 -- JANGAN dijalankan agent tanpa konfirmasi eksplisit terpisah.
@@ -93,8 +93,7 @@ BEGIN
         'developer',
         'unit-pemohon',
         'tim-pengadaan',
-        'admin-sistem',
-        'approver'
+        'admin-sistem'
     ]
     LOOP
         EXECUTE format(

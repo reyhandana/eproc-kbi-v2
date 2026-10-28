@@ -6,7 +6,11 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import {
+    listUserJabatanForRequest,
+    resolveActorConfigTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
+import { getActorJabatanContext } from '../_shared/eprocStruktur.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -31,11 +35,21 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        const requested = String(params.user_jabatan_id ?? '').trim();
+        if (requested) {
+            return await resolveActorConfigTenantId(knex, ctx.userId, requested);
+        }
+        // Master MD: tanpa picker UI — pakai penempatan utama.
+        const primary = await getActorJabatanContext(knex, ctx.userId, { flag: 'primary' });
+        if (!primary.user_jabatan_id) {
+            throw errValidate(INVENTORY_MSG.TENANT);
+        }
+        return await resolveActorConfigTenantId(knex, ctx.userId, primary.user_jabatan_id);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) throw e;
         throw errValidate(INVENTORY_MSG.TENANT);
     }
 }
@@ -82,8 +96,8 @@ async function audit(
 }
 
 /** Flag + KPI ringkas. */
-async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     const hasTable = await knex.schema.hasTable('inventory');
     if (!hasTable) {
@@ -120,7 +134,7 @@ async function dataList(knex: Knex, ctx: Ctx) {
 /** Daftar barang. */
 async function inventoryList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const { page, limit, offset } = parsePageLimit(params);
@@ -134,7 +148,7 @@ async function inventoryList(knex: Knex, ctx: Ctx, params: Record<string, unknow
 /** Detail barang. */
 async function inventoryGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const id = requireUuid(params.inventory_id, INVENTORY_MSG.NOT_FOUND);
@@ -148,7 +162,7 @@ async function inventoryGet(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Tambah barang. */
 async function inventoryInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const nama = requireText(params.inventory_nama, INVENTORY_MSG.NAMA_REQUIRED);
@@ -180,7 +194,7 @@ async function inventoryInsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Ubah nama/tipe/satuan (bukan stok — stok lewat mutasi). */
 async function inventoryUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const id = requireUuid(params.inventory_id, INVENTORY_MSG.NOT_FOUND);
@@ -204,7 +218,7 @@ async function inventoryUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Daftar permintaan. */
 async function permintaanList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory_permintaan');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const { page, limit, offset } = parsePageLimit(params);
@@ -229,7 +243,7 @@ async function permintaanList(knex: Knex, ctx: Ctx, params: Record<string, unkno
 /** Buat/ubah/ajukan permintaan. */
 async function permintaanUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory_permintaan');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const inventoryId = requireUuid(params.inventory_id, INVENTORY_MSG.NOT_FOUND);
@@ -296,7 +310,7 @@ async function permintaanUpsert(knex: Knex, ctx: Ctx, params: Record<string, unk
 /** Setujui (keluar stok) atau tolak permintaan. */
 async function permintaanDecide(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory_permintaan');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const id = requireUuid(params.inventory_permintaan_id, INVENTORY_MSG.PERMINTAAN_NOT_FOUND);
@@ -379,7 +393,7 @@ async function permintaanDecide(knex: Knex, ctx: Ctx, params: Record<string, unk
 /** Riwayat mutasi. */
 async function mutasiList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory_mutasi');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const { page, limit, offset } = parsePageLimit(params);
@@ -401,7 +415,7 @@ async function mutasiList(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 /** Mutasi masuk / keluar / opname. */
 async function mutasiInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory_mutasi');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const inventoryId = requireUuid(params.inventory_id, INVENTORY_MSG.NOT_FOUND);
@@ -462,7 +476,9 @@ export async function handle(
 
     switch (key) {
         case 'data_list':
-            return dataList(knex, ctx);
+            return dataList(knex, ctx, params);
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'inventory_list':
             return inventoryList(knex, ctx, params);
         case 'inventory_get':

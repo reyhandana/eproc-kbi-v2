@@ -1,9 +1,10 @@
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { loadFlags } from './eprocFlags.js';
 import { eprocNotify } from './eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import {
@@ -35,10 +36,9 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(KONTRAK_MSG.TENANT);
     }
@@ -187,7 +187,7 @@ async function notifyGroupMembers(
 
 /** Ringkasan modul + list kontrak paginasi. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
 
@@ -258,7 +258,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Daftar kontrak (filter status / jatuh tempo). */
 async function kontrakList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'contract');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const paketId = parseOptionalUuid(params.paket_id);
@@ -341,7 +341,7 @@ async function kontrakList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 /** Detail kontrak + versi + closure (PO/Agreement/BAST dibaca, keputusan BAST di modul lain). */
 async function kontrakGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'contract');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const kontrakId = parseOptionalUuid(params.contract_id);
     const paketId = parseOptionalUuid(params.paket_id);
 
@@ -461,7 +461,7 @@ async function kontrakGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 async function kontrakInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'contract');
     await assertTable(knex, 'penetapan');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id, KONTRAK_MSG.PAKET_REQUIRED);
     const paket = await fetchPaket(knex, tenantId, paketId);
 
@@ -563,7 +563,7 @@ async function kontrakInsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
 /** Tambah versi dokumen kontrak. */
 async function kontrakVersiAdd(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'contract_version');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const kontrakId = requireUuid(params.contract_id);
     await fetchKontrak(knex, tenantId, kontrakId);
 
@@ -629,7 +629,7 @@ async function kontrakVersiAdd(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Buat/ubah PO/SPK + ToP JSONB. */
 async function poSpkUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'po_spk');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const kontrakId = requireUuid(params.contract_id);
     await fetchKontrak(knex, tenantId, kontrakId);
 
@@ -738,7 +738,7 @@ async function poSpkUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 /** Buat/ubah Agreement. */
 async function agreementUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'agreement');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const kontrakId = requireUuid(params.contract_id);
     await fetchKontrak(knex, tenantId, kontrakId);
 
@@ -799,7 +799,7 @@ async function agreementUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Handoff kontrak ke Legal (pola A). */
 async function kontrakHandoffLegal(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'contract_legal');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const kontrakId = requireUuid(params.contract_id);
     const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
 
@@ -892,7 +892,7 @@ async function kontrakHandoffLegal(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Kembalikan kontrak dari Legal ke Tim Pengadaan (pola A). */
 async function kontrakReturnLegal(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'contract_legal');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const kontrakId = requireUuid(params.contract_id);
     const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
 
@@ -955,7 +955,7 @@ async function kontrakReturnLegal(knex: Knex, ctx: Ctx, params: Record<string, u
 /** Daftar Kick Off per kontrak. */
 async function kickOffList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'kick_off');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const kontrakId = parseOptionalUuid(params.contract_id);
 
     let q = knex('kick_off').where({ tenant_id: tenantId });
@@ -970,7 +970,7 @@ async function kickOffList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 /** Buat/ubah Kick Off (jadwal + notulen). */
 async function kickOffUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'kick_off');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const kontrakId = requireUuid(params.contract_id);
     await fetchKontrak(knex, tenantId, kontrakId);
 
@@ -1032,7 +1032,7 @@ async function kickOffUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
 
 /** Tutup kontrak pola C (simple_spk) setelah ada versi dokumen. */
 async function kontrakTutupSimple(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const kontrakId = requireUuid(params.contract_id);
     const kontrak = await fetchKontrak(knex, tenantId, kontrakId);
 
@@ -1086,7 +1086,7 @@ async function kontrakTutupSimple(knex: Knex, ctx: Ctx, params: Record<string, u
 async function kontrakPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
     await assertTable(knex, 'penetapan');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
 
     let q = knex('paket as p')
@@ -1130,7 +1130,7 @@ async function kontrakPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string,
 
 /** Catat TTE internal pada dokumen kontrak / agreement / BAST. */
 async function kontrakTteSign(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     if (!flags.tte_enabled) {
         throw errValidate(KONTRAK_MSG.TTE_DISABLED);

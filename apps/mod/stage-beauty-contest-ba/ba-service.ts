@@ -25,8 +25,8 @@ async function assertBaTable(knex: Knex): Promise<void> {
 }
 
 /** Muat sesi milik tenant + paket + penyedia + kehadiran/skor + berita acara tersimpan. */
-async function muatBahan(knex: Knex, ctx: TahapCtx, sesiId: unknown): Promise<BahanBa> {
-    const tenantId = tenantOf(ctx);
+async function muatBahan(knex: Knex, ctx: TahapCtx, sesiId: unknown, params: Record<string, unknown> = {}): Promise<BahanBa> {
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(sesiId, BA_MSG.SESI_REQUIRED);
     const sesi = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!sesi) throw errValidate(BA_MSG.SESI_NOT_FOUND);
@@ -62,7 +62,7 @@ function skorOf(nilai: Record<string, unknown> | null): number | null {
 /** Bahan dialog berita acara: status boleh-dibuat, ringkasan penilaian, isian tersimpan. */
 export async function baGet(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
     await assertBaTable(knex);
-    const b = await muatBahan(knex, ctx, params.beauty_contest_sesi_id);
+    const b = await muatBahan(knex, ctx, params.beauty_contest_sesi_id, params);
     const syarat = bolehDibuat(b.sesi.sesi_status);
     const metode = String(b.sesi.sesi_metode ?? 'offline');
     const sid = String(b.sesi.beauty_contest_sesi_id);
@@ -97,8 +97,8 @@ export async function baGet(knex: Knex, ctx: TahapCtx, params: Record<string, un
 /** Simpan berita acara: hasilkan .docx, simpan sebagai berkas sesi (jenis berita_acara) + baris berita acara. */
 export async function baSimpan(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
     await assertBaTable(knex);
-    const tenantId = tenantOf(ctx);
-    const b = await muatBahan(knex, ctx, params.beauty_contest_sesi_id);
+    const tenantId = await tenantOf(knex, ctx, params);
+    const b = await muatBahan(knex, ctx, params.beauty_contest_sesi_id, params);
     const syarat = bolehDibuat(b.sesi.sesi_status);
     if (!syarat.ok) throw errValidate(syarat.alasan ?? BA_MSG.SESI_BELUM_SELESAI);
 

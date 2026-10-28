@@ -36,7 +36,6 @@ Yang boleh diaktifkan: `draft`, `pending_approval`. Yang boleh diubah metanya: `
 | `contract-owner` | Baca + ubah meta + dokumen + ajukan addendum + picklist unit |
 | `vendor` | Baca own-data + catat dokumen non-final + daftar addendum |
 | `executive` | Baca + picklist unit + daftar dokumen + daftar addendum |
-| `keu` | Baca + picklist unit + daftar dokumen + daftar addendum |
 
 ## Requirement yang Dicakup
 

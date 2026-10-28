@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, ref } from 'vue';
+import { computed, onActivated, onMounted, ref } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
@@ -63,12 +63,10 @@ const appliedKeyword = ref('');
 const filterTahun = ref(null);
 /** Filter unit: organisasi_id ('' = semua). */
 const filterUnit = ref('');
-/** Filter metode: metode_id ('' = semua). */
-const filterMetode = ref('');
-/** Filter status tugas (default menunggu). */
-const filterStatus = ref('menunggu');
-/** Ringkasan personal server: hitungan per status, total HPS menunggu, opsi filter. */
-const summary = ref({ status_counts: {}, hps_menunggu: 0, tahun_options: [], unit_options: [], metode_options: [] });
+/** Filter status tugas (default semua). */
+const filterStatus = ref('semua');
+/** Ringkasan personal server: hitungan per status, total anggaran menunggu, opsi filter. */
+const summary = ref({ status_counts: {}, anggaran_menunggu: 0, hps_menunggu: 0, tahun_options: [], unit_options: [] });
 /** Urutan kolom (lazy): kunci whitelist server. */
 const sortField = ref(null);
 /** Arah PrimeVue (1 asc, -1 desc). */
@@ -103,21 +101,17 @@ const unitSelect = computed(() => [
     value: u.organisasi_id,
   })),
 ]);
-/** Opsi Select metode (value = metode_id). */
-const metodeSelect = computed(() => [
-  { label: 'Semua Metode', value: '' },
-  ...(summary.value.metode_options ?? []).map((m) => ({
-    label: m.metode_nama || m.metode_id,
-    value: m.metode_id,
-  })),
-]);
+/** Total anggaran menunggu (pagu; fallback alias lama hps_menunggu). */
+const anggaranMenunggu = computed(() =>
+  Number(summary.value.anggaran_menunggu ?? summary.value.hps_menunggu ?? 0),
+);
 /** Opsi status tugas (bukan status dokumen PR). */
 const statusSelect = [
+  { label: 'Semua Status', value: 'semua' },
   { label: 'Menunggu Anda', value: 'menunggu' },
   { label: 'Disetujui', value: 'disetujui' },
   { label: 'Ditolak', value: 'ditolak' },
   { label: 'Revisi', value: 'dikembalikan' },
-  { label: 'Semua Status', value: 'semua' },
 ];
 
 /** Halaman aktif (1-based). */
@@ -161,9 +155,15 @@ function filterParams() {
     status: filterStatus.value,
     tahun: filterTahun.value || undefined,
     organisasi_id: filterUnit.value || undefined,
-    metode_id: filterMetode.value || undefined,
     keyword: appliedKeyword.value || undefined,
   };
+}
+
+/** Nilai anggaran baris (pagu / request_anggaran / fallback HPS). */
+function anggaranOf(row) {
+  if (row?.request_anggaran != null && row.request_anggaran !== '') return row.request_anggaran;
+  if (row?.request_pagu != null && row.request_pagu !== '') return row.request_pagu;
+  return row?.request_hps;
 }
 
 // ============================================================
@@ -243,16 +243,16 @@ async function exportCsv() {
     const data = unwrapList(res.result);
     /** Kutip field CSV. */
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['Nomor', 'Judul', 'Unit', 'Metode', 'Diajukan oleh', 'Diajukan', 'HPS', 'Status'];
+    const head = ['Nomor', 'Judul', 'Unit', 'Konseptor', 'Jabatan', 'Diajukan', 'Anggaran', 'Status'];
     const lines = data.map((r) =>
       [
         r.request_nomor,
         r.request_judul,
         r.unit_nama,
-        r.metode_nama,
         r.pemohon_nama,
+        r.jabatan_nama,
         r.diajukan_pada ? String(r.diajukan_pada).slice(0, 10) : '',
-        r.request_hps,
+        anggaranOf(r),
         TUGAS_LABEL[r.approval_tugas_status] || r.approval_tugas_status,
       ]
         .map(esc)
@@ -279,6 +279,11 @@ async function exportCsv() {
 // LIFECYCLE
 // ============================================================
 onMounted(loadRows);
+
+/** Muat ulang saat tab modul diaktifkan lagi (keep-alive) — hilangkan baris yang sudah diputuskan. */
+onActivated(() => {
+  void loadRows();
+});
 
 defineExpose({ reload: loadRows });
 </script>
@@ -336,8 +341,8 @@ defineExpose({ reload: loadRows });
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-wallet" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Total HPS Menunggu</span>
-          <strong class="pl-kpi-value">{{ formatRupiah(Number(summary.hps_menunggu ?? 0)) }}</strong>
+          <span class="pl-kpi-label">Total Anggaran Menunggu</span>
+          <strong class="pl-kpi-value">{{ formatRupiah(anggaranMenunggu) }}</strong>
         </div>
       </article>
       <article class="pl-kpi">
@@ -367,10 +372,6 @@ defineExpose({ reload: loadRows });
         <Select id="ra-f-unit" v-model="filterUnit" :options="unitSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Unit" class="w-full" @change="applyFilters" />
       </div>
       <div class="pl-filter">
-        <label for="ra-f-metode">Metode</label>
-        <Select id="ra-f-metode" v-model="filterMetode" :options="metodeSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Metode" class="w-full" @change="applyFilters" />
-      </div>
-      <div class="pl-filter">
         <label for="ra-f-status">Status tugas</label>
         <Select id="ra-f-status" v-model="filterStatus" :options="statusSelect" option-label="label" option-value="value" size="small" class="w-full" @change="applyFilters" />
       </div>
@@ -379,8 +380,8 @@ defineExpose({ reload: loadRows });
         <input
           v-model="keyword"
           type="text"
-          placeholder="Cari judul atau nomor..."
-          aria-label="Cari judul atau nomor"
+          placeholder="Cari judul, nomor, atau konseptor..."
+          aria-label="Cari judul, nomor, atau konseptor"
           @keydown="onSearchKeydown"
         />
         <button v-if="keyword" type="button" class="pl-search-clear" aria-label="Hapus kata kunci" @click="clearKeyword">
@@ -427,23 +428,25 @@ defineExpose({ reload: loadRows });
           <Column field="unit" header="Unit" sortable style="min-width: 10rem">
             <template #body="{ data }">
               <RefHighlightText :text="data.unit_nama || '—'" :keyword="appliedKeyword" />
-              <span class="pl-sub">Tahun {{ data.tahun }}</span>
+              <span class="pl-sub">Tahun {{ data.tahun || '—' }}</span>
             </template>
           </Column>
-          <Column field="metode" header="Metode" sortable style="min-width: 10rem">
+          <Column field="konseptor" header="Konseptor" sortable style="min-width: 11rem">
             <template #body="{ data }">
-              {{ data.metode_nama || '—' }}
+              <RefHighlightText :text="data.pemohon_nama || '—'" :keyword="appliedKeyword" />
+              <span class="pl-sub">
+                <RefHighlightText :text="data.jabatan_nama || '—'" :keyword="appliedKeyword" />
+              </span>
             </template>
           </Column>
-          <Column field="diajukan" header="Diajukan" sortable style="min-width: 10rem">
+          <Column field="diajukan" header="Diajukan" sortable style="min-width: 8rem">
             <template #body="{ data }">
               {{ formatDate(data.diajukan_pada, 'DM3Y') }}
-              <span class="pl-sub">Oleh {{ data.pemohon_nama || '—' }}</span>
             </template>
           </Column>
-          <Column field="hps" header="HPS" sortable style="min-width: 10rem">
+          <Column field="anggaran" header="Anggaran" sortable style="min-width: 10rem">
             <template #body="{ data }">
-              <strong>{{ money(data.request_hps) }}</strong>
+              <strong>{{ money(anggaranOf(data)) }}</strong>
             </template>
           </Column>
           <Column field="status" header="Status" sortable style="min-width: 10rem">
@@ -455,19 +458,12 @@ defineExpose({ reload: loadRows });
               <span class="pl-sub">Langkah {{ data.approval_tugas_urutan }}</span>
             </template>
           </Column>
-          <Column header="Aksi" style="width: 9.5rem">
+          <Column header="Aksi" style="width: 4.5rem">
             <template #body="{ data }">
               <div class="pl-actions">
                 <button type="button" class="pl-icon-btn" aria-label="Lihat detail" @click="emit('view', data)">
                   <i class="pi pi-eye" aria-hidden="true"></i>
                 </button>
-                <Button
-                  v-if="data.approval_tugas_status === 'menunggu'"
-                  label="Tinjau"
-                  icon="pi pi-check-square"
-                  size="small"
-                  @click="emit('view', data)"
-                />
               </div>
             </template>
           </Column>

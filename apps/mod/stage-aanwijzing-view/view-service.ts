@@ -1,6 +1,9 @@
 import type { Knex } from 'knex';
+import {
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { requireUuid } from '../_shared/eprocTahapContext.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { METODE_LABEL, VIEW_MSG, butirView, durasiMenit, pesertaView, ringkasKehadiran } from './view-helpers.js';
 
@@ -35,7 +38,7 @@ async function muatSesi(knex: Knex, tenantId: string, m: Record<string, unknown>
 
 /** Detail baca-saja satu sesi aanwijzing: informasi, jadwal, aktual, undangan, peserta hadir, berita acara. */
 export async function viewGet(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const aid = requireUuid(params.aanwijzing_id, VIEW_MSG.REQUIRED);
 
     const m = (await knex('aanwijzing').where({ aanwijzing_id: aid, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;

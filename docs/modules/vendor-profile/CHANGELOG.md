@@ -1,5 +1,16 @@
 # Changelog: vendor-profile
 
+## 2026-10-28 — padding halaman
+
+### Changed
+
+- Satu kontainer gulir `.pl-page`; padding mengikuti `--fw-content-padding` (rule 31). `PenyediaProfil` tidak lagi memakai `.pl-page` bersarang.
+
+## 2026-10-28 — tenant portal penyedia
+
+### Changed
+- Profil memakai tenant dari `vendor_user` → `vendor.tenant_id`, bukan meta sesi.
+
 ## 2026-10-25 — Dokumen Kelengkapan (kualifikasi)
 
 ### Added

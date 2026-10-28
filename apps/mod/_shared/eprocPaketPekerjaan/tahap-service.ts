@@ -63,7 +63,7 @@ function toTahap(row: TahapRow, m: VendorStageModule) {
 
 /** tahap.list — tahapan paket yang diikuti penyedia (hanya yang tampil untuk penyedia). */
 export async function tahapList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const actor = await resolveActor(knex, ctx, params, true);
     const paketId = needUuid(params.paket_id);
     await assertPeserta(knex, tenantId, paketId, actor.vendorId as string);
@@ -76,7 +76,7 @@ export async function tahapList(knex: Knex, ctx: Ctx, params: Record<string, unk
 
 /** Muat satu tahap + modul + konteks setelah memastikan penyedia peserta dan tahap tampil. */
 async function siapkan(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<{ c: VendorStageContext; m: VendorStageModule; row: TahapRow }> {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const actor = await resolveActor(knex, ctx, params, true);
     const vendorId = actor.vendorId as string;
     const row = (await tahapQuery(knex, tenantId).where('x.paket_tahap_id', needUuid(params.paket_tahap_id)).first()) as TahapRow | undefined;

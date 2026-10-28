@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
+import {
     BERITA_MSG,
     beritaTrim,
     beritaUuid,
@@ -16,8 +19,9 @@ import {
     loadAudiensMap,
     loadReaderLens,
 } from '../_shared/eprocBeritaService.js';
-import type { EprocCtx } from '../_shared/eprocTenant.js';
-import { resolveTenantId } from '../_shared/eprocTenant.js';
+import { isVendorActor } from '../_shared/eprocTahapContext.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
+import { resolveVendorTenantId } from '../_shared/eprocVendorHelpers.js';
 import { applyKeywordIlike, listResponse } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -29,7 +33,32 @@ const INBOX_MSG = {
     NOT_READY: 'Kotak masuk belum aktif.',
     NONE: 'Tidak ada berita yang belum dibaca pada saringan ini.',
     READ: 'Ditandai sudah dibaca.',
+    TENANT: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
 } as const;
+
+/**
+ * Tenant konfigurasi: instansi (internal) atau vendor_user (penyedia).
+ * Filter kolom `berita.tenant_id` tetap — hanya sumber resolusi yang berubah.
+ */
+async function tenantOf(
+    knex: Knex,
+    ctx: InboxCtx,
+    params: Record<string, unknown> = {},
+): Promise<string> {
+    const fromCtx = String(ctx.tenantId ?? '').trim();
+    if (fromCtx !== '') {
+        return fromCtx;
+    }
+    if (await isVendorActor(knex, ctx.userId)) {
+        return resolveVendorTenantId(knex, ctx.userId, INBOX_MSG.TENANT);
+    }
+    try {
+        return await resolveActorTenantId(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) throw e;
+        throw errValidate(INBOX_MSG.TENANT);
+    }
+}
 
 /** Ukuran sisipan tanda baca agar tidak memuat ribuan baris sekaligus. */
 const BACA_CHUNK = 200;
@@ -90,7 +119,7 @@ export async function inboxList(knex: Knex, ctx: InboxCtx, params: Record<string
     const page = Math.max(Number(params.page ?? 1) || 1, 1);
     const capped = Math.min(Math.max(Number(params.limit ?? 10) || 10, 1), 50);
     const offset = (page - 1) * capped;
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const lens = await loadReaderLens(knex, tenantId, ctx.userId);
     const cakupan = normalizeInboxCakupan(params.cakupan);
     const baca = normalizeInboxBaca(params.baca);
@@ -179,8 +208,13 @@ export async function inboxList(knex: Knex, ctx: InboxCtx, params: Record<string
 }
 
 /** Pastikan tulisan ini memang masuk kotak pemakai. */
-async function assertVisible(knex: Knex, ctx: InboxCtx, beritaId: string): Promise<string> {
-    const tenantId = resolveTenantId(ctx);
+async function assertVisible(
+    knex: Knex,
+    ctx: InboxCtx,
+    beritaId: string,
+    params: Record<string, unknown>,
+): Promise<string> {
+    const tenantId = await tenantOf(knex, ctx, params);
     const lens = await loadReaderLens(knex, tenantId, ctx.userId);
     const visible = knex('berita as b').where('b.tenant_id', tenantId).where('b.berita_id', beritaId);
     applyReaderScope(visible, knex, tenantId, lens, 'semua');
@@ -214,7 +248,7 @@ export async function inboxTandaiBaca(knex: Knex, ctx: InboxCtx, params: Record<
     if (beritaId === null) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
-    const tenantId = await assertVisible(knex, ctx, beritaId);
+    const tenantId = await assertVisible(knex, ctx, beritaId, params);
     await insertBaca(knex, tenantId, ctx.userId, [beritaId]);
     return { result: { ok: true }, message: INBOX_MSG.READ };
 }
@@ -222,7 +256,7 @@ export async function inboxTandaiBaca(knex: Knex, ctx: InboxCtx, params: Record<
 /** Tandai semua yang belum dibaca pada saringan jenis, kata kunci, dan cakupan. */
 export async function inboxTandaiSemua(knex: Knex, ctx: InboxCtx, params: Record<string, unknown>) {
     await assertBacaTable(knex);
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const lens = await loadReaderLens(knex, tenantId, ctx.userId);
     const cakupan = normalizeInboxCakupan(params.cakupan);
     const query = readerQuery(knex, tenantId, lens, params, cakupan);

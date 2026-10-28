@@ -27,7 +27,7 @@ Belum dibaca → sudah dibaca. Jejak disimpan per pemakai. Menghapus tulisan men
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer`, `admin-sistem`, `tim-pengadaan` | Kotak masuk pribadi. Daftar pengelola tetap di `berita`. |
-| `unit-pemohon`, `approver`, `keu`, `kepatuhan`, `tim-pemeriksa`, `legal`, `pemeriksa-bast`, `executive`, `vendor`, `admin-master-data` | Kotak masuk. Menu daftar `berita` dicabut dari grup ini. |
+| `unit-pemohon`, `approver`, `tim-pemeriksa`, `legal`, `pemeriksa-bast`, `executive`, `vendor`, `admin-master-data` | Kotak masuk. Menu daftar `berita` dicabut dari grup ini. |
 
 ## Requirement yang Dicakup
 

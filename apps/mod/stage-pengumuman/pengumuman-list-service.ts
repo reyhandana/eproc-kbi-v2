@@ -1,7 +1,10 @@
 import type { Knex } from 'knex';
+import {
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
 
 /** Pintu masuk RBAC. */
 export async function dataList(): Promise<unknown[]> {
@@ -17,7 +20,7 @@ const PENG_FILTER = ['belum', 'draf', 'diterbitkan', 'ditarik'] as const;
  * Filter: tahun, status tahap, status pengumuman, keyword.
  */
 export async function pengumumanList(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const tahun = Number(params.tahun) || 0;

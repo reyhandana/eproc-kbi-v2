@@ -1,54 +1,142 @@
 /**
- * Token CSS modul inventory (chrome Card + AppTable).
+ * Token lokal modul inventory — chrome list dari eprocMasterPage.css.
  */
 
-.module-inventory {
-  --inv-card: var(--p-surface-card, #fff);
-  --inv-border: var(--fw-border, var(--p-surface-border));
-  --inv-muted: var(--p-text-muted-color, #64748b);
-  --inv-radius: var(--fw-radius, 0.75rem);
-  color: var(--fw-text, var(--p-text-color));
-  font-size: var(--fw-font-size-md, 0.925rem);
-}
-
-.module-inventory .inv-kpi {
+.module-inventory .pl-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.75rem;
-  margin-bottom: 1rem;
 }
 
-.module-inventory .inv-kpi-card {
-  background: var(--inv-card);
-  border: 1px solid var(--inv-border);
-  border-radius: var(--inv-radius);
+@media (max-width: 900px) {
+  .module-inventory .pl-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-inventory .pl-kpi {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
   padding: 0.75rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+  box-shadow: var(--drc-shadow);
 }
 
-.module-inventory .inv-kpi-label {
-  margin: 0;
-  font-size: 0.75rem;
-  color: var(--inv-muted);
+.module-inventory .pl-kpi-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.7rem;
+  font-size: 1.1rem;
 }
 
-.module-inventory .inv-kpi-value {
-  margin: 0.15rem 0 0;
-  font-size: 1.25rem;
-  font-weight: 650;
+.module-inventory .pl-kpi-icon--blue {
+  background: var(--drc-info-soft);
+  color: #2563eb;
+}
+
+.module-inventory .pl-kpi-icon--green {
+  background: var(--drc-success-soft);
+  color: #16a34a;
+}
+
+.module-inventory .pl-kpi-icon--orange {
+  background: var(--drc-warn-soft);
+  color: #d97706;
+}
+
+.module-inventory .pl-kpi-label {
+  display: block;
+  color: var(--drc-text-muted);
+  font-size: 0.8rem;
+}
+
+.module-inventory .pl-kpi-value {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 1.3rem;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+.module-inventory .inv-table-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.module-inventory .inv-tabbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 0.15rem;
+  padding: 0.35rem 0.5rem 0;
+  border-bottom: 1px solid var(--drc-border);
+}
+
+.module-inventory .inv-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.85rem;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.module-inventory .inv-tab:hover {
+  color: var(--drc-text);
+  background: color-mix(in srgb, var(--drc-primary) 6%, transparent);
+}
+
+.module-inventory .inv-tab:focus-visible {
+  outline: 2px solid var(--drc-primary);
+  outline-offset: 2px;
+}
+
+.module-inventory .inv-tab--active {
+  color: var(--drc-primary);
+  border-bottom-color: var(--drc-primary);
+  background: color-mix(in srgb, var(--drc-primary) 8%, transparent);
+}
+
+/* Jangan pakai PrimeFlex `flex` di pane — !important menimpa v-show. */
+.module-inventory .inv-view-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .module-inventory .inv-field label {
   display: block;
   font-size: 0.8rem;
-  color: var(--inv-muted);
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
   margin-bottom: 0.25rem;
+}
+
+.module-inventory .inv-req {
+  color: var(--drc-danger, var(--p-red-500, #ef4444));
 }
 
 .module-inventory .inv-form-grid {
   display: grid;
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.85rem 1rem;
 }
 
-.module-inventory :deep(.p-tablist) {
-  margin-bottom: 1rem;
+.module-inventory .inv-field--full {
+  grid-column: 1 / -1;
 }

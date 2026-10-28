@@ -9,6 +9,7 @@ import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useProcReqView } from '@/composables/useProcReqView';
 import { useRbac } from '@/composables/useRbac';
@@ -26,6 +27,17 @@ const { can } = useRbac(MODULE_ID);
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const { openProcReqView } = useProcReqView(MODULE_ID);
+/** Konteks jabatan aktif untuk scope tenant. */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextReady,
+  workContextError,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
 
 /** Cari modul di pohon menu boot. */
 function findAuthModuleById(nodes, moduleId) {
@@ -58,6 +70,21 @@ const tahunOptions = computed(() => {
   const y = new Date().getFullYear();
   return [y - 2, y - 1, y, y + 1, y + 2].map((n) => ({ label: String(n), value: n }));
 });
+/** Opsi jabatan aktif. */
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+/** Ganti jabatan → muat ulang kalender. */
+const jabatanFilter = computed({
+  get: () => activeUserJabatanId.value,
+  set: (v) => {
+    setActiveUserJabatanId(v);
+    void loadRows();
+  },
+});
 /** Kata kunci yang sedang diketik. */
 const keyword = ref('');
 /** Kata kunci yang sudah diterapkan. */
@@ -74,6 +101,12 @@ const pageError = ref('');
 /** Muat daftar kalender. */
 async function loadRows() {
   pageError.value = '';
+  if (!workContextReady.value) {
+    rows.value = [];
+    total.value = 0;
+    if (workContextError.value) pageError.value = workContextError.value;
+    return;
+  }
   if (!can('data_list')) {
     pageError.value = 'Anda tidak memiliki izin untuk melihat kalender pengadaan.';
     rows.value = [];
@@ -82,10 +115,15 @@ async function loadRows() {
   }
   loading.value = true;
   try {
-    const res = await module(MODULE_ID, 'data', 'list', {
-      tahun: tahun.value,
-      keyword: appliedKeyword.value,
-    });
+    const res = await module(
+      MODULE_ID,
+      'data',
+      'list',
+      withWorkContext({
+        tahun: tahun.value,
+        keyword: appliedKeyword.value,
+      }),
+    );
     const data = res.result;
     rows.value = Array.isArray(data) ? data : (data?.result ?? []);
     total.value = Number(res.total ?? rows.value.length);
@@ -120,7 +158,10 @@ function openDetail(row) {
   });
 }
 
-onMounted(loadRows);
+onMounted(async () => {
+  await loadJabatanOptions();
+  await loadRows();
+});
 </script>
 
 <template>
@@ -145,6 +186,18 @@ onMounted(loadRows);
       </header>
 
       <div class="pk-card pk-filters">
+        <label v-if="needsJabatanPicker" class="pk-field">
+          <span>Jabatan aktif</span>
+          <Select
+            v-model="jabatanFilter"
+            :options="jabatanSelect"
+            option-label="label"
+            option-value="value"
+            filter
+            size="small"
+            placeholder="Pilih jabatan aktif"
+          />
+        </label>
         <label class="pk-field">
           <span>Tahun</span>
           <Select v-model="tahun" :options="tahunOptions" option-label="label" option-value="value" size="small" @change="loadRows" />

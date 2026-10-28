@@ -16,7 +16,7 @@ Modul ini **bukan** form PR unit (`request` / `request-edit`) dan **bukan** daft
 
 ## Flow
 
-1. PR unit berstatus `disetujui` muncul di inbox (filter server: hanya `request_status = disetujui`).
+1. PR unit berstatus `disetujui` muncul di inbox untuk seluruh unit pada **`instansi_id` yang sama** dengan penempatan jabatan pengguna (bukan hanya unit/jabatan sendiri; filter server: `request_status = disetujui` + `organisasi.instansi_id`).
 2. Klik judul / ikon mata membuka modul **`request-view`** (tab baru) untuk review spesifikasi, item, lampiran.
 3. **Tandai siap dikonsolidasi** (`inbox_mark_ready`) dari daftar (ikon centang pada status `menunggu_review`) mengisi `request_reviewed_at` / `request_reviewed_by`.
 4. PR siap dapat dipilih (checkbox) atau tombol **Buat Paket** per baris; membuka `procurement-request-edit` dengan objek PR penuh (`request_seed`) + pola `pr_langsung` / `konsolidasi`. Form menempatkan objek itu di Select dan memilihnya langsung.
@@ -38,7 +38,8 @@ Hanya baris `siap_dikonsolidasi` yang boleh dicentang untuk konsolidasi.
 |------------|-------------------|
 | `developer` | Akses penuh semua action (wajib) |
 | `tim-pengadaan` | List, detail, tandai siap, ekspor |
-| `approver`, `executive` | Baca daftar/detail (opsional pantau) |
+| `approver-pengadaan`, `executive` | Baca daftar/detail (tanpa tandai siap / buat paket) |
+| `approver` | Baca daftar/detail (opsional pantau) |
 
 ## Requirement yang Dicakup
 

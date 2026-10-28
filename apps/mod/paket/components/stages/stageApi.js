@@ -1,3 +1,4 @@
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 
@@ -23,6 +24,7 @@ const STAGES = {
  */
 export function useStageApi(key, getTahapId) {
   const { module, moduleWithFiles } = useApi();
+  const { withWorkContext } = useActorWorkContext(MODULE_ID);
   const def = STAGES[key];
   const rbac = useRbac(MODULE_ID);
 
@@ -38,14 +40,14 @@ export function useStageApi(key, getTahapId) {
     const body = { ...data, paket_tahap_id: data.paket_tahap_id ?? getTahapId() };
     const view = def.views[action];
     if (view !== undefined) {
-      return module(MODULE_ID, 'stage', 'summary', { ...body, view });
+      return module(MODULE_ID, 'stage', 'summary', withWorkContext({ ...body, view }));
     }
-    return module(MODULE_ID, 'stage', 'submit', { ...body, op: action });
+    return module(MODULE_ID, 'stage', 'submit', withWorkContext({ ...body, op: action }));
   }
 
   /** Tulis dengan berkas (multipart). */
   function upload(action, data = {}, files = {}) {
-    return moduleWithFiles(MODULE_ID, 'stage', 'submit', { ...data, paket_tahap_id: data.paket_tahap_id ?? getTahapId(), op: action }, files);
+    return moduleWithFiles(MODULE_ID, 'stage', 'submit', withWorkContext({ ...data, paket_tahap_id: data.paket_tahap_id ?? getTahapId(), op: action }), files);
   }
 
   return { call, upload, can };

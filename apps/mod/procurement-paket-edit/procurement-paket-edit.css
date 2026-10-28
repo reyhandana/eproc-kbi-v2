@@ -402,6 +402,13 @@
   gap: 0.65rem;
 }
 
+.module-procurement-paket-edit .bp-lingkup-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .module-procurement-paket-edit .bp-lingkup-title {
   margin: 0;
   font-size: 0.95rem;

@@ -32,8 +32,7 @@ Form hanya menulis `draft`, atau membuka `finalized` kembali ke `draft`. Transis
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer` | Akses penuh (wajib) |
-| `penilai-vendor` | Mengisi dan merevisi skor |
-| `tim-pengadaan` | Sama dengan penilai |
+| `tim-pengadaan` | Mengisi dan merevisi skor |
 
 `contract-owner` dan `executive` tidak membuka form ini. Mereka membaca dari daftar.
 
@@ -81,7 +80,7 @@ Tidak boleh: impor handler modul daftar, `module('contract-vendor-eval', …)` d
 
 | action_id | option | action | Deskripsi | Group | log |
 |-----------|--------|--------|-----------|-------|-----|
-| `data_list` | `data` | `list` | Buka form | `developer`, `penilai-vendor`, `tim-pengadaan` | 0 |
+| `data_list` | `data` | `list` | Buka form | `developer`, `tim-pengadaan` | 0 |
 | `criterion_list` | `criterion` | `list` | Indikator aktif | grup yang sama | 0 |
 | `review_get` | `review` | `get` | Satu penilaian beserta skor | grup yang sama | 0 |
 | `review_upsert` | `review` | `upsert` | Simpan draf atau revisi final | grup yang sama | 1 |

@@ -113,6 +113,11 @@
   gap: .35rem;
 }
 
+.module-dashboard-kinerja-vendor .dkv-jabatan-select {
+  min-width: 14rem;
+  max-width: 22rem;
+}
+
 .module-dashboard-kinerja-vendor .dkv-mode {
   display: inline-flex;
   align-items: center;

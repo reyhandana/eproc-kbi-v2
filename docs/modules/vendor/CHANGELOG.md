@@ -1,5 +1,17 @@
 # Changelog: vendor
 
+## 2026-10-28 — grup kepatuhan dihapus
+
+### Changed
+
+- Aksi `vendor_compliance_verify` tidak lagi menyebut grup `kepatuhan` (skrip `421`).
+
+## 2026-10-28 — konteks jabatan (tenant internal)
+
+### Changed
+- Staf internal: `tenant_id` dari jabatan aktif (`user_jabatan_id` + action `user_jabatan_list`); portal penyedia tetap meta sesi (`eprocVendorService` dual-path).
+- UI daftar/detail internal: picker jabatan + `withWorkContext` pada panggilan API.
+
 ## 2026-10-26 — daftar hitam pindah ke modul sendiri
 
 ### Changed

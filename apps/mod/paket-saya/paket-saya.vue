@@ -35,24 +35,26 @@ const breadcrumbGroup = computed(() => {
   const parts = head.split(';');
   return String((parts.length > 1 ? parts[1] : parts[0]) ?? '').trim();
 });
+/** Breadcrumb terakhir: singkatan dalam kurung pada nama modul, atau nama utuh. */
+const breadcrumbCurrent = computed(() => {
+  const m = moduleTitle.value.match(/\(([^)]+)\)\s*$/);
+  return m ? m[1] : moduleTitle.value;
+});
 </script>
 
 <template>
   <div class="module-paket-saya pp-portal">
     <div class="pl-page">
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
-      <nav class="pl-crumbs" aria-label="Breadcrumb">
-        <i class="pi pi-home" aria-hidden="true"></i>
-        <template v-if="breadcrumbGroup"><i class="pi pi-angle-right" aria-hidden="true"></i><span>{{ breadcrumbGroup }}</span></template>
-        <span class="pl-crumbs-sep">/</span>
-        <strong>{{ moduleTitle }}</strong>
-      </nav>
-      <header class="pl-head">
-        <div class="min-w-0">
-          <h1 class="pl-title">{{ moduleTitle }}</h1>
-        </div>
-      </header>
-      <SayaListView :module-id="MODULE_ID" @view="openPaketSayaView" @ikuti="openProcurementProcessVendor" @error="(m) => (pageError = m)" />
+      <SayaListView
+        :module-id="MODULE_ID"
+        :module-title="moduleTitle"
+        :breadcrumb-group="breadcrumbGroup"
+        :breadcrumb-current="breadcrumbCurrent"
+        @view="openPaketSayaView"
+        @ikuti="openProcurementProcessVendor"
+        @error="(m) => (pageError = m)"
+      />
     </div>
   </div>
 </template>

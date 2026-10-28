@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import type { Knex } from 'knex';
 import {
@@ -12,6 +12,13 @@ import {
     FW_UI_APPEARANCE_GROUP_KODE,
 } from './fwAppearanceConfig.js';
 import { resolvePublicDiskRoot } from './appDataPaths.js';
+import { getRepoRootFromHere } from './repoRoot.js';
+
+/** Path relatif favicon bawaan i-Proc di repo (SSOT sebelum diunggah ke disk publik). */
+export const FW_DEFAULT_FAVICON_REPO_REL = 'apps/web/resources/img/iprocfav.png';
+
+/** user_id audit saat seed favicon bawaan tanpa sesi admin. */
+export const FW_BRANDING_BOOTSTRAP_USER_ID = 'bootstrap';
 
 /** Slot aset branding yang dapat diunggah. */
 export type FwBrandingSlot = 'app' | 'app-short' | 'login' | 'favicon' | 'login-bg';
@@ -87,6 +94,33 @@ export function getLogoRelativePath(slot: FwBrandingSlot): string {
 /** Path absolut dari path relatif di disk publik. */
 export function resolvePublicAbsolutePath(relPath: string): string {
     return join(resolvePublicDiskRoot(), relPath.replace(/\\/g, '/'));
+}
+
+/** Path absolut berkas favicon bawaan di repo (bila ada). */
+export function resolveDefaultFaviconSourcePath(): string {
+    return join(getRepoRootFromHere(), FW_DEFAULT_FAVICON_REPO_REL);
+}
+
+/**
+ * Salin favicon bawaan ke `photo/favicon.png` + fw_meta bila slot kosong atau berkas hilang.
+ * Dipanggil dari konfigurasi-tampilan dan route branding publik.
+ */
+export async function ensureDefaultFavicon(knex: Knex, userId: string): Promise<string | null> {
+    const src = resolveDefaultFaviconSourcePath();
+    if (!existsSync(src)) {
+        return null;
+    }
+    const paths = await loadBrandingPaths(knex);
+    if (paths.favicon && brandLogoFileExists('favicon', paths.favicon)) {
+        return paths.favicon;
+    }
+    const buffer = await readFile(src);
+    const uploaded = await uploadBrandLogo(knex, userId, 'favicon', {
+        buffer,
+        ext: 'png',
+        mime: 'image/png',
+    });
+    return uploaded.path;
 }
 
 /** Path absolut berkas logo/favicon/login-bg di disk (dari meta atau default). */

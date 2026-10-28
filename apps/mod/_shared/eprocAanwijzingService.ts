@@ -119,7 +119,7 @@ function mapMeetingBrief(aw: Record<string, unknown>) {
 /** Detail aanwijzing satu tahap: jadwal, daftar hadir (undangan ∪ kandidat ∪ presensi), forum, finalisasi, berkas. */
 export async function aanwijzingGet(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketTahapId = requireUuid(params.paket_tahap_id, AANWIJZING_MSG.REQUIRED_FIELD);
     const tahap = (await knex('paket_tahap as pt')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
@@ -228,7 +228,7 @@ export async function aanwijzingGet(knex: Knex, ctx: AanwijzingCtx, params: Reco
  */
 export async function aanwijzingUpsert(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketTahapId = requireUuid(params.paket_tahap_id, AANWIJZING_MSG.REQUIRED_FIELD);
     const tahap = (await knex('paket_tahap as pt')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
@@ -303,7 +303,7 @@ export async function aanwijzingUpsert(knex: Knex, ctx: AanwijzingCtx, params: R
 /** Batalkan meeting aktif → status dibatalkan (riwayat); boleh buat aanwijzing baru. */
 export async function aanwijzingBatal(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const alasan = needText(params.alasan ?? params.dibatalkan_alasan, AANWIJZING_MSG.BATAL_ALASAN);
     let meeting: Record<string, unknown> | undefined;
     const idParam = String(params.aanwijzing_id ?? '').trim();
@@ -340,7 +340,7 @@ export async function aanwijzingBatal(knex: Knex, ctx: AanwijzingCtx, params: Re
  */
 export async function sesiTandaiSelesai(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const meeting = await loadMeeting(knex, tenantId, requireUuid(params.aanwijzing_id, AANWIJZING_MSG.REQUIRED_FIELD));
     assertBolehDitandaiSelesai(meeting);
     const id = String(meeting.aanwijzing_id);
@@ -376,7 +376,7 @@ export async function sesiTandaiSelesai(knex: Knex, ctx: AanwijzingCtx, params: 
 /** Kirim kehadiran (penyedia: miliknya; staf: atas nama penyedia) dengan keterangan + bukti; menunggu verifikasi. */
 export async function presensiSet(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const meeting = await loadMeeting(knex, tenantId, requireUuid(params.aanwijzing_id, AANWIJZING_MSG.REQUIRED_FIELD));
     assertOpen(meeting);
     const vendorId = await resolveActorVendor(knex, ctx, params.vendor_id);
@@ -420,7 +420,7 @@ export async function presensiSet(knex: Knex, ctx: AanwijzingCtx, params: Record
 /** Panitia memverifikasi kehadiran: hadir / tidak hadir / ditolak (+ alasan). */
 export async function presensiVerifikasi(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const pid = requireUuid(params.aanwijzing_presensi_id, AANWIJZING_MSG.REQUIRED_FIELD);
     const status = pickEnum(params.status, PRESENSI_STATUS.filter((s) => s !== 'menunggu'), 'hadir', AANWIJZING_MSG.STATUS_INVALID);
     const alasan = String(params.alasan ?? '').trim();
@@ -446,7 +446,7 @@ export async function presensiVerifikasi(knex: Knex, ctx: AanwijzingCtx, params:
 /** Pertanyaan penyedia di forum (penyedia: miliknya; staf: atas nama penyedia). */
 export async function tanyaInsert(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const meeting = await loadMeeting(knex, tenantId, requireUuid(params.aanwijzing_id, AANWIJZING_MSG.REQUIRED_FIELD));
     assertOpen(meeting);
     const vendorId = await resolveActorVendor(knex, ctx, params.vendor_id);
@@ -470,7 +470,7 @@ export async function tanyaInsert(knex: Knex, ctx: AanwijzingCtx, params: Record
 /** Panitia menjawab pertanyaan; mencatat penjawab dan memberi tahu penyedia. */
 export async function jawab(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tjId = requireUuid(params.aanwijzing_tanya_jawab_id, AANWIJZING_MSG.REQUIRED_FIELD);
     const jawaban = needText(params.jawaban, AANWIJZING_MSG.JAWABAN_REQUIRED);
     const row = (await knex('aanwijzing_tanya_jawab').where({ aanwijzing_tanya_jawab_id: tjId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
@@ -492,7 +492,7 @@ export async function jawab(knex: Knex, ctx: AanwijzingCtx, params: Record<strin
 /** Tandai/ubah/cabut butir tanya-jawab final; teks final default dari pertanyaan & jawaban asli. */
 export async function finalisasiSet(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tjId = requireUuid(params.aanwijzing_tanya_jawab_id, AANWIJZING_MSG.REQUIRED_FIELD);
     const row = (await knex('aanwijzing_tanya_jawab').where({ aanwijzing_tanya_jawab_id: tjId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!row) {
@@ -519,7 +519,7 @@ export async function finalisasiSet(knex: Knex, ctx: AanwijzingCtx, params: Reco
 /** Unggah berkas: `untuk=bukti` hanya mengembalikan URL (bukti presensi); selain itu disimpan sebagai berkas aanwijzing. */
 export async function berkasUpload(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const meeting = await loadMeeting(knex, tenantId, requireUuid(params.aanwijzing_id, AANWIJZING_MSG.REQUIRED_FIELD));
     const info = validateVendorUpload('lampiran', params.file_name, params.file);
     const buffer = params.file as Buffer;
@@ -554,7 +554,7 @@ export async function berkasUpload(knex: Knex, ctx: AanwijzingCtx, params: Recor
 /** Hapus berkas aanwijzing. */
 export async function berkasDelete(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.aanwijzing_berkas_id, AANWIJZING_MSG.REQUIRED_FIELD);
     const n = await knex('aanwijzing_berkas').where({ aanwijzing_berkas_id: id, tenant_id: tenantId }).del();
     if (!n) {
@@ -575,7 +575,7 @@ export async function dataList(): Promise<unknown[]> {
  */
 export async function aanwijzingList(knex: Knex, ctx: AanwijzingCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parseStatusFilter(params.status);

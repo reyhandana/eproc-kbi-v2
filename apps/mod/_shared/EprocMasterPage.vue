@@ -2,7 +2,7 @@
 /**
  * Shell UI master data eProcurement: list pl-page (pola stage-pengumuman) + dialog CRUD.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, provide, ref } from 'vue';
 import AutoComplete from 'primevue/autocomplete';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
@@ -14,6 +14,7 @@ import MultiSelect from 'primevue/multiselect';
 import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import ToggleSwitch from 'primevue/toggleswitch';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useRbac } from '@/composables/useRbac';
@@ -53,6 +54,34 @@ const { formatUserFacingError } = useUtils();
 const { first, limit, rowsPerPageOptions } = useFwTablePagination();
 /** Metadata modul dari pohon boot. */
 const auth = useAuthStore();
+/** Konteks jabatan aktif (scope tenant konfigurasi). */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextError,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useActorWorkContext(props.moduleId);
+provide('eprocWithWorkContext', withWorkContext);
+
+/** Opsi Select jabatan aktif (multi penempatan). */
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+/** v-model jabatan + reload daftar saat ganti. */
+const jabatanFilter = computed({
+  get: () => activeUserJabatanId.value,
+  set: (v) => {
+    setActiveUserJabatanId(v);
+    first.value = 0;
+    void reloadAll();
+  },
+});
 
 /** Baris halaman ini. */
 const rows = ref([]);
@@ -303,11 +332,16 @@ async function loadSelectOptions() {
     if (field.passPkAs) {
       extra[field.passPkAs] = form.value[props.pk] ?? null;
     }
-    const res = await module(props.moduleId, field.loadOption, field.loadAction || 'list', {
-      page: 1,
-      limit: field.loadLimit || 200,
-      ...extra,
-    });
+    const res = await module(
+      props.moduleId,
+      field.loadOption,
+      field.loadAction || 'list',
+      withWorkContext({
+        page: 1,
+        limit: field.loadLimit || 200,
+        ...extra,
+      }),
+    );
     let opts = unwrapList(res.result);
     if (field.excludeSelf) {
       const currentId = form.value[props.pk];
@@ -397,7 +431,7 @@ async function loadToolbarFilterOptions() {
   /** Payload ringkas data_list bila filter butuh opsi dari situ. */
   let dataPayload = null;
   if (needDataList) {
-    const res = await module(props.moduleId, 'data', 'list', {});
+    const res = await module(props.moduleId, 'data', 'list', withWorkContext({}));
     dataPayload = res.result ?? {};
   }
   for (const filter of props.toolbarFilters || []) {
@@ -413,11 +447,16 @@ async function loadToolbarFilterOptions() {
       );
       ensureToolbarFilterValue(filter, next[filter.key]);
     } else if (filter.loadOption) {
-      const res = await module(props.moduleId, filter.loadOption, filter.loadAction || 'list', {
-        page: 1,
-        limit: filter.loadLimit || 200,
-        ...(filter.loadExtra || {}),
-      });
+      const res = await module(
+        props.moduleId,
+        filter.loadOption,
+        filter.loadAction || 'list',
+        withWorkContext({
+          page: 1,
+          limit: filter.loadLimit || 200,
+          ...(filter.loadExtra || {}),
+        }),
+      );
       next[filter.key] = unwrapList(res.result);
       ensureToolbarFilterValue(filter, next[filter.key]);
     } else if (filter.options) {
@@ -441,12 +480,17 @@ async function loadList() {
         extra[filter.key] = v;
       }
     }
-    const res = await module(props.moduleId, props.option, 'list', {
-      page,
-      limit: limit.value,
-      keyword: appliedKeyword.value,
-      ...extra,
-    });
+    const res = await module(
+      props.moduleId,
+      props.option,
+      'list',
+      withWorkContext({
+        page,
+        limit: limit.value,
+        keyword: appliedKeyword.value,
+        ...extra,
+      }),
+    );
     rows.value = unwrapList(res.result);
     total.value = Number(res.total ?? 0);
   } catch (e) {
@@ -544,7 +588,7 @@ async function saveForm() {
   saving.value = true;
   try {
     const action = formMode.value === 'edit' ? 'update' : 'insert';
-    await module(props.moduleId, props.option, action, { ...form.value });
+    await module(props.moduleId, props.option, action, withWorkContext({ ...form.value }));
     toast.success(formMode.value === 'edit' ? 'Data diperbarui.' : 'Data disimpan.');
     showForm.value = false;
     emit('changed');
@@ -561,7 +605,12 @@ async function handleDelete(row) {
   const ok = await confirmDelete('Hapus data?', 'Data yang dihapus tidak dapat dikembalikan.');
   if (!ok) return;
   try {
-    await module(props.moduleId, props.option, 'delete', { [props.pk]: row[props.pk] });
+    await module(
+      props.moduleId,
+      props.option,
+      'delete',
+      withWorkContext({ [props.pk]: row[props.pk] }),
+    );
     toast.success('Data dihapus.');
     emit('changed');
     await reloadAll();
@@ -590,11 +639,16 @@ function onChildChanged() {
   void loadList();
 }
 
-onMounted(() => {
-  void reloadAll();
+onMounted(async () => {
+  const ok = await loadJabatanOptions();
+  if (!ok && workContextError.value) {
+    pageError.value = workContextError.value;
+    return;
+  }
+  await reloadAll();
 });
 
-defineExpose({ reload: reloadAll });
+defineExpose({ reload: reloadAll, withWorkContext });
 </script>
 
 <template>
@@ -637,8 +691,22 @@ defineExpose({ reload: reloadAll });
       </header>
 
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+      <AppPageAlert v-else-if="workContextError">{{ workContextError }}</AppPageAlert>
 
       <section class="pl-filters">
+        <div v-if="needsJabatanPicker" class="pl-filter pl-filter--jabatan">
+          <label for="emp-filter-jabatan">Jabatan aktif</label>
+          <Select
+            id="emp-filter-jabatan"
+            v-model="jabatanFilter"
+            :options="jabatanSelect"
+            option-label="label"
+            option-value="value"
+            placeholder="Pilih jabatan…"
+            size="small"
+            class="w-full"
+          />
+        </div>
         <div v-for="filter in toolbarFilters" :key="filter.key" class="pl-filter">
           <label :for="`emp-filter-${filter.key}`">{{ filter.label }}</label>
           <Select

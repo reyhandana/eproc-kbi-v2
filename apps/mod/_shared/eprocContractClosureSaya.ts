@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
-import { isVendorActor, ownVendorId, tenantOf, type TahapCtx } from './eprocTahapContext.js';
+import { isVendorActor, type TahapCtx } from './eprocTahapContext.js';
+import { requireVendorActor } from './eprocVendorHelpers.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import { KONTRAK_MSG, parseOptionalUuid, parseTerminJson } from './eprocContractClosureHelpers.js';
@@ -7,7 +8,6 @@ import { KONTRAK_MSG, parseOptionalUuid, parseTerminJson } from './eprocContract
 /** Pesan khusus tampilan kontrak sisi penyedia. */
 const SAYA_MSG = {
     VENDOR_ONLY: 'Halaman ini khusus penyedia.',
-    NOT_LINKED: 'Akun Anda belum terhubung dengan data penyedia. Hubungi administrator.',
 } as const;
 
 /** Status kontrak yang dikenal (whitelist filter). */
@@ -18,11 +18,8 @@ async function requireOwnVendor(knex: Knex, ctx: TahapCtx): Promise<{ tenantId: 
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SAYA_MSG.VENDOR_ONLY);
     }
-    const vendorId = await ownVendorId(knex, ctx.userId);
-    if (!vendorId) {
-        throw errValidate(SAYA_MSG.NOT_LINKED);
-    }
-    return { tenantId: tenantOf(ctx), vendorId };
+    const link = await requireVendorActor(knex, ctx.userId);
+    return { tenantId: link.tenant_id, vendorId: link.vendor_id };
 }
 
 /** Daftar kontrak/SPK milik penyedia yang login (filter status + cari nomor/paket) + ringkasan per status. */

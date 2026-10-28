@@ -66,10 +66,10 @@ export async function buildApp(env: AppEnv): Promise<FastifyInstance> {
         /** CVE path traversal — listing direktori harus mati. */
         list: false,
         /** PDF/gambar bisa di-embed iframe pratinjau (bukan unduh paksa). */
-        setHeaders(res, pathName) {
+        setHeaders(reply, pathName) {
             const lower = String(pathName).toLowerCase();
             if (lower.endsWith('.pdf') || lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.webp')) {
-                res.setHeader('Content-Disposition', 'inline');
+                reply.header('Content-Disposition', 'inline');
             }
         },
     });

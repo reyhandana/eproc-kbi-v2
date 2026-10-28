@@ -2,6 +2,68 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — hapus aktor keu/kepatuhan
+
+### Removed
+
+- Aktor baca `keu` dan `kepatuhan` (grup dihapus, skrip `421`).
+
+## 2026-10-28 — kelengkapan daftar kebutuhan = harga satuan
+
+### Fixed
+- Checklist **Daftar kebutuhan** hanya lengkap bila tiap baris punya **harga satuan** (selaras validasi ajukan). Sebelumnya 100% tanpa harga → ajukan gagal.
+
+### Changed
+- Label kelengkapan: `Daftar kebutuhan (nama, satuan, jumlah, harga)`.
+
+## 2026-10-28 — pesan isian wajib + daftar field
+
+### Changed
+- `validateForSave` memakai `formatRequiredFieldsMessage` — contoh: `Lengkapi isian yang wajib: Unit Pemohon, Pagu.`
+- Mode lanjut mendaftar semua isian kosong dari `evaluateForm` (bukan satu field per toast).
+
+## 2026-10-28 — pemisahan login vs Unit Pemohon (`pengusul_*`)
+
+### Changed
+- Kolom login: `user_jabatan_id` / `user_id` / `jabatan_*` / `organisasi_*` ← penempatan aktif.
+- Picklist Unit Pemohon → `pengusul_organisasi_id` / `pengusul_organisasi_nama` (skrip `390`).
+- Form edit memuat ulang Unit Pemohon dari `pengusul_*` (fallback `organisasi_*` data lama).
+
+## 2026-10-28 — stempel request Unit Pemohon vs jabatan login
+
+### Changed
+- (Diganti entri di atas) sempat memakai `organisasi_*` untuk picklist; kini dipisah ke `pengusul_*`.
+
+## 2026-10-28 — Unit Pemohon = organisasi hierarki
+
+### Changed
+- **Unit Pemohon** menampilkan **nama organisasi** saja di jalur `organisasi_kode` (self → akar); `option-value=organisasi_id`.
+- Jabatan tidak ditampilkan di pilihan; stempel jabatan tetap dari penempatan login.
+
+## 2026-10-28 — Unit Pemohon jalur hierarki ke Dirut
+
+### Changed
+- **Unit Pemohon** memakai jalur hierarki (`user_jabatan_list` + `flag=hierarchy`).
+- Rule actor `33_addon_aktor-struktur-instansi-jabatan`: flag `hierarchy` pada picklist jabatan/organisasi.
+
+## 2026-10-28 — Unit Pemohon = penempatan jabatan
+
+### Changed
+- **Unit Pemohon** memakai Select penempatan jabatan (`user_jabatan_list` di modul `request-edit`), membawa `user_id`, `organisasi_id`, `user_jabatan_id`, `jabatan_id`, `jabatan_nama`, `organisasi_nama`.
+- Simpan stempel snapshot historis ke tabel `request` (skrip `388_alter_request_work_context_snapshot.sql`).
+- `useRequestWorkContext` memanggil `user_jabatan`/`list` dengan benar; form-rules menilai `jabatan_id`.
+
+## 2026-10-28 — konteks user_jabatan_id
+
+### Changed
+- Semua panggilan API bisnis menyertakan `user_jabatan_id` lewat `useRequestWorkContext` (selaras modul `request`).
+- Picklist jabatan dimuat lewat action `user_jabatan_list`.
+
+## 2026-10-28 — picklist RUP longgar
+
+### Changed
+- Picklist paket RUP menerima status **`draft` atau `disetujui`** (approval RUP tidak wajib).
+
 ## 2026-10-25 — item mengikuti subkategori
 
 ### Changed

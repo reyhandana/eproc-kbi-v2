@@ -5,6 +5,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorInstansiContext } from '@/composables/useActorInstansiContext';
 import { useApi } from '@/composables/useApi';
 import { useFwDashboardSource } from '@/composables/useFwDashboardSource';
 import { useRbac } from '@/composables/useRbac';
@@ -23,6 +24,12 @@ const { formatDate, formatNumber, formatRupiah, formatUserFacingError } = useUti
 const auth = useAuthStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
   useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
+const {
+  workContextReady,
+  workContextError,
+  loadInstansiOptions,
+  withWorkContext,
+} = useActorInstansiContext(MODULE_ID);
 
 /** Opsi seluruh filter dashboard. */
 const options = ref({
@@ -91,7 +98,7 @@ const breadcrumbCurrent = computed(() => {
 
 /** Data filter serializable untuk request API. */
 function filterPayload(extra = {}) {
-  return apiPayload({ ...filter, ...extra });
+  return apiPayload(withWorkContext({ ...filter, ...extra }));
 }
 
 /** Muat opsi filter dan selaraskan tahun awal bila tersedia. */
@@ -202,8 +209,17 @@ watch(dataSource, () => {
   void loadDashboard({ includeOptions: true });
 });
 
-onMounted(() => {
-  void loadDashboard({ includeOptions: true });
+onMounted(async () => {
+  await loadInstansiOptions();
+  if (workContextReady.value) {
+    void loadDashboard({ includeOptions: true });
+  } else if (workContextError.value) {
+    pageError.value = workContextError.value;
+  }
+});
+
+watch(workContextReady, (ready) => {
+  if (ready) void loadDashboard({ includeOptions: true });
 });
 </script>
 

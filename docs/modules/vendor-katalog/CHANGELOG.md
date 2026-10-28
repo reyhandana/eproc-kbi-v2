@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — section Katalog Vendor
+
+### Changed
+- Menu pindah dari Portal Vendor ke section `017;Katalog Vendor` (`423_menu_katalog_vendor_section.sql`).
+
+## 2026-10-28 — tenant portal penyedia
+
+### Changed
+- Item milik penyedia di-scope lewat `vendor_user` (`requireVendorActor` / `resolveVendorTenantId`).
+
 ## 2026-10-26 — Wave A UI
 
 ### Added

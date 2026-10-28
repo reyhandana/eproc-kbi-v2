@@ -2,6 +2,60 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — hapus aktor keu/kepatuhan
+
+### Removed
+
+- Aktor baca `keu` dan `kepatuhan` (grup dihapus, skrip `421`).
+
+## 2026-10-28 — buat ProcReq bawa request_id
+
+### Fixed
+- Tombol buat Procurement Request mengirim `request_ids` + `request_seed` dari detail PR (sebelumnya form terbuka tanpa PR terpilih).
+
+## 2026-10-28 — baca dari monitoring se-instansi
+
+### Fixed
+- `request_get`: viewer dengan `instansi_id` sama dengan unit pengusul PR boleh membaca di luar scope jabatan/unit (perbaiki “Data request tidak ditemukan” dari `request-monitoring`).
+
+## 2026-10-28 — tab Peninjauan dari request-approval
+
+### Added
+- Tab **Peninjauan** (form catatan + Tolak / Kembalikan / Setujui|Verifikasi) bila dibuka dari `request-approval` dengan `approval_tugas_id`.
+- Action `approval_get` / `approval_decide` di handler (service `_shared/eprocRequestApprovalInbox`); RBAC skrip `396_request-view_approval_actions.sql`.
+- Auto-aktifkan tab Peninjauan saat `initial_tab: peninjauan` / `from_module_id: request-approval`.
+
+### Changed
+- Tombol kembali dari approval mengaktifkan modul `request-approval`; aksi pemohon (ubah / proses lanjutan / buat ProcReq) disembunyikan seperti mode monitoring.
+- `useRequestView` + profil: cadangan payload (memory/session) agar `request_id` tidak hilang di tick pertama mount (sama pola `procurement-paket-view`).
+- `request_get`: approver yang punya tugas WME pada PR boleh membaca di luar scope jabatan/unit (perbaiki “Data request tidak ditemukan” dari inbox).
+
+## 2026-10-28 — alur diawali konseptor
+
+### Changed
+- Stepper/timeline persetujuan diawali langkah **Konseptor** (user yang mengajukan), lalu atasan pada jalur jabatan.
+
+## 2026-10-28 — konteks user_jabatan_id
+
+### Changed
+- Muat detail/submit/hapus menyertakan `user_jabatan_id` lewat `useRequestWorkContext` (organisasi scope server).
+
+## 2026-10-27 — redesign Detail PR (hero + KPI + tabs)
+
+### Changed
+- Judul/subjudul halaman dari metadata `fw_modules` (`pl-title` / `pl-subtitle`), pola sama modul `request` / `plan`.
+- Layout detail mengikuti mockup: page head hybrid (**Kembali** · **Salin nomor** · **Cetak PR** · **Ubah** · **Proses Lanjutan**), hero (nomor, status, badge **Proses pengadaan** bila ada `proc_req`, meta), 4 KPI (estimasi / pagu / selisih / tanggal dibutuhkan), tabs SSOT Ringkasan · Daftar kebutuhan · Persetujuan · Riwayat.
+- Tab Ringkasan: informasi + preferensi + dokumen (daftar kiri + `AppDocumentPreview`); sidebar Status & proses + Aktivitas terbaru (tautan ke tab Riwayat).
+
+### Removed
+- Kartu **Paket terkait** di hero detail request.
+
+### Changed
+- Kartu identitas hero diselaraskan dengan `procurement-paket-view`: judul + nomor di kiri, badge di kanan, grid label (Unit / Pemohon / Tanggal / Kategori / Sumber Anggaran).
+
+### Added
+- Desain: `docs/superpowers/specs/2026-10-27-request-view-redesign-design.md`.
+
 ## 2026-10-25 — kembali dari monitoring
 
 ### Changed

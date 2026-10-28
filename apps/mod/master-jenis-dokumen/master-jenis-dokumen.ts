@@ -1,4 +1,8 @@
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     isPgCheckViolation,
@@ -10,7 +14,6 @@ import {
     requireText,
     requireUuid,
 } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -22,14 +25,11 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -243,8 +243,8 @@ async function syncFlags(
 }
 
 /** Ringkasan jumlah jenis & flag untuk data_list. */
-async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     const countTenant = async (table: string) => countIfTable(knex, table, { tenant_id: tenantId });
     return {
         jenis_dokumen: await countTenant(MD_TABLE.jenisDokumen),
@@ -254,7 +254,7 @@ async function dataList(knex: Knex, ctx: Ctx) {
 
 /** Daftar jenis dokumen + ringkasan flag (wajib/opsional). */
 async function jenisList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.jenisDokumen))) {
         const { page, limit } = parsePageLimit(params);
         return listResponse([], 0, page, limit);
@@ -304,7 +304,7 @@ async function jenisList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
 async function jenisInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.jenisDokumen);
     await assertTable(knex, MD_TABLE.jenisDokumenFlag);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = parseFlags(params.flags);
     const row = {
         tenant_id: tenantId,
@@ -329,7 +329,7 @@ async function jenisInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Ubah jenis dokumen + sinkron flag. */
 async function jenisUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.jenis_dokumen_id, 'Jenis dokumen belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.jenisDokumen, 'jenis_dokumen_id', id, tenantId);
     const flags = parseFlags(params.flags);
@@ -355,7 +355,7 @@ async function jenisUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Hapus jenis beserta flag-nya. */
 async function jenisDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.jenis_dokumen_id, 'Jenis dokumen belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.jenisDokumen, 'jenis_dokumen_id', id, tenantId);
     try {
@@ -380,7 +380,7 @@ function isFlagPicklist(params: Record<string, unknown>): boolean {
 
 /** Daftar flag per jenis dokumen, atau picklist kode unik. */
 async function flagList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.jenisDokumenFlag))) {
         if (isFlagPicklist(params)) {
             return [];
@@ -421,7 +421,7 @@ async function flagList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Tambah flag + required pada jenis. */
 async function flagInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.jenisDokumenFlag);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const jenisId = requireUuid(params.jenis_dokumen_id, 'Jenis dokumen belum dipilih.');
     await getTenantRow(knex, MD_TABLE.jenisDokumen, 'jenis_dokumen_id', jenisId, tenantId);
     const row = {
@@ -443,7 +443,7 @@ async function flagInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Ubah flag + required. */
 async function flagUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.jenis_dokumen_flag_id, 'Flag belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.jenisDokumenFlag, 'jenis_dokumen_flag_id', id, tenantId);
     const jenisId = requireUuid(params.jenis_dokumen_id ?? before.jenis_dokumen_id, 'Jenis dokumen belum dipilih.');
@@ -471,7 +471,7 @@ async function flagUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Hapus satu flag. */
 async function flagDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.jenis_dokumen_flag_id, 'Flag belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.jenisDokumenFlag, 'jenis_dokumen_flag_id', id, tenantId);
     await knex(MD_TABLE.jenisDokumenFlag).where({ jenis_dokumen_flag_id: id, tenant_id: tenantId }).delete();
@@ -488,7 +488,7 @@ const masterJenisDokumenModule = {
 
         switch (key) {
             case 'data.list':
-                return dataList(knex, ctx);
+                return dataList(knex, ctx, params);
             case 'jenis_dokumen.list':
                 return jenisList(knex, ctx, params);
             case 'jenis_dokumen.insert':
@@ -505,6 +505,8 @@ const masterJenisDokumenModule = {
                 return flagUpdate(knex, ctx, params);
             case 'jenis_dokumen_flag.delete':
                 return flagDelete(knex, ctx, params);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

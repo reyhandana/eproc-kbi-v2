@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { userJabatanListForModule } from '../_shared/eprocRequestWorkContext.js';
 import { inboxList, inboxTandaiBaca, inboxTandaiSemua, type InboxCtx } from './service.js';
 
 /** Konteks dispatcher dengan otorisasi wajib. */
@@ -18,6 +19,8 @@ export async function handle(
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
     switch (key) {
+        case 'user_jabatan_list':
+            return userJabatanListForModule(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return inboxList(knex, ctx, params);
         case 'inbox_baca':

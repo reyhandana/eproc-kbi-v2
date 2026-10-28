@@ -2,6 +2,47 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — tab 1 tanpa input jumlah
+
+### Changed
+- Langkah Konsolidasi: hanya centang item PR (kolom Jumlah dihapus). Jumlah diatur di Informasi Paket / dialog ubah item (default = sisa PR).
+
+## 2026-10-28 — tambah item dari pengadaan (tab Informasi)
+
+### Added
+- Tombol **Tambah item** di langkah Informasi Paket: item tambahan tanpa sumber PR (qty langsung), bisa pilih/buat master item.
+
+### Changed
+- Backend menerima item tanpa `paket_item_source` (qty di `paket_item`); sync pool PR tidak menghapus item tambahan.
+
+## 2026-10-28 — qty pengadaan boleh > diminta PR
+
+### Changed
+- Jumlah item paket boleh **melebihi** sisa/diminta PR (pengadaan lebih); validasi hanya qty > 0. Status PR tetap “penuh/tertutup” bila alokasi ≥ qty diminta. Batas sisa tetap berlaku untuk sumber RUP.
+
+## 2026-10-28 — item di tab Informasi (satu lingkup)
+
+### Fixed
+- Mode **satu ruang lingkup**: tabel **Item Kebutuhan** ditampilkan di langkah Informasi Paket (sebelumnya hanya di mode multi).
+
+## 2026-10-28 — nama kegiatan dari PR pertama
+
+### Fixed
+- **Nama Kegiatan** (judul paket) otomatis terisi dari nama kegiatan PR pertama terpilih (`request_judul` / `paket_judul` header).
+
+### Changed
+- Label field judul di Informasi Paket: **Nama Kegiatan** (selaras PR).
+
+## 2026-10-28 — struktur otomatis satu jenis
+
+### Changed
+- Pilihan **Struktur Pengadaan** (satu/multi ruang lingkup) hanya muncul bila item terpilih punya ≥ 2 jenis pengadaan berbeda; satu jenis (mis. hanya Barang) → otomatis satu ruang lingkup tanpa UI struktur.
+
+## 2026-10-28 — item PR kosong saat buat paket
+
+### Fixed
+- `proc_req_request_items` / picklist / available items: scope PR lewat `organisasi.tenant_id` (kolom `request.tenant_id` sudah dihapus) agar item lingkup PR disetujui tampil di form buat paket.
+
 ## 2026-10-25 — item mengikuti subkategori
 
 ### Changed

@@ -21,6 +21,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUserInstansi } from '@/composables/useUserInstansi';
 import { useRequestView } from '@/composables/useRequestView';
+import { useRequestWorkContext } from '@/composables/useRequestWorkContext';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
 import { compareJenisNama } from '../_shared/eprocMdItemTree.ts';
@@ -50,7 +51,15 @@ const { formatUserFacingError, formatCurrency, formatDateOnly } = useUtils();
 const modulesStore = useModulesStore();
 // Buka detail request setelah "Simpan & Lanjutkan"
 const { openRequestView } = useRequestView(MODULE_ID);
-/** Konteks instansi/unit dari boot. */
+/** Penempatan jabatan aktif login — picklist hierarki Unit Pemohon lewat modul ini. */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useRequestWorkContext(MODULE_ID);
+/** Konteks instansi/unit dari boot (fallback create). */
 const { activeOrganisasi } = useUserInstansi();
 
 /** Opsi jenis kontrak dari master (value = kode). */
@@ -89,8 +98,6 @@ const saving = ref(false);
 const summary = ref(null);
 /** Detail request setelah tersimpan (anak: dokumen). */
 const detail = ref(null);
-/** Opsi unit kerja (organisasi). */
-const organisasiOptions = ref([]);
 /** Opsi master item (picklist modul ini). */
 const mdItemOptions = ref([]);
 /** Jenis pengadaan tenant, untuk menyelaraskan kategori kebutuhan dengan katalog item. */
@@ -126,8 +133,18 @@ const form = reactive({
   request_judul: '',
   request_deskripsi: '',
   metode_id: null,
+  /** Penempatan jabatan aktif login. */
+  user_jabatan_id: null,
+  /** Organisasi login (bukan Unit Pemohon). */
   organisasi_id: null,
+  organisasi_nama: '',
   unit_id: '',
+  jabatan_id: null,
+  jabatan_nama: '',
+  user_id: null,
+  /** Unit Pemohon (picklist hierarki). */
+  pengusul_organisasi_id: null,
+  pengusul_organisasi_nama: '',
   request_pic: '',
   jenis_pengadaan_id: null,
   request_kategori: '',
@@ -190,18 +207,30 @@ const kebutuhanItems = computed(() => lingkup.value[0]?.items ?? []);
 const totalEstimasiAnggaran = computed(() =>
   kebutuhanItems.value.reduce((sum, it) => sum + itemSubtotal(it), 0),
 );
-/** True bila ada minimal satu baris kebutuhan lengkap (nama, satuan, jumlah). */
+/**
+ * True bila daftar kebutuhan siap lanjut/ajukan:
+ * setiap baris punya nama, satuan, jumlah > 0, dan harga satuan (selaras assertLingkupForSubmit).
+ */
 const lingkupLengkap = computed(() => {
   const items = kebutuhanItems.value;
-  return (
-    items.length > 0 &&
-    items.every(
-      (it) =>
-        String(it.request_lingkup_item_nama || '').trim() !== '' &&
-        String(it.request_lingkup_item_satuan || '').trim() !== '' &&
-        Number(it.request_lingkup_item_qty) > 0,
-    )
-  );
+  if (items.length === 0) return false;
+  return items.every((it) => {
+    const nama = String(it.request_lingkup_item_nama || '').trim();
+    const satuan = String(it.request_lingkup_item_satuan || '').trim();
+    const qty = Number(it.request_lingkup_item_qty);
+    const hargaRaw = it.request_lingkup_item_harga_satuan;
+    const hargaEmpty = hargaRaw === null || hargaRaw === undefined || String(hargaRaw).trim() === '';
+    const harga = Number(hargaRaw);
+    return (
+      nama !== '' &&
+      satuan !== '' &&
+      Number.isFinite(qty) &&
+      qty > 0 &&
+      !hargaEmpty &&
+      Number.isFinite(harga) &&
+      harga >= 0
+    );
+  });
 });
 
 /** Nilai form untuk aturan kelengkapan/validasi (form-rules.ts). */
@@ -219,9 +248,25 @@ const completeness = computed(() => {
 /** Bagian checklist yang sedang dibuka (lihat isian kosong). */
 const openSection = reactive({});
 
+/** Opsi Select Unit Pemohon (jalur hierarki organisasi → akar; tanpa jabatan). */
+const unitPemohonOptions = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    ...j,
+    label: String(j.label || j.organisasi_nama || 'Unit'),
+  })),
+);
+
+/** v-model Unit Pemohon = pengusul_organisasi_id. */
+const unitPemohonModel = computed({
+  get: () => form.pengusul_organisasi_id || null,
+  set: (id) => {
+    applyUnitPemohon(id);
+  },
+});
+
 /** Baris Ringkasan Request (live). */
 const summaryRows = computed(() => [
-  { icon: 'pi pi-building', label: 'Unit Pemohon', value: form.organisasi_id ? organisasiLabel() : '' },
+  { icon: 'pi pi-building', label: 'Unit Pemohon', value: unitPemohonLabel() },
   { icon: 'pi pi-database', label: 'Pagu', value: form.request_pagu ? money(form.request_pagu) : '' },
   {
     icon: 'pi pi-list',
@@ -251,44 +296,101 @@ function money(val) {
   }
 }
 
-/** Label unit kerja terpilih. */
-function organisasiLabel() {
-  const opt = organisasiOptions.value.find((m) => m.organisasi_id === form.organisasi_id);
-  return opt?.label || form.unit_id || '—';
+/** Label Unit Pemohon = nama organisasi pengusul. */
+function unitPemohonLabel() {
+  const id = String(form.pengusul_organisasi_id || '').trim();
+  const opt = unitPemohonOptions.value.find((j) => String(j.organisasi_id) === id);
+  if (opt?.label) return opt.label;
+  return String(form.pengusul_organisasi_nama || '').trim();
 }
 
-/** Pastikan opsi Select memuat unit yang sudah tersimpan. */
-function ensureOrganisasiOption(row) {
-  const id = row?.organisasi_id;
-  if (!id) return;
-  if (organisasiOptions.value.some((o) => o.organisasi_id === id)) return;
-  const kode = row.unit_id || '';
-  organisasiOptions.value = [
+/** Pastikan opsi Select memuat Unit Pemohon yang sudah tersimpan. */
+function ensureJabatanOption(row) {
+  const organisasiId = String(
+    row?.pengusul_organisasi_id ?? row?.organisasi_id ?? '',
+  ).trim();
+  if (!organisasiId) return;
+  if (jabatanOptions.value.some((o) => String(o.organisasi_id) === organisasiId)) return;
+  const organisasiNama = String(
+    row.pengusul_organisasi_nama || row.organisasi_nama || 'Unit',
+  );
+  const actorUj = String(row.user_jabatan_id || row.actor_user_jabatan_id || activeUserJabatanId.value || '');
+  jabatanOptions.value = [
     {
-      organisasi_id: id,
-      organisasi_kode: kode,
-      organisasi_nama: kode || 'Unit terpilih',
-      label: kode ? `${kode}` : 'Unit terpilih',
+      actor_user_jabatan_id: actorUj,
+      user_jabatan_id: actorUj,
+      user_id: row.user_id != null ? String(row.user_id) : '',
+      jabatan_id: row.jabatan_id != null ? String(row.jabatan_id) : '',
+      jabatan_nama: String(row.jabatan_nama || ''),
+      organisasi_id: organisasiId,
+      organisasi_nama: organisasiNama,
+      label: organisasiNama,
     },
-    ...organisasiOptions.value,
+    ...jabatanOptions.value,
   ];
 }
 
-/** Default unit dari jabatan utama atau snapshot kode. */
-function applyDefaultOrganisasi() {
-  if (form.organisasi_id) {
-    ensureOrganisasiOption({ organisasi_id: form.organisasi_id, unit_id: form.unit_id });
+/** Sinkron jabatan form dari penempatan login aktif (bukan dari Unit Pemohon). */
+function syncJabatanFromLogin(opt) {
+  const actorUj = String(
+    opt?.actor_user_jabatan_id || opt?.user_jabatan_id || activeUserJabatanId.value || '',
+  );
+  if (actorUj) {
+    form.user_jabatan_id = actorUj;
+    setActiveUserJabatanId(actorUj);
+  }
+  if (opt?.user_id) form.user_id = opt.user_id;
+  if (opt?.jabatan_id) form.jabatan_id = opt.jabatan_id;
+  if (opt?.jabatan_nama) form.jabatan_nama = String(opt.jabatan_nama);
+}
+
+/** Terapkan Unit Pemohon ke pengusul_organisasi_*; jabatan/org login terpisah. */
+function applyUnitPemohon(organisasiId) {
+  const id = String(organisasiId ?? '').trim();
+  if (!id) {
+    form.pengusul_organisasi_id = null;
+    form.pengusul_organisasi_nama = '';
     return;
   }
-  const fromCtx = activeOrganisasi.value?.organisasi_id;
-  if (fromCtx && organisasiOptions.value.some((o) => o.organisasi_id === fromCtx)) {
-    form.organisasi_id = fromCtx;
+  const opt = jabatanOptions.value.find((j) => String(j.organisasi_id) === id);
+  form.pengusul_organisasi_id = id;
+  form.pengusul_organisasi_nama = opt
+    ? String(opt.organisasi_nama || '')
+    : String(form.pengusul_organisasi_nama || '');
+  // Jabatan tetap dari penempatan login (field actor di opsi hierarchy).
+  syncJabatanFromLogin(opt || jabatanOptions.value[0]);
+  // organisasi_* login dari boot/penempatan — bukan dari picklist Unit Pemohon.
+  const loginOrgId = String(activeOrganisasi.value?.organisasi_id || '').trim();
+  if (loginOrgId && !form.organisasi_id) {
+    form.organisasi_id = loginOrgId;
+    form.organisasi_nama = String(activeOrganisasi.value?.organisasi_nama || '');
+  }
+}
+
+/** Default Unit Pemohon: tersimpan → unit actor → opsi pertama. */
+function applyDefaultUnitPemohon() {
+  const saved = String(form.pengusul_organisasi_id || '').trim();
+  if (saved) {
+    ensureJabatanOption({
+      user_jabatan_id: form.user_jabatan_id || activeUserJabatanId.value,
+      user_id: form.user_id,
+      jabatan_id: form.jabatan_id,
+      jabatan_nama: form.jabatan_nama,
+      pengusul_organisasi_id: form.pengusul_organisasi_id,
+      pengusul_organisasi_nama: form.pengusul_organisasi_nama,
+      organisasi_id: form.pengusul_organisasi_id,
+      organisasi_nama: form.pengusul_organisasi_nama,
+    });
+    applyUnitPemohon(saved);
     return;
   }
-  const kode = String(form.unit_id || '').trim();
-  if (!kode) return;
-  const hit = organisasiOptions.value.find((o) => o.organisasi_kode === kode);
-  if (hit) form.organisasi_id = hit.organisasi_id;
+  const fromBoot = String(activeOrganisasi.value?.organisasi_id || '').trim();
+  const selfOpt =
+    (fromBoot && jabatanOptions.value.find((j) => String(j.organisasi_id) === fromBoot)) ||
+    jabatanOptions.value[0];
+  if (selfOpt?.organisasi_id) {
+    applyUnitPemohon(selfOpt.organisasi_id);
+  }
 }
 
 /** Tanggal tampilan (lokal) dari Date atau string ISO. */
@@ -454,9 +556,12 @@ async function hapusCalonVendor(index) {
 /** Cari vendor aktif (filter Select). */
 async function searchVendor(keyword) {
   try {
-    const res = await module(MODULE_ID, 'request', 'vendor_picklist', {
-      keyword: String(keyword ?? '').trim() || undefined,
-    });
+    const res = await module(
+      MODULE_ID,
+      'request',
+      'vendor_picklist',
+      withWorkContext({ keyword: String(keyword ?? '').trim() || undefined }),
+    );
     vendorOptions.value = unwrapList(res.result);
   } catch {
     if (!vendorOptions.value.length) vendorOptions.value = [];
@@ -481,7 +586,7 @@ async function onCalonQuotationUpload(file, done) {
       MODULE_ID,
       'request',
       'file_upload',
-      { request_id: form.request_id },
+      withWorkContext({ request_id: form.request_id }),
       { file },
     );
     const out = up?.result?.result ?? up?.result ?? up;
@@ -634,10 +739,12 @@ async function searchMdItem(keyword) {
     const kw = String(keyword ?? '').trim();
     lastItemKeyword.value = kw;
     const jenisId = jenisIdUntukItem();
-    const res = await module(MODULE_ID, 'data', 'item_picklist', {
-      keyword: kw || undefined,
-      jenis_pengadaan_id: jenisId || undefined,
-    });
+    const res = await module(
+      MODULE_ID,
+      'data',
+      'item_picklist',
+      withWorkContext({ keyword: kw || undefined, jenis_pengadaan_id: jenisId || undefined }),
+    );
     const found = unwrapList(res.result);
     const selectedIds = new Set(
       (lingkupDraft.value?.items ?? [])
@@ -664,9 +771,7 @@ async function searchMdItem(keyword) {
 /** Kelompok sejenis untuk induk item baru. */
 async function muatKelompokItem() {
   try {
-    const res = await module(MODULE_ID, 'data', 'item_picklist', {
-      item_tipe: 'kelompok',
-    });
+    const res = await module(MODULE_ID, 'data', 'item_picklist', withWorkContext({ item_tipe: 'kelompok' }));
     kelompokOptions.value = unwrapList(res.result);
   } catch {
     kelompokOptions.value = [];
@@ -687,10 +792,15 @@ async function simpanItemBaru(payload) {
   itemBaru.saving = true;
   itemBaru.error = '';
   try {
-    const res = await module(MODULE_ID, 'data', 'item_insert', {
-      ...payload,
-      jenis_pengadaan_id: payload?.jenis_pengadaan_id || jenisIdUntukItem() || undefined,
-    });
+    const res = await module(
+      MODULE_ID,
+      'data',
+      'item_insert',
+      withWorkContext({
+        ...payload,
+        jenis_pengadaan_id: payload?.jenis_pengadaan_id || jenisIdUntukItem() || undefined,
+      }),
+    );
     const dibuat = res.result?.result ?? res.result;
     mdItemOptions.value = [dibuat, ...mdItemOptions.value.filter((o) => String(o.item_id) !== String(dibuat.item_id))];
     itemDialogRef.value?.pilihMaster(dibuat);
@@ -802,7 +912,16 @@ function applyDetail(row) {
   form.request_judul = row.request_judul || '';
   form.request_deskripsi = row.request_deskripsi || '';
   form.metode_id = row.metode_id || null;
+  form.user_jabatan_id = row.user_jabatan_id || null;
+  form.user_id = row.user_id || null;
+  form.jabatan_id = row.jabatan_id || null;
+  form.jabatan_nama = row.jabatan_nama || '';
   form.organisasi_id = row.organisasi_id || null;
+  form.organisasi_nama = row.organisasi_nama || '';
+  // Unit Pemohon; fallback data lama yang hanya punya organisasi_id.
+  form.pengusul_organisasi_id = row.pengusul_organisasi_id || row.organisasi_id || null;
+  form.pengusul_organisasi_nama =
+    row.pengusul_organisasi_nama || row.organisasi_nama || row.unit_nama || '';
   form.unit_id = row.unit_id || '';
   form.request_pic = row.request_pic || '';
   form.jenis_pengadaan_id = row.jenis_pengadaan_id || null;
@@ -926,11 +1045,12 @@ function headerPayload() {
               request_vendor_alasan: v.request_vendor_alasan,
             }))
         : [],
-    organisasi_id: form.organisasi_id,
-    unit_id:
-      organisasiOptions.value.find((o) => o.organisasi_id === form.organisasi_id)?.organisasi_kode ||
-      form.unit_id ||
-      null,
+    // Resolve jabatan aktif login di server.
+    user_jabatan_id: form.user_jabatan_id || activeUserJabatanId.value || null,
+    // Unit Pemohon → pengusul_organisasi_* (bukan organisasi login).
+    pengusul_organisasi_id: form.pengusul_organisasi_id,
+    pengusul_organisasi_nama: form.pengusul_organisasi_nama || null,
+    unit_id: form.unit_id || null,
     request_pic: null,
     jenis_pengadaan_id: form.jenis_pengadaan_id || null,
     /** Kategori kebutuhan — opsi sama paket pengadaan (teks, bukan FK jenis). */
@@ -995,7 +1115,7 @@ function closeWizard() {
 /** Muat picklist lokal modul ini. */
 async function loadPicklists() {
   try {
-    const res = await module(MODULE_ID, 'request', 'jenis_kontrak_picklist', {});
+    const res = await module(MODULE_ID, 'request', 'jenis_kontrak_picklist', withWorkContext({}));
     jenisKontrakOptions.value = unwrapList(res.result).map((m) => ({
       label: m.jenis_kontrak,
       value: m.jenis_kontrak_kode,
@@ -1008,7 +1128,7 @@ async function loadPicklists() {
     jenisKontrakOptions.value = [];
   }
   try {
-    const res = await module(MODULE_ID, 'request', 'jenis_pengadaan_picklist', {});
+    const res = await module(MODULE_ID, 'request', 'jenis_pengadaan_picklist', withWorkContext({}));
     jenisPengadaanOptions.value = unwrapList(res.result).sort((a, b) =>
       compareJenisNama(a?.jenis_pengadaan_nama, b?.jenis_pengadaan_nama),
     );
@@ -1018,16 +1138,7 @@ async function loadPicklists() {
   syncJenisDariKategori();
   await searchMdItem('');
   try {
-    const res = await module(MODULE_ID, 'request', 'organisasi_picklist', {});
-    organisasiOptions.value = unwrapList(res.result).map((m) => ({
-      ...m,
-      label: `${m.organisasi_nama} (${m.organisasi_kode})`,
-    }));
-  } catch {
-    organisasiOptions.value = [];
-  }
-  try {
-    const res = await module(MODULE_ID, 'request', 'metode_picklist', {});
+    const res = await module(MODULE_ID, 'request', 'metode_picklist', withWorkContext({}));
     metodeOptions.value = unwrapList(res.result).map((m) => ({
       metode_id: m.metode_id,
       label: m.metode_nama || m.metode_kode,
@@ -1036,16 +1147,19 @@ async function loadPicklists() {
     metodeOptions.value = [];
   }
   await searchVendor('');
-  applyDefaultOrganisasi();
+  applyDefaultUnitPemohon();
 }
 
 /** Muat preview nomor PR untuk mode create (indikatif). */
 async function loadNomorPreview() {
   if (hasId.value) return;
   try {
-    const res = await module(MODULE_ID, 'request', 'nomor_preview', {
-      request_tanggal: toYmd(form.request_tanggal),
-    });
+    const res = await module(
+      MODULE_ID,
+      'request',
+      'nomor_preview',
+      withWorkContext({ request_tanggal: toYmd(form.request_tanggal) }),
+    );
     const row = res.result?.result ?? res.result;
     nomorPreview.value = String(row?.request_nomor ?? '').trim();
   } catch {
@@ -1055,9 +1169,9 @@ async function loadNomorPreview() {
 
 /** Muat bundel request untuk form edit. */
 async function loadDetail(requestId) {
-  const res = await module(MODULE_ID, 'request', 'get', { request_id: requestId });
+  const res = await module(MODULE_ID, 'request', 'get', withWorkContext({ request_id: requestId }));
   applyDetail(res?.result ?? res);
-  applyDefaultOrganisasi();
+  applyDefaultUnitPemohon();
 }
 
 /** Simpan ke server (insert atau update); true bila berhasil. */
@@ -1070,7 +1184,7 @@ async function persist() {
   pageError.value = '';
   try {
     if (!form.request_id) {
-      const res = await module(MODULE_ID, 'request', 'insert', headerPayload());
+      const res = await module(MODULE_ID, 'request', 'insert', withWorkContext(headerPayload()));
       toast.success(res.message || 'Draf request dibuat.');
       const id = res.result?.request_id ?? res.result?.result?.request_id;
       if (id) {
@@ -1078,7 +1192,7 @@ async function persist() {
         await loadDetail(id);
       }
     } else {
-      await module(MODULE_ID, 'request', 'update', { ...headerPayload(), request_id: form.request_id });
+      await module(MODULE_ID, 'request', 'update', withWorkContext({ ...headerPayload(), request_id: form.request_id }));
       toast.success('Request diperbarui.');
       await loadDetail(form.request_id);
     }
@@ -1144,7 +1258,7 @@ async function onLampiranFile(file) {
       MODULE_ID,
       'request',
       'file_upload',
-      { request_id: form.request_id },
+      withWorkContext({ request_id: form.request_id }),
       { file },
     );
     const out = up?.result?.result ?? up?.result ?? up;
@@ -1152,12 +1266,17 @@ async function onLampiranFile(file) {
     if (!url) {
       throw new Error('Berkas gagal diunggah.');
     }
-    await module(MODULE_ID, 'request', 'dokumen_insert', {
-      request_id: form.request_id,
-      request_dokumen_jenis: 'Lampiran',
-      request_dokumen_nama: file.name || null,
-      request_dokumen_url: url,
-    });
+    await module(
+      MODULE_ID,
+      'request',
+      'dokumen_insert',
+      withWorkContext({
+        request_id: form.request_id,
+        request_dokumen_jenis: 'Lampiran',
+        request_dokumen_nama: file.name || null,
+        request_dokumen_url: url,
+      }),
+    );
     toast.success('Lampiran ditambahkan.');
     await loadDetail(form.request_id);
     notifySaved();
@@ -1188,10 +1307,15 @@ async function deleteDokumen(row) {
   const ok = await confirm('Hapus lampiran?', row.request_dokumen_nama || row.request_dokumen_jenis || '');
   if (!ok) return;
   try {
-    await module(MODULE_ID, 'request_dokumen', 'delete', {
-      request_id: form.request_id,
-      request_dokumen_id: row.request_dokumen_id,
-    });
+    await module(
+      MODULE_ID,
+      'request_dokumen',
+      'delete',
+      withWorkContext({
+        request_id: form.request_id,
+        request_dokumen_id: row.request_dokumen_id,
+      }),
+    );
     toast.success('Lampiran dihapus.');
     await loadDetail(form.request_id);
     notifySaved();
@@ -1205,7 +1329,9 @@ async function boot() {
   pageError.value = '';
   loading.value = true;
   try {
-    const meta = await module(MODULE_ID, 'data', 'list', {});
+    // Unit Pemohon = jalur hierarki jabatan actor → Dirut (bukan hanya penempatan login).
+    await loadJabatanOptions({ flag: 'hierarchy' });
+    const meta = await module(MODULE_ID, 'data', 'list', withWorkContext({}));
     summary.value = meta?.result ?? meta;
     await loadPicklists();
     const id = String(props.payload?.request_id ?? '').trim();
@@ -1287,8 +1413,20 @@ onMounted(() => {
                 <DatePicker id="ue-tanggal" v-model="form.request_tanggal" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" />
               </div>
               <div class="pld-field">
-                <label for="ue-unit">Unit Pemohon</label>
-                <Select id="ue-unit" v-model="form.organisasi_id" :options="organisasiOptions" option-label="label" option-value="organisasi_id" placeholder="Pilih unit kerja" size="small" filter show-clear class="w-full" :disabled="!editable" />
+                <label for="ue-unit">Unit Pemohon <span class="pld-req">*</span></label>
+                <Select
+                  id="ue-unit"
+                  v-model="unitPemohonModel"
+                  :options="unitPemohonOptions"
+                  option-label="label"
+                  option-value="organisasi_id"
+                  placeholder="Pilih unit kerja"
+                  size="small"
+                  filter
+                  show-clear
+                  class="w-full"
+                  :disabled="!editable"
+                />
               </div>
               <div class="pld-field pld-span-2">
                 <label for="ue-judul">Nama Kegiatan <span class="pld-req">*</span></label>

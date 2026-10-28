@@ -1,4 +1,8 @@
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     isPgCheckViolation,
@@ -9,7 +13,6 @@ import {
     requireText,
     requireUuid,
 } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -21,14 +24,11 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -161,7 +161,7 @@ function parsePayload(params: Record<string, unknown>) {
 
 /** Daftar jenis kontrak (paginasi). */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.jenisKontrak))) {
         const { page, limit } = parsePageLimit(params);
         return listResponse([], 0, page, limit);
@@ -196,7 +196,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Tambah jenis kontrak. */
 async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.jenisKontrak);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const payload = parsePayload(params);
     const row = {
         tenant_id: tenantId,
@@ -227,7 +227,7 @@ async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Ubah jenis kontrak. */
 async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.jenis_kontrak_id, 'Jenis kontrak belum dipilih.');
     const before = await getTenantRow(knex, id, tenantId);
     const payload = parsePayload(params);
@@ -252,7 +252,7 @@ async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Hapus bila kode/nama tidak dipakai di transaksi (teks). */
 async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.jenis_kontrak_id, 'Jenis kontrak belum dipilih.');
     const before = await getTenantRow(knex, id, tenantId);
     const kode = String(before.jenis_kontrak_kode ?? '');
@@ -293,6 +293,8 @@ const masterJenisKontrakModule = {
                 return dataUpdate(knex, ctx, params);
             case 'data.delete':
                 return dataDelete(knex, ctx, params);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

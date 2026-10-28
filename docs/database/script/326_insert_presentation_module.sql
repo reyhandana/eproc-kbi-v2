@@ -8,8 +8,7 @@
 --
 -- Menu : 004;Penjelasan;ti ti-sitemap/ · sort_order 10
 -- Action: data_list (baca halaman penjelasan)
--- Grup  : developer dan seluruh grup bisnis e-Procurement yang sudah ada.
---        Grup yang belum ada dilewati (WHERE EXISTS).
+-- Grup  : developer saja (grup bisnis dicabut skrip 398).
 --
 -- Idempoten: ON CONFLICT DO UPDATE / DO NOTHING.
 -- JANGAN dijalankan agent tanpa konfirmasi eksplisit terpisah.
@@ -91,24 +90,7 @@ BEGIN
         v_schema
     );
 
-    FOREACH v_gid IN ARRAY ARRAY[
-        'developer',
-        'admin-sistem',
-        'admin-master-data',
-        'unit-pemohon',
-        'approver',
-        'tim-pengadaan',
-        'keu',
-        'kepatuhan',
-        'tim-pemeriksa',
-        'legal',
-        'pemeriksa-bast',
-        'vendor',
-        'executive',
-        'contract-owner',
-        'pengawas-teknis',
-        'penilai-vendor'
-    ]
+    FOREACH v_gid IN ARRAY ARRAY['developer']
     LOOP
         EXECUTE format(
             $sql$

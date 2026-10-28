@@ -1,3 +1,21 @@
+/**
+ * Hitung jenis pengadaan unik dari daftar id (abaikan kosong).
+ * Multi ruang lingkup hanya relevan bila ≥ 2 jenis.
+ */
+export function countDistinctJenisPengadaan(jenisIds: Array<string | null | undefined>): number {
+    const set = new Set(
+        (jenisIds ?? [])
+            .map((id) => String(id ?? '').trim())
+            .filter(Boolean),
+    );
+    return set.size;
+}
+
+/** True bila paket boleh memilih multi ruang lingkup (≥ 2 jenis item). */
+export function mayUseMultiLingkup(jenisIds: Array<string | null | undefined>): boolean {
+    return countDistinctJenisPengadaan(jenisIds) >= 2;
+}
+
 /** Satu ruang lingkup di form Buat Paket. */
 export type LingkupFormRow = {
     _key: string;

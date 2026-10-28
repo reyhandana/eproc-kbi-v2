@@ -1,5 +1,10 @@
 # Changelog: vendor-katalog-kontrak
 
+## 2026-10-28 — section Katalog Vendor
+
+### Changed
+- Menu pindah dari Portal Vendor ke section `017;Katalog Vendor` (`423_menu_katalog_vendor_section.sql`).
+
 ## 2026-10-26 — Dokumen kontrak
 
 ### Added

@@ -23,7 +23,7 @@ Tombol dan alur verifikasi di Manajemen Vendor mengikuti `verification_model` pa
 | Model | Perilaku |
 |-------|----------|
 | `drt_simple` | Penyedia Menunggu Verifikasi punya tombol **Verifikasi** (konfirmasi → Aktif) dan **Tolak** (alasan wajib → Ditolak) di detail dan menu daftar. Aksi `vendor_verify`. |
-| `compliance_review` | Tombol **Verifikasi Kepatuhan**: checklist 4 butir (dokumen, NPWP/NIB, bebas blacklist, pengurus/alamat); setuju wajib semua butir → Aktif (terverifikasi), tolak wajib alasan. Aksi `vendor_compliance_verify` (grup `kepatuhan`, `tim-pengadaan`, `admin-master-data`, `developer`). |
+| `compliance_review` | Tombol **Verifikasi Kepatuhan**: checklist 4 butir (dokumen, NPWP/NIB, bebas blacklist, pengurus/alamat); setuju wajib semua butir → Aktif (terverifikasi), tolak wajib alasan. Aksi `vendor_compliance_verify` (grup `tim-pengadaan`, `admin-master-data`, `developer`). |
 | `staged_onboarding` | `vendor_submit` (dan `usulan_submit` dari unit) memulai approval (tipe `vendor_onboarding`); keputusan di modul `vendor-approval` (**Onboarding Penyedia**). Setuju → Aktif (masuk Manajemen Vendor), tolak → Ditolak, kembalikan → Draft. |
 
 Aksi lintas model ditolak server dengan pesan ramah (`assertVerificationModelIs`). Skrip: `148_insert_vendor_approval_module_dan_alur.sql`.

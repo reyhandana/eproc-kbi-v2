@@ -5,8 +5,10 @@ import { loadFlags } from './eprocFlags.js';
 import { startApproval } from './eprocApproval.js';
 import { canVendorAccessContract } from './eprocContractHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
-import { resolveVendorId, userHasGroup } from './eprocVendorHelpers.js';
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
+import { isVendorActor } from './eprocTahapContext.js';
+import { type EprocCtx } from './eprocTenant.js';
+import { resolveVendorId, resolveVendorTenantId, userHasGroup } from './eprocVendorHelpers.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
 import {
@@ -70,11 +72,25 @@ type HandoverItemInput = {
     qty_minta: number | null;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: BastActorCtx): string {
+/** Tenant konfigurasi internal (jabatan) atau meta vendor. */
+async function tenantOf(
+    knex: Knex,
+    ctx: BastActorCtx,
+    params: Record<string, unknown> = {},
+): Promise<string> {
+    const fromCtx = String((ctx as unknown as EprocCtx).tenantId ?? '').trim();
+    if (fromCtx !== '') {
+        return fromCtx;
+    }
+    if (await isVendorActor(knex, ctx.userId)) {
+        return resolveVendorTenantId(knex, ctx.userId, BAST_MSG.TENANT);
+    }
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        return await resolveActorTenantId(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
         throw errValidate(BAST_MSG.TENANT);
     }
 }
@@ -253,7 +269,7 @@ export async function bastList(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'bast');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
@@ -350,7 +366,7 @@ export async function bastGet(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'bast');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const bastId = requireBastUuid(params.bast_id, BAST_MSG.NOT_FOUND);
     const shape = await bastShape(knex);
@@ -406,7 +422,7 @@ export async function bastSubmit(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'bast');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const contractId = requireBastUuid(params.contract_id);
     const contract = await fetchContract(knex, tenantId, contractId, vendorId);
@@ -579,7 +595,7 @@ export async function bastDecide(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'bast');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (await vendorScope(knex, ctx)) {
         throw errRbac('Penyedia tidak dapat memutuskan BAST.');
     }
@@ -690,7 +706,7 @@ export async function handoverSubmit(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'handover_request');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const contractId = requireBastUuid(params.contract_id);
     const contract = await fetchContract(knex, tenantId, contractId, vendorId);
@@ -783,7 +799,7 @@ export async function handoverInspect(
     if (await vendorScope(knex, ctx)) {
         throw errRbac('Penyedia tidak dapat memeriksa serah terima.');
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const handoverId = requireBastUuid(params.handover_request_id, BAST_MSG.HANDOVER_NOT_FOUND);
     const handover = await requireHandover(knex, tenantId, handoverId);
     const current = String(handover.handover_request_status ?? '');
@@ -939,7 +955,7 @@ export async function findingUpsert(
     if (await vendorScope(knex, ctx)) {
         throw errRbac('Penyedia tidak dapat mencatat temuan pemeriksaan.');
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const now = new Date();
     const findingId = parseBastUuid(params.inspection_finding_id, BAST_MSG.FINDING_NOT_FOUND);
 
@@ -1034,7 +1050,7 @@ export async function handoverList(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'handover_request');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const handoverId = parseBastUuid(params.handover_request_id, BAST_MSG.HANDOVER_NOT_FOUND);
     if (flagOn(params.detail)) {
@@ -1111,7 +1127,7 @@ export async function findingList(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'inspection_finding');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
@@ -1494,7 +1510,7 @@ export async function bastHandoffInventory(
     ctx: BastActorCtx,
     params: Record<string, unknown>,
 ): Promise<{ ok: true; skipped: true; stub?: true }> {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     requireBastUuid(params.bast_id, BAST_MSG.NOT_FOUND);
     if (!flags.inventory_enabled) {

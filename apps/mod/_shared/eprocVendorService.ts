@@ -4,7 +4,9 @@ import { writeAudit } from './eprocAudit.js';
 import { loadFlags } from './eprocFlags.js';
 import { loadVendorApprovalTimeline, startVendorOnboarding, syncVendorOnboarding } from './eprocVendorApproval.js';
 import { eprocNotify } from './eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { resolveTenantFromUserInstansi } from './eprocRequestWorkContext.js';
+import { isVendorActor } from './eprocTahapContext.js';
+import { type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { generateUniqueFwUserId } from './fwUserId.js';
 import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
@@ -44,6 +46,7 @@ import {
     requireUuid,
     resolveTargetVendorId,
     resolveVendorId,
+    resolveVendorTenantId,
     userHasGroup,
 } from './eprocVendorHelpers.js';
 
@@ -56,11 +59,28 @@ export type Ctx = {
     hashPassword: (plain: string) => Promise<string>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Omit<Ctx, 'hashPassword'>): string {
+/**
+ * Tenant konfigurasi — staf internal lewat jabatan; portal penyedia lewat meta sesi.
+ * Kolom domain `tenant_id` tetap; hanya sumber resolusi yang berubah.
+ */
+async function tenantOf(
+    knex: Knex,
+    ctx: Omit<Ctx, 'hashPassword'>,
+    params: Record<string, unknown> = {},
+): Promise<string> {
+    const fromCtx = String((ctx as unknown as EprocCtx).tenantId ?? '').trim();
+    if (fromCtx !== '') {
+        return fromCtx;
+    }
+    if (await isVendorActor(knex, ctx.userId)) {
+        return resolveVendorTenantId(knex, ctx.userId);
+    }
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        return await resolveTenantFromUserInstansi(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
         throw errValidate(VENDOR_MSG.TENANT);
     }
 }
@@ -302,9 +322,9 @@ async function nextVendorKode(trx: Knex, tenantId: string): Promise<string> {
 }
 
 /** Ringkasan buka modul. */
-export async function dataList(knex: Knex, ctx: Ctx) {
+export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
 
@@ -329,7 +349,7 @@ export async function dataList(knex: Knex, ctx: Ctx) {
 /** Daftar vendor (internal — bukan group vendor murni): filter, urut server, ringkasan kartu. */
 export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (await isVendorOwnDataActor(knex, ctx.userId)) {
         throw errValidate(VENDOR_MSG.OWN_DATA_DENIED);
     }
@@ -422,7 +442,7 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Detail vendor + relasi tab. */
 export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const requested = parseOptionalUuid(params.vendor_id);
@@ -548,7 +568,7 @@ async function resolveKbliRows(knex: Knex, tenantId: string, codes: unknown): Pr
  * Selalu lewat `vendor_user` — bukan jalur staf yang butuh `vendor_id` di payload.
  * Bila akun belum terhubung: kembalikan penanda kosong (bukan 422 generik).
  */
-export async function penyediaProfil(knex: Knex, ctx: Ctx) {
+export async function penyediaProfil(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
     const ownVendorId = await resolveVendorId(knex, ctx.userId);
     if (!ownVendorId) {
         return {
@@ -608,7 +628,7 @@ export async function penyediaProfil(knex: Knex, ctx: Ctx) {
         terakhir && ((status === 'rejected' && terakhir.vendor_verifikasi_status === 'rejected') || (status === 'draft' && terakhir.vendor_verifikasi_status === 'correction'))
             ? String(terakhir.vendor_verifikasi_alasan ?? '')
             : '';
-    const kbliRows = await resolveKbliRows(knex, tenantOf(ctx), d.vendor_kbli);
+    const kbliRows = await resolveKbliRows(knex, await tenantOf(knex, ctx, params), d.vendor_kbli);
     return {
         ...bundle,
         belum_terhubung: false,
@@ -682,7 +702,7 @@ export async function withVendorEditPolicy<T>(
     if (!ownData) {
         return fn();
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = await resolveVendorId(knex, ctx.userId);
     const before = vendorId
         ? ((await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first('vendor_status')) as { vendor_status?: string } | undefined)
@@ -716,7 +736,7 @@ export async function vendorFileUpload(knex: Knex, ctx: Ctx, params: Record<stri
 export async function vendorInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     await assertTable(knex, 'vendor_user');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
 
     // Entry oleh admin/tim pengadaan: tanpa akun, status draft (akun PIC ditambah di tab PIC).
     if (String(params.username ?? '').trim() === '') {
@@ -992,7 +1012,7 @@ export async function vendorSelfRegister(
 /** Ubah profil/dokumen — kunci bila paket berjalan. */
 export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const requested = parseOptionalUuid(params.vendor_id);
@@ -1137,7 +1157,7 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
 export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     await assertTable(knex, 'vendor_verifikasi');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id);
     const decision = requireText(params.decision ?? params.vendor_verifikasi_status, VENDOR_MSG.VERIFY_DECISION);
     const alasan = String(params.vendor_verifikasi_alasan ?? params.alasan ?? '').trim();
@@ -1219,7 +1239,7 @@ export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, 
 export async function vendorComplianceVerify(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     await assertTable(knex, 'vendor_verifikasi');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id);
     const flags = await loadFlags(knex, tenantId);
     assertVerificationModelIs(flags.verification_model, 'compliance_review');
@@ -1289,7 +1309,7 @@ export async function vendorComplianceVerify(knex: Knex, ctx: Ctx, params: Recor
 export async function vendorBlacklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     await assertTable(knex, 'vendor_blacklist');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id);
     const alasan = requireText(params.vendor_blacklist_alasan ?? params.alasan, VENDOR_MSG.BLACKLIST_REASON);
     const mulai = String(params.vendor_blacklist_mulai ?? '').trim() || new Date().toISOString().slice(0, 10);
@@ -1357,7 +1377,7 @@ export async function vendorBlacklist(knex: Knex, ctx: Ctx, params: Record<strin
 export async function vendorSkorSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     await assertTable(knex, 'vendor_skor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id);
     const predikat = String(params.vendor_skor_predikat ?? '').trim() || null;
     const paketId = parseOptionalUuid(params.paket_id);
@@ -1433,7 +1453,7 @@ export async function vendorSkorSubmit(knex: Knex, ctx: Ctx, params: Record<stri
 /** Buat tiket helpdesk. */
 export async function vendorTiketCreate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_tiket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const requested = parseOptionalUuid(params.vendor_id);
@@ -1486,7 +1506,7 @@ export async function vendorTiketCreate(knex: Knex, ctx: Ctx, params: Record<str
 /** Tindak lanjut / tutup tiket. */
 export async function vendorTiketResolve(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_tiket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tiketId = requireUuid(params.vendor_tiket_id);
     const statusRaw = String(params.vendor_tiket_status ?? 'resolved').trim().toLowerCase();
     const allowed = ['in_progress', 'resolved', 'closed'];
@@ -1537,7 +1557,7 @@ export async function vendorTiketResolve(knex: Knex, ctx: Ctx, params: Record<st
 
 /** Kirim pemberitahuan massal ke PIC vendor aktif (atau daftar terpilih). */
 export async function vendorBlastSend(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     if (!flags.blast_vendor_enabled) {
         throw errValidate(VENDOR_MSG.BLAST_DISABLED);
@@ -1610,7 +1630,7 @@ async function loadEditableVendor(
     params: Record<string, unknown>,
 ): Promise<EditableVendor> {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const vendorId = resolveTargetVendorId({
@@ -2138,7 +2158,7 @@ export async function vendorPicDelete(knex: Knex, ctx: Ctx, params: Record<strin
 
 /** Picklist KBLI dari master (kode + nama); cari kode/nama, maks. 50 baris. */
 export async function vendorKbliPicklist(knex: Knex, ctx: Omit<Ctx, 'hashPassword'>, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable('md_kbli'))) {
         return [];
     }
@@ -2209,7 +2229,7 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Hapus vendor draft; ditolak bila sudah dipakai data lain (relasi RESTRICT). */
 export async function vendorDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id);
     const vendor = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
     if (!vendor) {

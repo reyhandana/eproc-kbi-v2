@@ -132,7 +132,7 @@ function toView(p: Record<string, unknown>): Record<string, unknown> {
 export async function pengumumanGet(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     const paket = (await knex('paket as p')
         .leftJoin('paket_detail as pd', 'pd.paket_id', 'p.paket_id')
@@ -200,7 +200,7 @@ export async function pengumumanGet(knex: Knex, ctx: PgCtx, params: Record<strin
 export async function pengumumanSimpan(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const values = parsePengumuman(params);
@@ -241,7 +241,7 @@ export async function pengumumanSimpan(knex: Knex, ctx: PgCtx, params: Record<st
 export async function pengumumanTerbitkan(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const p = await requirePengumuman(knex, tenantId, tahap.paket_tahap_id);
@@ -293,7 +293,7 @@ export async function pengumumanTerbitkan(knex: Knex, ctx: PgCtx, params: Record
 export async function pengumumanTarik(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const p = await requirePengumuman(knex, tenantId, tahap.paket_tahap_id);
@@ -320,7 +320,7 @@ export async function pengumumanTarik(knex: Knex, ctx: PgCtx, params: Record<str
 export async function lampiranUpload(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const p = await requirePengumuman(knex, tenantId, tahap.paket_tahap_id);
@@ -359,7 +359,7 @@ export async function lampiranUpload(knex: Knex, ctx: PgCtx, params: Record<stri
 export async function lampiranDelete(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const p = await requirePengumuman(knex, tenantId, tahap.paket_tahap_id);

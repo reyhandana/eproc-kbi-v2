@@ -20,6 +20,9 @@ export function useKatalogKontrakView(fromModuleId) {
             {
                 katalog_kontrak_id: id,
                 title: judul,
+                ...(String(row?.user_jabatan_id ?? '').trim()
+                    ? { user_jabatan_id: String(row.user_jabatan_id).trim() }
+                    : {}),
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
             true,

@@ -3,6 +3,10 @@
  */
 
 import type { Knex } from 'knex';
+import {
+    dashboardInstansiPicklist,
+    dashboardTenantOf,
+} from '../_shared/eprocDashboardInstansi.js';
 import { getContractDashboardSummary } from '../_shared/eprocContractDashboardService.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -21,11 +25,16 @@ const contractDashboardModule = {
         const actionId = `${option}_${action}`;
         await ctx.authorize(ctx.moduleId, actionId);
         const key = `${option}.${action}`;
+        const payload = params ?? {};
+        if (key === 'picklist.user_instansi') {
+            return dashboardInstansiPicklist(knex, ctx.userId);
+        }
         if (key !== 'data.list' && key !== 'stats.summary') {
             throw new Error(`ERR_ACTION_404: ${actionId}`);
         }
         try {
-            return await getContractDashboardSummary(knex, ctx, params ?? {});
+            await dashboardTenantOf(knex, ctx.userId, payload);
+            return await getContractDashboardSummary(knex, ctx, payload);
         } catch (caught) {
             const error = caught as Error & { code?: string };
             if (error.code === 'ERR_VALIDATE_422') {

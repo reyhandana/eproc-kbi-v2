@@ -10,7 +10,7 @@
 
 Modul ini adalah **abstraksi plan anggaran** per tenant: RUP, RKAT, atau RKAP. Satu baris UI = **satu paket** (`plan_item`) dengan form dua kolom bergaya desain RUP dengan 11 isian pada lima bagian: Informasi Paket (tahun, unit pengusul, nama, penanggung jawab), Klasifikasi Pengadaan (jenis, metode, sumber anggaran), Anggaran (pagu), Jadwal Pengadaan (target mulai, target kontrak), Uraian Kebutuhan (uraian singkat). Panel kanan menampilkan ringkasan paket + kelengkapan informasi (maks. 90%; 10% dicadangkan untuk dokumen pendukung yang belum tersedia). Header `plan` dibuat otomatis per tenant+tahun+tipe (tersembunyi). Bila `plan_type=none`, mutasi ditolak dan UI menampilkan pesan nonaktif.
 
-Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handler `request` / `paket` lewat query ke `plan_item`. Paket **diajukan ke approval berjenjang** (`plan_submit` → `startApproval` tipe `plan`, alur dari master alur sistem menurut pagu); keputusan diambil di modul `plan-approval`. Hanya paket **Disetujui** yang muncul di picklist request/paket. Status **Final** dikunci; writer dari pengadaan belum ada.
+Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handler `request` / `paket` lewat query ke `plan_item`. Paket **boleh** diajukan ke approval berjenjang (`plan_submit` → `startApproval` tipe `plan`); keputusan di modul `plan-approval` — **approval tidak wajib**. Picklist request/paket menerima paket berstatus **`draft` atau `disetujui`**. Status **Final** dikunci; writer dari pengadaan belum ada.
 
 ## Flow
 
@@ -27,15 +27,15 @@ Saldo item diinisialisasi = pagu saat insert. **Konsumsi saldo** dilakukan handl
 3. Ubah (`plan_update`) hanya pada `draft` dan `dikembalikan`. Paket `disetujui` hanya dapat **dilihat** (detail); pagu tidak boleh diubah jika saldo sudah beda dari pagu (terikat request).
 4. **Kirim approval** (`plan_submit`): `draft` / `dikembalikan` → `menunggu_approval`; wajib unit pengusul, `jenis_pengadaan_id`, `metode_id`, pagu > 0. `startApproval(tipeDokumen:'plan', nilai: pagu)`; alur tidak ditemukan → pesan pengguna.
 5. Hapus (`plan_delete`) pada `draft`, `dikembalikan`, `ditolak`.
-6. Detail (`plan_get`) tampil bergaya desain RUP: breadcrumb, hero (kode paket, unit • tahun, status, kartu Pagu/Terpakai/Saldo/Utilisasi), Informasi Paket, Jadwal Pengadaan (relatif hari + durasi), Dokumen Pendukung (keadaan kosong; fitur unggah menyusul), Riwayat Persetujuan dan Aktivitas Terakhir (`aktivitas` dari `audit_log`). Menu **Proses Lanjutan**: Kirim Approval/Ajukan ulang (draft/revisi), **Buat Purchase Request** (disetujui; membuka `request-edit` dengan paket RUP terpilih), Hapus. Detail juga menyertakan timeline persetujuan (`approval`); paket `menunggu_approval` disinkronkan dengan instance approval terminal (lazy, `syncPlanItemApproval`).
+6. Detail (`plan_get`) tampil bergaya desain RUP: breadcrumb, hero (kode paket, unit • tahun, status, kartu Pagu/Terpakai/Saldo/Utilisasi), Informasi Paket, Jadwal Pengadaan (relatif hari + durasi), Dokumen Pendukung (keadaan kosong; fitur unggah menyusul), Riwayat Persetujuan dan Aktivitas Terakhir (`aktivitas` dari `audit_log`). Menu **Proses Lanjutan**: Kirim Approval/Ajukan ulang (draft/revisi), **Buat Purchase Request** (`draft` atau `disetujui`; membuka `request-edit` dengan paket RUP terpilih), Hapus. Detail juga menyertakan timeline persetujuan (`approval`); paket `menunggu_approval` disinkronkan dengan instance approval terminal (lazy, `syncPlanItemApproval`).
 
 ### Status / state
 
-`draft` → `menunggu_approval` → `disetujui` \| `ditolak` \| `dikembalikan`; `final` (writer dari pengadaan belum ada). `dikembalikan` dapat diubah dan diajukan ulang; `ditolak` final (hanya hapus); `disetujui` hanya dapat dilihat.
+`draft` → (opsional) `menunggu_approval` → `disetujui` \| `ditolak` \| `dikembalikan`; `final` (writer dari pengadaan belum ada). Dari **`draft`** sudah boleh buat PR/paket tanpa menunggu Disetujui. `dikembalikan` dapat diubah dan diajukan ulang; `ditolak` final (hanya hapus); `disetujui` hanya dapat dilihat.
 
 | Status | Edit | Ajukan | Hapus | Request/paket picklist |
 |--------|------|--------|-------|------------------------|
-| Draft | ya | ya | ya | tidak |
+| Draft | ya | ya | ya | **ya** |
 | Menunggu approval | tidak | – | tidak | tidak |
 | Dikembalikan | ya | ya (ulang) | ya | tidak |
 | Ditolak | tidak | tidak | ya | tidak |
@@ -74,7 +74,7 @@ Tidak assign `admin-master-data`.
 
 | Tabel | Fungsi | Isolasi |
 |-------|--------|---------|
-| `plan` | Header otomatis per tahun/tipe | `tenant_id` |
+| `plan` | Header otomatis per tahun/tipe (+ organisasi); stempel pengusul | `tenant_id`; `user_id`, `organisasi_id`, `user_jabatan_id`, `jabatan_id`, snapshot `jabatan_nama` / `organisasi_nama` |
 | `plan_item` | Paket RUP + pagu/saldo + form A–E | `tenant_id`; FK `plan_id` |
 
 Kolom kunci:
@@ -100,7 +100,7 @@ DDL: `docs/database/script/085_alter_plan_item_rup_fields.sql`; status approval:
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `config-engine` | baca flags | `loadFlags` |
-| `request` | baca item disetujui; tulis saldo | Knex; picklist `plan_item_status=disetujui` |
+| `request` | baca item siap pakai; tulis saldo | Knex; picklist `plan_item_status IN (draft, disetujui)` |
 | `plan-approval` | keputusan approver | Modul terpisah; sama-sama memakai `_shared/eprocPlanApproval.ts` |
 | `paket` | tulis saldo; **Final nanti** | Knex ke `plan_item` (bukan `module('plan')`) |
 | `prakondisi` | terpisah | Bukan modul ini |
@@ -143,7 +143,7 @@ Tidak ada. Request baca `plan_item` dari handler sendiri.
 - `eprocAudit.ts` — `writeAudit`
 - `fwUserFacingErrors.ts` — `errValidate`
 - `fwModuleHelpers.ts` — `listResponse`, `parsePageLimit`, `applyKeywordIlike`
-- `eprocPlanApproval.ts` — `submitPlanItemForApproval`, `syncPlanItemApproval`, `loadPlanApprovalTimeline`, `loadPlanAktivitas`, `describeAktivitas`, `PLAN_ITEM_STATUS_SIAP`
+- `eprocPlanApproval.ts` — `submitPlanItemForApproval`, `syncPlanItemApproval`, `loadPlanApprovalTimeline`, `loadPlanAktivitas`, `describeAktivitas`; re-export `PLAN_ITEM_STATUSES_SIAP` / `isPlanItemSiap`
 - `eprocDetailRules.ts` — `relativeDays`, `durationDays`, `utilisasiPersen`, `initialsOf`
 - UI: pola `dev-ref-customer` (`drc-shell`, `DataTable`), form paket di modul `plan-edit` (tab penuh)
 

@@ -2,8 +2,9 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Stub menu (UI/DDL menyusul) |
+| Status | Wave A UI (daftar item penyedia) |
 | Plan | `docs/plans/22-e-katalog.md` |
+| Menu | `017;Katalog Vendor;ti ti-tags/` (skrip `423`; sebelumnya Portal Vendor) |
 | Requirement | Kandidat / Pluggable e-katalog (belum ada FSD khusus) |
 
 ## Tujuan Modul

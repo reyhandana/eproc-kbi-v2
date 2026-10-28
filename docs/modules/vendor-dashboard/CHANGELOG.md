@@ -1,5 +1,15 @@
 # Changelog: vendor-dashboard
 
+## 2026-10-28 — section Dashboard
+
+### Changed
+- Menu pindah dari Portal Vendor ke `005;Dashboard` (`sort_order` 8, skrip `424_menu_vendor-dashboard_ke_dashboard.sql`).
+
+## 2026-10-28 — tenant portal penyedia
+
+### Changed
+- Ringkasan memakai `requireVendorActor` (`vendor_user` → `vendor_id` + `tenant_id`), bukan meta sesi JWT.
+
 ## 2026-10-27 — kartu sapaan beranda
 
 ### Changed

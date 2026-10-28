@@ -1,7 +1,7 @@
 # Design: Modul `workflow` menggantikan `master-alur-sistem`
 
 **Tanggal:** 2026-10-27  
-**Status:** Disetujui untuk plan implementasi  
+**Status:** SUPERSEDED oleh `2026-10-27-workflow-engine-hardcut-design.md` (hard cut WME)  
 **Acuan:** `docs/requirement/workflow_engine_spesifikasi_integrasi_modul.md` (konteks WME; giliran ini **bukan** WME penuh)
 
 ## 1. Tujuan

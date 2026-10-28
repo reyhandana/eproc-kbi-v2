@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import type { EprocCtx } from '../_shared/eprocTenant.js';
 import { baGet, baSimpan } from './ba-service.js';
 
 /** Context dispatcher modul. */
@@ -24,9 +25,9 @@ export async function handle(
         case 'data_list':
             return [];
         case 'ba_get':
-            return baGet(knex, ctx, params);
+            return baGet(knex, ctx as EprocCtx, params);
         case 'ba_simpan':
-            return baSimpan(knex, ctx, params);
+            return baSimpan(knex, ctx as EprocCtx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

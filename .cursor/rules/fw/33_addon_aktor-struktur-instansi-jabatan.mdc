@@ -1,0 +1,148 @@
+---
+description: SSOT helper actor — instansi_id, jabatan/user_jabatan, picklist jabatan & organisasi per user login (eprocStruktur), termasuk jalur hierarki kode ke Dirut.
+globs: apps/mod/**/*.{ts,vue},apps/mod/_shared/eprocStruktur.ts,apps/api/src/**/*.ts
+alwaysApply: false
+---
+
+# Actor struktur — instansi, jabatan, picklist unit
+
+**Untuk konteks user login (instansi / jabatan / unit) di handler modul domain, rule ini mewajibkan helper di `apps/mod/_shared/eprocStruktur.ts`.** Jangan query ad-hoc ke `user_instansi` / `user_jabatan` / `jabatan` / `organisasi` untuk kasus di bawah.
+
+Sumber data:
+
+| Kebutuhan | Tabel utama |
+|-----------|-------------|
+| Cakupan instansi user | `user_instansi` (+ `instansi`) |
+| Jabatan / unit aktif | `user_jabatan` — PK `user_jabatan_id`; **tanpa** kolom `tenant_id` (skrip `395`) |
+| Picklist jabatan | `jabatan` di-scope `instansi_id` / unit / **jalur hierarki kode** |
+| Picklist organisasi | `organisasi` di-scope instansi actor atau **jalur `organisasi_kode`** |
+
+Identitas actor di payload/API = **`user_jabatan_id`**. Jangan baca/tulis `user_jabatan.tenant_id`. Bila tabel domain lain masih bertenant, `config_tenant_id` diambil dari `organisasi`/`instansi` penempatan (`resolveActorConfigTenantId`).
+
+Hierarki kode memakai pemisah `.` (contoh jabatan `1.01.01.01.1000` → … → `1` Direktur Utama).
+
+---
+
+## 1. Method wajib (reusable)
+
+Impor dari `../_shared/eprocStruktur.js` (atau `./eprocStruktur.js` di `_shared`).
+
+| Method | Peran |
+|--------|--------|
+| `getActorInstansiId(knex, userId, opts?)` | `instansi_id` aktif dari `user_instansi` (prefer jabatan utama / `prefer_instansi_id`) |
+| `picklistInstansiForActor(knex, userId)` | Daftar instansi yang boleh diakses actor |
+| `getActorJabatanContext(knex, userId, opts?)` | `user_jabatan_id`, `jabatan_*`, `organisasi_*`, `instansi_*` dari login; opsional `user_jabatan_id` / `flag: 'all'` |
+| `picklistJabatanForActor(knex, userId, params?)` | Picklist jabatan actor — lihat flag di bawah |
+| `picklistOrganisasiForActor(knex, userId, params?)` | Picklist unit actor — lihat flag di bawah |
+| `jabatanKodeAncestorLine(kode)` / `organisasiKodeAncestorLine(kode)` | Pure: rantai kode self → akar |
+| `listJabatanHierarchyLine(knex, { jabatan_kode, instansi_id })` | Baris master jabatan pada rantai kode |
+
+### Flag `picklistJabatanForActor`
+
+| `flag` | Perilaku |
+|--------|----------|
+| `instansi` (default) | Semua jabatan aktif di instansi actor |
+| `unit` | Jabatan di satu `organisasi_id` (atau unit jabatan utama) |
+| `hierarchy` | **Segaris** `jabatan_kode` actor naik ke akar (Dirut). Opsional `user_jabatan_id` untuk pilih penempatan sumber kode |
+
+### Flag `picklistOrganisasiForActor`
+
+| `flag` | Perilaku |
+|--------|----------|
+| *(kosong)* / default | Semua unit aktif di instansi jabatan actor |
+| `hierarchy` | **Segaris** `organisasi_kode` unit actor naik ke akar |
+
+### Unit Pemohon (modul `request` / `request-edit`)
+
+Action `user_jabatan_list`:
+
+| Payload | Isi opsi |
+|---------|----------|
+| default / `flag=placements` | Penempatan `user_jabatan` milik login (konteks kerja / multi-jabatan) |
+| `flag=hierarchy` (alias `unit_pemohon`) | Jalur **organisasi** self → akar (`picklistOrganisasiForActor` hierarchy); label = **nama unit saja** (tanpa jabatan) |
+
+Form Unit Pemohon: **`option-value=organisasi_id`**, label `organisasi_nama` saja.
+
+Stempel tabel `request`:
+
+| Kolom | Sumber |
+|-------|--------|
+| `user_jabatan_id`, `user_id`, `jabatan_id`, `jabatan_nama`, `organisasi_id`, `organisasi_nama` | Jabatan & unit **login** aktif |
+| `pengusul_organisasi_id`, `pengusul_organisasi_nama` | Picklist Unit Pemohon |
+
+Helper terkait (boleh dipakai langsung bila sudah punya id):
+
+- `getStrukturUserContext` — inti resolve jabatan (dipakai `getActorJabatanContext`)
+- `listStrukturJabatan` — jabatan + pejabat (`flag` unit|instansi; bukan hierarchy)
+- `listOrganisasiByInstansi` / `listOrganisasiPicklist` — unit per instansi / tenant
+
+---
+
+## 2. Pola handler modul
+
+```typescript
+import {
+  getActorInstansiId,
+  getActorJabatanContext,
+  picklistJabatanForActor,
+  picklistOrganisasiForActor,
+} from '../_shared/eprocStruktur.js';
+
+// Setelah authorize:
+const instansiId = await getActorInstansiId(knex, ctx.userId);
+const jabatan = await getActorJabatanContext(knex, ctx.userId, {
+  user_jabatan_id: params.user_jabatan_id, // opsional
+});
+const jabatanOpts = await picklistJabatanForActor(knex, ctx.userId);
+const unitPemohonOpts = await picklistJabatanForActor(knex, ctx.userId, {
+  flag: 'hierarchy',
+  user_jabatan_id: params.user_jabatan_id,
+});
+const unitOpts = await picklistOrganisasiForActor(knex, ctx.userId, {
+  user_jabatan_id: params.user_jabatan_id,
+});
+const unitLineOpts = await picklistOrganisasiForActor(knex, ctx.userId, {
+  flag: 'hierarchy',
+  user_jabatan_id: params.user_jabatan_id,
+});
+```
+
+- Vue **tidak** memanggil modul lain untuk picklist ini — daftarkan action di handler modul sendiri + RBAC, lalu delegasi ke helper di atas.
+- Jangan mengisi `instansi_id` / unit dari `fw_users.meta` atau hardcode tenant.
+- Modul request yang butuh snapshot kerja + `config_tenant_id` tetap boleh memakai `eprocRequestWorkContext` (resolve penempatan untuk transaksi); untuk picklist generik / hierarki tetap pakai helper actor di atas.
+- **Select data transaksi:** jangan `resolveTenantId` / `fw_users.meta.tenant_id`. Pakai `resolveRequestWorkContext` / `resolveActorConfigTenantId` / **`resolveActorTenantId(knex, userId, params)`** + `applyWorkVisibility` (scope `jabatan_id` / `organisasi_id`). MD/WME yang masih bertenant memakai `config_tenant_id` dari jabatan.
+- **UI modul utama (list):** bila user punya >1 `user_jabatan`, tampilkan Select jabatan aktif lewat `useActorWorkContext(moduleId)` (alias request: `useRequestWorkContext`). Daftarkan action `user_jabatan_list` + RBAC. Payload API wajib `withWorkContext({…})`.
+- **Portal penyedia:** jangan `user_jabatan_id` / `resolveActorTenantId`. Identitas = `vendor_id` dari `vendor_user` lewat **`resolveVendorActor` / `requireVendorActor` / `resolveVendorId`** (`eprocVendorHelpers.ts`). Tenant = `vendor.tenant_id` (`resolveVendorTenantId`), bukan `fw_users.meta`.
+- **`resolveTenantId` (meta sesi):** jangan dipakai untuk staf internal maupun portal vendor. Modul internal wajib `resolveActorTenantId` / `resolveActorConfigTenantId`.
+
+### Pola `tenantOf` handler (MD / master / dashboard)
+
+```typescript
+import {
+  listUserJabatanForRequest,
+  resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
+
+/** Tenant konfigurasi dari jabatan aktif di payload. */
+async function tenantOf(
+  knex: Knex,
+  ctx: { userId: string },
+  params: Record<string, unknown> = {},
+): Promise<string> {
+  return resolveActorTenantId(knex, ctx.userId, params);
+}
+
+// Di handle():
+case 'user_jabatan_list':
+  await ctx.authorize(ctx.moduleId, 'user_jabatan_list');
+  return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
+```
+
+---
+
+## 3. Larangan
+
+- Query langsung `FROM user_instansi` / `user_jabatan` hanya untuk “instansi saya” / “jabatan saya” / picklist unit-jabatan actor — **wajib** lewat method §1.
+- Picklist jabatan/organisasi **seluruh tenant** tanpa scope actor (kecuali modul master admin yang memang lintas-instansi dan sudah otorisasi).
+- Menyalin SQL jalur hierarki kode di banyak handler — pakai `flag: 'hierarchy'` / `jabatanKodeAncestorLine`.
+- Menyalin SQL yang sama di banyak `apps/mod/{id}/{id}.ts` — perbaiki dengan memanggil `_shared`.

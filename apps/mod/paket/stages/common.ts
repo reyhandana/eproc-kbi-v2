@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 import { writeAudit } from '../../_shared/eprocAudit.js';
 import { eprocNotify } from '../../_shared/eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from '../../_shared/eprocTenant.js';
+import { resolveActorTenantId } from '../../_shared/eprocRequestWorkContext.js';
 import { errValidate } from '../../_shared/fwUserFacingErrors.js';
 import { AANWIJZING_MSG } from './aanwijzing/helpers.js';
 import { requireUuid } from '../helpers.js';
@@ -14,10 +14,14 @@ export type DispatchCtx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-export function tenantOf(ctx: DispatchCtx): string {
+/** tenant konfigurasi dari penempatan jabatan actor. */
+export async function tenantOf(
+    knex: Knex,
+    ctx: DispatchCtx,
+    params: Record<string, unknown> = {},
+): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(AANWIJZING_MSG.TENANT);
     }

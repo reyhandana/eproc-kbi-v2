@@ -1,5 +1,16 @@
 # Changelog: paket-pekerjaan
 
+## 2026-10-28 — header daftar
+
+### Changed
+
+- Tombol ringkasan dan muat ulang sejajar judul halaman (`pl-head`), selaras modul list standar.
+
+## 2026-10-28 — tenant portal penyedia
+
+### Changed
+- Scope data penyedia memakai `vendor_user` (`resolveVendorActor` / `resolveVendorTenantId`), bukan `user_jabatan_id` atau meta sesi.
+
 ## 2026-10-25 — portal penyedia
 
 ### Changed

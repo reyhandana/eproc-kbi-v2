@@ -103,12 +103,43 @@ async function loadLoginMediaModule(): Promise<LoginMediaModule | null> {
 }
 
 /** Stream aset branding publik bila ada di disk. */
+type EnsureDefaultFaviconFn = (
+    knex: Knex,
+    userId: string,
+) => Promise<string | null>;
+
+/** Muat helper seed favicon bawaan (opsional, dari fwBrandingService). */
+async function loadEnsureDefaultFavicon(): Promise<EnsureDefaultFaviconFn | null> {
+    const root = resolveRepoRoot();
+    for (const filePath of sharedModuleCandidates(root, 'fwBrandingService')) {
+        if (!existsSync(filePath)) continue;
+        try {
+            const mod = (await import(pathToFileURL(filePath).href)) as {
+                ensureDefaultFavicon?: EnsureDefaultFaviconFn;
+                FW_BRANDING_BOOTSTRAP_USER_ID?: string;
+            };
+            if (typeof mod.ensureDefaultFavicon === 'function') {
+                return mod.ensureDefaultFavicon;
+            }
+        } catch {
+            /* coba path berikutnya */
+        }
+    }
+    return null;
+}
+
 async function sendBrandingAsset(
     reply: import('fastify').FastifyReply,
     branding: BrandingModule,
     knex: Knex,
     slot: BrandingSlot,
 ): Promise<void> {
+    if (slot === 'favicon') {
+        const ensure = await loadEnsureDefaultFavicon();
+        if (ensure) {
+            await ensure(knex, 'bootstrap'); // FW_BRANDING_BOOTSTRAP_USER_ID
+        }
+    }
     const paths = await branding.loadBrandingPaths(knex);
     const rel = String(paths[slot] ?? '').trim();
     if (!rel || !branding.brandLogoFileExists(slot, rel)) {
@@ -131,6 +162,10 @@ export async function registerFwBrandingRoutes(
         const reqId = getReqId(req);
         try {
             const branding = await loadBrandingModule();
+            const ensure = await loadEnsureDefaultFavicon();
+            if (ensure) {
+                await ensure(knex, 'bootstrap');
+            }
             const values = await branding.loadAppearanceValuesByKey(knex);
             sendFwSuccess(reply, env.fw, branding.buildBrandingBootPayload(values), reqId);
         } catch {

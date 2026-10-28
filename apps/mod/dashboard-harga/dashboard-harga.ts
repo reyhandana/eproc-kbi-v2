@@ -1,7 +1,10 @@
 /** Handler RBAC dashboard harga. */
 
 import type { Knex } from 'knex';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import {
+    dashboardInstansiPicklist,
+    dashboardTenantOf,
+} from '../_shared/eprocDashboardInstansi.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     getHargaCompare,
@@ -18,13 +21,9 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** Resolve tenant sesi atau lempar pesan aman. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Data sesi tidak ditemukan. Silakan masuk ulang.');
-    }
+/** Tenant konfigurasi dari instansi aktif actor. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+    return dashboardTenantOf(knex, ctx.userId, params, 'Data sesi tidak ditemukan. Silakan masuk ulang.');
 }
 
 /** Modul handler yang mengotorisasi sebelum dispatch empat action baca. */
@@ -36,7 +35,10 @@ const dashboardHargaModule = {
         const key = `${option}.${action}`;
         const payload = params ?? {};
         try {
-            const tenantId = tenantOf(ctx);
+            if (key === 'picklist.user_instansi') {
+                return dashboardInstansiPicklist(knex, ctx.userId);
+            }
+            const tenantId = await tenantOf(knex, ctx, payload);
             if (key === 'data.list') return getHargaOptions(knex, tenantId, payload);
             if (key === 'stats.summary') return getHargaSummary(knex, tenantId, payload);
             if (key === 'item.compare') return getHargaCompare(knex, tenantId, payload);

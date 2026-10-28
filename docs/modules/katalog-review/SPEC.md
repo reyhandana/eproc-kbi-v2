@@ -44,3 +44,8 @@ Cluster e-katalog: `vendor-katalog`, `katalog-marketplace`, `katalog-review`, `k
 
 - Mesin tahap tender / bidding / evaluasi paket
 - Bridge wajib ke cluster `contract*`
+
+## Konteks kerja actor (2026-10-28)
+
+Modul ini (pembeli/internal) memakai `user_jabatan_id` dari penempatan jabatan aktif untuk resolve `config_tenant_id` (filter `tenant_id` domain). Bukan `fw_users.meta.tenant_id`. Action `user_jabatan_list` wajib. Modul `vendor-katalog-*` tetap meta sesi vendor.
+

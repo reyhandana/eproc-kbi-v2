@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import type { EprocCtx } from '../_shared/eprocTenant.js';
-import { resolveTenantId } from '../_shared/eprocTenant.js';
+import { listUserJabatanForRequest, resolveActorConfigTenantId } from '../_shared/eprocRequestWorkContext.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import {
@@ -75,10 +75,14 @@ function dataList() {
 }
 
 /** Tandai ulang waktu sinkron seluruh pos tenant. Angka pagu tidak diubah. */
-async function rkapSync(knex: Knex, ctx: Ctx) {
+async function rkapSync(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
     await assertRkapTable(knex);
-    /** Tenant sesi; sinkron tidak menyentuh organisasi lain. */
-    const tenantId = resolveTenantId(ctx);
+    /** Tenant konfigurasi dari jabatan aktif. */
+    const tenantId = await resolveActorConfigTenantId(
+        knex,
+        ctx.userId,
+        params.user_jabatan_id != null ? String(params.user_jabatan_id) : null,
+    );
     /** Jumlah baris yang waktu sinkronnya diperbarui. */
     const jumlah = Number(
         await knex(RKAP_TABLE)
@@ -99,7 +103,11 @@ async function rkapSync(knex: Knex, ctx: Ctx) {
 async function rkapList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertRkapTable(knex);
     /** Tenant sesi; baris anggaran tidak dicampur antar organisasi. */
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorConfigTenantId(
+        knex,
+        ctx.userId,
+        params.user_jabatan_id != null ? String(params.user_jabatan_id) : null,
+    );
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const unit = String(params.unit ?? '').trim();
@@ -209,10 +217,12 @@ export async function handle(
     switch (key) {
         case 'data_list':
             return dataList();
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'rkap_list':
             return rkapList(knex, ctx, params);
         case 'rkap_sync':
-            return rkapSync(knex, ctx);
+            return rkapSync(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

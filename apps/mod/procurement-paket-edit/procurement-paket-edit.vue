@@ -49,6 +49,7 @@ import {
 import {
   assignItemKeysExclusive,
   emptyLingkup,
+  mayUseMultiLingkup,
   toLingkupPayload,
   usedItemKeysExcept,
   validateMultiLingkup,
@@ -201,8 +202,8 @@ const jenisUntukItemBaru = computed(() =>
 );
 /** Dialog "Tambah item baru" ke master item. */
 const itemBaru = reactive({ visible: false, namaAwal: '', saving: false, error: '' });
-/** Dialog ubah item: terbuka, indeks baris, baris awal. */
-const itemDlg = reactive({ visible: false, index: null, item: null });
+/** Dialog tambah/ubah item: terbuka, indeks baris (-1 = tambah), baris awal, mode. */
+const itemDlg = reactive({ visible: false, index: null, item: null, mode: 'ubah' });
 /** Ref dialog ubah item (untuk memilihkan master item yang baru dibuat). */
 const itemDialogRef = ref(null);
 /** Kata kunci terakhir di pencarian master item. */
@@ -290,11 +291,14 @@ const ketuaLabel = computed(() => {
 const timExistingIds = computed(() => timRows.value.map((r) => r.user_id));
 /** Total HPS = Σ subtotal item. */
 const totalHps = computed(() => Math.round(items.value.reduce((a, it) => a + itemSubtotal(it), 0) * 100) / 100);
-/** Semua sumber punya qty alokasi > 0 dan ≤ sisa. */
+/** Qty tiap item > 0 (sumber PR atau qty item tambahan). */
 const alokasiValid = computed(
   () =>
     items.value.length > 0 &&
-    items.value.every((it) => it.sources.length > 0 && it.sources.every((s) => Number(s.qty_alokasi) > 0 && Number(s.qty_alokasi) <= Number(s.sisa_qty) + 1e-9)),
+    items.value.every((it) => {
+      if (isManualItem(it)) return Number(it.qty) > 0;
+      return (it.sources ?? []).length > 0 && (it.sources ?? []).every((s) => Number(s.qty_alokasi) > 0);
+    }),
 );
 /** Jumlah PR unik sebagai sumber. */
 const sumberPrList = computed(() => {
@@ -310,6 +314,28 @@ const sumberPrList = computed(() => {
 });
 /** Jumlah item yang dicentang di pool. */
 const poolDipilihCount = computed(() => poolRows.value.filter((r) => r.dipilih).length);
+/**
+ * Jenis pengadaan per item terpilih (master item → PR → header form).
+ * Multi lingkup hanya bila ada ≥ 2 jenis berbeda (mis. Barang + Jasa).
+ */
+const itemJenisIds = computed(() =>
+  items.value.map((it) => {
+    const fromItem = it.jenis_pengadaan_id != null ? String(it.jenis_pengadaan_id).trim() : '';
+    if (fromItem) return fromItem;
+    const md = it.item_id
+      ? mdItemOptions.value.find((o) => String(o.item_id) === String(it.item_id))
+      : null;
+    const fromMd = md?.jenis_pengadaan_id != null ? String(md.jenis_pengadaan_id).trim() : '';
+    if (fromMd) return fromMd;
+    const reqId = it.sources?.find((s) => s.request_id)?.request_id;
+    const pr = reqId ? prOptions.value.find((p) => String(p.value) === String(reqId)) : null;
+    const fromPr = pr?.jenis_pengadaan_id != null ? String(pr.jenis_pengadaan_id).trim() : '';
+    if (fromPr) return fromPr;
+    return form.jenis_pengadaan_id != null ? String(form.jenis_pengadaan_id).trim() : '';
+  }),
+);
+/** Tampilkan pilihan struktur hanya bila item terpilih punya ≥ 2 jenis. */
+const showStrukturPengadaan = computed(() => mayUseMultiLingkup(itemJenisIds.value));
 /** PR tersedia yang masih punya sisa. */
 const prOptionsAvailable = computed(() => prOptions.value.filter((p) => Number(p.sisa_qty) > 0));
 /**
@@ -535,6 +561,27 @@ watch(
   },
 );
 
+/** Satu jenis item saja → paksa satu ruang lingkup (sembunyikan pilihan struktur). */
+watch(
+  showStrukturPengadaan,
+  (bolehMulti) => {
+    if (bolehMulti || form.struktur_lingkup !== 'multi') return;
+    skipStrukturWatch.value = true;
+    form.struktur_lingkup = 'satu';
+    const first = lingkupRows.value[0];
+    if (first) {
+      form.jenis_pengadaan_id = first.jenis_pengadaan_id || form.jenis_pengadaan_id;
+      form.jenis_kontrak = first.jenis_kontrak || form.jenis_kontrak;
+      syncKategoriDariJenis();
+    }
+    lingkupRows.value = [];
+    nextTick(() => {
+      skipStrukturWatch.value = false;
+    });
+  },
+  { immediate: true },
+);
+
 // ============================================================
 // HELPERS
 // ============================================================
@@ -656,8 +703,16 @@ function scrollToLingkup(lingkupKey) {
   el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+/** True bila item ditambah dari pengadaan (bukan dari PR/RUP). */
+function isManualItem(it) {
+  if (it?.manual === true) return true;
+  const src = it?.sources ?? [];
+  return !src.some((s) => s.request_lingkup_item_id || s.plan_item_id);
+}
+
 /** Label PR / sumber dari baris item konsolidasi. */
 function itemSumberLabel(it) {
+  if (isManualItem(it)) return 'Tambahan';
   const src = it?.sources?.[0];
   if (!src) return '—';
   const lid = src.request_lingkup_item_id;
@@ -670,6 +725,7 @@ function itemSumberLabel(it) {
 
 /** Label unit pengusul dari item / pool. */
 function itemUnitLabel(it) {
+  if (isManualItem(it)) return 'Pengadaan';
   const src = it?.sources?.[0];
   if (!src) return '—';
   const lid = src.request_lingkup_item_id;
@@ -713,8 +769,9 @@ function onLingkupJenisChange(row) {
   }
 }
 
-/** Subtotal item = qty (Σ alokasi) × harga satuan. */
+/** Qty item: Σ alokasi sumber, atau qty langsung bila tambahan pengadaan. */
 function itemQty(it) {
+  if (isManualItem(it)) return Number(it.qty || 0);
   return (it.sources ?? []).reduce((a, s) => a + Number(s.qty_alokasi || 0), 0);
 }
 /** Subtotal uang satu baris item. */
@@ -795,20 +852,37 @@ function resolveOrganisasiIdFromHeader(header) {
   return hit?.value ?? null;
 }
 
-/** Judul PR dari header (untuk Nama Paket otomatis). */
+/** Judul / nama kegiatan PR dari header API atau opsi Select. */
 function judulDariPrHeader(header) {
-  return String(header?.request_judul ?? header?.proc_req_judul ?? '').trim();
+  return String(
+    header?.request_judul
+      ?? header?.paket_judul
+      ?? header?.proc_req_judul
+      ?? '',
+  ).trim();
 }
 
-/** Isi / ganti Nama Paket dari PR pertama terpilih. */
+/** Isi Nama Paket dari nama kegiatan PR pertama terpilih. */
 function syncNamaPaketFromPrHeader(header) {
-  form.proc_req_judul = judulDariPrHeader(header);
+  let judul = judulDariPrHeader(header);
+  // Fallback: label PR di Select (seed inbox) bila header API memakai kunci lain.
+  if (!judul) {
+    const firstId = currentPrIds()[0];
+    const opt = firstId ? prOptions.value.find((p) => String(p.value) === String(firstId)) : null;
+    judul = String(opt?.request_judul ?? '').trim();
+    if (judul === '—') judul = '';
+  }
+  if (judul) form.proc_req_judul = judul;
 }
 
 /** Salin field header PR ke form Paket (selain judul — judul lewat syncNamaPaket). */
 function applyFromPrHeader(header) {
   if (!header) return;
-  if (!form.proc_req_deskripsi) form.proc_req_deskripsi = header.proc_req_deskripsi ?? header.request_deskripsi ?? '';
+  if (!form.proc_req_deskripsi) {
+    form.proc_req_deskripsi = String(
+      header.paket_deskripsi ?? header.proc_req_deskripsi ?? header.request_deskripsi ?? '',
+    );
+  }
   const orgId = resolveOrganisasiIdFromHeader(header);
   if (orgId) {
     form.organisasi_id = orgId;
@@ -993,6 +1067,7 @@ function mapPrOptionRow(r) {
     unit_id: unitKode || null,
     organisasi_id: orgId || null,
     unit_label: unitLabel,
+    jenis_pengadaan_id: r.jenis_pengadaan_id ?? null,
   };
 }
 
@@ -1224,7 +1299,8 @@ function poolRowFromPrItem(r, prevMap, defaultDipilih = true) {
   const id = String(r.request_lingkup_item_id);
   const prev = prevMap?.get(id);
   const sisa = Number(r.sisa_qty ?? 0);
-  const qty = prev ? Math.min(Number(prev.qty_alokasi ?? sisa), sisa) : sisa;
+  // Boleh > sisa (pengadaan lebih); default = sisa agar PR tertutup.
+  const qty = prev ? Math.max(0, Number(prev.qty_alokasi ?? sisa)) : sisa;
   return {
     _key: prev?._key || newKey(),
     request_lingkup_item_id: r.request_lingkup_item_id,
@@ -1233,6 +1309,8 @@ function poolRowFromPrItem(r, prevMap, defaultDipilih = true) {
     unit_id: r.unit_id || null,
     unit_nama: r.unit_nama || r.unit_id || '—',
     item_id: r.item_id || null,
+    /** Jenis pengadaan item (dari master atau header PR). */
+    jenis_pengadaan_id: r.jenis_pengadaan_id || null,
     nama: r.nama || 'Item',
     spesifikasi: r.spesifikasi || '',
     satuan: r.satuan || '',
@@ -1245,29 +1323,41 @@ function poolRowFromPrItem(r, prevMap, defaultDipilih = true) {
   };
 }
 
-/** Sinkron `items` dari baris pool yang dicentang (untuk simpan/validasi). */
+/** Sinkron `items` dari baris pool yang dicentang; pertahankan item tambahan pengadaan. */
 function syncItemsFromPool() {
-  items.value = poolRows.value
-    .filter((r) => r.dipilih && Number(r.qty_alokasi) > 0)
-    .map((r) => ({
-      _key: r._key,
-      item_id: r.item_id || null,
-      nama: r.nama || 'Item',
-      spesifikasi: r.spesifikasi || '',
-      satuan: r.satuan || '',
-      harga_satuan: Number(r.harga_satuan || 0),
-      sources: [
-        {
-          request_lingkup_item_id: r.request_lingkup_item_id,
-          plan_item_id: null,
-          request_id: r.request_id,
-          qty_alokasi: Number(r.qty_alokasi),
-          label: r.request_nomor || 'PR',
-          unit_id: r.unit_id || null,
-          sisa_qty: Number(r.sisa_qty),
-        },
-      ],
-    }));
+  const manuals = items.value.filter((it) => isManualItem(it));
+  // Jumlah di tab 1 tidak diisi manual — default sisa PR (boleh diubah di tab Informasi).
+  const fromPool = poolRows.value
+    .filter((r) => r.dipilih)
+    .map((r) => {
+      const qty =
+        Number(r.qty_alokasi) > 0 ? Number(r.qty_alokasi) : Number(r.sisa_qty) || 0;
+      if (Number(r.qty_alokasi) !== qty) r.qty_alokasi = qty;
+      return {
+        _key: r._key,
+        item_id: r.item_id || null,
+        jenis_pengadaan_id: r.jenis_pengadaan_id || null,
+        nama: r.nama || 'Item',
+        spesifikasi: r.spesifikasi || '',
+        satuan: r.satuan || '',
+        harga_satuan: Number(r.harga_satuan || 0),
+        qty: null,
+        manual: false,
+        sources: [
+          {
+            request_lingkup_item_id: r.request_lingkup_item_id,
+            plan_item_id: null,
+            request_id: r.request_id,
+            qty_alokasi: qty,
+            label: r.request_nomor || 'PR',
+            unit_id: r.unit_id || null,
+            sisa_qty: Number(r.sisa_qty),
+          },
+        ],
+      };
+    })
+    .filter((it) => Number(it.sources[0].qty_alokasi) > 0);
+  items.value = [...fromPool, ...manuals];
 }
 
 /** Muat daftar gabungan item dari PR terpilih. */
@@ -1322,6 +1412,12 @@ async function loadPoolFromSelectedPrs(opts = {}) {
       const orgId = header?.organisasi_id != null ? String(header.organisasi_id) : '';
       const unitNama =
         (orgId ? labelOf(organisasiOptions.value, orgId) : '') || unitKode || '—';
+      const jenisPr = header?.jenis_pengadaan_id ?? null;
+      // Pastikan opsi PR membawa jenis agar deteksi multi-lingkup akurat.
+      if (jenisPr) {
+        const opt = prOptions.value.find((p) => String(p.value) === String(requestId));
+        if (opt) opt.jenis_pengadaan_id = jenisPr;
+      }
       for (const r of rows.filter((x) => Number(x.sisa_qty) > 0)) {
         next.push(
           poolRowFromPrItem(
@@ -1330,6 +1426,7 @@ async function loadPoolFromSelectedPrs(opts = {}) {
               request_nomor: r.request_nomor || header?.request_nomor || 'PR',
               unit_id: unitKode || null,
               unit_nama: unitNama,
+              jenis_pengadaan_id: r.jenis_pengadaan_id || jenisPr || null,
             },
             prevMap,
             defaultDipilih,
@@ -1436,16 +1533,87 @@ async function simpanItemBaru(payload) {
 function bukaItemDialog(index) {
   const row = items.value[index];
   if (!row) return;
+  itemDlg.mode = isManualItem(row) ? 'tambah' : 'ubah';
   itemDlg.index = index;
-  itemDlg.item = { ...row, sources: (row.sources ?? []).map((src) => ({ ...src })) };
+  itemDlg.item = {
+    ...row,
+    qty: row.qty ?? itemQty(row),
+    sources: (row.sources ?? []).map((src) => ({ ...src })),
+  };
   itemDlg.visible = true;
+  void searchMdItem('');
 }
 
-/** Ganti baris tabel dengan hasil dialog ubah item. */
+/** Buka dialog tambah item dari pengadaan (tanpa sumber PR). */
+function bukaTambahItemManual() {
+  if (!editable.value) return;
+  itemDlg.mode = 'tambah';
+  itemDlg.index = -1;
+  itemDlg.item = {
+    _key: newKey(),
+    item_id: null,
+    jenis_pengadaan_id: form.jenis_pengadaan_id || null,
+    nama: '',
+    spesifikasi: '',
+    satuan: '',
+    harga_satuan: 0,
+    qty: 1,
+    manual: true,
+    sources: [],
+  };
+  itemDlg.visible = true;
+  void searchMdItem('');
+}
+
+/** Simpan hasil dialog: ubah baris atau sisipkan item tambahan. */
 function simpanItemPr(baris) {
   if (itemDlg.index === null) return;
-  items.value.splice(itemDlg.index, 1, baris);
+  const next = {
+    ...baris,
+    _key: baris._key || itemDlg.item?._key || newKey(),
+    manual: isManualItem(baris),
+    qty: isManualItem(baris) ? Number(baris.qty || 0) : null,
+    sources: Array.isArray(baris.sources) ? baris.sources : [],
+  };
+  if (itemDlg.index < 0) {
+    items.value.push(next);
+    if (form.struktur_lingkup === 'multi' && lingkupRows.value.length) {
+      const first = lingkupRows.value[0];
+      onLingkupItemsChange(first._key, [...(first.item_keys ?? []).map(String), String(next._key)]);
+    }
+  } else {
+    items.value.splice(itemDlg.index, 1, next);
+    // Sinkron qty ke pool agar tidak tertimpa saat sync dari tab 1.
+    for (const s of next.sources ?? []) {
+      if (!s.request_lingkup_item_id) continue;
+      const pool = poolRows.value.find(
+        (r) => String(r.request_lingkup_item_id) === String(s.request_lingkup_item_id),
+      );
+      if (pool) pool.qty_alokasi = Number(s.qty_alokasi);
+    }
+  }
   itemDlg.visible = false;
+}
+
+/** Hapus item dari daftar kebutuhan. */
+async function hapusItemBaris(index) {
+  const row = items.value[index];
+  if (!row || !editable.value) return;
+  const ok = await confirm('Hapus item?', row.nama || 'Item');
+  if (!ok) return;
+  const key = String(row._key);
+  const lid = row.sources?.[0]?.request_lingkup_item_id;
+  if (lid) {
+    const pool = poolRows.value.find((r) => String(r.request_lingkup_item_id) === String(lid));
+    if (pool) pool.dipilih = false;
+  }
+  items.value.splice(index, 1);
+  if (form.struktur_lingkup === 'multi') {
+    lingkupRows.value = lingkupRows.value.map((L) => ({
+      ...L,
+      item_keys: (L.item_keys ?? []).filter((k) => String(k) !== key),
+    }));
+  }
 }
 
 /** Cari ulang pengguna untuk dialog tim. */
@@ -1557,14 +1725,8 @@ async function applyBundle(b) {
   const rupRows = (b.items ?? []).some((it) => (it.sources ?? []).some((s) => s.plan_item_id))
     ? await pick('plan_item_picklist', { exclude_proc_req_id: b.proc_req_id })
     : [];
-  items.value = (b.items ?? []).map((it) => ({
-    _key: it.proc_req_item_id,
-    item_id: it.item_id || null,
-    nama: it.nama,
-    spesifikasi: it.spesifikasi || '',
-    satuan: it.satuan || '',
-    harga_satuan: Number(it.harga_satuan),
-    sources: (it.sources ?? []).map((s) => {
+  items.value = (b.items ?? []).map((it) => {
+    const sources = (it.sources ?? []).map((s) => {
       const rup = s.plan_item_id ? rupRows.find((r) => String(r.plan_item_id) === String(s.plan_item_id)) : null;
       return {
         request_lingkup_item_id: s.request_lingkup_item_id || null,
@@ -1577,8 +1739,21 @@ async function applyBundle(b) {
           ? (sisaPr.get(String(s.request_lingkup_item_id)) ?? Number(s.qty_alokasi))
           : Number(rup?.sisa_qty ?? s.qty_alokasi),
       };
-    }),
-  }));
+    });
+    const manual = !sources.some((s) => s.request_lingkup_item_id || s.plan_item_id);
+    return {
+      _key: it.proc_req_item_id,
+      item_id: it.item_id || null,
+      jenis_pengadaan_id: it.jenis_pengadaan_id || null,
+      nama: it.nama,
+      spesifikasi: it.spesifikasi || '',
+      satuan: it.satuan || '',
+      harga_satuan: Number(it.harga_satuan),
+      qty: manual ? Number(it.qty ?? 0) : null,
+      manual,
+      sources,
+    };
+  });
   // Mode multi: kartu lingkup + assignment item (item_keys = paket_item_id = _key).
   if (form.struktur_lingkup === 'multi') {
     const loaded = Array.isArray(b.lingkup) ? b.lingkup : [];
@@ -1603,6 +1778,14 @@ async function applyBundle(b) {
         ];
   } else {
     lingkupRows.value = [];
+  }
+  // Isi jenis item dari kartu lingkup (mode multi) atau header paket.
+  for (const it of items.value) {
+    if (it.jenis_pengadaan_id) continue;
+    const key = String(it._key);
+    const fromLingkup = lingkupRows.value.find((L) => (L.item_keys ?? []).map(String).includes(key));
+    it.jenis_pengadaan_id =
+      fromLingkup?.jenis_pengadaan_id || form.jenis_pengadaan_id || null;
   }
   tahap.value = (b.tahap ?? []).map((t) => ({
     _key: t.proc_req_tahap_id,
@@ -2105,11 +2288,14 @@ function buildPayload() {
       spesifikasi: it.spesifikasi,
       satuan: it.satuan,
       harga_satuan: it.harga_satuan,
-      sources: it.sources.map((s) => ({
-        request_lingkup_item_id: s.request_lingkup_item_id,
-        plan_item_id: s.plan_item_id,
-        qty_alokasi: s.qty_alokasi,
-      })),
+      qty: isManualItem(it) ? Number(it.qty || itemQty(it) || 0) : null,
+      sources: (it.sources ?? [])
+        .filter((s) => s.request_lingkup_item_id || s.plan_item_id)
+        .map((s) => ({
+          request_lingkup_item_id: s.request_lingkup_item_id,
+          plan_item_id: s.plan_item_id,
+          qty_alokasi: s.qty_alokasi,
+        })),
     })),
     lingkup: form.struktur_lingkup === 'multi' ? toLingkupPayload(lingkupRows.value) : [],
     tahap: tahap.value.map((t) => ({
@@ -2308,7 +2494,7 @@ onMounted(boot);
                   </button>
                 </div>
               </div>
-              <div class="bp-field bp-struktur-field">
+              <div v-if="showStrukturPengadaan" class="bp-field bp-struktur-field">
                 <label>Struktur Pengadaan <span class="bp-req">*</span></label>
                 <div class="bp-mode-grid bp-struktur-grid" role="radiogroup" aria-label="Struktur pengadaan">
                   <button
@@ -2351,14 +2537,14 @@ onMounted(boot);
                   />
                 </div>
                 <div class="bp-field bp-span-2">
-                  <label for="bp-nama">Nama Paket <span class="bp-req">*</span></label>
+                  <label for="bp-nama">Nama Kegiatan <span class="bp-req">*</span></label>
                   <InputText
                     id="bp-nama"
                     v-model="form.proc_req_judul"
                     maxlength="255"
                     size="small"
                     class="w-full"
-                    placeholder="Mis. Pengadaan Laptop Operasional Unit"
+                    placeholder="Otomatis dari PR pertama — bisa diubah"
                     :disabled="!editable"
                   />
                 </div>
@@ -2447,7 +2633,7 @@ onMounted(boot);
                     :disabled="!editable"
                   />
                 </div>
-                <div class="bp-field bp-span-2">
+                <div class="bp-field">
                   <label for="bp-lokasi">Lokasi Pekerjaan</label>
                   <InputText id="bp-lokasi" v-model="form.lokasi" size="small" class="w-full" :disabled="!editable" />
                 </div>
@@ -2467,20 +2653,104 @@ onMounted(boot);
                 </div>
               </div>
 
+              <!-- Satu ruang lingkup: item dari PR + tambahan pengadaan -->
+              <div v-if="form.struktur_lingkup !== 'multi'" class="bp-lingkup-section bp-satu-items">
+                <div class="bp-lingkup-head">
+                  <div>
+                    <h3 class="bp-lingkup-title">Item Kebutuhan</h3>
+                    <p class="bp-lingkup-sub">Item dari konsolidasi PR; bisa ditambah item sendiri dari pengadaan.</p>
+                  </div>
+                  <div class="bp-lingkup-head-actions">
+                    <span class="bp-pill bp-pill--ok">{{ items.length }} item</span>
+                    <Button
+                      v-if="editable"
+                      label="Tambah item"
+                      icon="pi pi-plus"
+                      size="small"
+                      outlined
+                      @click="bukaTambahItemManual"
+                    />
+                  </div>
+                </div>
+                <div class="bp-table-scroll">
+                  <DataTable :value="items" data-key="_key" size="small" class="w-full">
+                    <template #empty>
+                      <div class="bp-empty">Belum ada item. Centang item PR di langkah 1 atau klik Tambah item.</div>
+                    </template>
+                    <Column header="No" style="width: 3rem">
+                      <template #body="{ index }">{{ index + 1 }}</template>
+                    </Column>
+                    <Column header="PR / Unit" style="min-width: 9rem">
+                      <template #body="{ data }">
+                        <strong>{{ itemSumberLabel(data) }}</strong>
+                        <span class="bp-sub">{{ itemUnitLabel(data) }}</span>
+                      </template>
+                    </Column>
+                    <Column header="Nama Item &amp; Spesifikasi" style="min-width: 14rem">
+                      <template #body="{ data }">
+                        <strong>{{ data.nama || '—' }}</strong>
+                        <span v-if="data.spesifikasi" class="bp-sub">{{ data.spesifikasi }}</span>
+                      </template>
+                    </Column>
+                    <Column header="Jumlah" style="width: 6rem">
+                      <template #body="{ data }">{{ itemQty(data) }}{{ data.satuan ? ` ${data.satuan}` : '' }}</template>
+                    </Column>
+                    <Column header="Harga Est." style="width: 9rem">
+                      <template #body="{ data }">{{ formatRupiah(Number(data.harga_satuan || 0)) }}</template>
+                    </Column>
+                    <Column header="Subtotal" style="width: 9rem">
+                      <template #body="{ data }">{{ formatRupiah(itemSubtotal(data)) }}</template>
+                    </Column>
+                    <Column v-if="editable" header="Aksi" style="width: 7rem">
+                      <template #body="{ index }">
+                        <Button
+                          icon="pi pi-pencil"
+                          text
+                          rounded
+                          size="small"
+                          aria-label="Ubah item"
+                          @click="bukaItemDialog(index)"
+                        />
+                        <Button
+                          icon="pi pi-trash"
+                          severity="danger"
+                          text
+                          rounded
+                          size="small"
+                          aria-label="Hapus item"
+                          @click="hapusItemBaris(index)"
+                        />
+                      </template>
+                    </Column>
+                  </DataTable>
+                </div>
+                <p class="bp-total">Total HPS: <strong>{{ formatRupiah(totalHps) }}</strong></p>
+              </div>
+
               <div v-if="form.struktur_lingkup === 'multi'" class="bp-lingkup-section">
                 <div class="bp-lingkup-head">
                   <div>
                     <h3 class="bp-lingkup-title">Ruang Lingkup</h3>
                     <p class="bp-lingkup-sub">Setiap lingkup punya jenis pengadaan, kontrak, skema, dan item kebutuhan sendiri.</p>
                   </div>
-                  <Button
-                    v-if="editable"
-                    label="Tambah ruang lingkup"
-                    icon="pi pi-plus"
-                    size="small"
-                    outlined
-                    @click="tambahLingkup"
-                  />
+                  <div class="bp-lingkup-head-actions">
+                    <Button
+                      v-if="editable"
+                      label="Tambah item"
+                      icon="pi pi-plus"
+                      size="small"
+                      outlined
+                      @click="bukaTambahItemManual"
+                    />
+                    <Button
+                      v-if="editable"
+                      label="Tambah ruang lingkup"
+                      icon="pi pi-plus"
+                      size="small"
+                      outlined
+                      @click="tambahLingkup"
+                    />
+                  </div>
                 </div>
                 <div
                   v-for="(L, li) in lingkupRows"
@@ -3109,7 +3379,7 @@ onMounted(boot);
           <div class="bp-card-head">
             <div>
               <h2 class="bp-card-title">Item dari PR Terpilih</h2>
-              <p class="bp-card-sub">Centang item yang masuk paket, lalu sesuaikan jumlah (maksimal sisa).</p>
+              <p class="bp-card-sub">Centang item yang masuk paket. Jumlah diatur di langkah Informasi Paket (default = sisa agar PR tertutup).</p>
             </div>
             <span class="bp-pill bp-pill--ok">{{ poolDipilihCount }}/{{ poolRows.length }} dipilih</span>
           </div>
@@ -3150,20 +3420,6 @@ onMounted(boot);
               <Column header="Sisa" style="width: 5rem">
                 <template #body="{ data }">
                   <span class="bp-sisa">{{ Number(data.sisa_qty || 0) }}</span>
-                </template>
-              </Column>
-              <Column header="Jumlah" style="width: 8rem">
-                <template #body="{ data }">
-                  <InputNumber
-                    v-model="data.qty_alokasi"
-                    :min="0"
-                    :max="data.sisa_qty"
-                    :max-fraction-digits="4"
-                    size="small"
-                    class="w-full"
-                    :disabled="!editable || !data.dipilih"
-                    :class="{ 'bp-invalid-input': data.dipilih && Number(data.qty_alokasi) > Number(data.sisa_qty) + 1e-9 }"
-                  />
                 </template>
               </Column>
               <Column header="Harga Est." style="width: 9rem">
@@ -3208,6 +3464,7 @@ onMounted(boot);
       ref="itemDialogRef"
       v-model:visible="itemDlg.visible"
       :item="itemDlg.item"
+      :mode="itemDlg.mode"
       :md-item-options="mdItemOptions"
       :can-tambah-master="can('data_item_insert')"
       @cari-master="searchMdItem"

@@ -37,9 +37,8 @@ Yang boleh diaktifkan: `draft`, `pending_approval`. Yang boleh diubah metanya: `
 | `contract-owner` | Baca + ubah meta kontrak yang menjadi PIC-nya + picklist + ajukan addendum |
 | `vendor` | Baca own-data (`vendor_user` → `vendor_id`) + catat meta dokumen non-final + lihat addendum |
 | `executive` | Baca portofolio + picklist filter + daftar dokumen + daftar addendum |
-| `keu` | Baca portofolio + picklist filter + daftar dokumen + daftar addendum |
 
-Grup luas (`developer`, `tim-pengadaan`, `executive`, `keu`) melihat seluruh kontrak tenant. `contract-owner` yang juga anggota grup luas tidak dipersempit ke PIC.
+Grup luas (`developer`, `tim-pengadaan`, `executive`) melihat seluruh kontrak tenant. `contract-owner` yang juga anggota grup luas tidak dipersempit ke PIC.
 
 ## Requirement yang Dicakup
 

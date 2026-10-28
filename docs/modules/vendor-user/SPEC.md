@@ -20,11 +20,11 @@ Own-data login penyedia (`resolveVendorId`) **tidak** diubah di modul ini — te
 2. **Tambah — tautkan:** pilih vendor + user existing → pastikan grup `vendor` → insert `vendor_user` (peran `pic`|`staff`, flag utama).
 3. **Tambah — buat akun:** pilih vendor + isi username/password/nama → transaksi `fw_users` + grup `vendor` + `vendor_user`.
 4. **Ubah:** peran dan/atau `vendor_user_utama` (satu utama per vendor bila diset true).
-5. **Lepas:** hapus baris junction saja; promosi utama bila perlu; tolak lepas user terakhir bila status vendor bukan `draft`.
+5. **Lepas:** hapus baris junction saja; promosi utama bila perlu. Pasangan terakhir **boleh** dilepas (admin); UI memperingatkan bila penyedia non-`draft` akan sementara tanpa akun terhubung. Batas minimal satu PIC tetap di tab PIC `vendor-edit` (`vendorPicDelete`).
 
 ### Status / state
 
-Tidak ada status dokumen terpisah. Status relevan = `vendor.vendor_status` saat validasi lepas PIC terakhir.
+Tidak ada status dokumen terpisah. `vendor.vendor_status` dipakai hanya untuk teks peringatan UI saat lepas pasangan terakhir.
 
 ## Aktor
 

@@ -8,6 +8,10 @@ export type EprocCtx = {
     };
     moduleId?: string;
     authorize?: (moduleId: string, actionId: string) => Promise<void>;
+    /** Penempatan jabatan aktif (payload `user_jabatan_id`) — WME memakai ini, bukan meta tenant. */
+    userJabatanId?: string;
+    /** Override tenant (modul lama); WME request tidak memakai ini. */
+    tenantId?: string;
 };
 
 /** Parse meta user menjadi object — string JSON atau object langsung. */
@@ -38,8 +42,24 @@ function parseUserMeta(meta: EprocCtx['user']['meta']): Record<string, unknown> 
     return null;
 }
 
-/** Ambil tenant_id UUID dari meta user sesi dispatcher. */
+/** Salin ctx dengan penempatan jabatan aktif. */
+export function withUserJabatanId(ctx: EprocCtx, userJabatanId: string | null | undefined): EprocCtx {
+    const id = String(userJabatanId ?? '').trim();
+    return id === '' ? ctx : { ...ctx, userJabatanId: id };
+}
+
+/** Salin ctx dengan tenant konfigurasi eksplisit (modul lama). */
+export function withTenantId(ctx: EprocCtx, tenantId: string | null | undefined): EprocCtx {
+    const id = String(tenantId ?? '').trim();
+    return id === '' ? ctx : { ...ctx, tenantId: id };
+}
+
+/** Ambil tenant_id: override ctx, lalu meta user sesi dispatcher. */
 export function resolveTenantId(ctx: EprocCtx): string {
+    const fromCtx = String(ctx.tenantId ?? '').trim();
+    if (fromCtx !== '') {
+        return fromCtx;
+    }
     const metaObj = parseUserMeta(ctx.user?.meta);
     const tenantId = String(metaObj?.tenant_id ?? '').trim();
     if (tenantId === '') {

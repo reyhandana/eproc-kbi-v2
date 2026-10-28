@@ -6,7 +6,10 @@ import { evaluateForm, validateForSave, validateItemRincian } from './form-rules
 const FULL = {
     request_judul: 'Pengadaan Laptop',
     request_tanggal: new Date(),
-    organisasi_id: 'org-1',
+    user_jabatan_id: '11111111-1111-1111-1111-111111111111',
+    jabatan_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    organisasi_id: 'org-login',
+    pengusul_organisasi_id: 'org-1',
     request_kategori: 'Jasa Lainnya',
     request_tanggal_dibutuhkan: new Date('2026-11-05'),
     request_justifikasi: 'Menunjang kegiatan belajar mengajar.',
@@ -38,14 +41,23 @@ describe('evaluateForm', () => {
 describe('validateForSave', () => {
     it('draf hanya butuh nama kegiatan', () => {
         assert.equal(validateForSave({ request_judul: 'A' }, 'draft'), null);
-        assert.match(String(validateForSave({ request_judul: '  ' }, 'draft')), /Nama kegiatan/);
+        const draftMsg = String(validateForSave({ request_judul: '  ' }, 'draft'));
+        assert.match(draftMsg, /Lengkapi isian yang wajib/);
+        assert.match(draftMsg, /Nama Kegiatan/);
     });
-    it('lanjut: kategori, tanggal dibutuhkan, justifikasi, lingkup', () => {
+    it('lanjut: pesan menyebut semua isian yang belum diisi', () => {
         assert.equal(validateForSave(FULL, 'lanjut'), null);
-        assert.match(String(validateForSave({ ...FULL, request_kategori: '' }, 'lanjut')), /Kategori/);
-        assert.match(String(validateForSave({ ...FULL, request_tanggal_dibutuhkan: null }, 'lanjut')), /dibutuhkan/);
-        assert.match(String(validateForSave({ ...FULL, request_justifikasi: '' }, 'lanjut')), /Justifikasi/);
-        assert.match(String(validateForSave({ ...FULL, lingkup_lengkap: false }, 'lanjut')), /daftar kebutuhan/);
+        const msg = String(
+            validateForSave(
+                { ...FULL, request_kategori: '', request_tanggal_dibutuhkan: null, lingkup_lengkap: false },
+                'lanjut',
+            ),
+        );
+        assert.match(msg, /^Lengkapi isian yang wajib:/);
+        assert.match(msg, /Kategori Kebutuhan/);
+        assert.match(msg, /Tanggal Dibutuhkan/);
+        assert.match(msg, /Daftar kebutuhan/);
+        assert.doesNotMatch(msg, /Nama Kegiatan/);
     });
 });
 

@@ -27,11 +27,13 @@ import { useRequestView } from '@/composables/useRequestView';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
+import { useAuthStore } from '@/stores/auth';
 import { useModulesStore } from '@/stores/modules';
 import ActivityTimeline from './components/ActivityTimeline.vue';
 import ApprovalFlowStepper from './components/ApprovalFlowStepper.vue';
 import DokumenPreviewPane from './components/DokumenPreviewPane.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
+import ReviewPanel from './components/ReviewPanel.vue';
 import TahapGantt from './components/TahapGantt.vue';
 import UserAvatar from './components/UserAvatar.vue';
 import {
@@ -73,7 +75,29 @@ const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 const { openProcReqEdit } = useProcReqEdit(MODULE_ID);
 const { openProcurementProcess } = useProcurementProcess(MODULE_ID);
 const { openRequestView } = useRequestView(MODULE_ID);
+const auth = useAuthStore();
 const modulesStore = useModulesStore();
+
+// ============================================================
+// HEADER MODUL (metadata fw_modules dari boot)
+// ============================================================
+/** Cari node modul di pohon boot berdasarkan module_id. */
+function findAuthModuleById(nodes, moduleId) {
+  const id = String(moduleId ?? '').trim();
+  if (!id || !Array.isArray(nodes)) return null;
+  for (const n of nodes) {
+    if (!n || typeof n !== 'object') continue;
+    if (String(n.module_id ?? '') === id) return n;
+    const found = findAuthModuleById(n.children, moduleId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Baris fw_modules untuk layar ini. */
+const fwModule = computed(() => findAuthModuleById(auth.modules, MODULE_ID));
+/** Judul header = name modul (chrome pl-title). */
+const moduleTitle = computed(() => String(fwModule.value?.name ?? '').trim() || 'Detail Paket Pengadaan');
 
 // ============================================================
 // STATE
@@ -101,6 +125,14 @@ const publishMode = ref('langsung');
 const publishAt = ref(null);
 /** Dokumen terpilih untuk pratinjau kanan. */
 const selectedDokumenId = ref(null);
+/** Konteks approval_get untuk tab Review. */
+const approvalCtx = ref(null);
+/** Sedang memuat konteks review. */
+const approvalLoading = ref(false);
+/** Sedang mengirim keputusan review. */
+const approvalBusy = ref(false);
+/** Galat muat/putuskan review. */
+const approvalError = ref('');
 
 // ============================================================
 // COMPUTED
@@ -124,6 +156,18 @@ function resolvePayload() {
 
 /** PK dari payload yang sudah digabung. */
 const procReqId = computed(() => String(resolvePayload().proc_req_id ?? '').trim() || null);
+/** Tugas review bila dibuka dari inbox Review Paket. */
+const approvalTugasId = computed(() => String(resolvePayload().approval_tugas_id ?? '').trim());
+/** Modul sumber (untuk tombol kembali). */
+const fromModuleId = computed(() => String(resolvePayload().from_module_id ?? '').trim());
+/** Dibuka dari Review Paket — mode tinjau. */
+const fromApproval = computed(
+  () => fromModuleId.value === 'procurement-request-approval' || Boolean(approvalTugasId.value),
+);
+/** Tampilkan form keputusan di tab Review. */
+const showReviewDecide = computed(() => fromApproval.value && Boolean(approvalTugasId.value));
+/** Mode baca/tinjau tanpa aksi pemohon. */
+const readOnlySource = computed(() => fromApproval.value);
 /** Status paket. */
 const status = computed(() => String(detail.value?.proc_req_status ?? ''));
 /** Item. */
@@ -256,8 +300,9 @@ const picLabel = computed(() => {
   return nama || jabatan || '—';
 });
 
-/** Boleh ubah (user biasa atau superadmin pasca-publish). */
+/** Boleh ubah (user biasa atau superadmin pasca-publish); disembunyikan di mode tinjau. */
 const showEdit = computed(() => {
+  if (readOnlySource.value) return false;
   const st = status.value;
   if (canEdit('proc_req_update') && canEditStatus(st)) return true;
   if (canEdit('proc_req_update_published') && canEditPublishedStatus(st)) return true;
@@ -265,15 +310,19 @@ const showEdit = computed(() => {
 });
 /** Boleh buka kertas kerja pengadaan: paket sudah diumumkan (punya tahapan) dan user punya akses modulnya. */
 const canOpenProcess = computed(
-  () => canProcess('data_list') && ['published', 'berjalan', 'evaluasi', 'selesai'].includes(status.value),
+  () =>
+    !readOnlySource.value &&
+    canProcess('data_list') &&
+    ['published', 'berjalan', 'evaluasi', 'selesai'].includes(status.value),
 );
 
 /** Menu proses. */
 const menuItems = computed(() => {
+  if (readOnlySource.value) return [];
   const itemsMenu = [];
   if (can('proc_req_submit') && canSubmitStatus(status.value)) {
     itemsMenu.push({
-      label: status.value === 'dikembalikan' ? 'Ajukan ulang' : 'Ajukan persetujuan',
+      label: status.value === 'dikembalikan' ? 'Ajukan ulang Review' : 'Ajukan Review',
       icon: 'pi pi-send',
       command: () => void handleSubmit(),
     });
@@ -302,7 +351,7 @@ const BASE_TABS = [
   { id: 'vendor', label: 'Vendor', icon: 'pi pi-building' },
   { id: 'dokumen', label: 'Dokumen', icon: 'pi pi-file' },
   { id: 'riwayat', label: 'Riwayat Aktivitas', icon: 'pi pi-history' },
-  { id: 'persetujuan', label: 'Persetujuan', icon: 'pi pi-check-circle' },
+  { id: 'review', label: 'Review', icon: 'pi pi-check-circle' },
 ];
 
 /** Tabs tampil; "Summary Pengadaan" hanya muncul setelah paket selesai (di depan). */
@@ -362,6 +411,71 @@ function unitItem(it) {
 // ============================================================
 // HANDLERS
 // ============================================================
+/** Tab awal dari payload (review bila dari inbox). */
+function resolveInitialTab() {
+  const requested = String(resolvePayload().initial_tab ?? '').trim();
+  if (requested === 'review' || requested === 'persetujuan' || showReviewDecide.value) return 'review';
+  if (summaryPengadaan.value) return 'summary';
+  return 'items';
+}
+
+/** Muat konteks tugas review untuk tab Review. */
+async function loadApprovalCtx() {
+  if (!showReviewDecide.value || !approvalTugasId.value) {
+    approvalCtx.value = null;
+    approvalError.value = showReviewDecide.value
+      ? 'Tugas review tidak ikut terkirim. Buka ulang dari daftar Review Paket.'
+      : '';
+    return;
+  }
+  approvalLoading.value = true;
+  approvalError.value = '';
+  try {
+    const res = await module(MODULE_ID, 'approval', 'get', {
+      approval_tugas_id: approvalTugasId.value,
+    });
+    approvalCtx.value = res?.result ?? res;
+  } catch (e) {
+    approvalCtx.value = null;
+    approvalError.value = formatUserFacingError(e);
+  } finally {
+    approvalLoading.value = false;
+  }
+}
+
+/** Kembali ke daftar sumber (Review Paket atau Procurement Request). */
+async function goBack() {
+  const tabId = modulesStore.activeTab;
+  const target = fromApproval.value ? 'procurement-request-approval' : LIST_MODULE_ID;
+  if (tabId) modulesStore.closeTab(tabId);
+  await modulesStore.openModule(target);
+}
+
+/** Kirim keputusan review lalu tutup tab dan kembalikan ke inbox. */
+async function handleApprovalDecide({ keputusan, catatan }) {
+  if (!approvalTugasId.value) return;
+  approvalBusy.value = true;
+  approvalError.value = '';
+  try {
+    const res = await module(MODULE_ID, 'approval', 'decide', {
+      approval_tugas_id: approvalTugasId.value,
+      keputusan,
+      catatan,
+    });
+    toast.success(res.message || 'Keputusan disimpan.');
+    window.dispatchEvent(
+      new CustomEvent('fw:proc-req-approval-decided', {
+        detail: { proc_req_id: procReqId.value, approval_tugas_id: approvalTugasId.value },
+      }),
+    );
+    await goBack();
+  } catch (e) {
+    approvalError.value = formatUserFacingError(e);
+  } finally {
+    approvalBusy.value = false;
+  }
+}
+
 /** Muat detail. */
 async function loadDetail() {
   // nextTick: pastikan prop tab / activeTab store sudah settle.
@@ -377,9 +491,12 @@ async function loadDetail() {
     const res = await module(MODULE_ID, 'proc_req', 'get', { proc_req_id: id });
     detail.value = res?.result?.result ?? res?.result ?? res;
     clearPendingProcReqView();
+    activeTab.value = resolveInitialTab();
+    await loadApprovalCtx();
   } catch (e) {
     pageError.value = formatUserFacingError(e);
     detail.value = null;
+    approvalCtx.value = null;
   } finally {
     loading.value = false;
   }
@@ -388,13 +505,6 @@ async function loadDetail() {
 /** Cetak halaman. */
 function printDetail() {
   window.print();
-}
-
-/** Tutup tab detail ini lalu aktifkan modul daftar Paket Pengadaan (navigasi tab, bukan panggilan API). */
-async function goBack() {
-  const tabId = modulesStore.activeTab;
-  if (tabId) modulesStore.closeTab(tabId);
-  await modulesStore.openModule(LIST_MODULE_ID);
 }
 
 /** Buka detail PR sumber. */
@@ -407,12 +517,12 @@ function toggleMenu(ev) {
   menuRef.value?.toggle(ev);
 }
 
-/** Ajukan. */
+/** Ajukan review. */
 async function handleSubmit() {
   if (!detail.value) return;
   const ok = await confirm(
-    'Ajukan untuk persetujuan?',
-    `Paket "${detail.value.proc_req_judul}" akan dikirim ke approver.`,
+    'Ajukan Review?',
+    `Paket "${detail.value.proc_req_judul}" akan dikirim ke Kepala Divisi Pengadaan untuk ditinjau.`,
     'Ya, ajukan',
   );
   if (!ok) return;
@@ -563,28 +673,21 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
       </div>
 
       <template v-else-if="detail">
-        <!-- ── Header ── -->
-        <header class="ppv-head no-print">
-          <div class="ppv-head-text">
-            <nav class="ppv-crumbs" aria-label="Breadcrumb">
-              <span>PENGADAAN</span>
-              <i class="pi pi-angle-right" aria-hidden="true"></i>
-              <span>PAKET PENGADAAN</span>
-              <i class="pi pi-angle-right" aria-hidden="true"></i>
-              <strong>DETAIL</strong>
-            </nav>
-            <div class="ppv-title-row">
-              <h1 class="ppv-title">Detail Paket Pengadaan</h1>
-              <RefStatusTag :status="status" />
-            </div>
-            <p class="ppv-kode">
-              {{ dash(detail.proc_req_nomor) }}
-              <span aria-hidden="true"> · </span>
-              {{ dash(detail.proc_req_judul) }}
-            </p>
+        <!-- ── Judul + aksi (chrome pl-title, pola request-view) ── -->
+        <header class="pl-head no-print">
+          <div class="min-w-0">
+            <h1 class="pl-title">{{ moduleTitle }}</h1>
           </div>
-          <div class="ppv-head-actions">
-            <Button label="Paket Pengadaan" icon="pi pi-arrow-left" severity="secondary" outlined size="small" aria-label="Kembali ke daftar Paket Pengadaan" @click="goBack" />
+          <div class="pl-head-actions flex flex-wrap align-items-center gap-2">
+            <Button
+              :label="fromApproval ? 'Review Paket' : 'Paket Pengadaan'"
+              icon="pi pi-arrow-left"
+              severity="secondary"
+              outlined
+              size="small"
+              :aria-label="fromApproval ? 'Kembali ke Review Paket' : 'Kembali ke daftar Paket Pengadaan'"
+              @click="goBack"
+            />
             <Button label="Cetak" icon="pi pi-print" severity="secondary" outlined size="small" @click="printDetail" />
             <Button
               v-if="canOpenProcess"
@@ -643,11 +746,12 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
         <!-- ── Identitas ── -->
         <section class="ppv-card ppv-ident">
           <div class="ppv-ident-head">
-            <div>
+            <div class="ppv-ident-text min-w-0">
               <h2 class="ppv-ident-title">{{ dash(detail.proc_req_judul) }}</h2>
-              <p class="ppv-ident-sub">Ringkasan identitas dan pemilik paket</p>
+              <p v-if="detail.proc_req_nomor" class="ppv-ident-nomor">{{ detail.proc_req_nomor }}</p>
             </div>
             <div class="ppv-ident-badges">
+              <RefStatusTag :status="status" />
               <Tag :value="tahapBadge" severity="info" rounded />
               <span
                 v-if="prioritasLabel"
@@ -843,36 +947,39 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
           </section>
         </div>
 
-        <!-- Tab: Persetujuan -->
-        <div v-show="activeTab === 'persetujuan'" class="ppv-tab-body">
+        <!-- Tab: Review -->
+        <div v-show="activeTab === 'review'" class="ppv-tab-body">
           <div class="ppv-approve-split">
             <section class="ppv-card">
               <div class="ppv-card-head">
                 <div>
-                  <h3 class="ppv-card-title">Alur Persetujuan Paket</h3>
-                  <p class="ppv-card-sub">Tahapan pejabat yang harus memutuskan paket ini.</p>
+                  <h3 class="ppv-card-title">Alur Review Paket</h3>
+                  <p class="ppv-card-sub">Tahapan pejabat yang mereview paket ini.</p>
                 </div>
               </div>
               <ApprovalFlowStepper :approval="detail.approval" />
             </section>
 
-            <section class="ppv-card ppv-decide-panel">
+            <ReviewPanel
+              v-if="showReviewDecide"
+              :data="approvalCtx"
+              :loading="approvalLoading"
+              :busy="approvalBusy"
+              :error="approvalError"
+              @decide="handleApprovalDecide"
+            />
+            <section v-else class="ppv-card ppv-decide-panel">
               <div class="ppv-card-head">
                 <div>
-                  <h3 class="ppv-card-title">Form Keputusan Persetujuan</h3>
-                  <p class="ppv-card-sub">
-                    Form putusan pejabat berwenang akan tersedia di sini.
-                  </p>
+                  <h3 class="ppv-card-title">Keputusan Review</h3>
+                  <p class="ppv-card-sub">Form keputusan muncul saat dibuka dari inbox Review Paket.</p>
                 </div>
               </div>
               <div v-if="status === 'pending'" class="ppv-decide-placeholder">
                 <i class="pi pi-check-circle" aria-hidden="true"></i>
-                <p>
-                  Paket sedang menunggu keputusan. Sementara putuskan lewat modul
-                  Persetujuan Procurement Request.
-                </p>
+                <p>Paket sedang menunggu review. Buka dari modul Review Paket untuk memutuskan.</p>
                 <Button
-                  label="Buka Persetujuan"
+                  label="Buka Review Paket"
                   icon="pi pi-external-link"
                   size="small"
                   @click="modulesStore.openModule('procurement-request-approval')"
@@ -880,7 +987,7 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
               </div>
               <div v-else-if="status === 'draft' || status === 'dikembalikan'" class="ppv-decide-placeholder">
                 <i class="pi pi-send" aria-hidden="true"></i>
-                <p>Ajukan paket terlebih dahulu agar alur persetujuan dimulai.</p>
+                <p>Ajukan Review terlebih dahulu agar alur review dimulai.</p>
               </div>
               <div v-else class="ppv-decide-placeholder">
                 <i class="pi pi-info-circle" aria-hidden="true"></i>

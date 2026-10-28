@@ -184,7 +184,7 @@ async function ensurePeserta(knex: Knex, ctx: KualCtx, tenantId: string, kualifi
  */
 export async function kualifikasiList(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parseKualFilter(params.status);
@@ -271,7 +271,7 @@ export async function kualifikasiList(knex: Knex, ctx: KualCtx, params: Record<s
 /** Detail kualifikasi satu paket-tahap. Staf: pengaturan, kriteria, seluruh peserta + nilai + dokumen. Penyedia: hasil dan dokumen sendiri. */
 export async function kualifikasiGet(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     const paket = paketOf(tahap);
     const kualAsli = await loadKual(knex, tenantId, tahap.paket_tahap_id);
@@ -340,7 +340,7 @@ export async function kualifikasiGet(knex: Knex, ctx: KualCtx, params: Record<st
 export async function kualifikasiUpsert(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     const existing = await loadKual(knex, tenantId, tahap.paket_tahap_id);
     if (!canSetupKualifikasi(tahap.paket_status, existing?.kualifikasi_status)) {
@@ -430,7 +430,7 @@ export async function cekBisaTutup(knex: Knex, tenantId: string, paketTahapId: s
 export async function nilaiSet(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     const kual = assertBisaDinilai(await loadKual(knex, tenantId, tahap.paket_tahap_id));
     const vendorId = requireUuid(params.vendor_id, KUAL_MSG.REQUIRED_FIELD);
@@ -518,7 +518,7 @@ export async function nilaiSet(knex: Knex, ctx: KualCtx, params: Record<string, 
 export async function keputusanSet(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     const kual = assertBisaDinilai(await loadKual(knex, tenantId, tahap.paket_tahap_id));
     if (!canKeputusanKualifikasi(kual.kualifikasi_status)) {
@@ -556,7 +556,7 @@ export async function dokumenUpload(knex: Knex, ctx: KualCtx, params: Record<str
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(KUAL_MSG.VENDOR_ONLY);
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -602,7 +602,7 @@ export async function dokumenUpload(knex: Knex, ctx: KualCtx, params: Record<str
 /** Hapus dokumen kualifikasi. Penyedia: miliknya selama masih boleh diubah; panitia: dokumen mana pun selama belum selesai. */
 export async function dokumenDelete(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     const kual = assertBisaDinilai(await loadKual(knex, tenantId, tahap.paket_tahap_id));
     const id = requireUuid(params.kualifikasi_dokumen_id, KUAL_MSG.REQUIRED_FIELD);

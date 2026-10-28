@@ -39,12 +39,11 @@ Pengajuan dari layar ini langsung berstatus `submitted`. `draft` tetap sah bila 
 | `group_id` | Peran di modul ini |
 |------------|-------------------|
 | `developer` | Akses penuh (wajib) |
-| `tim-pengadaan` | Menyusun termin dan syarat, membaca pembayaran |
+| `tim-pengadaan` | Menyusun termin dan syarat, membaca pembayaran, memutuskan tagihan, menerima sinkron pembayaran |
 | `contract-owner` | Menyusun termin dan syarat pada kontrak yang menjadi tanggung jawabnya |
-| `keu` | Membaca, memutuskan tagihan, menerima sinkron pembayaran |
 | `vendor` | Membaca dan mengajukan tagihan kontrak sendiri |
 
-Penyedia murni dibatasi `vendor_user` → `vendor_id` → `contract.vendor_id`. PIC murni hanya melihat kontrak dengan `pic_user_id` dirinya. Staf luas (`developer`, `tim-pengadaan`, `keu`, `executive`) melihat seluruh tenant. Grup `executive` belum diberi menu di skrip 282.
+Penyedia murni dibatasi `vendor_user` → `vendor_id` → `contract.vendor_id`. PIC murni hanya melihat kontrak dengan `pic_user_id` dirinya. Staf luas (`developer`, `tim-pengadaan`, `executive`) melihat seluruh tenant. Grup `executive` belum diberi menu di skrip 282.
 
 ## Requirement yang Dicakup
 
@@ -106,15 +105,15 @@ Tidak boleh: impor handler modul lain, `module('modul-lain')` dari Vue.
 | `term_upsert` | `term` | `upsert` | Tambah atau ubah termin | `developer`, `tim-pengadaan`, `contract-owner` | 1 |
 | `requirement_upsert` | `requirement` | `upsert` | Tambah atau ubah syarat | `developer`, `tim-pengadaan`, `contract-owner` | 1 |
 | `invoice_submit` | `invoice` | `submit` | Ajukan tagihan | `developer`, `vendor` | 1 |
-| `invoice_decide` | `invoice` | `decide` | Setujui, revisi, tolak, atau batalkan. Setujui gagal bila syarat belum terpenuhi, kecuali `override` plus catatan | `developer`, `keu` | 1 |
-| `payment_sync` | `payment` | `sync` | Upsert pembayaran by ID eksternal | `developer`, `keu` | 1 |
+| `invoice_decide` | `invoice` | `decide` | Setujui, revisi, tolak, atau batalkan. Setujui gagal bila syarat belum terpenuhi, kecuali `override` plus catatan | `developer`, `tim-pengadaan` | 1 |
+| `payment_sync` | `payment` | `sync` | Upsert pembayaran by ID eksternal | `developer`, `tim-pengadaan` | 1 |
 | `payment_list` | `payment` | `list` | Daftar transaksi | semua grup di atas | 0 |
 
 `payment_sync` menerima `payment_request_id`, `external_transaction_id`, `paid_amount`, `paid_at`, `status`. Tagihan harus sudah disetujui.
 
 ## Integrasi keuangan (`payment_sync`)
 
-Sistem keuangan/ERP memanggil dispatcher FW-Integra (Bearer JWT grup `keu` atau `developer`). Payload bisnis di field `data` request standar (`_t`, `_r`, `_v`).
+Sistem keuangan/ERP memanggil dispatcher FW-Integra (Bearer JWT grup `tim-pengadaan` atau `developer`). Payload bisnis di field `data` request standar (`_t`, `_r`, `_v`).
 
 | Field | Wajib | Tipe | Keterangan |
 |-------|-------|------|------------|
@@ -146,7 +145,7 @@ Implementasi: `eprocContractPaymentService.paymentSync`. Bukan API buku besar �
 
 | Peristiwa | Kanal | Penerima |
 |-----------|-------|----------|
-| Ajukan tagihan | `eprocNotify` + `audit_log` | Anggota `keu`, kecuali pengaju |
+| Ajukan tagihan | `eprocNotify` + `audit_log` | Anggota `tim-pengadaan`, kecuali pengaju |
 | Revisi atau tolak | `eprocNotify` + `audit_log` | Pengaju dan akun penyedia pada kontrak itu |
 | Setujui / sinkron | `audit_log` | Tidak dikirim sebagai notifikasi |
 

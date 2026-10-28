@@ -21,6 +21,18 @@ describe('resolveTenantId', () => {
         assert.equal(tenantId, TENANT_UUID);
     });
 
+    it('mengutamakan tenantId eksplisit di ctx (bukan meta)', () => {
+        const ctx = ctxWithMeta({ tenant_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' });
+        ctx.tenantId = TENANT_UUID;
+        assert.equal(resolveTenantId(ctx), TENANT_UUID);
+    });
+
+    it('memakai tenantId ctx bila meta kosong', () => {
+        const ctx = ctxWithMeta(null);
+        ctx.tenantId = TENANT_UUID;
+        assert.equal(resolveTenantId(ctx), TENANT_UUID);
+    });
+
     it('mengembalikan tenant_id dari meta JSON string', () => {
         const tenantId = resolveTenantId(
             ctxWithMeta(JSON.stringify({ tenant_id: TENANT_UUID })),

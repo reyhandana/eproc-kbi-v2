@@ -11,8 +11,13 @@ import { joinPresence, leavePresence, listOnline, notifyRoom, refreshPresence, t
 type PesanRow = Record<string, unknown>;
 
 /** Sesi milik tenant; penyedia hanya boleh menyentuh sesi miliknya (galat pengguna bila bukan). */
-async function loadSesiRuang(knex: Knex, ctx: TahapCtx, sesiId: unknown): Promise<Record<string, unknown>> {
-    const tenantId = tenantOf(ctx);
+async function loadSesiRuang(
+    knex: Knex,
+    ctx: TahapCtx,
+    sesiId: unknown,
+    params: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(sesiId, BC_MSG.REQUIRED_FIELD);
     const sesi = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!sesi) throw errValidate(BC_MSG.SESI_NOT_FOUND);
@@ -40,7 +45,7 @@ function onlineView(entries: PresenceEntry[]) {
 export async function ruangGet(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
     const bundle = (await sesiGet(knex, ctx, params)) as Record<string, unknown>;
     const sesi = bundle.sesi as Record<string, unknown> | null;
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorActor = await isVendorActor(knex, ctx.userId);
     const sayaVendorId = vendorActor ? await ownVendorId(knex, ctx.userId) : null;
     if (!sesi) return { ...bundle, pesan: [], online: [], saya: { user_id: ctx.userId, vendor_id: sayaVendorId } };
@@ -101,19 +106,19 @@ export async function ruangGet(knex: Knex, ctx: TahapCtx, params: Record<string,
 
 /** Pertanyaan penyedia pemilik sesi (hanya saat E-Beauty Contest berlangsung). */
 export async function chatTanya(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
-    const sesi = await loadSesiRuang(knex, ctx, params.beauty_contest_sesi_id);
+    const sesi = await loadSesiRuang(knex, ctx, params.beauty_contest_sesi_id, params);
     assertChatTerbuka(sesi.sesi_metode, sesi.sesi_status);
     await assertTabelPesan(knex);
     // Staf tidak bertanya atas nama penyedia; hanya penyedia pemilik sesi.
     if (!(await isVendorActor(knex, ctx.userId))) throw errValidate(BC_CHAT_MSG.TANYA_PENYEDIA);
     const teks = normalizePesan(params.pesan);
-    const id = await simpanPesan(knex, ctx, sesi, 'tanya', teks, null);
+    const id = await simpanPesan(knex, ctx, sesi, 'tanya', teks, null, params);
     return { result: { ok: true, beauty_contest_pesan_id: id }, message: 'Pertanyaan terkirim.' };
 }
 
 /** Jawaban panitia atas satu pertanyaan penyedia (satu jawaban per pertanyaan). */
 export async function chatJawab(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
-    const sesi = await loadSesiRuang(knex, ctx, params.beauty_contest_sesi_id);
+    const sesi = await loadSesiRuang(knex, ctx, params.beauty_contest_sesi_id, params);
     assertChatTerbuka(sesi.sesi_metode, sesi.sesi_status);
     await assertTabelPesan(knex);
     if (await isVendorActor(knex, ctx.userId)) throw errValidate(BC_CHAT_MSG.PANITIA_SAJA);
@@ -124,28 +129,36 @@ export async function chatJawab(knex: Knex, ctx: TahapCtx, params: Record<string
     if (!tanya) throw errValidate(BC_CHAT_MSG.TANYA_NOT_FOUND);
     const sudah = await knex('beauty_contest_pesan').where({ pesan_balas_ke: tanyaId, pesan_jenis: 'jawab' }).first('beauty_contest_pesan_id');
     if (sudah) throw errValidate(BC_CHAT_MSG.SUDAH_DIJAWAB);
-    const id = await simpanPesan(knex, ctx, sesi, 'jawab', teks, tanyaId);
+    const id = await simpanPesan(knex, ctx, sesi, 'jawab', teks, tanyaId, params);
     return { result: { ok: true, beauty_contest_pesan_id: id }, message: 'Jawaban terkirim.' };
 }
 
 /** Pesan bebas panitia (bukan jawaban atas pertanyaan tertentu). */
 export async function chatPesan(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
-    const sesi = await loadSesiRuang(knex, ctx, params.beauty_contest_sesi_id);
+    const sesi = await loadSesiRuang(knex, ctx, params.beauty_contest_sesi_id, params);
     assertChatTerbuka(sesi.sesi_metode, sesi.sesi_status);
     await assertTabelPesan(knex);
     if (await isVendorActor(knex, ctx.userId)) throw errValidate(BC_CHAT_MSG.PANITIA_SAJA);
     const teks = normalizePesan(params.pesan);
-    const id = await simpanPesan(knex, ctx, sesi, 'pesan', teks, null);
+    const id = await simpanPesan(knex, ctx, sesi, 'pesan', teks, null, params);
     return { result: { ok: true, beauty_contest_pesan_id: id }, message: 'Pesan terkirim.' };
 }
 
 /** Simpan satu pesan lalu beri tahu peserta online lain agar memuat ulang. */
-async function simpanPesan(knex: Knex, ctx: TahapCtx, sesi: Record<string, unknown>, jenis: 'pesan' | 'tanya' | 'jawab', teks: string, balasKe: string | null): Promise<string> {
+async function simpanPesan(
+    knex: Knex,
+    ctx: TahapCtx,
+    sesi: Record<string, unknown>,
+    jenis: 'pesan' | 'tanya' | 'jawab',
+    teks: string,
+    balasKe: string | null,
+    params: Record<string, unknown> = {},
+): Promise<string> {
     const id = randomUUID();
     const sesiId = String(sesi.beauty_contest_sesi_id);
     await knex('beauty_contest_pesan').insert({
         beauty_contest_pesan_id: id,
-        tenant_id: tenantOf(ctx),
+        tenant_id: await tenantOf(knex, ctx, params),
         beauty_contest_sesi_id: sesiId,
         pesan_jenis: jenis,
         pesan_teks: teks,
@@ -162,7 +175,7 @@ async function simpanPesan(knex: Knex, ctx: TahapCtx, sesi: Record<string, unkno
  * balasan memuat daftar online terbaru.
  */
 export async function presencePing(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
-    const sesi = await loadSesiRuang(knex, ctx, params.beauty_contest_sesi_id);
+    const sesi = await loadSesiRuang(knex, ctx, params.beauty_contest_sesi_id, params);
     const roomId = String(sesi.beauty_contest_sesi_id);
     const aktif = !(params.aktif === false || params.aktif === 'false' || params.aktif === 0 || params.aktif === '0');
 

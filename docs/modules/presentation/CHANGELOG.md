@@ -2,6 +2,19 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — hapus aktor keu/kepatuhan/penilai-vendor
+
+### Removed
+
+- Kartu aktor Keuangan, Kepatuhan, dan Penilai Vendor dari katalog (selaras skrip `421`).
+
+## 2026-10-28
+
+### Changed
+
+- Grant RBAC **hanya** grup `developer` — skrip `398_presentation_developer_only_rbac.sql` (semua grup bisnis lain dicabut).
+- Grant RBAC grup `unit-pemohon` dicabut — skrip `391_unit_pemohon_dashboard_rbac.sql` (menu Penjelasan Sistem tidak tampil untuk unit pemohon).
+
 ## 2026-10-27
 
 ### Changed

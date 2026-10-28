@@ -3,6 +3,7 @@
 // IMPORTS
 // ============================================================
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
@@ -23,6 +24,28 @@ const MODULE_ID = 'vendor-usulan';
 // COMPOSABLES
 // ============================================================
 const { module } = useApi();
+/** Konteks jabatan aktif. */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextError,
+  workContextReady,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
+/** Opsi Select jabatan. */
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+/** API modul dengan user_jabatan_id. */
+function api(option, action, data = {}) {
+  return module(MODULE_ID, option, action, withWorkContext(data));
+}
 const toast = useToast();
 const { confirmDelete } = useSwal();
 const { formatUserFacingError } = useUtils();
@@ -76,10 +99,26 @@ function onSaved() {
   void listRef.value?.reload?.();
 }
 
+/** Ganti jabatan aktif lalu muat ulang daftar. */
+function onJabatanChange(id) {
+  setActiveUserJabatanId(id);
+  void listRef.value?.reload?.();
+}
+
+/** Buka form create dengan jabatan aktif. */
+function handleAdd() {
+  openUsulanCreate({ user_jabatan_id: activeUserJabatanId.value });
+}
+
+/** Buka form edit dengan jabatan aktif. */
+function handleEdit(row) {
+  openUsulanEdit({ ...row, user_jabatan_id: activeUserJabatanId.value });
+}
+
 /** Ajukan ke onboarding. */
 async function handleSubmit(row) {
   try {
-    const res = await module(MODULE_ID, 'usulan', 'submit', { vendor_id: row.vendor_id });
+    const res = await api('usulan', 'submit', { vendor_id: row.vendor_id });
     toast.success(res.message || 'Usulan diajukan.');
     await listRef.value?.reload?.();
   } catch (e) {
@@ -92,7 +131,7 @@ async function handleDelete(row) {
   const ok = await confirmDelete('Hapus usulan?', `"${row.vendor_nama}" akan dihapus.`);
   if (!ok) return;
   try {
-    await module(MODULE_ID, 'usulan', 'delete', { vendor_id: row.vendor_id });
+    await api('usulan', 'delete', { vendor_id: row.vendor_id });
     toast.success('Usulan dihapus.');
     await listRef.value?.reload?.();
   } catch (e) {
@@ -100,8 +139,12 @@ async function handleDelete(row) {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   window.addEventListener('fw:vendor-usulan-saved', onSaved);
+  const ok = await loadJabatanOptions();
+  if (!ok) {
+    pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+  }
 });
 onUnmounted(() => {
   window.removeEventListener('fw:vendor-usulan-saved', onSaved);
@@ -112,17 +155,23 @@ onUnmounted(() => {
   <div class="module-vendor-usulan">
     <AppPageAlert v-if="pageError" :message="pageError" class="m-3" @close="pageError = ''" />
     <UsulanListView
+      v-if="workContextReady"
       ref="listRef"
       :module-id="MODULE_ID"
       :module-title="moduleTitle"
       :module-subtitle="moduleSubtitle"
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
-      @add="openUsulanCreate()"
-      @edit="openUsulanEdit"
+      :with-work-context="withWorkContext"
+      :needs-jabatan-picker="needsJabatanPicker"
+      :jabatan-select="jabatanSelect"
+      :active-user-jabatan-id="activeUserJabatanId"
+      @add="handleAdd"
+      @edit="handleEdit"
       @submit="handleSubmit"
       @delete="handleDelete"
       @error="pageError = $event"
+      @jabatan-change="onJabatanChange"
     />
   </div>
 </template>

@@ -3,8 +3,8 @@ import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
-import { PLAN_ITEM_STATUS_SIAP } from '../_shared/eprocPlanApproval.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { isPlanItemSiap, PLAN_ITEM_STATUSES_SIAP } from '../_shared/eprocPlanApproval.js';
+import { listUserJabatanForRequest, resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -47,10 +47,10 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+/** tenant konfigurasi dari penempatan jabatan actor. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(PAKET_MSG.TENANT);
     }
@@ -149,9 +149,9 @@ async function notifySafe(
 }
 
 /** data.list — ringkasan akses modul. */
-async function dataList(knex: Knex, ctx: Ctx): Promise<Record<string, unknown>> {
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
     await ctx.authorize(ctx.moduleId, 'data_list');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await assertTable(knex, 'paket');
     const countRow = await knex('paket').where({ tenant_id: tenantId }).count({ c: '*' }).first();
     return {
@@ -178,7 +178,7 @@ async function paketGet(
     params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
     await ctx.authorize(ctx.moduleId, 'paket_get');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await assertTable(knex, 'paket');
     const paketId = requireUuid(params.paket_id, PAKET_MSG.REQUIRED_FIELD);
     const paket = await fetchPaket(knex, tenantId, paketId);
@@ -264,9 +264,10 @@ async function paketInsert(
     await ctx.authorize(ctx.moduleId, 'paket_insert');
     // Jalur baru: bentuk paket dari Procurement Request disetujui.
     if (Array.isArray(params.proc_req_ids) && params.proc_req_ids.length > 0) {
-        return paketInsertFromProcReq(knex, ctx, params);
+        await paketInsertFromProcReq(knex, ctx, params);
+        return { ok: true };
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await assertTable(knex, 'paket');
     await assertTable(knex, MD_TABLE.metodeTahap);
 
@@ -315,7 +316,7 @@ async function paketInsert(
         if (!planItem) {
             throw errValidate(PAKET_MSG.PLAN_ITEM_NOT_FOUND);
         }
-        if (String(planItem.plan_item_status ?? '') !== PLAN_ITEM_STATUS_SIAP) {
+        if (!isPlanItemSiap(planItem.plan_item_status)) {
             throw errValidate(PAKET_MSG.PLAN_ITEM_STATUS);
         }
     }
@@ -485,7 +486,7 @@ async function paketUbahEvaluasiMetode(
     params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
     await ctx.authorize(ctx.moduleId, 'paket_ubah_evaluasi_metode');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const evaluasiMetodeId = requireUuid(
         params.evaluasi_metode_id,
@@ -543,7 +544,7 @@ async function paketRequestPicklist(
     params: Record<string, unknown>,
 ): Promise<unknown[]> {
     await ctx.authorize(ctx.moduleId, 'paket_request_picklist');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await assertTable(knex, 'request');
     const q = knex('request as u')
         .where({ 'u.tenant_id': tenantId, 'u.request_status': 'disetujui' })
@@ -555,19 +556,20 @@ async function paketRequestPicklist(
     return q;
 }
 
-/** Picklist plan_item berstatus disetujui (jalur plan-only). */
+/** Picklist plan_item siap pakai — draft atau disetujui (jalur plan-only). */
 async function paketPlanItemPicklist(
     knex: Knex,
     ctx: Ctx,
     params: Record<string, unknown>,
 ): Promise<unknown[]> {
     await ctx.authorize(ctx.moduleId, 'paket_plan_item_picklist');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable('plan_item'))) {
         return [];
     }
     const q = knex('plan_item as pi')
-        .where({ 'pi.tenant_id': tenantId, 'pi.plan_item_status': PLAN_ITEM_STATUS_SIAP })
+        .where({ 'pi.tenant_id': tenantId })
+        .whereIn('pi.plan_item_status', [...PLAN_ITEM_STATUSES_SIAP])
         .select(
             'pi.plan_item_id',
             'pi.plan_item_nama',
@@ -589,7 +591,7 @@ async function paketMetodePicklist(
     params: Record<string, unknown>,
 ): Promise<unknown[]> {
     await ctx.authorize(ctx.moduleId, 'paket_metode_picklist');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.metode))) {
         return [];
     }
@@ -608,10 +610,10 @@ async function paketMetodePicklist(
 async function paketEvaluasiMetodePicklist(
     knex: Knex,
     ctx: Ctx,
-    _params: Record<string, unknown>,
+    params: Record<string, unknown>,
 ): Promise<unknown[]> {
     await ctx.authorize(ctx.moduleId, 'paket_evaluasi_metode_picklist');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.evaluasiMetode))) {
         return [];
     }
@@ -630,7 +632,7 @@ async function dokumenList(
     params: Record<string, unknown>,
 ): Promise<unknown[]> {
     await ctx.authorize(ctx.moduleId, 'paket_dokumen_list');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
     return knex('paket_dokumen')
@@ -645,7 +647,7 @@ async function dokumenInsert(
     params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
     await ctx.authorize(ctx.moduleId, 'paket_dokumen_insert');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
 
@@ -697,7 +699,7 @@ async function dokumenDelete(
     params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
     await ctx.authorize(ctx.moduleId, 'paket_dokumen_delete');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.paket_dokumen_id);
     const row = await knex('paket_dokumen')
         .where({ paket_dokumen_id: id, tenant_id: tenantId })
@@ -721,8 +723,11 @@ async function handle(
     const key = `${option}.${action}`;
 
     switch (key) {
+        case 'user_jabatan.list':
+            await ctx.authorize(ctx.moduleId, 'user_jabatan_list');
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data.list':
-            return dataList(knex, ctx);
+            return dataList(knex, ctx, params);
         case 'paket.list':
             return paketList(knex, ctx, params);
         case 'paket.get':

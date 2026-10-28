@@ -1,8 +1,9 @@
 import type { Knex } from 'knex';
 import { eprocNotify } from '../eprocNotify.js';
 import { writeAudit } from '../eprocAudit.js';
-import { resolveTenantId, type EprocCtx } from '../eprocTenant.js';
-import { isVendorOwnDataActor, resolveVendorId } from '../eprocVendorHelpers.js';
+import { resolveTenantFromUserInstansi } from '../eprocRequestWorkContext.js';
+import { isVendorActor } from '../eprocTahapContext.js';
+import { isVendorOwnDataActor, resolveVendorId, resolveVendorTenantId } from '../eprocVendorHelpers.js';
 import { errValidate } from '../fwUserFacingErrors.js';
 import { PP_MSG } from './helpers.js';
 
@@ -17,11 +18,17 @@ export type Ctx = {
 /** Pembuktian UUID sederhana. */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-export function tenantOf(ctx: Ctx): string {
+/** tenant konfigurasi: staf lewat user_instansi; penyedia lewat vendor_user. */
+export async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    if (await isVendorActor(knex, ctx.userId)) {
+        return resolveVendorTenantId(knex, ctx.userId, PP_MSG.TENANT);
+    }
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
+        return await resolveTenantFromUserInstansi(knex, ctx.userId, params);
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
         throw errValidate(PP_MSG.TENANT);
     }
 }

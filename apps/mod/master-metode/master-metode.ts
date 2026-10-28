@@ -1,4 +1,8 @@
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     assertDefaultProfilJikaDiisi,
@@ -13,7 +17,6 @@ import {
     requireText,
     requireUuid,
 } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -25,14 +28,11 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -163,8 +163,8 @@ async function assertEvaluasiMetodeDefaultFk(
 }
 
 /** Ringkasan jumlah baris metode & dokumen untuk data_list. */
-async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     const countTenant = async (table: string) => countIfTable(knex, table, { tenant_id: tenantId });
     return {
         metode: await countTenant(MD_TABLE.metode),
@@ -174,7 +174,7 @@ async function dataList(knex: Knex, ctx: Ctx) {
 
 /** Picklist profil evaluasi (exclude nonaktif) untuk form default metode. */
 async function picklistEvaluasiMetode(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.evaluasiMetode))) {
         return [];
     }
@@ -191,7 +191,7 @@ async function picklistEvaluasiMetode(knex: Knex, ctx: Ctx, params: Record<strin
 
 /** Daftar metode + nama profil default. */
 async function metodeList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.metode))) {
         const { page, limit } = parsePageLimit(params);
         return listResponse([], 0, page, limit);
@@ -219,7 +219,7 @@ async function metodeList(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 /** Tambah metode pengadaan. */
 async function metodeInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.metode);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const row = {
         tenant_id: tenantId,
         metode_kode: requireText(params.metode_kode, 'Kode metode wajib diisi.'),
@@ -244,7 +244,7 @@ async function metodeInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
 
 /** Ubah metode pengadaan. */
 async function metodeUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.metode_id, 'Metode belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.metode, 'metode_id', id, tenantId);
     const patch = {
@@ -272,7 +272,7 @@ async function metodeUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown
 
 /** Hapus metode bila tidak dirujuk pemetaan/dokumen/transaksi. */
 async function metodeDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.metode_id, 'Metode belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.metode, 'metode_id', id, tenantId);
     await assertNotReferenced(knex, [
@@ -288,7 +288,7 @@ async function metodeDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown
 
 /** Daftar dokumen per metode. */
 async function dokumenList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.dokumenMetode))) {
         const { page, limit } = parsePageLimit(params);
         return listResponse([], 0, page, limit);
@@ -320,7 +320,7 @@ async function dokumenList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 /** Tambah dokumen metode. */
 async function dokumenInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.dokumenMetode);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const metodeId = requireUuid(params.metode_id, 'Metode belum dipilih.');
     await getTenantRow(knex, MD_TABLE.metode, 'metode_id', metodeId, tenantId);
     const row = {
@@ -342,7 +342,7 @@ async function dokumenInsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
 
 /** Ubah dokumen metode. */
 async function dokumenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.dokumen_metode_id, 'Dokumen belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.dokumenMetode, 'dokumen_metode_id', id, tenantId);
     const metodeId = requireUuid(params.metode_id ?? before.metode_id, 'Metode belum dipilih.');
@@ -370,7 +370,7 @@ async function dokumenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknow
 
 /** Hapus dokumen metode. */
 async function dokumenDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.dokumen_metode_id, 'Dokumen belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.dokumenMetode, 'dokumen_metode_id', id, tenantId);
     await knex(MD_TABLE.dokumenMetode).where({ dokumen_metode_id: id, tenant_id: tenantId }).delete();
@@ -387,7 +387,7 @@ const masterDataMetodeModule = {
 
         switch (key) {
             case 'data.list':
-                return dataList(knex, ctx);
+                return dataList(knex, ctx, params);
             case 'metode.list':
                 return metodeList(knex, ctx, params);
             case 'metode.insert':
@@ -406,6 +406,8 @@ const masterDataMetodeModule = {
                 return dokumenDelete(knex, ctx, params);
             case 'picklist.evaluasi_metode':
                 return picklistEvaluasiMetode(knex, ctx, params);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

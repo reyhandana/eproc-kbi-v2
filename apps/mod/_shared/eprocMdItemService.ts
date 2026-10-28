@@ -1,7 +1,10 @@
 import type { Knex } from 'knex';
+import {
+    resolveActorTenantId,
+} from './eprocRequestWorkContext.js';
 import { writeAudit } from './eprocAudit.js';
 import { domainTableExists, isPgUniqueViolation, MD_TABLE, mdKnexTable, mdPgTableHasColumn, parseOptionalUuid } from './eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { type EprocCtx } from './eprocTenant.js';
 import { compareJenisNama, itemPicklistLabel, matchItemKeyword, nextSiblingUrut, stampItemTreeRows, type ItemNodeRef } from './eprocMdItemTree.js';
 import { applyKeywordIlike, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
@@ -283,7 +286,7 @@ export async function insertMdItem(
     }
     let tenantId: string;
     try {
-        tenantId = resolveTenantId(ctx as unknown as EprocCtx);
+        tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(MD_ITEM_MSG.TENANT);
     }

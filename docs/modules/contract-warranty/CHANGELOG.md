@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — grup keu dihapus
+
+### Changed
+
+- Pelepasan retensi hanya `developer` / `tim-pengadaan`. Skrip `421`.
+
 ## 2026-10-24 — v0.2
 
 ### Added

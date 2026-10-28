@@ -1,7 +1,10 @@
 /** Handler baca dashboard kinerja penyedia. */
 
 import type { Knex } from 'knex';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import {
+    dashboardInstansiPicklist,
+    dashboardTenantOf,
+} from '../_shared/eprocDashboardInstansi.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { getKinerjaOptions, getKinerjaRanking, getKinerjaSummary } from './dashboardKinerjaVendorService.js';
 
@@ -13,16 +16,12 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** Resolve tenant sesi atau lempar pesan yang aman untuk pengguna. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Data sesi tidak ditemukan. Silakan masuk ulang.');
-    }
+/** Tenant konfigurasi dari instansi aktif actor. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+    return dashboardTenantOf(knex, ctx.userId, params, 'Data sesi tidak ditemukan. Silakan masuk ulang.');
 }
 
-/** Modul handler yang mengotorisasi sebelum tiga action baca. */
+/** Modul handler yang mengotorisasi sebelum action baca. */
 const dashboardKinerjaVendorModule = {
     /** Otorisasi action lalu delegasikan ke facade live/dummy. */
     async handle(knex: Knex, ctx: Ctx, option: string, action: string, params: Record<string, unknown>) {
@@ -31,7 +30,10 @@ const dashboardKinerjaVendorModule = {
         const key = `${option}.${action}`;
         const payload = params ?? {};
         try {
-            const tenantId = tenantOf(ctx);
+            if (key === 'picklist.user_instansi') {
+                return dashboardInstansiPicklist(knex, ctx.userId);
+            }
+            const tenantId = await tenantOf(knex, ctx, payload);
             if (key === 'data.list') return getKinerjaOptions(knex, tenantId, ctx.userId, payload);
             if (key === 'stats.summary') return getKinerjaSummary(knex, tenantId, ctx.userId, payload);
             if (key === 'list.ranking') return getKinerjaRanking(knex, tenantId, ctx.userId, payload);

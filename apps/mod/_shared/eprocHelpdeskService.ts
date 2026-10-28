@@ -1,3 +1,4 @@
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
@@ -24,8 +25,8 @@ import {
     type HelpdeskAksiStatus,
     type HelpdeskAktor,
 } from './eprocHelpdeskHelpers.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
-import { resolveVendorId, userHasGroup } from './eprocVendorHelpers.js';
+import { type EprocCtx } from './eprocTenant.js';
+import { resolveVendorActor, resolveVendorId, userHasGroup } from './eprocVendorHelpers.js';
 import { applyKeywordIlike, listResponse } from './fwModuleHelpers.js';
 import { sanitizeRichHtml } from './fwHtmlSanitize.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
@@ -53,9 +54,14 @@ const DEFAULT_KATEGORI: ReadonlyArray<readonly [string, string, number]> = [
 /** Pihak yang sedang membuka tiket. */
 type AktorSesi = { kind: HelpdeskAktor; vendorId: string | null; staff: boolean };
 
-/** Ambil tenant dari sesi. */
-function tenantOf(ctx: HelpdeskCtx): string {
-    return resolveTenantId(ctx);
+async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+    if (!(await isStaff(knex, ctx as HelpdeskCtx))) {
+        const vendorLink = await resolveVendorActor(knex, ctx.userId);
+        if (vendorLink?.tenant_id) {
+            return vendorLink.tenant_id;
+        }
+    }
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
 
 /** Tabel helpdesk sudah ada. */
@@ -248,7 +254,7 @@ async function listTickets(
     cap: number,
 ): Promise<Record<string, unknown>> {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await ensureKategori(knex, tenantId, ctx.userId);
     let vendorId: string | null = null;
     if (kind === 'pengadaan') {
@@ -369,7 +375,7 @@ function mapLampiran(row: Record<string, unknown>): Record<string, unknown> {
 /** Detail tiket, percakapan, dan aksi yang tersedia. */
 export async function helpdeskGet(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>, mode: 'view' | 'edit') {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tiketId = helpdeskUuid(params.helpdesk_tiket_id);
     if (!tiketId) throw errValidate(HELPDESK_MSG.NOT_FOUND);
     const actor = mode === 'edit'
@@ -461,7 +467,7 @@ export async function helpdeskGet(knex: Knex, ctx: HelpdeskCtx, params: Record<s
 /** Pilihan form: kategori, urgensi, dan pengadaan yang diikuti penyedia. */
 export async function helpdeskPicklist(knex: Knex, ctx: HelpdeskCtx) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = await requirePengaju(knex, ctx);
     await ensureKategori(knex, tenantId, ctx.userId);
     const kategori = (await knex('helpdesk_kategori')
@@ -551,7 +557,7 @@ async function nextKode(trx: Knex, tenantId: string): Promise<string> {
 /** Simpan tiket baru sebagai draf atau langsung diajukan. */
 export async function helpdeskInsert(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = await requirePengaju(knex, ctx);
     const submit = String(params.mode ?? '') === 'lanjut';
     const form = await readForm(knex, tenantId, vendorId, params, submit);
@@ -588,7 +594,7 @@ export async function helpdeskInsert(knex: Knex, ctx: HelpdeskCtx, params: Recor
 /** Ubah tiket yang masih boleh diedit penyedia. */
 export async function helpdeskUpdate(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorId = await requirePengaju(knex, ctx);
     const tiketId = helpdeskUuid(params.helpdesk_tiket_id);
     if (!tiketId) throw errValidate(HELPDESK_MSG.NOT_FOUND);
@@ -627,7 +633,7 @@ export async function helpdeskUpdate(knex: Knex, ctx: HelpdeskCtx, params: Recor
 
 /** Tiket milik sesi, plus apakah isinya masih boleh diubah. */
 async function ticketForLampiran(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>, allowReply: boolean) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tiketId = helpdeskUuid(params.helpdesk_tiket_id);
     if (!tiketId) throw errValidate(HELPDESK_MSG.NOT_FOUND);
     const row = await loadTicket(knex, tenantId, tiketId);
@@ -716,7 +722,7 @@ async function insertBalasan(
 /** Kirim balasan. Giliran berpindah ke pihak lawan. */
 export async function helpdeskBalasanInsert(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tiketId = helpdeskUuid(params.helpdesk_tiket_id);
     if (!tiketId) throw errValidate(HELPDESK_MSG.NOT_FOUND);
     const actor = await resolveActor(knex, ctx);
@@ -752,7 +758,7 @@ export async function helpdeskBalasanInsert(knex: Knex, ctx: HelpdeskCtx, params
 /** Ubah status tanpa wajib menulis balasan panjang. Catatan opsional ikut masuk percakapan. */
 export async function helpdeskStatusUpdate(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tiketId = helpdeskUuid(params.helpdesk_tiket_id);
     if (!tiketId) throw errValidate(HELPDESK_MSG.NOT_FOUND);
     const actor = await resolveActor(knex, ctx);

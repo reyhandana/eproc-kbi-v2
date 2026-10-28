@@ -7,7 +7,6 @@ import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import Menu from 'primevue/menu';
-import Message from 'primevue/message';
 import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
@@ -364,10 +363,6 @@ defineExpose({ reload: loadRows });
         />
       </div>
     </header>
-
-    <Message severity="info" :closable="false" class="pl-note">
-      Rencana anggaran ini diambil dari sistem penganggaran. Angka tidak diubah di sini. Gunakan Sinkronkan untuk memperbarui data.
-    </Message>
 
     <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan">
       <article class="pl-kpi">

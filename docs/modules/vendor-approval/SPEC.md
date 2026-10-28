@@ -23,7 +23,7 @@ Sumber masuk antrian:
 
 ## Aktor
 
-Grup: `developer`, `approver` (+ assignment lewat alur).
+Grup RBAC modul: `developer`, `tim-pengadaan`. Grup `approver` **tidak** diberi grant (skrip `399`). Penugasan langkah workflow mengikuti jabatan/instansi, bukan grup `approver` generik.
 
 ## option/action
 

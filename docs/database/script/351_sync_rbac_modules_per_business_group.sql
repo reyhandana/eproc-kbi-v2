@@ -49,12 +49,11 @@ BEGIN
     );
 
     -- ── Matriks group → module ──
-    -- Shared baseline: presentation, inbox, berita-view, fw-my-profile, fw-notifikasi
+    -- Shared baseline: inbox, berita-view, fw-my-profile, fw-notifikasi (presentation → developer saja, skrip 398)
     EXECUTE format(
         $sql$
         INSERT INTO %1$I._tmp_rbac_matrix (group_id, module_id) VALUES
         -- unit-pemohon: rencana / PR / prakondisi / usulan vendor
-        ('unit-pemohon', 'presentation'),
         ('unit-pemohon', 'inbox'),
         ('unit-pemohon', 'berita-view'),
         ('unit-pemohon', 'fw-my-profile'),
@@ -72,30 +71,20 @@ BEGIN
         ('unit-pemohon', 'inventory'),
 
         -- approver: approval plan/PR/prakondisi (+ baca terkait)
-        ('approver', 'presentation'),
         ('approver', 'inbox'),
         ('approver', 'berita-view'),
         ('approver', 'fw-my-profile'),
         ('approver', 'fw-notifikasi'),
-        ('approver', 'dashboard-permintaan'),
-        ('approver', 'plan'),
+        ('approver', 'dashboard'),
         ('approver', 'plan-approval'),
-        ('approver', 'plan-rkap'),
-        ('approver', 'request'),
         ('approver', 'request-approval'),
         ('approver', 'request-view'),
-        ('approver', 'request-inbox'),
-        ('approver', 'request-summary'),
         ('approver', 'prakondisi'),
-        ('approver', 'procurement-request'),
-        ('approver', 'procurement-request-approval'),
-        ('approver', 'procurement-paket-view'),
-        ('approver', 'vendor-approval'),
         ('approver', 'penetapan'),
         ('approver', 'evaluasi'),
+        ('approver', 'katalog-marketplace'),
 
         -- tim-pengadaan: operasional paket → kontrak + stage
-        ('tim-pengadaan', 'presentation'),
         ('tim-pengadaan', 'inbox'),
         ('tim-pengadaan', 'berita-view'),
         ('tim-pengadaan', 'berita'),
@@ -173,7 +162,6 @@ BEGIN
         ('tim-pengadaan', 'contract-vendor-eval-edit'),
 
         -- keu: PR + pembayaran / garansi kontrak + RKAP
-        ('keu', 'presentation'),
         ('keu', 'inbox'),
         ('keu', 'berita-view'),
         ('keu', 'fw-my-profile'),
@@ -188,7 +176,6 @@ BEGIN
         ('keu', 'contract-warranty'),
 
         -- kepatuhan: PR + vendor / blacklist / approval vendor
-        ('kepatuhan', 'presentation'),
         ('kepatuhan', 'inbox'),
         ('kepatuhan', 'berita-view'),
         ('kepatuhan', 'fw-my-profile'),
@@ -201,7 +188,6 @@ BEGIN
         ('kepatuhan', 'vendor-approval'),
 
         -- legal: handoff / penutupan kontrak + baca paket
-        ('legal', 'presentation'),
         ('legal', 'inbox'),
         ('legal', 'berita-view'),
         ('legal', 'fw-my-profile'),
@@ -214,7 +200,6 @@ BEGIN
         ('legal', 'contract-closure'),
 
         -- penilai-vendor: evaluasi kinerja
-        ('penilai-vendor', 'presentation'),
         ('penilai-vendor', 'inbox'),
         ('penilai-vendor', 'berita-view'),
         ('penilai-vendor', 'fw-my-profile'),
@@ -224,9 +209,7 @@ BEGIN
         ('penilai-vendor', 'contract-vendor-eval-edit'),
 
         -- vendor: portal penyedia (own-data)
-        ('vendor', 'presentation'),
         ('vendor', 'inbox'),
-        ('vendor', 'berita'),
         ('vendor', 'berita-view'),
         ('vendor', 'fw-my-profile'),
         ('vendor', 'fw-notifikasi'),
@@ -244,46 +227,19 @@ BEGIN
         ('vendor', 'helpdesk-view'),
         ('vendor', 'helpdesk-edit'),
 
-        -- executive: dashboard + laporan + baca ringkas
-        ('executive', 'presentation'),
+        -- executive: semua dashboard + inbox + Monitoring PR (+ berita-view panel dari inbox)
         ('executive', 'inbox'),
         ('executive', 'berita-view'),
-        ('executive', 'fw-my-profile'),
-        ('executive', 'fw-notifikasi'),
+        ('executive', 'dashboard'),
         ('executive', 'dashboard-eksekutif'),
         ('executive', 'dashboard-procurement'),
         ('executive', 'dashboard-harga'),
+        ('executive', 'dashboard-permintaan'),
         ('executive', 'dashboard-kinerja-vendor'),
         ('executive', 'dashboard-vendor'),
         ('executive', 'contract-dashboard'),
-        ('executive', 'laporan'),
-        ('executive', 'plan-rkap'),
         ('executive', 'request-monitoring'),
-        ('executive', 'request-summary'),
-        ('executive', 'request-inbox'),
-        ('executive', 'procurement-request'),
-        ('executive', 'procurement-paket-view'),
-        ('executive', 'paket'),
-        ('executive', 'paket-kalender'),
-        ('executive', 'paket-pengadaan-langsung'),
-        ('executive', 'paket-penunjukan'),
-        ('executive', 'paket-tender'),
-        ('executive', 'paket-tender-terbatas'),
-        ('executive', 'tender'),
-        ('executive', 'evaluasi'),
-        ('executive', 'penetapan'),
-        ('executive', 'stage-evaluasi'),
-        ('executive', 'stage-negosiasi'),
-        ('executive', 'stage-reverse-auction'),
-        ('executive', 'vendor'),
-        ('executive', 'vendor-blacklist'),
-        ('executive', 'contract'),
-        ('executive', 'contract-view'),
-        ('executive', 'contract-bast'),
-        ('executive', 'contract-bast-view'),
-        ('executive', 'contract-closure'),
-        ('executive', 'contract-warranty'),
-        ('executive', 'contract-vendor-eval')
+        ('executive', 'katalog-marketplace')
         $sql$,
         v_schema
     );

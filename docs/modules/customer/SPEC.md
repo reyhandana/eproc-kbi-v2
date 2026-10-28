@@ -51,7 +51,7 @@ Tidak menulis `vendor`. Integrasi FPPMKL/mitra = tidak dikerjakan di MVP Fase 3 
 ## Dependensi Helper `_shared`
 
 - `eprocTenant`, `eprocFlags`, `eprocAudit`, `fwModuleHelpers`, `fwUserFacingErrors`
-- UI: `EprocDomainCard` + `AppTable` (pola `master-metode`)
+- UI: `eprocMasterPage.css` + layout `pl-page` (pola master list rule 32); dialog `AppModalDialog`
 
 ## Bukan Tanggung Jawab Modul Ini
 

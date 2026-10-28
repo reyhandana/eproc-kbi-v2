@@ -44,7 +44,7 @@ describe('evaluateForm', () => {
         const r = evaluateForm({ ...FULL, item_count: 0, alokasi_valid: false, hps: 0 });
         assert.deepEqual(
             r.sections.find((s) => s.key === 'konsolidasi')?.missing,
-            ['Minimal satu item PR', 'Jumlah alokasi sesuai sisa'],
+            ['Minimal satu item PR', 'Jumlah alokasi lebih dari nol'],
         );
         assert.ok(r.sections.find((s) => s.key === 'review')?.missing?.includes('Estimasi HPS (dari item)'));
     });
@@ -52,7 +52,7 @@ describe('evaluateForm', () => {
 
 describe('validateStepInformasi', () => {
     it('menolak field wajib kosong', () => {
-        assert.match(String(validateStepInformasi({})), /Nama paket/);
+        assert.match(String(validateStepInformasi({})), /Nama Kegiatan/);
         assert.match(String(validateStepInformasi({ proc_req_judul: 'A' })), /Jenis pengadaan/);
         assert.equal(
             validateStepInformasi({
@@ -132,7 +132,7 @@ describe('validateForSave', () => {
                     'draft',
                 ),
             ),
-            /Nama paket/,
+            /Nama Kegiatan/,
         );
     });
     it('lanjut: HPS > 0', () => {
@@ -146,12 +146,14 @@ describe('validateItemPr', () => {
     it('item lengkap valid; sisa tak diketahui tidak membatasi', () => {
         assert.equal(validateItemPr(ok), null);
         assert.equal(validateItemPr({ ...ok, sources: [{ qty_alokasi: 9 }] }), null);
-        assert.equal(validateItemPr({ ...ok, sources: [] }), null);
+        assert.equal(validateItemPr({ ...ok, sources: [], qty: 2 }), null);
     });
-    it('menolak nama kosong, jumlah melebihi sisa, total nol, dan harga negatif', () => {
+    it('menolak nama kosong, total nol, dan harga negatif; boleh melebihi sisa PR; item tambahan pakai qty', () => {
         assert.match(validateItemPr({ ...ok, nama: ' ' }) ?? '', /Nama/);
-        assert.match(validateItemPr({ ...ok, sources: [{ qty_alokasi: 6, sisa_qty: 5 }] }) ?? '', /melebihi sisa/);
+        assert.equal(validateItemPr({ ...ok, sources: [{ qty_alokasi: 6, sisa_qty: 5 }] }), null);
         assert.match(validateItemPr({ ...ok, sources: [{ qty_alokasi: 0, sisa_qty: 5 }] }) ?? '', /lebih dari nol/);
         assert.match(validateItemPr({ ...ok, harga_satuan: -1 }) ?? '', /Harga/);
+        assert.equal(validateItemPr({ nama: 'Kabel', harga_satuan: 10, qty: 3, sources: [] }), null);
+        assert.match(validateItemPr({ nama: 'Kabel', harga_satuan: 10, qty: 0, sources: [] }) ?? '', /lebih dari nol/);
     });
 });

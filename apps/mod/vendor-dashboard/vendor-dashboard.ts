@@ -3,8 +3,7 @@
  */
 
 import type { Knex } from 'knex';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
-import { resolveVendorId } from '../_shared/eprocVendorHelpers.js';
+import { requireVendorActor } from '../_shared/eprocVendorHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { getVendorHomeSummary } from './vendorDashboardService.js';
 
@@ -27,17 +26,9 @@ const vendorDashboardModule = {
             throw new Error(`ERR_ACTION_404: ${actionId}`);
         }
 
-        let tenantId: string;
         try {
-            tenantId = resolveTenantId(ctx as unknown as EprocCtx);
-        } catch {
-            throw errValidate('Data sesi tenant tidak ditemukan. Silakan login ulang.');
-        }
-
-        try {
-            // Dashboard ini hanya menampilkan data milik vendor yang sedang login.
-            const vendorId = await resolveVendorId(knex, ctx.userId);
-            return await getVendorHomeSummary(knex, tenantId, vendorId, params ?? {});
+            const link = await requireVendorActor(knex, ctx.userId);
+            return await getVendorHomeSummary(knex, link.tenant_id, link.vendor_id, params ?? {});
         } catch (caught) {
             const error = caught as Error & { code?: string };
             if (error.code === 'ERR_VALIDATE_422' || String(error.message || '').includes('dummy')) {

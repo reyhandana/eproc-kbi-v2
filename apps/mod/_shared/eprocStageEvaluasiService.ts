@@ -150,7 +150,7 @@ function parseMatriks(rawHeads: unknown, rawNilai: unknown): { heads: PnlHead[];
 export async function penilaianGet(knex: Knex, ctx: PnlCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, MSG.REQUIRED));
     const header = (await knex('evaluasi_penilaian').where({ paket_id: tahap.paket_id }).first()) as Record<string, unknown> | undefined;
     const { heads, nilai } = await loadMatriks(knex, tenantId, tahap.paket_id);
@@ -174,7 +174,7 @@ export async function penilaianGet(knex: Knex, ctx: PnlCtx, params: Record<strin
 export async function penilaianSimpan(knex: Knex, ctx: PnlCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, MSG.REQUIRED));
     const header = await ensureHeader(knex, ctx, tenantId, tahap.paket_id);
     if (header.penilaian_status === 'final') {
@@ -261,7 +261,7 @@ export async function penilaianSimpan(knex: Knex, ctx: PnlCtx, params: Record<st
 export async function penilaianFinal(knex: Knex, ctx: PnlCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, MSG.REQUIRED));
     const header = await ensureHeader(knex, ctx, tenantId, tahap.paket_id);
     if (header.penilaian_status === 'final') {
@@ -314,7 +314,7 @@ export async function penilaianFinal(knex: Knex, ctx: PnlCtx, params: Record<str
 export async function penilaianBuka(knex: Knex, ctx: PnlCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, MSG.REQUIRED));
     const header = (await knex('evaluasi_penilaian').where({ paket_id: tahap.paket_id }).first()) as Record<string, unknown> | undefined;
     if (!header || header.penilaian_status !== 'final') {
@@ -374,7 +374,7 @@ export function parsePnlFilter(value: unknown): (typeof PNL_FILTER_STATUS)[numbe
 export async function penilaianList(knex: Knex, ctx: PnlCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parsePnlFilter(params.status);

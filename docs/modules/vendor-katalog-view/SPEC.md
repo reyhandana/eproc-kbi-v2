@@ -5,6 +5,7 @@
 | Status | Wave A UI (detail tab) |
 | Plan | `docs/plans/22-e-katalog.md` |
 | Parent | `vendor-katalog` |
+| Menu | `017;Katalog Vendor;ti ti-tags/` (`onmenu=0`, skrip `423`) |
 
 ## Tujuan Modul
 

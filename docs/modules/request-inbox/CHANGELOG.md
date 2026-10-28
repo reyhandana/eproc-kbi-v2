@@ -2,6 +2,27 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — RBAC approver-pengadaan
+
+### Added
+- Grup `approver-pengadaan`: akses baca `request-inbox` (tanpa `inbox_mark_ready`, tanpa `procurement-paket-edit` / Buat Paket) — skrip `420`.
+
+## 2026-10-28 — scope se-instansi (inbox pengadaan)
+
+### Fixed
+- `inbox_list` / `inbox_get` / `inbox_mark_ready` tidak lagi memakai scope jabatan/unit pribadi; menampilkan dan memproses semua PR `disetujui` pada unit dengan `organisasi.instansi_id` sama dengan penempatan actor (helper `approvedRequestsAtInstansi`).
+
+## 2026-10-28 — scope jabatan (bukan tenant meta)
+
+### Changed
+- List/get/mark_ready memakai `resolveRequestWorkContext` + `applyWorkVisibility` (`jabatan_id` / `organisasi_id`); tidak lagi `request.tenant_id` (sudah di-drop skrip 386).
+- Action `user_jabatan_list`; tenant paket alokasi dari `config_tenant_id` jabatan.
+
+## 2026-10-27 — nomor PR satu baris
+
+### Fixed
+- Kolom Nomor PR tidak wrap di tengah kode (mis. `PR-2026-S226-05`); `white-space: nowrap` + `min-width` kolom diperlebar.
+
 ## 2026-10-22 — detail → request-view
 
 ### Changed

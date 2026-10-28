@@ -4,6 +4,7 @@ import { isJenisKontrakLumpsum } from '../_shared/eprocRequestHelpers.js';
 export const SUMMARY_MSG = {
     NOT_AVAILABLE: 'Fitur Summary Kebutuhan belum tersedia. Hubungi administrator.',
     CHECK_FAILED: 'Filter atau parameter tidak valid.',
+    TENANT_MISSING: 'Instansi pada penempatan jabatan Anda belum terpasang. Hubungi administrator.',
 } as const;
 
 /** Filter jenis kontrak UI. */

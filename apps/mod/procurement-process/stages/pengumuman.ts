@@ -1,6 +1,9 @@
 import type { Knex } from 'knex';
+import {
+    resolveActorTenantId,
+} from '../../_shared/eprocRequestWorkContext.js';
 import { MD_TABLE } from '../../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../../_shared/eprocTenant.js';
+import { type EprocCtx } from '../../_shared/eprocTenant.js';
 import { errValidate } from '../../_shared/fwUserFacingErrors.js';
 import { PAKET_AKTIF, PROCESS_MSG, UUID_RE, collectOpenBlockers, safe } from '../stage-common.js';
 import type { StageHandler } from './types.js';
@@ -16,7 +19,7 @@ const PENGUMUMAN_STATUS_LABEL: Record<string, string> = {
  * Ringkasan operasional tahap Pengumuman: status tayang, undangan vendor, dan kemampuan buka/tutup.
  */
 export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);

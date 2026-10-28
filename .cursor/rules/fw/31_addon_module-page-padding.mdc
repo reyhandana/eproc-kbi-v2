@@ -24,6 +24,7 @@ Ubah **hanya** `--fw-content-padding` untuk merapikan jarak semua modul. Jangan 
 
 ## Dikecualikan (boleh padding lokal)
 
+- `eproc-master-page` — wrapper shell di atas `.pl-page`, **bukan** kontainer gulir (jika ikut selector `*-page`, padding dobel)
 - `*-table-scroll`, `*-gantt-scroll`, `*-side-scroll`, `*-emoji-scroll`
 - `*-page-title`, `*-page-alert`, `*-page-btn`, `*-pager*`, `*-empty-page`
 

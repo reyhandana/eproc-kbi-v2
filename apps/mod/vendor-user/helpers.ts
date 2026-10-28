@@ -11,7 +11,6 @@ export const VENDOR_USER_MSG = {
     DUPLICATE_LINK: 'Pengguna ini sudah terhubung ke penyedia yang dipilih.',
     USER_NOT_FOUND: 'Pengguna tidak ditemukan.',
     VENDOR_NOT_FOUND: 'Penyedia tidak ditemukan.',
-    LAST_PIC: 'Penyedia harus memiliki minimal satu akun terhubung.',
     GROUP_MISSING: 'Grup vendor belum tersedia. Hubungi administrator.',
 } as const;
 

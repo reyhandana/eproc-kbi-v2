@@ -1,8 +1,9 @@
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { saveBeritaCover, validateBeritaCover } from './beritaCoverStorage.js';
 import { writeAudit } from './eprocAudit.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { type EprocCtx } from './eprocTenant.js';
 import { userHasGroup, resolveVendorId } from './eprocVendorHelpers.js';
 import {
     BERITA_MSG,
@@ -40,9 +41,8 @@ const PAKET_AKTIF = ['published', 'berjalan', 'evaluasi'];
 /** Satu baris audiens yang dikembalikan ke layar. */
 type AudiensView = AudiensRule & { teks: string | null };
 
-/** Ambil tenant dari sesi. */
-function tenantOf(ctx: BeritaCtx): string {
-    return resolveTenantId(ctx);
+async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
 
 /** True bila pengguna boleh mengelola seluruh berita, bukan hanya yang ditujukan kepadanya. */
@@ -69,12 +69,15 @@ export async function loadReaderLens(knex: Knex, tenantId: string, userId: strin
         paketIkutIds: [],
     };
     if ((await knex.schema.hasTable('user_jabatan')) && (await knex.schema.hasTable('organisasi'))) {
-        const jobs = (await knex('user_jabatan')
-            .where({ tenant_id: tenantId, user_id: userId, active: 1 })
+        // user_jabatan tanpa kolom tenant_id — scope lewat organisasi.tenant_id
+        const jobsQ = knex('user_jabatan as uj')
+            .join('organisasi as o', 'o.organisasi_id', 'uj.organisasi_id')
+            .where({ 'uj.user_id': userId, 'uj.active': 1 })
+            .where('o.tenant_id', tenantId)
             .where((q) => {
-                void q.whereNull('waktu_selesai').orWhere('waktu_selesai', '>=', knex.raw('CURRENT_DATE'));
-            })
-            .pluck('organisasi_id')) as string[];
+                void q.whereNull('uj.waktu_selesai').orWhere('uj.waktu_selesai', '>=', knex.raw('CURRENT_DATE'));
+            });
+        const jobs = (await jobsQ.pluck('uj.organisasi_id')) as string[];
         const ids = [...new Set(jobs.map((id) => String(id)).filter((id) => id !== ''))];
         if (ids.length > 0) {
             lens.hasUnit = true;
@@ -393,7 +396,7 @@ function mapBeritaRow(row: Record<string, unknown>, audiens: AudiensView[]) {
 
 /** Daftar berita. Pengelola melihat semua; pembaca lain hanya yang ditujukan kepadanya. */
 export async function beritaList(knex: Knex, ctx: BeritaCtx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const manage = await userCanManageBerita(knex, ctx);
     const page = Math.max(Number(params.page ?? 1) || 1, 1);
     const capped = Math.min(Math.max(Number(params.limit ?? 10) || 10, 1), 50);
@@ -484,7 +487,7 @@ export async function beritaList(knex: Knex, ctx: BeritaCtx, params: Record<stri
 
 /** Detail satu tulisan. Pembaca yang bukan sasaran menerima pesan tidak ditemukan. */
 export async function beritaGet(knex: Knex, ctx: BeritaCtx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const beritaId = beritaUuid(params.berita_id);
     if (beritaId === null) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
@@ -523,7 +526,7 @@ async function assertManage(knex: Knex, ctx: BeritaCtx): Promise<string> {
     if (!(await userCanManageBerita(knex, ctx))) {
         throw errRbac(BERITA_MSG.AKSES);
     }
-    return tenantOf(ctx);
+    return await tenantOf(knex, ctx, params);
 }
 
 /** Simpan tulisan baru. */

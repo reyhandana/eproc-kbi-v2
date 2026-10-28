@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — grup keu dihapus
+
+### Removed
+
+- Aktor `keu` dari lingkup baca portofolio. Grup luas: `developer`, `tim-pengadaan`, `executive`. Skrip `421`.
+
 ## 2026-10-24 — Form setup pindah
 
 ### Added

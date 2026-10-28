@@ -71,7 +71,7 @@ function assertEditable(k: Record<string, unknown> | null): Record<string, unkno
 export async function spkGet(knex: Knex, ctx: SpkCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SPK_MSG.REQUIRED));
     const pen = (await knex('penetapan as pn')
         .leftJoin('vendor as v', 'v.vendor_id', 'pn.vendor_id_pemenang')
@@ -112,7 +112,7 @@ export async function spkGet(knex: Knex, ctx: SpkCtx, params: Record<string, unk
 export async function spkKontrakBuat(knex: Knex, ctx: SpkCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SPK_MSG.REQUIRED));
     const pen = (await knex('penetapan').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).first('penetapan_status', 'vendor_id_pemenang')) as { penetapan_status: string; vendor_id_pemenang: string } | undefined;
     if (!pen || pen.penetapan_status !== 'ditetapkan') {
@@ -152,7 +152,7 @@ export async function spkKontrakBuat(knex: Knex, ctx: SpkCtx, params: Record<str
 export async function spkKontrakUbah(knex: Knex, ctx: SpkCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SPK_MSG.REQUIRED));
     const k = assertEditable(await loadKontrak(knex, tenantId, tahap.paket_id));
     const data = parseKontrakData(params);
@@ -165,7 +165,7 @@ export async function spkKontrakUbah(knex: Knex, ctx: SpkCtx, params: Record<str
 export async function spkSimpan(knex: Knex, ctx: SpkCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SPK_MSG.REQUIRED));
     const k = assertEditable(await loadKontrak(knex, tenantId, tahap.paket_id));
     const data = parsePoSpk(params);
@@ -199,7 +199,7 @@ export async function spkSimpan(knex: Knex, ctx: SpkCtx, params: Record<string, 
 export async function spkDokumenUpload(knex: Knex, ctx: SpkCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SPK_MSG.REQUIRED));
     const k = assertEditable(await loadKontrak(knex, tenantId, tahap.paket_id));
     const data = parseDokumenSpk(params);
@@ -228,7 +228,7 @@ export async function spkDokumenUpload(knex: Knex, ctx: SpkCtx, params: Record<s
 export async function spkDokumenDelete(knex: Knex, ctx: SpkCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SPK_MSG.REQUIRED));
     const k = assertEditable(await loadKontrak(knex, tenantId, tahap.paket_id));
     const n = await knex('contract_version').where({ contract_version_id: requireUuid(params.contract_version_id, SPK_MSG.REQUIRED), contract_id: k.contract_id }).del();

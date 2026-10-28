@@ -5,6 +5,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorInstansiContext } from '@/composables/useActorInstansiContext';
 import { useApi } from '@/composables/useApi';
 import { useFwDashboardSource } from '@/composables/useFwDashboardSource';
 import { useRbac } from '@/composables/useRbac';
@@ -25,6 +26,13 @@ const { formatDate, formatNumber, formatRupiah, formatUserFacingError } = useUti
 const auth = useAuthStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
   useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
+/** Konteks jabatan aktif untuk scope tenant dashboard. */
+const {
+  workContextReady,
+  workContextError,
+  loadInstansiOptions,
+  withWorkContext,
+} = useActorInstansiContext(MODULE_ID);
 
 /** Opsi filter dan scope akses dari server. */
 const options = ref({ tahun_options: [], organisasi: [], metode: [], status: [], scope: null });
@@ -83,7 +91,7 @@ const breadcrumbCurrent = computed(() => {
 
 /** Gabungkan filter dengan metadata sumber dashboard. */
 function requestPayload(extra = {}) {
-  return apiPayload({ ...filter, ...extra });
+  return apiPayload(withWorkContext({ ...filter, ...extra }));
 }
 
 /** Muat opsi filter serta scope akses pengguna. */
@@ -182,8 +190,17 @@ watch(dataSource, () => {
   void loadDashboard({ includeOptions: true });
 });
 
-onMounted(() => {
-  void loadDashboard({ includeOptions: true });
+onMounted(async () => {
+  await loadInstansiOptions();
+  if (workContextReady.value) {
+    void loadDashboard({ includeOptions: true });
+  } else if (workContextError.value) {
+    pageError.value = workContextError.value;
+  }
+});
+
+watch(workContextReady, (ready) => {
+  if (ready) void loadDashboard({ includeOptions: true });
 });
 </script>
 

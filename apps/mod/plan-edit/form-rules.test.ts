@@ -49,7 +49,9 @@ describe('evaluateForm', () => {
 describe('validateForSave', () => {
     it('draft: hanya tahun, nama, pagu ≥ 0', () => {
         assert.equal(validateForSave({ plan_tahun: 2026, plan_item_nama: 'X', plan_item_pagu: 0 }, 'draft'), null);
-        assert.match(validateForSave({ plan_item_nama: 'X', plan_item_pagu: 1 }, 'draft') ?? '', /Tahun/);
+        const missingTahun = validateForSave({ plan_item_nama: 'X', plan_item_pagu: 1 }, 'draft') ?? '';
+        assert.match(missingTahun, /Lengkapi isian yang wajib/);
+        assert.match(missingTahun, /Tahun/);
         assert.match(validateForSave({ plan_tahun: 2026, plan_item_pagu: 1 }, 'draft') ?? '', /Nama/);
         assert.match(validateForSave({ plan_tahun: 2026, plan_item_nama: 'X' }, 'draft') ?? '', /Pagu/);
         assert.match(validateForSave({ plan_tahun: 2026, plan_item_nama: 'X', plan_item_pagu: -5 }, 'draft') ?? '', /Pagu/);
@@ -58,6 +60,7 @@ describe('validateForSave', () => {
     it('lanjut: semua 12 isian wajib dan pesan menyebut yang kurang', () => {
         assert.equal(validateForSave(FULL, 'lanjut'), null);
         const msg = validateForSave({ ...FULL, plan_item_uraian: '', metode_id: null }, 'lanjut') ?? '';
+        assert.match(msg, /^Lengkapi isian yang wajib:/);
         assert.match(msg, /Saran Metode Pengadaan/);
         assert.match(msg, /Uraian Singkat/);
         assert.doesNotMatch(msg, /Nama Paket/);

@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — tenant portal penyedia
+
+### Changed
+- Kalender memakai tautan `vendor_user` (`requireVendorActor`), bukan meta sesi JWT.
+
 ## 2026-10-27 — Unreleased / v0.1
 
 ### Added
@@ -17,6 +22,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 ### Fixed
 
 - Import `@fullcalendar/core/vdom` sebelum plugin agar modul tidak gagal load di Vite (error FullCalendarVDom → placeholder “Modul belum tersedia”).
+- Padding halaman: `.eproc-master-page` dikecualikan dari chrome `*-page` agar tidak dobel dengan `.pl-page`.
 
 ### Removed
 

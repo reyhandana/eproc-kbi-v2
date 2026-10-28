@@ -1,7 +1,11 @@
 import type { Knex } from 'knex';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
+import {
+    listUserJabatanForRequest,
+    resolveRequestWorkContext,
+    type RequestWorkContext,
+} from '../_shared/eprocRequestWorkContext.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -27,13 +31,9 @@ type Params = Record<string, unknown>;
 /** Tahun PR: tanggal pengajuan, fallback tanggal dibuat. */
 const REQUEST_TAHUN_SQL = 'EXTRACT(YEAR FROM COALESCE(r.request_tanggal, r.created_at))::int';
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate(MONITOR_MSG.TENANT_MISSING);
-    }
+/** Konteks jabatan aktif dari payload. */
+async function workOf(knex: Knex, ctx: Ctx, params: Params = {}): Promise<RequestWorkContext> {
+    return resolveRequestWorkContext(knex, { userId: ctx.userId }, params);
 }
 
 /** Angka count/sum Knex. */
@@ -53,10 +53,30 @@ async function dataList() {
     return { ok: true, running_statuses: [...RUNNING_STATUSES] };
 }
 
-/** Daftar PR berjalan lintas unit + ringkasan kartu. Tidak menulis data. */
+/**
+ * Query dasar monitoring: PR berjalan pada seluruh unit se-instansi actor
+ * (bukan scope jabatan/unit pribadi seperti modul `request`).
+ */
+function baseRunningAtInstansi(knex: Knex, instansiId: string): Knex.QueryBuilder {
+    return knex('request as r')
+        .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id')
+        .whereIn('r.request_status', [...RUNNING_STATUSES])
+        .andWhere('org.instansi_id', instansiId);
+}
+
+/** Daftar PR berjalan lintas unit se-instansi + ringkasan kartu. Tidak menulis data. */
 async function monitorList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const work = await workOf(knex, ctx, params);
+    if (!work.instansi_id) {
+        throw errValidate(MONITOR_MSG.TENANT_MISSING);
+    }
+    const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
+    const hasOrgTable = hasOrgCol && (await knex.schema.hasTable(STR_TABLE.organisasi));
+    if (!hasOrgTable) {
+        throw errValidate(MONITOR_MSG.NOT_AVAILABLE);
+    }
+
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const tahun = parseTahunFilter(params.tahun);
@@ -70,8 +90,6 @@ async function monitorList(knex: Knex, ctx: Ctx, params: Params) {
     const hasNomor = await knex.schema.hasColumn('request', 'request_nomor');
     const hasHps = await knex.schema.hasColumn('request', 'request_hps');
     const hasKategori = await knex.schema.hasColumn('request', 'request_kategori');
-    const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
-    const hasOrgTable = hasOrgCol && (await knex.schema.hasTable(STR_TABLE.organisasi));
     const hasJenisCol = await knex.schema.hasColumn('request', 'jenis_pengadaan_id');
     const hasJenis = hasJenisCol && (await knex.schema.hasTable(MD_TABLE.jenisPengadaan));
     const hasMetodeCol = await knex.schema.hasColumn('request', 'metode_id');
@@ -80,10 +98,7 @@ async function monitorList(knex: Knex, ctx: Ctx, params: Params) {
     const hasUsers = hasCreatedBy && (await knex.schema.hasTable('fw_users'));
 
     // Hanya status berjalan — draft, revisi, dan ditolak tidak masuk pantauan ini.
-    let q = knex('request as r').where('r.tenant_id', tenantId).whereIn('r.request_status', [...RUNNING_STATUSES]);
-    if (hasOrgTable) {
-        q = q.leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id');
-    }
+    let q = baseRunningAtInstansi(knex, work.instansi_id);
     if (hasJenis) {
         q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as jp`, 'jp.jenis_pengadaan_id', 'r.jenis_pengadaan_id');
     }
@@ -100,13 +115,11 @@ async function monitorList(knex: Knex, ctx: Ctx, params: Params) {
         ]);
     }
     if (organisasi.id) {
-        if (!hasOrgCol) throw errValidate(MONITOR_MSG.CHECK_FAILED);
         q = q.andWhere('r.organisasi_id', organisasi.id);
     }
 
-    const kwCols = ['r.request_judul'];
+    const kwCols = ['r.request_judul', 'org.organisasi_nama'];
     if (hasNomor) kwCols.push('r.request_nomor');
-    if (hasOrgTable) kwCols.push('org.organisasi_nama');
     if (hasUsers) kwCols.push('pemohon.nama');
     q = applyKeywordIlike(q, keyword, kwCols);
 
@@ -137,7 +150,7 @@ async function monitorList(knex: Knex, ctx: Ctx, params: Params) {
     const total = countNum(countRow as Record<string, unknown> | undefined);
 
     const sort = resolveMonitorSort(params.sort_field, params.sort_order, {
-        hasUnit: hasOrgTable,
+        hasUnit: true,
         hasJenis,
         hasNomor,
         hasTanggal,
@@ -155,37 +168,29 @@ async function monitorList(knex: Knex, ctx: Ctx, params: Params) {
         'r.request_status',
         'r.updated_at',
         'r.created_at',
+        'r.organisasi_id',
+        knex.raw('org.organisasi_nama as unit_nama'),
     ];
     if (hasNomor) selectCols.push('r.request_nomor');
     if (hasTanggal) selectCols.push('r.request_tanggal');
     if (hasHps) selectCols.push('r.request_hps');
     if (hasKategori) selectCols.push('r.request_kategori');
-    if (hasOrgCol) selectCols.push('r.organisasi_id');
-    if (hasOrgTable) selectCols.push(knex.raw('org.organisasi_nama as unit_nama'));
     if (hasJenis) selectCols.push('jp.jenis_pengadaan_nama');
     if (hasMetode) selectCols.push('mt.metode_nama');
     if (hasUsers) selectCols.push(knex.raw('pemohon.nama as pemohon_nama'));
 
     const rows = (await ordered.limit(limit).offset(offset).select(selectCols)) as Record<string, unknown>[];
 
-    const tahunRows = (await knex('request as r')
-        .where('r.tenant_id', tenantId)
-        .whereIn('r.request_status', [...RUNNING_STATUSES])
+    const tahunRows = (await baseRunningAtInstansi(knex, work.instansi_id)
         .distinct(knex.raw(`${hasTanggal ? REQUEST_TAHUN_SQL : 'EXTRACT(YEAR FROM r.created_at)::int'} as tahun`))
         .orderBy('tahun', 'desc')) as Record<string, unknown>[];
     const tahunOptions = tahunRows.map((row) => Number(row.tahun)).filter((n) => Number.isFinite(n));
 
-    let unitOptions: Record<string, unknown>[] = [];
-    if (hasOrgTable) {
-        unitOptions = (await knex('request as r')
-            .join(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id')
-            .where('r.tenant_id', tenantId)
-            .whereIn('r.request_status', [...RUNNING_STATUSES])
-            .whereNotNull('r.organisasi_id')
-            .groupBy('org.organisasi_id', 'org.organisasi_nama')
-            .orderBy('org.organisasi_nama', 'asc')
-            .select('org.organisasi_id', 'org.organisasi_nama')) as Record<string, unknown>[];
-    }
+    const unitOptions = (await baseRunningAtInstansi(knex, work.instansi_id)
+        .whereNotNull('r.organisasi_id')
+        .groupBy('org.organisasi_id', 'org.organisasi_nama')
+        .orderBy('org.organisasi_nama', 'asc')
+        .select('org.organisasi_id', 'org.organisasi_nama')) as Record<string, unknown>[];
 
     return {
         ...listResponse(rows, total, page, limit),
@@ -209,6 +214,8 @@ const requestMonitoringModule = {
         switch (actionId) {
             case 'data_list':
                 return dataList();
+            case 'user_jabatan_list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             case 'monitor_list':
                 return monitorList(knex, ctx, params);
             default:

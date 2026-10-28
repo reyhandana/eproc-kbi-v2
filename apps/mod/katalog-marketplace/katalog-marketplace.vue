@@ -1,11 +1,13 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import Button from 'primevue/button';
+import Select from 'primevue/select';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useKatalogMarketplaceView } from '@/composables/useKatalogMarketplaceView';
 import { useUtils } from '@/composables/useUtils';
@@ -22,6 +24,35 @@ function unwrapList(data) {
 
 /** Dispatcher + formatter. */
 const { module } = useApi();
+/** Konteks jabatan aktif. */
+const {
+    jabatanOptions,
+    activeUserJabatanId,
+    workContextError,
+    needsJabatanPicker,
+    withWorkContext,
+    loadJabatanOptions,
+    setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
+/** Opsi Select jabatan. */
+const jabatanSelect = computed(() =>
+    jabatanOptions.value.map((j) => ({
+        label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+        value: String(j.user_jabatan_id),
+    })),
+);
+/** Filter jabatan + reload. */
+const jabatanFilter = computed({
+    get: () => activeUserJabatanId.value,
+    set: (v) => {
+        setActiveUserJabatanId(v);
+        void loadBrowse();
+    },
+});
+/** API modul dengan user_jabatan_id. */
+function api(option, action, data = {}) {
+    return module(MODULE_ID, option, action, withWorkContext(data));
+}
 const { formatUserFacingError, formatRupiah } = useUtils();
 const auth = useAuthStore();
 const { openKatalogMarketplaceView } = useKatalogMarketplaceView(MODULE_ID);
@@ -74,7 +105,7 @@ async function loadBrowse() {
     loading.value = true;
     pageError.value = '';
     try {
-        const res = await module(MODULE_ID, 'item', 'browse', {
+        const res = await api('item', 'browse', {
             page: page.value,
             limit: limit.value,
             keyword: appliedKeyword.value,
@@ -107,7 +138,12 @@ function onPage(event) {
     void loadBrowse();
 }
 
-onMounted(() => {
+onMounted(async () => {
+    const ok = await loadJabatanOptions();
+    if (!ok) {
+        pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+        return;
+    }
     void loadBrowse();
 });
 </script>
@@ -129,6 +165,20 @@ onMounted(() => {
             </header>
 
             <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+                <div v-if="needsJabatanPicker" class="km-jabatan" style="margin-bottom: .75rem; max-width: 22rem;">
+                    <label for="wc-jabatan" style="display:block;font-size:.75rem;margin-bottom:.25rem;opacity:.8;">Jabatan aktif</label>
+                    <Select
+                        id="wc-jabatan"
+                        v-model="jabatanFilter"
+                        :options="jabatanSelect"
+                        option-label="label"
+                        option-value="value"
+                        placeholder="Pilih jabatan…"
+                        size="small"
+                        class="w-full"
+                    />
+                </div>
 
             <section class="km-card km-toolbar">
                 <IconField class="km-search">
@@ -162,7 +212,7 @@ onMounted(() => {
                     :key="item.katalog_item_id"
                     type="button"
                     class="km-product-card"
-                    @click="openKatalogMarketplaceView(item)"
+                    @click="openKatalogMarketplaceView({ ...item, user_jabatan_id: activeUserJabatanId })"
                 >
                     <div class="km-product-icon" aria-hidden="true">
                         <i class="pi pi-shopping-bag" />

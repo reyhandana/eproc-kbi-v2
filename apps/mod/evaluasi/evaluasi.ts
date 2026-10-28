@@ -1,3 +1,4 @@
+import { resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { startApproval } from '../_shared/eprocApproval.js';
@@ -5,7 +6,7 @@ import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { bootstrapFormulas, formulaRegistry } from './formulas/registry.js';
@@ -38,10 +39,9 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(EVALUASI_MSG.TENANT);
     }
@@ -235,7 +235,7 @@ export async function computeAndSnapshotResults(
 
 /** Ringkasan modul + list paket picklist ringkas. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
 
@@ -299,7 +299,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Daftar skor per paket + meta komponen/formula/vendor untuk matriks UI. */
 async function evaluasiSkorList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'evaluasi_skor');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const paket = await fetchPaket(knex, tenantId, paketId);
     const metodeId = String(paket.evaluasi_metode_id ?? '').trim();
@@ -427,7 +427,7 @@ async function evaluasiSkorList(knex: Knex, ctx: Ctx, params: Record<string, unk
 async function evaluasiSkorSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'evaluasi_skor');
     await assertTable(knex, MD_TABLE.evaluasiMetodeKomponen);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id);
     const komponenId = requireUuid(params.evaluasi_metode_komponen_id);
@@ -519,7 +519,7 @@ async function evaluasiSkorSubmit(knex: Knex, ctx: Ctx, params: Record<string, u
 
 /** Trigger hitung + snapshot. */
 async function evaluasiHasilHitung(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const paket = await fetchPaket(knex, tenantId, paketId);
     const metodeId = requireMetodeId(paket);
@@ -534,7 +534,7 @@ async function evaluasiHasilHitung(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Ambil ranking/snapshot hasil. */
 async function evaluasiHasilGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'evaluasi_hasil');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
 
@@ -557,7 +557,7 @@ async function evaluasiHasilGet(knex: Knex, ctx: Ctx, params: Record<string, unk
 /** List negosiasi per paket. */
 async function negosiasiList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'negosiasi');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
     const vendorId = parseOptionalUuid(params.vendor_id);
@@ -590,7 +590,7 @@ async function negosiasiList(knex: Knex, ctx: Ctx, params: Record<string, unknow
 /** Buat/ubah ronde negosiasi. */
 async function negosiasiUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'negosiasi');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id);
     await fetchPaket(knex, tenantId, paketId);
@@ -657,7 +657,7 @@ async function negosiasiUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Simpan URL BA; bila require_ba_approval → startApproval. */
 async function negosiasiSubmitBa(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'negosiasi');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const negosiasiId = requireUuid(params.negosiasi_id);
     const baUrl = requireText(params.negosiasi_ba_url, EVALUASI_MSG.BA_URL_REQUIRED);
 
@@ -729,7 +729,7 @@ async function negosiasiSubmitBa(knex: Knex, ctx: Ctx, params: Record<string, un
 /** List MPV per paket. */
 async function mpvList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'mpv');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
     const vendorId = parseOptionalUuid(params.vendor_id);
@@ -758,7 +758,7 @@ async function mpvList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Buat/ubah entri MPV per vendor. */
 async function mpvUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'mpv');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id);
     await fetchPaket(knex, tenantId, paketId);
@@ -818,7 +818,7 @@ async function mpvUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
 /** List FPPMKL per paket. */
 async function fppmklList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'fppmkl');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
     const vendorId = parseOptionalUuid(params.vendor_id);
@@ -847,7 +847,7 @@ async function fppmklList(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 /** Buat/ubah entri FPPMKL per vendor. */
 async function fppmklUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'fppmkl');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id);
     await fetchPaket(knex, tenantId, paketId);
@@ -907,7 +907,7 @@ async function fppmklUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** List sanggah per paket (filter tenant + opsional vendor). */
 async function sanggahList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'sanggah');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
 
@@ -939,7 +939,7 @@ async function sanggahList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 /** Buat/ubah sanggah vendor atau tindak lanjut panitia. */
 async function sanggahUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'sanggah');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
 
@@ -1031,7 +1031,7 @@ async function sanggahUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
 /** Picklist paket yang punya metode evaluasi. */
 async function evaluasiPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
 
     let q = knex('paket as p')

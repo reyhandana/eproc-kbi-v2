@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — tenant portal penyedia
+
+### Changed
+- Akun penyedia memakai tenant dari `vendor_user`, bukan meta sesi.
+
+## 2026-10-28 — hapus aktor keu/kepatuhan
+
+### Removed
+
+- Aktor `keu` dan `kepatuhan` dari daftar kotak masuk (grup dihapus, skrip `421`).
+
+## 2026-10-28
+
+### Fixed
+
+- `loadReaderLens` tidak lagi `WHERE user_jabatan.tenant_id` (kolom sudah di-drop); scope lewat `organisasi.tenant_id`.
+- UI mengirim `user_jabatan_id`; vendor tetap meta sesi.
+
 ## 2026-10-26
 
 ### Added

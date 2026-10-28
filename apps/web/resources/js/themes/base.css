@@ -19,7 +19,7 @@
     --fw-content-padding: 1rem;
 
     /* Default: light theme (diganti oleh [data-theme='dark'] bila dark) */
-    --fw-bg: #f1f5f9;  /* #ffffff; */
+    --fw-bg: #f6f8fc;  /* panel content */
     --fw-bg2: #f5f7fa;
     --fw-bg-header: linear-gradient(135deg, #1e293b 0%, #0f172a 50%, #1e293b 100%);
     --fw-bg-header-left: #ffffff;

@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28
+
+### Fixed
+
+- `data_delete`: lepas pasangan terakhir penyedia aktif tidak lagi ditolak (validasi `LAST_PIC` hanya relevan di `vendor-edit`); konfirmasi UI memperingatkan bila penyedia sementara tanpa akun terhubung.
+
 ## 2026-10-23 — v0.1
 
 ### Added

@@ -186,7 +186,7 @@ onUnmounted(() => window.removeEventListener('fw:vendor-profile-saved', onVendor
       <div v-if="loading && !profil" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 
       <section v-else-if="profil?.belum_terhubung || (profil && !profil.vendor)" class="pl-table-card vp-unlinked">
-        <header class="pl-head" style="padding: 0.75rem 1rem 0">
+        <header class="pl-head">
           <div class="min-w-0">
             <h1 class="pl-title">{{ moduleTitle }}</h1>
           </div>

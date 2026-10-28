@@ -1,0 +1,49 @@
+/* Modul workflow-view — halaman baca rancangan (kanvas penuh). */
+
+.module-workflow-view {
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.module-workflow-view .wf-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-workflow-view .wf-page > *:not(.wf-flow-card) {
+  flex: 0 0 auto;
+}
+
+.module-workflow-view .wf-flow-card {
+  flex: 1 1 auto !important;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-workflow-view .wf-flow-card > .wf-card-head {
+  flex: 0 0 auto;
+}
+
+.module-workflow-view .wf-flow-fill {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.module-workflow-view .wf-flow-fill .wf-flow {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100% !important;
+}
+
+.module-workflow-view .wf-flow-fill .vue-flow {
+  height: 100%;
+}

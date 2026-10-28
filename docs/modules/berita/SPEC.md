@@ -75,7 +75,7 @@ Tidak boleh: impor handler modul lain, `module('modul-lain')` dari Vue.
 
 | action_id | option | action | Deskripsi | Group | log |
 |-----------|--------|--------|-----------|-------|-----|
-| `data_list` | `data` | `list` | Daftar + ringkasan status | pengelola dan pembaca | 0 |
+| `data_list` | `data` | `list` | Daftar + ringkasan status | `developer`, `admin-sistem`, `tim-pengadaan` | 0 |
 | `berita_delete` | `berita` | `delete` | Hapus tulisan | pengelola | 1 |
 | `kategori_list` | `kategori` | `list` | Pohon kategori | pengelola | 0 |
 | `kategori_save` | `kategori` | `save` | Simpan kategori | pengelola | 1 |

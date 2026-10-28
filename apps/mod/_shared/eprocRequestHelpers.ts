@@ -44,9 +44,9 @@ export const REQUEST_MSG = {
     LINGKUP_REQUIRED: 'Ruang lingkup wajib diisi sebelum pengajuan.',
     LINGKUP_NAMA_REQUIRED: 'Nama ruang lingkup wajib diisi.',
     LINGKUP_ITEM_REQUIRED: 'Setiap ruang lingkup wajib punya minimal satu rincian kebutuhan.',
-    LINGKUP_ITEM_INCOMPLETE: 'Lengkapi nama, satuan, dan kuantitas rincian.',
+    LINGKUP_ITEM_INCOMPLETE: 'Lengkapi nama, satuan, jumlah, dan harga satuan pada setiap rincian kebutuhan.',
     LINGKUP_HARGA_INVALID: 'Harga satuan tidak boleh negatif.',
-    HPS_ZERO: 'Total HPS harus lebih besar dari nol.',
+    HPS_ZERO: 'Total estimasi (HPS) harus lebih besar dari nol. Isi harga satuan pada rincian kebutuhan.',
     METODE_REQUIRED: 'Metode pengadaan yang dipilih tidak ditemukan.',
     HPS_REQUIRED: 'Nilai HPS wajib diisi.',
     HPS_INVALID: 'Nilai HPS harus angka lebih besar atau sama dengan nol.',
@@ -62,7 +62,8 @@ export const REQUEST_MSG = {
     CALON_VENDOR_TERDAFTAR: 'Pilih vendor yang sudah terdaftar di sistem.',
     DOKUMEN_REQUIRED: 'Jenis dan tautan lampiran wajib diisi.',
     TIM_REQUIRED: 'Daftar anggota tim tidak valid.',
-    MATRIX_MISSING: 'Matrix approval request belum dikonfigurasi. Hubungi administrator.',
+    MATRIX_MISSING:
+        'Alur kerja persetujuan request belum dikonfigurasi atau belum dipublikasikan. Hubungi administrator.',
     PRINSIP_REQUIRED: 'Izin prinsip wajib dipilih untuk organisasi ini.',
     ANGGARAN_REQUIRED: 'Persetujuan anggaran wajib dipilih untuk organisasi ini.',
     PRINSIP_NOT_SIGNED: 'Izin prinsip belum ditandatangani atau tidak ditemukan.',
@@ -473,12 +474,14 @@ export function mapInstanceStatusToRequest(instanceStatus: string): RequestStatu
     return null;
 }
 
-/** Ubah error approval matrix menjadi pesan user-facing request. */
+/** Ubah error WME / sisa pesan matrix lama menjadi pesan user-facing request. */
 export function mapApprovalMatrixError(err: unknown): never {
     const msg = String((err as { message?: string })?.message ?? err ?? '');
     if (
         msg.includes('matrix approval tidak ditemukan') ||
-        msg.includes('level approval tidak ditemukan')
+        msg.includes('level approval tidak ditemukan') ||
+        msg.includes('belum dikonfigurasi') ||
+        msg.includes('belum dipublikasikan')
     ) {
         throw errValidate(REQUEST_MSG.MATRIX_MISSING);
     }
@@ -489,6 +492,10 @@ export function mapApprovalMatrixError(err: unknown): never {
     throw err;
 }
 
+/** Pola UUID PostgreSQL (128-bit hex); tidak memakai cek variant RFC agar seed domain tetap valid. */
+export const PG_UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Teks wajib, trim. */
 export function requireText(value: unknown, message: string = REQUEST_MSG.REQUIRED_FIELD): string {
     const text = String(value ?? '').trim();
@@ -498,12 +505,10 @@ export function requireText(value: unknown, message: string = REQUEST_MSG.REQUIR
     return text;
 }
 
-/** UUID string wajib. */
+/** UUID string wajib (format 8-4-4-4-12). */
 export function requireUuid(value: unknown, message: string = REQUEST_MSG.REQUIRED_FIELD): string {
     const text = requireText(value, message);
-    const uuidRe =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    if (!uuidRe.test(text)) {
+    if (!PG_UUID_RE.test(text)) {
         throw errValidate(message);
     }
     return text;
@@ -654,8 +659,16 @@ export function assertLingkupForSubmit(
             const hargaRaw = it.request_lingkup_item_harga_satuan;
             const hargaEmpty =
                 hargaRaw === null || hargaRaw === undefined || String(hargaRaw).trim() === '';
-            if (itemNama === '' || satuan === '' || !Number.isFinite(qty) || qty <= 0 || hargaEmpty) {
-                throw errValidate(REQUEST_MSG.LINGKUP_ITEM_INCOMPLETE);
+            // Sebutkan field yang kurang agar tidak bertentangan dengan kelengkapan UI.
+            const missingItem: string[] = [];
+            if (itemNama === '') missingItem.push('nama');
+            if (satuan === '') missingItem.push('satuan');
+            if (!Number.isFinite(qty) || qty <= 0) missingItem.push('jumlah');
+            if (hargaEmpty) missingItem.push('harga satuan');
+            if (missingItem.length > 0) {
+                throw errValidate(
+                    `Lengkapi isian yang wajib pada rincian kebutuhan: ${missingItem.join(', ')}.`,
+                );
             }
             const harga = Number(hargaRaw);
             if (!Number.isFinite(harga) || harga < 0) {

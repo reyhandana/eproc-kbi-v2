@@ -1,5 +1,8 @@
 import type { Knex } from 'knex';
+import { workflowKeyForTipeDokumen } from './eprocApproval.js';
 import { loadApprovalTimeline } from './eprocApprovalView.js';
+import { mapInstanceStatusOut } from './eprocWorkflowEngine.js';
+import { WF_TABLE } from './eprocWorkflowTypes.js';
 import { computeSaldoAfterRelease, mapInstanceStatusToRequest } from './eprocRequestHelpers.js';
 import type { EprocCtx } from './eprocTenant.js';
 
@@ -8,9 +11,6 @@ export const REQUEST_TIPE_DOKUMEN = 'request';
 
 /** Status request yang masih menunggu keputusan approval. */
 export const REQUEST_STATUS_MENUNGGU = ['pending', 'dikirim'] as const;
-
-/** Status tugas yang sudah diputuskan approver. */
-const TUGAS_DIPUTUSKAN = ['disetujui', 'ditolak', 'dikembalikan'] as const;
 
 /** Status request hasil keputusan approval. */
 export type RequestDecisionStatus = 'disetujui' | 'ditolak' | 'dikembalikan';
@@ -119,15 +119,15 @@ export async function syncRequestApproval(
     actorUserId?: string | null,
 ): Promise<Record<string, unknown>> {
     return withTransaction(knex, async (trx) => {
-        if (!(await trx.schema.hasTable('approval_instance'))) {
+        if (!(await trx.schema.hasTable(WF_TABLE.instances))) {
             return row;
         }
 
-        const instance = (await trx('approval_instance')
+        const instance = (await trx(WF_TABLE.instances)
             .where({
                 tenant_id: tenantId,
-                approval_instance_tipe_dokumen: REQUEST_TIPE_DOKUMEN,
-                approval_instance_dokumen_id: String(row.request_id),
+                workflow_key: workflowKeyForTipeDokumen(REQUEST_TIPE_DOKUMEN),
+                entity_id: String(row.request_id),
             })
             .orderBy('updated_at', 'desc')
             .first()) as Record<string, unknown> | undefined;
@@ -135,7 +135,8 @@ export async function syncRequestApproval(
             return row;
         }
 
-        const decision = requestSyncDecision(row.request_status, instance.approval_instance_status);
+        const legacyStatus = mapInstanceStatusOut(String(instance.status), instance.outcome as string | null);
+        const decision = requestSyncDecision(row.request_status, legacyStatus);
         if (!decision) {
             return row;
         }
@@ -143,12 +144,12 @@ export async function syncRequestApproval(
         // Aktor keputusan nyata; kosong (lazy list/detail) diisi dari tugas terakhir yang sudah diputuskan.
         let approver = String(actorUserId ?? '').trim();
         if (approver === '') {
-            const last = (await trx('approval_tugas')
-                .where({ tenant_id: tenantId, approval_instance_id: instance.approval_instance_id })
-                .whereIn('approval_tugas_status', [...TUGAS_DIPUTUSKAN])
+            const last = (await trx(WF_TABLE.tasks)
+                .where({ tenant_id: tenantId, instance_id: instance.id })
+                .where({ status: 'COMPLETED' })
                 .orderBy('updated_at', 'desc')
                 .first()) as Record<string, unknown> | undefined;
-            approver = String(last?.updated_by ?? last?.approval_tugas_user_id ?? ctx.userId);
+            approver = String(last?.assigned_user_id ?? ctx.userId);
         }
 
         const reservedCol = await hasSaldoReservedCol(trx);

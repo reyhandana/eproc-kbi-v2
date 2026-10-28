@@ -10,7 +10,7 @@
 
 Menyajikan portal informasi pengadaan untuk pengunjung yang belum login, di `https://{domain}/front`. Tampilan mengikuti mockup HTML. Data katalog diambil lewat satu dispatcher publik supaya aplikasi lain dan klien mobile memakai URL yang sama, tanpa menyalin query ke masing-masing halaman.
 
-Pengadaan, pengumuman, daftar hitam, dan angka beranda dibaca dari database lewat method `public` modul ini. Hanya baris yang sudah diumumkan atau sedang berlaku. Kebijakan dan syarat belum punya tabel isi, jadi teksnya tetap di modul.
+Pengadaan, pengumuman, daftar hitam, dan angka beranda dibaca dari database lewat method `public` modul ini. Hanya baris yang sudah diumumkan atau sedang berlaku. **Katalog pengadaan publik hanya metode terbuka** (selaras `isMetodeTerbuka` / modul `paket-pekerjaan`): metode baku **Tender**, bukan tender terbatas, pengadaan langsung, atau penunjukan langsung. Kebijakan dan syarat belum punya tabel isi, jadi teksnya tetap di modul.
 
 ## Flow
 
@@ -48,7 +48,7 @@ Tidak ada status dokumen. Halaman daftar, kebijakan, syarat, daftar akun, dan ma
 | Tabel | Pemilik | Alasan baca |
 |-------|---------|-------------|
 | `tenant_config` | tenant | Menentukan satu tenant portal bila `FW_PUBLIC_REGISTRATION_TENANT_ID` kosong. Lebih dari satu tenant → katalog kosong. |
-| `paket`, `paket_pengumuman`, `md_metode`, `md_jenis_pengadaan` | paket | Hanya `pengumuman_status = diterbitkan` dan belum ditarik. |
+| `paket`, `paket_pengumuman`, `md_metode`, `md_jenis_pengadaan` | paket | Hanya `pengumuman_status = diterbitkan`, belum ditarik, dan metode terbuka (tender/lelang terbuka). |
 | `berita`, `berita_audiens`, `berita_kategori` | berita | Hanya sasaran `publik`, status `terbit`, di dalam jadwal tayang. Bila tabel belum ada, cadangan `fw_berita` (`jenis = pengumuman`, `status = published`). |
 | `vendor`, `vendor_blacklist` | vendor | Hitungan vendor `active`. Daftar hitam `active` yang periodenya mencakup hari ini. |
 
@@ -79,7 +79,7 @@ Galat: `ERR_MODULE_404`, `ERR_ACTION_404`, `ERR_VALIDATE_422`, atau `ERR_RATE_42
 | Action | Query | `result` |
 |--------|-------|----------|
 | `beranda` / `get` | — | `stats` (`total`, `aktif`, `vendor_terdaftar`, `pengumuman_tayang`), `featured`, `procurements` (3), `announcements` (2) |
-| `pengadaan` / `list` | `q`, `metode`, `status` (`Dibuka` / `Akan Datang` / `Ditutup`), `page`, `limit` (maks. 50, halaman maks. 200) | `items`, `total`, `page`, `limit`, `methods` |
+| `pengadaan` / `list` | `q`, `status` (`Dibuka` / `Akan Datang` / `Ditutup`), `page`, `limit` (maks. 50, halaman maks. 200) | `items`, `total`, `page`, `limit` (`methods` kosong; tidak ada filter metode di UI) |
 | `pengadaan` / `get` | `kode` = nomor pengumuman atau kode paket, maks. 80 karakter | satu paket: `id`, `title`, `number`, `method`, `category`, `status`, `deadline`, `description` |
 | `pengumuman` / `list` | `page`, `limit` | `items`, `total`, `page`, `limit`, `categories` |
 | `pengumuman` / `get` | `id` slug tulisan (minimal 4 karakter) atau bilangan bulat untuk data lama | satu pengumuman: `id`, `date`, `category`, `title`, `summary`, `body`, `cover` |

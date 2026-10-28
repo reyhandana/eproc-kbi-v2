@@ -24,10 +24,10 @@ Status kartu: Draft=`draft`; Perlu review=`pending`+`dikirim`; Koreksi=`dikembal
 | `developer` | Seluruh tenant; semua action |
 | `admin-sistem` | Seluruh tenant; baca |
 | `tim-pengadaan` | Seluruh tenant; baca |
-| `approver` | Seluruh tenant; baca |
-| `unit-pemohon` | Hanya `organisasi_id` aktif dari `user_jabatan` pengguna |
 
-Jika `unit-pemohon` tidak memiliki organisasi aktif, semua action mengembalikan payload kosong dengan petunjuk menghubungi administrator. Data tenant tidak dijadikan fallback.
+Grup `unit-pemohon` **tidak** lagi diberi grant modul ini (skrip `391`); beranda persona unit pemohon → modul `dashboard`.
+
+Grup `approver` **tidak** lagi diberi grant modul ini (skrip `397`); first-load yang masih `dashboard-permintaan` diarahkan ke `request-approval`.
 
 ## Tabel DB
 
@@ -69,7 +69,7 @@ Tidak ada notifikasi atau mutasi aktivitas; semua action `log=0`.
 
 ## Helper
 
-Helper status, filter, scope, sort, persen, dan insight berada di folder modul karena hanya dimiliki dashboard ini. Helper framework yang dipakai: `eprocTenant`, `fwModuleHelpers`, dan `fwUserFacingErrors`.
+Helper status, filter, scope, sort, persen, dan insight berada di folder modul karena hanya dimiliki dashboard ini. Helper framework yang dipakai: `eprocRequestWorkContext` (`resolveActorTenantId`), `fwModuleHelpers`, dan `fwUserFacingErrors`. PR di-scope tenant lewat `organisasi.tenant_id` karena `request` tidak punya `tenant_id`.
 
 ## Bukan Tanggung Jawab
 

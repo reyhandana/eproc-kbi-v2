@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
@@ -33,8 +33,18 @@ const props = defineProps({
   breadcrumbGroup: { type: String, default: '' },
   /** Label breadcrumb terakhir. */
   breadcrumbCurrent: { type: String, default: '' },
+  /** Gabungkan user_jabatan_id ke payload API. */
+  withWorkContext: { type: Function, default: (p) => p ?? {} },
+  /** Tampilkan Select jabatan. */
+  needsJabatanPicker: { type: Boolean, default: false },
+  /** Opsi Select jabatan. */
+  jabatanSelect: { type: Array, default: () => [] },
+  /** UUID jabatan aktif. */
+  activeUserJabatanId: { type: String, default: '' },
+  /** Muat tabel hanya bila konteks jabatan siap (multi-jabatan harus pilih dulu). */
+  fetchEnabled: { type: Boolean, default: true },
 });
-const emit = defineEmits(['add', 'view', 'edit', 'submit', 'delete', 'blast', 'verify-approve', 'verify-reject', 'compliance', 'error']);
+const emit = defineEmits(['add', 'view', 'edit', 'submit', 'delete', 'blast', 'verify-approve', 'verify-reject', 'compliance', 'error', 'jabatan-change']);
 
 // ============================================================
 // COMPOSABLES
@@ -185,16 +195,21 @@ function filterParams() {
 // ============================================================
 /** Muat daftar vendor sesuai filter, urutan, dan paginasi. */
 async function loadRows() {
+  if (!props.fetchEnabled) {
+    rows.value = [];
+    total.value = 0;
+    return;
+  }
   appliedKeyword.value = keyword.value.trim();
   loading.value = true;
   try {
-    const res = await module(props.moduleId, 'vendor', 'list', {
+    const res = await module(props.moduleId, 'vendor', 'list', props.withWorkContext({
       page: currentPage.value,
       limit: limit.value,
       sort_field: sortField.value || undefined,
       sort_order: sortOrder.value === -1 ? 'desc' : sortField.value ? 'asc' : undefined,
       ...filterParams(),
-    });
+    }));
     rows.value = unwrapList(res.result);
     total.value = Number(res.total ?? 0);
     statusCounts.value = res.summary?.status_counts ?? {};
@@ -261,7 +276,7 @@ function toggleExport(event) {
 async function exportCsv() {
   exporting.value = true;
   try {
-    const res = await module(props.moduleId, 'vendor', 'list', { page: 1, limit: 1000, ...filterParams() });
+    const res = await module(props.moduleId, 'vendor', 'list', props.withWorkContext({ page: 1, limit: 1000, ...filterParams() }));
     const data = unwrapList(res.result);
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const head = ['Kode', 'Nama', 'NPWP', 'Kategori', 'Email', 'Telepon', 'PIC', 'Rating', 'Status'];
@@ -301,6 +316,10 @@ async function exportCsv() {
 // LIFECYCLE
 // ============================================================
 onMounted(loadRows);
+
+watch(() => props.fetchEnabled, (ok) => {
+  if (ok) void loadRows();
+});
 
 defineExpose({ reload: loadRows });
 </script>
@@ -381,6 +400,20 @@ defineExpose({ reload: loadRows });
 
     <!-- ── Filter ── -->
     <section class="pl-filters">
+      <div v-if="needsJabatanPicker" class="pl-filter pl-filter--jabatan">
+        <label for="v-jabatan">Jabatan aktif</label>
+        <Select
+          id="v-jabatan"
+          :model-value="activeUserJabatanId"
+          :options="jabatanSelect"
+          option-label="label"
+          option-value="value"
+          placeholder="Pilih jabatan…"
+          size="small"
+          class="w-full"
+          @update:model-value="emit('jabatan-change', $event)"
+        />
+      </div>
       <div class="pl-filter">
         <label for="pl-f-status">Status penyedia</label>
         <Select id="pl-f-status" v-model="filterStatus" :options="statusSelect" option-label="label" option-value="value" size="small" placeholder="Semua status" class="w-full" @change="applyFilters" />

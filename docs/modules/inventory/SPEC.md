@@ -70,7 +70,8 @@ Tidak menulis tabel vendor/paket.
 ## Dependensi Helper `_shared`
 
 - `eprocTenant`, `eprocFlags`, `eprocAudit`, `fwModuleHelpers`, `fwUserFacingErrors`
-- UI: `EprocDomainCard` + `AppTable` (pola `master-metode`)
+- UI: `eprocMasterPage.css` + layout `pl-page` (tab Barang/Permintaan/Mutasi di kartu tabel; KPI toggle); dialog `AppModalDialog`
+
 
 ## Bukan Tanggung Jawab Modul Ini
 

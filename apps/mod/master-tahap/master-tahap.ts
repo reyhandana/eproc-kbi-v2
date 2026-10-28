@@ -1,4 +1,8 @@
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     isPgCheckViolation,
@@ -14,7 +18,6 @@ import {
     requireUuid,
     TAHAP_KATEGORI,
 } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -51,14 +54,11 @@ async function hasTahapUrutan(knex: Knex): Promise<boolean> {
     return knex.schema.hasColumn(MD_TABLE.tahap, 'tahap_urutan');
 }
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -208,8 +208,8 @@ function hasModuleIdsParam(params: Record<string, unknown>): boolean {
 }
 
 /** Ringkasan jumlah baris tahap (global) & kriteria (tenant). */
-async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     const countGlobal = async (table: string) => {
         if (!(await knex.schema.hasTable(table))) {
             return 0;
@@ -329,7 +329,7 @@ async function tahapList(knex: Knex, params: Record<string, unknown>) {
 /** Tambah tahap katalog. */
 async function tahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.tahap);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const hasDefaultDay = await knex.schema.hasColumn(MD_TABLE.tahap, 'default_day');
     const withUrutan = await hasTahapUrutan(knex);
     const row: Record<string, unknown> = {
@@ -359,7 +359,7 @@ async function tahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Ubah tahap katalog. */
 async function tahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.tahap_id, 'Tahap belum dipilih.');
     const before = await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', id);
     const hasDefaultDay = await knex.schema.hasColumn(MD_TABLE.tahap, 'default_day');
@@ -393,7 +393,7 @@ async function tahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Hapus tahap bila tidak terpetakan / tidak punya kriteria. */
 async function tahapDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.tahap_id, 'Tahap belum dipilih.');
     const before = await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', id);
     await assertNotReferenced(knex, [
@@ -412,7 +412,7 @@ async function tahapDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Daftar kriteria per tahap. */
 async function kriteriaList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.kriteriaEvaluasi))) {
         const { page, limit } = parsePageLimit(params);
         return listResponse([], 0, page, limit);
@@ -445,7 +445,7 @@ async function kriteriaList(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Tambah kriteria tahap. */
 async function kriteriaInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.kriteriaEvaluasi);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahapId = requireUuid(params.tahap_id, 'Tahap belum dipilih.');
     await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', tahapId);
     const row = {
@@ -480,7 +480,7 @@ async function kriteriaInsert(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Ubah kriteria tahap. */
 async function kriteriaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.kriteria_evaluasi_id, 'Kriteria belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.kriteriaEvaluasi, 'kriteria_evaluasi_id', id, tenantId);
     const tahapId = requireUuid(params.tahap_id ?? before.tahap_id, 'Tahap belum dipilih.');
@@ -509,7 +509,7 @@ async function kriteriaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Hapus kriteria tahap. */
 async function kriteriaDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.kriteria_evaluasi_id, 'Kriteria belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.kriteriaEvaluasi, 'kriteria_evaluasi_id', id, tenantId);
     await knex(MD_TABLE.kriteriaEvaluasi).where({ kriteria_evaluasi_id: id, tenant_id: tenantId }).delete();
@@ -526,7 +526,7 @@ const masterDataTahapModule = {
 
         switch (key) {
             case 'data.list':
-                return dataList(knex, ctx);
+                return dataList(knex, ctx, params);
             case 'tahap.list':
                 return tahapList(knex, params);
             case 'tahap.insert':
@@ -545,6 +545,8 @@ const masterDataTahapModule = {
                 return kriteriaUpdate(knex, ctx, params);
             case 'kriteria_evaluasi.delete':
                 return kriteriaDelete(knex, ctx, params);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

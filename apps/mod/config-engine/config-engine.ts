@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     assertValidFlags,
@@ -9,7 +13,6 @@ import {
     parseFlagsFromJson,
     type EprocFlags,
 } from '../_shared/eprocFlags.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
@@ -28,14 +31,11 @@ const CONFIG_ENGINE_MSG = {
     SAVED: 'Konfigurasi mesin pengadaan berhasil disimpan.',
 } as const;
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate(CONFIG_ENGINE_MSG.TENANT);
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Pastikan tabel domain ada. */
 async function assertTable(knex: Knex, table: string): Promise<void> {
@@ -112,16 +112,16 @@ async function fetchRow(knex: Knex, tenantId: string): Promise<Record<string, un
 }
 
 /** Ringkasan buka modul. */
-async function dataList(knex: Knex, ctx: Ctx): Promise<ConfigView> {
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<ConfigView> {
     await assertTable(knex, 'tenant_config');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     return viewFromRow(await fetchRow(knex, tenantId));
 }
 
 /** Ambil konfigurasi tenant sesi. */
-async function configGet(knex: Knex, ctx: Ctx): Promise<ConfigView> {
+async function configGet(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<ConfigView> {
     await assertTable(knex, 'tenant_config');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     return viewFromRow(await fetchRow(knex, tenantId));
 }
 
@@ -164,7 +164,7 @@ function extensionsFromParams(params: Record<string, unknown>): Record<string, u
 /** Upsert konfigurasi tenant sesi. */
 async function configUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'tenant_config');
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = assertValidFlags(flagsInputFromParams(params));
     const incomingExt = extensionsFromParams(params);
 
@@ -219,11 +219,13 @@ const eprocConfigEngineModule = {
 
         switch (key) {
             case 'data.list':
-                return dataList(knex, ctx);
+                return dataList(knex, ctx, params);
             case 'config.get':
-                return configGet(knex, ctx);
+                return configGet(knex, ctx, params);
             case 'config.update':
                 return configUpdate(knex, ctx, params);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

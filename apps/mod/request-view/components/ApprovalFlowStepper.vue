@@ -11,6 +11,7 @@ const props = defineProps({
 
 /** Label status langkah. */
 const STEP_LABEL = {
+  diajukan: 'Diajukan',
   menunggu: 'Menunggu',
   tertunda: 'Menunggu',
   disetujui: 'Disetujui',
@@ -21,6 +22,7 @@ const STEP_LABEL = {
 
 /** Nada visual per status langkah. */
 const STEP_TONE = {
+  diajukan: 'done',
   menunggu: 'current',
   tertunda: 'pending',
   disetujui: 'done',
@@ -48,7 +50,7 @@ const steps = computed(() => (Array.isArray(props.approval?.steps) ? props.appro
       >
         <div class="rv-flow-node" aria-hidden="true">
           <span class="rv-flow-dot">
-            <i v-if="s.status === 'disetujui'" class="pi pi-check" />
+            <i v-if="s.status === 'disetujui' || s.status === 'diajukan'" class="pi pi-check" />
             <i v-else-if="s.status === 'ditolak'" class="pi pi-times" />
             <i v-else-if="s.status === 'dikembalikan'" class="pi pi-replay" />
             <template v-else>{{ i + 1 }}</template>

@@ -2,9 +2,11 @@
 /**
  * Agenda paket pengadaan — kalender tahap paket (baca) + kegiatan manual (CRUD).
  */
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import Button from 'primevue/button';
+import Select from 'primevue/select';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useProcReqView } from '@/composables/useProcReqView';
 import { useRbac } from '@/composables/useRbac';
@@ -30,6 +32,17 @@ const auth = useAuthStore();
 const toast = useToast();
 const { confirmDelete } = useSwal();
 const { openProcReqView } = useProcReqView(MODULE_ID);
+/** Konteks jabatan aktif untuk scope tenant. */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextReady,
+  workContextError,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
 
 /** Cari modul di pohon menu boot. */
 function findAuthModuleById(nodes, moduleId) {
@@ -81,6 +94,21 @@ const canInsert = computed(() => can('agenda_insert'));
 const canUpdate = computed(() => can('agenda_update'));
 /** Hak menghapus kegiatan manual. */
 const canDelete = computed(() => can('agenda_delete'));
+/** Opsi jabatan aktif. */
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+/** Ganti jabatan → muat ulang agenda. */
+const jabatanFilter = computed({
+  get: () => activeUserJabatanId.value,
+  set: (v) => {
+    setActiveUserJabatanId(v);
+    void loadEvents();
+  },
+});
 
 /** Kata kunci yang sedang diketik. */
 const keyword = ref('');
@@ -105,15 +133,25 @@ async function loadEvents() {
     events.value = [];
     return;
   }
+  if (!workContextReady.value) {
+    events.value = [];
+    if (workContextError.value) pageError.value = workContextError.value;
+    return;
+  }
   if (!range.value.start || !range.value.end) return;
   const seq = ++loadSeq;
   loading.value = true;
   try {
-    const res = await module(MODULE_ID, 'data', 'list', {
-      range_start: range.value.start,
-      range_end: range.value.end,
-      keyword: appliedKeyword.value,
-    });
+    const res = await module(
+      MODULE_ID,
+      'data',
+      'list',
+      withWorkContext({
+        range_start: range.value.start,
+        range_end: range.value.end,
+        keyword: appliedKeyword.value,
+      }),
+    );
     if (seq !== loadSeq) return;
     events.value = unwrapList(res.result);
   } catch (e) {
@@ -153,7 +191,7 @@ const paketOptions = ref([]);
 async function loadPaketOptions(kw = '') {
   if (!can('paket_picklist')) return;
   try {
-    const res = await module(MODULE_ID, 'paket', 'picklist', { keyword: kw });
+    const res = await module(MODULE_ID, 'paket', 'picklist', withWorkContext({ keyword: kw }));
     let list = unwrapList(res.result);
     const pin = pinnedPaketOption.value;
     if (pin?.paket_id && !list.some((p) => p.paket_id === pin.paket_id)) {
@@ -254,7 +292,7 @@ async function onSave(payload) {
     // Kegiatan sepanjang hari disimpan dengan ujung eksklusif (selaras FullCalendar).
     if (data.all_day) data.selesai = new Date(new Date(data.selesai).getTime() + DAY_MS).toISOString();
     if (isEdit) data.paket_agenda_id = editingId.value;
-    const res = await module(MODULE_ID, 'agenda', isEdit ? 'update' : 'insert', data);
+    const res = await module(MODULE_ID, 'agenda', isEdit ? 'update' : 'insert', withWorkContext(data));
     dialogVisible.value = false;
     toast.success(res.message || 'Kegiatan tersimpan.');
     await loadEvents();
@@ -273,7 +311,12 @@ async function onDelete() {
   saving.value = true;
   dialogError.value = '';
   try {
-    const res = await module(MODULE_ID, 'agenda', 'delete', { paket_agenda_id: editingId.value });
+    const res = await module(
+      MODULE_ID,
+      'agenda',
+      'delete',
+      withWorkContext({ paket_agenda_id: editingId.value }),
+    );
     dialogVisible.value = false;
     toast.success(res.message || 'Kegiatan dihapus.');
     await loadEvents();
@@ -295,17 +338,22 @@ async function onEventChange(ev, revert) {
   // Tanpa ujung: sepanjang hari = 1 hari penuh, berwaktu = durasi nol.
   const end = ev.end ?? (ev.allDay ? new Date(start.getTime() + DAY_MS) : start);
   try {
-    await module(MODULE_ID, 'agenda', 'update', {
-      paket_agenda_id: String(ev.id).replace(/^manual:/, ''),
-      paket_id: x.paket_id,
-      paket_tahap_id: x.paket_tahap_id ?? null,
-      judul: ev.title,
-      uraian: x.uraian ?? '',
-      mulai: start.toISOString(),
-      selesai: end.toISOString(),
-      all_day: ev.allDay,
-      warna: ev.backgroundColor || null,
-    });
+    await module(
+      MODULE_ID,
+      'agenda',
+      'update',
+      withWorkContext({
+        paket_agenda_id: String(ev.id).replace(/^manual:/, ''),
+        paket_id: x.paket_id,
+        paket_tahap_id: x.paket_tahap_id ?? null,
+        judul: ev.title,
+        uraian: x.uraian ?? '',
+        mulai: start.toISOString(),
+        selesai: end.toISOString(),
+        all_day: ev.allDay,
+        warna: ev.backgroundColor || null,
+      }),
+    );
     toast.success('Jadwal kegiatan diperbarui.');
     await loadEvents();
   } catch (e) {
@@ -313,6 +361,10 @@ async function onEventChange(ev, revert) {
     toast.error(formatUserFacingError(e));
   }
 }
+
+onMounted(() => {
+  void loadJabatanOptions();
+});
 </script>
 
 <template>
@@ -350,6 +402,20 @@ async function onEventChange(ev, revert) {
         <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
 
         <section class="pl-filters">
+          <div v-if="needsJabatanPicker" class="pl-filter pl-filter--jabatan">
+            <label for="pa-f-jabatan">Jabatan aktif</label>
+            <Select
+              id="pa-f-jabatan"
+              v-model="jabatanFilter"
+              :options="jabatanSelect"
+              option-label="label"
+              option-value="value"
+              filter
+              size="small"
+              placeholder="Pilih jabatan aktif"
+              class="w-full"
+            />
+          </div>
           <div class="pl-search">
             <i class="pi pi-search" aria-hidden="true" />
             <input

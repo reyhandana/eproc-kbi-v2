@@ -2,6 +2,22 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — grup penilai-vendor dihapus
+
+### Removed
+
+- Aktor `penilai-vendor` dari lingkup tenant. Skrip `421`.
+
+## 2026-10-28 — tenant dari jabatan aktif
+
+### Fixed
+
+- Handler tidak lagi memakai `resolveTenantId` / meta sesi. Tenant konfigurasi diambil dari jabatan aktif; UI mengirim `user_jabatan_id` lewat `useActorWorkContext`.
+
+### Added
+
+- Action `user_jabatan_list` (skrip `408`) dan Select jabatan aktif bila user punya lebih dari satu penempatan.
+
 ## 2026-10-27 — layout selaras dashboard-vendor
 
 ### Changed

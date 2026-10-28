@@ -3,6 +3,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorInstansiContext } from '@/composables/useActorInstansiContext';
 import { useApi } from '@/composables/useApi';
 import { useFwDashboardSource } from '@/composables/useFwDashboardSource';
 import { useRbac } from '@/composables/useRbac';
@@ -22,6 +23,12 @@ const { formatNumber, formatRupiah, formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
   useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
+const {
+  workContextReady,
+  workContextError,
+  loadInstansiOptions,
+  withWorkContext,
+} = useActorInstansiContext(MODULE_ID);
 
 /** Opsi filter yang tersedia dari server. */
 const options = ref({ tahun_options: [], wilayah: [], jenis_pengadaan: [], available: true });
@@ -77,7 +84,7 @@ const moduleSubtitle = computed(() => `${String(fwModule.value?.description ?? '
 
 /** Gabungkan payload bisnis dengan sumber live/demo. */
 function requestPayload(extra = {}) {
-  return apiPayload({ ...filter, ...extra });
+  return apiPayload(withWorkContext({ ...filter, ...extra }));
 }
 
 /** Muat opsi filter. */
@@ -163,8 +170,17 @@ watch(dataSource, () => {
   void loadDashboard({ includeOptions: true });
 });
 
-onMounted(() => {
-  void loadDashboard({ includeOptions: true });
+onMounted(async () => {
+  await loadInstansiOptions();
+  if (workContextReady.value) {
+    void loadDashboard({ includeOptions: true });
+  } else if (workContextError.value) {
+    pageError.value = workContextError.value;
+  }
+});
+
+watch(workContextReady, (ready) => {
+  if (ready) void loadDashboard({ includeOptions: true });
 });
 </script>
 

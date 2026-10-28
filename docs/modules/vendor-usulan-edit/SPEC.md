@@ -31,3 +31,7 @@ Menulis `vendor` (`vendor_sumber=usulan`).
 ## Bukan tanggung jawab
 
 Ajukan onboarding (modul daftar); lengkapi data penuh setelah aktif.
+
+## Konteks kerja actor (2026-10-28)
+
+`user_jabatan_id` dari payload tab atau `user_jabatan_list`. Tenant domain dari organisasi/instansi, bukan meta sesi.

@@ -50,3 +50,8 @@ export function canSubmitStatus(status) {
 export function canDeleteStatus(status) {
   return ['draft', 'dikembalikan', 'ditolak'].includes(status);
 }
+
+/** Boleh buat Purchase Request (approval RUP tidak wajib). */
+export function canCreateRequestStatus(status) {
+  return ['draft', 'disetujui'].includes(status);
+}

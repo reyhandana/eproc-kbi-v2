@@ -69,7 +69,7 @@ async function notify(knex: Knex, userId: string, judul: string, pesan: string, 
 export async function penetapanGet(knex: Knex, ctx: PtpCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PTP_MSG.REQUIRED));
     const ranking = await loadRanking(knex, tenantId, tahap.paket_id);
     const pen = await loadPenetapan(knex, tenantId, tahap.paket_id);
@@ -111,7 +111,7 @@ export async function penetapanGet(knex: Knex, ctx: PtpCtx, params: Record<strin
 export async function penetapanRekomendasi(knex: Knex, ctx: PtpCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PTP_MSG.REQUIRED));
     const vendorId = requireUuid(params.vendor_id, PTP_MSG.VENDOR_REQUIRED);
     const ranking = await loadRanking(knex, tenantId, tahap.paket_id);
@@ -149,7 +149,7 @@ export async function penetapanRekomendasi(knex: Knex, ctx: PtpCtx, params: Reco
 export async function penetapanSppUpload(knex: Knex, ctx: PtpCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PTP_MSG.REQUIRED));
     const info = validateVendorUpload('lampiran', params.file_name, params.file);
     const url = await saveVendorFile(`spp_${tahap.paket_id}`, info.purpose, info.ext, params.file as Buffer);
@@ -160,7 +160,7 @@ export async function penetapanSppUpload(knex: Knex, ctx: PtpCtx, params: Record
 export async function penetapanTetapkan(knex: Knex, ctx: PtpCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PTP_MSG.REQUIRED));
     const pen = await loadPenetapan(knex, tenantId, tahap.paket_id);
     if (!pen) {
@@ -205,7 +205,7 @@ export async function penetapanTetapkan(knex: Knex, ctx: PtpCtx, params: Record<
 export async function penetapanBatal(knex: Knex, ctx: PtpCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PTP_MSG.REQUIRED));
     const pen = await loadPenetapan(knex, tenantId, tahap.paket_id);
     if (!pen || !bisaBatal(pen.penetapan_status)) {

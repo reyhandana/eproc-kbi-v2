@@ -3,6 +3,7 @@
 // IMPORTS
 // ============================================================
 import { computed, onMounted, ref } from 'vue';
+import { useRequestWorkContext } from '@/composables/useRequestWorkContext';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
@@ -49,6 +50,17 @@ const toast = useToast();
 const { formatUserFacingError, formatDate } = useUtils();
 /** Toggle kartu ringkasan — default tersembunyi. */
 const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
+/** Konteks jabatan aktif (organisasi scope list). */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextReady,
+  workContextError,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useRequestWorkContext(props.moduleId);
 /** Paginasi server-side dengan default dari Konfigurasi Tampilan. */
 const { first, limit, rowsPerPageOptions } = useFwTablePagination();
 
@@ -116,6 +128,23 @@ const statusSelect = computed(() => [
   { label: 'Semua Status', value: '' },
   ...STATUS_ORDER.map((s) => ({ label: statusLabel(s), value: s })),
 ]);
+/** Opsi Select jabatan aktif (multi penempatan). */
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+/** v-model jabatan + reload list saat ganti organisasi. */
+const jabatanFilter = computed({
+  get: () => activeUserJabatanId.value,
+  set: (v) => {
+    setActiveUserJabatanId(v);
+    filterUnit.value = '';
+    first.value = 0;
+    void loadRows();
+  },
+});
 
 /** Kartu ringkasan. */
 const jumlahTotal = computed(() => Object.values(statusCounts.value).reduce((a, b) => a + Number(b), 0));
@@ -178,13 +207,13 @@ function tanggalText(row) {
 
 /** Parameter filter yang dikirim ke server. */
 function filterParams() {
-  return {
+  return withWorkContext({
     tahun: filterTahun.value || undefined,
     organisasi_id: filterUnit.value || undefined,
     jenis_pengadaan_id: filterJenis.value || undefined,
     status: filterStatus.value || undefined,
     keyword: appliedKeyword.value || undefined,
-  };
+  });
 }
 
 // ============================================================
@@ -193,6 +222,11 @@ function filterParams() {
 /** Muat daftar request sesuai filter, urutan, dan paginasi. */
 async function loadRows() {
   appliedKeyword.value = keyword.value.trim();
+  if (!workContextReady.value) {
+    rows.value = [];
+    total.value = 0;
+    return;
+  }
   if (!can('request_list')) {
     rows.value = [];
     total.value = 0;
@@ -312,9 +346,22 @@ async function exportCsv() {
 // ============================================================
 // LIFECYCLE
 // ============================================================
-onMounted(loadRows);
+/** Muat jabatan lalu daftar request. */
+async function initList() {
+  const ok = await loadJabatanOptions();
+  if (!ok) {
+    emit('error', workContextError.value || 'Penempatan jabatan belum siap.');
+    return;
+  }
+  emit('error', '');
+  await loadRows();
+}
 
-defineExpose({ reload: loadRows });
+onMounted(() => {
+  void initList();
+});
+
+defineExpose({ reload: loadRows, withWorkContext, workContextReady });
 </script>
 
 <template>
@@ -392,6 +439,20 @@ defineExpose({ reload: loadRows });
 
     <!-- ── Filter ── -->
     <section class="pl-filters">
+      <div v-if="needsJabatanPicker" class="pl-filter pl-filter--jabatan">
+        <label for="pl-f-jabatan">Jabatan aktif</label>
+        <Select
+          id="pl-f-jabatan"
+          v-model="jabatanFilter"
+          :options="jabatanSelect"
+          option-label="label"
+          option-value="value"
+          filter
+          size="small"
+          placeholder="Pilih jabatan aktif"
+          class="w-full"
+        />
+      </div>
       <div class="pl-filter">
         <label for="pl-f-tahun">Tahun</label>
         <Select id="pl-f-tahun" v-model="filterTahun" :options="tahunOptions" option-label="label" option-value="value" size="small" placeholder="Semua Tahun" class="w-full" @change="applyFilters" />

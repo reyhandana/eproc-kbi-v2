@@ -16,6 +16,7 @@ import {
     planSubmit,
     planUnitPicklist,
     planUpdate,
+    planUserJabatanList,
     type Ctx,
 } from '../_shared/eprocPlanService.js';
 
@@ -32,7 +33,9 @@ export async function handle(
 
     switch (key) {
         case 'data_list':
-            return dataList(knex, ctx);
+            return dataList(knex, ctx, params);
+        case 'user_jabatan_list':
+            return planUserJabatanList(knex, ctx, params);
         case 'plan_list':
             return planList(knex, ctx, params);
         case 'plan_get':

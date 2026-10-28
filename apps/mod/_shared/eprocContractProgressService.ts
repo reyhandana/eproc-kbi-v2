@@ -1,8 +1,9 @@
+import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { mapLegacyContractStatus } from './eprocContractHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
-import { resolveTenantId, type EprocCtx } from './eprocTenant.js';
+import { type EprocCtx } from './eprocTenant.js';
 import { ownVendorId } from './eprocTahapContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
@@ -76,10 +77,9 @@ function num(value: unknown): number {
     return Number.isFinite(parsed) ? parsed : 0;
 }
 
-/** tenant_id sesi, pesan pengguna bila meta belum lengkap. */
-function tenantOf(ctx: ProgressCtx): string {
+async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(PROGRESS_MSG.TENANT);
     }
@@ -491,7 +491,7 @@ function milestoneBase(knex: Knex, tenantId: string, scope: ProgressScope, hasPi
 /** Ringkasan akses modul: jumlah milestone dalam lingkup. */
 export async function dataList(knex: Knex, ctx: ProgressCtx) {
     await assertProgressTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const base = milestoneBase(knex, tenantId, scope, columns.pic);
@@ -512,7 +512,7 @@ export async function dataList(knex: Knex, ctx: ProgressCtx) {
 /** Daftar milestone berpaginasi plus ringkasan dan progres resmi bila satu kontrak. */
 export async function milestoneList(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = optionalId(params.contract_id, PROGRESS_MSG.CONTRACT_NOT_FOUND);
@@ -629,7 +629,7 @@ export async function milestoneList(knex: Knex, ctx: ProgressCtx, params: Record
 export async function milestoneUpsert(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, PROGRESS_MSG.EDIT_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireId(params.contract_id, PROGRESS_MSG.CONTRACT_NOT_FOUND);
@@ -726,7 +726,7 @@ export async function milestoneUpsert(knex: Knex, ctx: ProgressCtx, params: Reco
 export async function milestoneReorderWeights(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, PROGRESS_MSG.EDIT_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireId(params.contract_id, PROGRESS_MSG.CONTRACT_NOT_FOUND);
@@ -782,7 +782,7 @@ export async function milestoneReorderWeights(knex: Knex, ctx: ProgressCtx, para
 export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
     await assertGroups(knex, ctx.userId, SUBMITTER_GROUPS, PROGRESS_MSG.SUBMIT_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireId(params.contract_id, PROGRESS_MSG.CONTRACT_NOT_FOUND);
@@ -922,7 +922,7 @@ export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Recor
 export async function progressVerify(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
     await assertGroups(knex, ctx.userId, VERIFIER_GROUPS, PROGRESS_MSG.VERIFY_DENIED);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const reportId = requireId(params.progress_report_id, PROGRESS_MSG.NOT_FOUND);
@@ -1031,7 +1031,7 @@ export async function progressVerify(knex: Knex, ctx: ProgressCtx, params: Recor
 /** Daftar laporan progres dalam lingkup, beserta putusan terakhir. */
 export async function progressList(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = optionalId(params.contract_id, PROGRESS_MSG.CONTRACT_NOT_FOUND);

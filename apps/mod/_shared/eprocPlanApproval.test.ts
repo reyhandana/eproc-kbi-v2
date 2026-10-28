@@ -3,8 +3,9 @@ import { describe, it } from 'node:test';
 import {
     describeAktivitas,
     isInstanceTerminal,
+    isPlanItemSiap,
     mapInstanceStatusToPlanItem,
-    PLAN_ITEM_STATUS_SIAP,
+    PLAN_ITEM_STATUSES_SIAP,
     planSyncDecision,
 } from './eprocPlanApproval.js';
 
@@ -39,8 +40,11 @@ describe('planSyncDecision', () => {
 });
 
 describe('konstanta & terminal', () => {
-    it('status siap = disetujui', () => {
-        assert.equal(PLAN_ITEM_STATUS_SIAP, 'disetujui');
+    it('status siap = draft atau disetujui (approval tidak wajib)', () => {
+        assert.deepEqual([...PLAN_ITEM_STATUSES_SIAP], ['draft', 'disetujui']);
+        assert.equal(isPlanItemSiap('draft'), true);
+        assert.equal(isPlanItemSiap('Disetujui'), true);
+        assert.equal(isPlanItemSiap('menunggu_approval'), false);
     });
     it('isInstanceTerminal', () => {
         assert.equal(isInstanceTerminal('disetujui'), true);

@@ -1,105 +1,157 @@
-import type { DashboardSummary } from './dashboardModel.js';
-import { resolveDashboardPeriod } from './dashboardModel.js';
+/** Satu ember beban kerja PIC. */
+export type HomeBebanSection = {
+    key: string;
+    title: string;
+    percent: number;
+    complete: boolean;
+    count: number;
+};
 
-/** Dataset demo lengkap untuk preview dashboard di lingkungan development. */
-export function getDashboardSummaryDummy(params: Record<string, unknown> = {}): DashboardSummary {
-    const user = (params.user ?? {}) as Record<string, unknown>;
-    const period = resolveDashboardPeriod(params.now);
+/** Satu baris perlu tindakan. */
+export type HomeAction = {
+    key: string;
+    title: string;
+    desc: string;
+    badge: string;
+    severity: 'danger' | 'warn' | 'info';
+    module_id?: string;
+};
 
+/** Satu baris paket prioritas. */
+export type HomePaketRow = {
+    paket_id: string;
+    kode: string;
+    judul: string;
+    tahap: string;
+    tenggat: string | null;
+    status: string;
+    status_severity: 'success' | 'info' | 'warn' | 'secondary' | 'danger';
+};
+
+/** Satu baris antrian persetujuan. */
+export type HomeApprovalRow = {
+    id: string;
+    tipe_label: string;
+    judul: string;
+    created_at: string | null;
+    deep_link: string;
+};
+
+/** Satu baris aktivitas. */
+export type HomeActivityRow = {
+    title: string;
+    desc: string;
+    waktu: string;
+    severity: 'success' | 'info' | 'warn';
+};
+
+/** Payload beranda pengadaan (live dan dummy wajib sama). */
+export type ProcurementHomeSummary = {
+    data_source: 'live' | 'dummy';
+    is_dummy: boolean;
+    profile: {
+        display_name: string;
+        unit_nama: string;
+        last_login: string | null;
+    };
+    stats: {
+        paket_pic: number;
+        paket_pic_segera: number;
+        perlu_tindakan: number;
+        pending_approval: number;
+        paket_selesai_tahun: number;
+        nilai_hps_label: string;
+    };
+    beban_kerja: { percent: number; sections: HomeBebanSection[] };
+    perlu_tindakan: HomeAction[];
+    paket_prioritas: HomePaketRow[];
+    antrian_approval: HomeApprovalRow[];
+    aktivitas: HomeActivityRow[];
+};
+
+/** Data demo beranda PIC pengadaan. */
+export function getProcurementHomeSummaryDummy(
+    _params: Record<string, unknown>,
+): ProcurementHomeSummary {
     return {
-        profile: {
-            display_name: String(user.nama ?? user.username ?? 'Pengguna'),
-            username: String(user.username ?? ''),
-            avatar: user.avatar ? String(user.avatar) : null,
-            last_login: user.last_login ? String(user.last_login) : null,
-        },
-        period,
-        kpi: {
-            total_customers: 2458,
-            active_customers: 1872,
-            orders_this_month: 1362,
-            order_value_this_month: 3_750_000_000,
-        },
-        trend: {
-            labels: ['Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu'],
-            customers: [168, 194, 207, 231, 224, 248],
-            orders: [980, 1088, 1142, 1196, 1284, 1362],
-            revenue: [2_180_000_000, 2_420_000_000, 2_690_000_000, 3_020_000_000, 3_310_000_000, 3_750_000_000],
-        },
-        order_status: [
-            { key: 'DELIVERED', label: 'Selesai', count: 768, pct: 56.4, color: '#22a06b' },
-            { key: 'SHIPPED', label: 'Dikirim', count: 296, pct: 21.7, color: '#3b82f6' },
-            { key: 'PENDING', label: 'Menunggu', count: 214, pct: 15.7, color: '#f59e0b' },
-            { key: 'CANCELLED', label: 'Dibatalkan', count: 84, pct: 6.2, color: '#ef4444' },
-        ],
-        recent_orders: [
-            { order_number: 'ORD-2026-00821', customer_name: 'Budi Santoso', order_date: '2026-08-28', total_amount: 4_850_000, status: 'DELIVERED' },
-            { order_number: 'ORD-2026-00820', customer_name: 'Siti Nurhaliza', order_date: '2026-08-28', total_amount: 2_150_000, status: 'SHIPPED' },
-            { order_number: 'ORD-2026-00819', customer_name: 'Andi Wijaya', order_date: '2026-08-27', total_amount: 7_320_000, status: 'PENDING' },
-            { order_number: 'ORD-2026-00818', customer_name: 'Dewi Lestari', order_date: '2026-08-27', total_amount: 1_890_000, status: 'DELIVERED' },
-            { order_number: 'ORD-2026-00817', customer_name: 'Rudi Hartono', order_date: '2026-08-26', total_amount: 5_640_000, status: 'PROCESSING' },
-        ],
-        heatmap: {
-            available: true,
-            located_customers: 2148,
-            message: '',
-            points: [
-                { lat: -6.208, lon: 106.845, city: 'Jakarta', customer_count: 24, intensity: 1 },
-                { lat: -6.917, lon: 107.619, city: 'Bandung', customer_count: 18, intensity: 1 },
-                { lat: -7.257, lon: 112.752, city: 'Surabaya', customer_count: 16, intensity: 1 },
-                { lat: 3.595, lon: 98.672, city: 'Medan', customer_count: 11, intensity: 1 },
-                { lat: -5.147, lon: 119.432, city: 'Makassar', customer_count: 10, intensity: 1 },
-                { lat: -8.67, lon: 115.212, city: 'Denpasar', customer_count: 8, intensity: 1 },
-            ],
-        },
-        news: [
-            {
-                id: 1,
-                judul: 'Peningkatan layanan pelanggan kuartal ketiga',
-                ringkasan: 'Tim layanan mencatat peningkatan waktu respons dan kepuasan pelanggan.',
-                isi: '<p>Tim layanan menyelesaikan pembaruan SLA internal dan membuka kanal eskalasi baru untuk pelanggan prioritas.</p><p>Hasil awal menunjukkan waktu respons turun 18% dibanding kuartal sebelumnya.</p>',
-                jenis: 'berita',
-                publish_start: '2026-08-28T02:00:00.000Z',
-            },
-            {
-                id: 2,
-                judul: 'Pembaruan proses pemenuhan pesanan',
-                ringkasan: 'Alur pemrosesan baru membantu pesanan bergerak lebih cepat dan transparan.',
-                isi: '<p>Status pesanan kini diperbarui otomatis di setiap tahap pemenuhan sehingga tim operasional dapat memantau progres tanpa mengecek berkas manual.</p>',
-                jenis: 'berita',
-                publish_start: '2026-08-27T02:00:00.000Z',
-            },
-            {
-                id: 3,
-                judul: 'Program apresiasi pelanggan aktif',
-                ringkasan: 'Program apresiasi baru tersedia bagi pelanggan dengan aktivitas terbaik.',
-                isi: '<p>Program ini memberikan penghargaan berkala kepada pelanggan dengan frekuensi order tertinggi pada periode berjalan.</p>',
-                jenis: 'blog',
-                publish_start: '2026-08-26T02:00:00.000Z',
-            },
-        ],
-        announcements: [
-            {
-                id: 11,
-                judul: 'Pemeliharaan sistem terjadwal',
-                ringkasan: 'Pemeliharaan singkat dilakukan Sabtu pukul 22.00 WIB.',
-                isi: '<p>Layanan dapat mengalami gangguan singkat selama proses pemeliharaan. Mohon simpan pekerjaan penting sebelum jadwal dimulai.</p>',
-                jenis: 'pengumuman',
-                publish_start: '2026-08-27T00:00:00.000Z',
-                publish_end: '2026-08-31T23:59:59.000Z',
-            },
-            {
-                id: 12,
-                judul: 'Validasi data customer',
-                ringkasan: 'Mohon periksa kelengkapan profil customer sebelum akhir bulan.',
-                isi: '<p>Pastikan alamat, kontak, dan status aktif customer sudah sesuai agar proses order dan pelaporan bulanan berjalan lancar.</p>',
-                jenis: 'pengumuman',
-                publish_start: '2026-08-25T00:00:00.000Z',
-                publish_end: '2026-09-05T23:59:59.000Z',
-            },
-        ],
         data_source: 'dummy',
         is_dummy: true,
-        _dummy_note: 'Dataset demo halaman awal aplikasi.',
+        profile: {
+            display_name: 'Hari Wijaya',
+            unit_nama: 'Bagian Pengadaan',
+            last_login: '2026-10-26T08:15:00.000Z',
+        },
+        stats: {
+            paket_pic: 6,
+            paket_pic_segera: 2,
+            perlu_tindakan: 1,
+            pending_approval: 3,
+            paket_selesai_tahun: 4,
+            nilai_hps_label: 'Rp12,4 M',
+        },
+        beban_kerja: {
+            percent: 83,
+            sections: [
+                { key: 'draft_siap', title: 'Draft / siap', percent: 20, complete: false, count: 2 },
+                { key: 'berjalan', title: 'Berjalan', percent: 30, complete: false, count: 3 },
+                { key: 'evaluasi', title: 'Evaluasi', percent: 10, complete: false, count: 1 },
+                { key: 'selesai_tahun', title: 'Selesai tahun ini', percent: 40, complete: false, count: 4 },
+            ],
+        },
+        perlu_tindakan: [
+            {
+                key: 'tenggat-1',
+                title: 'Tenggat tahap evaluasi lewat',
+                desc: 'PKT-2026-0014 — Evaluasi teknis berakhir kemarin.',
+                badge: '1 hari lewat',
+                severity: 'danger',
+                module_id: 'paket',
+            },
+            {
+                key: 'approval-1',
+                title: '3 dokumen menunggu keputusan Anda',
+                desc: 'Ada antrian persetujuan yang belum ditindaklanjuti.',
+                badge: '3 tugas',
+                severity: 'warn',
+                module_id: 'inbox',
+            },
+        ],
+        paket_prioritas: [
+            {
+                paket_id: 'paket-demo-1',
+                kode: 'PKT-2026-0014',
+                judul: 'Pengadaan server aplikasi',
+                tahap: 'Evaluasi',
+                tenggat: '2026-10-26',
+                status: 'Evaluasi',
+                status_severity: 'warn',
+            },
+            {
+                paket_id: 'paket-demo-2',
+                kode: 'PKT-2026-0021',
+                judul: 'Jasa kebersihan kantor',
+                tahap: 'Pengumuman',
+                tenggat: '2026-11-02',
+                status: 'Berjalan',
+                status_severity: 'warn',
+            },
+        ],
+        antrian_approval: [
+            {
+                id: 'tugas-demo-1',
+                tipe_label: 'request',
+                judul: 'request · a19e0001',
+                created_at: '2026-10-26T04:00:00.000Z',
+                deep_link: '/m/request',
+            },
+        ],
+        aktivitas: [
+            {
+                title: 'Paket PKT-2026-0014 diperbarui',
+                desc: 'Status menjadi Evaluasi',
+                waktu: '26 Okt 2026',
+                severity: 'info',
+            },
+        ],
     };
 }

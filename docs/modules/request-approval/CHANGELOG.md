@@ -1,5 +1,46 @@
 # Changelog: request-approval
 
+## 2026-10-28 — kolom daftar: Konseptor + Anggaran
+
+### Changed
+- Kolom **HPS** diganti **Anggaran** (`request_pagu`, fallback HPS).
+- Kolom **Konseptor** (nama + jabatan snapshot) ditambah setelah **Unit**.
+- Filter Metode dihilangkan; ringkasan KPI memakai total anggaran menunggu.
+
+### Removed
+- Kolom **Metode** di tabel daftar (dan filter Metode).
+
+## 2026-10-28 — tinjau lewat request-view + tab Peninjauan
+
+### Changed
+- **Tinjau** membuka modul `request-view` (payload `approval_tugas_id`, `initial_tab: peninjauan`) alih-alih detail inline.
+- Logika `approval_get` / `approval_decide` dipindah ke `_shared/eprocRequestApprovalInbox.ts` (tetap diekspos di handler modul ini).
+- Setelah keputusan: event `fw:request-approval-decided` memuat ulang daftar.
+
+### Removed
+- Orkestrator tidak lagi memasang `RequestApprovalDetailView` di modul inbox.
+
+## 2026-10-28 — alur diawali konseptor
+
+### Changed
+- Timeline tugas diawali langkah **Konseptor** (user yang mengajukan).
+
+## 2026-10-28 — decide memakai user_jabatan_id
+
+### Fixed
+- `approval_decide` / aksi tugas meneruskan `user_jabatan_id` ke WME (tenant kolom dari organisasi jabatan).
+
+## 2026-10-28 — WME + aksi Verifikasi / routing HYBRID
+
+### Changed
+- Runtime tugas/timeline dari `workflow_*` (bukan `approval_*` + `md_alur`).
+- `approval_get` mengembalikan `available_actions` + `next_routing`; tombol primer **Setujui** atau **Verifikasi** menurut tipe node.
+- `approval_decide` menerima `verify` dan opsional `next_routing` (alihkan ke Unit Anggaran pada langkah Kepala Divisi).
+- SPEC: konfigurasi alur → modul `workflow`; hapus rujukan `master-alur-sistem`.
+
+### Removed
+- Ketergantungan dokumentasi/UI pada `md_alur_level` untuk nama langkah.
+
 ## 2026-10-23 — kolom No menggantikan checklist
 
 ### Changed

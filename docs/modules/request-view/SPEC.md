@@ -8,16 +8,19 @@
 
 ## Tujuan Modul
 
-Profil **baca** Purchase Request (detail satu tab). Tidak tampil di menu (`onmenu=0`); dibuka sebagai tab multi-instance dari daftar `request` lewat `openRequestView` (`payload.request_id`). Tanpa id → pesan “tidak ditemukan”.
+Profil **baca** Purchase Request (detail satu tab). Tidak tampil di menu (`onmenu=0`); dibuka sebagai tab multi-instance dari daftar `request` (atau inbox `request-approval`) lewat `openRequestView` (`payload.request_id`). Tanpa id → pesan “tidak ditemukan”.
 
-Mutasi form tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`request_submit`), **menghapus** request (draft / dikembalikan / ditolak), membuka form `request-edit` bila status masih dapat diubah, dan **mencetak** halaman. Layout mengikuti mockup detail PR: header + meta strip, Informasi Permintaan, Daftar Kebutuhan, Preferensi Pengadaan, Lampiran, Alur Persetujuan (stepper), Riwayat Aktivitas, footer Buat Procurement Requisition (aktif setelah disetujui). Form keputusan approver **bukan** tanggung jawab modul ini (`request-approval`).
+Mutasi form pemohon tidak ada di sini. Pemohon dapat **mengajukan** dari profil (`request_submit`), **menghapus** request (draft / dikembalikan / ditolak), membuka form `request-edit` bila status masih dapat diubah, **menyalin nomor**, dan **mencetak** halaman. Layout: page head, kartu identitas, 4 KPI, tabs SSOT (**Ringkasan** | **Daftar kebutuhan** | **Persetujuan** | **Riwayat aktivitas** | **Peninjauan** bila dari approval), footer Buat Procurement Requisition (aktif setelah disetujui; disembunyikan dari monitoring/approval).
+
+Dari **`request-approval`**: payload menyertakan `approval_tugas_id` + `initial_tab: peninjauan` → tab **Peninjauan** (form catatan + Tolak / Kembalikan / Setujui|Verifikasi) dibuka otomatis; aksi lewat `approval_get` / `approval_decide` di handler modul ini (`_shared/eprocRequestApprovalInbox`).
 
 ## Flow
 
-1. Daftar `request` memanggil `openRequestView({ request_id, request_judul })`.
-2. Handler `request_get` (plus sync approval) mengisi meta, informasi, kebutuhan (flat dari `lingkup`), calon vendor, lampiran, alur, dan aktivitas.
-3. Tombol Ubah → `useRequestEdit` (panel/tab).
+1. Daftar `request` memanggil `openRequestView({ request_id, request_judul })`. Inbox approval memanggil dengan `approval_tugas_id` + `initial_tab: 'peninjauan'`.
+2. Handler `request_get` (plus sync approval) mengisi meta, informasi, kebutuhan (flat dari `lingkup`), calon vendor, lampiran, alur, dan aktivitas. Baca diizinkan bila PR dalam scope jabatan/unit actor, **atau** user punya tugas WME pada PR, **atau** unit pengusul se-`instansi_id` (monitoring). Alur persetujuan **diawali Konseptor** (user yang mengajukan), lalu langkah atasan. Bila ada `approval_tugas_id`, muat juga `approval_get`.
+3. Tombol Ubah → `useRequestEdit` (panel/tab) — disembunyikan dari monitoring/approval.
 4. Proses Lanjutan → Ajukan (`request_submit`) / Hapus → event `fw:request-saved`.
+5. Tab Peninjauan → `approval_decide` → toast + `fw:request-approval-decided` + tutup tab kembali ke inbox.
 
 ### Status / state
 
@@ -29,7 +32,7 @@ Baca semua status. Edit/ajukan hanya `draft` / `dikembalikan`. Label `pending` =
 |------------|-------------------|
 | `developer` | Akses penuh (wajib) |
 | `unit-pemohon` | Baca + submit |
-| `approver` / `keu` / `kepatuhan` / `tim-pengadaan` | Baca |
+| `approver` / `tim-pengadaan` | Baca |
 
 ## Requirement yang Dicakup
 
@@ -58,9 +61,11 @@ Baca semua status. Edit/ajukan hanya `draft` / `dikembalikan`. Label `pending` =
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
 | `request` | dibuka dari daftar | `useRequestView` — bukan `module('request')` |
+| `request-approval` | dibuka dari inbox | `useRequestView('request-approval')` + `approval_tugas_id`; tab Peninjauan; kembali ke inbox |
 | `request-monitoring` | dibuka dari pantauan pengadaan | `useRequestView('request-monitoring')`; profil baca saja (tanpa ubah / proses lanjutan / buat paket); tombol kembali mengaktifkan modul itu |
 | `request-edit` | tombol Ubah | `useRequestEdit` + `useRbac('request-edit')` |
-| Tabel domain | baca | Knex `_shared/eprocRequestService` |
+| `procurement-paket-view` | (tidak dibuka dari hero) | data `proc_req` dari `request_get` tetap dipakai untuk badge proses pengadaan |
+| Tabel domain | baca | Knex `_shared/eprocRequestService` + `eprocRequestApprovalInbox` |
 
 Tidak boleh: impor handler modul lain, `module('request', …)` dari Vue.
 
@@ -79,6 +84,10 @@ Tidak boleh: impor handler modul lain, `module('request', …)` dari Vue.
 | `request_submit` | `request` | `submit` | Ajukan dari profil | `developer`, `unit-pemohon` | 1 |
 | `request_delete` | `request` | `delete` | Hapus request (draft / dikembalikan / ditolak) dari profil | `developer`, `unit-pemohon` | 1 |
 | `request_dokumen_list` | `request_dokumen` | `list` | Daftar lampiran | semua | 0 |
+| `approval_get` | `approval` | `get` | Konteks tugas untuk tab Peninjauan | `developer`, `approver`, `direksi`, `admin-sistem` | 0 |
+| `approval_decide` | `approval` | `decide` | Putuskan dari tab Peninjauan | sama | 1 |
+
+Registrasi tambahan: `docs/database/script/396_request-view_approval_actions.sql`.
 
 ## Event / Notifikasi
 
@@ -91,9 +100,11 @@ Tidak boleh: impor handler modul lain, `module('request', …)` dari Vue.
 
 - `eprocRequestService.ts` — `dataList`, `requestGet`, `requestSubmit`, `requestDokumenList`
 - `eprocRequestHelpers.ts`
+- `eprocRequestApprovalInbox.ts` — `approvalGet`, `approvalDecide` (tab Peninjauan)
 
 ## Bukan Tanggung Jawab Modul Ini
 
+- Daftar paginasi inbox approval — `request-approval`
 - Daftar paginasi — `request`
 - Wizard form, lampiran/tim/vendor mutasi — `request-edit`
 - Membentuk paket — `paket`

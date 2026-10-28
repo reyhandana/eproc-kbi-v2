@@ -1,4 +1,8 @@
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { isKualifikasiKode, KUAL_MSG, KUALIFIKASI_KODE } from '../_shared/eprocKualifikasiHelpers.js';
 import {
@@ -11,7 +15,6 @@ import {
     requireInt,
     requireUuid,
 } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -23,14 +26,11 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -144,8 +144,8 @@ async function getGlobalRow(
 }
 
 /** Ringkasan jumlah pemetaan metode–tahap tenant. */
-async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     const countTenant = async (table: string) => countIfTable(knex, table, { tenant_id: tenantId });
     return {
         metode_tahap: await countTenant(MD_TABLE.metodeTahap),
@@ -154,7 +154,7 @@ async function dataList(knex: Knex, ctx: Ctx) {
 
 /** Picklist metode pengadaan untuk daftar kiri + form pemetaan. */
 async function picklistMetode(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.metode))) {
         return [];
     }
@@ -199,7 +199,7 @@ async function picklistTahap(knex: Knex, params: Record<string, unknown>) {
 
 /** Daftar pemetaan metode–tahap. */
 async function metodeTahapList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.metodeTahap))) {
         const { page, limit } = parsePageLimit(params);
         return listResponse([], 0, page, limit);
@@ -276,7 +276,7 @@ async function assertKualifikasiTunggal(
 /** Tambah pemetaan tahap ke metode. */
 async function metodeTahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.metodeTahap);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     await getTenantRow(knex, MD_TABLE.metode, 'metode_id', requireUuid(params.metode_id, 'Metode belum dipilih.'), tenantId);
     await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', requireUuid(params.tahap_id, 'Tahap belum dipilih.'));
     const row = metodeTahapPayload(params, tenantId, ctx.userId);
@@ -296,7 +296,7 @@ async function metodeTahapInsert(knex: Knex, ctx: Ctx, params: Record<string, un
 
 /** Ubah urutan/wajib/default/tampil vendor. */
 async function metodeTahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.metode_tahap_id, 'Pemetaan belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.metodeTahap, 'metode_tahap_id', id, tenantId);
     const hasDefault = await knex.schema.hasColumn(MD_TABLE.metodeTahap, 'metode_tahap_default');
@@ -339,7 +339,7 @@ async function metodeTahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
 
 /** Hapus pemetaan metode–tahap. */
 async function metodeTahapDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.metode_tahap_id, 'Pemetaan belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.metodeTahap, 'metode_tahap_id', id, tenantId);
     await knex(MD_TABLE.metodeTahap).where({ metode_tahap_id: id, tenant_id: tenantId }).delete();
@@ -356,7 +356,7 @@ const masterDataPemetaanModule = {
 
         switch (key) {
             case 'data.list':
-                return dataList(knex, ctx);
+                return dataList(knex, ctx, params);
             case 'metode_tahap.list':
                 return metodeTahapList(knex, ctx, params);
             case 'metode_tahap.insert':
@@ -369,6 +369,8 @@ const masterDataPemetaanModule = {
                 return picklistMetode(knex, ctx, params);
             case 'picklist.tahap':
                 return picklistTahap(knex, params);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

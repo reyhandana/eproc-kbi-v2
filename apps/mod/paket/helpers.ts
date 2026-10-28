@@ -64,7 +64,7 @@ export const PAKET_MSG = {
     REQUEST_NOT_FOUND: 'Request tidak ditemukan.',
     REQUEST_STATUS: 'Paket hanya dapat dibentuk dari request yang sudah disetujui.',
     PLAN_ITEM_NOT_FOUND: 'Item rencana tidak ditemukan.',
-    PLAN_ITEM_STATUS: 'Paket dari rencana hanya dari RUP yang sudah disetujui.',
+    PLAN_ITEM_STATUS: 'Paket dari rencana hanya dari RUP berstatus draf atau disetujui.',
     METODE_REQUIRED: 'Metode pengadaan wajib dipilih untuk membentuk paket.',
     METODE_TAHAP_EMPTY:
         'Tidak ada tahap default pada metode ini. Tandai tahap sebagai default di Pemetaan Metode–Tahap.',

@@ -5,7 +5,7 @@ import { METODE_LABEL, VIEW_MSG, durasiMenit, ringkasanBaView } from './view-hel
 
 /** Detail baca-saja satu sesi beauty contest: informasi, jadwal, aktual, penyedia, kehadiran, penilaian, berkas, berita acara. */
 export async function viewGet(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const sid = requireUuid(params.beauty_contest_sesi_id, VIEW_MSG.REQUIRED);
 
     const s = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: sid, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;

@@ -2,6 +2,28 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — Grup approver-pengadaan
+
+### Added
+- Grup RBAC `approver-pengadaan` (Kepala Divisi Pengadaan) untuk Review Paket (`412`).
+
+### Changed
+- Otoritas Review Paket dipindah dari `tim-pengadaan` / `approver` ke `approver-pengadaan`.
+- User seed `hari` dipindah ke `approver-pengadaan`; `kadivpeng` mendapat grup itu (cabut `approver`).
+
+## 2026-10-28 — Review di detail paket (pola request)
+
+### Changed
+- Inbox hanya daftar; ikon mata membuka `procurement-paket-view` tab **Review** (hapus tombol Tinjau + detail inline).
+- Keputusan Publish / Koreksi kembali + catatan di panel Review (pola `request-view`).
+
+## 2026-10-28 — Review Paket (publish / koreksi)
+
+### Changed
+- Menu diaktifkan kembali sebagai **Review Paket** (`onmenu=1`, skrip `409`).
+- Alur WME `PROCUREMENT_REQUEST_APPROVAL`: START → Kepala Divisi Pengadaan → END.
+- Keputusan **Publish** menyinkronkan status paket ke `published` (siap masuk modul paket); UI hanya **Publish** + **Koreksi kembali**.
+
 ## 2026-10-25 — baca tabel paket + breakdown lingkup
 
 ### Changed

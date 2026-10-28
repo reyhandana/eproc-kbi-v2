@@ -6,6 +6,7 @@ import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
 import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useKatalogKontrakView } from '@/composables/useKatalogKontrakView';
 import { useKatalogPenawaranView } from '@/composables/useKatalogPenawaranView';
@@ -24,6 +25,27 @@ const MODULE_ID = 'katalog-marketplace-view';
 
 /** Dispatcher + toast. */
 const { module } = useApi();
+/** Konteks jabatan (dari payload tab atau picker otomatis). */
+const {
+    activeUserJabatanId,
+    withWorkContext,
+    loadJabatanOptions,
+    setActiveUserJabatanId,
+    workContextError,
+} = useActorWorkContext(MODULE_ID);
+/** API dengan user_jabatan_id. */
+function api(option, action, data = {}) {
+    return module(MODULE_ID, option, action, withWorkContext(data));
+}
+/** Siapkan jabatan dari payload atau daftar penempatan. */
+async function ensureWorkContext() {
+    const fromPayload = String(props.payload?.user_jabatan_id ?? '').trim();
+    if (fromPayload) {
+        setActiveUserJabatanId(fromPayload);
+        return true;
+    }
+    return loadJabatanOptions();
+}
 const toast = useToast();
 const { formatUserFacingError, formatRupiah } = useUtils();
 const modulesStore = useModulesStore();
@@ -87,7 +109,7 @@ async function loadDetail() {
     loading.value = true;
     pageError.value = '';
     try {
-        const res = await module(MODULE_ID, 'item', 'get', { katalog_item_id: id });
+        const res = await api('item', 'get', { katalog_item_id: id });
         const row = res.result?.result ?? res.result;
         detail.value = row;
         const mo = Number(row?.katalog_item_min_order ?? 1) || 1;
@@ -116,14 +138,17 @@ async function handleBeliLangsung() {
     }
     buying.value = true;
     try {
-        const res = await module(MODULE_ID, 'kontrak', 'beli_langsung', {
+        const res = await api('kontrak', 'beli_langsung', {
             katalog_item_id: itemId.value,
             qty: q,
         });
         toast.success(res.message || 'Pembelian langsung berhasil.');
         const created = res.result?.result ?? res.result;
         if (created?.katalog_kontrak_id) {
-            openKatalogKontrakView(created);
+            openKatalogKontrakView({
+                ...created,
+                user_jabatan_id: activeUserJabatanId.value || undefined,
+            });
         }
     } catch (e) {
         actionError.value = formatUserFacingError(e);
@@ -143,7 +168,7 @@ async function handleMintaPenawaran() {
     requesting.value = true;
     try {
         const nama = String(detail.value?.katalog_item_nama ?? 'produk katalog');
-        const res = await module(MODULE_ID, 'penawaran', 'create', {
+        const res = await api('penawaran', 'create', {
             katalog_item_id: itemId.value,
             qty: q,
             katalog_penawaran_judul: `Penawaran — ${nama}`,
@@ -152,7 +177,10 @@ async function handleMintaPenawaran() {
         toast.success(res.message || 'Permintaan penawaran dibuat.');
         const created = res.result?.result ?? res.result;
         if (created?.katalog_penawaran_id) {
-            openKatalogPenawaranView(created);
+            openKatalogPenawaranView({
+                ...created,
+                user_jabatan_id: activeUserJabatanId.value || undefined,
+            });
         }
     } catch (e) {
         actionError.value = formatUserFacingError(e);
@@ -163,7 +191,12 @@ async function handleMintaPenawaran() {
 
 watch(
     () => props.payload?.katalog_item_id,
-    () => {
+    async () => {
+        const ok = await ensureWorkContext();
+        if (!ok) {
+            pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+            return;
+        }
         void loadDetail();
     },
     { immediate: true },

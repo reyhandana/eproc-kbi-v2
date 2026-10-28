@@ -25,6 +25,8 @@ const props = defineProps({
   saving: { type: Boolean, default: false },
   /** Galat server di dalam dialog. */
   error: { type: String, default: '' },
+  /** Gabungkan user_jabatan_id ke payload API. */
+  withWorkContext: { type: Function, default: (p) => p ?? {} },
 });
 const emit = defineEmits(['update:visible', 'save']);
 
@@ -107,9 +109,9 @@ const summary = computed(() => {
 /** Muat pilihan penyedia. */
 async function loadVendors() {
   try {
-    const res = await module(props.moduleId, 'vendor', 'picklist', {
+    const res = await module(props.moduleId, 'vendor', 'picklist', props.withWorkContext({
       vendor_id: props.presetVendorId || undefined,
-    });
+    }));
     vendorOptions.value = unwrapList(res.result);
   } catch (e) {
     localError.value = formatUserFacingError(e);
@@ -145,7 +147,7 @@ async function pilihBerkas(file) {
       props.moduleId,
       'blacklist',
       'file_upload',
-      { vendor_id: vendorId.value },
+      props.withWorkContext({ vendor_id: vendorId.value }),
       { file },
     );
     const data = res.result?.result ?? res.result ?? {};

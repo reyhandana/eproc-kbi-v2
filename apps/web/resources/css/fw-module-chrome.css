@@ -22,13 +22,18 @@
  * Ubah jarak hanya lewat `--fw-content-padding` (base.css).
  * Dikecualikan: table/gantt/side scroll, page-title/alert/btn, pager.
  */
+/**
+ * Padding hanya pada kontainer gulir (pl-page / *-scroll).
+ * Jangan kena `.eproc-master-page` (wrapper shell, bukan gulir) — kalau ikut,
+ * padding dobel dengan `.pl-page` di dalamnya (agenda, fw-demo, UGM, …).
+ */
 .fw-content :is([class^='module-'], [class*=' module-']) :is(
   .pl-page,
   [class$='-page'],
   [class*='-page '],
   [class$='-scroll'],
   [class*='-scroll ']
-):not([class*='page-title']):not([class*='page-alert']):not([class*='page-btn']):not([class*='pager']):not([class*='empty-page']):not([class*='table-scroll']):not([class*='gantt-scroll']):not([class*='side-scroll']):not([class*='emoji-scroll']):not([class*='scroll-bottom']) {
+):not(.eproc-master-page):not([class*='page-title']):not([class*='page-alert']):not([class*='page-btn']):not([class*='pager']):not([class*='empty-page']):not([class*='table-scroll']):not([class*='gantt-scroll']):not([class*='side-scroll']):not([class*='emoji-scroll']):not([class*='scroll-bottom']) {
   padding: var(--fw-content-padding, 1rem);
   box-sizing: border-box;
 }

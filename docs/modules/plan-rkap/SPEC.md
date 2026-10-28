@@ -39,7 +39,6 @@ Kategori: `capex` | `opex`.
 | `unit-pemohon` | Melihat daftar dan menjalankan Sinkronkan |
 | `approver` | Melihat daftar dan menjalankan Sinkronkan |
 | `tim-pengadaan` | Melihat daftar dan menjalankan Sinkronkan |
-| `keu` | Melihat daftar dan menjalankan Sinkronkan |
 | `executive` | Melihat daftar dan menjalankan Sinkronkan |
 | `admin-sistem` | Melihat daftar dan menjalankan Sinkronkan |
 

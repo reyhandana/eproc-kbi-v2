@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import type { EprocCtx } from '../_shared/eprocTenant.js';
 import { viewGet } from './view-service.js';
 
 /** Context dispatcher modul. */
@@ -24,7 +25,7 @@ export async function handle(
         case 'data_list':
             return [];
         case 'view_get':
-            return viewGet(knex, ctx, params);
+            return viewGet(knex, ctx as EprocCtx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

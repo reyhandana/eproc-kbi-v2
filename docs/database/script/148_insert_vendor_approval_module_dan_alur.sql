@@ -14,7 +14,7 @@
 --   3) grup baru `kepatuhan` (Unit Kepatuhan) + anggota dummy dummy.kabag-adm
 --   4) alur dummy "Onboarding Penyedia": Kepala Subbagian Pemilihan Penyedia → Kepala Bagian Pelaksanaan Pengadaan
 --      (langkah Jabatan, sehingga pemohon tanpa jabatan seperti PIC penyedia tetap bisa mengajukan)
---   5) hak: vendor-approval → developer + approver; vendor_compliance_verify → developer, tim-pengadaan,
+--   5) hak: vendor-approval → developer (approver dicabut skrip 399); vendor_compliance_verify → developer, tim-pengadaan,
 --      admin-master-data, kepatuhan
 -- Idempoten: ON CONFLICT / WHERE NOT EXISTS. Eksekusi (setelah konfirmasi, rule 23):
 --   ./script/run-pg-sql.sh docs/database/script/148_insert_vendor_approval_module_dan_alur.sql
@@ -101,7 +101,7 @@ BEGIN
     $sql$, v_schema, v_tenant, v_alur, v_actor);
 
     -- 5) Hak akses.
-    FOREACH v_gid IN ARRAY ARRAY['developer', 'approver']
+    FOREACH v_gid IN ARRAY ARRAY['developer']
     LOOP
         EXECUTE format($sql$
             INSERT INTO %1$I.fw_group_has_modules (group_id, module_id, created_at, updated_at)

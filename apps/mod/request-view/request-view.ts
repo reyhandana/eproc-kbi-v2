@@ -1,5 +1,12 @@
 import type { Knex } from 'knex';
-import { dataList, requestDelete, requestDokumenList, requestGet, requestSubmit } from '../_shared/eprocRequestService.js';
+import {
+    dataList,
+    requestDelete,
+    requestDokumenList,
+    requestGet,
+    requestSubmit,
+} from '../_shared/eprocRequestService.js';
+import { approvalDecide, approvalGet } from '../_shared/eprocRequestApprovalInbox.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
 type Ctx = {
@@ -9,7 +16,7 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** Handler profil baca request (submit tetap di sini agar pemohon bisa ajukan dari detail). */
+/** Handler profil baca request (+ peninjauan approval bila dibuka dari inbox). */
 export async function handle(
     knex: Knex,
     ctx: Ctx,
@@ -22,7 +29,7 @@ export async function handle(
 
     switch (key) {
         case 'data_list':
-            return dataList(knex, ctx);
+            return dataList(knex, ctx, params);
         case 'request_get':
             return requestGet(knex, ctx, params);
         case 'request_delete':
@@ -31,6 +38,10 @@ export async function handle(
             return requestSubmit(knex, ctx, params);
         case 'request_dokumen_list':
             return requestDokumenList(knex, ctx, params);
+        case 'approval_get':
+            return approvalGet(knex, ctx, params);
+        case 'approval_decide':
+            return approvalDecide(knex, ctx, params);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

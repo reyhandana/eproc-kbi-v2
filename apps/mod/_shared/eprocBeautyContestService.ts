@@ -117,7 +117,7 @@ async function pesertaPaketIds(knex: Knex, tenantId: string, paketId: string): P
 /** Daftar tahap beauty contest → baris sesi (satu baris per penyedia) + kartu ringkasan (mengikuti filter kecuali status). */
 export async function sesiList(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 10);
     const keyword = String(params.keyword ?? '').trim();
     const tahun = Number(params.tahun) || null;
@@ -209,7 +209,7 @@ async function pilihSesiTahap(knex: Knex, tenantId: string, paketTahapId: string
  */
 export async function sesiGet(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const vendorActor = await isVendorActor(knex, ctx.userId);
     const ownId = vendorActor ? await ownVendorId(knex, ctx.userId) : null;
 
@@ -306,7 +306,7 @@ function nilaiSesi(params: Record<string, unknown>) {
  */
 export async function sesiUpsert(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const sesiParam = String(params.beauty_contest_sesi_id ?? '').trim();
 
     if (sesiParam) {
@@ -365,7 +365,7 @@ export async function sesiUpsert(knex: Knex, ctx: BcCtx, params: Record<string, 
 /** Batalkan sesi yang masih dijadwalkan: jadi riwayat, penyedia boleh dibuatkan sesi baru. */
 export async function sesiBatal(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const alasan = needText(params.alasan ?? params.dibatalkan_alasan, BC_MSG.BATAL_ALASAN);
     const sesi = await loadSesi(knex, tenantId, requireUuid(params.beauty_contest_sesi_id, BC_MSG.REQUIRED_FIELD));
     assertBolehDibatalkan(sesi.sesi_status);
@@ -383,7 +383,7 @@ export async function sesiBatal(knex: Knex, ctx: BcCtx, params: Record<string, u
 /** Mulai (dijadwalkan → berlangsung) atau selesaikan (berlangsung → selesai) sesi dari ruang kerja. */
 export async function sesiTransisi(knex: Knex, ctx: BcCtx, params: Record<string, unknown>, aksi: 'mulai' | 'selesai') {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const sesi = await loadSesi(knex, tenantId, requireUuid(params.beauty_contest_sesi_id, BC_MSG.REQUIRED_FIELD));
     const baru = nextSesiStatus(sesi.sesi_status, aksi);
     // Sesi hanya boleh dimulai saat tahap berjalan; menyelesaikan tidak bergantung status tahap.
@@ -447,7 +447,7 @@ async function resolveBaris(knex: Knex, ctx: BcCtx, tenantId: string, params: Re
 /** Kirim kehadiran (penyedia: miliknya; staf: atas nama penyedia sesi) dengan keterangan + bukti; menunggu verifikasi. */
 export async function presensiSet(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const sesi = await loadSesi(knex, tenantId, requireUuid(params.beauty_contest_sesi_id, BC_MSG.REQUIRED_FIELD));
     assertSesiBisaDiubah(sesi.sesi_status);
     // Penyedia hanya untuk sesinya sendiri; staf mengisi atas nama penyedia sesi.
@@ -479,7 +479,7 @@ export async function presensiSet(knex: Knex, ctx: BcCtx, params: Record<string,
 /** Panitia memverifikasi kehadiran: hadir / tidak hadir / ditolak (+ alasan); baris dibuat bila penyedia belum mengirim. */
 export async function presensiVerifikasi(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const status = pickEnum(params.status, PRESENSI_STATUS.filter((s) => s !== 'menunggu'), 'hadir', BC_MSG.STATUS_INVALID);
     const alasan = String(params.alasan ?? '').trim();
     requireAlasanFor(status, alasan);
@@ -502,7 +502,7 @@ export async function presensiVerifikasi(knex: Knex, ctx: BcCtx, params: Record<
 /** Panitia mengisi skor penyedia (opsional, ≥ 0) dan catatan/slot presentasi; baris dibuat bila belum ada. */
 export async function skorSet(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { id, sesi, row } = await resolveBaris(knex, ctx, tenantId, params);
     // Sesi dibatalkan tidak dinilai; sesi selesai masih boleh dikoreksi nilainya sebelum tahap ditutup.
     if (String(sesi.sesi_status) === 'dibatalkan') {
@@ -529,7 +529,7 @@ function bolehPaparan(sesi: Record<string, unknown>, jenis: unknown): boolean {
 /** Unggah berkas: `untuk=bukti` hanya mengembalikan URL (bukti presensi); selain itu disimpan sebagai berkas sesi. */
 export async function berkasUpload(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const sesi = await loadSesi(knex, tenantId, requireUuid(params.beauty_contest_sesi_id, BC_MSG.REQUIRED_FIELD));
     const info = validateVendorUpload('lampiran', params.file_name, params.file);
     // Penyedia: hanya bukti kehadiran, atau bahan paparan bila sesinya E-Beauty Contest yang masih aktif; folder penyedia sendiri.
@@ -564,7 +564,7 @@ export async function berkasUpload(knex: Knex, ctx: BcCtx, params: Record<string
 /** Hapus berkas sesi. */
 export async function berkasDelete(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.beauty_contest_berkas_id, BC_MSG.REQUIRED_FIELD);
     // Penyedia hanya boleh menghapus bahan paparan miliknya pada sesi E-Beauty Contest yang masih aktif.
     if (await isVendorActor(knex, ctx.userId)) {
@@ -594,7 +594,7 @@ export async function dataList(): Promise<unknown[]> {
  */
 export async function setupGet(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const sesiParam = String(params.beauty_contest_sesi_id ?? '').trim();
     const sesi = sesiParam ? await loadSesi(knex, tenantId, requireUuid(sesiParam, BC_MSG.REQUIRED_FIELD)) : null;
     const tahap = await loadTahap(knex, tenantId, requireUuid(sesi ? sesi.paket_tahap_id : params.paket_tahap_id, BC_MSG.REQUIRED_FIELD));

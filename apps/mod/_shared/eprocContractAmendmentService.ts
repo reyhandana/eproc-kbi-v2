@@ -30,7 +30,7 @@ type AmendmentColumns = {
 };
 
 /** Grup yang melihat seluruh portofolio tenant. */
-const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'executive', 'keu'] as const;
+const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'executive'] as const;
 
 /** Grup yang boleh mengajukan addendum. */
 const SUBMIT_GROUPS = ['developer', 'tim-pengadaan', 'contract-owner'] as const;
@@ -247,7 +247,7 @@ async function lockAmendmentSeries(knex: Knex, tenantId: string, contractId: str
 export async function amendmentList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertContractTable(knex);
     if (!(await knex.schema.hasTable('contract_amendment'))) return [];
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireUuid(params.contract_id, AMENDMENT_MSG.NOT_FOUND);
@@ -263,7 +263,7 @@ export async function amendmentSubmit(knex: Knex, ctx: Ctx, params: Record<strin
     await assertContractTable(knex);
     await assertAmendmentTable(knex);
     await assertGroups(knex, ctx.userId, SUBMIT_GROUPS, AMENDMENT_MSG.SUBMIT_DENIED);
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     if (scope.kind === 'vendor') throw errRbac(AMENDMENT_MSG.VENDOR);
     const columns = await loadColumns(knex);
@@ -334,7 +334,7 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
     await assertContractTable(knex);
     await assertAmendmentTable(knex);
     await assertGroups(knex, ctx.userId, APPROVE_GROUPS, AMENDMENT_MSG.DECIDE_DENIED);
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     if (scope.kind === 'vendor') throw errRbac(AMENDMENT_MSG.VENDOR);
     const columns = await loadColumns(knex);

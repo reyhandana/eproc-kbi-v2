@@ -16,10 +16,11 @@ Grup `developer` bawaan FW **tidak** di-insert ulang; tetap wajib mendapat akses
 
 ## Flow
 
-1. Skrip `docs/database/script/029_insert_eproc_groups.sql` men-seed 12 grup bisnis ke `fw_groups` (idempoten).
-2. Group sample FW existing (`admin`, `grp-staf`, `eo-*`, dll.) **tidak** dihapus atau di-update.
+1. Skrip `docs/database/script/029_insert_eproc_groups.sql` men-seed grup bisnis ke `fw_groups` (idempoten).
+2. Group sample FW existing (`admin`, `grp-staf`, `eo-*`, dll.) **tidak** dihapus atau di-update di 029.
 3. Assignment modul/action per grup dibuat **per plan modul** (bukan di skrip 029).
 4. Verifikasi manual: setelah user menjalankan skrip, cek daftar grup di modul `dev-user-groups`.
+5. Skrip `421` menghapus `keu`, `kepatuhan`, dan `penilai-vendor` (hak keuangan/evaluasi kinerja tetap di `tim-pengadaan`).
 
 ## Matriks Group → Modul (Tech Spec §7)
 
@@ -30,13 +31,13 @@ Grup `developer` bawaan FW **tidak** di-insert ulang; tetap wajib mendapat akses
 | `admin-master-data` | Admin Master Data | `master-data` |
 | `unit-pemohon` | Unit Pemohon/Pengusul | `rencana` (buat), `prakondisi` (ajukan), `usulan` (buat/submit) |
 | `approver` | Approver Prakondisi/Rencana/Usulan | `rencana` (approve), `prakondisi` (approve), `usulan` (approve) |
-| `tim-pengadaan` | Tim Pengadaan / UMU-PTI | `paket`, `tender`, `bidding`, `evaluasi`, `penetapan`, `kontrak` (pola B/C) |
-| `keu` / `kepatuhan` | Anggota Tim Kontrol (pluggable, opsional) | `usulan` (anggota tim), `evaluasi` (verifikasi/approval bersyarat) |
+| `approver-pengadaan` | Kepala Divisi Pengadaan | Review Paket; Monitoring PR; **Request Masuk** (`request-inbox` baca saja, tanpa buat paket); section **Procurement**, **Procurement Stage**, **Vendor Management**, **Dashboard** (`412`, `419`, `420`) |
+| `tim-pengadaan` | Tim Pengadaan / UMU-PTI | `paket`, `tender`, `bidding`, `evaluasi`, `penetapan`, `kontrak` (pola B/C); pembayaran/retensi; penilaian kinerja penyedia |
 | `tim-pemeriksa` | Tim Pemeriksa (pluggable, opsional) | `evaluasi` (approval BA) |
 | `legal` | Legal | `kontrak` (pola A — legal handoff) |
 | `pemeriksa-bast` | Pemeriksa BAST | `kontrak` (approval BAST, pola B) |
 | `vendor` | Vendor/Penyedia | `vendor` (profil sendiri), `tender` (lihat undangan/aanwijzing), `bidding` (submit ronde/lelang) — **akses dibatasi ke data miliknya** |
-| `executive` | Executive/Manajemen | `dashboard`, `laporan` (read-only) |
+| `executive` | Executive/Manajemen | Semua modul `dashboard*` + `contract-dashboard`, `inbox`, `request-monitoring` (Monitoring PR); panel `berita-view` untuk baca dari inbox |
 
 **Business Rule**: setiap modul baru wajib assign ke `developer` (akses penuh untuk development) + group bisnis relevan sesuai tabel di atas — ini bagian wajib dari skrip SQL registrasi modul (Tech Spec §8).
 
@@ -48,9 +49,7 @@ Grup `developer` bawaan FW **tidak** di-insert ulang; tetap wajib mendapat akses
 | `admin-master-data` | Admin Master Data | Master data eProcurement |
 | `unit-pemohon` | Unit Pemohon | Pengusul rencana/prakondisi/usulan |
 | `approver` | Approver | Approval prakondisi/rencana/usulan |
-| `tim-pengadaan` | Tim Pengadaan | Operasional paket hingga kontrak |
-| `keu` | Keuangan (pluggable) | Tim kontrol keuangan (opsional) |
-| `kepatuhan` | Kepatuhan (pluggable) | Tim kontrol kepatuhan (opsional) |
+| `tim-pengadaan` | Tim Pengadaan | Operasional paket hingga kontrak, pembayaran, penilaian kinerja |
 | `tim-pemeriksa` | Tim Pemeriksa | Approval BA evaluasi (opsional) |
 | `legal` | Legal | Handoff kontrak pola A |
 | `pemeriksa-bast` | Pemeriksa BAST | Approval BAST pola B |

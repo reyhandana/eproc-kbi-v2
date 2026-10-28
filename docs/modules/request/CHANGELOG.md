@@ -1,5 +1,72 @@
 # Changelog: request
 
+## 2026-10-28 — hapus aktor keu/kepatuhan
+
+### Removed
+
+- Aktor baca `keu` dan `kepatuhan` (grup dihapus, skrip `421`).
+
+## 2026-10-28 — WME origin Unit Pemohon
+
+### Changed
+- Snapshot `origin_unit_id` saat ajukan memakai `pengusul_organisasi_id` (Unit Pemohon), fallback unit jabatan login.
+
+## 2026-10-28 — ajukan: user_jabatan_id (bukan tenant meta)
+
+### Fixed
+- `request_submit` / WME memakai `user_jabatan_id` → tenant konfigurasi dari organisasi/instansi jabatan. Bukan `fw_users.meta.tenant_id`.
+
+## 2026-10-28 — perbaikan simpan update (UUID organisasi seed)
+
+### Fixed
+- `request_update` gagal `Lengkapi isian yang wajib` bila `organisasi_id` login memakai UUID seed (mis. segmen `fa8c`) — validasi UUID diselaraskan format PostgreSQL.
+
+## 2026-10-28 — pemisahan login vs Unit Pemohon
+
+### Added
+- Kolom `pengusul_organisasi_id` / `pengusul_organisasi_nama` — skrip `390_alter_request_pengusul_organisasi.sql` (+ backfill dari `organisasi_*` lama).
+
+### Changed
+- Stempel login: `user_jabatan_id` / `user_id` / `jabatan_*` / `organisasi_*` dari penempatan aktif.
+- Stempel Unit Pemohon picklist → `pengusul_*`; list `unit_nama` join ke pengusul.
+
+## 2026-10-28 — actor helper (rule 33)
+
+### Changed
+- `requestOrganisasiPicklist` → `picklistOrganisasiForActor`; fallback unit → `getActorJabatanContext`.
+- `eprocRequestWorkContext` resolve/picklist penempatan lewat `getActorJabatanContext` (+ tenant dari organisasi/instansi).
+
+## 2026-10-28 — scope list by jabatan_id
+
+### Changed
+- `request_list` / get / hapus di-scope **`jabatan_id`** (rekan se-jabatan melihat PR yang sama), bukan `user_jabatan_id` / hanya pembuat; fallback `organisasi_id`.
+- Backfill snapshot seed: skrip `389_backfill_request_jabatan_snapshot.sql`.
+
+## 2026-10-28 — snapshot konteks pengusul
+
+### Added
+- Kolom historis di `request`: `user_id`, `jabatan_id`, `jabatan_nama`, `organisasi_nama` (+ `user_jabatan_id` bila belum) — skrip `388`.
+- RBAC `user_jabatan_list` untuk modul `request` dan `request-edit`.
+
+### Changed
+- Insert/update stempel snapshot dari `RequestWorkContext`; Unit Pemohon di `request-edit` memakai penempatan jabatan.
+
+## 2026-10-28 — konteks user_jabatan_id
+
+### Added
+- Action `user_jabatan_list`; composable web `useRequestWorkContext`; Select jabatan aktif bila user punya lebih dari satu penempatan.
+- Kolom `request.user_jabatan_id`; helper `eprocRequestWorkContext.ts`.
+
+### Changed
+- List/filter/mutasi request di-scope `organisasi_id` dari jabatan terpilih; nomor PR per organisasi+tahun.
+- Hapus penyimpanan `tenant_id` pada tabel domain `request*` (DDL skrip 386).
+
+## 2026-10-28 — WME hard-cut
+
+### Changed
+- `request_submit` memakai Workflow Management Engine (`PURCHASE_REQUEST_APPROVAL`); konteks `amount` / `origin_unit_id` dari HPS dan unit pemohon.
+- SPEC: hapus rujukan `md_alur` / `master-alur-sistem` / `approval_matrix` sebagai sumber langkah.
+
 ## 2026-10-23 — kolom No menggantikan checklist
 
 ### Changed

@@ -14,10 +14,23 @@ MVP mengasumsikan `request_form=standalone_form`. Bentuk `embedded_in_letter` (s
 
 ## Flow
 
+### Konteks kerja — `user_jabatan_id` + scope `jabatan_id`
+
+1. Konteks create/simpan = penempatan jabatan aktif (`user_jabatan`, `active = 1`): payload `user_jabatan_id` → resolve `organisasi_id`, `jabatan_id`, snapshot nama.
+2. **Stempel kolom `request` (simpan):**
+   | Kolom | Sumber |
+   |-------|--------|
+   | `user_jabatan_id` / `user_id` / `jabatan_id` / `jabatan_nama` / `organisasi_id` / `organisasi_nama` | Jabatan & unit **login** aktif |
+   | `pengusul_organisasi_id` / `pengusul_organisasi_nama` | Picklist **Unit Pemohon** (jalur hierarki) |
+3. **Visibilitas list/get/mutasi** memakai **`request.jabatan_id`** (jabatan login pengusul). Dua orang dengan `jabatan_id` sama melihat PR yang sama. Fallback: `organisasi_id` bila kolom jabatan belum ada.
+4. User dengan **satu** penempatan aktif: dipilih otomatis. **Lebih dari satu**: Select jabatan aktif di daftar; Unit Pemohon di form = organisasi hierarki.
+5. Action `user_jabatan_list`: `flag=placements` (konteks kerja) atau `flag=hierarchy` (Unit Pemohon = organisasi saja) — rule **`33`**.
+6. Master data / `tenant_config` / audit: `config_tenant_id` dari penempatan login. Nomor PR per `organisasi_id` (unit **login**)+tahun.
+
 ### Onboarding flag
 
 1. Admin Sistem mengatur `request_form`, `plan_type`, dan ekstensi `plan_binding` / `request_hps_tim_otomatis` di `config-engine`.
-2. Handler request memanggil `loadFlags(knex, tenantId)` (+ baca JSON ekstensi) — **bukan** `module('config-engine', …)`.
+2. Handler request memanggil `loadFlags(knex, configTenantId)` dari konteks jabatan (+ baca JSON ekstensi) — **bukan** `module('config-engine', …)`.
 3. Bila `request_form != standalone_form` (MVP): mutasi ditolak dengan pesan jelas.
 
 ### CRUD request (draft)
@@ -72,13 +85,13 @@ Tidak memotong saldo bila approval bisa ditolak tanpa pernah reserve (mis. loose
 
 ### Nomor & hapus
 
-- Nomor kosong saat insert → `PR-{tahun}-{urut 4 digit}` (tahun dari tanggal pengajuan; urut = angka akhir tertinggi + 1 per tenant+tahun, `pg_advisory_xact_lock`). Isi manual tetap diterima.
+- Nomor kosong saat insert → `PR-{tahun}-{urut 4 digit}` (tahun dari tanggal pengajuan; urut = angka akhir tertinggi + 1 per **organisasi** + tahun, `pg_advisory_xact_lock`). Isi manual tetap diterima.
 - `request_delete`: hanya `draft`/`dikembalikan`/`ditolak`; saldo dilepas bila `request_saldo_reserved`; hapus anak lalu header dalam satu transaksi.
 
 ### Submit & approval
 
-1. `request_submit`: validasi field wajib + pagu + justifikasi; kunci edit; status `pending`; `startApproval(tipeDokumen: 'request', nilai: HPS)` — alur berjenjang dipilih dari master alur sistem (flag `request`, rentang nilai = HPS), fallback `approval_matrix`.
-2. Sync terminal pada `request_list` / `request_get`: baca `approval_instance` → `disetujui` \| `ditolak` \| `dikembalikan` (+ release/commit saldo).
+1. `request_submit`: validasi field wajib + pagu + justifikasi; kunci edit; status `pending`; `startApproval(tipeDokumen: 'request', nilai: HPS, user_jabatan_id)` → Workflow Management Engine (`PURCHASE_REQUEST_APPROVAL`, context `amount` / `origin_unit_id` = Unit Pemohon `pengusul_organisasi_id` bila ada). Tenant kolom `workflow_*` diisi dari organisasi/instansi penempatan jabatan — payload tidak memakai `tenant_id`. Definisi langkah dikelola modul `workflow` (bukan `md_alur`). Resolver hierarki memakai jalur `organisasi_kode` (rule **33**).
+2. Sync terminal pada `request_list` / `request_get`: baca instance WME → `disetujui` \| `ditolak` \| `dikembalikan` (+ release/commit saldo).
 3. **Satu request `disetujui` = satu paket** — pembentukan paket di Plan 09.
 
 ### Status / state
@@ -95,8 +108,6 @@ Tidak memotong saldo bila approval bisa ditolak tanpa pernah reserve (mis. loose
 | `developer` | Akses penuh semua action (wajib) |
 | `unit-pemohon` | CRUD draft, dokumen, submit, picklist |
 | `approver` | Baca daftar/detail/picklist; keputusan lewat approval engine |
-| `keu` | Baca |
-| `kepatuhan` | Baca |
 | `tim-pengadaan` | Baca (pantau request approved sebelum/saat bentuk paket) |
 
 ## Requirement yang Dicakup

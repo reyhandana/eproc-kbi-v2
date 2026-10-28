@@ -137,7 +137,7 @@ function assertEditable(sub: Record<string, unknown> | null, pem: Record<string,
 async function workContext(knex: Knex, ctx: PnwCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     const vendorId = requireUuid(params.vendor_id, PNW_MSG.REQUIRED_FIELD);
     const sub = await loadLastSubmission(knex, tenantId, tahap.paket_id, vendorId);
@@ -148,7 +148,7 @@ async function workContext(knex: Knex, ctx: PnwCtx, params: Record<string, unkno
 /** Daftar tahap pemasukan SPH lintas paket + kartu ringkasan (mengikuti filter kecuali status). */
 export async function tahapList(knex: Knex, ctx: PnwCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 10);
     const keyword = String(params.keyword ?? '').trim();
     const tahun = Number(params.tahun) || null;
@@ -310,7 +310,7 @@ export async function penawaranDokumenUpload(knex: Knex, ctx: PnwCtx, params: Re
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SPH_MSG.VENDOR_ONLY);
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -335,7 +335,7 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SPH_MSG.VENDOR_ONLY);
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -502,7 +502,7 @@ export async function penawaranRincianImport(knex: Knex, ctx: PnwCtx, params: Re
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SPH_MSG.VENDOR_ONLY);
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -550,7 +550,7 @@ export async function penawaranRincianTemplate(knex: Knex, ctx: PnwCtx, params: 
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SPH_MSG.VENDOR_ONLY);
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -576,7 +576,7 @@ export async function dataList(): Promise<unknown[]> {
 /** Detail tahap: paket, ronde, dan peserta + status pemeriksaan (harga disamarkan selama tersegel). */
 export async function tahapGet(knex: Knex, ctx: PnwCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     if (await isVendorActor(knex, ctx.userId)) {
         return tahapGetPenyedia(knex, ctx, tenantId, tahap);
@@ -634,7 +634,7 @@ export async function tahapGet(knex: Knex, ctx: PnwCtx, params: Record<string, u
 export async function submissionBuka(knex: Knex, ctx: PnwCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     const closed = (await knex('bidding_ronde as r')
         .join('paket_tahap as pt', 'pt.paket_tahap_id', 'r.paket_tahap_id')

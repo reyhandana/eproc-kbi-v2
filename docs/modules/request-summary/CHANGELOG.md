@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — scope se-instansi
+
+### Fixed
+- `summary_list` tidak lagi memakai scope jabatan/unit pribadi; item dari semua PR `disetujui` se-`instansi_id` penempatan actor.
+
 ## 2026-10-22 — tombol Detail PR
 
 ### Added

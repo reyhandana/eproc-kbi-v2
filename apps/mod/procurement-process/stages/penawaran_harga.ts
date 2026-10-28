@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import {
+    resolveActorTenantId,
+} from '../../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../../_shared/eprocAudit.js';
 import { MD_TABLE } from '../../_shared/eprocMdHelpers.js';
 import {
@@ -8,7 +11,7 @@ import {
     parseKerahasiaan,
     type BiddingKerahasiaan,
 } from '../../_shared/eprocPenawaranHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../../_shared/eprocTenant.js';
+import { type EprocCtx } from '../../_shared/eprocTenant.js';
 import { errValidate } from '../../_shared/fwUserFacingErrors.js';
 import { item } from './checklist.js';
 import { kpiCard, pesertaPaket, pill, PAKET_AKTIF, PROCESS_MSG, UUID_RE, collectOpenBlockers, fetchTahap, safe } from '../stage-common.js';
@@ -397,7 +400,7 @@ export async function loadPenawaranInput(c: StageContext): Promise<PenawaranInpu
 
 /** Ringkasan operasional panel Bidding (pengaturan, register, partisipasi). */
 export async function penawaranRingkas(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);
@@ -518,7 +521,7 @@ export async function penawaranRingkas(knex: Knex, ctx: EprocCtx, params: Record
 
 /** Simpan pengaturan & jadwal Bidding. */
 export async function penawaranSimpan(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!UUID_RE.test(paketId) || !UUID_RE.test(tahapId)) throw errValidate(PROCESS_MSG.TAHAP_REQUIRED);
@@ -608,7 +611,7 @@ export async function penawaranSimpan(knex: Knex, ctx: EprocCtx, params: Record<
 
 /** Finalisasi pembukaan (subproses): satu file membuka harga; dua file hanya teknis. */
 export async function penawaranBuka(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!UUID_RE.test(paketId) || !UUID_RE.test(tahapId)) throw errValidate(PROCESS_MSG.TAHAP_REQUIRED);

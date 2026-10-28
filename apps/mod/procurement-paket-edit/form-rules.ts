@@ -1,3 +1,5 @@
+import { formatRequiredFieldsMessage } from '../_shared/eprocFormValidation.js';
+
 /** Mode simpan form Buat Paket: draf (isian minimal) atau lanjutkan (siap diajukan di detail). */
 export type ProcReqSaveMode = 'draft' | 'lanjut';
 
@@ -7,7 +9,7 @@ export type ProcReqFormValues = {
     tahun_anggaran?: unknown;
     organisasi_id?: unknown;
     item_count?: unknown;
-    /** True bila semua sumber punya qty alokasi > 0 dan tidak melebihi sisa. */
+    /** True bila semua sumber punya qty alokasi > 0 (boleh melebihi sisa PR). */
     alokasi_valid?: unknown;
     metode_id?: unknown;
     jenis_pengadaan_id?: unknown;
@@ -45,14 +47,14 @@ export const PROC_REQ_FORM_SECTIONS: readonly ProcReqFormSection[] = [
         title: 'Konsolidasi Item PR',
         fields: [
             { key: 'item_count', label: 'Minimal satu item PR' },
-            { key: 'alokasi_valid', label: 'Jumlah alokasi sesuai sisa' },
+            { key: 'alokasi_valid', label: 'Jumlah alokasi lebih dari nol' },
         ],
     },
     {
         key: 'informasi',
         title: 'Informasi Paket',
         fields: [
-            { key: 'proc_req_judul', label: 'Nama paket' },
+            { key: 'proc_req_judul', label: 'Nama Kegiatan' },
             { key: 'jenis_pengadaan_id', label: 'Jenis pengadaan' },
             { key: 'proc_req_prioritas', label: 'Prioritas' },
             { key: 'metode_id', label: 'Metode pengadaan' },
@@ -151,7 +153,7 @@ export function evaluateForm(values: ProcReqFormValues): {
 /** Validasi sebelum pindah dari langkah informasi. */
 export function validateStepInformasi(values: ProcReqFormValues): string | null {
     if (!isFilled('proc_req_judul', values.proc_req_judul)) {
-        return 'Nama paket wajib diisi.';
+        return formatRequiredFieldsMessage(['Nama Kegiatan']);
     }
     if (String(values.struktur_lingkup ?? '') === 'multi') {
         const err = values.lingkup_error;
@@ -179,7 +181,7 @@ export function validateStepKonsolidasi(values: ProcReqFormValues): string | nul
         return 'Pilih minimal satu item Purchase Request.';
     }
     if (values.alokasi_valid !== true) {
-        return 'Jumlah alokasi harus lebih dari nol dan tidak melebihi sisa pada sumbernya.';
+        return 'Jumlah alokasi harus lebih dari nol.';
     }
     return null;
 }
@@ -202,8 +204,14 @@ export function validateForSave(values: ProcReqFormValues, mode: ProcReqSaveMode
 /** Satu sumber alokasi item (PR) dengan jumlah dialokasikan dan sisa yang boleh diambil. */
 export type ItemPrSumber = { qty_alokasi?: unknown; sisa_qty?: unknown };
 
-/** Isian satu item ProcReq yang divalidasi di dialog ubah item. */
-export type ItemPrValues = { nama?: unknown; harga_satuan?: unknown; sources?: ItemPrSumber[] };
+/** Isian satu item ProcReq yang divalidasi di dialog ubah/tambah item. */
+export type ItemPrValues = {
+    nama?: unknown;
+    harga_satuan?: unknown;
+    /** Qty langsung untuk item tambahan (tanpa sumber PR). */
+    qty?: unknown;
+    sources?: ItemPrSumber[];
+};
 
 /** Validasi item ProcReq sebelum kembali ke tabel: pesan galat untuk pengguna, atau null bila valid. */
 export function validateItemPr(item: ItemPrValues): string | null {
@@ -215,19 +223,23 @@ export function validateItemPr(item: ItemPrValues): string | null {
         return 'Harga satuan tidak boleh negatif.';
     }
     const sumber = item.sources ?? [];
+    if (sumber.length === 0) {
+        const q = Number(item.qty ?? 0);
+        if (!Number.isFinite(q) || q <= 0) {
+            return 'Jumlah harus lebih dari nol.';
+        }
+        return null;
+    }
     let total = 0;
     for (const s of sumber) {
         const q = Number(s.qty_alokasi ?? 0);
         if (!Number.isFinite(q) || q < 0) {
             return 'Jumlah tidak valid.';
         }
-        const sisa = Number(s.sisa_qty);
-        if (Number.isFinite(sisa) && q > sisa + 1e-9) {
-            return `Jumlah melebihi sisa yang tersedia (${sisa}).`;
-        }
+        // Pengadaan boleh melebihi sisa/diminta PR; yang penting qty > 0 dan PR tertutup (≥ diminta).
         total += q;
     }
-    if (sumber.length > 0 && total <= 0) {
+    if (total <= 0) {
         return 'Jumlah harus lebih dari nol.';
     }
     return null;

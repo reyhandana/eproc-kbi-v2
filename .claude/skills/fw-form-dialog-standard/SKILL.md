@@ -39,6 +39,7 @@ Berlaku untuk **semua modal input** (tambah/ubah data). `AppModalDialog` tetap d
 ## Aturan perilaku
 
 - Validasi wajib-isi sebelum kirim → `error` dialog; galat server → `error` dialog; sukses → tutup dialog, muat ulang daftar, `toast.success`.
+- **Pesan isian wajib** harus menyebut label field yang kosong: `formatRequiredFieldsMessage` dari `apps/mod/_shared/eprocFormValidation.ts` → contoh `Lengkapi isian yang wajib: Nomor NIB, Tanggal Terbit.` — rule **`.cursor/rules/fw/34_addon_form-pesan-isian-wajib.mdc`**. Jangan toast/error generik tanpa daftar field.
 - Tombol simpan label spesifik ("Simpan NIB"), ikon centang; Batal di kiri.
 - Jangan membuat varian visual baru di modul; kebutuhan khusus lewat slot / `summary-extra`. Jangan mengubah `AppFormDialog`/`AppFileDropzone` tanpa memperbarui skill ini.
 - Dialog satu kolom sederhana (satu-dua isian) boleh `AppModalDialog` `size="md"`.

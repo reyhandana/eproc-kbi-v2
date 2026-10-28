@@ -18,7 +18,7 @@ Acuan UI: `apps/mod/dev-ref-dashboard-customer/`; pola header / section title / 
 
 1. Pengguna membuka **Kinerja Penyedia** dari section `005;Dashboard`.
 2. UI memanggil `data_list` untuk opsi filter, `stats_summary` untuk agregat, dan `list_ranking` untuk tabel berhalaman.
-3. Handler mengotorisasi action, menyelesaikan `tenant_id` sesi, lalu facade memilih sumber `live` atau `dummy` yang diizinkan.
+3. Handler mengotorisasi action, menyelesaikan tenant konfigurasi dari jabatan aktif (`resolveActorTenantId` + `user_jabatan_id`), lalu facade memilih sumber `live` atau `dummy` yang diizinkan. Bukan `fw_users.meta.tenant_id`.
 4. Tahun memakai tanggal kunci penilaian (cadangan tanggal dibuat). Jenis dan kata kunci nama/kode menyaring populasi. Predikat dihitung dari rata-rata `total_score` per penyedia.
 5. Kartu predikat dan donut mengabaikan filter predikat supaya sebaran tetap utuh. Daftar, tren, indikator, dan tabel mengikuti predikat yang dipilih.
 6. Batang jenis mengabaikan filter jenis. Antrean yang belum dikunci memakai tahun tanggal dibuat dan tidak memakai predikat, karena penilaian itu belum punya nilai final.
@@ -39,7 +39,7 @@ Hanya penilaian `finalized` dengan nilai terisi. Rata-rata per penyedia:
 
 | Grup | Baris yang terlihat |
 |------|---------------------|
-| `developer`, `admin-sistem`, `tim-pengadaan`, `executive`, `penilai-vendor` | Seluruh tenant |
+| `developer`, `admin-sistem`, `tim-pengadaan`, `executive` | Seluruh tenant |
 | `contract-owner` tanpa grup di atas | Penilaian pada kontrak yang `pic_user_id`-nya adalah pengguna login |
 | Selain itu | Keadaan kosong dengan ajakan menghubungi administrator |
 
@@ -48,7 +48,6 @@ Hanya penilaian `finalized` dengan nilai terisi. Rata-rata per penyedia:
 | `group_id` | Hak |
 |------------|-----|
 | `developer` | Semua action |
-| `penilai-vendor` | Semua action baca |
 | `tim-pengadaan` | Semua action baca |
 | `executive` | Semua action baca |
 | `admin-sistem` | Semua action baca |
@@ -100,6 +99,7 @@ Tidak ada. Modul lain tidak memanggil action dashboard ini.
 | `data_list` | `data` | `list` | Opsi tahun, predikat, jenis, dan lingkup | enam grup aktor | 0 |
 | `stats_summary` | `stats` | `summary` | Kartu, chart, daftar singkat, dan insight | enam grup aktor | 0 |
 | `list_ranking` | `list` | `ranking` | Peringkat penyedia berhalaman | enam grup aktor | 0 |
+| `user_jabatan_list` | `user_jabatan` | `list` | Penempatan jabatan aktif untuk konteks kerja / tenant konfigurasi | enam grup aktor | 0 |
 
 ## Event / Notifikasi
 
@@ -107,7 +107,7 @@ Tidak ada. Dashboard tidak menulis notifikasi atau audit.
 
 ## Dependensi Helper `_shared`
 
-- `eprocTenant.ts` — tenant sesi
+- `eprocRequestWorkContext.ts` — `resolveActorTenantId` + `userJabatanListForModule` (tenant dari organisasi/instansi jabatan aktif)
 - `fwModuleHelpers.ts` — pagination dan escape pencarian
 - `fwUserFacingErrors.ts` — pesan validasi yang ramah pengguna
 

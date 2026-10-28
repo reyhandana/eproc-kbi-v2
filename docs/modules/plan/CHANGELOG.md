@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — list/picklist tanpa meta tenant_id
+
+### Changed
+- `plan_list` / get / mutasi / picklist memakai `resolveRequestWorkContext` (`config_tenant_id` + scope `jabatan_id` pada header `plan`).
+- UI daftar: Select **Jabatan aktif** bila user punya >1 penempatan (`useActorWorkContext`); action `user_jabatan_list` (skrip `394`).
+
+## 2026-10-28 — konteks jabatan di header plan
+
+### Added
+- Kolom `plan.user_id`, `organisasi_id`, `user_jabatan_id`, `jabatan_id`, plus snapshot `jabatan_nama` / `organisasi_nama` (skrip `387`).
+- Header baru diisi dari penempatan jabatan aktif (pola sama `request`); find-or-create per tenant+tahun+tipe+organisasi.
+
+## 2026-10-28 — picklist RUP tanpa wajib Disetujui
+
+### Changed
+- Approval RUP tetap opsional; paket berstatus **`draft` atau `disetujui`** muncul di picklist request/paket dan boleh **Buat Purchase Request** dari detail.
+- Konstanta siap pakai: `PLAN_ITEM_STATUSES_SIAP` / `isPlanItemSiap` (bukan hanya `disetujui`).
+
 ## 2026-10-25 — batas dengan plan-rkap
 
 ### Changed

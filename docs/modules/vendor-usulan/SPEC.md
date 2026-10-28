@@ -51,10 +51,15 @@ Daftar dan aksi **usulan penyedia dari unit**. Data ditulis ke tabel `vendor` de
 
 | action_id | Deskripsi | log |
 |-----------|-----------|-----|
+| `user_jabatan_list` | Penempatan jabatan aktif (konteks kerja) | 0 |
 | `data_list` | Daftar usulan | 0 |
 | `data_get` | Detail | 0 |
 | `usulan_submit` | Ajukan onboarding | 1 |
 | `usulan_delete` | Hapus draft | 1 |
+
+## Konteks kerja actor (2026-10-28)
+
+Modul internal unit: `user_jabatan_id` → `config_tenant_id` dari organisasi/instansi. Bukan `fw_users.meta.tenant_id`.
 
 ## Bukan tanggung jawab
 

@@ -9,6 +9,7 @@ import {
     planUpdate,
     type Ctx,
 } from '../_shared/eprocPlanService.js';
+import { listUserJabatanForRequest } from '../_shared/eprocRequestWorkContext.js';
 
 /** Handler form tambah/ubah paket RUP (satu tab penuh). */
 export async function handle(
@@ -22,8 +23,10 @@ export async function handle(
     await ctx.authorize(ctx.moduleId, key);
 
     switch (key) {
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data_list':
-            return dataList(knex, ctx);
+            return dataList(knex, ctx, params);
         case 'plan_get':
             return planGet(knex, ctx, params);
         case 'plan_insert':

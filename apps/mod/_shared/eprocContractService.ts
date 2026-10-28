@@ -48,7 +48,7 @@ type ContractColumns = {
 };
 
 /** Grup yang melihat seluruh portofolio tenant. */
-const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'executive', 'keu'] as const;
+const BROAD_GROUPS = ['developer', 'tim-pengadaan', 'executive'] as const;
 
 /** Tahun dari tanggal mulai, fallback tanggal dibuat. */
 const TAHUN_SQL = 'EXTRACT(YEAR FROM COALESCE(c.contract_mulai, c.created_at))::int';
@@ -175,8 +175,8 @@ function effectiveDate(patch: Record<string, string | null>, key: string, row: R
 }
 
 /** Meta boot modul: jumlah dalam lingkup + tanda filter own-data. */
-export async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx as TahapCtx);
+export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     let total = 0;
@@ -196,7 +196,7 @@ export async function dataList(knex: Knex, ctx: Ctx) {
 /** Daftar kontrak paginasi + ringkasan status (tanpa filter status). */
 export async function contractList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertContractTable(knex);
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const { page, limit, offset } = parsePageLimit(params);
@@ -445,7 +445,7 @@ async function loadPenutupan(knex: Knex, tenantId: string, contractId: string) {
 /** Detail hub: header, KPI stub, dokumen, aktivitas, ringkasan penutupan. */
 export async function contractGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertContractTable(knex);
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireUuid(params.contract_id, CONTRACT_MSG.NOT_FOUND);
@@ -489,7 +489,7 @@ export async function contractGet(knex: Knex, ctx: Ctx, params: Record<string, u
 /** Aktifkan header dari draft / menunggu persetujuan. */
 export async function contractActivate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertContractTable(knex);
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     assertMutable(scope);
     const columns = await loadColumns(knex);
@@ -523,7 +523,7 @@ export async function contractActivate(knex: Knex, ctx: Ctx, params: Record<stri
 /** Ubah meta header yang diizinkan status (judul, jenis, unit, PIC, metode, periode). */
 export async function contractUpdateMeta(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertContractTable(knex);
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     assertMutable(scope);
     const columns = await loadColumns(knex);
@@ -599,7 +599,7 @@ export async function contractUpdateMeta(knex: Knex, ctx: Ctx, params: Record<st
 /** Daftar meta dokumen satu kontrak dalam lingkup aktor. */
 export async function documentList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertContractTable(knex);
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireUuid(params.contract_id, CONTRACT_MSG.NOT_FOUND);
@@ -611,7 +611,7 @@ export async function documentList(knex: Knex, ctx: Ctx, params: Record<string, 
 export async function documentUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertContractTable(knex);
     if (!(await knex.schema.hasTable('contract_document'))) throw errValidate(CONTRACT_MSG.DOC_UNAVAILABLE);
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireUuid(params.contract_id, CONTRACT_MSG.NOT_FOUND);
@@ -702,7 +702,7 @@ export async function documentUpsert(knex: Knex, ctx: Ctx, params: Record<string
 /** Picklist penyedia aktif di tenant (filter daftar / dialog). */
 export async function contractVendorPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     if (!(await knex.schema.hasTable('vendor'))) return [];
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const keyword = String(params.keyword ?? '').trim();
     let q = knex('vendor').where({ tenant_id: tenantId });
     if (await knex.schema.hasColumn('vendor', 'vendor_status')) {
@@ -738,7 +738,7 @@ export async function contractPicPicklist(knex: Knex, _ctx: Ctx, params: Record<
 /** Picklist unit organisasi level pengusul. */
 export async function contractUnitPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     if (!(await knex.schema.hasTable('organisasi'))) return [];
-    const tenantId = tenantOf(ctx as TahapCtx);
+    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
     const keyword = String(params.keyword ?? '').trim();
     let q = knex('organisasi').where({ tenant_id: tenantId });
     if (await knex.schema.hasColumn('organisasi', 'active')) {

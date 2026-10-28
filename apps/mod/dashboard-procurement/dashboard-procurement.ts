@@ -3,7 +3,10 @@
  */
 
 import type { Knex } from 'knex';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import {
+    dashboardInstansiPicklist,
+    dashboardTenantOf,
+} from '../_shared/eprocDashboardInstansi.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     loadPendingApproval,
@@ -22,18 +25,15 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate(DASH_PROC_MSG.TENANT);
-    }
+/** Tenant konfigurasi dari instansi aktif actor. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+    return dashboardTenantOf(knex, ctx.userId, params, DASH_PROC_MSG.TENANT);
 }
 
 /** Antrian pending approval. */
 async function dashPendingApproval(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    return loadPendingApproval(knex, tenantOf(ctx), ctx.userId, params);
+    const tenantId = await tenantOf(knex, ctx, params);
+    return loadPendingApproval(knex, tenantId, ctx.userId, params);
 }
 
 /** Modul Node dashboard-procurement. */
@@ -46,15 +46,18 @@ const dashboardProcurementModule = {
         const p = params ?? {};
 
         try {
+            if (key === 'picklist.user_instansi') {
+                return dashboardInstansiPicklist(knex, ctx.userId);
+            }
             switch (key) {
                 case 'data.list':
-                    return loadTenderOptions(knex, tenantOf(ctx), p);
+                    return loadTenderOptions(knex, await tenantOf(knex, ctx, p), p);
                 case 'stats.summary':
-                    return loadTenderSummary(knex, tenantOf(ctx), ctx.userId, p);
+                    return loadTenderSummary(knex, await tenantOf(knex, ctx, p), ctx.userId, p);
                 case 'dash.procurement':
-                    return loadProcurement(knex, tenantOf(ctx), ctx.userId, p);
+                    return loadProcurement(knex, await tenantOf(knex, ctx, p), ctx.userId, p);
                 case 'list.monitoring':
-                    return loadTenderList(knex, tenantOf(ctx), ctx.userId, p);
+                    return loadTenderList(knex, await tenantOf(knex, ctx, p), ctx.userId, p);
                 case 'dash.pending_approval':
                     return dashPendingApproval(knex, ctx, p);
                 default:

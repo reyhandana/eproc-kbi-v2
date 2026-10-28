@@ -17,7 +17,7 @@ export const JENIS_OPTIONS = [
 export const PERINGKAT_SORT = ['nama', 'skor', 'jumlah'] as const;
 
 /** Grup yang melihat seluruh tenant. */
-const GRUP_TENANT = new Set(['developer', 'admin-sistem', 'tim-pengadaan', 'executive', 'penilai-vendor']);
+const GRUP_TENANT = new Set(['developer', 'admin-sistem', 'tim-pengadaan', 'executive']);
 
 /** Satu baris peringkat penyedia dari rata-rata penilaian final. */
 export type PeringkatVendor = {

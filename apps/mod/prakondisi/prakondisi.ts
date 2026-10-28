@@ -1,9 +1,10 @@
+import { resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { startApproval } from '../_shared/eprocApproval.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -65,10 +66,9 @@ const ANGGARAN_CFG: EntityConfig = {
     dokumenAudit: 'anggaran_dokumen',
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(PRAKONDISI_MSG.TENANT);
     }
@@ -200,7 +200,7 @@ async function syncApprovalStatus(
 
 /** Ringkasan buka modul + meta flag prakondisi. */
 async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     return {
         prinsip_enabled: flags.prinsip_enabled,
@@ -216,7 +216,7 @@ async function entityList(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.table);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const unitId = String(params.unit_id ?? '').trim();
@@ -261,7 +261,7 @@ async function entityGet(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.table);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const entityId = requireUuid(params[cfg.idField]);
     let row = await fetchEntity(knex, cfg, tenantId, entityId);
     row = await syncApprovalStatus(knex, ctx, tenantId, cfg, row);
@@ -290,7 +290,7 @@ async function entityInsert(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.table);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertFlagEnabled(flags, cfg.flagKey);
 
@@ -343,7 +343,7 @@ async function entityUpdate(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.table);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertFlagEnabled(flags, cfg.flagKey);
 
@@ -413,7 +413,7 @@ async function entitySubmit(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.table);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertFlagEnabled(flags, cfg.flagKey);
 
@@ -467,7 +467,7 @@ async function dokumenList(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.dokumenTable);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const entityId = requireUuid(params[cfg.idField]);
     await fetchEntity(knex, cfg, tenantId, entityId);
 
@@ -487,7 +487,7 @@ async function dokumenUpsert(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.dokumenTable);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertFlagEnabled(flags, cfg.flagKey);
 
@@ -566,7 +566,7 @@ async function dokumenDelete(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.dokumenTable);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertFlagEnabled(flags, cfg.flagKey);
 

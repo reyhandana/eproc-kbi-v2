@@ -15,13 +15,15 @@
 .module-master-profil-evaluasi,
 .module-master-pemetaan,
 .module-master-organisasi,
-.module-master-alur-sistem,
+.module-workflow,
 .module-vendor-user,
 .module-vendor-blacklist,
 .module-user-group-management,
 .module-fw-demo,
 .module-paket-agenda,
-.module-vendor-agenda {
+.module-vendor-agenda,
+.module-customer,
+.module-inventory {
   --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
   --drc-primary-soft: var(--fw-accent-soft, color-mix(in srgb, var(--drc-primary) 12%, transparent));
   --drc-surface: var(--fw-bg2, var(--p-content-background, var(--p-surface-0, #ffffff)));

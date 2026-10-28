@@ -326,6 +326,7 @@ html[data-theme='dark'] .module-request-inbox .drc-hl-match {
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .module-request-inbox .pl-link:hover {

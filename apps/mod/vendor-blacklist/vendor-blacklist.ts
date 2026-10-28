@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { listUserJabatanForRequest } from '../_shared/eprocRequestWorkContext.js';
 import {
     blacklistExport,
     blacklistFileUpload,
@@ -22,6 +23,8 @@ export async function handle(
     await ctx.authorize(ctx.moduleId, key);
 
     switch (key) {
+        case 'user_jabatan_list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return blacklistList(knex, ctx, params);
         case 'blacklist_get':

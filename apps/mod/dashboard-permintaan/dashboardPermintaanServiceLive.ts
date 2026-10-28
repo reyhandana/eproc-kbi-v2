@@ -4,6 +4,7 @@ import type { Knex } from 'knex';
 import { listResponse } from '../_shared/fwModuleHelpers.js';
 import {
     BULAN,
+    REQUEST_TENANT_COLUMN,
     buildPermintaanInsight,
     kelompokStatusRequest,
     parsePermintaanFilter,
@@ -45,13 +46,19 @@ export async function resolvePermintaanScope(
     if (groups.some((group) => ['developer', 'admin-sistem', 'tim-pengadaan', 'approver'].includes(String(group)))) {
         return resolveOrganisationScope(groups, []);
     }
-    const organisationIds = await knex.schema.hasTable('user_jabatan')
-        ? ((await knex('user_jabatan')
-            .where({ tenant_id: tenantId, user_id: userId, active: 1 })
-            .where('waktu_mulai', '<=', knex.fn.now())
-            .where((builder) => builder.whereNull('waktu_selesai').orWhere('waktu_selesai', '>=', knex.fn.now()))
-            .pluck('organisasi_id')) as string[])
-        : [];
+    // user_jabatan tanpa tenant_id — filter lewat organisasi.tenant_id
+    const organisationIds =
+        (await knex.schema.hasTable('user_jabatan')) && (await knex.schema.hasTable('organisasi'))
+            ? ((await knex('user_jabatan as uj')
+                  .join('organisasi as o', 'o.organisasi_id', 'uj.organisasi_id')
+                  .where({ 'uj.user_id': userId, 'uj.active': 1 })
+                  .where('o.tenant_id', tenantId)
+                  .where('uj.waktu_mulai', '<=', knex.fn.now())
+                  .where((builder) =>
+                      builder.whereNull('uj.waktu_selesai').orWhere('uj.waktu_selesai', '>=', knex.fn.now()),
+                  )
+                  .pluck('uj.organisasi_id')) as string[])
+            : [];
     return resolveOrganisationScope(groups, organisationIds);
 }
 
@@ -90,6 +97,13 @@ function applyFilter(
     return query;
 }
 
+/** Query PR tenant-wide lewat organisasi — request tidak punya tenant_id (skrip 386). */
+function requestByTenant(knex: Knex, tenantId: string): Knex.QueryBuilder {
+    return knex('request as r')
+        .join('organisasi as o', 'o.organisasi_id', 'r.organisasi_id')
+        .where(REQUEST_TENANT_COLUMN, tenantId);
+}
+
 /** Bangun query request tenant lengkap dengan join label opsional. */
 function requestQuery(
     knex: Knex,
@@ -99,15 +113,11 @@ function requestQuery(
     tables: Record<string, boolean>,
     options: { ignoreStatus?: boolean; ignoreMethod?: boolean } = {},
 ): Knex.QueryBuilder {
-    let query = knex('request as r').where('r.tenant_id', tenantId);
-    if (tables.organisasi) {
-        query = query.leftJoin('organisasi as o', function joinOrganisasi() {
-            this.on('o.organisasi_id', '=', 'r.organisasi_id').andOn('o.tenant_id', '=', 'r.tenant_id');
-        });
-    }
+    if (!tables.organisasi) return knex('request as r').whereRaw('1 = 0');
+    let query = requestByTenant(knex, tenantId);
     if (tables.md_metode) {
         query = query.leftJoin('md_metode as mm', function joinMetode() {
-            this.on('mm.metode_id', '=', 'r.metode_id').andOn('mm.tenant_id', '=', 'r.tenant_id');
+            this.on('mm.metode_id', '=', 'r.metode_id').andOn('mm.tenant_id', '=', 'o.tenant_id');
         });
     }
     applyScope(query, scope);
@@ -148,10 +158,10 @@ export async function getPermintaanOptionsLive(
 ): Promise<LiveOptions> {
     const filter = parsePermintaanFilter(params);
     const tables = await tableMap(knex);
-    if (!tables.request || scope.empty) {
+    if (!tables.request || !tables.organisasi || scope.empty) {
         return { tahun_options: [], organisasi: [], metode: [], status: [], scope, data_source: 'live', is_dummy: false };
     }
-    const base = applyScope(knex('request as r').where('r.tenant_id', tenantId), scope);
+    const base = applyScope(requestByTenant(knex, tenantId), scope);
     const years = (await base.clone()
         .distinct(knex.raw('EXTRACT(YEAR FROM r.created_at)::int AS tahun'))
         .orderBy('tahun', 'desc')) as { tahun: number }[];
@@ -186,7 +196,7 @@ export async function getPermintaanSummaryLive(
 ): Promise<LiveSummary> {
     const filter = parsePermintaanFilter(params);
     const tables = await tableMap(knex);
-    if (!tables.request || scope.empty) return emptySummary(filter, scope);
+    if (!tables.request || !tables.organisasi || scope.empty) return emptySummary(filter, scope);
     const selectRows = (query: Knex.QueryBuilder) => query.select(
         'r.request_id', 'r.request_status', 'r.request_hps', 'r.metode_id', 'r.organisasi_id', 'r.created_at',
         knex.raw(tables.md_metode ? `COALESCE(mm.metode_nama, 'Tanpa metode') AS metode_nama` : `'Tanpa metode' AS metode_nama`),
@@ -268,7 +278,7 @@ export async function getPermintaanListLive(
 ) {
     const filter = parsePermintaanFilter(params);
     const tables = await tableMap(knex);
-    if (!tables.request || scope.empty) return listResponse<PermintaanRow>([], 0, filter.page, filter.limit);
+    if (!tables.request || !tables.organisasi || scope.empty) return listResponse<PermintaanRow>([], 0, filter.page, filter.limit);
     const base = requestQuery(knex, tenantId, scope, filter, tables);
     const totalRow = (await base.clone().countDistinct({ count: 'r.request_id' }).first()) as Record<string, unknown> | undefined;
     const sort = resolveMonitoringSort(filter.sort_field, filter.sort_order);

@@ -36,7 +36,6 @@ Retensi: `none | held | released`.
 | `tim-pengadaan` | Mencatat masa, klaim, tindak lanjut, dan melepas retensi |
 | `contract-owner` | Mencatat masa serta mengajukan dan menindaklanjuti klaim pada kontrak yang menjadi tanggung jawabnya |
 | `pengawas-teknis` | Membaca dan menindaklanjuti klaim |
-| `keu` | Membaca dan melepas retensi |
 | `vendor` | Membaca dan mengajukan klaim kontrak sendiri |
 | `executive` | Membaca |
 
@@ -92,7 +91,7 @@ Tidak boleh: impor handler modul lain, `module('modul-lain', …)` dari Vue.
 | `warranty_upsert` | `warranty` | `upsert` | Tambah atau ubah masa | `developer`, `tim-pengadaan`, `contract-owner` | 1 |
 | `claim_submit` | `claim` | `submit` | Ajukan klaim | `developer`, `tim-pengadaan`, `contract-owner`, `vendor` | 1 |
 | `claim_resolve` | `claim` | `resolve` | Tindak lanjut klaim | `developer`, `tim-pengadaan`, `contract-owner`, `pengawas-teknis` | 1 |
-| `retention_release` | `retention` | `release` | Lepas retensi | `developer`, `tim-pengadaan`, `keu` | 1 |
+| `retention_release` | `retention` | `release` | Lepas retensi | `developer`, `tim-pengadaan` | 1 |
 
 `warranty_list` mengembalikan `listResponse` plus `summary` (hitungan status, klaim terbuka, mendekati akhir, retensi ditahan, dan `claims` bila `contract_warranty_id` dikirim). Hitungan ringkasan mengikuti filter selain status.
 

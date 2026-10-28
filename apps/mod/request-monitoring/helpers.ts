@@ -2,7 +2,7 @@
 export const MONITOR_MSG = {
     NOT_AVAILABLE: 'Daftar monitoring Purchase Request belum tersedia. Hubungi administrator.',
     CHECK_FAILED: 'Filter yang dipilih tidak valid.',
-    TENANT_MISSING: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
+    TENANT_MISSING: 'Instansi pada penempatan jabatan Anda belum terpasang. Hubungi administrator.',
 } as const;
 
 /** Status PR yang masih berjalan untuk pantauan pengadaan. */

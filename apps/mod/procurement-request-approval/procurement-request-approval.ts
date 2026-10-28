@@ -1,27 +1,16 @@
 import type { Knex } from 'knex';
-import { decideApproval } from '../_shared/eprocApproval.js';
-import { writeAudit } from '../_shared/eprocAudit.js';
 import { MD_TABLE, requireUuid } from '../_shared/eprocMdHelpers.js';
+import { approvalDecide, approvalGet } from '../_shared/eprocProcReqApprovalInbox.js';
 import {
-    loadProcReqAktivitas,
-    loadProcReqApprovalTimeline,
-    syncProcReqApproval,
-} from '../_shared/eprocProcReqApproval.js';
-import { PROC_REQ_TIPE_DOKUMEN } from '../_shared/eprocProcReqHelpers.js';
-import { procReqGet, type Ctx as ProcReqCtx } from '../_shared/eprocProcReqService.js';
-import { STR_TABLE } from '../_shared/eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
-import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
-import { errValidate } from '../_shared/fwUserFacingErrors.js';
-import {
-    decisionMessage,
-    mapDecideError,
     parseApprovalStatus,
-    parseCatatan,
-    parseKeputusan,
     resolveApprovalSort,
     PROC_REQ_APPROVAL_MSG,
-} from './procurement-request-approval-helpers.js';
+} from '../_shared/eprocProcReqApprovalHelpers.js';
+import { PROC_REQ_TIPE_DOKUMEN } from '../_shared/eprocProcReqHelpers.js';
+import { STR_TABLE } from '../_shared/eprocStruktur.js';
+import { listUserJabatanForRequest, resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
+import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
+import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
 type Ctx = {
@@ -38,9 +27,9 @@ type Params = Record<string, unknown>;
 const TAHUN_SQL = 'COALESCE(p.tahun_anggaran, EXTRACT(YEAR FROM p.created_at)::int)';
 
 /** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
     }
@@ -60,53 +49,10 @@ async function assertSchema(knex: Knex): Promise<void> {
     }
 }
 
-/** Tulis jejak audit entitas paket (alias API proc_req). */
-async function audit(knex: Knex, ctx: Ctx, tenantId: string, id: string, action: string, after?: unknown): Promise<void> {
-    if (!(await knex.schema.hasTable('audit_log'))) {
-        return;
-    }
-    await writeAudit(knex, { tenantId, entity: 'paket', id, action, before: null, after: after ?? null, userId: ctx.userId });
-}
-
-/** Tugas milik user login untuk instance tipe procurement_request (422 bila tidak ada / bukan milik). */
-async function ownTugas(
-    knex: Knex | Knex.Transaction,
-    tenantId: string,
-    tugasId: string,
-    userId: string,
-): Promise<{ tugas: Record<string, unknown>; instance: Record<string, unknown> }> {
-    const tugas = (await knex('approval_tugas').where({ approval_tugas_id: tugasId, tenant_id: tenantId }).first()) as
-        | Record<string, unknown>
-        | undefined;
-    if (!tugas) {
-        throw errValidate(PROC_REQ_APPROVAL_MSG.NOT_FOUND);
-    }
-    if (String(tugas.approval_tugas_user_id) !== userId) {
-        throw errValidate(PROC_REQ_APPROVAL_MSG.NOT_OWNER);
-    }
-    const instance = (await knex('approval_instance')
-        .where({ approval_instance_id: tugas.approval_instance_id, tenant_id: tenantId })
-        .first()) as Record<string, unknown> | undefined;
-    if (!instance || String(instance.approval_instance_tipe_dokumen) !== PROC_REQ_TIPE_DOKUMEN) {
-        throw errValidate(PROC_REQ_APPROVAL_MSG.BUKAN_PROC_REQ);
-    }
-    return { tugas, instance };
-}
-
-/** Nama pemohon dari user pembuat instance approval. */
-async function pemohonNama(knex: Knex, userId: unknown): Promise<string | null> {
-    const id = String(userId ?? '').trim();
-    if (id === '') {
-        return null;
-    }
-    const user = (await knex('fw_users').where({ user_id: id }).first('nama')) as { nama?: unknown } | undefined;
-    return user?.nama ? String(user.nama) : null;
-}
-
 /** Daftar tugas approval paket milik user: filter, urut, paginasi + ringkasan personal. */
 async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const status = parseApprovalStatus(params.status ?? params.filter);
     const keyword = String(params.keyword ?? '').trim();
@@ -216,68 +162,7 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     };
 }
 
-/** Detail paket + timeline + lingkup untuk satu tugas milik user. */
-async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
-    await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
-    const tugasId = requireUuid(params.approval_tugas_id, PROC_REQ_APPROVAL_MSG.TUGAS_REQUIRED);
-    const { tugas, instance } = await ownTugas(knex, tenantId, tugasId, ctx.userId);
-    const procReqId = String(instance.approval_instance_dokumen_id);
-    const procReq = (await procReqGet(knex, ctx as unknown as ProcReqCtx, { proc_req_id: procReqId })) as Record<
-        string,
-        unknown
-    >;
-    procReq.pemohon_nama = await pemohonNama(knex, instance.created_by ?? procReq.created_by);
-    const approval = await loadProcReqApprovalTimeline(knex, tenantId, procReqId);
-    return {
-        tugas: {
-            approval_tugas_id: String(tugas.approval_tugas_id),
-            urutan: Number(tugas.approval_tugas_urutan),
-            status: String(tugas.approval_tugas_status),
-            catatan: tugas.approval_tugas_catatan ? String(tugas.approval_tugas_catatan) : null,
-        },
-        proc_req: procReq,
-        approval,
-        aktivitas: await loadProcReqAktivitas(knex, tenantId, procReqId, approval.steps),
-        boleh_memutuskan: String(tugas.approval_tugas_status) === 'menunggu',
-    };
-}
-
-/** Putuskan tugas (setuju / tolak / kembalikan) + sinkron status paket dalam satu transaksi. */
-async function approvalDecide(knex: Knex, ctx: Ctx, params: Params) {
-    await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
-    const tugasId = requireUuid(params.approval_tugas_id, PROC_REQ_APPROVAL_MSG.TUGAS_REQUIRED);
-    const keputusan = parseKeputusan(params.keputusan);
-    const catatan = parseCatatan(keputusan, params.catatan);
-
-    let procReqId = '';
-    let finalStatus = '';
-    try {
-        await knex.transaction(async (trx) => {
-            const { instance } = await ownTugas(trx, tenantId, tugasId, ctx.userId);
-            procReqId = String(instance.approval_instance_dokumen_id);
-            await decideApproval(trx, ctx as unknown as EprocCtx, { tugasId, keputusan, catatan });
-            const row = (await trx('paket').where({ tenant_id: tenantId, paket_id: procReqId }).first()) as
-                | Record<string, unknown>
-                | undefined;
-            if (!row) {
-                throw errValidate(PROC_REQ_APPROVAL_MSG.PROC_REQ_HILANG);
-            }
-            const synced = await syncProcReqApproval(trx, ctx as unknown as EprocCtx, tenantId, row, ctx.userId);
-            finalStatus = String(synced.proc_req_status);
-        });
-    } catch (err) {
-        mapDecideError(err);
-    }
-    await audit(knex, ctx, tenantId, procReqId, `approval_${keputusan}`, { keputusan, catatan, proc_req_status: finalStatus });
-    return {
-        result: { ok: true, proc_req_id: procReqId, proc_req_status: finalStatus },
-        message: decisionMessage(keputusan),
-    };
-}
-
-/** Handler modul approval Procurement Request. */
+/** Handler modul Review Paket (daftar; keputusan di procurement-paket-view). */
 export async function handle(
     knex: Knex,
     ctx: Ctx,
@@ -289,6 +174,8 @@ export async function handle(
     await ctx.authorize(ctx.moduleId, `${option}_${action}`);
 
     switch (key) {
+        case 'user_jabatan.list':
+            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data.list':
         case 'approval.list':
             return approvalList(knex, ctx, params);

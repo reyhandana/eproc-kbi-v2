@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import {
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { isEprocMailConfigured, sendEprocMail } from '../_shared/eprocMailSend.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -130,7 +133,7 @@ async function loadPenerima(knex: Knex, tenantId: string, paketId: string) {
 
 /** Muat konteks form kirim email. */
 export async function emailGet(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(SPE_MAIL_MSG.PAKET_REQUIRED);
 
@@ -167,7 +170,7 @@ export async function emailGet(knex: Knex, ctx: EprocCtx, params: Record<string,
 
 /** Tambah vendor ke paket_vendor + pastikan baris undangan. */
 export async function emailVendorAdd(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const vendorId = String(params.vendor_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(SPE_MAIL_MSG.PAKET_REQUIRED);
@@ -212,7 +215,7 @@ export async function emailVendorAdd(knex: Knex, ctx: EprocCtx, params: Record<s
 
 /** Kirim email ke vendor terpilih (SMTP); update status per baris. */
 export async function emailKirim(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(SPE_MAIL_MSG.PAKET_REQUIRED);
 
@@ -317,7 +320,7 @@ export async function emailKirim(knex: Knex, ctx: EprocCtx, params: Record<strin
 
 /** Picklist master vendor (belum di paket). */
 export async function picklistVendor(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = resolveTenantId(ctx);
+    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const keyword = String(params.keyword ?? '').trim();
     const limit = Math.min(Math.max(Number(params.limit) || 20, 1), 50);

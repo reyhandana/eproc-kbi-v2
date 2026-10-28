@@ -8,7 +8,6 @@ import {
     userInstansiFromJabatan,
     uuidOrNull,
 } from '../_shared/eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -20,26 +19,15 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
-}
-
-/** Daftar paginasi user_instansi. */
-async function listUserInstansi(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+/** Daftar paginasi user_instansi (filter instansi/keyword; tanpa gate jabatan actor). */
+async function listUserInstansi(knex: Knex, _ctx: Ctx, params: Record<string, unknown>) {
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = trimStr(params.keyword);
     const instansiId = uuidOrNull(params.instansi_id);
 
     let base = knex(`${STR_TABLE.userInstansi} as ui`)
         .innerJoin('fw_users as u', 'u.user_id', 'ui.user_id')
-        .innerJoin(`${STR_TABLE.instansi} as i`, 'i.instansi_id', 'ui.instansi_id')
-        .where('ui.tenant_id', tenantId);
+        .innerJoin(`${STR_TABLE.instansi} as i`, 'i.instansi_id', 'ui.instansi_id');
     if (instansiId) base = base.andWhere('ui.instansi_id', instansiId);
     if (keyword) {
         base = applyKeywordIlike(base, keyword, ['u.nama', 'u.username', 'i.instansi_nama', 'i.instansi_kode']);
@@ -67,14 +55,16 @@ async function listUserInstansi(knex: Knex, ctx: Ctx, params: Record<string, unk
 }
 
 /** Tambah akses instansi. */
-async function insertUserInstansi(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+async function insertUserInstansi(knex: Knex, _ctx: Ctx, params: Record<string, unknown>) {
     const userId = trimStr(params.user_id);
     const instansiId = uuidOrNull(params.instansi_id);
     if (!userId) throw errValidate(STRUKTUR_MSG.USER_REQUIRED);
     if (!instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
-    const inst = await knex(STR_TABLE.instansi).where({ instansi_id: instansiId, tenant_id: tenantId }).first();
-    if (!inst) throw errValidate('Instansi tidak ditemukan.');
+    const inst = (await knex(STR_TABLE.instansi).where({ instansi_id: instansiId }).first('tenant_id')) as
+        | { tenant_id?: string }
+        | undefined;
+    if (!inst?.tenant_id) throw errValidate('Instansi tidak ditemukan.');
+    const tenantId = String(inst.tenant_id);
     await knex(STR_TABLE.userInstansi)
         .insert({
             user_id: userId,
@@ -89,8 +79,7 @@ async function insertUserInstansi(knex: Knex, ctx: Ctx, params: Record<string, u
 }
 
 /** Hapus akses (bukan from_jabatan). */
-async function deleteUserInstansi(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    tenantOf(ctx);
+async function deleteUserInstansi(knex: Knex, _ctx: Ctx, params: Record<string, unknown>) {
     const userId = trimStr(params.user_id);
     const instansiId = uuidOrNull(params.instansi_id);
     if (!userId || !instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
@@ -111,7 +100,6 @@ export async function handle(
 ): Promise<unknown> {
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
-    const tenantId = tenantOf(ctx);
 
     switch (key) {
         case 'data_list':
@@ -124,13 +112,12 @@ export async function handle(
             const userId = trimStr(params.user_id);
             if (!userId) throw errValidate(STRUKTUR_MSG.USER_REQUIRED);
             return {
-                result: await refreshUserInstansi(knex, userId, tenantId),
+                result: await refreshUserInstansi(knex, userId),
                 message: 'Disinkron dari jabatan aktif',
             };
         }
         case 'picklist_instansi':
             return knex(STR_TABLE.instansi)
-                .where({ tenant_id: tenantId })
                 .select('instansi_id', 'instansi_kode', 'instansi_nama')
                 .orderBy('instansi_kode');
         case 'picklist_users':

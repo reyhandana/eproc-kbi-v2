@@ -2,7 +2,8 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import InputNumber from 'primevue/inputnumber';
@@ -33,6 +34,32 @@ const MODULE_ID = 'vendor';
 // Dispatcher API + RBAC + toast + konfirmasi + formatter + pembuka tab form entry
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
+/** Konteks jabatan untuk staf internal (manajemen daftar). */
+const workCtx = useActorWorkContext(MODULE_ID);
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextError,
+  workContextReady,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = workCtx;
+/** Opsi Select jabatan aktif. */
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+/** Akun internal punya daftar; akun vendor langsung ke detail data sendiri. */
+const canList = computed(() => can('vendor_list'));
+/** Payload API internal menyertakan user_jabatan_id bila punya hak daftar. */
+function api(option, action, data = {}) {
+  const payload = canList.value ? withWorkContext(data) : data;
+  return module(MODULE_ID, option, action, payload);
+}
 const toast = useToast();
 const { confirm, confirmDelete } = useSwal();
 const { formatUserFacingError } = useUtils();
@@ -92,10 +119,10 @@ const bootLoading = ref(false);
 const listRef = ref(null);
 /** Sedang menjalankan aksi. */
 const saving = ref(false);
-/** Akun internal punya daftar; akun vendor langsung ke detail data sendiri. */
-const canList = computed(() => can('vendor_list'));
 /** Vendor milik akun (group vendor) dari data_list. */
 const ownVendorId = ref(null);
+/** Muat opsi jabatan selesai (sukses atau gagal). */
+const jabatanBootDone = ref(false);
 
 /** Dialog aksi detail + blast. */
 const showReject = ref(false);
@@ -138,7 +165,7 @@ const currentVendorId = computed(() => detail.value?.vendor?.vendor_id ?? null);
 // ============================================================
 /** Muat detail vendor (termasuk anak-anak tab). */
 async function loadDetail(id) {
-  const res = await module(MODULE_ID, 'vendor', 'get', { vendor_id: id });
+  const res = await api('vendor', 'get', { vendor_id: id });
   detail.value = res?.result?.result ?? res?.result ?? res;
 }
 
@@ -200,7 +227,7 @@ async function handleSubmit(row) {
   if (!ok) return;
   saving.value = true;
   try {
-    const res = await module(MODULE_ID, 'vendor', 'submit', { vendor_id: row.vendor_id });
+    const res = await api('vendor', 'submit', { vendor_id: row.vendor_id });
     toast.success(res.message || 'Penyedia diajukan.');
     if (currentView.value === 'detail') await refreshDetail();
     else await listRef.value?.reload?.();
@@ -216,7 +243,7 @@ async function handleDelete(row) {
   const ok = await confirmDelete('Hapus penyedia?', `Penyedia "${row.vendor_nama}" akan dihapus.`);
   if (!ok) return;
   try {
-    const res = await module(MODULE_ID, 'vendor', 'delete', { vendor_id: row.vendor_id });
+    const res = await api('vendor', 'delete', { vendor_id: row.vendor_id });
     toast.success(res.message || 'Penyedia dihapus.');
     await goList({ refresh: true });
   } catch (e) {
@@ -229,7 +256,7 @@ async function handleVerifyApprove(row) {
   const ok = await confirm('Verifikasi penyedia?', `"${row.vendor_nama}" akan diverifikasi dan berstatus Aktif.`, 'Ya, verifikasi');
   if (!ok) return;
   const done = await runAction(
-    () => module(MODULE_ID, 'vendor', 'verify', { vendor_id: row.vendor_id, decision: 'approved' }),
+    () => api('vendor', 'verify', { vendor_id: row.vendor_id, decision: 'approved' }),
     'Penyedia berhasil diverifikasi.',
   );
   return done;
@@ -249,7 +276,7 @@ async function submitReject() {
     return;
   }
   const ok = await runAction(
-    () => module(MODULE_ID, 'vendor', 'verify', { vendor_id: verifyRow.value.vendor_id, decision: 'rejected', vendor_verifikasi_alasan: rejectForm.alasan }),
+    () => api('vendor', 'verify', { vendor_id: verifyRow.value.vendor_id, decision: 'rejected', vendor_verifikasi_alasan: rejectForm.alasan }),
     'Penyedia ditolak.',
   );
   if (ok) showReject.value = false;
@@ -276,7 +303,7 @@ async function submitCompliance() {
   }
   const ok = await runAction(
     () =>
-      module(MODULE_ID, 'vendor', 'compliance_verify', {
+      api('vendor', 'compliance_verify', {
         vendor_id: verifyRow.value.vendor_id,
         decision: complianceForm.decision,
         checklist: { ...complianceForm.checks },
@@ -317,7 +344,7 @@ function openSkor() {
 async function submitSkor() {
   const ok = await runAction(
     () =>
-      module(MODULE_ID, 'vendor_skor', 'submit', {
+      api('vendor_skor', 'submit', {
         vendor_id: currentVendorId.value,
         vendor_skor_predikat: skorForm.predikat,
         vendor_skor_indikator: {
@@ -342,7 +369,7 @@ function openTiket() {
 async function submitTiket() {
   const ok = await runAction(
     () =>
-      module(MODULE_ID, 'vendor_tiket', 'create', {
+      api('vendor_tiket', 'create', {
         vendor_id: currentVendorId.value,
         vendor_tiket_judul: tiketForm.judul,
         vendor_tiket_deskripsi: tiketForm.deskripsi,
@@ -355,7 +382,7 @@ async function submitTiket() {
 /** Ubah status tiket. */
 async function resolveTiket(row, status) {
   await runAction(
-    () => module(MODULE_ID, 'vendor_tiket', 'resolve', { vendor_tiket_id: row.vendor_tiket_id, vendor_tiket_status: status }),
+    () => api('vendor_tiket', 'resolve', { vendor_tiket_id: row.vendor_tiket_id, vendor_tiket_status: status }),
     'Tiket diperbarui.',
   );
 }
@@ -364,7 +391,7 @@ async function resolveTiket(row, status) {
 async function sendBlast() {
   saving.value = true;
   try {
-    const res = await module(MODULE_ID, 'vendor_blast', 'send', {
+    const res = await api('vendor_blast', 'send', {
       vendor_blast_judul: blastForm.judul,
       vendor_blast_pesan: blastForm.pesan,
     });
@@ -396,7 +423,7 @@ async function onVendorSaved(ev) {
 async function bootOwn() {
   if (canList.value) return;
   try {
-    const res = await module(MODULE_ID, 'data', 'list', {});
+    const res = await api('data', 'list', {});
     const meta = res?.result?.result ?? res?.result ?? {};
     ownVendorId.value = meta.own_vendor_id ?? null;
     if (ownVendorId.value) await goDetail({ vendor_id: ownVendorId.value });
@@ -408,10 +435,30 @@ async function bootOwn() {
 // ============================================================
 // LIFECYCLE
 // ============================================================
-onMounted(() => {
-  void bootOwn();
+/** Ganti jabatan → muat ulang daftar. */
+function onJabatanChange(id) {
+  setActiveUserJabatanId(id);
+  void listRef.value?.reload?.();
+}
+
+onMounted(async () => {
+  if (canList.value) {
+    const ok = await loadJabatanOptions();
+    jabatanBootDone.value = true;
+    if (!ok) {
+      pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+    }
+  } else {
+    void bootOwn();
+  }
   window.addEventListener('fw:vendor-saved', onVendorSaved);
   window.addEventListener('fw:vendor-blacklist-saved', onBlacklistSaved);
+});
+
+watch(canList, (list) => {
+  if (list && !workContextReady.value) {
+    void loadJabatanOptions();
+  }
 });
 
 onUnmounted(() => {
@@ -426,15 +473,21 @@ onUnmounted(() => {
     <div v-if="bootLoading" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 
     <VendorListView
-      v-if="canList"
+      v-if="canList && jabatanBootDone && (workContextReady || needsJabatanPicker)"
       v-show="currentView === 'list'"
+      :fetch-enabled="workContextReady"
       ref="listRef"
       :module-id="MODULE_ID"
       :module-title="moduleTitle"
       :module-subtitle="moduleSubtitle"
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
-      @add="openUsulanCreate({ title: 'Usulan Vendor' })"
+      :with-work-context="withWorkContext"
+      :needs-jabatan-picker="needsJabatanPicker"
+      :jabatan-select="jabatanSelect"
+      :active-user-jabatan-id="activeUserJabatanId"
+      @add="openUsulanCreate({ title: 'Usulan Vendor', user_jabatan_id: activeUserJabatanId })"
+      @jabatan-change="onJabatanChange"
       @view="goDetail"
       @edit="openVendorEdit"
       @submit="handleSubmit"

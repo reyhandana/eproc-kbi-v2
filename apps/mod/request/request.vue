@@ -70,6 +70,10 @@ const breadcrumbCurrent = computed(() => {
 const pageError = ref('');
 /** Ref list agar bisa reload tanpa remount. */
 const listRef = ref(null);
+/** Payload API request + konteks jabatan dari list. */
+function requestPayload(extra = {}) {
+  return listRef.value?.withWorkContext?.(extra) ?? extra;
+}
 /** Form mandiri aktif menurut konfigurasi organisasi. */
 const standaloneActive = ref(true);
 
@@ -90,7 +94,7 @@ async function handleSubmit(row) {
   );
   if (!ok) return;
   try {
-    const res = await module(MODULE_ID, 'request', 'submit', { request_id: row.request_id });
+    const res = await module(MODULE_ID, 'request', 'submit', requestPayload({ request_id: row.request_id }));
     toast.success(res.message || 'Request diajukan.');
     await listRef.value?.reload();
   } catch (e) {
@@ -103,7 +107,7 @@ async function handleDelete(row) {
   const ok = await confirmDelete('Hapus request?', `Request "${row.request_judul}" akan dihapus.`);
   if (!ok) return;
   try {
-    const res = await module(MODULE_ID, 'request', 'delete', { request_id: row.request_id });
+    const res = await module(MODULE_ID, 'request', 'delete', requestPayload({ request_id: row.request_id }));
     toast.success(res.message || 'Request dihapus.');
     await listRef.value?.reload();
   } catch (e) {

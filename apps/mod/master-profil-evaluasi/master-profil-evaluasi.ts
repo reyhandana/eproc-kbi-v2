@@ -1,4 +1,8 @@
 import type { Knex } from 'knex';
+import {
+    listUserJabatanForRequest,
+    resolveActorTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     assertDefaultProfilJikaDiisi,
@@ -21,7 +25,6 @@ import {
     requireUuid,
     type KomponenDraft,
 } from '../_shared/eprocMdHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -33,14 +36,11 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorTenantId(knex, ctx.userId, params);
 }
+
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -199,8 +199,8 @@ async function getGlobalRow(
 }
 
 /** Ringkasan jumlah baris untuk data_list. */
-async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = tenantOf(ctx);
+async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const tenantId = await tenantOf(knex, ctx, params);
     const countTenant = async (table: string) => countIfTable(knex, table, { tenant_id: tenantId });
     const countGlobal = async (table: string) => {
         if (!(await knex.schema.hasTable(table))) {
@@ -243,7 +243,7 @@ function requireProfilStatus(raw: unknown, fallback = 'draft'): string {
 
 /** Daftar profil evaluasi + formula. */
 async function evaluasiMetodeList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.evaluasiMetode))) {
         const { page, limit } = parsePageLimit(params);
         return listResponse([], 0, page, limit);
@@ -279,7 +279,7 @@ async function evaluasiMetodeList(knex: Knex, ctx: Ctx, params: Record<string, u
 /** Tambah profil evaluasi. */
 async function evaluasiMetodeInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.evaluasiMetode);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const formulaId = requireUuid(params.evaluasi_formula_id, 'Formula evaluasi wajib dipilih.');
     await getGlobalRow(knex, MD_TABLE.evaluasiFormula, 'evaluasi_formula_id', formulaId);
     const row = {
@@ -303,7 +303,7 @@ async function evaluasiMetodeInsert(knex: Knex, ctx: Ctx, params: Record<string,
 
 /** Ubah profil evaluasi. */
 async function evaluasiMetodeUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.evaluasi_metode_id, 'Profil belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.evaluasiMetode, 'evaluasi_metode_id', id, tenantId);
     const formulaId = requireUuid(params.evaluasi_formula_id ?? before.evaluasi_formula_id, 'Formula evaluasi wajib dipilih.');
@@ -330,7 +330,7 @@ async function evaluasiMetodeUpdate(knex: Knex, ctx: Ctx, params: Record<string,
 
 /** Hapus profil evaluasi. */
 async function evaluasiMetodeDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.evaluasi_metode_id, 'Profil belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.evaluasiMetode, 'evaluasi_metode_id', id, tenantId);
     await assertNotReferenced(knex, [
@@ -407,7 +407,7 @@ function komponenFromParams(params: Record<string, unknown>): KomponenDraft {
 
 /** Daftar komponen per profil. */
 async function komponenList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const evaluasiMetodeId = String(params.evaluasi_metode_id ?? '').trim();
     return simpleList(knex, MD_TABLE.evaluasiMetodeKomponen, params, {
         tenantId,
@@ -425,7 +425,7 @@ async function komponenList(knex: Knex, ctx: Ctx, params: Record<string, unknown
 async function komponenInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.evaluasiMetode);
     await assertTable(knex, MD_TABLE.evaluasiMetodeKomponen);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const parentId = requireUuid(params.evaluasi_metode_id, 'Profil belum dipilih.');
     const draft = komponenFromParams(params);
     const rowBase = {
@@ -467,7 +467,7 @@ async function komponenInsert(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Ubah komponen profil (transaksi + lock). */
 async function komponenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.evaluasi_metode_komponen_id, 'Komponen belum dipilih.');
     const peek = await getTenantRow(knex, MD_TABLE.evaluasiMetodeKomponen, 'evaluasi_metode_komponen_id', id, tenantId);
     const parentId = String(peek.evaluasi_metode_id);
@@ -515,7 +515,7 @@ async function komponenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Hapus komponen; sisa skor tetap harus 100 bila masih ada (transaksi + lock). */
 async function komponenDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const id = requireUuid(params.evaluasi_metode_komponen_id, 'Komponen belum dipilih.');
     const peek = await getTenantRow(knex, MD_TABLE.evaluasiMetodeKomponen, 'evaluasi_metode_komponen_id', id, tenantId);
     const parentId = String(peek.evaluasi_metode_id);
@@ -552,7 +552,7 @@ async function komponenDelete(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Tetapkan profil default pada metode dan/atau jenis pengadaan (Knex update md_metode / md_jenis_pengadaan). */
 async function evaluasiMetodeSetDefault(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const profilId = requireUuid(params.evaluasi_metode_id, 'Profil belum dipilih.');
     const profil = await getTenantRow(knex, MD_TABLE.evaluasiMetode, 'evaluasi_metode_id', profilId, tenantId);
     assertDefaultProfilJikaDiisi(profilId, String(profil.evaluasi_metode_status ?? ''));
@@ -582,7 +582,7 @@ async function evaluasiMetodeSetDefault(knex: Knex, ctx: Ctx, params: Record<str
 
 /** Picklist metode pengadaan untuk dialog set default. */
 async function picklistMetode(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.metode))) {
         return [];
     }
@@ -598,7 +598,7 @@ async function picklistMetode(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Picklist jenis pengadaan untuk dialog set default. */
 async function picklistJenisPengadaan(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.jenisPengadaan))) {
         return [];
     }
@@ -620,7 +620,7 @@ const masterDataProfilEvaluasiModule = {
 
         switch (key) {
             case 'data.list':
-                return dataList(knex, ctx);
+                return dataList(knex, ctx, params);
             case 'evaluasi_formula.list':
                 return formulaList(knex, params);
             case 'evaluasi_metode.list':
@@ -647,6 +647,8 @@ const masterDataProfilEvaluasiModule = {
                 return picklistMetode(knex, ctx, params);
             case 'picklist.jenis_pengadaan':
                 return picklistJenisPengadaan(knex, ctx, params);
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

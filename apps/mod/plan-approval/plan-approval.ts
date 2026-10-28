@@ -8,7 +8,11 @@ import {
     PLAN_TIPE_DOKUMEN,
     syncPlanItemApproval,
 } from '../_shared/eprocPlanApproval.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { type EprocCtx } from '../_shared/eprocTenant.js';
+import {
+    listUserJabatanForRequest,
+    resolveActorConfigTenantId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -32,10 +36,14 @@ type Ctx = {
 /** Parameter payload dispatcher. */
 type Params = Record<string, unknown>;
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+/** tenant_id konfigurasi dari jabatan aktif. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Params = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorConfigTenantId(
+            knex,
+            ctx.userId,
+            params.user_jabatan_id != null ? String(params.user_jabatan_id) : null,
+        );
     } catch {
         throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
     }
@@ -144,7 +152,7 @@ async function hasKodeColumn(knex: Knex): Promise<boolean> {
 /** Daftar tugas approval plan milik user: filter, urut, paginasi + ringkasan personal. */
 async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     // `filter` = nama parameter lama; `status` = parameter baru.
     const status = parseApprovalStatus(params.status ?? params.filter);
@@ -271,7 +279,7 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
 /** Detail paket + timeline untuk satu tugas milik user. */
 async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tugasId = requireUuid(params.approval_tugas_id, PLAN_APPROVAL_MSG.TUGAS_REQUIRED);
     const { tugas, instance } = await ownTugas(knex, tenantId, tugasId, ctx.userId);
     const itemId = String(instance.approval_instance_dokumen_id);
@@ -293,7 +301,7 @@ async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
 /** Putuskan tugas (setuju / tolak / kembalikan) + sinkron status paket dalam satu transaksi. */
 async function approvalDecide(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const tugasId = requireUuid(params.approval_tugas_id, PLAN_APPROVAL_MSG.TUGAS_REQUIRED);
     const keputusan = parseKeputusan(params.keputusan);
     const catatan = parseCatatan(keputusan, params.catatan);
@@ -329,6 +337,8 @@ const planApprovalModule = {
         const key = `${option}.${action}`;
 
         switch (key) {
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             case 'approval.list':
                 return approvalList(knex, ctx, params);
             case 'approval.get':

@@ -72,7 +72,7 @@ const menuItems = computed(() => {
   const items = [];
   if (can('proc_req_submit') && canSubmitStatus(status.value)) {
     items.push({
-      label: status.value === 'dikembalikan' ? 'Ajukan ulang' : 'Ajukan persetujuan',
+      label: status.value === 'dikembalikan' ? 'Ajukan ulang Review' : 'Ajukan Review',
       icon: 'pi pi-send',
       command: () => emit('submit'),
     });

@@ -4,24 +4,31 @@
 |-------|-------|
 | Status | Implemented |
 | Plan | `docs/requirement/flow-pengadaan.md` (Tahap 3–4) |
-| Requirement | Alur pengadaan: RUP/PR → Procurement Request → Paket |
+| Requirement | Alur pengadaan: RUP/PR → Procurement Request → Review Paket → Paket (published) |
 
 ## Tujuan Modul
 
-Inbox persetujuan Procurement Request untuk approver (pola `request-approval`/`plan-approval`): daftar tugas milik user dan keputusan setuju / tolak / kembalikan. Alur berasal dari master alur sistem dengan flag `procurement_request` (seed dummy `140`).
+Inbox **Review Paket** untuk Kepala Divisi Pengadaan: tinjau paket yang diajukan dari Procurement Request, lalu **Publish** atau **Koreksi kembali**. Bukan multi-level persetujuan.
 
-**Menu:** sementara **tidak tampil di sidebar** (`onmenu=0`, skrip `204`); section tetap **Procurement** agar mudah diaktifkan lagi nanti.
+**Menu:** `Review Paket` (`onmenu=1`, Pre Procurement) — skrip `409_review_paket_menu_and_workflow.sql`.
 
 ## Flow
 
-1. `approval_list`: tugas milik user (default Menunggu Anda), filter Tahun/Unit/Metode/Status, urut server, `summary`.
-2. `approval_get`: ringkasan ProcReq (item + sumber, jadwal, persyaratan), timeline approval, aktivitas.
-3. `approval_decide`: `decideApproval` + sinkron status ProcReq dalam satu transaksi; catatan wajib (≥ 3 karakter) untuk tolak/kembalikan; audit entitas `proc_req`.
+1. Pemohon mengajukan paket (status `pending`) → workflow `PROCUREMENT_REQUEST_APPROVAL` (START → Kepala Divisi Pengadaan → END).
+2. Inbox list (`approval_list`): tugas milik user; ikon mata membuka **`procurement-paket-view`** dengan `approval_tugas_id` + tab **Review**.
+3. Keputusan di detail paket (`procurement-paket-view`): catatan + **Publish** / **Koreksi kembali** (pola seperti `request-view` Peninjauan).
+4. Sinkron status: Publish → `published`; Koreksi → `dikembalikan`. Event `fw:proc-req-approval-decided` memuat ulang inbox.
 
 ## Daftar option/action
 
-`data_list`, `approval_list`, `approval_get`, `approval_decide` (log 1). Grup: `developer`, `approver`, `admin-sistem`, `direksi`.
+Inbox: `data_list`, `approval_list`, `approval_get`, `approval_decide` (tetap ada untuk kompatibilitas). Keputusan UI utama lewat action sama di `procurement-paket-view`. Grup: `developer`, `approver-pengadaan`, `admin-sistem` (bukan `tim-pengadaan` / `approver` — skrip `412`).
 
 ## Dependensi Helper `_shared`
 
-`eprocApproval.ts`, `eprocProcReqApproval.ts`, `eprocApprovalView.ts`, `eprocProcReqHelpers.ts`.
+`eprocProcReqApprovalInbox.ts`, `eprocProcReqApprovalHelpers.ts`, `eprocProcReqApproval.ts` (`procReqSyncDecision`), `eprocApproval.ts`, `eprocWorkflowEngine.ts`.
+
+## Batas tanggung jawab
+
+- Detail + form keputusan: `procurement-paket-view` (bukan detail inline di inbox).
+- Form buat/ubah paket: `procurement-request` / `procurement-paket-edit`.
+- Proses tender setelah publish: modul `paket` (katalog status ≥ `published`).

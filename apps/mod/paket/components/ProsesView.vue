@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import Button from 'primevue/button';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
@@ -42,6 +43,10 @@ const MODULE_ID = props.moduleId;
 
 // Dispatcher API + RBAC + toast + konfirmasi + formatter + store
 const { module } = useApi();
+const { withWorkContext, loadJabatanOptions } = useActorWorkContext(MODULE_ID);
+function api(option, action, data = {}) {
+  return module(MODULE_ID, option, action, withWorkContext(data));
+}
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { confirm } = useSwal();
@@ -112,7 +117,7 @@ async function loadTahap() {
   if (!activeId.value) return;
   tahapLoading.value = true;
   try {
-    const res = await module(MODULE_ID, 'paket', 'tahap_get', { paket_tahap_id: activeId.value });
+    const res = await api('paket', 'tahap_get', { paket_tahap_id: activeId.value });
     tahapData.value = unwrap(res);
   } catch (e) {
     toast.error(formatUserFacingError(e));
@@ -131,7 +136,7 @@ async function load(keepActive = false) {
   }
   loading.value = !proses.value;
   try {
-    const res = await module(MODULE_ID, 'paket', 'proses_get', { paket_id: paketId.value });
+    const res = await api('paket', 'proses_get', { paket_id: paketId.value });
     proses.value = unwrap(res);
     if (!keepActive || !tahapan.value.some((t) => t.paket_tahap_id === activeId.value)) {
       activeId.value = pickInitialTahap();
@@ -155,7 +160,7 @@ async function runStage(action, extra = {}, okText = '') {
   if (!activeTahap.value) return;
   busy.value = true;
   try {
-    await module(MODULE_ID, 'stage', action, { paket_tahap_id: activeTahap.value.paket_tahap_id, ...extra });
+    await api('stage', action, { paket_tahap_id: activeTahap.value.paket_tahap_id, ...extra });
     if (okText) toast.success(okText);
     window.dispatchEvent(new CustomEvent('fw:paket-saved', { detail: { pk: paketId.value } }));
     await load(true);
@@ -191,7 +196,7 @@ async function handlePublish() {
   if (!ok) return;
   busy.value = true;
   try {
-    await module(MODULE_ID, 'paket', 'publish', { paket_id: paketId.value });
+    await api('paket', 'publish', { paket_id: paketId.value });
     toast.success('Paket diumumkan');
     window.dispatchEvent(new CustomEvent('fw:paket-saved', { detail: { pk: paketId.value } }));
     await load(true);

@@ -1,26 +1,21 @@
 import type { Knex } from 'knex';
-import { decideApproval } from '../_shared/eprocApproval.js';
-import { writeAudit } from '../_shared/eprocAudit.js';
-import { MD_TABLE, requireUuid } from '../_shared/eprocMdHelpers.js';
+import { workflowKeyForTipeDokumen } from '../_shared/eprocApproval.js';
 import {
-    loadRequestApprovalAktivitas,
-    loadRequestApprovalTimeline,
-    REQUEST_TIPE_DOKUMEN,
-    syncRequestApproval,
-} from '../_shared/eprocRequestApproval.js';
+    approvalDecide,
+    approvalGet,
+    REQUEST_APPROVAL_MSG,
+} from '../_shared/eprocRequestApprovalInbox.js';
+import { REQUEST_TIPE_DOKUMEN } from '../_shared/eprocRequestApproval.js';
+import { resolveRequestWorkContext } from '../_shared/eprocRequestWorkContext.js';
+import { WF_TABLE } from '../_shared/eprocWorkflowTypes.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
-import { loadRequestLingkupTree } from '../_shared/eprocRequestService.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
-    decisionMessage,
-    mapDecideError,
+    mapWmeTaskStatusUi,
     parseApprovalStatus,
-    parseCatatan,
-    parseKeputusan,
     resolveApprovalSort,
-    REQUEST_APPROVAL_MSG,
+    type ApprovalStatusFilter,
 } from './request-approval-helpers.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
@@ -40,13 +35,10 @@ const REQUEST_TAHUN_SQL = 'EXTRACT(YEAR FROM COALESCE(r.request_tanggal, r.creat
 /** Cache ada-tidaknya kolom request_nomor. */
 let nomorColumnCache: boolean | null = null;
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+/** Tenant konfigurasi workflow/MD dari penempatan jabatan aktif (auto bila hanya satu). */
+async function configTenantOf(knex: Knex, ctx: Ctx, params: Params): Promise<string> {
+    const work = await resolveRequestWorkContext(knex, { userId: ctx.userId }, params ?? {});
+    return work.config_tenant_id;
 }
 
 /** Ambil angka count/sum Knex. */
@@ -59,9 +51,47 @@ function tahunExpr(hasTanggal: boolean): string {
     return hasTanggal ? REQUEST_TAHUN_SQL : 'EXTRACT(YEAR FROM r.created_at)::int';
 }
 
-/** Pastikan tabel approval + request tersedia. */
+/** Join keputusan terakhir per task (untuk status UI dan filter selesai). */
+function joinLastDecision(q: Knex.QueryBuilder, knex: Knex): Knex.QueryBuilder {
+    return q.leftJoin(
+        knex.raw(`LATERAL (
+            SELECT wd.decision AS last_decision
+            FROM ${WF_TABLE.decisions} wd
+            WHERE wd.task_id = t.id
+            ORDER BY wd.decided_at DESC
+            LIMIT 1
+        ) AS wd_last ON true`),
+    );
+}
+
+/** Terapkan filter status inbox pada query tugas WME. */
+function applyApprovalStatusFilter(q: Knex.QueryBuilder, status: ApprovalStatusFilter): Knex.QueryBuilder {
+    if (status === 'menunggu') {
+        return q.whereIn('t.status', ['OPEN', 'CLAIMED']);
+    }
+    if (status === 'tertunda') {
+        return q.andWhere('t.status', 'PENDING');
+    }
+    if (status === 'disetujui') {
+        return q
+            .where('t.status', 'COMPLETED')
+            .whereIn('wd_last.last_decision', ['APPROVE', 'VERIFY']);
+    }
+    if (status === 'ditolak') {
+        return q.where('t.status', 'COMPLETED').andWhere('wd_last.last_decision', 'REJECT');
+    }
+    if (status === 'dikembalikan') {
+        return q.andWhere('wd_last.last_decision', 'RETURN_FOR_REVISION');
+    }
+    if (status === 'selesai') {
+        return q.whereNotIn('t.status', ['OPEN', 'CLAIMED', 'PENDING']);
+    }
+    return q;
+}
+
+/** Pastikan tabel workflow + request tersedia. */
 async function assertSchema(knex: Knex): Promise<void> {
-    for (const t of ['approval_tugas', 'approval_instance', 'request']) {
+    for (const t of [WF_TABLE.tasks, WF_TABLE.instances, 'request']) {
         if (!(await knex.schema.hasTable(t))) {
             throw errValidate(REQUEST_APPROVAL_MSG.NOT_AVAILABLE);
         }
@@ -76,108 +106,10 @@ async function hasNomorColumn(knex: Knex): Promise<boolean> {
     return nomorColumnCache;
 }
 
-/** Tulis jejak audit entitas request bila tabel tersedia. */
-async function audit(
-    knex: Knex,
-    ctx: Ctx,
-    tenantId: string,
-    id: string,
-    action: string,
-    after?: unknown,
-): Promise<void> {
-    if (!(await knex.schema.hasTable('audit_log'))) {
-        return;
-    }
-    await writeAudit(knex, {
-        tenantId,
-        entity: 'request',
-        id,
-        action,
-        before: null,
-        after: after ?? null,
-        userId: ctx.userId,
-    });
-}
-
-/** Tugas milik user login untuk instance tipe request (422 bila tidak ada / bukan milik). */
-async function ownTugas(
-    knex: Knex | Knex.Transaction,
-    tenantId: string,
-    tugasId: string,
-    userId: string,
-): Promise<{ tugas: Record<string, unknown>; instance: Record<string, unknown> }> {
-    const tugas = (await knex('approval_tugas').where({ approval_tugas_id: tugasId, tenant_id: tenantId }).first()) as
-        | Record<string, unknown>
-        | undefined;
-    if (!tugas) {
-        throw errValidate(REQUEST_APPROVAL_MSG.NOT_FOUND);
-    }
-    if (String(tugas.approval_tugas_user_id) !== userId) {
-        throw errValidate(REQUEST_APPROVAL_MSG.NOT_OWNER);
-    }
-    const instance = (await knex('approval_instance')
-        .where({ approval_instance_id: tugas.approval_instance_id, tenant_id: tenantId })
-        .first()) as Record<string, unknown> | undefined;
-    if (!instance || String(instance.approval_instance_tipe_dokumen) !== REQUEST_TIPE_DOKUMEN) {
-        throw errValidate(REQUEST_APPROVAL_MSG.BUKAN_REQUEST);
-    }
-    return { tugas, instance };
-}
-
-/** Header PR + unit, metode, tahun, detail, dan lingkup ringkas. */
-async function loadRequest(
-    knex: Knex | Knex.Transaction,
-    tenantId: string,
-    requestId: string,
-): Promise<Record<string, unknown>> {
-    const hasTanggal = await knex.schema.hasColumn('request', 'request_tanggal');
-    const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
-    const hasOrg = hasOrgCol && (await knex.schema.hasTable(STR_TABLE.organisasi));
-    const hasMetodeCol = await knex.schema.hasColumn('request', 'metode_id');
-    const hasMetode = hasMetodeCol && (await knex.schema.hasTable(MD_TABLE.metode));
-
-    let q = knex('request as r').where({ 'r.request_id': requestId, 'r.tenant_id': tenantId });
-    const cols: (string | Knex.Raw)[] = ['r.*', knex.raw(`${tahunExpr(hasTanggal)} as tahun`)];
-    if (hasOrg) {
-        q = q.leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id');
-        cols.push('org.organisasi_nama as unit_nama');
-    }
-    if (hasMetode) {
-        q = q.leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'r.metode_id');
-        cols.push('m.metode_nama');
-    }
-    const row = (await q.select(cols).first()) as Record<string, unknown> | undefined;
-    if (!row) {
-        throw errValidate(REQUEST_APPROVAL_MSG.REQUEST_HILANG);
-    }
-
-    const detail = (await knex.schema.hasTable('request_detail'))
-        ? ((await knex('request_detail').where({ request_id: requestId }).first()) ?? null)
-        : null;
-    const lingkup = await loadRequestLingkupTree(knex, requestId);
-    const dokumen =
-        (await knex.schema.hasTable('request_dokumen'))
-            ? await knex('request_dokumen').where({ request_id: requestId }).orderBy('created_at', 'desc')
-            : [];
-    return { ...row, detail, lingkup, dokumen };
-}
-
-/** Nama pemohon dari user pembuat instance approval. */
-async function pemohonNama(knex: Knex, userId: unknown): Promise<string | null> {
-    const id = String(userId ?? '').trim();
-    if (id === '') {
-        return null;
-    }
-    const user = (await knex('fw_users').where({ user_id: id }).first('nama')) as
-        | { nama?: unknown }
-        | undefined;
-    return user?.nama ? String(user.nama) : null;
-}
-
 /** Daftar tugas approval PR milik user: filter, urut, paginasi + ringkasan personal. */
 async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await configTenantOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const status = parseApprovalStatus(params.status ?? params.filter);
     const keyword = String(params.keyword ?? '').trim();
@@ -186,43 +118,46 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     const hasOrgCol = await knex.schema.hasColumn('request', 'organisasi_id');
     const hasOrg = hasOrgCol && (await knex.schema.hasTable(STR_TABLE.organisasi));
     const hasUnitId = await knex.schema.hasColumn('request', 'unit_id');
-    const hasMetodeCol = await knex.schema.hasColumn('request', 'metode_id');
-    const hasMetode = hasMetodeCol && (await knex.schema.hasTable(MD_TABLE.metode));
+    const hasPagu = await knex.schema.hasColumn('request', 'request_pagu');
+    const hasJabatanNama = await knex.schema.hasColumn('request', 'jabatan_nama');
+    const hasRequestUserId = await knex.schema.hasColumn('request', 'user_id');
     const tahunSql = tahunExpr(hasTanggal);
 
-    /** Query dasar: tugas milik user untuk instance tipe request. */
+    const wfKey = workflowKeyForTipeDokumen(REQUEST_TIPE_DOKUMEN);
+
+    /** Query dasar: tugas milik user untuk instance tipe request (WME). */
     const base = () => {
-        let q = knex('approval_tugas as t')
-            .join('approval_instance as i', 'i.approval_instance_id', 't.approval_instance_id')
-            .joinRaw(
-                'JOIN request r ON r.request_id::text = i.approval_instance_dokumen_id::text AND r.tenant_id = i.tenant_id',
-            )
-            .leftJoin('fw_users as u', 'u.user_id', 'i.created_by')
+        let q = knex(`${WF_TABLE.tasks} as t`)
+            .join(`${WF_TABLE.instances} as i`, 'i.id', 't.instance_id')
+            .joinRaw('JOIN request r ON r.request_id::text = i.entity_id::text')
             .where({
                 't.tenant_id': tenantId,
-                't.approval_tugas_user_id': ctx.userId,
-                'i.approval_instance_tipe_dokumen': REQUEST_TIPE_DOKUMEN,
+                't.assigned_user_id': ctx.userId,
+                'i.workflow_key': wfKey,
             });
+        // Nama konseptor: prefer user_id snapshot request, fallback starter instance.
+        q = hasRequestUserId
+            ? q.joinRaw('LEFT JOIN fw_users AS u ON u.user_id = COALESCE(r.user_id, i.started_by)')
+            : q.leftJoin('fw_users as u', 'u.user_id', 'i.started_by');
         if (hasOrg) {
             q = q.leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'r.organisasi_id');
-        }
-        if (hasMetode) {
-            q = q.leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'r.metode_id');
         }
         return q;
     };
 
-    const countRows = (await base()
-        .groupBy('t.approval_tugas_status')
-        .select('t.approval_tugas_status')
+    const countRows = (await joinLastDecision(base(), knex)
+        .groupBy('t.status', 'wd_last.last_decision')
+        .select('t.status', knex.raw('wd_last.last_decision as last_decision'))
         .count({ c: '*' })) as Record<string, unknown>[];
     const statusCounts: Record<string, number> = {};
     for (const r of countRows) {
-        statusCounts[String(r.approval_tugas_status)] = countNum(r);
+        const ui = mapWmeTaskStatusUi(String(r.status), r.last_decision as string | null);
+        statusCounts[ui] = (statusCounts[ui] ?? 0) + countNum(r);
     }
-    const hpsRow = (await base()
-        .where('t.approval_tugas_status', 'menunggu')
-        .sum({ s: 'r.request_hps' })
+    const anggaranCol = hasPagu ? 'r.request_pagu' : 'r.request_hps';
+    const anggaranRow = (await base()
+        .whereIn('t.status', ['OPEN', 'CLAIMED'])
+        .sum({ s: anggaranCol })
         .first()) as Record<string, unknown> | undefined;
 
     const tahunRows = (await base().distinct(knex.raw(`${tahunSql} as tahun`))) as Record<string, unknown>[];
@@ -240,25 +175,8 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
             organisasi_nama: String(r.organisasi_nama ?? ''),
         }))
         .sort((a, b) => a.organisasi_nama.localeCompare(b.organisasi_nama));
-    const metodeRows = hasMetode
-        ? ((await base().whereNotNull('m.metode_id').distinct('m.metode_id', 'm.metode_nama')) as Record<
-              string,
-              unknown
-          >[])
-        : [];
-    const metodeOptions = metodeRows
-        .map((r) => ({
-            metode_id: String(r.metode_id),
-            metode_nama: String(r.metode_nama ?? ''),
-        }))
-        .sort((a, b) => a.metode_nama.localeCompare(b.metode_nama));
 
-    let q = base();
-    if (status === 'selesai') {
-        q = q.whereIn('t.approval_tugas_status', ['disetujui', 'ditolak', 'dikembalikan']);
-    } else if (status !== 'semua') {
-        q = q.andWhere('t.approval_tugas_status', status);
-    }
+    let q = applyApprovalStatusFilter(joinLastDecision(base(), knex), status);
     const tahunRaw = String(params.tahun ?? params.request_tahun ?? '').trim();
     if (tahunRaw !== '') {
         const tahun = Number(tahunRaw);
@@ -277,28 +195,27 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
             q = q.andWhere('org.organisasi_nama', unitFilter);
         }
     }
-    const metodeFilter = String(params.metode_id ?? '').trim();
-    if (metodeFilter !== '' && hasMetodeCol) {
-        q = q.andWhere('r.metode_id', requireUuid(metodeFilter));
-    }
-    const kwCols = ['r.request_judul', ...(hasNomor ? ['r.request_nomor'] : [])];
+    const kwCols = [
+        'r.request_judul',
+        'u.nama',
+        ...(hasJabatanNama ? ['r.jabatan_nama'] : []),
+        ...(hasNomor ? ['r.request_nomor'] : []),
+    ];
     q = applyKeywordIlike(q, keyword, kwCols);
 
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
 
-    let sort = resolveApprovalSort(params.sort_field, params.sort_order, hasMetode);
-    if (sort?.column === 'org.organisasi_nama' && !hasOrg) {
-        sort = null;
-    }
+    const sort = resolveApprovalSort(params.sort_field, params.sort_order, hasOrg);
     const selectCols: (string | Knex.Raw)[] = [
-        't.approval_tugas_id',
-        't.approval_tugas_urutan',
-        't.approval_tugas_status',
+        knex.raw('t.id::text as approval_tugas_id'),
+        knex.raw('t.urutan as approval_tugas_urutan'),
+        knex.raw('t.status as task_status_raw'),
+        knex.raw('wd_last.last_decision as last_decision'),
         't.updated_at as diputuskan_pada',
-        'i.approval_instance_id',
-        'i.created_at as diajukan_pada',
-        'r.request_id',
+        knex.raw('i.id::text as approval_instance_id'),
+        knex.raw('i.started_at as diajukan_pada'),
+        knex.raw('r.request_id::text as request_id'),
         'r.request_judul',
         'r.request_hps',
         'r.request_status',
@@ -306,89 +223,43 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
         knex.raw(`${tahunSql} as tahun`),
         'u.nama as pemohon_nama',
     ];
+    if (hasPagu) selectCols.push('r.request_pagu');
+    if (hasJabatanNama) selectCols.push('r.jabatan_nama');
     if (hasNomor) selectCols.push('r.request_nomor');
     if (hasOrg) selectCols.push('org.organisasi_id', 'org.organisasi_nama as unit_nama');
-    if (hasMetode) selectCols.push('m.metode_id', 'm.metode_nama');
     let ordered = q.clone().select(selectCols);
     ordered = sort
-        ? ordered.orderBy(sort.column, sort.dir).orderBy('t.approval_tugas_id', 'asc')
-        : ordered.orderBy('i.created_at', 'desc');
-    const rows = await ordered.limit(limit).offset(offset);
+        ? ordered.orderBy(sort.column, sort.dir).orderBy('t.id', 'asc')
+        : ordered.orderBy('i.started_at', 'desc');
+    const rawRows = (await ordered.limit(limit).offset(offset)) as Record<string, unknown>[];
+    const rows = rawRows.map((r) => ({
+        ...r,
+        /** Pastikan PK string agar payload buka request-view tidak kosong. */
+        request_id: String(r.request_id ?? '').trim(),
+        approval_tugas_id: String(r.approval_tugas_id ?? '').trim(),
+        approval_tugas_status: mapWmeTaskStatusUi(
+            String(r.task_status_raw ?? ''),
+            r.last_decision as string | null,
+        ),
+        /** Anggaran tampilan: pagu, fallback HPS. */
+        request_anggaran: r.request_pagu != null && r.request_pagu !== '' ? r.request_pagu : r.request_hps,
+    }));
 
+    const anggaranMenunggu = Number(anggaranRow?.s ?? 0);
     return {
         ...listResponse(rows, total, page, limit),
         summary: {
             status_counts: statusCounts,
-            hps_menunggu: Number(hpsRow?.s ?? 0),
+            anggaran_menunggu: anggaranMenunggu,
+            /** Alias lama untuk kompatibilitas UI ringkasan. */
+            hps_menunggu: anggaranMenunggu,
             tahun_options: tahunOptions,
             unit_options: unitOptions,
-            metode_options: metodeOptions,
         },
     };
 }
 
-/** Detail PR + timeline untuk satu tugas milik user. */
-async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
-    await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
-    const tugasId = requireUuid(params.approval_tugas_id, REQUEST_APPROVAL_MSG.TUGAS_REQUIRED);
-    const { tugas, instance } = await ownTugas(knex, tenantId, tugasId, ctx.userId);
-    const requestId = String(instance.approval_instance_dokumen_id);
-    const request = await loadRequest(knex, tenantId, requestId);
-    request.pemohon_nama = await pemohonNama(knex, instance.created_by ?? request.created_by);
-    return {
-        tugas: {
-            approval_tugas_id: String(tugas.approval_tugas_id),
-            urutan: Number(tugas.approval_tugas_urutan),
-            status: String(tugas.approval_tugas_status),
-            catatan: tugas.approval_tugas_catatan ? String(tugas.approval_tugas_catatan) : null,
-        },
-        request,
-        approval: await loadRequestApprovalTimeline(knex, tenantId, requestId),
-        aktivitas: await loadRequestApprovalAktivitas(knex, tenantId, requestId),
-        boleh_memutuskan: String(tugas.approval_tugas_status) === 'menunggu',
-    };
-}
-
-/** Putuskan tugas (setuju / tolak / kembalikan) + sinkron status PR dalam satu transaksi. */
-async function approvalDecide(knex: Knex, ctx: Ctx, params: Params) {
-    await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
-    const tugasId = requireUuid(params.approval_tugas_id, REQUEST_APPROVAL_MSG.TUGAS_REQUIRED);
-    const keputusan = parseKeputusan(params.keputusan);
-    const catatan = parseCatatan(keputusan, params.catatan);
-
-    let requestId = '';
-    let finalStatus = '';
-    try {
-        await knex.transaction(async (trx) => {
-            const { instance } = await ownTugas(trx, tenantId, tugasId, ctx.userId);
-            requestId = String(instance.approval_instance_dokumen_id);
-            await decideApproval(trx, ctx as unknown as EprocCtx, { tugasId, keputusan, catatan });
-            const row = (await trx('request').where({ tenant_id: tenantId, request_id: requestId }).first()) as
-                | Record<string, unknown>
-                | undefined;
-            if (!row) {
-                throw errValidate(REQUEST_APPROVAL_MSG.REQUEST_HILANG);
-            }
-            const synced = await syncRequestApproval(trx, ctx as unknown as EprocCtx, tenantId, row, ctx.userId);
-            finalStatus = String(synced.request_status);
-        });
-    } catch (err) {
-        mapDecideError(err);
-    }
-    await audit(knex, ctx, tenantId, requestId, `approval_${keputusan}`, {
-        keputusan,
-        catatan,
-        request_status: finalStatus,
-    });
-    return {
-        result: { ok: true, request_id: requestId, request_status: finalStatus },
-        message: decisionMessage(keputusan),
-    };
-}
-
-/** Modul approval Purchase Request. */
+/** Modul approval Purchase Request (daftar + get/decide lewat _shared). */
 const requestApprovalModule = {
     module_id: 'request-approval' as const,
     async handle(knex: Knex, ctx: Ctx, option: string, action: string, params: Params) {

@@ -9,6 +9,7 @@ import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useKatalogPenawaranView } from '@/composables/useKatalogPenawaranView';
 import { useUtils } from '@/composables/useUtils';
@@ -50,6 +51,35 @@ function statusSeverity(status) {
 
 /** Dispatcher + formatter. */
 const { module } = useApi();
+/** Konteks jabatan aktif. */
+const {
+    jabatanOptions,
+    activeUserJabatanId,
+    workContextError,
+    needsJabatanPicker,
+    withWorkContext,
+    loadJabatanOptions,
+    setActiveUserJabatanId,
+} = useActorWorkContext(MODULE_ID);
+/** Opsi Select jabatan. */
+const jabatanSelect = computed(() =>
+    jabatanOptions.value.map((j) => ({
+        label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+        value: String(j.user_jabatan_id),
+    })),
+);
+/** Filter jabatan + reload. */
+const jabatanFilter = computed({
+    get: () => activeUserJabatanId.value,
+    set: (v) => {
+        setActiveUserJabatanId(v);
+        void loadList();
+    },
+});
+/** API modul dengan user_jabatan_id. */
+function api(option, action, data = {}) {
+    return module(MODULE_ID, option, action, withWorkContext(data));
+}
 const { formatUserFacingError, formatDate } = useUtils();
 const auth = useAuthStore();
 const { openKatalogPenawaranView } = useKatalogPenawaranView(MODULE_ID);
@@ -106,7 +136,7 @@ async function loadList() {
     loading.value = true;
     pageError.value = '';
     try {
-        const res = await module(MODULE_ID, 'penawaran', 'list', {
+        const res = await api('penawaran', 'list', {
             page: page.value,
             limit: limit.value,
             keyword: appliedKeyword.value,
@@ -140,7 +170,12 @@ function onPage(event) {
     void loadList();
 }
 
-onMounted(() => {
+onMounted(async () => {
+    const ok = await loadJabatanOptions();
+    if (!ok) {
+        pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+        return;
+    }
     void loadList();
 });
 </script>
@@ -162,6 +197,20 @@ onMounted(() => {
             </header>
 
             <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
+
+                <div v-if="needsJabatanPicker" class="km-jabatan" style="margin-bottom: .75rem; max-width: 22rem;">
+                    <label for="wc-jabatan" style="display:block;font-size:.75rem;margin-bottom:.25rem;opacity:.8;">Jabatan aktif</label>
+                    <Select
+                        id="wc-jabatan"
+                        v-model="jabatanFilter"
+                        :options="jabatanSelect"
+                        option-label="label"
+                        option-value="value"
+                        placeholder="Pilih jabatan…"
+                        size="small"
+                        class="w-full"
+                    />
+                </div>
 
             <section class="ek-card ek-filter">
                 <Select
@@ -213,7 +262,7 @@ onMounted(() => {
                                 <button
                                     type="button"
                                     class="ek-link"
-                                    @click="openKatalogPenawaranView(data)"
+                                    @click="openKatalogPenawaranView({ ...data, user_jabatan_id: activeUserJabatanId })"
                                 >
                                     {{ data.katalog_penawaran_kode }}
                                 </button>
@@ -250,7 +299,7 @@ onMounted(() => {
                                     rounded
                                     size="small"
                                     aria-label="Lihat detail"
-                                    @click="openKatalogPenawaranView(data)"
+                                    @click="openKatalogPenawaranView({ ...data, user_jabatan_id: activeUserJabatanId })"
                                 />
                             </template>
                         </Column>

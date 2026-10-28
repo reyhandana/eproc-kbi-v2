@@ -1,5 +1,76 @@
 # Changelog: _shared
 
+## 2026-10-28 — vendor-usulan ke actor work context
+
+### Changed
+- `eprocVendorUsulanService`: `tenantOf` async via `resolveActorTenantId` (modul internal unit).
+- Skrip RBAC `401_user_jabatan_list_rbac_vendor-usulan_modules.sql`.
+
+## 2026-10-28 — katalog-* buyer ke actor work context
+
+### Changed
+- `eprocKatalogService`: path pembeli (`katalog-*`) memakai `resolveActorTenantId` / jabatan; path `vendor-katalog-*` tetap `resolveTenantId` + `requireActiveVendor`.
+- Skrip RBAC `400_user_jabatan_list_rbac_katalog_modules.sql`.
+
+## 2026-10-28 — migrasi actor work context (internal)
+
+### Added
+- `resolveActorTenantId(knex, userId, params)` — tenant konfigurasi dari payload `user_jabatan_id` untuk handler MD/master/paket; ganti `resolveTenantId` di modul internal (vendor tetap meta sesi).
+- `EprocMasterPage` / `EprocMasterChildPane`: picker jabatan + `withWorkContext` pada semua API.
+- Skrip RBAC `396` (master/config-engine), `397` (paket/dashboard/transaksi).
+
+### Changed
+- Modul internal (master-*, paket*, procurement*, stage*, dashboard satelit, evaluasi/tender/penetapan/prakondisi/inbox/laporan, kontrak `_shared`) memakai `resolveActorTenantId` / work context.
+- Vendor path di `eprocTahapContext` / `eprocBastService` tetap `resolveTenantId` (meta sesi).
+
+## 2026-10-28 — user_jabatan tanpa tenant_id
+
+### Changed
+- Identitas actor = `user_jabatan_id`; `resolveActorConfigTenantId` hanya membaca `organisasi`/`instansi.tenant_id` (bukan kolom pada `user_jabatan`).
+- Skrip `395_drop_user_jabatan_tenant_id.sql`; `master-organisasi` insert/list pejabat tidak lagi memakai `uj.tenant_id`.
+
+## 2026-10-28 — ORIGIN_ORG_HEAD = kepala unit asal
+
+### Fixed
+- `ORIGIN_ORG_HEAD` kembali selaras spesifikasi WME: `kepalaUserId(origin_unit_id)` (langkah UNIT_HEAD PR), bukan jalur konseptor jabatan.
+- `REQUESTER_SUPERVISOR`: atasan konseptor; lewati level jabatan pemohon (rekan se-jabatan).
+
+## 2026-10-28 — alur diawali konseptor
+
+### Changed
+- `loadApprovalTimeline` menyisipkan langkah Konseptor/Pengusul (`started_by`) di depan task WME.
+
+## 2026-10-28 — WME resolver jabatan (rule 33)
+
+### Changed
+- `eprocWorkflowResolver`: penempatan pemohon lewat `getActorJabatanContext`; kepala/pejabat lewat `listStrukturJabatan`; `ANCESTOR_ORG_HEAD` menelusuri `organisasiKodeAncestorLine` (bukan `parent_id`).
+- `eprocWorkflowAdminService`: tenant + picklist jabatan/unit dari actor instansi.
+
+## 2026-10-28 — WME via user_jabatan_id
+
+### Changed
+- `resolveActorConfigTenantId` + `withUserJabatanId`: tenant kolom WME dari organisasi/instansi jabatan.
+- `startApproval` / `decideApproval` / `startWorkflow` menerima `user_jabatan_id` (bukan `fw_users.meta.tenant_id`).
+
+## 2026-10-28 — plan header stempel jabatan
+
+### Changed
+- `eprocPlanService.ensureHeader` / `planInsert`: isi konteks `user_jabatan` ke tabel `plan` bila kolom `387` ada (`resolveRequestWorkContext`).
+
+## 2026-10-28 — RUP siap pakai tanpa wajib Disetujui
+
+### Changed
+- `eprocPlanHelpers`: `PLAN_ITEM_STATUSES_SIAP` = `draft` \| `disetujui` + `isPlanItemSiap`; picklist/validasi request, paket, proc-req memakai daftar itu (approval RUP tidak wajib).
+
+## 2026-10-28 — WME hard-cut approval
+
+### Changed
+- `eprocApproval`: facade ke `eprocWorkflowEngine` (`startWorkflow` / `completeTask`); `availableActionsForTugas`; keputusan `verify` + `next_routing`.
+- Engine: `getAvailableActions` sadar tipe node (VERIFY vs APPROVE) + opsi routing HYBRID; `planLinearPath` prefer APPROVE/VERIFY; redirect HYBRID bangun ulang path.
+
+### Removed
+- `eprocAlurResolver.ts` dan modul kode `master-alur-sistem` (konfigurasi diganti `workflow` / `workflow_*`).
+
 ## 2026-10-05 — Data Penyedia
 
 ### Added

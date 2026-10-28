@@ -14,18 +14,16 @@ Bukan `fw_modules` — tidak ada UI atau registrasi RBAC sendiri. Handler modul 
 
 ## Flow
 
-### Approval (konsep)
+### Approval (konsep) — Workflow Management Engine
 
-1. Modul domain memanggil `startApproval` saat dokumen disubmit — **snapshot dokumen** dari pemanggil disimpan di `approval_instance_snapshot` (bukan salinan matrix).
-2. Sistem memilih **alur master** (`md_alur` dari `master-alur-sistem`) lebih dulu: alur aktif tenant dengan `alur_flag` memuat tipe dokumen, cocok instansi pemohon (atau semua instansi) dan rentang nilai dokumen (`params.nilai`; min inklusif, max eksklusif). Spesifik menang (instansi, lalu punya rentang), tie-break dibuat paling lama. Bila tidak ada alur yang cocok → **fallback** ke matrix pertama untuk tenant + `approval_matrix_tipe_dokumen` (`orderBy('approval_matrix_id', 'asc')`); kolom `approval_matrix_kondisi` tetap belum dievaluasi. Logika di `_shared/eprocAlurResolver.ts`.
-3. Sistem membuat baris `approval_tugas`: dari langkah alur (aktif, urut; tembusan bukan tugas; aksi `finish` memotong langkah berikutnya; `loop` dan langkah `Pilihan` ditolak 422; approver yang sama dengan pemohon dilewati) atau dari `approval_level` matrix (fallback). Approver langkah alur: `Jabatan` = pemegang jabatan; `Organisasi` = kepala unit; `Level`/`All Level` = kepala unit pada level itu di rantai induk unit pemohon. Bila skrip 119 sudah dijalankan, `approval_instance_alur_id` dan `approval_tugas_alur_level_id` terisi, dan ringkasan alur masuk `approval_instance_snapshot._alur`.
-4. Approver memutuskan lewat `decideApproval` (`approve` | `reject` | `kembali` saja; nilai lain → 422) — update tugas **atomik** (`WHERE approval_tugas_status = 'menunggu'`); 0 baris = sudah diputuskan / race.
-5. `startApproval` dan `decideApproval` berjalan dalam **transaksi**: pakai trx pemanggil bila `knex.isTransaction`, else `knex.transaction(...)`.
-6. `startApproval` menolak bila sudah ada instance **non-terminal** (`menunggu` / `draft`) untuk tenant + tipe dokumen + `dokumen_id` yang sama (cek kode + partial unique index di DDL).
-7. Instance `ditolak` / `dikembalikan` menandai sisa tugas `tertunda`/`menunggu` sebagai `dilewati`.
-8. Delegasi aktif (`approval_delegasi`) mengizinkan aktor delegat memutuskan tugas pemilik.
-9. Paket RUP (`plan_item`): `eprocPlanApproval.ts` — `submitPlanItemForApproval` (tipe `plan`, nilai = pagu), `syncPlanItemApproval` (lazy sync status paket dari instance terminal), `loadPlanApprovalTimeline`, konstanta `PLAN_ITEM_STATUS_SIAP` (`disetujui`); dipakai `plan`, `plan-approval`, `paket`, `request`. Juga `loadPlanAktivitas`/`describeAktivitas` (Aktivitas Terakhir dari `audit_log`) dan `eprocDetailRules.ts` (hari relatif, durasi, utilisasi, inisial) untuk halaman detail `plan` dan `plan-approval`.
-9. Mode tautan publik + OTP (`approval_tautan_publik`) — `createPublicLink` menghasilkan token + OTP (OTP dikembalikan sekali; hash SHA-256 `tenant:otp:token` di DB). Kanal tugas → `public_otp`. Keputusan eksternal lewat `verifyPublicOtpAndDecide` atau route publik API tanpa JWT.
+1. Modul domain memanggil `startApproval` saat dokumen disubmit → `startWorkflow` dengan `workflow_key` dari `workflowKeyForTipeDokumen` (mis. `request` → `PURCHASE_REQUEST_APPROVAL`). Snapshot/context (`amount`, `origin_unit_id`, …) disimpan di instance WME.
+2. Engine memuat versi **published** definisi (`workflow_definitions` / `workflow_versions` / nodes / edges / assignment / routing) yang dikelola modul `workflow`. Path linear direncanakan saat start (prefer edge `APPROVE`/`VERIFY`; `CONDITION` dievaluasi dari context).
+3. Approver memutuskan lewat `decideApproval` → `completeTask` (`APPROVE` | `VERIFY` | `REJECT` | `RETURN_FOR_REVISION`). UI inbox memakai `availableActionsForTugas` / `getAvailableActions` (label Setujui vs Verifikasi + opsi routing HYBRID).
+4. Routing HYBRID: `next_routing.selected_option_id` membangun ulang path dari node tujuan (mis. Unit Anggaran) dan melewati sisa PENDING default.
+5. `startApproval` / `decideApproval` dalam transaksi (trx pemanggil atau `knex.transaction`).
+6. Sinkron status dokumen domain tetap di helper khusus (`eprocRequestApproval`, `eprocPlanApproval`, …).
+7. Paket RUP (`plan_item`): `eprocPlanApproval.ts` — submit/sync/timeline; `eprocDetailRules.ts` untuk detail `plan` / `plan-approval`.
+8. Tautan publik + OTP — **dinonaktifkan** pada hard-cut WME (`createPublicLink` / `verifyPublicOtpAndDecide` → 422 pesan ramah).
 
 ### Level group (MVP Plan 01)
 
@@ -111,13 +109,15 @@ Tidak boleh: impor `{module_id}.ts` dari modul `eproc-*` lain ke helper `_shared
 
 | File | Fungsi |
 |------|--------|
-| `eprocTenant.ts` | `resolveTenantId(ctx)` dari `fw_users.meta` / sesi |
+| `eprocTenant.ts` | `resolveTenantId` (modul lama / meta); `withUserJabatanId` untuk WME request |
+| `eprocRequestWorkContext.ts` | `resolveActorConfigTenantId` dari `user_jabatan_id` → organisasi/instansi |
 | `eprocAudit.ts` | `writeAudit(knex, { entity, id, action, before, after, userId })` |
 | `eprocNotify.ts` | Wrapper notifikasi FW (insert/API sesuai pola existing) |
 | `eprocApproval.ts` | `startApproval`, `decideApproval`, `listPendingForUser`, `createPublicLink`, `verifyPublicOtpAndDecide`, `getPublicApprovalInfo` |
 | `eprocApprovalView.ts` | `loadApprovalTimeline(knex, tenantId, tipeDokumen, dokumenId)`, `loadRequestAktivitas`, `approvalStepsToAktivitas`, `mergeAktivitas` — tampilan riwayat persetujuan + aktivitas di detail (dipakai `plan`, `plan-approval`, `request-view`) |
 | `eprocFlags.ts` | `defaultFlags()` / `loadFlags(knex, tenantId)` — baca `tenant_config` setelah Plan 04 |
-| `eprocStruktur.ts` | `getStrukturUserContext`, `listStrukturJabatan`, `buildUserDomainContextForBoot`, `refreshUserInstansi`, `picklistInstansiForActor` — SSOT instansi/unit/jabatan (bukan `fw_users.meta`) |
+| `eprocStruktur.ts` | Actor SSOT: `getActorInstansiId`, `getActorJabatanContext`, `picklistJabatanForActor`, `picklistOrganisasiForActor`, `listJabatanHierarchyLine` (bukan `fw_users.meta`) |
+| `eprocWorkflowResolver.ts` | Resolver penerima WME: penempatan actor + jalur `organisasi_kode` ke akar |
 
 ## Konsumen Helper
 

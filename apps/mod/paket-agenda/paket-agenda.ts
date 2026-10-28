@@ -14,7 +14,7 @@ import {
     type AgendaTahapRow,
     type FcEvent,
 } from '../_shared/eprocPaketAgendaHelpers.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { listUserJabatanForRequest, resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -38,9 +38,9 @@ const PAKET_AGENDA_MSG = {
 } as const;
 
 /** tenant_id sesi, pesan tanpa nama kolom. */
-function tenantOf(ctx: Ctx): string {
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(AGENDA_MSG.TENANT);
     }
@@ -159,7 +159,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>): 
     } catch {
         throw errValidate(AGENDA_MSG.RANGE);
     }
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
 
     const tahapEvents = await loadTahapEvents(knex, tenantId, range, keyword);
@@ -170,7 +170,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>): 
 /** Detail satu kegiatan manual (field mentah untuk form edit). */
 async function agendaGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const id = agendaIdOf(params);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const row = await manualBaseQuery(knex, tenantId).where('a.paket_agenda_id', id).first();
     if (!row) throw errValidate(PAKET_AGENDA_MSG.NOT_FOUND);
     return row;
@@ -211,7 +211,7 @@ function validatedValues(params: Record<string, unknown>) {
 
 /** Tambah kegiatan manual. */
 async function agendaInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const v = validatedValues(params);
     await assertPaketDanTahap(knex, tenantId, v.paket_id, v.paket_tahap_id);
 
@@ -237,7 +237,7 @@ async function agendaInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Ubah kegiatan manual milik tenant. */
 async function agendaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const id = agendaIdOf(params);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const v = validatedValues(params);
     await assertPaketDanTahap(knex, tenantId, v.paket_id, v.paket_tahap_id);
 
@@ -262,7 +262,7 @@ async function agendaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Hapus permanen kegiatan manual milik tenant. */
 async function agendaDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const id = agendaIdOf(params);
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const n = await knex('paket_agenda').where({ paket_agenda_id: id, tenant_id: tenantId }).del();
     if (!n) throw errValidate(PAKET_AGENDA_MSG.NOT_FOUND);
     return { result: { ok: true, paket_agenda_id: id }, message: 'Kegiatan berhasil dihapus.' };
@@ -270,7 +270,7 @@ async function agendaDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown
 
 /** Picklist paket tenant untuk form kegiatan (maks. 50, filter kata kunci). */
 async function paketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
     let q = knex('paket as p')
         .where('p.tenant_id', tenantId)
@@ -289,6 +289,8 @@ const paketAgendaModule = {
         await ctx.authorize(ctx.moduleId, actionId);
         const p = params ?? {};
         switch (`${option}.${action}`) {
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, p);
             case 'data.list':
                 return dataList(knex, ctx, p);
             case 'agenda.get':

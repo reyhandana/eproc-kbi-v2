@@ -16,9 +16,10 @@ Form **Buat / Ubah Paket Pengadaan** sebagai tab penuh (rule 26), dibuka dari `p
 ## Flow
 
 1. Tombol **Buat Paket** membuka form; payload `{ mode }` (ubah: `proc_req_id`). Dari PR Masuk: `request_seed` (objek PR lengkap) + `request_ids` — Select langsung menampilkan dan memilih PR tersebut, pool item terisi, sisa dicentang.
-2. **Langkah 1 — Konsolidasi:** pilih mode **satu PR** atau **konsolidasi beberapa PR**, pilih PR(-PR), lalu centang item dari daftar gabungan (qty editable ≤ sisa).
-3. **Langkah 2 — Informasi Paket:** identitas paket (nama* dari PR pertama, prioritas*, metode* kartu, **struktur pengadaan*** satu/multi ruang lingkup, sumber dana*, …).
-   - **Satu ruang lingkup:** jenis pengadaan* + jenis kontrak di header (seperti sebelumnya); `kategori` diselaraskan dari jenis.
+2. **Langkah 1 — Konsolidasi:** pilih mode **satu PR** atau **konsolidasi beberapa PR**, pilih PR(-PR), lalu **centang** item (tanpa isi jumlah). Jumlah diatur di langkah Informasi (default = sisa agar PR tertutup; boleh lebih).
+3. **Langkah 2 — Informasi Paket:** identitas paket (nama* dari PR pertama, prioritas*, metode* kartu, **struktur pengadaan** satu/multi ruang lingkup bila relevan, sumber dana*, …).
+   - **Struktur pengadaan** hanya ditampilkan bila item terpilih punya **≥ 2 jenis pengadaan berbeda** (mis. Barang + Jasa). Jika semua item satu jenis (mis. hanya Barang), UI struktur disembunyikan dan paket otomatis **satu ruang lingkup**.
+   - **Satu ruang lingkup:** jenis pengadaan* + jenis kontrak di header (seperti sebelumnya); `kategori` diselaraskan dari jenis; tabel **Item Kebutuhan** menampilkan item dari konsolidasi + **Tambah item** dari pengadaan (tanpa sumber PR; qty langsung).
    - **Multi ruang lingkup:** jenis pengadaan & jenis kontrak diheader disembunyikan; diganti kartu `paket_lingkup` (nama*, jenis pengadaan*, jenis kontrak, skema PO|SPK*, **tabel item kebutuhan** dari langkah konsolidasi — centang seperti tabel pool PR; eksklusif antar lingkup). Item yang sudah di lingkup lain: checkbox nonaktif + keterangan pemilik + tautan **Lihat** / **Pindahkan ke sini**. Header `jenis_pengadaan_id` / `jenis_kontrak` disinkron dari lingkup pertama agar list/detail lama tetap terisi. Jadwal/persyaratan/vendor tetap paket-level (fase berikutnya).
 4. **Langkah 3 — Jadwal & Persyaratan Dokumen:** **jadwal tahapan**, **persyaratan**, **dokumen pengadaan** (dialog besar + pratinjau; hak akses: Internal Pengadaan / Unit Pengusul / Vendor / Dipublish).
 5. **Langkah 4 — Tim Pengadaan:** tabel anggota dengan jabatan **Ketua** (hanya satu) atau **Anggota**; tambah lewat dialog dari **user** atau **pembuat paket**.

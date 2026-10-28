@@ -10,6 +10,7 @@ import ProgressSpinner from 'primevue/progressspinner';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
+import { useActorInstansiContext } from '@/composables/useActorInstansiContext';
 import { useApi } from '@/composables/useApi';
 import { useFwDashboardSource } from '@/composables/useFwDashboardSource';
 import { useRbac } from '@/composables/useRbac';
@@ -30,6 +31,17 @@ const auth = useAuthStore();
 const modulesStore = useModulesStore();
 const { dataSource, sourceOptions, dummySelectable, isDummyActive, apiPayload } =
   useFwDashboardSource(MODULE_ID, { defaultSource: 'live', forceInDev: true });
+/** Konteks instansi aktif untuk tenant konfigurasi (bukan meta sesi). */
+const {
+  instansiOptions,
+  activeInstansiId,
+  workContextReady,
+  workContextError,
+  needsInstansiPicker,
+  loadInstansiOptions,
+  setActiveInstansiId,
+  withWorkContext,
+} = useActorInstansiContext(MODULE_ID);
 
 /** Opsi filter dari action data_list. */
 const options = ref({ provinsi: [], tahun: [], status: [], klasifikasi: [], tipe: [] });
@@ -136,14 +148,30 @@ function isoDate(value) {
   return `${year}-${month}-${day}`;
 }
 
-/** Gabungkan filter dengan metadata sumber dashboard. */
+/** Opsi Select instansi bila user punya lebih dari satu baris user_instansi. */
+const instansiSelectOptions = computed(() =>
+  instansiOptions.value.map((row) => ({
+    instansi_id: row.instansi_id,
+    label: String(row.instansi_singkat || row.instansi_nama || row.instansi_kode || row.instansi_id),
+  })),
+);
+
+/** Gabungkan filter dengan jabatan aktif dan metadata sumber dashboard. */
 function requestPayload(extra = {}) {
-  return apiPayload({
-    ...filter,
-    tgl_from: isoDate(filter.tgl_from),
-    tgl_to: isoDate(filter.tgl_to),
-    ...extra,
-  });
+  return apiPayload(
+    withWorkContext({
+      ...filter,
+      tgl_from: isoDate(filter.tgl_from),
+      tgl_to: isoDate(filter.tgl_to),
+      ...extra,
+    }),
+  );
+}
+
+/** Ganti instansi aktif lalu muat ulang agregat tenant. */
+function onInstansiChange(id) {
+  setActiveInstansiId(id);
+  void loadDashboard({ includeOptions: true });
 }
 
 /** Ambil warna token modul untuk seri chart dengan fallback. */
@@ -532,10 +560,21 @@ function percentLabel(value) {
 
 watch(dataSource, () => {
   kbliPage.value = 1;
-  void loadDashboard({ includeOptions: true });
+  if (workContextReady.value) void loadDashboard({ includeOptions: true });
 });
 
-onMounted(() => loadDashboard({ includeOptions: true }));
+onMounted(async () => {
+  await loadInstansiOptions();
+  if (workContextReady.value) {
+    void loadDashboard({ includeOptions: true });
+  } else if (workContextError.value) {
+    pageError.value = workContextError.value;
+  }
+});
+
+watch(workContextReady, (ready) => {
+  if (ready) void loadDashboard({ includeOptions: true });
+});
 </script>
 
 <template>
@@ -556,6 +595,18 @@ onMounted(() => loadDashboard({ includeOptions: true }));
           <h1 class="dv-title">{{ moduleTitle }}</h1>
         </div>
         <div class="dv-head-actions">
+          <Select
+            v-if="needsInstansiPicker"
+            :model-value="activeInstansiId"
+            :options="instansiSelectOptions"
+            option-label="label"
+            option-value="instansi_id"
+            size="small"
+            placeholder="Instansi"
+            class="dv-jabatan-select"
+            aria-label="Instansi aktif"
+            @update:model-value="onInstansiChange"
+          />
           <span
             class="dv-mode"
             :class="isDummyActive || summary?.is_dummy ? 'dv-mode--demo' : 'dv-mode--live'"

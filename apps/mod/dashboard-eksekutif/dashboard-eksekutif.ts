@@ -1,5 +1,8 @@
 import type { Knex } from 'knex';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import {
+    dashboardInstansiPicklist,
+    dashboardTenantOf,
+} from '../_shared/eprocDashboardInstansi.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     getEksekutifOptions,
@@ -15,13 +18,9 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi. */
-function tenantOf(ctx: Ctx): string {
-    try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
-    } catch {
-        throw errValidate('Data sesi tidak ditemukan. Silakan login ulang.');
-    }
+/** Tenant konfigurasi dari instansi aktif actor. */
+async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+    return dashboardTenantOf(knex, ctx.userId, params, 'Data sesi tidak ditemukan. Silakan login ulang.');
 }
 
 const dashboardEksekutifModule = {
@@ -32,10 +31,14 @@ const dashboardEksekutifModule = {
         const key = `${option}.${action}`;
         const p = params ?? {};
         try {
-            if (key === 'data.list') return getEksekutifOptions(knex, tenantOf(ctx), p);
-            if (key === 'stats.summary') return getEksekutifSummary(knex, tenantOf(ctx), p);
-            if (key === 'list.aktif') return getListAktif(knex, tenantOf(ctx), p);
-            if (key === 'list.belum_kontrak') return getListBelumKontrak(knex, tenantOf(ctx), p);
+            if (key === 'picklist.user_instansi') {
+                return dashboardInstansiPicklist(knex, ctx.userId);
+            }
+            const tenantId = await tenantOf(knex, ctx, p);
+            if (key === 'data.list') return getEksekutifOptions(knex, tenantId, p);
+            if (key === 'stats.summary') return getEksekutifSummary(knex, tenantId, p);
+            if (key === 'list.aktif') return getListAktif(knex, tenantId, p);
+            if (key === 'list.belum_kontrak') return getListBelumKontrak(knex, tenantId, p);
             throw new Error(`ERR_ACTION_404: ${actionId}`);
         } catch (caught) {
             const error = caught as Error & { code?: string };

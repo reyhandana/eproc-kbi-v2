@@ -9,6 +9,8 @@ import {
     persen,
     predikatSkor,
     progressTahap,
+    requestLinkedToPlanItemSql,
+    rupSudahPengadaanSql,
 } from './helpers.js';
 
 describe('persen', () => {
@@ -84,5 +86,23 @@ describe('parseExecFilter', () => {
 describe('catatan', () => {
     it('kalimat selisih tetap', () => {
         assert.match(CATATAN_SELISIH, /belum merupakan penghematan/);
+    });
+});
+
+describe('rupSudahPengadaanSql', () => {
+    it('PR merujuk plan_item tanpa request.tenant_id', () => {
+        const sql = requestLinkedToPlanItemSql();
+        assert.match(sql, /r\.plan_item_id = pi\.plan_item_id/);
+        assert.doesNotMatch(sql, /r\.tenant_id/);
+    });
+    it('menggabungkan predikat tabel yang ada', () => {
+        const sql = rupSudahPengadaanSql({ request: true, paket: true, paket_item_source: true });
+        assert.match(sql, /FROM request r/);
+        assert.match(sql, /FROM paket px/);
+        assert.match(sql, /FROM paket_item_source ps/);
+        assert.doesNotMatch(sql, /r\.tenant_id/);
+    });
+    it('FALSE bila tidak ada tabel pengadaan', () => {
+        assert.equal(rupSudahPengadaanSql({}), 'FALSE');
     });
 });

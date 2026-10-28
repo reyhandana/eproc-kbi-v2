@@ -219,7 +219,6 @@ const submit = async () => {
                     <div class="brand brand--logo-only">
                         <img class="brand-logo-img" :src="loginLogo" alt="i-Procurement" />
                     </div>
-                    <div class="top-link">Integrated Digital Procurement Platform</div>
                 </header>
                 <div class="hero">
                     <div class="eyebrow"><i></i> ONE PLATFORM, SMARTER PROCUREMENT</div>
@@ -358,16 +357,6 @@ const submit = async () => {
                         Ingin menjadi mitra pengadaan?
                         <button type="button" class="register-link" @click="goDaftar"><strong>Daftar sebagai Vendor →</strong></button>
                     </div>
-                    <div class="support">
-                        <div class="help">
-                            <div class="help-ico" aria-hidden="true">☏</div>
-                            <div>
-                                <h4>Butuh bantuan?</h4>
-                                <p>Tim support siap membantu Anda.</p>
-                            </div>
-                        </div>
-                        <a :href="loginBranding.login_footer_url" target="_blank" rel="noopener noreferrer">Hubungi support ↗</a>
-                    </div>
                     <div class="mobile-foot">© {{ currentYear }} {{ appName }} · Privacy &amp; Terms</div>
                 </div>
             </main>
@@ -465,17 +454,17 @@ const submit = async () => {
 .brand-logo-wrap,
 .brand-logo-img {
     width: auto;
-    height: 44px;
-    max-width: min(220px, 55vw);
+    height: 72px;
+    max-width: min(320px, 70vw);
     object-fit: contain;
     display: block;
 }
 
 .brand :deep(.fw-brand-logo) {
     width: auto !important;
-    height: 44px !important;
+    height: 72px !important;
     min-width: 0 !important;
-    min-height: 44px !important;
+    min-height: 72px !important;
 }
 
 .brand :deep(.fw-brand-logo__img) {
@@ -484,11 +473,6 @@ const submit = async () => {
     object-fit: contain;
 }
 
-.top-link {
-    font-size: 12px;
-    color: #bdd5eb;
-    margin-top: 13px;
-}
 .showcase > header,
 .showcase > .hero,
 .showcase > .benefits,
@@ -897,51 +881,6 @@ const submit = async () => {
     text-decoration: underline;
 }
 
-.support {
-    margin-top: 38px;
-    padding-top: 20px;
-    border-top: 1px solid var(--line);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-}
-
-.support .help {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.help-ico {
-    width: 35px;
-    height: 35px;
-    background: #e5f2fc;
-    color: #1378ce;
-    border-radius: 10px;
-    display: grid;
-    place-items: center;
-    font-size: 18px;
-}
-
-.support h4 {
-    font-size: 12px;
-    margin: 0 0 3px;
-}
-
-.support p {
-    color: #8a9aab;
-    font-size: 11px;
-    margin: 0;
-}
-
-.support a {
-    font-size: 11px;
-    font-weight: 800;
-    color: #0871d3;
-    white-space: nowrap;
-}
-
 .mobile-foot {
     color: #8d9eb0;
     font-size: 11px;
@@ -1001,13 +940,9 @@ const submit = async () => {
     .brand-logo-wrap,
     .brand-logo-img,
     .brand :deep(.fw-brand-logo) {
-        height: 36px !important;
-        min-height: 36px !important;
-        max-width: min(180px, 70vw);
-    }
-
-    .top-link {
-        display: none;
+        height: 56px !important;
+        min-height: 56px !important;
+        max-width: min(260px, 75vw);
     }
 
     .side {

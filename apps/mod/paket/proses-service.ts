@@ -4,7 +4,7 @@ import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
 import { PAKET_MSG, requireUuid, toBool } from './helpers.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
-import { resolveTenantId, type EprocCtx } from '../_shared/eprocTenant.js';
+import { resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
 /** Context dispatcher modul (subset yang dipakai). */
@@ -99,10 +99,10 @@ export function summarizeTahapan(tahapan: { paket_tahap_status: string; tahap_na
     return { selesai, total, persen: total === 0 ? 0 : Math.round((selesai / total) * 100), aktif };
 }
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: ProsesCtx): string {
+/** tenant konfigurasi dari penempatan jabatan actor. */
+async function tenantOf(knex: Knex, ctx: ProsesCtx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return resolveTenantId(ctx as unknown as EprocCtx);
+        return await resolveActorTenantId(knex, ctx.userId, params);
     } catch {
         throw errValidate(PAKET_MSG.TENANT);
     }
@@ -115,7 +115,7 @@ async function has(knex: Knex, table: string): Promise<boolean> {
 
 /** Detail proses satu paket: header, tahapan berurutan + tautan modul, KPI. */
 export async function prosesGet(knex: Knex, ctx: ProsesCtx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id, PAKET_MSG.REQUIRED_FIELD);
     const paket = (await knex('paket as p')
         .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
@@ -224,7 +224,7 @@ async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string): Pr
 
 /** Ringkasan nyata satu tahap menurut `tahap_kode` (lihat plan: data dibaca langsung dari tabel domain, tanpa impor modul lain). */
 export async function tahapGet(knex: Knex, ctx: ProsesCtx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketTahapId = requireUuid(params.paket_tahap_id, PAKET_MSG.REQUIRED_FIELD);
     const tahap = await loadTahap(knex, tenantId, paketTahapId);
     const paketId = String(tahap.paket_id);
@@ -395,7 +395,7 @@ export async function tahapGet(knex: Knex, ctx: ProsesCtx, params: Record<string
 
 /** Umumkan paket: disetujui (atau legacy draft) → published. */
 export async function publishPaket(knex: Knex, ctx: ProsesCtx, params: Record<string, unknown>) {
-    const tenantId = tenantOf(ctx);
+    const tenantId = await tenantOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id, PAKET_MSG.REQUIRED_FIELD);
     const before = (await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!before) {
