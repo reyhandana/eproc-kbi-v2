@@ -4,6 +4,7 @@
 
 ### Fixed
 - `vendor-profile-edit.vue` mengimpor `vendor-profile-edit.css` (bukan `vendor-edit.css` dari modul admin) agar Vite build resolve.
+- `components/vendorStatus.js` lokal untuk `RefStatusTag` (salinan modul `vendor-edit`, isolasi modul).
 
 ## 2026-10-25 — Dokumen Kelengkapan
 
