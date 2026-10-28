@@ -20,7 +20,7 @@ async function loadLelangBestBids(
     const rows = await knex('lelang_bid as b')
         .join('lelang as l', 'l.lelang_id', 'b.lelang_id')
         .join('paket_tahap as pt', 'pt.paket_tahap_id', 'l.paket_tahap_id')
-        .where({ 'l.tenant_id': tenantId, 'pt.paket_id': paketId })
+        .where({ 'l.instansi_id': tenantId, 'pt.paket_id': paketId })
         .select('b.vendor_id', 'b.lelang_bid_harga', 'b.lelang_bid_rank');
 
     const best = new Map<string, { harga: number; rank: number | null }>();

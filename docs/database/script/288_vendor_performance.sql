@@ -252,10 +252,10 @@ BEGIN
             v_tenant uuid;
             v_sum numeric;
         BEGIN
-            v_tenant := COALESCE(NEW.tenant_id, OLD.tenant_id);
+            v_tenant := COALESCE(NEW.instansi_id, OLD.instansi_id);
             SELECT COALESCE(SUM(criterion_bobot), 0) INTO v_sum
             FROM %I.vendor_performance_criterion
-            WHERE tenant_id = v_tenant AND criterion_aktif IS TRUE;
+            WHERE instansi_id = v_tenant AND criterion_aktif IS TRUE;
             IF v_sum <> 0 AND abs(v_sum - 100) > 0.001 THEN
                 RAISE EXCEPTION 'Bobot indikator aktif harus berjumlah 100 persen.';
             END IF;

@@ -23,7 +23,7 @@ export type ApprovalKeputusan = 'approve' | 'verify' | 'reject' | 'kembali';
 /** Baris tugas approval untuk daftar pending user. */
 export type ApprovalTugas = {
     approval_tugas_id: string;
-    tenant_id: string;
+    instansi_id: string;
     approval_instance_id: string;
     approval_tugas_urutan: number;
     approval_tugas_user_id: string;
@@ -218,7 +218,7 @@ export async function canActOnTugas(
     const now = new Date();
     const row = await knex(WF_TABLE.delegations)
         .where({
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             from_user_id: assignedUserId,
             to_user_id: actorUserId,
             status: 'ACTIVE',
@@ -239,7 +239,7 @@ export async function getInstanceStatusForDocument(
     const ref = businessRefFor(tipeDokumen, dokumenId);
     const instance = (await knex(WF_TABLE.instances)
         .where({
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             workflow_key: workflowKeyForTipeDokumen(tipeDokumen),
             entity_type: ref.entity_type,
             entity_id: dokumenId,

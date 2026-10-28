@@ -14,10 +14,10 @@ import {
     textOpt,
 } from './eprocPengumumanHelpers.js';
 import {
+    instansiOf,
     auditSafe as audit,
     isVendorActor,
     requireUuid,
-    tenantOf,
     type TahapCtx,
 } from './eprocTahapContext.js';
 import { errValidate } from './fwUserFacingErrors.js';
@@ -49,7 +49,7 @@ async function assertStaff(knex: Knex, ctx: PgCtx): Promise<void> {
 async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string): Promise<TahapRow> {
     const row = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
-        .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId, 't.tahap_kode': 'pengumuman' })
+        .where({ 'pt.paket_tahap_id': paketTahapId, 't.tahap_kode': 'pengumuman' })
         .first('pt.paket_tahap_id', 'pt.paket_id', 'pt.paket_tahap_status', 'pt.paket_tahap_selesai')) as TahapRow | undefined;
     if (!row) {
         throw errValidate(PENGUMUMAN_MSG.TAHAP_NOT_FOUND);
@@ -66,7 +66,7 @@ function assertBerjalan(tahap: TahapRow): void {
 
 /** Pengumuman milik tahap ini (null bila belum dibuat). */
 async function findPengumuman(knex: Knex, tenantId: string, paketTahapId: string): Promise<Record<string, unknown> | null> {
-    const row = (await knex('paket_pengumuman').where({ paket_tahap_id: paketTahapId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const row = (await knex('paket_pengumuman').where({ paket_tahap_id: paketTahapId }).first()) as Record<string, unknown> | undefined;
     return row ?? null;
 }
 
@@ -132,11 +132,11 @@ function toView(p: Record<string, unknown>): Record<string, unknown> {
 export async function pengumumanGet(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     const paket = (await knex('paket as p')
         .leftJoin('paket_detail as pd', 'pd.paket_id', 'p.paket_id')
-        .where({ 'p.paket_id': tahap.paket_id, 'p.tenant_id': tenantId })
+        .where({ 'p.paket_id': tahap.paket_id })
         .first('p.paket_judul', 'p.paket_deskripsi', 'p.paket_status', 'pd.paket_tanggal_mulai')) as Record<string, unknown>;
     const p = await findPengumuman(knex, tenantId, tahap.paket_tahap_id);
     const persyaratan = await loadPersyaratan(knex, tahap.paket_id);
@@ -200,7 +200,7 @@ export async function pengumumanGet(knex: Knex, ctx: PgCtx, params: Record<strin
 export async function pengumumanSimpan(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const values = parsePengumuman(params);
@@ -218,10 +218,14 @@ export async function pengumumanSimpan(knex: Knex, ctx: PgCtx, params: Record<st
         // Urut nomor per tenant+tahun, dikunci agar tidak bentrok saat dibuat bersamaan.
         const tahun = new Date().getFullYear();
         await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`pengumuman:${tenantId}:${String(tahun)}`]);
-        const row = (await trx('paket_pengumuman').where({ tenant_id: tenantId }).whereRaw('pengumuman_nomor LIKE ?', [`PENG-${String(tahun)}-%`]).count({ c: '*' }).first()) as { c?: string | number };
+        const row = (await trx('paket_pengumuman as pg')
+            .join('paket as p', 'p.paket_id', 'pg.paket_id')
+            .where('p.instansi_id', tenantId)
+            .whereRaw('pg.pengumuman_nomor LIKE ?', [`PENG-${String(tahun)}-%`])
+            .count({ c: '*' })
+            .first()) as { c?: string | number };
         await trx('paket_pengumuman').insert({
             paket_pengumuman_id: id,
-            tenant_id: tenantId,
             paket_id: tahap.paket_id,
             paket_tahap_id: tahap.paket_tahap_id,
             pengumuman_nomor: formatPengumumanNomor(tahun, Number(row?.c ?? 0) + 1),
@@ -241,7 +245,7 @@ export async function pengumumanSimpan(knex: Knex, ctx: PgCtx, params: Record<st
 export async function pengumumanTerbitkan(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const p = await requirePengumuman(knex, tenantId, tahap.paket_tahap_id);
@@ -293,7 +297,7 @@ export async function pengumumanTerbitkan(knex: Knex, ctx: PgCtx, params: Record
 export async function pengumumanTarik(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const p = await requirePengumuman(knex, tenantId, tahap.paket_tahap_id);
@@ -320,7 +324,7 @@ export async function pengumumanTarik(knex: Knex, ctx: PgCtx, params: Record<str
 export async function lampiranUpload(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const p = await requirePengumuman(knex, tenantId, tahap.paket_tahap_id);
@@ -338,7 +342,6 @@ export async function lampiranUpload(knex: Knex, ctx: PgCtx, params: Record<stri
     const id = randomUUID();
     await knex('paket_dokumen').insert({
         paket_dokumen_id: id,
-        tenant_id: tenantId,
         paket_id: tahap.paket_id,
         paket_dokumen_jenis: 'lainnya',
         paket_dokumen_versi: Number(maxVersi?.v ?? 0) + 1,
@@ -359,7 +362,7 @@ export async function lampiranUpload(knex: Knex, ctx: PgCtx, params: Record<stri
 export async function lampiranDelete(knex: Knex, ctx: PgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const p = await requirePengumuman(knex, tenantId, tahap.paket_tahap_id);
@@ -368,7 +371,7 @@ export async function lampiranDelete(knex: Knex, ctx: PgCtx, params: Record<stri
     }
     const docId = requireUuid(params.paket_dokumen_id, PENGUMUMAN_MSG.REQUIRED);
     const pid = String(p.paket_pengumuman_id);
-    const n = await knex('paket_dokumen').where({ paket_dokumen_id: docId, paket_pengumuman_id: pid, tenant_id: tenantId }).del();
+    const n = await knex('paket_dokumen').where({ paket_dokumen_id: docId, paket_pengumuman_id: pid }).del();
     if (n === 0) {
         throw errValidate(PENGUMUMAN_MSG.LAMPIRAN_NOT_FOUND);
     }

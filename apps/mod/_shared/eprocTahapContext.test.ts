@@ -1,9 +1,53 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertTahapOngoing, optUuid, pickActorVendor, requireUuid, urlInVendorFolder } from './eprocTahapContext.js';
+import type { Knex } from 'knex';
+import {
+    assertTahapOngoing,
+    optUuid,
+    pickActorVendor,
+    requireOwnVendorId,
+    requireUuid,
+    urlInVendorFolder,
+} from './eprocTahapContext.js';
+import { VENDOR_MSG } from './eprocVendorHelpers.js';
 
 const U1 = '11111111-1111-4111-8111-111111111111';
 const U2 = '22222222-2222-4222-8222-222222222222';
+
+/** Mock minimal `vendor_user` untuk requireOwnVendorId. */
+function mockVendorKnex(row: { vendor_id: string } | null): Knex {
+    const chain: Record<string, unknown> = {
+        where() {
+            return chain;
+        },
+        leftJoin() {
+            return chain;
+        },
+        select() {
+            return chain;
+        },
+        orderBy() {
+            return chain;
+        },
+        orderByRaw() {
+            return chain;
+        },
+        async first() {
+            return row ?? undefined;
+        },
+    };
+    const knexFn = ((table: string) => {
+        void table;
+        return chain;
+    }) as unknown as Knex;
+    (knexFn as unknown as { raw: (sql: string) => string }).raw = (sql: string) => sql;
+    (knexFn as unknown as { schema: { hasTable: (n: string) => Promise<boolean> } }).schema = {
+        async hasTable(name: string) {
+            return name === 'vendor_user' || name === 'vendor' || name === 'instansi';
+        },
+    };
+    return knexFn;
+}
 
 describe('requireUuid / optUuid', () => {
     it('menerima UUID valid dan menolak teks lain', () => {
@@ -31,6 +75,28 @@ describe('pickActorVendor', () => {
     it('staf wajib menyebut vendor_id valid', () => {
         assert.equal(pickActorVendor({ vendorActor: false, own: null, requested: U2 }), U2);
         assert.throws(() => pickActorVendor({ vendorActor: false, own: null, requested: '' }));
+    });
+    it('isolasi antar penyedia se-instansi: A tidak boleh memakai id B', () => {
+        assert.throws(() => pickActorVendor({ vendorActor: true, own: U1, requested: U2 }));
+        assert.equal(pickActorVendor({ vendorActor: true, own: U2, requested: U2 }), U2);
+    });
+});
+
+describe('requireOwnVendorId', () => {
+    it('menolak aktor penyedia tanpa mapping vendor_user (NOT_LINKED)', async () => {
+        const knex = mockVendorKnex(null);
+        await assert.rejects(
+            () => requireOwnVendorId(knex, 'user-unlinked'),
+            (err: unknown) => {
+                const e = err as { message?: string };
+                return String(e.message ?? '').includes(VENDOR_MSG.NOT_LINKED);
+            },
+        );
+    });
+
+    it('mengembalikan vendor_id dari tautan vendor_user', async () => {
+        const knex = mockVendorKnex({ vendor_id: U1 });
+        assert.equal(await requireOwnVendorId(knex, 'user-a'), U1);
     });
 });
 

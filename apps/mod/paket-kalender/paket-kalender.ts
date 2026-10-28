@@ -3,7 +3,7 @@
  */
 import type { Knex } from 'knex';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
-import { listUserJabatanForRequest, resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
+import { listUserJabatanForRequest, resolveActorInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -23,10 +23,10 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id sesi, pesan tanpa nama kolom. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch {
         throw errValidate(KALENDER_MSG.TENANT);
     }
@@ -40,12 +40,12 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     } catch {
         throw errValidate(KALENDER_MSG.TAHUN);
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
 
     let q = knex('paket as p')
         .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
-        .where('p.tenant_id', tenantId)
+        .where('p.instansi_id', tenantId)
         .whereIn('p.paket_status', ['published', 'berjalan'])
         .select(
             'p.paket_id',

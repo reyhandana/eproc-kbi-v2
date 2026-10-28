@@ -1,5 +1,10 @@
 # Changelog: paket-kalender
 
+## 2026-10-28 — drop `tenant_id`
+
+### Changed
+- Filter kalender tahap paket memakai `paket.instansi_id` (bukan `paket.tenant_id`).
+
 ## 2026-10-25
 
 ### Added

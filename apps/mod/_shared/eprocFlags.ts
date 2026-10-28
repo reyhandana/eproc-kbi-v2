@@ -218,15 +218,15 @@ export function buildTenantConfigJson(
     return { ...cleanExt, ...flags };
 }
 
-/** Muat feature flag tenant dari tenant_config; fallback defaultFlags(). */
-export async function loadFlags(knex: Knex, tenantId: string): Promise<EprocFlags> {
-    const id = String(tenantId ?? '').trim();
+/** Muat feature flag dari tenant_config per instansi actor; fallback defaultFlags(). */
+export async function loadFlags(knex: Knex, instansiId: string): Promise<EprocFlags> {
+    const id = String(instansiId ?? '').trim();
     if (id === '') {
         return defaultFlags();
     }
 
     try {
-        const row = await knex('tenant_config').where({ tenant_id: id }).first();
+        const row = await knex('tenant_config').where({ instansi_id: id }).first();
         if (!row) {
             return defaultFlags();
         }

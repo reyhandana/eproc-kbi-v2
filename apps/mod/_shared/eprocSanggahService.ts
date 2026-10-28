@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
+    instansiOf,
     auditSafe as audit,
     isVendorActor,
     notifyPaketPic,
     notifyVendorUser,
-    ownVendorId,
+    requireOwnVendorId,
     requireUuid,
-    tenantOf,
     TAHAP_MSG,
     type TahapCtx as AanwijzingCtx,
 } from './eprocTahapContext.js';
@@ -59,7 +59,7 @@ async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string) {
     const row = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId, 't.tahap_kode': 'masa_sanggah' })
+        .where({ 'pt.paket_tahap_id': paketTahapId, 't.tahap_kode': 'masa_sanggah' })
         .first('pt.paket_tahap_id', 'pt.paket_id', 'pt.paket_tahap_status', 'p.paket_judul', 'p.paket_kode', 'p.paket_status')) as
         | { paket_tahap_id: string; paket_id: string; paket_tahap_status: string; paket_judul: string; paket_kode: string; paket_status: string }
         | undefined;
@@ -76,7 +76,7 @@ function paketOf(t: { paket_id: string; paket_judul: string; paket_kode: string;
 
 /** Penyedia terdaftar pada paket (undangan/apply) — syarat membuka tahap. */
 async function assertIkut(knex: Knex, tenantId: string, paketId: string, vendorId: string): Promise<void> {
-    const ikut = await knex('tender_undangan').where({ paket_id: paketId, vendor_id: vendorId, tenant_id: tenantId }).first('vendor_id');
+    const ikut = await knex('tender_undangan').where({ paket_id: paketId, vendor_id: vendorId, instansi_id: tenantId }).first('vendor_id');
     if (!ikut) {
         throw errValidate(TAHAP_MSG.BUKAN_PESERTA);
     }
@@ -84,27 +84,23 @@ async function assertIkut(knex: Knex, tenantId: string, paketId: string, vendorI
 
 /** vendor_id penyedia pemanggil (galat bila akun belum terhubung ke penyedia). */
 async function requireOwnVendor(knex: Knex, ctx: SgCtx): Promise<string> {
-    const own = await ownVendorId(knex, ctx.userId);
-    if (!own) {
-        throw errValidate(SGH_MSG.OWN_ONLY);
-    }
-    return own;
+    return requireOwnVendorId(knex, ctx.userId, SGH_MSG.OWN_ONLY);
 }
 
 /** Penyedia peserta pengadaan: punya hasil evaluasi atau negosiasi pada paket ini. */
 async function adalahPeserta(knex: Knex, tenantId: string, paketId: string, vendorId: string): Promise<boolean> {
     if (await knex.schema.hasTable('evaluasi_hasil')) {
-        if (await knex('evaluasi_hasil').where({ paket_id: paketId, tenant_id: tenantId, vendor_id: vendorId }).first('vendor_id')) return true;
+        if (await knex('evaluasi_hasil').where({ paket_id: paketId, instansi_id: tenantId, vendor_id: vendorId }).first('vendor_id')) return true;
     }
     if (await knex.schema.hasTable('negosiasi')) {
-        if (await knex('negosiasi').where({ paket_id: paketId, tenant_id: tenantId, vendor_id: vendorId }).first('vendor_id')) return true;
+        if (await knex('negosiasi').where({ paket_id: paketId, instansi_id: tenantId, vendor_id: vendorId }).first('vendor_id')) return true;
     }
     return false;
 }
 
 /** Sanggah milik paket tahap ini (galat bila tidak ada). */
 async function loadSanggah(knex: Knex, tenantId: string, paketId: string, sanggahId: string): Promise<Record<string, unknown>> {
-    const s = (await knex('sanggah').where({ sanggah_id: sanggahId, paket_id: paketId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const s = (await knex('sanggah').where({ sanggah_id: sanggahId, paket_id: paketId, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!s) {
         throw errValidate(SGH_MSG.NOT_FOUND);
     }
@@ -115,22 +111,22 @@ async function loadSanggah(knex: Knex, tenantId: string, paketId: string, sangga
 async function loadPeserta(knex: Knex, tenantId: string, paketId: string): Promise<{ vendor_id: string; vendor_nama: string }[]> {
     const ids = new Set<string>();
     if (await knex.schema.hasTable('evaluasi_hasil')) {
-        for (const r of (await knex('evaluasi_hasil').where({ paket_id: paketId, tenant_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(r);
+        for (const r of (await knex('evaluasi_hasil').where({ paket_id: paketId, instansi_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(r);
     }
     if (await knex.schema.hasTable('negosiasi')) {
-        for (const r of (await knex('negosiasi').where({ paket_id: paketId, tenant_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(r);
+        for (const r of (await knex('negosiasi').where({ paket_id: paketId, instansi_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(r);
     }
-    for (const r of (await knex('sanggah').where({ paket_id: paketId, tenant_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(r);
+    for (const r of (await knex('sanggah').where({ paket_id: paketId, instansi_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(r);
     if (ids.size === 0) {
         return [];
     }
-    return (await knex('vendor').whereIn('vendor_id', [...ids]).where({ tenant_id: tenantId }).orderBy('vendor_nama', 'asc').select('vendor_id', 'vendor_nama')) as { vendor_id: string; vendor_nama: string }[];
+    return (await knex('vendor').whereIn('vendor_id', [...ids]).where({ instansi_id: tenantId }).orderBy('vendor_nama', 'asc').select('vendor_id', 'vendor_nama')) as { vendor_id: string; vendor_nama: string }[];
 }
 
 /** Daftar tahap masa sanggah lintas paket + hitungan sanggah. Staf: semua paket diumumkan; penyedia: paket yang diikuti (hanya sanggah miliknya). */
 export async function sanggahList(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parseMasaStatus(params.status);
@@ -146,12 +142,12 @@ export async function sanggahList(knex: Knex, ctx: SgCtx, params: Record<string,
         let q = knex('paket_tahap as pt')
             .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
             .join('paket as p', 'p.paket_id', 'pt.paket_id')
-            .where('pt.tenant_id', tenantId)
+            .where('p.instansi_id', tenantId)
             .where('t.tahap_kode', 'masa_sanggah')
             .whereNotIn('p.paket_status', ['draft', 'dibatalkan']);
         if (tahun > 0) q = q.where('p.tahun_anggaran', tahun);
         if (vendorActor) {
-            q = q.whereIn('p.paket_id', knex('tender_undangan').where({ vendor_id: ownId, tenant_id: tenantId }).select('paket_id')).whereNot('pt.paket_tahap_status', 'pending');
+            q = q.whereIn('p.paket_id', knex('tender_undangan').where({ vendor_id: ownId, instansi_id: tenantId }).select('paket_id')).whereNot('pt.paket_tahap_status', 'pending');
         }
         return applyKeywordIlike(q, keyword, ['p.paket_judul', 'p.paket_kode']);
     };
@@ -170,20 +166,20 @@ export async function sanggahList(knex: Knex, ctx: SgCtx, params: Record<string,
         'p.paket_judul',
         'p.paket_status',
         'p.tahun_anggaran',
-        knex.raw(`(SELECT COUNT(*)::int FROM sanggah s WHERE s.paket_id = p.paket_id AND s.tenant_id = pt.tenant_id${vc}) AS jumlah_sanggah`, vb),
-        knex.raw(`(SELECT COUNT(*)::int FROM sanggah s WHERE s.paket_id = p.paket_id AND s.tenant_id = pt.tenant_id AND s.sanggah_status IN ('diajukan', 'diproses')${vc}) AS jumlah_terbuka`, vb),
+        knex.raw(`(SELECT COUNT(*)::int FROM sanggah s WHERE s.paket_id = p.paket_id${vc}) AS jumlah_sanggah`, vb),
+        knex.raw(`(SELECT COUNT(*)::int FROM sanggah s WHERE s.paket_id = p.paket_id AND s.sanggah_status IN ('diajukan', 'diproses')${vc}) AS jumlah_terbuka`, vb),
     );
     q = sort ? q.orderBy(sort.column, sort.dir) : q.orderByRaw('p.created_at DESC');
     const rows = (await q.limit(limit).offset(offset)) as Record<string, unknown>[];
 
     const grouped = (await base().groupBy('pt.paket_tahap_status').select('pt.paket_tahap_status as status').count({ c: '*' })) as { status: string; c: string }[];
-    let openQ = knex('sanggah as s').where('s.tenant_id', tenantId).whereIn('s.sanggah_status', ['diajukan', 'diproses']).whereIn('s.paket_id', base().select('p.paket_id'));
+    let openQ = knex('sanggah as s').where('s.instansi_id', tenantId).whereIn('s.sanggah_status', ['diajukan', 'diproses']).whereIn('s.paket_id', base().select('p.paket_id'));
     if (vendorActor) openQ = openQ.where('s.vendor_id', ownId);
     const openRow = (await openQ.count({ c: '*' }).first()) as { c?: string | number } | undefined;
     const tahunRows = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where('pt.tenant_id', tenantId)
+        
         .where('t.tahap_kode', 'masa_sanggah')
         .whereNotNull('p.tahun_anggaran')
         .distinct('p.tahun_anggaran')
@@ -203,7 +199,7 @@ export async function sanggahList(knex: Knex, ctx: SgCtx, params: Record<string,
 /** Detail masa sanggah satu paket. Staf: seluruh sanggah + calon penyedia; penyedia: sanggah miliknya + dokumen + izin ajukan. */
 export async function sanggahGet(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     const paket = paketOf(tahap);
     const masaBerjalan = canCatatSanggah(tahap.paket_tahap_status);
@@ -212,7 +208,7 @@ export async function sanggahGet(knex: Knex, ctx: SgCtx, params: Record<string, 
         const own = await requireOwnVendor(knex, ctx);
         await assertIkut(knex, tenantId, tahap.paket_id, own);
         const rows = (await knex('sanggah')
-            .where({ paket_id: tahap.paket_id, tenant_id: tenantId, vendor_id: own })
+            .where({ paket_id: tahap.paket_id, instansi_id: tenantId, vendor_id: own })
             .orderBy('created_at', 'desc')
             .select('sanggah_id', 'sanggah_alasan', 'sanggah_status', 'sanggah_tindak_lanjut', 'created_at')) as Record<string, unknown>[];
         const sanggah = [];
@@ -231,7 +227,7 @@ export async function sanggahGet(knex: Knex, ctx: SgCtx, params: Record<string, 
     const rows = (await knex('sanggah as s')
         .join('vendor as v', 'v.vendor_id', 's.vendor_id')
         .leftJoin('vendor_detail as vd', 'vd.vendor_id', 's.vendor_id')
-        .where({ 's.paket_id': tahap.paket_id, 's.tenant_id': tenantId })
+        .where({ 's.paket_id': tahap.paket_id, 's.instansi_id': tenantId })
         .orderBy('s.created_at', 'desc')
         .select(
             's.sanggah_id',
@@ -259,12 +255,12 @@ export async function sanggahGet(knex: Knex, ctx: SgCtx, params: Record<string, 
 export async function sanggahDetail(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     const s = await loadSanggah(knex, tenantId, tahap.paket_id, requireUuid(params.sanggah_id, SGH_MSG.REQUIRED));
     const vendor = (await knex('vendor as v')
         .leftJoin('vendor_detail as vd', 'vd.vendor_id', 'v.vendor_id')
-        .where({ 'v.vendor_id': s.vendor_id, 'v.tenant_id': tenantId })
+        .where({ 'v.vendor_id': s.vendor_id, 'v.instansi_id': tenantId })
         .first('v.vendor_nama', 'v.vendor_alamat', 'v.vendor_npwp', 'v.vendor_email', 'v.vendor_telp', 'v.vendor_kategori', 'v.vendor_klasifikasi_usaha', 'vd.vendor_nib', 'vd.vendor_kbli', 'vd.vendor_bidang_usaha', 'vd.vendor_wilayah_layanan')) as Record<string, unknown> | undefined;
     const dokumen = await knex('sanggah_dokumen')
         .where({ sanggah_id: s.sanggah_id })
@@ -291,7 +287,7 @@ export async function sanggahDetail(knex: Knex, ctx: SgCtx, params: Record<strin
 export async function sanggahCatat(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     if (tahap.paket_tahap_status !== 'ongoing') {
         throw errValidate(SGH_MSG.BUKAN_MASA);
@@ -303,7 +299,7 @@ export async function sanggahCatat(knex: Knex, ctx: SgCtx, params: Record<string
         throw errValidate(SGH_MSG.VENDOR_BUKAN_PESERTA);
     }
     const id = randomUUID();
-    await knex('sanggah').insert({ sanggah_id: id, tenant_id: tenantId, paket_id: tahap.paket_id, vendor_id: vendorId, sanggah_alasan: alasan, sanggah_status: 'diajukan', created_by: ctx.userId, updated_by: ctx.userId });
+    await knex('sanggah').insert({ sanggah_id: id, instansi_id: tenantId, paket_id: tahap.paket_id, vendor_id: vendorId, sanggah_alasan: alasan, sanggah_status: 'diajukan', created_by: ctx.userId, updated_by: ctx.userId });
     await audit(knex, ctx, tenantId, 'sanggah', id, 'catat', null, { vendor_id: vendorId });
     return { result: { ok: true, sanggah_id: id }, message: 'Sanggah dicatat.' };
 }
@@ -314,7 +310,7 @@ export async function sanggahAjukan(knex: Knex, ctx: SgCtx, params: Record<strin
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SGH_MSG.VENDOR_ONLY);
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -325,12 +321,12 @@ export async function sanggahAjukan(knex: Knex, ctx: SgCtx, params: Record<strin
         throw errValidate(SGH_MSG.BUKAN_PESERTA);
     }
     const alasan = parseAlasan(params.alasan);
-    const aktif = await knex('sanggah').where({ paket_id: tahap.paket_id, tenant_id: tenantId, vendor_id: own }).whereIn('sanggah_status', ['diajukan', 'diproses']).first('sanggah_id');
+    const aktif = await knex('sanggah').where({ paket_id: tahap.paket_id, instansi_id: tenantId, vendor_id: own }).whereIn('sanggah_status', ['diajukan', 'diproses']).first('sanggah_id');
     if (aktif) {
         throw errValidate(SGH_MSG.SUDAH_ADA);
     }
     const id = randomUUID();
-    await knex('sanggah').insert({ sanggah_id: id, tenant_id: tenantId, paket_id: tahap.paket_id, vendor_id: own, sanggah_alasan: alasan, sanggah_status: 'diajukan', created_by: ctx.userId, updated_by: ctx.userId });
+    await knex('sanggah').insert({ sanggah_id: id, instansi_id: tenantId, paket_id: tahap.paket_id, vendor_id: own, sanggah_alasan: alasan, sanggah_status: 'diajukan', created_by: ctx.userId, updated_by: ctx.userId });
     await audit(knex, ctx, tenantId, 'sanggah', id, 'ajukan_vendor', null, { vendor_id: own });
     await notifyPaketPic(knex, { paketId: tahap.paket_id, fallbackUserId: ctx.userId, moduleId: 'stage-masa-sanggah', entityType: 'sanggah', entityId: id, judul: 'Sanggah diajukan', pesan: 'Ada penyedia yang mengajukan sanggah.' });
     return { result: { ok: true, sanggah_id: id }, message: 'Sanggah diajukan.' };
@@ -354,7 +350,7 @@ async function loadSanggahForActor(knex: Knex, ctx: SgCtx, tenantId: string, tah
 /** Unggah dokumen sanggah (hanya selama belum diputuskan). Penyedia: sanggah miliknya, folder penyimpanan sendiri. */
 export async function sanggahDokumenUpload(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     const s = await loadSanggahForActor(knex, ctx, tenantId, tahap, requireUuid(params.sanggah_id, SGH_MSG.REQUIRED));
     if (!bisaDiubah(s.sanggah_status)) {
@@ -367,7 +363,7 @@ export async function sanggahDokumenUpload(knex: Knex, ctx: SgCtx, params: Recor
     const id = randomUUID();
     await knex('sanggah_dokumen').insert({
         sanggah_dokumen_id: id,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         sanggah_id: s.sanggah_id,
         dokumen_jenis: vendorActor ? pilihJenis(params.jenis) : data.jenis,
         dokumen_nama: data.nama ?? (String(params.file_name ?? '').trim() || null),
@@ -382,10 +378,10 @@ export async function sanggahDokumenUpload(knex: Knex, ctx: SgCtx, params: Recor
 /** Hapus dokumen sanggah (hanya selama belum diputuskan). Penyedia: dokumen pada sanggah miliknya. */
 export async function sanggahDokumenDelete(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     const id = requireUuid(params.sanggah_dokumen_id, SGH_MSG.REQUIRED);
-    const doc = (await knex('sanggah_dokumen').where({ sanggah_dokumen_id: id, tenant_id: tenantId }).first('sanggah_id')) as { sanggah_id: string } | undefined;
+    const doc = (await knex('sanggah_dokumen').where({ sanggah_dokumen_id: id, instansi_id: tenantId }).first('sanggah_id')) as { sanggah_id: string } | undefined;
     if (!doc) {
         throw errValidate(SGH_MSG.DOKUMEN_NOT_FOUND);
     }
@@ -401,7 +397,7 @@ export async function sanggahDokumenDelete(knex: Knex, ctx: SgCtx, params: Recor
 export async function sanggahPutuskan(knex: Knex, ctx: SgCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, SGH_MSG.REQUIRED));
     const s = await loadSanggah(knex, tenantId, tahap.paket_id, requireUuid(params.sanggah_id, SGH_MSG.REQUIRED));
     if (!bisaDiubah(s.sanggah_status)) {
@@ -419,9 +415,9 @@ export async function sanggahPutuskan(knex: Knex, ctx: SgCtx, params: Record<str
             updated_at: knex.fn.now(),
         });
         if (k.batalkan_penetapan && (await trx.schema.hasTable('penetapan'))) {
-            const pen = (await trx('penetapan').where({ paket_id: tahap.paket_id, tenant_id: tenantId, penetapan_status: 'ditetapkan' }).first('penetapan_id')) as { penetapan_id: string } | undefined;
+            const pen = (await trx('penetapan').where({ paket_id: tahap.paket_id, instansi_id: tenantId, penetapan_status: 'ditetapkan' }).first('penetapan_id')) as { penetapan_id: string } | undefined;
             if (pen) {
-                if ((await trx.schema.hasTable('contract')) && (await trx('contract').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).whereNot({ contract_status: 'cancelled' }).first('contract_id'))) {
+                if ((await trx.schema.hasTable('contract')) && (await trx('contract').where({ paket_id: tahap.paket_id, instansi_id: tenantId }).whereNot({ contract_status: 'cancelled' }).first('contract_id'))) {
                     throw errValidate(SGH_MSG.SUDAH_ADA_KONTRAK);
                 }
                 await trx('penetapan').where({ penetapan_id: pen.penetapan_id }).update({

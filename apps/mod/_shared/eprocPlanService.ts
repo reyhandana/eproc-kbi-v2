@@ -727,7 +727,7 @@ export async function planJenisPicklist(knex: Knex, ctx: Ctx, params: Record<str
     }
     const tenantId = await configTenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex(table).where({ tenant_id: tenantId });
+    let q = knex(table).where({ instansi_id: tenantId });
     q = applyKeywordIlike(q, keyword, ['jenis_pengadaan_nama']);
     return q.clone().orderBy('jenis_pengadaan_nama', 'asc').limit(100).select('jenis_pengadaan_id', 'jenis_pengadaan_nama');
 }
@@ -739,7 +739,7 @@ export async function planUnitPicklist(knex: Knex, ctx: Ctx, params: Record<stri
     }
     const tenantId = await configTenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex('organisasi').where({ tenant_id: tenantId, active: 1, level_sort: PLAN_UNIT_LEVEL_SORT });
+    let q = knex('organisasi').where({ instansi_id: tenantId, active: 1, level_sort: PLAN_UNIT_LEVEL_SORT });
     q = applyKeywordIlike(q, keyword, ['organisasi_nama', 'organisasi_kode']);
     return q
         .clone()
@@ -756,7 +756,7 @@ export async function planMetodePicklist(knex: Knex, ctx: Ctx, params: Record<st
     }
     const tenantId = await configTenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex(table).where({ tenant_id: tenantId });
+    let q = knex(table).where({ instansi_id: tenantId });
     if (await knex.schema.hasColumn(table, 'metode_aktif')) {
         q = q.andWhere({ metode_aktif: true });
     }
@@ -772,7 +772,7 @@ export async function planJenisKontrakPicklist(knex: Knex, ctx: Ctx, params: Rec
     }
     const tenantId = await configTenantOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex(table).where({ tenant_id: tenantId });
+    let q = knex(table).where({ instansi_id: tenantId });
     q = applyKeywordIlike(q, keyword, ['jenis_kontrak_kode', 'jenis_kontrak']);
     return q
         .clone()

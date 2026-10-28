@@ -23,7 +23,7 @@ type Ctx = {
 };
 
 /** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     return resolveActorTenantId(knex, ctx.userId, params);
 }
 
@@ -58,8 +58,7 @@ async function ensureDefaultInstansiLevels(knex: Knex, tenantId: string, userId:
     const now = knex.fn.now();
     for (const item of DEFAULT_INSTANSI_LEVELS) {
         const existing = await knex(STR_TABLE.instansiLevel)
-            .where({ tenant_id: tenantId, instansi_level_nama: item.nama })
-            .whereNull('instansi_id')
+            .where({ instansi_id: tenantId, instansi_level_nama: item.nama })
             .first('instansi_level_id');
         let levelId = existing ? String(existing.instansi_level_id) : '';
         if (!levelId) {
@@ -67,8 +66,7 @@ async function ensureDefaultInstansiLevels(knex: Knex, tenantId: string, userId:
             try {
                 await knex(STR_TABLE.instansiLevel).insert({
                     instansi_level_id: levelId,
-                    tenant_id: tenantId,
-                    instansi_id: null,
+                    instansi_id: tenantId,
                     instansi_level_nama: item.nama,
                     instansi_level_sort: item.sort,
                     created_by: userId,
@@ -78,7 +76,7 @@ async function ensureDefaultInstansiLevels(knex: Knex, tenantId: string, userId:
                 });
             } catch {
                 const again = await knex(STR_TABLE.instansiLevel)
-                    .where({ tenant_id: tenantId, instansi_level_nama: item.nama })
+                    .where({ instansi_id: tenantId, instansi_level_nama: item.nama })
                     .first('instansi_level_id');
                 if (!again) throw errValidate(STRUKTUR_MSG.LEVEL_REQUIRED);
                 levelId = String(again.instansi_level_id);
@@ -90,7 +88,7 @@ async function ensureDefaultInstansiLevels(knex: Knex, tenantId: string, userId:
         if (!orgLv) {
             await knex(STR_TABLE.organisasiLevel).insert({
                 organisasi_level_id: randomUUID(),
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 instansi_level_id: levelId,
                 organisasi_level_nama: 'Unit',
                 organisasi_level_sort: 1,
@@ -106,14 +104,14 @@ async function ensureDefaultInstansiLevels(knex: Knex, tenantId: string, userId:
 /** Validasi level milik tenant. */
 async function assertLevelInTenant(knex: Knex, tenantId: string, levelId: string): Promise<void> {
     const row = await knex(STR_TABLE.instansiLevel)
-        .where({ instansi_level_id: levelId, tenant_id: tenantId })
+        .where({ instansi_level_id: levelId, instansi_id: tenantId })
         .first('instansi_level_id');
     if (!row) throw errValidate(STRUKTUR_MSG.LEVEL_REQUIRED);
 }
 
 /** Daftar instansi tenant. */
 async function listInstansi(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const keyword = trimStr(params.keyword);
     let qb = knex(`${STR_TABLE.instansi} as a`)
         .leftJoin(`${STR_TABLE.instansiLevel} as b`, 'b.instansi_level_id', 'a.level_instansi_id')
@@ -146,7 +144,7 @@ async function listInstansi(knex: Knex, ctx: Ctx, params: Record<string, unknown
 
 /** Tambah instansi; level diambil dari katalog (bukan dibuat otomatis). */
 async function insertInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, raw);
+    const tenantId = await instansiOf(knex, ctx, raw);
     await ensureDefaultInstansiLevels(knex, tenantId, ctx.userId);
     const payload = parseInstansiPayload(raw);
     await assertLevelInTenant(knex, tenantId, payload.level_instansi_id);
@@ -186,7 +184,7 @@ async function insertInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
 
 /** Ubah instansi. */
 async function updateInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, raw);
+    const tenantId = await instansiOf(knex, ctx, raw);
     const instansiId = uuidOrNull(raw.instansi_id);
     if (!instansiId) throw errValidate('Instansi wajib dipilih.');
     const payload = parseInstansiPayload(raw);
@@ -218,7 +216,7 @@ async function updateInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
 
 /** Hapus instansi jika tidak ada rujukan. */
 async function deleteInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, raw);
+    const tenantId = await instansiOf(knex, ctx, raw);
     const instansiId = uuidOrNull(raw.instansi_id);
     if (!instansiId) throw errValidate('Instansi wajib dipilih.');
     const orgN = Number(
@@ -247,10 +245,10 @@ async function deleteInstansi(knex: Knex, ctx: Ctx, raw: Record<string, unknown>
 
 /** Picklist katalog level instansi (urut sort), alias kolom selaras eoffice. */
 async function picklistLevelInstansi(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     await ensureDefaultInstansiLevels(knex, tenantId, ctx.userId);
     const rows = await knex(STR_TABLE.instansiLevel)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .select(
             'instansi_level_id',
             'instansi_level_nama',
@@ -266,12 +264,12 @@ async function picklistLevelInstansi(knex: Knex, ctx: Ctx, params: Record<string
 
 /** Picklist parent: instansi dengan sort level di bawah level terpilih. */
 async function picklistParent(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const levelId = uuidOrNull(params.level_instansi_id);
     const excludeId = uuidOrNull(params.exclude_id);
     if (!levelId) return [];
     const lvl = await knex(STR_TABLE.instansiLevel)
-        .where({ instansi_level_id: levelId, tenant_id: tenantId })
+        .where({ instansi_level_id: levelId, instansi_id: tenantId })
         .first('instansi_level_sort');
     const sort = lvl?.instansi_level_sort != null ? Number(lvl.instansi_level_sort) : null;
     if (sort == null) return [];

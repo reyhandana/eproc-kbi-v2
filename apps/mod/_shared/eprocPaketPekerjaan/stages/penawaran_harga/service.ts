@@ -22,7 +22,7 @@ export async function sphGet(c: VendorStageContext) {
         .leftJoin('bidding_ronde_peserta as p', function joinP() {
             this.on('p.bidding_ronde_id', '=', 'r.bidding_ronde_id').andOn('p.vendor_id', '=', c.knex.raw('?', [c.vendorId]));
         })
-        .where({ 'r.paket_tahap_id': c.paketTahapId, 'r.tenant_id': c.tenantId })
+        .where({ 'r.paket_tahap_id': c.paketTahapId, 'r.instansi_id': c.tenantId })
         .orderBy('r.bidding_ronde_urutan', 'asc')
         .select(
             'r.bidding_ronde_id',
@@ -88,7 +88,7 @@ export async function submit(c: VendorStageContext) {
 
     let submissionId = '';
     await c.knex.transaction(async (trx) => {
-        const ronde = (await trx('bidding_ronde').where({ bidding_ronde_id: rondeId, paket_tahap_id: c.paketTahapId, tenant_id: c.tenantId }).forUpdate().first()) as Record<string, unknown> | undefined;
+        const ronde = (await trx('bidding_ronde').where({ bidding_ronde_id: rondeId, paket_tahap_id: c.paketTahapId, instansi_id: c.tenantId }).forUpdate().first()) as Record<string, unknown> | undefined;
         if (!ronde) {
             throw errValidate(SPH_MSG.RONDE_NOT_FOUND);
         }
@@ -135,11 +135,11 @@ export async function submit(c: VendorStageContext) {
             await trx('bidding_submission_dokumen').where({ bidding_submission_id: submissionId }).del();
         } else {
             submissionId = randomUUID();
-            await trx('bidding_submission').insert({ bidding_submission_id: submissionId, tenant_id: c.tenantId, bidding_ronde_id: rondeId, vendor_id: c.vendorId, bidding_submission_harga: harga, bidding_submission_tkdn: tkdn, bidding_submission_disegel: true, bidding_submission_dikirim_pada: now, created_by: c.ctx.userId, updated_by: c.ctx.userId, created_at: now, updated_at: now });
+            await trx('bidding_submission').insert({ bidding_submission_id: submissionId, instansi_id: c.tenantId, bidding_ronde_id: rondeId, vendor_id: c.vendorId, bidding_submission_harga: harga, bidding_submission_tkdn: tkdn, bidding_submission_disegel: true, bidding_submission_dikirim_pada: now, created_by: c.ctx.userId, updated_by: c.ctx.userId, created_at: now, updated_at: now });
         }
         if (dokumen.length > 0) {
             await trx('bidding_submission_dokumen').insert(
-                dokumen.map((d) => ({ bidding_submission_dokumen_id: randomUUID(), tenant_id: c.tenantId, bidding_submission_id: submissionId, bidding_submission_dokumen_jenis: d.jenis, bidding_submission_dokumen_url: d.url, created_by: c.ctx.userId, updated_by: c.ctx.userId })),
+                dokumen.map((d) => ({ bidding_submission_dokumen_id: randomUUID(), instansi_id: c.tenantId, bidding_submission_id: submissionId, bidding_submission_dokumen_jenis: d.jenis, bidding_submission_dokumen_url: d.url, created_by: c.ctx.userId, updated_by: c.ctx.userId })),
             );
         }
         // Kirim ulang membuka kembali pemeriksaan panitia.

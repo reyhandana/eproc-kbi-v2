@@ -16,7 +16,7 @@ async function loadMpvScores(
     }
 
     const rows = await knex('mpv')
-        .where({ tenant_id: tenantId, paket_id: paketId })
+        .where({ instansi_id: tenantId, paket_id: paketId })
         .whereNotNull('mpv_skor_total')
         .select('vendor_id', 'mpv_skor_total', 'mpv_status', 'mpv_matriks');
 

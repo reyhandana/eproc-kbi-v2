@@ -157,7 +157,7 @@ async function loadProfile(knex: Knex, userId: string, tenantId: string): Promis
         /** Nama unit dari meta.organisasi_id bila struktur kosong. */
         let orgQ = knex('organisasi').where({ organisasi_id: organisasiId });
         if (tenantId) {
-            orgQ = orgQ.andWhere({ tenant_id: tenantId });
+            orgQ = orgQ.andWhere({ instansi_id: tenantId });
         }
         const org = (await orgQ.first('organisasi_nama')) as { organisasi_nama?: string } | undefined;
         const unitNama = String(org?.organisasi_nama ?? '').trim();
@@ -197,7 +197,7 @@ async function loadTableFlags(knex: Knex): Promise<TableFlags> {
 }
 
 /**
- * Query dasar PR: tenant lewat join organisasi (request tidak punya tenant_id),
+ * Query dasar PR: tenant lewat join organisasi (request tidak punya instansi_id),
  * scope milik user atau unit jabatan aktif.
  */
 function scopedRequest(
@@ -209,7 +209,7 @@ function scopedRequest(
 ): Knex.QueryBuilder {
     let query = knex('request as r');
     if (flags.organisasi) {
-        query = query.join('organisasi as o', 'o.organisasi_id', 'r.organisasi_id').where('o.tenant_id', tenantId);
+        query = query.join('organisasi as o', 'o.organisasi_id', 'r.organisasi_id').where('o.instansi_id', tenantId);
     }
     return query.andWhere(function scopePemohon() {
         this.where('r.user_id', userId);
@@ -290,7 +290,7 @@ async function loadAktivitas(
         .where('a.audit_log_tipe_entitas', 'request')
         .andWhere('r.user_id', userId);
     if (flags.organisasi) {
-        query = query.join('organisasi as o', 'o.organisasi_id', 'r.organisasi_id').andWhere('o.tenant_id', tenantId);
+        query = query.join('organisasi as o', 'o.organisasi_id', 'r.organisasi_id').andWhere('o.instansi_id', tenantId);
     }
     const cols = ['a.audit_log_aksi', 'a.audit_log_waktu', 'r.request_judul'];
     if (flags.nomor) cols.push('r.request_nomor');
@@ -317,7 +317,7 @@ export async function getUnitPemohonHomeSummaryLive(
 ): Promise<UnitPemohonHomeSummary> {
     const tenantId = String(ctx.tenantId ?? '').trim();
     if (tenantId === '') {
-        throw new Error('ERR_VALIDATE_422: tenant_id wajib');
+        throw new Error('ERR_VALIDATE_422: instansi_id wajib');
     }
     const userId = ctx.userId;
     const profile = await loadProfile(knex, userId, tenantId);

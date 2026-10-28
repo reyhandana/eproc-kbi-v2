@@ -11,7 +11,7 @@ import {
 import { type EprocCtx } from '../_shared/eprocTenant.js';
 import {
     listUserJabatanForRequest,
-    resolveActorConfigTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
@@ -36,14 +36,10 @@ type Ctx = {
 /** Parameter payload dispatcher. */
 type Params = Record<string, unknown>;
 
-/** tenant_id konfigurasi dari jabatan aktif. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Params = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Params = {}): Promise<string> {
     try {
-        return await resolveActorConfigTenantId(
-            knex,
-            ctx.userId,
-            params.user_jabatan_id != null ? String(params.user_jabatan_id) : null,
-        );
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch {
         throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
     }
@@ -93,7 +89,7 @@ async function ownTugas(
     tugasId: string,
     userId: string,
 ): Promise<{ tugas: Record<string, unknown>; instance: Record<string, unknown> }> {
-    const tugas = (await knex('approval_tugas').where({ approval_tugas_id: tugasId, tenant_id: tenantId }).first()) as
+    const tugas = (await knex('approval_tugas').where({ approval_tugas_id: tugasId, instansi_id: tenantId }).first()) as
         | Record<string, unknown>
         | undefined;
     if (!tugas) {
@@ -103,7 +99,7 @@ async function ownTugas(
         throw errValidate(PLAN_APPROVAL_MSG.NOT_OWNER);
     }
     const instance = (await knex('approval_instance')
-        .where({ approval_instance_id: tugas.approval_instance_id, tenant_id: tenantId })
+        .where({ approval_instance_id: tugas.approval_instance_id, instansi_id: tenantId })
         .first()) as Record<string, unknown> | undefined;
     if (!instance || String(instance.approval_instance_tipe_dokumen) !== PLAN_TIPE_DOKUMEN) {
         throw errValidate(PLAN_APPROVAL_MSG.BUKAN_PLAN);
@@ -152,7 +148,7 @@ async function hasKodeColumn(knex: Knex): Promise<boolean> {
 /** Daftar tugas approval plan milik user: filter, urut, paginasi + ringkasan personal. */
 async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     // `filter` = nama parameter lama; `status` = parameter baru.
     const status = parseApprovalStatus(params.status ?? params.filter);
@@ -171,7 +167,7 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
             .join('plan as r', 'r.plan_id', 'p.plan_id')
             .leftJoin('fw_users as u', 'u.user_id', 'i.created_by')
             .where({
-                't.tenant_id': tenantId,
+                't.instansi_id': tenantId,
                 't.approval_tugas_user_id': ctx.userId,
                 'i.approval_instance_tipe_dokumen': PLAN_TIPE_DOKUMEN,
             });
@@ -279,7 +275,7 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
 /** Detail paket + timeline untuk satu tugas milik user. */
 async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tugasId = requireUuid(params.approval_tugas_id, PLAN_APPROVAL_MSG.TUGAS_REQUIRED);
     const { tugas, instance } = await ownTugas(knex, tenantId, tugasId, ctx.userId);
     const itemId = String(instance.approval_instance_dokumen_id);
@@ -301,7 +297,7 @@ async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
 /** Putuskan tugas (setuju / tolak / kembalikan) + sinkron status paket dalam satu transaksi. */
 async function approvalDecide(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tugasId = requireUuid(params.approval_tugas_id, PLAN_APPROVAL_MSG.TUGAS_REQUIRED);
     const keputusan = parseKeputusan(params.keputusan);
     const catatan = parseCatatan(keputusan, params.catatan);

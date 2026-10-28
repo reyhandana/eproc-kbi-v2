@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../../_shared/eprocAudit.js';
 import { MD_TABLE } from '../../_shared/eprocMdHelpers.js';
@@ -193,7 +193,7 @@ async function hasPengaturan(knex: Knex): Promise<boolean> {
 /** Baris pengaturan satu tahap (kosong bila tabel/baris belum ada). */
 async function loadPengaturan(knex: Knex, tenantId: string, tahapId: string): Promise<Record<string, unknown> | undefined> {
     if (!(await hasPengaturan(knex))) return undefined;
-    return (await knex('bidding_pengaturan').where({ paket_tahap_id: tahapId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    return (await knex('bidding_pengaturan').where({ paket_tahap_id: tahapId, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
 }
 
 /** Sisip atau perbarui pengaturan tahap. */
@@ -207,7 +207,7 @@ async function upsertPengaturan(knex: Knex, tenantId: string, tahapId: string, u
     }
     await knex('bidding_pengaturan').insert({
         bidding_pengaturan_id: randomUUID(),
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         paket_tahap_id: tahapId,
         bidding_pengaturan_skema: 'satu_file',
         bidding_pengaturan_kerahasiaan: 'tersegel',
@@ -276,7 +276,7 @@ export async function ensureRondeBidding(
     const now = knex.fn.now();
     const row: Record<string, unknown> = {
         bidding_ronde_id: rondeId,
-        tenant_id: c.tenantId,
+        instansi_id: c.tenantId,
         paket_tahap_id: c.tahapId,
         bidding_ronde_urutan: 1,
         bidding_ronde_label: 'Bidding',
@@ -305,13 +305,13 @@ export async function ensureRondeBidding(
     await upsertPengaturan(knex, c.tenantId, c.tahapId, c.userId, patch);
     if (await knex.schema.hasTable('bidding_ronde_peserta')) {
         const rows = (await knex.raw(
-            `SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND tenant_id = ?
-             UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ? AND tenant_id = ?`,
+            `SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND instansi_id = ?
+             UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ?`,
             [c.paketId, c.tenantId, c.paketId, c.tenantId],
         )) as { rows?: { vendor_id: string }[] };
         const peserta = (rows.rows ?? []).map((r) => ({
             bidding_ronde_peserta_id: randomUUID(),
-            tenant_id: c.tenantId,
+            instansi_id: c.tenantId,
             bidding_ronde_id: rondeId,
             vendor_id: r.vendor_id,
             bidding_ronde_peserta_status: 'included',
@@ -337,7 +337,7 @@ export async function loadPenawaranInput(c: StageContext): Promise<PenawaranInpu
                             (SELECT COUNT(*)::int FROM bidding_submission s
                               WHERE s.bidding_ronde_id = r.bidding_ronde_id AND s.bidding_submission_disegel = true) AS tersegel
                        FROM bidding_ronde r JOIN paket_tahap pt ON pt.paket_tahap_id = r.paket_tahap_id
-                      WHERE pt.paket_id = ? AND r.tenant_id = ?`,
+                      WHERE pt.paket_id = ? AND r.instansi_id = ?`,
                     [paketId, tenantId],
                 )
             ).rows as Record<string, unknown>[],
@@ -352,7 +352,7 @@ export async function loadPenawaranInput(c: StageContext): Promise<PenawaranInpu
                           FROM bidding_submission s
                           JOIN bidding_ronde r ON r.bidding_ronde_id = s.bidding_ronde_id
                           JOIN paket_tahap pt ON pt.paket_tahap_id = r.paket_tahap_id
-                         WHERE pt.paket_id = ? AND s.tenant_id = ?
+                         WHERE pt.paket_id = ? AND s.instansi_id = ?
                          ORDER BY s.vendor_id, s.bidding_submission_dikirim_pada DESC NULLS LAST)
                      SELECT l.vendor_id, l.bidding_submission_disegel AS disegel,
                             l.bidding_submission_dikirim_pada AS dikirim_pada,
@@ -400,7 +400,7 @@ export async function loadPenawaranInput(c: StageContext): Promise<PenawaranInpu
 
 /** Ringkasan operasional panel Bidding (pengaturan, register, partisipasi). */
 export async function penawaranRingkas(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);
@@ -414,14 +414,14 @@ export async function penawaranRingkas(knex: Knex, ctx: EprocCtx, params: Record
 
     const metode = (await knex('paket as p')
         .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
-        .where({ 'p.paket_id': paketId, 'p.tenant_id': tenantId })
+        .where({ 'p.paket_id': paketId })
         .first('m.metode_nama', 'm.metode_kode')) as { metode_nama?: string; metode_kode?: string } | undefined;
 
     const cfg = await loadPengaturan(knex, tenantId, tahapId);
     const ronde = (await safe(
         () =>
             knex('bidding_ronde')
-                .where({ paket_tahap_id: tahapId, tenant_id: tenantId })
+                .where({ paket_tahap_id: tahapId, instansi_id: tenantId })
                 .orderBy('bidding_ronde_urutan', 'asc')
                 .first('bidding_ronde_id', 'bidding_ronde_status', 'bidding_ronde_mulai', 'bidding_ronde_selesai') as Promise<
                 Record<string, unknown> | undefined
@@ -521,7 +521,7 @@ export async function penawaranRingkas(knex: Knex, ctx: EprocCtx, params: Record
 
 /** Simpan pengaturan & jadwal Bidding. */
 export async function penawaranSimpan(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!UUID_RE.test(paketId) || !UUID_RE.test(tahapId)) throw errValidate(PROCESS_MSG.TAHAP_REQUIRED);
@@ -533,7 +533,7 @@ export async function penawaranSimpan(knex: Knex, ctx: EprocCtx, params: Record<
 
     const metodeRow = (await knex('paket as p')
         .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
-        .where({ 'p.paket_id': paketId, 'p.tenant_id': tenantId })
+        .where({ 'p.paket_id': paketId })
         .first('m.metode_kode')) as { metode_kode?: string } | undefined;
     const metodeKode = String(metodeRow?.metode_kode ?? '');
     let skema = defaultSkemaDariMetode(metodeKode);
@@ -558,7 +558,7 @@ export async function penawaranSimpan(knex: Knex, ctx: EprocCtx, params: Record<
     if (cfg && !cfgLive && parsePembukaan(cfg.bidding_pengaturan_pembukaan_status) !== 'belum') {
         throw errValidate(BD_MSG.SUDAH_DIBUKA);
     }
-    const existing = (await knex('bidding_ronde').where({ paket_tahap_id: tahapId, tenant_id: tenantId }).first('bidding_ronde_id')) as Record<string, unknown> | undefined;
+    const existing = (await knex('bidding_ronde').where({ paket_tahap_id: tahapId, instansi_id: tenantId }).first('bidding_ronde_id')) as Record<string, unknown> | undefined;
 
     const c: StageContext = {
         knex,
@@ -611,7 +611,7 @@ export async function penawaranSimpan(knex: Knex, ctx: EprocCtx, params: Record<
 
 /** Finalisasi pembukaan (subproses): satu file membuka harga; dua file hanya teknis. */
 export async function penawaranBuka(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!UUID_RE.test(paketId) || !UUID_RE.test(tahapId)) throw errValidate(PROCESS_MSG.TAHAP_REQUIRED);
@@ -623,19 +623,19 @@ export async function penawaranBuka(knex: Knex, ctx: EprocCtx, params: Record<st
     const cfg = await loadPengaturan(knex, tenantId, tahapId);
     const metodeRow = (await knex('paket as p')
         .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
-        .where({ 'p.paket_id': paketId, 'p.tenant_id': tenantId })
+        .where({ 'p.paket_id': paketId })
         .first('m.metode_kode')) as { metode_kode?: string } | undefined;
     if (kerahasiaanDari(cfg, metodeRow?.metode_kode) === 'terbuka') {
         throw errValidate(BD_MSG.MODE_TERBUKA);
     }
-    const ronde = (await knex('bidding_ronde').where({ paket_tahap_id: tahapId, tenant_id: tenantId }).first('bidding_ronde_id')) as Record<string, unknown> | undefined;
+    const ronde = (await knex('bidding_ronde').where({ paket_tahap_id: tahapId, instansi_id: tenantId }).first('bidding_ronde_id')) as Record<string, unknown> | undefined;
     if (!ronde?.bidding_ronde_id) throw errValidate(BD_MSG.BELUM_MASUK);
 
     const skema = parseSkema(cfg?.bidding_pengaturan_skema);
     const current = parsePembukaan(cfg?.bidding_pengaturan_pembukaan_status);
     if (current === 'selesai' || (skema === 'dua_file' && current === 'teknis')) throw errValidate(BD_MSG.SUDAH_FINAL);
 
-    const nSub = Number((await knex('bidding_submission').where({ bidding_ronde_id: ronde.bidding_ronde_id, tenant_id: tenantId }).count('* as n').first())?.n ?? 0);
+    const nSub = Number((await knex('bidding_submission').where({ bidding_ronde_id: ronde.bidding_ronde_id, instansi_id: tenantId }).count('* as n').first())?.n ?? 0);
     if (nSub < 1) throw errValidate(BD_MSG.BELUM_MASUK);
 
     const catatan = params.catatan == null ? null : String(params.catatan).trim() || null;
@@ -645,7 +645,7 @@ export async function penawaranBuka(knex: Knex, ctx: EprocCtx, params: Record<st
     // Satu file: buka sampul harga. Dua file: harga tetap tersegel sampai evaluasi teknis.
     if (skema === 'satu_file') {
         await knex('bidding_submission')
-            .where({ bidding_ronde_id: ronde.bidding_ronde_id, tenant_id: tenantId, bidding_submission_disegel: true })
+            .where({ bidding_ronde_id: ronde.bidding_ronde_id, instansi_id: tenantId, bidding_submission_disegel: true })
             .update({ bidding_submission_disegel: false, updated_by: ctx.userId, updated_at: now, approved_by: ctx.userId });
     }
     await upsertPengaturan(knex, tenantId, tahapId, ctx.userId, {

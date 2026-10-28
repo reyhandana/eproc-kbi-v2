@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — drop `tenant_id`
+
+### Changed
+- Kegiatan manual dan filter kalender mengikuti header `paket.instansi_id` (bukan `paket_agenda.tenant_id`).
+
 ## 2026-10-27 — Unreleased / v0.1
 
 ### Added

@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../../_shared/eprocRequestWorkContext.js';
 import { MD_TABLE } from '../../_shared/eprocMdHelpers.js';
 import { type EprocCtx } from '../../_shared/eprocTenant.js';
@@ -19,14 +19,13 @@ const PENGUMUMAN_STATUS_LABEL: Record<string, string> = {
  * Ringkasan operasional tahap Pengumuman: status tayang, undangan vendor, dan kemampuan buka/tutup.
  */
 export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);
     if (!tahapId || !UUID_RE.test(tahapId)) throw errValidate(PROCESS_MSG.TAHAP_REQUIRED);
 
-    const paket = (await knex('paket')
-        .where({ paket_id: paketId, tenant_id: tenantId })
+    const paket = (await knex('paket').where({ paket_id: paketId })
         .first('paket_id', 'paket_status', 'metode_id', 'paket_kode', 'paket_judul')) as
         | Record<string, unknown>
         | undefined;
@@ -67,7 +66,7 @@ export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Recor
     const peng = await safe(
         () =>
             knex('paket_pengumuman')
-                .where({ paket_tahap_id: tahapId, tenant_id: tenantId })
+                .where({ paket_tahap_id: tahapId })
                 .first(
                     'paket_pengumuman_id',
                     'pengumuman_nomor',
@@ -245,7 +244,7 @@ async function validateClose(knex: Knex, tenantId: string, paketId: string, taha
     const peng = await safe(
         () =>
             knex('paket_pengumuman')
-                .where({ paket_tahap_id: tahapId, tenant_id: tenantId })
+                .where({ paket_tahap_id: tahapId })
                 .first('pengumuman_status') as Promise<Record<string, unknown> | undefined>,
         undefined,
     );

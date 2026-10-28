@@ -111,16 +111,19 @@ export function isPgCheckViolation(err: unknown): boolean {
     return e?.code === '23514';
 }
 
-/** Tautan akun login ke penyedia (`vendor_user` + tenant baris vendor). */
+/** Tautan akun login ke penyedia (`vendor_user` + instansi baris vendor). */
 export type VendorActorLink = {
     vendor_id: string;
+    /** Instansi pemilik data vendor (kolom `vendor.instansi_id`). */
+    instansi_id: string;
+    /** Tenant konfigurasi MD — dari `instansi.tenant_id` (bukan kolom vendor). */
     tenant_id: string;
     vendor_user_id: string;
 };
 
 /**
  * Tautan penyedia milik user login dari `vendor_user` (bukan `user_jabatan_id`).
- * PIC utama diutamakan; tenant dari `vendor.tenant_id` (fallback kolom tautan).
+ * PIC utama diutamakan; instansi dari `vendor.instansi_id` (fallback kolom tautan).
  * Null bila akun belum terhubung. Jangan percaya `vendor_id` dari klien.
  */
 export async function resolveVendorActor(knex: Knex, userId: string): Promise<VendorActorLink | null> {
@@ -140,13 +143,13 @@ export async function resolveVendorActor(knex: Knex, userId: string): Promise<Ve
         ? q.select(
               'vu.vendor_user_id',
               'vu.vendor_id',
-              knex.raw('COALESCE(v.tenant_id, vu.tenant_id) AS tenant_id'),
+              knex.raw('COALESCE(v.instansi_id, vu.instansi_id) AS instansi_id'),
           )
-        : q.select('vu.vendor_user_id', 'vu.vendor_id', 'vu.tenant_id');
+        : q.select('vu.vendor_user_id', 'vu.vendor_id', 'vu.instansi_id');
     const row = (await q
         .orderByRaw('vu.vendor_user_utama DESC NULLS LAST')
         .orderBy('vu.created_at', 'asc')
-        .first()) as { vendor_user_id?: unknown; vendor_id?: unknown; tenant_id?: unknown } | undefined;
+        .first()) as { vendor_user_id?: unknown; vendor_id?: unknown; instansi_id?: unknown } | undefined;
     if (!row) {
         return null;
     }
@@ -154,9 +157,18 @@ export async function resolveVendorActor(knex: Knex, userId: string): Promise<Ve
     if (vendorId === '') {
         return null;
     }
+    const instansiId = String(row.instansi_id ?? '').trim();
+    let configTenant = '';
+    if (instansiId !== '' && (await knex.schema.hasTable('instansi'))) {
+        const ins = (await knex('instansi').where({ instansi_id: instansiId }).first('tenant_id')) as
+            | { tenant_id?: unknown }
+            | undefined;
+        configTenant = String(ins?.tenant_id ?? '').trim();
+    }
     return {
         vendor_id: vendorId,
-        tenant_id: String(row.tenant_id ?? '').trim(),
+        instansi_id: instansiId,
+        tenant_id: configTenant,
         vendor_user_id: String(row.vendor_user_id ?? '').trim(),
     };
 }
@@ -170,26 +182,36 @@ export async function resolveVendorId(knex: Knex, userId: string): Promise<strin
     return link?.vendor_id ?? null;
 }
 
-/** Tautan penyedia wajib (vendor_id + tenant_id); lempar bila belum terhubung. */
+/** Tautan penyedia wajib (vendor_id + instansi_id); lempar bila belum terhubung. */
 export async function requireVendorActor(knex: Knex, userId: string): Promise<VendorActorLink> {
     const link = await resolveVendorActor(knex, userId);
     if (!link) {
         throw errValidate(VENDOR_MSG.NOT_LINKED);
     }
-    if (!link.tenant_id) {
+    if (!link.instansi_id) {
         throw errValidate(VENDOR_MSG.TENANT);
     }
     return link;
 }
 
-/** Tenant konfigurasi portal penyedia dari `vendor_user` → `vendor.tenant_id`. */
+/** Instansi pemilik data vendor (portal penyedia). */
+export async function resolveVendorInstansiId(
+    knex: Knex,
+    userId: string,
+    message: string = VENDOR_MSG.TENANT,
+): Promise<string> {
+    const link = await requireVendorActor(knex, userId);
+    return link.instansi_id;
+}
+
+/** Tenant konfigurasi portal penyedia (`instansi.tenant_id` dari baris vendor). */
 export async function resolveVendorTenantId(
     knex: Knex,
     userId: string,
     message: string = VENDOR_MSG.TENANT,
 ): Promise<string> {
-    const link = await resolveVendorActor(knex, userId);
-    if (!link?.tenant_id) {
+    const link = await requireVendorActor(knex, userId);
+    if (!link.tenant_id) {
         throw errValidate(message);
     }
     return link.tenant_id;
@@ -481,7 +503,6 @@ export function missingForSubmit(input: {
     return missing;
 }
 
-
 /** Pastikan model verifikasi aktif tenant sama dengan model yang dibutuhkan aksi ini. */
 export function assertVerificationModelIs(model: string, expected: 'drt_simple' | 'compliance_review' | 'staged_onboarding'): void {
     const m = String(model ?? '').trim();
@@ -538,7 +559,6 @@ export function mapOnboardingDecision(instanceStatus: unknown): {
     if (s === 'dikembalikan') return { vendorStatus: 'draft', verifikasiStatus: 'correction' };
     return null;
 }
-
 
 /** Tipe vendor pada registrasi mandiri. */
 export type VendorRegisterTipe = 'badan' | 'perorangan';
@@ -653,7 +673,6 @@ export function resendEligibility(input: {
     }
     return 'ok';
 }
-
 
 /** Area data penyedia yang dapat diubah (dasar kebijakan edit penyedia Aktif). */
 export type VendorEditArea = 'identitas' | 'alamat' | 'pic' | 'dokumen' | 'pengurus' | 'bank' | 'pengalaman' | 'file';

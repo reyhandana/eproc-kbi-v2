@@ -97,7 +97,7 @@ export async function loadKontrakInput(c: StageContext): Promise<KontrakInput> {
                 await knex.raw(
                     `SELECT k.contract_id, k.contract_status, k.contract_pola_penutupan, k.contract_nomor, k.contract_nilai, v.vendor_nama
                        FROM contract k JOIN vendor v ON v.vendor_id = k.vendor_id
-                      WHERE k.paket_id = ? AND k.tenant_id = ? ORDER BY k.created_at DESC LIMIT 1`,
+                      WHERE k.paket_id = ? AND k.instansi_id = ? ORDER BY k.created_at DESC LIMIT 1`,
                     [paketId, tenantId],
                 )
             ).rows[0] as Record<string, unknown> | undefined,

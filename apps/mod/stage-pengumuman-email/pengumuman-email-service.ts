@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { isEprocMailConfigured, sendEprocMail } from '../_shared/eprocMailSend.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
@@ -40,8 +40,7 @@ export async function dataList(): Promise<unknown[]> {
 
 /** Ambil paket + metode. */
 async function fetchPaket(knex: Knex, tenantId: string, paketId: string) {
-    const paket = (await knex('paket')
-        .where({ paket_id: paketId, tenant_id: tenantId })
+    const paket = (await knex('paket').where({ paket_id: paketId })
         .first('paket_id', 'paket_kode', 'paket_judul', 'paket_status', 'metode_id')) as
         | Record<string, unknown>
         | undefined;
@@ -62,14 +61,14 @@ async function hasEmailStatusCol(knex: Knex): Promise<boolean> {
 /** Pastikan baris tender_undangan ada untuk vendor paket. */
 async function ensureUndangan(knex: Knex, tenantId: string, paketId: string, vendorId: string, userId: string) {
     const existing = (await knex('tender_undangan')
-        .where({ paket_id: paketId, vendor_id: vendorId, tenant_id: tenantId })
+        .where({ paket_id: paketId, vendor_id: vendorId, instansi_id: tenantId })
         .first('tender_undangan_id')) as { tender_undangan_id?: string } | undefined;
     if (existing?.tender_undangan_id) return String(existing.tender_undangan_id);
     const id = randomUUID();
     const now = knex.fn.now();
     const row: Record<string, unknown> = {
         tender_undangan_id: id,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         paket_id: paketId,
         vendor_id: vendorId,
         tender_undangan_sumber: 'undangan',
@@ -89,7 +88,6 @@ async function loadPenerima(knex: Knex, tenantId: string, paketId: string) {
     const pv = (await knex('paket_vendor as pv')
         .join('vendor as v', 'v.vendor_id', 'pv.vendor_id')
         .where('pv.paket_id', paketId)
-        .where('pv.tenant_id', tenantId)
         .select('pv.vendor_id', 'v.vendor_nama', 'v.vendor_email', 'v.vendor_kode')
         .orderBy('v.vendor_nama', 'asc')) as Record<string, unknown>[];
 
@@ -105,7 +103,7 @@ async function loadPenerima(knex: Knex, tenantId: string, paketId: string) {
     ];
     const tuRows = hasTu
         ? ((await knex('tender_undangan')
-              .where({ paket_id: paketId, tenant_id: tenantId })
+              .where({ paket_id: paketId })
               .select(...tuCols)) as Record<string, unknown>[])
         : [];
     const byV = new Map(tuRows.map((r) => [String(r.vendor_id), r]));
@@ -133,7 +131,7 @@ async function loadPenerima(knex: Knex, tenantId: string, paketId: string) {
 
 /** Muat konteks form kirim email. */
 export async function emailGet(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(SPE_MAIL_MSG.PAKET_REQUIRED);
 
@@ -170,7 +168,7 @@ export async function emailGet(knex: Knex, ctx: EprocCtx, params: Record<string,
 
 /** Tambah vendor ke paket_vendor + pastikan baris undangan. */
 export async function emailVendorAdd(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const vendorId = String(params.vendor_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(SPE_MAIL_MSG.PAKET_REQUIRED);
@@ -187,13 +185,12 @@ export async function emailVendorAdd(knex: Knex, ctx: EprocCtx, params: Record<s
         throw errValidate(SPE_MAIL_MSG.VENDOR_NOT_FOUND);
     }
 
-    const exists = await knex('paket_vendor').where({ paket_id: paketId, vendor_id: vendorId, tenant_id: tenantId }).first('vendor_id');
+    const exists = await knex('paket_vendor').where({ paket_id: paketId, vendor_id: vendorId }).first('vendor_id');
     if (exists) throw errValidate(SPE_MAIL_MSG.VENDOR_EXISTS);
 
     const now = knex.fn.now();
     await knex('paket_vendor').insert({
         paket_vendor_id: randomUUID(),
-        tenant_id: tenantId,
         paket_id: paketId,
         vendor_id: vendorId,
         created_by: ctx.userId,
@@ -215,7 +212,7 @@ export async function emailVendorAdd(knex: Knex, ctx: EprocCtx, params: Record<s
 
 /** Kirim email ke vendor terpilih (SMTP); update status per baris. */
 export async function emailKirim(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(SPE_MAIL_MSG.PAKET_REQUIRED);
 
@@ -241,7 +238,7 @@ export async function emailKirim(knex: Knex, ctx: EprocCtx, params: Record<strin
 
     /** Hanya vendor yang memang di paket. */
     const allowed = (await knex('paket_vendor')
-        .where({ paket_id: paketId, tenant_id: tenantId })
+        .where({ paket_id: paketId })
         .whereIn('vendor_id', vendorIds)
         .pluck('vendor_id')) as string[];
     const allowedSet = new Set(allowed.map(String));
@@ -320,17 +317,17 @@ export async function emailKirim(knex: Knex, ctx: EprocCtx, params: Record<strin
 
 /** Picklist master vendor (belum di paket). */
 export async function picklistVendor(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const keyword = String(params.keyword ?? '').trim();
     const limit = Math.min(Math.max(Number(params.limit) || 20, 1), 50);
 
     let q = knex('vendor as v').where(function () {
-        this.whereNull('v.tenant_id').orWhere('v.tenant_id', tenantId);
+        this.whereNull('v.instansi_id').orWhere('v.instansi_id', tenantId);
     });
     // Hindari yang sudah di paket
     if (paketId && UUID_RE.test(paketId)) {
-        q = q.whereNotIn('v.vendor_id', knex('paket_vendor').where({ paket_id: paketId, tenant_id: tenantId }).select('vendor_id'));
+        q = q.whereNotIn('v.vendor_id', knex('paket_vendor').where({ paket_id: paketId }).select('vendor_id'));
     }
     q = applyKeywordIlike(q, keyword, ['v.vendor_nama', 'v.vendor_kode', 'v.vendor_email', 'v.vendor_npwp']);
     const rows = (await q

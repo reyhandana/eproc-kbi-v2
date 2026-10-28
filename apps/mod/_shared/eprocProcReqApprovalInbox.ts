@@ -16,7 +16,7 @@ import {
 } from './eprocProcReqApprovalHelpers.js';
 import { PROC_REQ_TIPE_DOKUMEN } from './eprocProcReqHelpers.js';
 import { procReqGet, type Ctx as ProcReqCtx } from './eprocProcReqService.js';
-import { resolveActorTenantId } from './eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from './eprocRequestWorkContext.js';
 import type { EprocCtx } from './eprocTenant.js';
 import { errValidate } from './fwUserFacingErrors.js';
 
@@ -30,10 +30,10 @@ type Ctx = {
 /** Parameter payload. */
 type Params = Record<string, unknown>;
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch {
         throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
     }
@@ -78,7 +78,7 @@ async function ownTugas(
     tugasId: string,
     userId: string,
 ): Promise<{ tugas: Record<string, unknown>; instance: Record<string, unknown> }> {
-    const tugas = (await knex('approval_tugas').where({ approval_tugas_id: tugasId, tenant_id: tenantId }).first()) as
+    const tugas = (await knex('approval_tugas').where({ approval_tugas_id: tugasId, instansi_id: tenantId }).first()) as
         | Record<string, unknown>
         | undefined;
     if (!tugas) {
@@ -88,7 +88,7 @@ async function ownTugas(
         throw errValidate(PROC_REQ_APPROVAL_MSG.NOT_OWNER);
     }
     const instance = (await knex('approval_instance')
-        .where({ approval_instance_id: tugas.approval_instance_id, tenant_id: tenantId })
+        .where({ approval_instance_id: tugas.approval_instance_id, instansi_id: tenantId })
         .first()) as Record<string, unknown> | undefined;
     if (!instance || String(instance.approval_instance_tipe_dokumen) !== PROC_REQ_TIPE_DOKUMEN) {
         throw errValidate(PROC_REQ_APPROVAL_MSG.BUKAN_PROC_REQ);
@@ -109,7 +109,7 @@ async function pemohonNama(knex: Knex, userId: unknown): Promise<string | null> 
 /** Detail konteks tugas review (untuk tab Review di detail paket). */
 export async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tugasId = requireUuid(params.approval_tugas_id, PROC_REQ_APPROVAL_MSG.TUGAS_REQUIRED);
     const { tugas, instance } = await ownTugas(knex, tenantId, tugasId, ctx.userId);
     const procReqId = String(instance.approval_instance_dokumen_id);
@@ -136,7 +136,7 @@ export async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
 /** Putuskan tugas review (publish / koreksi / tolak) + sinkron status paket. */
 export async function approvalDecide(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tugasId = requireUuid(params.approval_tugas_id, PROC_REQ_APPROVAL_MSG.TUGAS_REQUIRED);
     const keputusan = parseKeputusan(params.keputusan);
     const catatan = parseCatatan(keputusan, params.catatan);
@@ -148,7 +148,7 @@ export async function approvalDecide(knex: Knex, ctx: Ctx, params: Params) {
             const { instance } = await ownTugas(trx, tenantId, tugasId, ctx.userId);
             procReqId = String(instance.approval_instance_dokumen_id);
             await decideApproval(trx, ctx as unknown as EprocCtx, { tugasId, keputusan, catatan });
-            const row = (await trx('paket').where({ tenant_id: tenantId, paket_id: procReqId }).first()) as
+            const row = (await trx('paket').where({ paket_id: procReqId }).first()) as
                 | Record<string, unknown>
                 | undefined;
             if (!row) {

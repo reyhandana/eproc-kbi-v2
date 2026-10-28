@@ -24,7 +24,7 @@ export async function ensureRondeStandar(ctx: StageContext): Promise<void> {
     const now = knex.fn.now();
     await knex('bidding_ronde').insert({
         bidding_ronde_id: rondeId,
-        tenant_id: ctx.tenantId,
+        instansi_id: ctx.tenantId,
         paket_tahap_id: ctx.paketTahapId,
         bidding_ronde_urutan: 1,
         bidding_ronde_label: 'Bidding',
@@ -42,13 +42,13 @@ export async function ensureRondeStandar(ctx: StageContext): Promise<void> {
         updated_at: now,
     });
     const rows = (await knex.raw(
-        `SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND tenant_id = ?
-         UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ? AND tenant_id = ?`,
-        [ctx.paketId, ctx.tenantId, ctx.paketId, ctx.tenantId],
+        `SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND instansi_id = ?
+         UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ?`,
+        [ctx.paketId, ctx.tenantId, ctx.paketId],
     )) as { rows?: { vendor_id: string }[] };
     const peserta = (rows.rows ?? []).map((r) => ({
         bidding_ronde_peserta_id: randomUUID(),
-        tenant_id: ctx.tenantId,
+        instansi_id: ctx.tenantId,
         bidding_ronde_id: rondeId,
         vendor_id: r.vendor_id,
         bidding_ronde_peserta_status: 'included',

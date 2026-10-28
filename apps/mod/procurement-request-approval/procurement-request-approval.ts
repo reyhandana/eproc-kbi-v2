@@ -8,7 +8,7 @@ import {
 } from '../_shared/eprocProcReqApprovalHelpers.js';
 import { PROC_REQ_TIPE_DOKUMEN } from '../_shared/eprocProcReqHelpers.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
-import { listUserJabatanForRequest, resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
+import { listUserJabatanForRequest, resolveActorInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -26,10 +26,10 @@ type Params = Record<string, unknown>;
 /** Tahun anggaran paket (fallback tahun dibuat). */
 const TAHUN_SQL = 'COALESCE(p.tahun_anggaran, EXTRACT(YEAR FROM p.created_at)::int)';
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch {
         throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
     }
@@ -52,7 +52,7 @@ async function assertSchema(knex: Knex): Promise<void> {
 /** Daftar tugas approval paket milik user: filter, urut, paginasi + ringkasan personal. */
 async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const status = parseApprovalStatus(params.status ?? params.filter);
     const keyword = String(params.keyword ?? '').trim();
@@ -61,12 +61,12 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     const base = () =>
         knex('approval_tugas as t')
             .join('approval_instance as i', 'i.approval_instance_id', 't.approval_instance_id')
-            .joinRaw('JOIN paket p ON p.paket_id::text = i.approval_instance_dokumen_id::text AND p.tenant_id = i.tenant_id')
+            .joinRaw('JOIN paket p ON p.paket_id::text = i.approval_instance_dokumen_id::text ')
             .leftJoin('fw_users as u', 'u.user_id', 'i.created_by')
             .leftJoin(`${STR_TABLE.organisasi} as org`, 'org.organisasi_id', 'p.organisasi_id')
             .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
             .where({
-                't.tenant_id': tenantId,
+                't.instansi_id': tenantId,
                 't.approval_tugas_user_id': ctx.userId,
                 'i.approval_instance_tipe_dokumen': PROC_REQ_TIPE_DOKUMEN,
             });

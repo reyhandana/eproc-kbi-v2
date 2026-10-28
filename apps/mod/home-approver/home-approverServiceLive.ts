@@ -166,7 +166,7 @@ async function loadProfile(knex: Knex, userId: string, tenantId: string): Promis
         /** Nama unit dari meta.organisasi_id bila struktur kosong. */
         let orgQ = knex('organisasi').where({ organisasi_id: organisasiId });
         if (tenantId) {
-            orgQ = orgQ.andWhere({ tenant_id: tenantId });
+            orgQ = orgQ.andWhere({ instansi_id: tenantId });
         }
         const org = (await orgQ.first('organisasi_nama')) as { organisasi_nama?: string } | undefined;
         const unitNama = String(org?.organisasi_nama ?? '').trim();
@@ -257,8 +257,8 @@ async function loadAktivitas(knex: Knex, tenantId: string, userId: string): Prom
     /** Tugas terbaru apa pun statusnya untuk umpan aktivitas. */
     const terbaru = (await knex(`${tasks} as t`)
         .join(`${instances} as i`, 'i.id', 't.instance_id')
-        .where('t.tenant_id', tenantId)
-        .where('i.tenant_id', tenantId)
+        .where('t.instansi_id', tenantId)
+        .where('i.instansi_id', tenantId)
         .where('t.assigned_user_id', userId)
         .orderBy('t.created_at', 'desc')
         .limit(8)
@@ -323,7 +323,7 @@ export async function getApproverHomeSummaryLive(
 ): Promise<ApproverHomeSummary> {
     const tenantId = String(ctx.tenantId ?? '').trim();
     if (tenantId === '') {
-        throw new Error('ERR_VALIDATE_422: tenant_id wajib');
+        throw new Error('ERR_VALIDATE_422: instansi_id wajib');
     }
     const userId = ctx.userId;
     const profile = await loadProfile(knex, userId, tenantId);

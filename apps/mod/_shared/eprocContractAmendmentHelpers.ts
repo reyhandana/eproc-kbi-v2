@@ -6,6 +6,7 @@ export const AMENDMENT_MSG = {
     NOT_FOUND: 'Addendum tidak ditemukan.',
     CONTRACT_PHASE: 'Addendum hanya dapat diproses pada kontrak yang sedang berjalan.',
     VENDOR: 'Penyedia tidak dapat mengubah addendum kontrak.',
+    VENDOR_UNLINKED: 'Akun Anda belum terhubung dengan data penyedia. Hubungi pengelola pengadaan.',
     DECIDE_DENIED: 'Anda tidak dapat memutuskan addendum.',
     SUBMIT_DENIED: 'Anda tidak dapat mengajukan addendum.',
     STATUS: 'Status addendum tidak memungkinkan aksi ini.',

@@ -4,7 +4,7 @@ import { writeAudit } from './eprocAudit.js';
 import { loadFlags } from './eprocFlags.js';
 import { loadVendorApprovalTimeline, startVendorOnboarding, syncVendorOnboarding } from './eprocVendorApproval.js';
 import { eprocNotify } from './eprocNotify.js';
-import { resolveTenantFromUserInstansi } from './eprocRequestWorkContext.js';
+import { getActorInstansiId } from './eprocStruktur.js';
 import { isVendorActor } from './eprocTahapContext.js';
 import { type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
@@ -46,7 +46,7 @@ import {
     requireUuid,
     resolveTargetVendorId,
     resolveVendorId,
-    resolveVendorTenantId,
+    resolveVendorInstansiId,
     userHasGroup,
 } from './eprocVendorHelpers.js';
 
@@ -59,30 +59,23 @@ export type Ctx = {
     hashPassword: (plain: string) => Promise<string>;
 };
 
-/**
- * Tenant konfigurasi — staf internal lewat jabatan; portal penyedia lewat meta sesi.
- * Kolom domain `tenant_id` tetap; hanya sumber resolusi yang berubah.
- */
-async function tenantOf(
+/** Instansi actor untuk baris tabel `vendor*`. */
+async function instansiOf(
     knex: Knex,
     ctx: Omit<Ctx, 'hashPassword'>,
     params: Record<string, unknown> = {},
 ): Promise<string> {
-    const fromCtx = String((ctx as unknown as EprocCtx).tenantId ?? '').trim();
-    if (fromCtx !== '') {
-        return fromCtx;
-    }
     if (await isVendorActor(knex, ctx.userId)) {
-        return resolveVendorTenantId(knex, ctx.userId);
+        return resolveVendorInstansiId(knex, ctx.userId);
     }
-    try {
-        return await resolveTenantFromUserInstansi(knex, ctx.userId, params);
-    } catch (e) {
-        if (e && typeof e === 'object' && 'code' in e) {
-            throw e;
-        }
+    const prefer = String(params.instansi_id ?? '').trim();
+    const instansiId = await getActorInstansiId(knex, ctx.userId, {
+        prefer_instansi_id: prefer !== '' ? prefer : null,
+    });
+    if (!instansiId) {
         throw errValidate(VENDOR_MSG.TENANT);
     }
+    return instansiId;
 }
 
 /** Pastikan tabel domain ada. */
@@ -201,7 +194,7 @@ async function writeRiwayat(
 ): Promise<void> {
     await knex('vendor_riwayat').insert({
         vendor_riwayat_id: randomUUID(),
-        tenant_id: opts.tenantId,
+        instansi_id: opts.tenantId,
         vendor_id: opts.vendorId,
         paket_id: opts.paketId ?? null,
         vendor_riwayat_kejadian: opts.kejadian,
@@ -213,9 +206,9 @@ async function writeRiwayat(
     });
 }
 
-/** Meta JSON untuk fw_users baru — sertakan tenant_id sesi. */
+/** Meta JSON untuk fw_users baru — sertakan instansi_id sesi. */
 function metaJsonForNewUser(tenantId: string, extra?: Record<string, unknown> | null): string {
-    const base: Record<string, unknown> = { tenant_id: tenantId, ...(extra ?? {}) };
+    const base: Record<string, unknown> = { instansi_id: tenantId, ...(extra ?? {}) };
     return JSON.stringify(base);
 }
 
@@ -310,13 +303,13 @@ function identitasPatch(params: Record<string, unknown>): Record<string, unknown
 }
 
 /** Kode vendor berikutnya VND-{urut} per tenant (angka akhir tertinggi + 1, dikunci per tenant). */
-async function nextVendorKode(trx: Knex, tenantId: string): Promise<string> {
-    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`vendor_kode:${tenantId}`]);
+async function nextVendorKode(trx: Knex, instansiId: string): Promise<string> {
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`vendor_kode:${instansiId}`]);
     const res = (await trx.raw(
         `SELECT COALESCE(MAX(CAST(substring(vendor_kode FROM '[0-9]+$') AS integer)), 0) AS maks
            FROM vendor
-          WHERE tenant_id = ? AND vendor_kode LIKE 'VND-%' AND vendor_kode ~ '[0-9]+$'`,
-        [tenantId],
+          WHERE instansi_id = ? AND vendor_kode LIKE 'VND-%' AND vendor_kode ~ '[0-9]+$'`,
+        [instansiId],
     )) as { rows: { maks: number | string }[] };
     return formatVendorKode(Number(res.rows[0]?.maks ?? 0) + 1);
 }
@@ -324,11 +317,11 @@ async function nextVendorKode(trx: Knex, tenantId: string): Promise<string> {
 /** Ringkasan buka modul. */
 export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
     await assertTable(knex, 'vendor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
 
-    let countQ = knex('vendor').where({ tenant_id: tenantId });
+    let countQ = knex('vendor').where({ instansi_id: instansiId });
     if (ownData && ownVendorId) {
         countQ = countQ.andWhere({ vendor_id: ownVendorId });
     } else if (ownData) {
@@ -349,7 +342,8 @@ export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Daftar vendor (internal — bukan group vendor murni): filter, urut server, ringkasan kartu. */
 export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     if (await isVendorOwnDataActor(knex, ctx.userId)) {
         throw errValidate(VENDOR_MSG.OWN_DATA_DENIED);
     }
@@ -364,7 +358,7 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
     // Manajemen Vendor: hanya penyedia yang sudah disetujui (bukan draft/pending/rejected).
     const MANAGED_STATUSES = ['active', 'deactivated', 'blacklisted'] as const;
     let q = knex('vendor as v')
-        .where('v.tenant_id', tenantId)
+        .where('v.instansi_id', instansiId)
         .whereIn('v.vendor_status', [...MANAGED_STATUSES]);
     if (kategori !== '') {
         q = q.whereRaw('? = ANY(v.vendor_kategori)', [kategori]);
@@ -421,7 +415,7 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
 
     // Opsi kategori yang dipakai vendor tenant (untuk filter).
     const katRows = (await knex('vendor')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: instansiId })
         .whereNotNull('vendor_kategori')
         .select(knex.raw('DISTINCT unnest(vendor_kategori) AS kategori'))
         .orderBy('kategori', 'asc')) as Record<string, unknown>[];
@@ -442,7 +436,8 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Detail vendor + relasi tab. */
 export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const requested = parseOptionalUuid(params.vendor_id);
@@ -453,7 +448,7 @@ export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unk
         required: true,
     });
 
-    let vendor = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    let vendor = await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).first();
     if (!vendor) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
@@ -553,7 +548,7 @@ async function resolveKbliRows(knex: Knex, tenantId: string, codes: unknown): Pr
         return list.map((kbli_kode) => ({ kbli_kode, kbli_nama: null }));
     }
     const rows = (await knex('md_kbli')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .whereIn('kbli_kode', list)
         .select('kbli_kode', 'kbli_nama')) as { kbli_kode: string; kbli_nama: string }[];
     const byKode = new Map(rows.map((r) => [String(r.kbli_kode), String(r.kbli_nama ?? '')]));
@@ -628,7 +623,7 @@ export async function penyediaProfil(knex: Knex, ctx: Ctx, params: Record<string
         terakhir && ((status === 'rejected' && terakhir.vendor_verifikasi_status === 'rejected') || (status === 'draft' && terakhir.vendor_verifikasi_status === 'correction'))
             ? String(terakhir.vendor_verifikasi_alasan ?? '')
             : '';
-    const kbliRows = await resolveKbliRows(knex, await tenantOf(knex, ctx, params), d.vendor_kbli);
+    const kbliRows = await resolveKbliRows(knex, await instansiOf(knex, ctx, params), d.vendor_kbli);
     return {
         ...bundle,
         belum_terhubung: false,
@@ -649,10 +644,11 @@ async function demoteForReverification(
     knex: Knex,
     ctx: Ctx,
     tenantId: string,
+    instansiId: string,
     vendorId: string,
     alasan: string,
 ): Promise<void> {
-    await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update({
+    await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
         vendor_status: 'draft',
         approved_by: null,
         updated_by: ctx.userId,
@@ -702,14 +698,15 @@ export async function withVendorEditPolicy<T>(
     if (!ownData) {
         return fn();
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = await resolveVendorId(knex, ctx.userId);
     const before = vendorId
-        ? ((await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first('vendor_status')) as { vendor_status?: string } | undefined)
+        ? ((await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).first('vendor_status')) as { vendor_status?: string } | undefined)
         : undefined;
     const result = await fn();
     if (vendorId && before?.vendor_status === 'active' && classifyActiveEdit(area, { purpose: String(params.purpose ?? '') }) === 'verifikasi_ulang') {
-        await demoteForReverification(knex, ctx, tenantId, vendorId, area);
+        await demoteForReverification(knex, ctx, tenantId, instansiId, vendorId, area);
         if (result !== null && typeof result === 'object') {
             const out = result as Record<string, unknown>;
             out.message = `${String(out.message ?? 'Tersimpan.')} Karena data kritis berubah, status penyedia kembali ke Draft dan perlu diverifikasi ulang.`;
@@ -736,11 +733,12 @@ export async function vendorFileUpload(knex: Knex, ctx: Ctx, params: Record<stri
 export async function vendorInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     await assertTable(knex, 'vendor_user');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
 
     // Entry oleh admin/tim pengadaan: tanpa akun, status draft (akun PIC ditambah di tab PIC).
     if (String(params.username ?? '').trim() === '') {
-        return vendorEntryInsert(knex, ctx, params, tenantId);
+        return vendorEntryInsert(knex, ctx, params, tenantId, instansiId);
     }
 
     const username = requireText(params.username, 'Nama pengguna wajib diisi.');
@@ -802,7 +800,7 @@ export async function vendorInsert(knex: Knex, ctx: Ctx, params: Record<string, 
 
             await trx('vendor').insert({
                 vendor_id: vendorId,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_nama: vendorNama,
                 vendor_npwp: npwp,
                 vendor_alamat: alamat,
@@ -821,7 +819,7 @@ export async function vendorInsert(knex: Knex, ctx: Ctx, params: Record<string, 
                 if (nib || bidang || rekening) {
                     await trx('vendor_detail').insert({
                         vendor_id: vendorId,
-                        tenant_id: tenantId,
+                        instansi_id: instansiId,
                         vendor_nib: nib,
                         vendor_bidang_usaha: bidang,
                         vendor_rekening_bank: rekening,
@@ -835,7 +833,7 @@ export async function vendorInsert(knex: Knex, ctx: Ctx, params: Record<string, 
 
             await trx('vendor_user').insert({
                 vendor_user_id: vendorUserId,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_id: vendorId,
                 user_id: newUserId,
                 vendor_user_peran: 'pic',
@@ -887,6 +885,17 @@ export async function vendorSelfRegister(
     await assertTable(knex, 'vendor_user');
     const input = validateSelfRegistration(params.payload);
     const tenantId = params.tenantId;
+    const preferInstansi = String(params.payload.instansi_id ?? '').trim();
+    let instansiId = preferInstansi;
+    if (!instansiId) {
+        const row = (await knex('instansi').where({ instansi_id: tenantId }).orderBy('instansi_id', 'asc').first('instansi_id')) as
+            | { instansi_id?: string }
+            | undefined;
+        instansiId = String(row?.instansi_id ?? '').trim();
+    }
+    if (!instansiId) {
+        throw errValidate(VENDOR_MSG.TENANT);
+    }
 
     const groupExists = await knex('fw_groups').where({ group_id: 'vendor' }).first();
     if (!groupExists) {
@@ -902,7 +911,7 @@ export async function vendorSelfRegister(
         // Akun hasil registrasi mandiri yang belum pernah masuk dan masih Draft → kirim ulang kredensial (akun/penyedia lama dipakai).
         const link = (await knex('vendor_user as vu')
             .join('vendor as v', 'v.vendor_id', 'vu.vendor_id')
-            .where({ 'vu.user_id': taken.user_id, 'v.tenant_id': tenantId })
+            .where({ 'vu.user_id': taken.user_id, 'v.instansi_id': instansiId })
             .first('v.vendor_id', 'v.vendor_nama', 'v.vendor_status')) as
             | { vendor_id: string; vendor_nama: string; vendor_status: string }
             | undefined;
@@ -961,8 +970,8 @@ export async function vendorSelfRegister(
             await trx('fw_group_has_users').insert({ group_id: 'vendor', user_id: userId, created_at: now, updated_at: now });
             const regVendor: Record<string, unknown> = {
                 vendor_id: vendorId,
-                tenant_id: tenantId,
-                vendor_kode: await nextVendorKode(trx, tenantId),
+                instansi_id: instansiId,
+                vendor_kode: await nextVendorKode(trx, instansiId),
                 vendor_nama: vendorNama,
                 vendor_tipe: input.tipe,
                 vendor_alamat: input.perusahaanAlamat,
@@ -980,7 +989,7 @@ export async function vendorSelfRegister(
             await trx('vendor').insert(regVendor);
             await trx('vendor_user').insert({
                 vendor_user_id: randomUUID(),
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_id: vendorId,
                 user_id: userId,
                 vendor_user_peran: 'pic',
@@ -1012,7 +1021,8 @@ export async function vendorSelfRegister(
 /** Ubah profil/dokumen — kunci bila paket berjalan. */
 export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const requested = parseOptionalUuid(params.vendor_id);
@@ -1023,7 +1033,7 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
         required: true,
     });
 
-    const existing = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    const existing = await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).first();
     if (!existing) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
@@ -1053,7 +1063,7 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
     }
     try {
         await knex.transaction(async (trx) => {
-            await trx('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update(patch);
+            await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update(patch);
 
             if (await trx.schema.hasTable('vendor_detail')) {
                 const detailPatch: Record<string, unknown> = {
@@ -1092,7 +1102,7 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
                     } else {
                         await trx('vendor_detail').insert({
                             vendor_id: vendorId,
-                            tenant_id: tenantId,
+                            instansi_id: instansiId,
                             created_by: ctx.userId,
                             ...detailPatch,
                             created_at: knex.fn.now(),
@@ -1109,7 +1119,7 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
             ) {
                 await trx('vendor_dokumen').insert({
                     vendor_dokumen_id: randomUUID(),
-                    tenant_id: tenantId,
+                    instansi_id: instansiId,
                     vendor_id: vendorId,
                     vendor_dokumen_jenis: requireText(params.vendor_dokumen_jenis),
                     vendor_dokumen_url: requireText(params.vendor_dokumen_url),
@@ -1157,7 +1167,8 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
 export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     await assertTable(knex, 'vendor_verifikasi');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id);
     const decision = requireText(params.decision ?? params.vendor_verifikasi_status, VENDOR_MSG.VERIFY_DECISION);
     const alasan = String(params.vendor_verifikasi_alasan ?? params.alasan ?? '').trim();
@@ -1170,7 +1181,7 @@ export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, 
         throw errValidate(VENDOR_MSG.VERIFY_REJECT_REASON);
     }
 
-    const existing = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    const existing = await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).first();
     if (!existing) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
@@ -1178,7 +1189,7 @@ export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, 
     const verifikasiId = randomUUID();
     try {
         await knex.transaction(async (trx) => {
-            await trx('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update({
+            await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
                 vendor_status: mapped.vendorStatus,
                 approved_by: mapped.vendorStatus === 'active' ? ctx.userId : null,
                 updated_by: ctx.userId,
@@ -1186,7 +1197,7 @@ export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, 
             });
             await trx('vendor_verifikasi').insert({
                 vendor_verifikasi_id: verifikasiId,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_id: vendorId,
                 vendor_verifikasi_model: 'drt_simple',
                 vendor_verifikasi_status: mapped.verifikasiStatus,
@@ -1239,7 +1250,8 @@ export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, 
 export async function vendorComplianceVerify(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     await assertTable(knex, 'vendor_verifikasi');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id);
     const flags = await loadFlags(knex, tenantId);
     assertVerificationModelIs(flags.verification_model, 'compliance_review');
@@ -1249,7 +1261,7 @@ export async function vendorComplianceVerify(knex: Knex, ctx: Ctx, params: Recor
         params.alasan ?? params.catatan,
     );
 
-    const existing = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    const existing = await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).first();
     if (!existing) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
@@ -1258,7 +1270,7 @@ export async function vendorComplianceVerify(knex: Knex, ctx: Ctx, params: Recor
     }
     try {
         await knex.transaction(async (trx) => {
-            await trx('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update({
+            await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
                 vendor_status: result.vendorStatus,
                 approved_by: result.vendorStatus === 'active' ? ctx.userId : null,
                 updated_by: ctx.userId,
@@ -1266,7 +1278,7 @@ export async function vendorComplianceVerify(knex: Knex, ctx: Ctx, params: Recor
             });
             await trx('vendor_verifikasi').insert({
                 vendor_verifikasi_id: randomUUID(),
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_id: vendorId,
                 vendor_verifikasi_model: 'compliance_review',
                 vendor_verifikasi_status: result.verifikasiStatus,
@@ -1309,14 +1321,15 @@ export async function vendorComplianceVerify(knex: Knex, ctx: Ctx, params: Recor
 export async function vendorBlacklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     await assertTable(knex, 'vendor_blacklist');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id);
     const alasan = requireText(params.vendor_blacklist_alasan ?? params.alasan, VENDOR_MSG.BLACKLIST_REASON);
     const mulai = String(params.vendor_blacklist_mulai ?? '').trim() || new Date().toISOString().slice(0, 10);
     const selesai = String(params.vendor_blacklist_selesai ?? '').trim() || null;
     const hasJenis = await knex.schema.hasColumn('vendor_blacklist', 'vendor_blacklist_jenis');
 
-    const existing = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    const existing = await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).first();
     if (!existing) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
@@ -1324,14 +1337,14 @@ export async function vendorBlacklist(knex: Knex, ctx: Ctx, params: Record<strin
     const blacklistId = randomUUID();
     try {
         await knex.transaction(async (trx) => {
-            await trx('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update({
+            await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
                 vendor_status: 'blacklisted',
                 updated_by: ctx.userId,
                 updated_at: knex.fn.now(),
             });
             await trx('vendor_blacklist').insert({
                 vendor_blacklist_id: blacklistId,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_id: vendorId,
                 vendor_blacklist_alasan: alasan,
                 vendor_blacklist_mulai: mulai,
@@ -1377,7 +1390,8 @@ export async function vendorBlacklist(knex: Knex, ctx: Ctx, params: Record<strin
 export async function vendorSkorSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
     await assertTable(knex, 'vendor_skor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id);
     const predikat = String(params.vendor_skor_predikat ?? '').trim() || null;
     const paketId = parseOptionalUuid(params.paket_id);
@@ -1400,7 +1414,7 @@ export async function vendorSkorSubmit(knex: Knex, ctx: Ctx, params: Record<stri
         throw errValidate(VENDOR_MSG.SKOR_REQUIRED);
     }
 
-    const existing = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    const existing = await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).first();
     if (!existing) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
@@ -1412,7 +1426,7 @@ export async function vendorSkorSubmit(knex: Knex, ctx: Ctx, params: Record<stri
         await knex.transaction(async (trx) => {
             await trx('vendor_skor').insert({
                 vendor_skor_id: skorId,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_id: vendorId,
                 paket_id: paketId,
                 vendor_skor_indikator: indikator,
@@ -1423,7 +1437,7 @@ export async function vendorSkorSubmit(knex: Knex, ctx: Ctx, params: Record<stri
                 updated_at: knex.fn.now(),
             });
             if (avg !== null) {
-                await trx('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update({
+                await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
                     vendor_rating_rata: avg,
                     updated_by: ctx.userId,
                     updated_at: knex.fn.now(),
@@ -1453,7 +1467,8 @@ export async function vendorSkorSubmit(knex: Knex, ctx: Ctx, params: Record<stri
 /** Buat tiket helpdesk. */
 export async function vendorTiketCreate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_tiket');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const requested = parseOptionalUuid(params.vendor_id);
@@ -1470,7 +1485,7 @@ export async function vendorTiketCreate(knex: Knex, ctx: Ctx, params: Record<str
         VENDOR_MSG.TIKET_REQUIRED,
     );
 
-    const vendor = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    const vendor = await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).first();
     if (!vendor) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
@@ -1478,7 +1493,7 @@ export async function vendorTiketCreate(knex: Knex, ctx: Ctx, params: Record<str
     const tiketId = randomUUID();
     await knex('vendor_tiket').insert({
         vendor_tiket_id: tiketId,
-        tenant_id: tenantId,
+                    instansi_id: instansiId,
         vendor_id: vendorId,
         vendor_tiket_judul: judul,
         vendor_tiket_deskripsi: deskripsi,
@@ -1506,7 +1521,8 @@ export async function vendorTiketCreate(knex: Knex, ctx: Ctx, params: Record<str
 /** Tindak lanjut / tutup tiket. */
 export async function vendorTiketResolve(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_tiket');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const tiketId = requireUuid(params.vendor_tiket_id);
     const statusRaw = String(params.vendor_tiket_status ?? 'resolved').trim().toLowerCase();
     const allowed = ['in_progress', 'resolved', 'closed'];
@@ -1516,7 +1532,7 @@ export async function vendorTiketResolve(knex: Knex, ctx: Ctx, params: Record<st
     const catatan = String(params.catatan ?? '').trim() || null;
 
     const tiket = await knex('vendor_tiket')
-        .where({ vendor_tiket_id: tiketId, tenant_id: tenantId })
+        .where({ vendor_tiket_id: tiketId, instansi_id: instansiId })
         .first();
     if (!tiket) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
@@ -1557,7 +1573,8 @@ export async function vendorTiketResolve(knex: Knex, ctx: Ctx, params: Record<st
 
 /** Kirim pemberitahuan massal ke PIC vendor aktif (atau daftar terpilih). */
 export async function vendorBlastSend(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     if (!flags.blast_vendor_enabled) {
         throw errValidate(VENDOR_MSG.BLAST_DISABLED);
@@ -1567,7 +1584,7 @@ export async function vendorBlastSend(knex: Knex, ctx: Ctx, params: Record<strin
 
     let q = knex('vendor_user as vu')
         .join('vendor as v', 'v.vendor_id', 'vu.vendor_id')
-        .where({ 'v.tenant_id': tenantId, 'vu.vendor_user_utama': true })
+        .where({ 'v.instansi_id': instansiId, 'vu.vendor_user_utama': true })
         .andWhere('v.vendor_status', 'active')
         .select('vu.user_id', 'v.vendor_id');
 
@@ -1594,7 +1611,7 @@ export async function vendorBlastSend(knex: Knex, ctx: Ctx, params: Record<strin
     if (await knex.schema.hasTable('vendor_blast')) {
         await knex('vendor_blast').insert({
             vendor_blast_id: blastId,
-            tenant_id: tenantId,
+                    instansi_id: instansiId,
             vendor_blast_judul: judul,
             vendor_blast_pesan: pesan,
             vendor_blast_jumlah: sent,
@@ -1614,6 +1631,7 @@ export async function vendorBlastSend(knex: Knex, ctx: Ctx, params: Record<strin
 
 /** Hasil pemuatan vendor yang boleh diubah oleh pemanggil. */
 type EditableVendor = {
+    instansiId: string;
     tenantId: string;
     vendorId: string;
     vendor: Record<string, unknown>;
@@ -1630,7 +1648,8 @@ async function loadEditableVendor(
     params: Record<string, unknown>,
 ): Promise<EditableVendor> {
     await assertTable(knex, 'vendor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const vendorId = resolveTargetVendorId({
@@ -1639,7 +1658,7 @@ async function loadEditableVendor(
         requestedVendorId: parseOptionalUuid(params.vendor_id),
         required: true,
     });
-    const vendor = (await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first()) as
+    const vendor = (await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).first()) as
         | Record<string, unknown>
         | undefined;
     if (!vendor) {
@@ -1648,7 +1667,7 @@ async function loadEditableVendor(
     await assertVendorUpdateAllowed(knex, vendorId);
     // Penyedia Aktif boleh mengubah datanya sendiri; kebijakan hibrid diterapkan oleh withVendorEditPolicy.
     assertVendorEditable(vendor.vendor_status, !ownData, ownData);
-    return { tenantId, vendorId, vendor, ownData };
+    return { tenantId, instansiId, vendorId, vendor, ownData };
 }
 
 /** Entry vendor oleh admin/tim pengadaan: draft tanpa akun; kode otomatis bila kosong. */
@@ -1657,6 +1676,7 @@ async function vendorEntryInsert(
     ctx: Ctx,
     params: Record<string, unknown>,
     tenantId: string,
+    instansiId: string,
 ) {
     const patch = identitasPatch(params);
     if (patch.vendor_nama === undefined) {
@@ -1666,12 +1686,12 @@ async function vendorEntryInsert(
     const now = knex.fn.now();
     try {
         await knex.transaction(async (trx) => {
-            const kode = (patch.vendor_kode as string | null | undefined) ?? (await nextVendorKode(trx, tenantId));
+            const kode = (patch.vendor_kode as string | null | undefined) ?? (await nextVendorKode(trx, instansiId));
             const row: Record<string, unknown> = {
                 vendor_status: 'draft',
                 ...patch,
                 vendor_id: vendorId,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_kode: kode,
                 created_by: ctx.userId,
                 updated_by: ctx.userId,
@@ -1685,7 +1705,7 @@ async function vendorEntryInsert(
             if (await trx.schema.hasTable('vendor_detail')) {
                 await trx('vendor_detail').insert({
                     vendor_id: vendorId,
-                    tenant_id: tenantId,
+                    instansi_id: instansiId,
                     vendor_bidang_usaha: parseOptionalText(params.vendor_bidang_usaha),
                     vendor_wilayah_layanan: parseOptionalText(params.vendor_wilayah_layanan),
                     vendor_kbli: parseTextList(params.vendor_kbli),
@@ -1713,7 +1733,7 @@ async function vendorEntryInsert(
 /** Simpan alamat kantor/gudang (upsert per tipe); blok tanpa jalan dihapus. */
 export async function vendorAlamatSave(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_alamat');
-    const { tenantId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
     const input = (params.alamat ?? {}) as Record<string, Record<string, unknown> | undefined>;
     await knex.transaction(async (trx) => {
         for (const tipe of ['kantor', 'gudang'] as const) {
@@ -1744,7 +1764,7 @@ export async function vendorAlamatSave(knex: Knex, ctx: Ctx, params: Record<stri
             } else {
                 await trx('vendor_alamat').insert({
                     vendor_alamat_id: randomUUID(),
-                    tenant_id: tenantId,
+                    instansi_id: instansiId,
                     vendor_id: vendorId,
                     vendor_alamat_tipe: tipe,
                     created_by: ctx.userId,
@@ -1874,12 +1894,12 @@ async function childInsert(
 ) {
     const spec = CHILD_SPECS[kind];
     await assertTable(knex, spec.table);
-    const { tenantId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
     const data = buildChildData(spec, params, false);
     const id = randomUUID();
     await knex(spec.table).insert({
         [spec.pk]: id,
-        tenant_id: tenantId,
+                    instansi_id: instansiId,
         vendor_id: vendorId,
         ...data,
         created_by: ctx.userId,
@@ -1901,7 +1921,7 @@ async function childUpdate(
 ) {
     const spec = CHILD_SPECS[kind];
     await assertTable(knex, spec.table);
-    const { tenantId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
     const id = requireUuid(params[spec.pk]);
     const before = await knex(spec.table).where({ [spec.pk]: id, vendor_id: vendorId }).first();
     if (!before) {
@@ -1925,7 +1945,7 @@ async function childDelete(
 ) {
     const spec = CHILD_SPECS[kind];
     await assertTable(knex, spec.table);
-    const { tenantId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
     const id = requireUuid(params[spec.pk]);
     const before = await knex(spec.table).where({ [spec.pk]: id, vendor_id: vendorId }).first();
     if (!before) {
@@ -1984,7 +2004,7 @@ function dokumenData(params: Record<string, unknown>, partial: boolean): Record<
 /** Tambah dokumen (NIB / izin / akta); jenis atau nomor wajib ada salah satu. */
 export async function vendorDokumenInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_dokumen');
-    const { tenantId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
     const kategori = requireDokumenKategori(params.vendor_dokumen_kategori);
     const data = dokumenData(params, false);
     if (!data.vendor_dokumen_jenis && !data.vendor_dokumen_nomor) {
@@ -1995,7 +2015,7 @@ export async function vendorDokumenInsert(knex: Knex, ctx: Ctx, params: Record<s
     const id = randomUUID();
     await knex('vendor_dokumen').insert({
         vendor_dokumen_id: id,
-        tenant_id: tenantId,
+                    instansi_id: instansiId,
         vendor_id: vendorId,
         vendor_dokumen_kategori: kategori,
         ...data,
@@ -2011,7 +2031,7 @@ export async function vendorDokumenInsert(knex: Knex, ctx: Ctx, params: Record<s
 /** Ubah dokumen milik vendor target. */
 export async function vendorDokumenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_dokumen');
-    const { tenantId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
     const id = requireUuid(params.vendor_dokumen_id);
     const before = await knex('vendor_dokumen').where({ vendor_dokumen_id: id, vendor_id: vendorId }).first();
     if (!before) {
@@ -2028,7 +2048,7 @@ export async function vendorDokumenUpdate(knex: Knex, ctx: Ctx, params: Record<s
 /** Hapus dokumen milik vendor target. */
 export async function vendorDokumenDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_dokumen');
-    const { tenantId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
     const id = requireUuid(params.vendor_dokumen_id);
     const before = await knex('vendor_dokumen').where({ vendor_dokumen_id: id, vendor_id: vendorId }).first();
     if (!before) {
@@ -2042,7 +2062,7 @@ export async function vendorDokumenDelete(knex: Knex, ctx: Ctx, params: Record<s
 /** Tambah akun PIC: fw_users + grup vendor + vendor_user (PIC pertama = utama). */
 export async function vendorPicInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const { tenantId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
     const username = requireText(params.username ?? params.email, 'Nama pengguna atau email wajib diisi.');
     const password = String(params.password ?? '');
     if (password.length < 6) {
@@ -2082,7 +2102,7 @@ export async function vendorPicInsert(knex: Knex, ctx: Ctx, params: Record<strin
             const existing = await trx('vendor_user').where({ vendor_id: vendorId }).count({ c: '*' }).first();
             await trx('vendor_user').insert({
                 vendor_user_id: randomUUID(),
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_id: vendorId,
                 user_id: newUserId,
                 vendor_user_peran: 'pic',
@@ -2103,7 +2123,7 @@ export async function vendorPicInsert(knex: Knex, ctx: Ctx, params: Record<strin
 /** Ubah PIC (nama, email, HP, aktif, kata sandi baru opsional); PIC harus milik vendor target. */
 export async function vendorPicUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const { tenantId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
     const userId = requireText(params.user_id, VENDOR_MSG.ROW_NOT_FOUND);
     const link = await knex('vendor_user').where({ vendor_id: vendorId, user_id: userId }).first();
     if (!link) {
@@ -2129,7 +2149,7 @@ export async function vendorPicUpdate(knex: Knex, ctx: Ctx, params: Record<strin
 /** Lepas PIC dari vendor dan nonaktifkan akunnya; PIC terakhir hanya boleh dilepas saat draft. */
 export async function vendorPicDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const { tenantId, vendorId, vendor } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId, vendor } = await loadEditableVendor(knex, ctx, params);
     const userId = requireText(params.user_id, VENDOR_MSG.ROW_NOT_FOUND);
     const links = await knex('vendor_user').where({ vendor_id: vendorId }).select('user_id', 'vendor_user_utama');
     const link = (links as { user_id: string; vendor_user_utama: boolean }[]).find((l) => l.user_id === userId);
@@ -2158,12 +2178,13 @@ export async function vendorPicDelete(knex: Knex, ctx: Ctx, params: Record<strin
 
 /** Picklist KBLI dari master (kode + nama); cari kode/nama, maks. 50 baris. */
 export async function vendorKbliPicklist(knex: Knex, ctx: Omit<Ctx, 'hashPassword'>, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     if (!(await knex.schema.hasTable('md_kbli'))) {
         return [];
     }
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex('md_kbli').where({ tenant_id: tenantId });
+    let q = knex('md_kbli').where({ instansi_id: tenantId });
     q = applyKeywordIlike(q, keyword, ['kbli_kode', 'kbli_nama']);
     const tahun = Number(params.tahun);
     if (Number.isInteger(tahun) && tahun > 0) {
@@ -2174,7 +2195,7 @@ export async function vendorKbliPicklist(knex: Knex, ctx: Omit<Ctx, 'hashPasswor
 
 /** Ajukan verifikasi: cek kelengkapan minimum → status pending + baris verifikasi pending. */
 export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const { tenantId, vendorId, vendor } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId, vendor } = await loadEditableVendor(knex, ctx, params);
     assertVendorSubmittable(vendor.vendor_status);
     const countOf = async (table: string, where: Record<string, unknown>): Promise<number> =>
         (await knex.schema.hasTable(table))
@@ -2192,7 +2213,7 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
     }
     const model = (await loadFlags(knex, tenantId)).verification_model;
     await knex.transaction(async (trx) => {
-        await trx('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update({
+        await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
             vendor_status: 'pending',
             updated_by: ctx.userId,
             updated_at: trx.fn.now(),
@@ -2200,7 +2221,7 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
         if (await trx.schema.hasTable('vendor_verifikasi')) {
             await trx('vendor_verifikasi').insert({
                 vendor_verifikasi_id: randomUUID(),
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_id: vendorId,
                 vendor_verifikasi_model: model,
                 vendor_verifikasi_status: model === 'staged_onboarding' ? 'in_review' : 'pending',
@@ -2229,9 +2250,10 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Hapus vendor draft; ditolak bila sudah dipakai data lain (relasi RESTRICT). */
 export async function vendorDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id);
-    const vendor = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    const vendor = await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).first();
     if (!vendor) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
@@ -2242,7 +2264,7 @@ export async function vendorDelete(knex: Knex, ctx: Ctx, params: Record<string, 
             for (const row of pics as { user_id: string }[]) {
                 await trx('fw_users').where({ user_id: row.user_id }).update({ active: 0, updated_at: trx.fn.now() });
             }
-            await trx('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).del();
+            await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).del();
         });
     } catch (err) {
         if ((err as { code?: string })?.code === '23503') {

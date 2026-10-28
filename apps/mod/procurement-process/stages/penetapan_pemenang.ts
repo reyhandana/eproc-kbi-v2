@@ -81,7 +81,7 @@ export async function loadPenetapanInput(c: StageContext): Promise<PenetapanInpu
                 await knex.raw(
                     `SELECT h.vendor_id, v.vendor_nama, h.evaluasi_hasil_rank AS rank, h.evaluasi_hasil_nilai_akhir AS nilai
                        FROM evaluasi_hasil h JOIN vendor v ON v.vendor_id = h.vendor_id
-                      WHERE h.paket_id = ? AND h.tenant_id = ?
+                      WHERE h.paket_id = ? AND h.instansi_id = ?
                       ORDER BY h.evaluasi_hasil_rank ASC NULLS LAST, v.vendor_nama ASC`,
                     [paketId, tenantId],
                 )
@@ -89,7 +89,7 @@ export async function loadPenetapanInput(c: StageContext): Promise<PenetapanInpu
         [] as Record<string, unknown>[],
     );
     const pn = await safe(
-        () => knex('penetapan').where({ paket_id: paketId, tenant_id: tenantId }).first('penetapan_status', 'vendor_id_pemenang') as Promise<Record<string, unknown> | undefined>,
+        () => knex('penetapan').where({ paket_id: paketId, instansi_id: tenantId }).first('penetapan_status', 'vendor_id_pemenang') as Promise<Record<string, unknown> | undefined>,
         undefined,
     );
     return {

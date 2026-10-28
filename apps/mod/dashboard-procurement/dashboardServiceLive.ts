@@ -68,7 +68,7 @@ function tahapNamaSql(tables: Record<string, boolean>): string {
     return `(SELECT mt.tahap_nama
         FROM paket_tahap pt
         JOIN md_tahap mt ON mt.tahap_id = pt.tahap_id
-        WHERE pt.tenant_id = p.tenant_id
+        WHERE 
           AND pt.paket_id = p.paket_id
           AND pt.paket_tahap_status = 'ongoing'
         ORDER BY pt.paket_tahap_urutan ASC
@@ -80,7 +80,7 @@ function tahapSelesaiSql(tables: Record<string, boolean>): string {
     if (!tables.paket_tahap) return 'NULL';
     return `(SELECT pt.paket_tahap_selesai
         FROM paket_tahap pt
-        WHERE pt.tenant_id = p.tenant_id
+        WHERE 
           AND pt.paket_id = p.paket_id
           AND pt.paket_tahap_status = 'ongoing'
         ORDER BY pt.paket_tahap_urutan ASC
@@ -150,7 +150,7 @@ function filterTender(
             q.whereExists(function tahapFilter() {
                 this.select('*')
                     .from('paket_tahap as ptx')
-                    .whereRaw('ptx.tenant_id = p.tenant_id')
+                    
                     .andWhereRaw('ptx.paket_id = p.paket_id')
                     .andWhere('ptx.paket_tahap_status', 'ongoing')
                     .andWhere('ptx.tahap_id', filter.tahap_id);
@@ -168,25 +168,25 @@ function tenderQuery(
     tables: Record<string, boolean>,
     options: { abaikanMetode?: boolean; abaikanStatus?: boolean } = {},
 ): Knex.QueryBuilder {
-    let q = knex('paket as p').where('p.tenant_id', tenantId);
+    let q = knex('paket as p').where('p.instansi_id', tenantId);
     if (tables.paket_detail) {
         q = q.leftJoin('paket_detail as pd', function joinDetail() {
-            this.on('pd.paket_id', '=', 'p.paket_id').andOn('pd.tenant_id', '=', 'p.tenant_id');
+            this.on('pd.paket_id', '=', 'p.paket_id');
         });
     }
     if (tables.organisasi) {
         q = q.leftJoin('organisasi as o', function joinOrganisasi() {
-            this.on('o.organisasi_id', '=', 'p.organisasi_id').andOn('o.tenant_id', '=', 'p.tenant_id');
+            this.on('o.organisasi_id', '=', 'p.organisasi_id');
         });
     }
     if (tables.md_metode) {
         q = q.leftJoin('md_metode as mm', function joinMetode() {
-            this.on('mm.metode_id', '=', 'p.metode_id').andOn('mm.tenant_id', '=', 'p.tenant_id');
+            this.on('mm.metode_id', '=', 'p.metode_id');
         });
     }
     if (tables.md_jenis_pengadaan) {
         q = q.leftJoin('md_jenis_pengadaan as mjp', function joinJenis() {
-            this.on('mjp.jenis_pengadaan_id', '=', 'p.jenis_pengadaan_id').andOn('mjp.tenant_id', '=', 'p.tenant_id');
+            this.on('mjp.jenis_pengadaan_id', '=', 'p.jenis_pengadaan_id');
         });
     }
     if (tables.fw_users) q = q.leftJoin('fw_users as u', 'u.user_id', 'p.paket_pic_user_id');
@@ -203,7 +203,7 @@ function tenderQuery(
                     knex('paket_tahap as ptq')
                         .join('md_tahap as mtq', 'mtq.tahap_id', 'ptq.tahap_id')
                         .select(knex.raw('1'))
-                        .whereRaw('ptq.tenant_id = p.tenant_id')
+                        
                         .andWhereRaw('ptq.paket_id = p.paket_id')
                         .andWhere('ptq.paket_tahap_status', 'ongoing')
                         .andWhere('mtq.tahap_nama', 'ilike', like),
@@ -219,7 +219,7 @@ async function countPendingForUser(knex: Knex, tenantId: string, userId: string)
     if (!(await knex.schema.hasTable('approval_tugas'))) return 0;
     const row = (await knex('approval_tugas')
         .where({
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             approval_tugas_user_id: userId,
             approval_tugas_status: 'menunggu',
         })
@@ -276,7 +276,7 @@ export async function getTenderSummaryLive(
         metodeCount.set(id, item);
     }
     const masterMetode = tables.md_metode
-        ? ((await knex('md_metode').where({ tenant_id: tenantId }).orderBy('metode_nama').select('metode_id', 'metode_nama')) as Record<string, unknown>[])
+        ? ((await knex('md_metode').where({ instansi_id: tenantId }).orderBy('metode_nama').select('metode_id', 'metode_nama')) as Record<string, unknown>[])
         : [];
     const kartuMetode = [
         { metode_id: '', nama: 'Semua', jumlah: metodeRows.length },
@@ -488,11 +488,11 @@ export async function getTenderOptionsLive(
             .modify((q) => {
                 if (tables.paket_detail) {
                     q.leftJoin('paket_detail as pd', function joinDetail() {
-                        this.on('pd.paket_id', '=', 'p.paket_id').andOn('pd.tenant_id', '=', 'p.tenant_id');
+                        this.on('pd.paket_id', '=', 'p.paket_id');
                     });
                 }
             })
-            .where('p.tenant_id', tenantId)
+            .where('p.instansi_id', tenantId)
             .distinct(knex.raw(tables.paket_detail
                 ? 'COALESCE(p.tahun_anggaran, EXTRACT(YEAR FROM pd.paket_tanggal_mulai))::int AS tahun'
                 : 'p.tahun_anggaran::int AS tahun'))) as Record<string, unknown>[];
@@ -502,24 +502,24 @@ export async function getTenderOptionsLive(
         });
     }
     const organisasi = tables.organisasi
-        ? ((await knex('organisasi').where({ tenant_id: tenantId }).orderBy('organisasi_nama').select('organisasi_id', 'organisasi_nama')) as LiveOptions['organisasi'])
+        ? ((await knex('organisasi').where({ instansi_id: tenantId }).orderBy('organisasi_nama').select('organisasi_id', 'organisasi_nama')) as LiveOptions['organisasi'])
         : [];
     const metode = tables.md_metode
-        ? ((await knex('md_metode').where({ tenant_id: tenantId }).orderBy('metode_nama').select('metode_id', 'metode_nama')) as LiveOptions['metode'])
+        ? ((await knex('md_metode').where({ instansi_id: tenantId }).orderBy('metode_nama').select('metode_id', 'metode_nama')) as LiveOptions['metode'])
         : [];
     const jenis = tables.md_jenis_pengadaan
-        ? ((await knex('md_jenis_pengadaan').where({ tenant_id: tenantId }).orderBy('jenis_pengadaan_nama')
+        ? ((await knex('md_jenis_pengadaan').where({ instansi_id: tenantId }).orderBy('jenis_pengadaan_nama')
             .select('jenis_pengadaan_id', 'jenis_pengadaan_nama')) as LiveOptions['jenis_pengadaan'])
         : [];
     const tahap = tables.md_tahap
         ? ((await knex('md_tahap').orderBy('tahap_nama').select('tahap_id', 'tahap_nama')) as LiveOptions['tahap'])
         : [];
     const statusRows = tables.paket
-        ? ((await knex('paket').where({ tenant_id: tenantId }).whereNotNull('paket_status').distinct('paket_status').orderBy('paket_status')) as { paket_status: string }[])
+        ? ((await knex('paket').where('instansi_id', tenantId).whereNotNull('paket_status').distinct('paket_status').orderBy('paket_status')) as { paket_status: string }[])
         : [];
     const pic = tables.paket && tables.fw_users
         ? ((await knex('paket as p').join('fw_users as u', 'u.user_id', 'p.paket_pic_user_id')
-            .where('p.tenant_id', tenantId).distinct('u.user_id', 'u.nama').orderBy('u.nama')) as LiveOptions['pic'])
+            .where('p.instansi_id', tenantId).distinct('u.user_id', 'u.nama').orderBy('u.nama')) as LiveOptions['pic'])
         : [];
     return {
         tahun_options: [...years].sort((a, b) => b - a),
@@ -549,7 +549,7 @@ export async function getPendingApprovalLive(
     const rowsRaw = (await knex('approval_tugas as t')
         .join('approval_instance as i', 'i.approval_instance_id', 't.approval_instance_id')
         .where({
-            't.tenant_id': tenantId,
+            't.instansi_id': tenantId,
             't.approval_tugas_user_id': userId,
             't.approval_tugas_status': 'menunggu',
         })

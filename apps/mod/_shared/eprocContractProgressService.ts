@@ -1,10 +1,10 @@
-import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { mapLegacyContractStatus } from './eprocContractHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
 import { type EprocCtx } from './eprocTenant.js';
-import { ownVendorId } from './eprocTahapContext.js';
+import { getActorInstansiId } from './eprocStruktur.js';
+import { isVendorActor, requireOwnVendorId } from './eprocTahapContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
 import {
@@ -64,9 +64,9 @@ const VERIFIED_SQL = `(
     FROM progress_verification v
     INNER JOIN progress_report pr
         ON pr.progress_report_id = v.progress_report_id
-       AND pr.tenant_id = v.tenant_id
+       AND pr.instansi_id = v.instansi_id
     WHERE pr.contract_milestone_id = m.contract_milestone_id
-      AND pr.tenant_id = m.tenant_id
+      AND pr.instansi_id = m.instansi_id
       AND pr.progress_report_status = 'approved'
       AND v.progress_verification_keputusan IN ('accepted', 'partial')
 )`;
@@ -77,12 +77,16 @@ function num(value: unknown): number {
     return Number.isFinite(parsed) ? parsed : 0;
 }
 
-async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
-    try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
-    } catch {
+/** Instansi actor untuk baris kontrak/progres (`instansi_id`). */
+async function instansiOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+    const prefer = String(params.instansi_id ?? '').trim();
+    const instansiId = await getActorInstansiId(knex, ctx.userId, {
+        prefer_instansi_id: prefer !== '' ? prefer : null,
+    });
+    if (!instansiId) {
         throw errValidate(PROGRESS_MSG.TENANT);
     }
+    return instansiId;
 }
 
 /** Pastikan tabel progres pelaksanaan ada. */
@@ -137,9 +141,8 @@ async function assertGroups(
 async function resolveScope(knex: Knex, ctx: ProgressCtx): Promise<ProgressScope> {
     if (await hasAnyGroup(knex, ctx.userId, BROAD_GROUPS)) return { kind: 'tenant' };
     if (await hasGroup(knex, ctx.userId, 'contract-owner')) return { kind: 'pic', userId: ctx.userId };
-    if (await hasGroup(knex, ctx.userId, 'vendor')) {
-        const vendorId = await ownVendorId(knex, ctx.userId);
-        if (!vendorId) throw errValidate(PROGRESS_MSG.VENDOR_UNLINKED);
+    if (await isVendorActor(knex, ctx.userId)) {
+        const vendorId = await requireOwnVendorId(knex, ctx.userId, PROGRESS_MSG.VENDOR_UNLINKED);
         return { kind: 'vendor', vendorId };
     }
     return { kind: 'tenant' };
@@ -168,16 +171,16 @@ function outOfScopeError(scope: ProgressScope): Error {
 /** Header kontrak dalam lingkup aktor. */
 async function fetchContract(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
     scope: ProgressScope,
     hasPic: boolean,
 ): Promise<Record<string, unknown>> {
-    let q = knex('contract as c').where({ 'c.tenant_id': tenantId, 'c.contract_id': contractId });
+    let q = knex('contract as c').where({ 'c.instansi_id': instansiId, 'c.contract_id': contractId });
     q = applyScope(q, scope, hasPic);
     const row = (await q.first()) as Record<string, unknown> | undefined;
     if (row) return row;
-    const exists = await knex('contract').where({ tenant_id: tenantId, contract_id: contractId }).first('contract_id');
+    const exists = await knex('contract').where({ instansi_id: instansiId, contract_id: contractId }).first('contract_id');
     if (exists) throw outOfScopeError(scope);
     throw errValidate(PROGRESS_MSG.CONTRACT_NOT_FOUND);
 }
@@ -426,11 +429,11 @@ async function vendorUserIds(knex: Knex, vendorId: string): Promise<string[]> {
 }
 
 /** Jumlah progres resmi pada satu milestone. */
-async function verifiedSum(knex: Knex, tenantId: string, milestoneId: string): Promise<number> {
+async function verifiedSum(knex: Knex, instansiId: string, milestoneId: string): Promise<number> {
     const row = (await knex('progress_verification as v')
         .join('progress_report as r', 'r.progress_report_id', 'v.progress_report_id')
-        .where('r.tenant_id', tenantId)
-        .where('v.tenant_id', tenantId)
+        .where('r.instansi_id', instansiId)
+        .where('v.instansi_id', instansiId)
         .where('r.contract_milestone_id', milestoneId)
         .where('r.progress_report_status', 'approved')
         .whereIn('v.progress_verification_keputusan', ['accepted', 'partial'])
@@ -449,11 +452,11 @@ function insertedId(rows: unknown, key: string): string {
 }
 
 /** Nomor laporan berikutnya per kontrak dan tahun, di dalam transaksi. */
-async function nextReportNo(trx: Knex.Transaction, tenantId: string, contractId: string, periode: string): Promise<string> {
+async function nextReportNo(trx: Knex.Transaction, instansiId: string, contractId: string, periode: string): Promise<string> {
     const year = periode.slice(0, 4);
-    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`prg:${tenantId}:${contractId}:${year}`]);
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`prg:${instansiId}:${contractId}:${year}`]);
     const row = (await trx('progress_report')
-        .where({ tenant_id: tenantId, contract_id: contractId })
+        .where({ instansi_id: instansiId, contract_id: contractId })
         .where('progress_report_nomor', 'like', `PRG-${year}-%`)
         .count({ c: '*' })
         .first()) as { c?: unknown } | undefined;
@@ -461,9 +464,9 @@ async function nextReportNo(trx: Knex.Transaction, tenantId: string, contractId:
 }
 
 /** Paksa bobot aktif = 100% untuk model berbobot. */
-async function assertActiveWeights(trx: Knex, tenantId: string, contractId: string): Promise<void> {
+async function assertActiveWeights(trx: Knex, instansiId: string, contractId: string): Promise<void> {
     const rows = (await trx('contract_milestone')
-        .where({ tenant_id: tenantId, contract_id: contractId, contract_milestone_aktif: true })
+        .where({ instansi_id: instansiId, contract_id: contractId, contract_milestone_aktif: true })
         .select('contract_milestone_bobot')) as { contract_milestone_bobot?: unknown }[];
     assertMilestoneWeightsSum100(rows.map((row) => ({ weight: row.contract_milestone_bobot as number, active: true })));
 }
@@ -478,12 +481,12 @@ function statusSummary(rows: Record<string, unknown>[]): Record<string, number> 
 }
 
 /** Query milestone dalam lingkup, alias `m` + `c`. */
-function milestoneBase(knex: Knex, tenantId: string, scope: ProgressScope, hasPic: boolean): Knex.QueryBuilder {
+function milestoneBase(knex: Knex, instansiId: string, scope: ProgressScope, hasPic: boolean): Knex.QueryBuilder {
     let q = knex('contract_milestone as m')
         .join('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'm.contract_id').andOn('c.tenant_id', '=', 'm.tenant_id');
+            this.on('c.contract_id', '=', 'm.contract_id').andOn('c.instansi_id', '=', 'm.instansi_id');
         })
-        .where('m.tenant_id', tenantId);
+        .where('m.instansi_id', instansiId);
     q = applyScope(q, scope, hasPic);
     return q;
 }
@@ -491,10 +494,11 @@ function milestoneBase(knex: Knex, tenantId: string, scope: ProgressScope, hasPi
 /** Ringkasan akses modul: jumlah milestone dalam lingkup. */
 export async function dataList(knex: Knex, ctx: ProgressCtx) {
     await assertProgressTables(knex);
-    const tenantId = await tenantOf(knex, ctx, {});
+    await instansiOf(knex, ctx, {});
+    const instansiId = await instansiOf(knex, ctx, {});
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
-    const base = milestoneBase(knex, tenantId, scope, columns.pic);
+    const base = milestoneBase(knex, instansiId, scope, columns.pic);
     const totalRow = (await base.clone().count({ c: '*' }).first()) as { c?: unknown } | undefined;
     const awaitingRow = (await base
         .clone()
@@ -512,16 +516,17 @@ export async function dataList(knex: Knex, ctx: ProgressCtx) {
 /** Daftar milestone berpaginasi plus ringkasan dan progres resmi bila satu kontrak. */
 export async function milestoneList(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = optionalId(params.contract_id, PROGRESS_MSG.CONTRACT_NOT_FOUND);
-    if (contractId) await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+    if (contractId) await fetchContract(knex, instansiId, contractId, scope, columns.pic);
     const status = resolveMilestoneStatusFilter(params.status ?? params.contract_milestone_status);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
 
-    let q = milestoneBase(knex, tenantId, scope, columns.pic);
+    let q = milestoneBase(knex, instansiId, scope, columns.pic);
     if (contractId) q = q.andWhere('m.contract_id', contractId);
     const keywordCols = ['m.contract_milestone_judul', 'm.contract_milestone_deliverable', 'c.contract_nomor'];
     if (columns.title) keywordCols.push('c.contract_title');
@@ -540,9 +545,9 @@ export async function milestoneList(knex: Knex, ctx: ProgressCtx, params: Record
     let officialProgress: number | null = null;
     let weightsOk: boolean | null = null;
     if (contractId) {
-        const contract = await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+        const contract = await fetchContract(knex, instansiId, contractId, scope, columns.pic);
         const activeRows = (await knex('contract_milestone as m')
-            .where({ tenant_id: tenantId, contract_id: contractId, contract_milestone_aktif: true })
+            .where({ instansi_id: instansiId, contract_id: contractId, contract_milestone_aktif: true })
             .select('m.contract_milestone_bobot', knex.raw(`${VERIFIED_SQL} as verified_percent`))) as Record<
             string,
             unknown
@@ -629,11 +634,12 @@ export async function milestoneList(knex: Knex, ctx: ProgressCtx, params: Record
 export async function milestoneUpsert(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, PROGRESS_MSG.EDIT_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireId(params.contract_id, PROGRESS_MSG.CONTRACT_NOT_FOUND);
-    const contract = await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+    const contract = await fetchContract(knex, instansiId, contractId, scope, columns.pic);
     if (!MILESTONE_PHASE.has(contractStatus(contract))) throw errValidate(PROGRESS_MSG.MILESTONE_PHASE);
 
     const judul = requireText(params.judul ?? params.contract_milestone_judul, PROGRESS_MSG.TITLE_REQUIRED, 255, PROGRESS_MSG.TITLE_LONG);
@@ -657,7 +663,7 @@ export async function milestoneUpsert(knex: Knex, ctx: ProgressCtx, params: Reco
             if (!milestoneId) {
                 const inserted = (await trx('contract_milestone')
                     .insert({
-                        tenant_id: tenantId,
+                        instansi_id: instansiId,
                         contract_id: contractId,
                         contract_milestone_judul: judul,
                         contract_milestone_bobot: bobot,
@@ -674,20 +680,20 @@ export async function milestoneUpsert(knex: Knex, ctx: ProgressCtx, params: Reco
                     })
                     .returning('contract_milestone_id')) as unknown;
                 const id = insertedId(inserted, 'contract_milestone_id');
-                await audit(trx, ctx, tenantId, 'contract_milestone', id, 'upsert', null, { judul, bobot, aktif });
+                await audit(trx, ctx, configTenantId, 'contract_milestone', id, 'upsert', null, { judul, bobot, aktif });
                 return { id, dueChanged: Boolean(jatuhTempo) };
             }
 
             const existing = (await trx('contract_milestone')
-                .where({ tenant_id: tenantId, contract_id: contractId, contract_milestone_id: milestoneId })
+                .where({ instansi_id: instansiId, contract_id: contractId, contract_milestone_id: milestoneId })
                 .forUpdate()
                 .first()) as Record<string, unknown> | undefined;
             if (!existing) throw errValidate(PROGRESS_MSG.NOT_FOUND);
             if (existing.contract_milestone_aktif !== false && !aktif) {
-                const verified = await verifiedSum(trx, tenantId, milestoneId);
+                const verified = await verifiedSum(trx, instansiId, milestoneId);
                 assertCanDeactivateMilestone(verified, String(existing.contract_milestone_status ?? ''));
             }
-            await trx('contract_milestone').where({ contract_milestone_id: milestoneId, tenant_id: tenantId }).update({
+            await trx('contract_milestone').where({ contract_milestone_id: milestoneId, instansi_id: instansiId }).update({
                 contract_milestone_judul: judul,
                 contract_milestone_bobot: bobot,
                 contract_milestone_mulai: mulai,
@@ -700,7 +706,7 @@ export async function milestoneUpsert(knex: Knex, ctx: ProgressCtx, params: Reco
                 updated_by: ctx.userId,
                 updated_at: trx.fn.now(),
             });
-            await audit(trx, ctx, tenantId, 'contract_milestone', milestoneId, 'upsert', existing, { judul, bobot, aktif });
+            await audit(trx, ctx, configTenantId, 'contract_milestone', milestoneId, 'upsert', existing, { judul, bobot, aktif });
             const previousDue = milestoneDayKey(existing.contract_milestone_jatuh_tempo);
             return { id: milestoneId, dueChanged: previousDue !== (jatuhTempo ?? '') };
         });
@@ -726,11 +732,12 @@ export async function milestoneUpsert(knex: Knex, ctx: ProgressCtx, params: Reco
 export async function milestoneReorderWeights(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, PROGRESS_MSG.EDIT_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireId(params.contract_id, PROGRESS_MSG.CONTRACT_NOT_FOUND);
-    const contract = await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+    const contract = await fetchContract(knex, instansiId, contractId, scope, columns.pic);
     if (!MILESTONE_PHASE.has(contractStatus(contract))) throw errValidate(PROGRESS_MSG.MILESTONE_PHASE);
     const items = Array.isArray(params.items) ? params.items : null;
     if (!items || items.length === 0 || items.length > 200) throw errValidate(PROGRESS_MSG.ITEMS);
@@ -755,7 +762,7 @@ export async function milestoneReorderWeights(knex: Knex, ctx: ProgressCtx, para
             for (const item of parsed) {
                 const updated = await trx('contract_milestone')
                     .where({
-                        tenant_id: tenantId,
+                        instansi_id: instansiId,
                         contract_id: contractId,
                         contract_milestone_id: item.id,
                     })
@@ -767,8 +774,8 @@ export async function milestoneReorderWeights(knex: Knex, ctx: ProgressCtx, para
                     });
                 if (!updated) throw errValidate(PROGRESS_MSG.NOT_FOUND);
             }
-            await assertActiveWeights(trx, tenantId, contractId);
-            await audit(trx, ctx, tenantId, 'contract', contractId, 'reorder_weights', null, {
+            await assertActiveWeights(trx, instansiId, contractId);
+            await audit(trx, ctx, configTenantId, 'contract', contractId, 'reorder_weights', null, {
                 count: parsed.length,
             });
         });
@@ -782,12 +789,13 @@ export async function milestoneReorderWeights(knex: Knex, ctx: ProgressCtx, para
 export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
     await assertGroups(knex, ctx.userId, SUBMITTER_GROUPS, PROGRESS_MSG.SUBMIT_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireId(params.contract_id, PROGRESS_MSG.CONTRACT_NOT_FOUND);
     const milestoneId = requireId(params.contract_milestone_id, PROGRESS_MSG.NOT_FOUND);
-    const contract = await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+    const contract = await fetchContract(knex, instansiId, contractId, scope, columns.pic);
     if (contractStatus(contract) !== 'active') throw errValidate(PROGRESS_MSG.CONTRACT_ACTIVE);
     const periode = optionalDate(params.periode ?? params.progress_report_periode);
     if (!periode) throw errValidate(PROGRESS_MSG.PERIOD_REQUIRED);
@@ -805,13 +813,13 @@ export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Recor
     try {
         const saved = await knex.transaction(async (trx) => {
             const milestone = (await trx('contract_milestone')
-                .where({ tenant_id: tenantId, contract_id: contractId, contract_milestone_id: milestoneId })
+                .where({ instansi_id: instansiId, contract_id: contractId, contract_milestone_id: milestoneId })
                 .forUpdate()
                 .first()) as Record<string, unknown> | undefined;
             if (!milestone) throw errValidate(PROGRESS_MSG.NOT_FOUND);
             if (milestone.contract_milestone_aktif === false) throw errValidate(PROGRESS_MSG.MILESTONE_INACTIVE);
             if (requiresWeights(contract, columns.progress)) {
-                await assertActiveWeights(trx, tenantId, contractId);
+                await assertActiveWeights(trx, instansiId, contractId);
             }
 
             let mode: 'create' | 'update' | 'new_version' = 'create';
@@ -819,7 +827,7 @@ export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Recor
             if (reportId) {
                 parent = (await trx('progress_report')
                     .where({
-                        tenant_id: tenantId,
+                        instansi_id: instansiId,
                         contract_id: contractId,
                         progress_report_id: reportId,
                     })
@@ -831,7 +839,7 @@ export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Recor
             }
 
             const open = (await trx('progress_report')
-                .where({ tenant_id: tenantId, contract_milestone_id: milestoneId })
+                .where({ instansi_id: instansiId, contract_milestone_id: milestoneId })
                 .whereIn('progress_report_status', ['submitted', 'under_review', 'revision_required'])
                 .modify((builder) => {
                     if (mode === 'update' && reportId) builder.whereNot('progress_report_id', reportId);
@@ -839,7 +847,7 @@ export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Recor
                 .first('progress_report_id')) as { progress_report_id?: string } | undefined;
             if (open?.progress_report_id) throw errValidate(PROGRESS_MSG.MILESTONE_WAITING);
 
-            const verified = await verifiedSum(trx, tenantId, milestoneId);
+            const verified = await verifiedSum(trx, instansiId, milestoneId);
             assertCumulativeVerifiedAtMost100(verified, klaim);
             const milestoneStatus = nextMilestoneStatus(String(milestone.contract_milestone_status ?? ''), 'submit', verified);
             const reportStatus = nextReportStatus(mode === 'new_version' ? 'draft' : String(parent?.progress_report_status ?? ''), 'submit');
@@ -847,7 +855,7 @@ export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Recor
             let savedId = reportId ?? '';
             let nomor = String(parent?.progress_report_nomor ?? '');
             if (mode === 'update' && reportId) {
-                await trx('progress_report').where({ progress_report_id: reportId, tenant_id: tenantId }).update({
+                await trx('progress_report').where({ progress_report_id: reportId, instansi_id: instansiId }).update({
                     progress_report_periode: periode,
                     progress_report_klaim: klaim,
                     progress_report_volume: volume,
@@ -859,11 +867,11 @@ export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Recor
                     updated_at: trx.fn.now(),
                 });
             } else {
-                nomor = await nextReportNo(trx, tenantId, contractId, periode);
+                nomor = await nextReportNo(trx, instansiId, contractId, periode);
                 const versi = mode === 'new_version' ? num(parent?.progress_report_versi) + 1 : 1;
                 const inserted = (await trx('progress_report')
                     .insert({
-                        tenant_id: tenantId,
+                        instansi_id: instansiId,
                         contract_id: contractId,
                         contract_milestone_id: milestoneId,
                         progress_report_nomor: nomor,
@@ -884,13 +892,13 @@ export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Recor
             }
 
             await trx('contract_milestone')
-                .where({ contract_milestone_id: milestoneId, tenant_id: tenantId })
+                .where({ contract_milestone_id: milestoneId, instansi_id: instansiId })
                 .update({
                     contract_milestone_status: milestoneStatus,
                     updated_by: ctx.userId,
                     updated_at: trx.fn.now(),
                 });
-            await audit(trx, ctx, tenantId, 'progress_report', savedId, 'submit', parent ?? null, {
+            await audit(trx, ctx, configTenantId, 'progress_report', savedId, 'submit', parent ?? null, {
                 status: reportStatus,
                 klaim,
                 nomor,
@@ -922,7 +930,8 @@ export async function progressSubmit(knex: Knex, ctx: ProgressCtx, params: Recor
 export async function progressVerify(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
     await assertGroups(knex, ctx.userId, VERIFIER_GROUPS, PROGRESS_MSG.VERIFY_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const reportId = requireId(params.progress_report_id, PROGRESS_MSG.NOT_FOUND);
@@ -936,35 +945,35 @@ export async function progressVerify(knex: Knex, ctx: ProgressCtx, params: Recor
     try {
         const saved = await knex.transaction(async (trx) => {
             const peek = (await trx('progress_report')
-                .where({ tenant_id: tenantId, progress_report_id: reportId })
+                .where({ instansi_id: instansiId, progress_report_id: reportId })
                 .first()) as Record<string, unknown> | undefined;
             if (!peek) throw errValidate(PROGRESS_MSG.NOT_FOUND);
             const contractId = String(peek.contract_id ?? '');
-            const contract = await fetchContract(trx, tenantId, contractId, scope, columns.pic);
+            const contract = await fetchContract(trx, instansiId, contractId, scope, columns.pic);
             if (contractStatus(contract) !== 'active') throw errValidate(PROGRESS_MSG.VERIFY_ACTIVE);
             const milestoneId = String(peek.contract_milestone_id ?? '').trim();
             if (milestoneId) {
                 const lockedMilestone = await trx('contract_milestone')
-                    .where({ tenant_id: tenantId, contract_milestone_id: milestoneId })
+                    .where({ instansi_id: instansiId, contract_milestone_id: milestoneId })
                     .forUpdate()
                     .first();
                 if (!lockedMilestone) throw errValidate(PROGRESS_MSG.NOT_FOUND);
             }
             const report = (await trx('progress_report')
-                .where({ tenant_id: tenantId, progress_report_id: reportId })
+                .where({ instansi_id: instansiId, progress_report_id: reportId })
                 .forUpdate()
                 .first()) as Record<string, unknown> | undefined;
             if (!report) throw errValidate(PROGRESS_MSG.NOT_FOUND);
 
             const klaim = num(report.progress_report_klaim);
             const increment = resolveApprovedIncrement(decision, klaim, approvedInput);
-            const verified = milestoneId ? await verifiedSum(trx, tenantId, milestoneId) : 0;
+            const verified = milestoneId ? await verifiedSum(trx, instansiId, milestoneId) : 0;
             assertCumulativeVerifiedAtMost100(verified, increment);
             const reportStatus = nextReportStatus(String(report.progress_report_status ?? ''), decision);
             const cumulative = Math.round((verified + increment) * 100) / 100;
 
             await trx('progress_verification').insert({
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 contract_id: contractId,
                 progress_report_id: reportId,
                 progress_verification_progres: increment,
@@ -975,14 +984,14 @@ export async function progressVerify(knex: Knex, ctx: ProgressCtx, params: Recor
                 created_by: ctx.userId,
                 updated_by: ctx.userId,
             });
-            await trx('progress_report').where({ progress_report_id: reportId, tenant_id: tenantId }).update({
+            await trx('progress_report').where({ progress_report_id: reportId, instansi_id: instansiId }).update({
                 progress_report_status: reportStatus,
                 updated_by: ctx.userId,
                 updated_at: trx.fn.now(),
             });
             if (milestoneId) {
                 const milestone = (await trx('contract_milestone')
-                    .where({ tenant_id: tenantId, contract_milestone_id: milestoneId })
+                    .where({ instansi_id: instansiId, contract_milestone_id: milestoneId })
                     .first()) as Record<string, unknown> | undefined;
                 const milestoneStatus = nextMilestoneStatus(
                     String(milestone?.contract_milestone_status ?? 'awaiting_verification'),
@@ -990,14 +999,14 @@ export async function progressVerify(knex: Knex, ctx: ProgressCtx, params: Recor
                     cumulative,
                 );
                 await trx('contract_milestone')
-                    .where({ contract_milestone_id: milestoneId, tenant_id: tenantId })
+                    .where({ contract_milestone_id: milestoneId, instansi_id: instansiId })
                     .update({
                         contract_milestone_status: milestoneStatus,
                         updated_by: ctx.userId,
                         updated_at: trx.fn.now(),
                     });
             }
-            await audit(trx, ctx, tenantId, 'progress_report', reportId, 'verify', report, {
+            await audit(trx, ctx, configTenantId, 'progress_report', reportId, 'verify', report, {
                 decision,
                 increment,
                 status: reportStatus,
@@ -1031,24 +1040,25 @@ export async function progressVerify(knex: Knex, ctx: ProgressCtx, params: Recor
 /** Daftar laporan progres dalam lingkup, beserta putusan terakhir. */
 export async function progressList(knex: Knex, ctx: ProgressCtx, params: Record<string, unknown>) {
     await assertProgressTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = optionalId(params.contract_id, PROGRESS_MSG.CONTRACT_NOT_FOUND);
     const milestoneId = optionalId(params.contract_milestone_id, PROGRESS_MSG.NOT_FOUND);
-    if (contractId) await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+    if (contractId) await fetchContract(knex, instansiId, contractId, scope, columns.pic);
     const status = resolveReportStatusFilter(params.status ?? params.progress_report_status);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
 
     let q = knex('progress_report as r')
         .join('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.tenant_id', '=', 'r.tenant_id');
+            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.instansi_id', '=', 'r.instansi_id');
         })
         .leftJoin('contract_milestone as m', function joinMilestone() {
-            this.on('m.contract_milestone_id', '=', 'r.contract_milestone_id').andOn('m.tenant_id', '=', 'r.tenant_id');
+            this.on('m.contract_milestone_id', '=', 'r.contract_milestone_id').andOn('m.instansi_id', '=', 'r.instansi_id');
         })
-        .where('r.tenant_id', tenantId);
+        .where('r.instansi_id', instansiId);
     q = applyScope(q, scope, columns.pic);
     q = q.joinRaw(`LEFT JOIN LATERAL (
         SELECT
@@ -1058,7 +1068,7 @@ export async function progressList(knex: Knex, ctx: ProgressCtx, params: Record<
             v.verified_at
         FROM progress_verification v
         WHERE v.progress_report_id = r.progress_report_id
-          AND v.tenant_id = r.tenant_id
+          AND v.instansi_id = r.instansi_id
         ORDER BY v.created_at DESC NULLS LAST
         LIMIT 1
     ) AS pv ON TRUE`);

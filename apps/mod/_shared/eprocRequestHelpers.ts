@@ -236,7 +236,7 @@ export async function verifyPrakondisiSigned(
         }
         if (await knex.schema.hasTable('prinsip')) {
             const row = await knex('prinsip')
-                .where({ prinsip_id: prinsipId, tenant_id: tenantId })
+                .where({ prinsip_id: prinsipId, instansi_id: tenantId })
                 .first();
             if (!row || String((row as { prinsip_status?: string }).prinsip_status) !== 'ditandatangani') {
                 throw errValidate(REQUEST_MSG.PRINSIP_NOT_SIGNED);
@@ -250,7 +250,7 @@ export async function verifyPrakondisiSigned(
         }
         if (await knex.schema.hasTable('anggaran')) {
             const row = await knex('anggaran')
-                .where({ anggaran_id: anggaranId, tenant_id: tenantId })
+                .where({ anggaran_id: anggaranId, instansi_id: tenantId })
                 .first();
             if (!row || String((row as { anggaran_status?: string }).anggaran_status) !== 'ditandatangani') {
                 throw errValidate(REQUEST_MSG.ANGGARAN_NOT_SIGNED);
@@ -317,7 +317,7 @@ export async function loadPlanBinding(knex: Knex, tenantId: string): Promise<Pla
         return DEFAULT_PLAN_BINDING;
     }
     try {
-        const row = await knex('tenant_config').where({ tenant_id: id }).first();
+        const row = await knex('tenant_config').where({ instansi_id: id }).first();
         if (!row) {
             return DEFAULT_PLAN_BINDING;
         }
@@ -359,7 +359,7 @@ export async function loadTimOtomatisAmbang(knex: Knex, tenantId: string): Promi
         return null;
     }
     try {
-        const row = await knex('tenant_config').where({ tenant_id: id }).first();
+        const row = await knex('tenant_config').where({ instansi_id: id }).first();
         if (!row) {
             return null;
         }

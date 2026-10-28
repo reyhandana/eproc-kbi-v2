@@ -80,7 +80,7 @@ async function loadAlokasiMap(
         .join('paket as p', 'p.paket_id', 'i.paket_id')
         .join('request_lingkup_item as li', 'li.request_lingkup_item_id', 's.request_lingkup_item_id')
         .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
-        .where({ 'p.tenant_id': tenantId })
+        .where('p.instansi_id', tenantId)
         .whereIn('l.request_id', requestIds)
         .whereNotIn('p.paket_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI])
         .groupBy('l.request_id')
@@ -353,8 +353,8 @@ async function inboxGet(knex: Knex, ctx: Ctx, params: Params) {
                 .join('paket as p', 'p.paket_id', 'i.paket_id')
                 .whereIn('s.request_lingkup_item_id', itemIds)
                 .whereNotIn('p.paket_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI]);
-            if (await knex.schema.hasColumn('paket', 'tenant_id')) {
-                aq = aq.andWhere({ 'p.tenant_id': configTenantId });
+            if (await knex.schema.hasColumn('paket', 'instansi_id')) {
+                aq = aq.where('p.instansi_id', configTenantId);
             }
             const alloc = (await aq
                 .groupBy('s.request_lingkup_item_id')

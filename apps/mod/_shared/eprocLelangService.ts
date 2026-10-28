@@ -25,11 +25,11 @@ import {
 } from './eprocLelangHelpers.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import {
+    instansiOf,
     auditSafe as audit,
     isVendorActor,
-    ownVendorId,
+    requireOwnVendorId,
     requireUuid,
-    tenantOf,
     TAHAP_MSG,
     type TahapCtx,
 } from './eprocTahapContext.js';
@@ -62,16 +62,12 @@ async function assertStaff(knex: Knex, ctx: LelangCtx): Promise<void> {
 
 /** vendor_id penyedia pemanggil (galat bila akun belum terhubung ke penyedia). */
 async function requireOwnVendor(knex: Knex, ctx: LelangCtx): Promise<string> {
-    const own = await ownVendorId(knex, ctx.userId);
-    if (!own) {
-        throw errValidate(LELANG_MSG.OWN_ONLY);
-    }
-    return own;
+    return requireOwnVendorId(knex, ctx.userId, LELANG_MSG.OWN_ONLY);
 }
 
 /** Penyedia wajib terdaftar pada paket (undangan/apply) untuk membuka tahap. */
 async function assertIkut(knex: Knex, tenantId: string, paketId: string, vendorId: string): Promise<void> {
-    const ikut = await knex('tender_undangan').where({ paket_id: paketId, vendor_id: vendorId, tenant_id: tenantId }).first('vendor_id');
+    const ikut = await knex('tender_undangan').where({ paket_id: paketId, vendor_id: vendorId, instansi_id: tenantId }).first('vendor_id');
     if (!ikut) {
         throw errValidate(TAHAP_MSG.BUKAN_PESERTA);
     }
@@ -82,7 +78,7 @@ async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string) {
     const row = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId, 't.tahap_kode': 'reverse_auction' })
+        .where({ 'pt.paket_tahap_id': paketTahapId, 't.tahap_kode': 'reverse_auction' })
         .first('pt.paket_tahap_id', 'pt.paket_id', 'pt.paket_tahap_status', 'p.paket_judul', 'p.paket_kode', 'p.paket_status', 'p.tahun_anggaran')) as
         | { paket_tahap_id: string; paket_id: string; paket_tahap_status: string; paket_judul: string; paket_kode: string; paket_status: string; tahun_anggaran: number | null }
         | undefined;
@@ -99,7 +95,7 @@ function paketOf(t: { paket_id: string; paket_judul: string; paket_kode: string;
 
 /** Konfigurasi lelang satu tahap (null bila belum dibuat). */
 async function fetchLelang(knex: Knex, tenantId: string, paketTahapId: string): Promise<Record<string, unknown> | null> {
-    return ((await knex('lelang').where({ tenant_id: tenantId, paket_tahap_id: paketTahapId }).first()) as Record<string, unknown> | undefined) ?? null;
+    return ((await knex('lelang').where({ instansi_id: tenantId, paket_tahap_id: paketTahapId }).first()) as Record<string, unknown> | undefined) ?? null;
 }
 
 /** Penyedia lolos evaluasi bila ada hasil evaluasi paket dan ia termasuk; bila belum ada hasil sama sekali, diizinkan. */
@@ -107,11 +103,11 @@ async function isEligible(knex: Knex, tenantId: string, paketId: string, vendorI
     if (!(await knex.schema.hasTable('evaluasi_hasil'))) {
         return true;
     }
-    const jumlah = (await knex('evaluasi_hasil').where({ tenant_id: tenantId, paket_id: paketId }).count({ c: '*' }).first()) as { c?: string | number } | undefined;
+    const jumlah = (await knex('evaluasi_hasil').where({ instansi_id: tenantId, paket_id: paketId }).count({ c: '*' }).first()) as { c?: string | number } | undefined;
     if (Number(jumlah?.c ?? 0) === 0) {
         return true;
     }
-    return (await knex('evaluasi_hasil').where({ tenant_id: tenantId, paket_id: paketId, vendor_id: vendorId }).first('vendor_id')) !== undefined;
+    return (await knex('evaluasi_hasil').where({ instansi_id: tenantId, paket_id: paketId, vendor_id: vendorId }).first('vendor_id')) !== undefined;
 }
 
 /** Tutup lelang berjalan yang waktunya sudah habis (dipanggil saat dibaca / saat bid). */
@@ -128,7 +124,7 @@ async function tutupJikaBerakhir(knex: Knex, lelang: Record<string, unknown>): P
  */
 export async function lelangList(knex: Knex, ctx: LelangCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parseLelangFilter(params.status);
@@ -142,12 +138,12 @@ export async function lelangList(knex: Knex, ctx: LelangCtx, params: Record<stri
             .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
             .join('paket as p', 'p.paket_id', 'pt.paket_id')
             .leftJoin('lelang as l', 'l.paket_tahap_id', 'pt.paket_tahap_id')
-            .where('pt.tenant_id', tenantId)
+            .where('p.instansi_id', tenantId)
             .where('t.tahap_kode', 'reverse_auction')
             .whereNotIn('p.paket_status', ['draft', 'dibatalkan']);
         if (tahun > 0) q = q.where('p.tahun_anggaran', tahun);
         if (vendorActor) {
-            q = q.whereNotNull('l.lelang_id').whereIn('p.paket_id', knex('tender_undangan').where({ vendor_id: ownId, tenant_id: tenantId }).select('paket_id'));
+            q = q.whereNotNull('l.lelang_id').whereIn('p.paket_id', knex('tender_undangan').where({ vendor_id: ownId, instansi_id: tenantId }).select('paket_id'));
         }
         return applyKeywordIlike(q, keyword, ['p.paket_judul', 'p.paket_kode']);
     };
@@ -184,7 +180,7 @@ export async function lelangList(knex: Knex, ctx: LelangCtx, params: Record<stri
     const tahunRows = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where('pt.tenant_id', tenantId)
+        
         .where('t.tahap_kode', 'reverse_auction')
         .whereNotNull('p.tahun_anggaran')
         .distinct('p.tahun_anggaran')
@@ -205,7 +201,7 @@ export async function lelangList(knex: Knex, ctx: LelangCtx, params: Record<stri
  */
 export async function lelangGet(knex: Knex, ctx: LelangCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, LELANG_MSG.REQUIRED_FIELD));
     const paket = paketOf(tahap);
     const vendorView = await isVendorActor(knex, ctx.userId);
@@ -274,7 +270,7 @@ export async function lelangGet(knex: Knex, ctx: LelangCtx, params: Record<strin
 export async function lelangKonfigurasi(knex: Knex, ctx: LelangCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, LELANG_MSG.REQUIRED_FIELD));
     const existing = await fetchLelang(knex, tenantId, tahap.paket_tahap_id);
     if (existing && !canKonfigurasiLelang(existing.lelang_status)) {
@@ -310,7 +306,7 @@ export async function lelangKonfigurasi(knex: Knex, ctx: LelangCtx, params: Reco
         await knex('lelang').where({ lelang_id: lelangId }).update(patch);
     } else {
         lelangId = randomUUID();
-        await knex('lelang').insert({ lelang_id: lelangId, tenant_id: tenantId, paket_tahap_id: tahap.paket_tahap_id, lelang_status: 'scheduled', created_by: ctx.userId, ...patch });
+        await knex('lelang').insert({ lelang_id: lelangId, instansi_id: tenantId, paket_tahap_id: tahap.paket_tahap_id, lelang_status: 'scheduled', created_by: ctx.userId, ...patch });
     }
     await audit(knex, ctx, tenantId, 'lelang', lelangId, existing ? 'update' : 'insert', existing, patch);
     return { result: { ok: true, lelang_id: lelangId }, message: existing ? 'Konfigurasi lelang diperbarui.' : 'Konfigurasi lelang disimpan.' };
@@ -320,7 +316,7 @@ export async function lelangKonfigurasi(knex: Knex, ctx: LelangCtx, params: Reco
 export async function lelangBuka(knex: Knex, ctx: LelangCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, LELANG_MSG.REQUIRED_FIELD));
     const before = await fetchLelang(knex, tenantId, tahap.paket_tahap_id);
     if (!before) {
@@ -338,7 +334,7 @@ export async function lelangBuka(knex: Knex, ctx: LelangCtx, params: Record<stri
 export async function lelangTutup(knex: Knex, ctx: LelangCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, LELANG_MSG.REQUIRED_FIELD));
     const before = await fetchLelang(knex, tenantId, tahap.paket_tahap_id);
     if (!before) {
@@ -368,7 +364,7 @@ export async function lelangBidSubmit(knex: Knex, ctx: LelangCtx, params: Record
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(LELANG_MSG.VENDOR_ONLY);
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, LELANG_MSG.REQUIRED_FIELD));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -381,7 +377,7 @@ export async function lelangBidSubmit(knex: Knex, ctx: LelangCtx, params: Record
     let terlambat = false;
     try {
         await knex.transaction(async (trx) => {
-            const state = (await trx('lelang').where({ tenant_id: tenantId, paket_tahap_id: tahap.paket_tahap_id }).forUpdate().first()) as Record<string, unknown> | undefined;
+            const state = (await trx('lelang').where({ instansi_id: tenantId, paket_tahap_id: tahap.paket_tahap_id }).forUpdate().first()) as Record<string, unknown> | undefined;
             if (!state) {
                 throw errValidate(LELANG_MSG.NOT_FOUND);
             }
@@ -409,7 +405,7 @@ export async function lelangBidSubmit(knex: Knex, ctx: LelangCtx, params: Record
                     await trx('lelang').where({ lelang_id: state.lelang_id }).update({ lelang_selesai_aktual: extendSelesaiAktual(selesai, Number(state.lelang_perpanjangan_menit)), updated_at: trx.fn.now() });
                 }
             }
-            await trx('lelang_bid').insert({ lelang_bid_id: bidId, tenant_id: tenantId, lelang_id: state.lelang_id, vendor_id: own, lelang_bid_harga: harga, lelang_bid_waktu: now, lelang_bid_memicu_perpanjangan: memicu, created_by: ctx.userId });
+            await trx('lelang_bid').insert({ lelang_bid_id: bidId, instansi_id: tenantId, lelang_id: state.lelang_id, vendor_id: own, lelang_bid_harga: harga, lelang_bid_waktu: now, lelang_bid_memicu_perpanjangan: memicu, created_by: ctx.userId });
             await recomputeRanks(trx, String(state.lelang_id));
         });
     } catch (err) {

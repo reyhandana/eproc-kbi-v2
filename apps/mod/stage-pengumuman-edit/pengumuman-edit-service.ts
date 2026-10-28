@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import {
@@ -37,13 +37,12 @@ export async function dataList(): Promise<unknown[]> {
  * (isian, kelengkapan, lampiran, hak aksi) dari layanan bersama.
  */
 export async function pengumumanGet(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     if (!paketId) throw errValidate(SPE_MSG.PAKET_REQUIRED);
     if (!UUID_RE.test(paketId)) throw errValidate(SPE_MSG.PAKET_NOT_FOUND);
 
-    const paket = (await knex('paket')
-        .where({ paket_id: paketId, tenant_id: tenantId })
+    const paket = (await knex('paket').where({ paket_id: paketId })
         .first('paket_id', 'paket_kode', 'paket_judul', 'paket_status', 'metode_id')) as
         | Record<string, unknown>
         | undefined;

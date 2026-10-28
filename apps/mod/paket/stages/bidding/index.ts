@@ -44,7 +44,7 @@ export function createBiddingStage(): StageModule {
             const rows = await ctx.knex('bidding_ronde')
                 .where({
                     paket_tahap_id: ctx.paketTahapId,
-                    tenant_id: ctx.tenantId,
+                    instansi_id: ctx.tenantId,
                 })
                 .select('bidding_ronde_id', 'bidding_ronde_label', 'bidding_ronde_status', 'bidding_ronde_urutan')
                 .orderBy('bidding_ronde_urutan', 'asc');
@@ -89,7 +89,7 @@ export function createBiddingStage(): StageModule {
             const rows = await ctx.knex('bidding_ronde')
                 .where({
                     paket_tahap_id: ctx.paketTahapId,
-                    tenant_id: ctx.tenantId,
+                    instansi_id: ctx.tenantId,
                 })
                 .select('bidding_ronde_status')
                 .count('* as c')

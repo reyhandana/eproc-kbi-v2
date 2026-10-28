@@ -76,7 +76,7 @@ export function knexWfOrgStore(knex: Knex, tenantId: string): WfOrgStore {
         },
         async getOrganisasi(organisasiId) {
             const row = (await knex(STR_TABLE.organisasi)
-                .where({ organisasi_id: organisasiId, tenant_id: tenantId })
+                .where({ organisasi_id: organisasiId, instansi_id: tenantId })
                 .first('organisasi_id', 'parent_id', 'level_sort', 'organisasi_kode')) as
                 | Record<string, unknown>
                 | undefined;
@@ -92,7 +92,7 @@ export function knexWfOrgStore(knex: Knex, tenantId: string): WfOrgStore {
             const line = organisasiKodeAncestorLine(organisasiKode);
             if (line.length === 0) return [];
             let q = knex(STR_TABLE.organisasi)
-                .where({ tenant_id: tenantId, active: 1 })
+                .where({ instansi_id: tenantId, active: 1 })
                 .whereIn('organisasi_kode', line)
                 .select('organisasi_id', 'parent_id', 'level_sort', 'organisasi_kode', 'instansi_id');
             if (instansiId) {
@@ -112,7 +112,7 @@ export function knexWfOrgStore(knex: Knex, tenantId: string): WfOrgStore {
         },
         async levelSort(organisasiLevelId) {
             const row = (await knex(STR_TABLE.organisasiLevel)
-                .where({ organisasi_level_id: organisasiLevelId, tenant_id: tenantId })
+                .where({ organisasi_level_id: organisasiLevelId, instansi_id: tenantId })
                 .first('organisasi_level_sort')) as Record<string, unknown> | undefined;
             return row ? Number(row.organisasi_level_sort) : null;
         },
@@ -123,7 +123,7 @@ export function knexWfOrgStore(knex: Knex, tenantId: string): WfOrgStore {
         },
         async jabatanHolderUserId(jabatanId) {
             const jab = (await knex(STR_TABLE.jabatan)
-                .where({ jabatan_id: jabatanId, tenant_id: tenantId, active: 1 })
+                .where({ jabatan_id: jabatanId, instansi_id: tenantId, active: 1 })
                 .first('organisasi_id')) as Record<string, unknown> | undefined;
             const orgId = jab?.organisasi_id != null ? String(jab.organisasi_id) : '';
             if (!orgId) return null;

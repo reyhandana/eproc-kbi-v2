@@ -41,7 +41,7 @@ export function createLelangStage(): StageModule {
             const row = await ctx.knex('lelang')
                 .where({
                     paket_tahap_id: ctx.paketTahapId,
-                    tenant_id: ctx.tenantId,
+                    instansi_id: ctx.tenantId,
                 })
                 .first();
 
@@ -70,7 +70,7 @@ export function createLelangStage(): StageModule {
                 return { code: 'reverse_auction', available: false, lelang_status: null, bid_count: 0 };
             }
             const row = await ctx.knex('lelang')
-                .where({ paket_tahap_id: ctx.paketTahapId, tenant_id: ctx.tenantId })
+                .where({ paket_tahap_id: ctx.paketTahapId, instansi_id: ctx.tenantId })
                 .first();
             let bidCount = 0;
             if (row && (await ctx.knex.schema.hasTable('lelang_bid'))) {

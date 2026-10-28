@@ -6,7 +6,12 @@
 /** Alias SELECT header paket → bentuk API proc_req. */
 export const PAKET_HDR_SELECT = [
     'paket_id as proc_req_id',
-    'tenant_id',
+    'instansi_id',
+    'user_jabatan_id',
+    'user_id',
+    'jabatan_id',
+    'jabatan_nama',
+    'organisasi_nama',
     'paket_kode as proc_req_nomor',
     'paket_judul as proc_req_judul',
     'paket_deskripsi as proc_req_deskripsi',
@@ -63,7 +68,7 @@ export function paketRowToProcReqApi(row: Record<string, unknown> | null | undef
 /** Payload insert/update header → kolom `paket`. */
 export function procReqPayloadToPaketHeader(input: {
     procReqId: string;
-    tenantId: string;
+    instansiId: string;
     judul: string;
     pola: string;
     status: string;
@@ -91,7 +96,7 @@ export function procReqPayloadToPaketHeader(input: {
     isInsert: boolean;
 }): Record<string, unknown> {
     const base: Record<string, unknown> = {
-        tenant_id: input.tenantId,
+        instansi_id: input.instansiId,
         paket_judul: input.judul,
         paket_pola: input.pola,
         paket_status: input.status,

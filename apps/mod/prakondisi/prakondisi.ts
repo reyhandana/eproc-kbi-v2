@@ -1,4 +1,4 @@
-import { resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { startApproval } from '../_shared/eprocApproval.js';
@@ -66,9 +66,10 @@ const ANGGARAN_CFG: EntityConfig = {
     dokumenAudit: 'anggaran_dokumen',
 };
 
-async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch {
         throw errValidate(PRAKONDISI_MSG.TENANT);
     }
@@ -136,7 +137,7 @@ async function fetchEntity(
     entityId: string,
 ): Promise<Record<string, unknown>> {
     const row = await knex(cfg.table)
-        .where({ [cfg.idField]: entityId, tenant_id: tenantId })
+        .where({ [cfg.idField]: entityId, instansi_id: tenantId })
         .first();
     if (!row) {
         throw errValidate(PRAKONDISI_MSG.NOT_FOUND);
@@ -165,7 +166,7 @@ async function syncApprovalStatus(
 
     const instance = await knex('approval_instance')
         .where({
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             approval_instance_tipe_dokumen: cfg.tipeDokumen,
             approval_instance_dokumen_id: String(row[cfg.idField]),
         })
@@ -200,7 +201,7 @@ async function syncApprovalStatus(
 
 /** Ringkasan buka modul + meta flag prakondisi. */
 async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = await tenantOf(knex, ctx, {});
+    const tenantId = await instansiOf(knex, ctx, {});
     const flags = await loadFlags(knex, tenantId);
     return {
         prinsip_enabled: flags.prinsip_enabled,
@@ -216,13 +217,13 @@ async function entityList(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.table);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const unitId = String(params.unit_id ?? '').trim();
     const status = String(params[cfg.statusField] ?? params.status ?? '').trim();
 
-    let q = knex(cfg.table).where({ tenant_id: tenantId });
+    let q = knex(cfg.table).where({ instansi_id: tenantId });
     if (unitId !== '') {
         q = q.andWhere({ unit_id: unitId });
     }
@@ -261,14 +262,14 @@ async function entityGet(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.table);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const entityId = requireUuid(params[cfg.idField]);
     let row = await fetchEntity(knex, cfg, tenantId, entityId);
     row = await syncApprovalStatus(knex, ctx, tenantId, cfg, row);
 
     const dokumen = (await knex.schema.hasTable(cfg.dokumenTable))
         ? await knex(cfg.dokumenTable)
-              .where({ [cfg.idField]: entityId, tenant_id: tenantId })
+              .where({ [cfg.idField]: entityId, instansi_id: tenantId })
               .orderBy('created_at', 'asc')
               .select('*')
         : [];
@@ -290,7 +291,7 @@ async function entityInsert(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.table);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertFlagEnabled(flags, cfg.flagKey);
 
@@ -300,7 +301,7 @@ async function entityInsert(
 
     const row: Record<string, unknown> = {
         [cfg.idField]: entityId,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         unit_id: unitId,
         [cfg.statusField]: 'draft',
         created_by: ctx.userId,
@@ -343,7 +344,7 @@ async function entityUpdate(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.table);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertFlagEnabled(flags, cfg.flagKey);
 
@@ -390,7 +391,7 @@ async function entityUpdate(
     }
 
     try {
-        await knex(cfg.table).where({ [cfg.idField]: entityId, tenant_id: tenantId }).update(patch);
+        await knex(cfg.table).where({ [cfg.idField]: entityId, instansi_id: tenantId }).update(patch);
     } catch (err) {
         reraiseDb(err);
     }
@@ -413,7 +414,7 @@ async function entitySubmit(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.table);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertFlagEnabled(flags, cfg.flagKey);
 
@@ -425,7 +426,7 @@ async function entitySubmit(
     }
 
     const dokumen = (await knex.schema.hasTable(cfg.dokumenTable))
-        ? await knex(cfg.dokumenTable).where({ [cfg.idField]: entityId, tenant_id: tenantId }).select('*')
+        ? await knex(cfg.dokumenTable).where({ [cfg.idField]: entityId, instansi_id: tenantId }).select('*')
         : [];
 
     const now = knex.fn.now();
@@ -467,12 +468,12 @@ async function dokumenList(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.dokumenTable);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const entityId = requireUuid(params[cfg.idField]);
     await fetchEntity(knex, cfg, tenantId, entityId);
 
     const rows = await knex(cfg.dokumenTable)
-        .where({ [cfg.idField]: entityId, tenant_id: tenantId })
+        .where({ [cfg.idField]: entityId, instansi_id: tenantId })
         .orderBy('created_at', 'asc')
         .select('*');
 
@@ -487,7 +488,7 @@ async function dokumenUpsert(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.dokumenTable);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertFlagEnabled(flags, cfg.flagKey);
 
@@ -511,7 +512,7 @@ async function dokumenUpsert(
     if (existingId !== '') {
         const dokId = requireUuid(existingId);
         const before = await knex(cfg.dokumenTable)
-            .where({ [idDokField]: dokId, tenant_id: tenantId })
+            .where({ [idDokField]: dokId, instansi_id: tenantId })
             .first();
         if (!before) {
             throw errValidate(PRAKONDISI_MSG.NOT_FOUND);
@@ -539,7 +540,7 @@ async function dokumenUpsert(
     const row: Record<string, unknown> = {
         [idDokField]: dokId,
         [cfg.idField]: entityId,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         [jenisField]: jenis,
         [urlField]: url,
         [namaField]: nama,
@@ -566,7 +567,7 @@ async function dokumenDelete(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, cfg.dokumenTable);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertFlagEnabled(flags, cfg.flagKey);
 
@@ -574,7 +575,7 @@ async function dokumenDelete(
         cfg.flagKey === 'prinsip' ? 'prinsip_dokumen_id' : 'anggaran_dokumen_id';
     const dokId = requireUuid(params[idDokField]);
     const before = await knex(cfg.dokumenTable)
-        .where({ [idDokField]: dokId, tenant_id: tenantId })
+        .where({ [idDokField]: dokId, instansi_id: tenantId })
         .first();
     if (!before) {
         throw errValidate(PRAKONDISI_MSG.NOT_FOUND);

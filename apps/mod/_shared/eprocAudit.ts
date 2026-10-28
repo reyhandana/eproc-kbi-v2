@@ -28,7 +28,7 @@ export function toAuditJson(value: unknown): unknown {
 export async function writeAudit(knex: Knex, params: WriteAuditParams): Promise<void> {
     const tenantId = String(params.tenantId ?? '').trim();
     if (tenantId === '') {
-        throw new Error('ERR_VALIDATE_422: tenant_id wajib');
+        throw new Error('ERR_VALIDATE_422: instansi_id wajib');
     }
     const entity = String(params.entity ?? '').trim();
     if (entity === '') {
@@ -48,7 +48,7 @@ export async function writeAudit(knex: Knex, params: WriteAuditParams): Promise<
     }
 
     await knex('audit_log').insert({
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         audit_log_tipe_entitas: entity,
         audit_log_id_entitas: entityId,
         audit_log_aksi: action,

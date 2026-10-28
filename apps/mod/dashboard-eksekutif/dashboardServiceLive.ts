@@ -79,20 +79,20 @@ function filterPaket(q: Knex.QueryBuilder, filter: ExecFilter, hasDetail: boolea
 
 /** Bangun query paket tenant beserta detail opsional untuk aturan tahun. */
 function paketQuery(knex: Knex, tenantId: string, filter: ExecFilter, hasDetail: boolean): Knex.QueryBuilder {
-    const q = knex('paket as p').where('p.tenant_id', tenantId);
+    const q = knex('paket as p').where('p.instansi_id', tenantId);
     if (hasDetail) {
         q.leftJoin('paket_detail as pd', function joinDetail() {
-            this.on('pd.paket_id', '=', 'p.paket_id').andOn('pd.tenant_id', '=', 'p.tenant_id');
+            this.on('pd.paket_id', '=', 'p.paket_id');
         });
     }
     return filterPaket(q, filter, hasDetail);
 }
 
-/** Query PR tenant-wide lewat organisasi — request tidak punya tenant_id (skrip 386). */
+/** Query PR tenant-wide lewat organisasi — request tidak punya instansi_id (skrip 386). */
 function requestByTenant(knex: Knex, tenantId: string): Knex.QueryBuilder {
     return knex('request as r')
         .join('organisasi as o', 'o.organisasi_id', 'r.organisasi_id')
-        .where('o.tenant_id', tenantId);
+        .where('o.instansi_id', tenantId);
 }
 
 /** Terapkan tahun dan dimensi yang berlaku pada request. */
@@ -122,9 +122,9 @@ function contractQuery(knex: Knex, tenantId: string, filter: ExecFilter): Knex.Q
     return filterContract(
         knex('contract as c')
             .join('paket as p', function joinPaket() {
-                this.on('p.paket_id', '=', 'c.paket_id').andOn('p.tenant_id', '=', 'c.tenant_id');
+                this.on('p.paket_id', '=', 'c.paket_id');
             })
-            .where('c.tenant_id', tenantId),
+            .where('c.instansi_id', tenantId),
         filter,
     );
 }
@@ -144,7 +144,7 @@ async function loadRup(
         .join('plan as pl', 'pl.plan_id', 'pi.plan_id')
         .whereIn(
             'pi.instansi_id',
-            knex('instansi').where({ tenant_id: tenantId }).select('instansi_id'),
+            knex('instansi').where({ instansi_id: tenantId }).select('instansi_id'),
         )
         .andWhere('pl.plan_tahun', filter.tahun);
     filterTanggal(q, 'pi.created_at', filter);
@@ -197,7 +197,7 @@ async function loadPaketRows(
     let q = paketQuery(knex, tenantId, filter, tables.paket_detail);
     if (tables.md_metode) {
         q = q.leftJoin('md_metode as mm', function joinMetode() {
-            this.on('mm.metode_id', '=', 'p.metode_id').andOn('mm.tenant_id', '=', 'p.tenant_id');
+            this.on('mm.metode_id', '=', 'p.metode_id');
         });
     }
     q = q.select(
@@ -258,7 +258,7 @@ async function loadContractFlags(
                 knex('contract as cx')
                     .select(knex.raw('1'))
                     .whereRaw('cx.paket_id = p.paket_id')
-                    .andWhereRaw('cx.tenant_id = p.tenant_id')
+                    
                     .whereNotIn('cx.contract_status', ['cancelled', 'draft']),
             )
             .countDistinct({ c: 'p.paket_id' })
@@ -269,14 +269,14 @@ async function loadContractFlags(
     if (tables.penetapan && tables.contract) {
         const q = paketQuery(knex, tenantId, filter, tables.paket_detail)
             .join('penetapan as pe', function joinPenetapan() {
-                this.on('pe.paket_id', '=', 'p.paket_id').andOn('pe.tenant_id', '=', 'p.tenant_id');
+                this.on('pe.paket_id', '=', 'p.paket_id');
             })
             .where('pe.penetapan_status', 'ditetapkan')
             .whereNotExists(
                 knex('contract as cx')
                     .select(knex.raw('1'))
                     .whereRaw('cx.paket_id = p.paket_id')
-                    .andWhereRaw('cx.tenant_id = p.tenant_id')
+                    
                     .whereIn('cx.contract_status', [...STATUS_KONTRAK]),
             );
         const row = (await q.countDistinct({ c: 'p.paket_id' }).first()) as Record<string, unknown> | undefined;
@@ -335,7 +335,7 @@ async function loadTopJenis(
     if (!tables.contract || !tables.paket || !tables.md_jenis_pengadaan) return [];
     const rows = (await contractQuery(knex, tenantId, filter)
         .join('md_jenis_pengadaan as mj', function joinJenis() {
-            this.on('mj.jenis_pengadaan_id', '=', 'p.jenis_pengadaan_id').andOn('mj.tenant_id', '=', 'p.tenant_id');
+            this.on('mj.jenis_pengadaan_id', '=', 'p.jenis_pengadaan_id');
         })
         .whereNotIn('c.contract_status', ['cancelled', 'draft'])
         .groupBy('mj.jenis_pengadaan_id', 'mj.jenis_pengadaan_nama')
@@ -369,7 +369,6 @@ async function loadAktif(
     }
     const ids = aktifRows.map((row) => String(row.paket_id));
     const tahapRows = (await knex('paket_tahap')
-        .where({ tenant_id: tenantId })
         .whereIn('paket_id', ids)
         .groupBy('paket_id')
         .select('paket_id')
@@ -379,7 +378,7 @@ async function loadAktif(
         .map((row) => progressTahap(angka(row.closed), angka(row.total)))
         .filter((value): value is number => value !== null);
     const due = (await knex('paket_tahap')
-        .where({ tenant_id: tenantId, paket_tahap_status: 'ongoing' })
+        .where({ paket_tahap_status: 'ongoing' })
         .whereIn('paket_id', ids)
         .whereRaw('paket_tahap_selesai BETWEEN CURRENT_DATE AND CURRENT_DATE + 7')
         .count({ c: '*' })
@@ -439,7 +438,7 @@ async function loadTren(
             .join('plan as pl', 'pl.plan_id', 'pi.plan_id')
             .whereIn(
                 'pi.instansi_id',
-                knex('instansi').where({ tenant_id: tenantId }).select('instansi_id'),
+                knex('instansi').where({ instansi_id: tenantId }).select('instansi_id'),
             )
             .andWhere('pl.plan_tahun', filter.tahun)
             .groupByRaw('EXTRACT(MONTH FROM pi.created_at)')
@@ -483,7 +482,7 @@ async function loadUnit(
     const hasPenetapan = tables.penetapan;
     const rows = (await paketQuery(knex, tenantId, filter, tables.paket_detail)
         .join('organisasi as o', function joinOrganisasi() {
-            this.on('o.organisasi_id', '=', 'p.organisasi_id').andOn('o.tenant_id', '=', 'p.tenant_id');
+            this.on('o.organisasi_id', '=', 'p.organisasi_id');
         })
         .groupBy('o.organisasi_id', 'o.organisasi_nama')
         .select('o.organisasi_id', 'o.organisasi_nama')
@@ -491,12 +490,12 @@ async function loadUnit(
         .sum({ pagu: 'p.paket_pagu' })
         .select(knex.raw(
             hasContract
-                ? `COALESCE(SUM((SELECT SUM(COALESCE(cx.current_value, cx.contract_nilai, 0)) FROM contract cx WHERE cx.tenant_id = p.tenant_id AND cx.paket_id = p.paket_id)), 0)::float AS nilai_kontrak`
+                ? `COALESCE(SUM((SELECT SUM(COALESCE(cx.current_value, cx.contract_nilai, 0)) FROM contract cx WHERE cx.paket_id = p.paket_id)), 0)::float AS nilai_kontrak`
                 : '0::float AS nilai_kontrak',
         ))
         .select(knex.raw(
             hasPenetapan
-                ? `COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM penetapan pe WHERE pe.tenant_id = p.tenant_id AND pe.paket_id = p.paket_id AND pe.penetapan_status = 'ditetapkan'))::int AS penetapan_ditetapkan`
+                ? `COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM penetapan pe WHERE pe.paket_id = p.paket_id AND pe.penetapan_status = 'ditetapkan'))::int AS penetapan_ditetapkan`
                 : '0::int AS penetapan_ditetapkan',
         ))
         .orderBy('jumlah_paket', 'desc')) as Record<string, unknown>[];
@@ -519,14 +518,14 @@ function belumQuery(
 ): Knex.QueryBuilder {
     const q = paketQuery(knex, tenantId, filter, tables.paket_detail)
         .join('penetapan as pe', function joinPenetapan() {
-            this.on('pe.paket_id', '=', 'p.paket_id').andOn('pe.tenant_id', '=', 'p.tenant_id');
+            this.on('pe.paket_id', '=', 'p.paket_id');
         })
         .where('pe.penetapan_status', 'ditetapkan')
         .whereNotExists(
             knex('contract as cx')
                 .select(knex.raw('1'))
                 .whereRaw('cx.paket_id = p.paket_id')
-                .andWhereRaw('cx.tenant_id = p.tenant_id')
+                
                 .whereIn('cx.contract_status', [...STATUS_KONTRAK]),
         );
     return q;
@@ -543,7 +542,7 @@ async function loadBelumAgg(
     const unit = tables.organisasi
         ? ((await belumQuery(knex, tenantId, filter, tables)
             .join('organisasi as o', function joinOrganisasi() {
-                this.on('o.organisasi_id', '=', 'p.organisasi_id').andOn('o.tenant_id', '=', 'p.tenant_id');
+                this.on('o.organisasi_id', '=', 'p.organisasi_id');
             })
             .groupBy('o.organisasi_id', 'o.organisasi_nama')
             .select(knex.raw('o.organisasi_nama AS label'))
@@ -553,7 +552,7 @@ async function loadBelumAgg(
     const metode = tables.md_metode
         ? ((await belumQuery(knex, tenantId, filter, tables)
             .join('md_metode as mm', function joinMetode() {
-                this.on('mm.metode_id', '=', 'p.metode_id').andOn('mm.tenant_id', '=', 'p.tenant_id');
+                this.on('mm.metode_id', '=', 'p.metode_id');
             })
             .groupBy('mm.metode_id', 'mm.metode_nama')
             .select(knex.raw('mm.metode_nama AS label'))
@@ -576,7 +575,7 @@ async function loadTopVendor(
     if (!tables.contract || !tables.paket || !tables.vendor) return [];
     const rows = (await contractQuery(knex, tenantId, filter)
         .join('vendor as v', function joinVendor() {
-            this.on('v.vendor_id', '=', 'c.vendor_id').andOn('v.tenant_id', '=', 'c.tenant_id');
+            this.on('v.vendor_id', '=', 'c.vendor_id').andOn('v.instansi_id', '=', 'c.instansi_id');
         })
         .whereNotIn('c.contract_status', ['cancelled', 'draft'])
         .groupBy('v.vendor_id', 'v.vendor_nama')
@@ -602,9 +601,9 @@ async function loadTopKinerja(
     if (!tables.vendor_performance_review || !tables.vendor) return [];
     const rows = (await knex('vendor_performance_review as vr')
         .join('vendor as v', function joinVendor() {
-            this.on('v.vendor_id', '=', 'vr.vendor_id').andOn('v.tenant_id', '=', 'vr.tenant_id');
+            this.on('v.vendor_id', '=', 'vr.vendor_id').andOn('v.instansi_id', '=', 'vr.instansi_id');
         })
-        .where({ 'vr.tenant_id': tenantId, 'vr.review_status': 'finalized' })
+        .where({ 'vr.instansi_id': tenantId, 'vr.review_status': 'finalized' })
         .whereNotNull('vr.total_score')
         .groupBy('v.vendor_id', 'v.vendor_nama')
         .select('v.vendor_id', 'v.vendor_nama')
@@ -628,7 +627,7 @@ async function loadAgenda(
     if (!tables.paket_tahap || !tables.paket) return empty;
     const q = paketQuery(knex, tenantId, filter, tables.paket_detail)
         .join('paket_tahap as pt', function joinTahap() {
-            this.on('pt.paket_id', '=', 'p.paket_id').andOn('pt.tenant_id', '=', 'p.tenant_id');
+            this.on('pt.paket_id', '=', 'p.paket_id');
         });
     const monthSql = filter.tahun === new Date().getFullYear()
         ? `EXTRACT(YEAR FROM pt.paket_tahap_selesai) = ? AND EXTRACT(MONTH FROM pt.paket_tahap_selesai) = EXTRACT(MONTH FROM CURRENT_DATE)`
@@ -653,7 +652,7 @@ async function loadAgenda(
     }
     if (tables.organisasi) {
         listQ = listQ.leftJoin('organisasi as o', function joinOrganisasi() {
-            this.on('o.organisasi_id', '=', 'p.organisasi_id').andOn('o.tenant_id', '=', 'p.tenant_id');
+            this.on('o.organisasi_id', '=', 'p.organisasi_id');
         });
     }
     if (tables.fw_users) listQ = listQ.leftJoin('fw_users as u', 'u.user_id', 'p.paket_pic_user_id');
@@ -756,32 +755,32 @@ export async function getOptionsLive(
         const rows = (await knex('plan')
             .whereIn(
                 'instansi_id',
-                knex('instansi').where({ tenant_id: tenantId }).select('instansi_id'),
+                knex('instansi').where({ instansi_id: tenantId }).select('instansi_id'),
             )
             .distinct('plan_tahun')) as Record<string, unknown>[];
         rows.forEach((row) => years.add(angka(row.plan_tahun)));
     }
     if (tables.paket) {
-        const rows = (await knex('paket').where({ tenant_id: tenantId }).whereNotNull('tahun_anggaran').distinct('tahun_anggaran')) as Record<string, unknown>[];
+        const rows = (await knex('paket').where('instansi_id', tenantId).whereNotNull('tahun_anggaran').distinct('tahun_anggaran')) as Record<string, unknown>[];
         rows.forEach((row) => years.add(angka(row.tahun_anggaran)));
     }
     if (tables.contract) {
-        const rows = (await knex('contract').where({ tenant_id: tenantId }).whereNotNull('contract_mulai')
+        const rows = (await knex('contract').where({ instansi_id: tenantId }).whereNotNull('contract_mulai')
             .distinct(knex.raw('EXTRACT(YEAR FROM contract_mulai)::int AS tahun'))) as Record<string, unknown>[];
         rows.forEach((row) => years.add(angka(row.tahun)));
     }
     const organisasi = tables.organisasi
-        ? ((await knex('organisasi').where({ tenant_id: tenantId }).orderBy('organisasi_nama').select('organisasi_id', 'organisasi_nama')) as LiveOptions['organisasi'])
+        ? ((await knex('organisasi').where({ instansi_id: tenantId }).orderBy('organisasi_nama').select('organisasi_id', 'organisasi_nama')) as LiveOptions['organisasi'])
         : [];
     const metode = tables.md_metode
-        ? ((await knex('md_metode').where({ tenant_id: tenantId }).orderBy('metode_nama').select('metode_id', 'metode_nama')) as LiveOptions['metode'])
+        ? ((await knex('md_metode').where({ instansi_id: tenantId }).orderBy('metode_nama').select('metode_id', 'metode_nama')) as LiveOptions['metode'])
         : [];
     const jenis = tables.md_jenis_pengadaan
-        ? ((await knex('md_jenis_pengadaan').where({ tenant_id: tenantId }).orderBy('jenis_pengadaan_nama')
+        ? ((await knex('md_jenis_pengadaan').where({ instansi_id: tenantId }).orderBy('jenis_pengadaan_nama')
             .select('jenis_pengadaan_id', 'jenis_pengadaan_nama')) as LiveOptions['jenis_pengadaan'])
         : [];
     const sumber = tables.paket
-        ? ((await knex('paket').where({ tenant_id: tenantId }).whereNotNull('sumber_anggaran')
+        ? ((await knex('paket').where('instansi_id', tenantId).whereNotNull('sumber_anggaran')
             .whereRaw(`btrim(sumber_anggaran) <> ''`).distinct('sumber_anggaran').orderBy('sumber_anggaran')) as { sumber_anggaran: string }[])
         : [];
     return {
@@ -811,19 +810,19 @@ export async function getListAktifLive(
     let q = base;
     if (tables.md_metode) {
         q = q.leftJoin('md_metode as mm', function joinMetode() {
-            this.on('mm.metode_id', '=', 'p.metode_id').andOn('mm.tenant_id', '=', 'p.tenant_id');
+            this.on('mm.metode_id', '=', 'p.metode_id');
         });
     }
     if (tables.fw_users) q = q.leftJoin('fw_users as u', 'u.user_id', 'p.paket_pic_user_id');
     const tahapSql = tables.paket_tahap && tables.md_tahap
         ? `(SELECT mt.tahap_nama FROM paket_tahap pt
             JOIN md_tahap mt ON mt.tahap_id = pt.tahap_id
-            WHERE pt.tenant_id = p.tenant_id AND pt.paket_id = p.paket_id AND pt.paket_tahap_status = 'ongoing'
+            WHERE pt.paket_id = p.paket_id AND pt.paket_tahap_status = 'ongoing'
             ORDER BY pt.paket_tahap_urutan ASC LIMIT 1)`
         : `NULL`;
     const progressSql = tables.paket_tahap
         ? `(SELECT CASE WHEN COUNT(*) = 0 THEN NULL ELSE ROUND(COUNT(*) FILTER (WHERE pt.paket_tahap_status = 'closed')::numeric / COUNT(*) * 100, 1)
-            END FROM paket_tahap pt WHERE pt.tenant_id = p.tenant_id AND pt.paket_id = p.paket_id)`
+            END FROM paket_tahap pt WHERE pt.paket_id = p.paket_id)`
         : `NULL`;
     const sortRaw = String(params.sort_field ?? '');
     const sort = LIST_AKTIF_SORT.includes(sortRaw as (typeof LIST_AKTIF_SORT)[number]) ? sortRaw : 'paket_tanggal_mulai';
@@ -876,17 +875,17 @@ export async function getListBelumLive(
     let q = base;
     if (tables.organisasi) {
         q = q.leftJoin('organisasi as o', function joinOrganisasi() {
-            this.on('o.organisasi_id', '=', 'p.organisasi_id').andOn('o.tenant_id', '=', 'p.tenant_id');
+            this.on('o.organisasi_id', '=', 'p.organisasi_id');
         });
     }
     if (tables.md_metode) {
         q = q.leftJoin('md_metode as mm', function joinMetode() {
-            this.on('mm.metode_id', '=', 'p.metode_id').andOn('mm.tenant_id', '=', 'p.tenant_id');
+            this.on('mm.metode_id', '=', 'p.metode_id');
         });
     }
     if (tables.vendor) {
         q = q.leftJoin('vendor as v', function joinVendor() {
-            this.on('v.vendor_id', '=', 'pe.vendor_id_pemenang').andOn('v.tenant_id', '=', 'pe.tenant_id');
+            this.on('v.vendor_id', '=', 'pe.vendor_id_pemenang').andOn('v.instansi_id', '=', 'pe.instansi_id');
         });
     }
     const sortRaw = String(params.sort_field ?? '');

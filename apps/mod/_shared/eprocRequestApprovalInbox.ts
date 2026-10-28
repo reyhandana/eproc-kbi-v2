@@ -179,7 +179,7 @@ async function ownTugas(
     tugasId: string,
     userId: string,
 ): Promise<{ tugas: Record<string, unknown>; instance: Record<string, unknown> }> {
-    const raw = (await knex(WF_TABLE.tasks).where({ id: tugasId, tenant_id: tenantId }).first()) as
+    const raw = (await knex(WF_TABLE.tasks).where({ id: tugasId, instansi_id: tenantId }).first()) as
         | Record<string, unknown>
         | undefined;
     if (!raw) {
@@ -193,7 +193,7 @@ async function ownTugas(
         .orderBy('decided_at', 'desc')
         .first('decision')) as { decision?: unknown } | undefined;
     const instance = (await knex(WF_TABLE.instances)
-        .where({ id: raw.instance_id, tenant_id: tenantId })
+        .where({ id: raw.instance_id, instansi_id: tenantId })
         .first()) as Record<string, unknown> | undefined;
     if (!instance || String(instance.workflow_key) !== workflowKeyForTipeDokumen(REQUEST_TIPE_DOKUMEN)) {
         throw errValidate(REQUEST_APPROVAL_MSG.BUKAN_REQUEST);

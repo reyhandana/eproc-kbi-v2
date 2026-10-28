@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 import {
     listUserJabatanForRequest,
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { listMdItemPicklist, listMdJenisNomorOrder } from '../_shared/eprocMdItemService.js';
@@ -67,11 +67,10 @@ type ItemBody = {
     jenis_pengadaan_id: string | null;
 };
 
-/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorTenantId(knex, ctx.userId, params);
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorInstansiId(knex, ctx.userId, params);
 }
-
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -178,7 +177,7 @@ async function treeFlags(knex: Knex): Promise<TreeFlags> {
 /** Ambil satu baris tenant-scoped. */
 async function getTenantRow(knex: Knex, id: string, tenantId: string): Promise<Record<string, unknown>> {
     await assertTable(knex, MD_TABLE.item);
-    const row = await mdKnexTable(knex, MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).first();
+    const row = await mdKnexTable(knex, MD_TABLE.item).where({ item_id: id, instansi_id: tenantId }).first();
     if (!row) {
         throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
     }
@@ -191,7 +190,7 @@ async function loadTreeRefs(knex: Knex, tenantId: string, flags: TreeFlags): Pro
     if (flags.parent) cols.push('parent_item_id');
     if (flags.urut) cols.push('item_urut');
     if (flags.jenis) cols.push('jenis_pengadaan_id');
-    const rows = (await mdKnexTable(knex, MD_TABLE.item).where({ tenant_id: tenantId }).select(cols)) as Record<
+    const rows = (await mdKnexTable(knex, MD_TABLE.item).where({ instansi_id: tenantId }).select(cols)) as Record<
         string,
         unknown
     >[];
@@ -214,7 +213,7 @@ async function assertJenisPengadaan(knex: Knex, tenantId: string, jenisId: strin
         throw errValidate(MASTER_DATA_MSG.NOT_AVAILABLE);
     }
     const row = await mdKnexTable(knex, MD_TABLE.jenisPengadaan)
-        .where({ jenis_pengadaan_id: jenisId, tenant_id: tenantId })
+        .where({ jenis_pengadaan_id: jenisId, instansi_id: tenantId })
         .first('jenis_pengadaan_id');
     if (!row) {
         throw errValidate('Jenis pengadaan tidak ditemukan.');
@@ -298,7 +297,7 @@ async function cascadeJenis(
     const ids = [...descendantIds(refs, itemId)];
     if (ids.length === 0) return;
     await mdKnexTable(knex, MD_TABLE.item)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .whereIn('item_id', ids)
         .update({
             jenis_pengadaan_id: jenisId,
@@ -319,20 +318,20 @@ function treePatch(flags: TreeFlags, body: ItemBody): Record<string, unknown> {
 
 /** Daftar pohon item. Nomor dihitung dari katalog utuh, lalu disaring. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const table = MD_TABLE.item;
     if (!(await domainTableExists(knex, table))) {
         return { ...listResponse([], 0, 1, 1), summary: { hierarchy_ready: false, truncated: false } };
     }
     const flags = await treeFlags(knex);
     const hasJenis = await domainTableExists(knex, MD_TABLE.jenisPengadaan);
-    let q = mdKnexTable(knex, table).where({ [`${table}.tenant_id`]: tenantId });
+    let q = mdKnexTable(knex, table).where({ [`${table}.instansi_id`]: tenantId });
     if (hasJenis && flags.jenis) {
         q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as jp`, function joinJenis() {
             this.on('jp.jenis_pengadaan_id', '=', `${table}.jenis_pengadaan_id`).andOn(
-                'jp.tenant_id',
+                'jp.instansi_id',
                 '=',
-                `${table}.tenant_id`,
+                `${table}.instansi_id`,
             );
         });
     }
@@ -387,19 +386,19 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 
 /** Picklist item aktif (kelompok tidak ikut). */
 async function dataPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     return listMdItemPicklist(knex, tenantId, params);
 }
 
 /** Picklist jenis pengadaan tenant (form item). */
 async function picklistJenisPengadaan(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     if (!(await domainTableExists(knex, MD_TABLE.jenisPengadaan))) {
         return [];
     }
     const kw = keywordOf(params);
     const q = mdKnexTable(knex, MD_TABLE.jenisPengadaan)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .select('jenis_pengadaan_id', 'jenis_pengadaan_nama')
         .orderBy('jenis_pengadaan_nama', 'asc')
         .limit(100);
@@ -412,11 +411,11 @@ async function picklistJenisPengadaan(knex: Knex, ctx: Ctx, params: Record<strin
 /** Tambah kelompok atau item. */
 async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.item);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await treeFlags(knex);
     const body = await resolveTree(knex, tenantId, flags, parseBody(params, flags.ready), null);
     const row = {
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         item_kode: body.item_kode,
         item_nama: body.item_nama,
         item_spesifikasi: body.item_spesifikasi,
@@ -439,7 +438,7 @@ async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Ubah kelompok atau item, lalu turunkan jenis pengadaan ke subkategori. */
 async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.item_id, 'Item belum dipilih.');
     const flags = await treeFlags(knex);
     const before = await getTenantRow(knex, id, tenantId);
@@ -459,7 +458,7 @@ async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     try {
         await knex.transaction(async (trx) => {
             const after = firstReturning(
-                await mdKnexTable(trx, MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).update(patch).returning('*'),
+                await mdKnexTable(trx, MD_TABLE.item).where({ item_id: id, instansi_id: tenantId }).update(patch).returning('*'),
             );
             if (body.jenis_pengadaan_id) {
                 await cascadeJenis(trx, ctx, tenantId, flags, id, body.jenis_pengadaan_id);
@@ -474,14 +473,14 @@ async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Hapus bila belum punya subkategori dan belum dipakai transaksi. */
 async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.item_id, 'Item belum dipilih.');
     const flags = await treeFlags(knex);
     const before = await getTenantRow(knex, id, tenantId);
 
     if (flags.parent) {
         const child = await mdKnexTable(knex, MD_TABLE.item)
-            .where({ parent_item_id: id, tenant_id: tenantId })
+            .where({ parent_item_id: id, instansi_id: tenantId })
             .count({ c: '*' })
             .first();
         if (countNum(child as Record<string, unknown> | undefined) > 0) {
@@ -492,7 +491,7 @@ async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     if (await knex.schema.hasTable('request_lingkup_item')) {
         const col = await knex.schema.hasColumn('request_lingkup_item', 'item_id');
         if (col) {
-            const n = await knex('request_lingkup_item').where({ item_id: id, tenant_id: tenantId }).count({ c: '*' }).first();
+            const n = await knex('request_lingkup_item').where({ item_id: id, instansi_id: tenantId }).count({ c: '*' }).first();
             if (countNum(n as Record<string, unknown> | undefined) > 0) {
                 throw errValidate(MASTER_DATA_MSG.STILL_REFERENCED);
             }
@@ -501,14 +500,14 @@ async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     if (await knex.schema.hasTable('proc_req_item')) {
         const col = await knex.schema.hasColumn('proc_req_item', 'item_id');
         if (col) {
-            const n = await knex('proc_req_item').where({ item_id: id, tenant_id: tenantId }).count({ c: '*' }).first();
+            const n = await knex('proc_req_item').where({ item_id: id, instansi_id: tenantId }).count({ c: '*' }).first();
             if (countNum(n as Record<string, unknown> | undefined) > 0) {
                 throw errValidate(MASTER_DATA_MSG.STILL_REFERENCED);
             }
         }
     }
 
-    await mdKnexTable(knex, MD_TABLE.item).where({ item_id: id, tenant_id: tenantId }).delete();
+    await mdKnexTable(knex, MD_TABLE.item).where({ item_id: id, instansi_id: tenantId }).delete();
     await audit(knex, ctx, tenantId, 'md_item', id, 'delete', before, null);
     return { result: { ok: true }, message: 'Data dihapus.' };
 }

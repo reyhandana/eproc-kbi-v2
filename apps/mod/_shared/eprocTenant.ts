@@ -54,16 +54,16 @@ export function withTenantId(ctx: EprocCtx, tenantId: string | null | undefined)
     return id === '' ? ctx : { ...ctx, tenantId: id };
 }
 
-/** Ambil tenant_id: override ctx, lalu meta user sesi dispatcher. */
+/** Ambil instansi_id: override ctx, lalu meta user sesi dispatcher. */
 export function resolveTenantId(ctx: EprocCtx): string {
     const fromCtx = String(ctx.tenantId ?? '').trim();
     if (fromCtx !== '') {
         return fromCtx;
     }
     const metaObj = parseUserMeta(ctx.user?.meta);
-    const tenantId = String(metaObj?.tenant_id ?? '').trim();
+    const tenantId = String(metaObj?.instansi_id ?? '').trim();
     if (tenantId === '') {
-        throw new Error('ERR_VALIDATE_422: tenant_id wajib');
+        throw new Error('ERR_VALIDATE_422: instansi_id wajib');
     }
     return tenantId;
 }

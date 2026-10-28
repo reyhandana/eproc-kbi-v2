@@ -52,19 +52,19 @@ export async function dataList(): Promise<unknown[]> {
     return [];
 }
 
-/** Tenant dari tautan vendor_user, atau dari vendor uji (developer). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
     if (await isVendorOwnDataActor(knex, ctx.userId)) {
         const link = await requireVendorActor(knex, ctx.userId);
-        return link.tenant_id;
+        return link.instansi_id;
     }
     const asked = String(params.vendor_id ?? '').trim();
     if (asked && UUID_RE.test(asked)) {
-        const row = (await knex('vendor').where({ vendor_id: asked }).first('tenant_id')) as
-            | { tenant_id?: unknown }
+        const row = (await knex('vendor').where({ vendor_id: asked }).first('instansi_id')) as
+            | { instansi_id?: unknown }
             | undefined;
-        const tenantId = String(row?.tenant_id ?? '').trim();
-        if (tenantId) return tenantId;
+        const instansiId = String(row?.instansi_id ?? '').trim();
+        if (instansiId) return instansiId;
     }
     throw errValidate(PPV_MSG.TENANT);
 }
@@ -101,7 +101,7 @@ async function assertPeserta(
     vendorId: string,
 ): Promise<void> {
     const r = await knex('tender_undangan')
-        .where({ tenant_id: tenantId, paket_id: paketId, vendor_id: vendorId })
+        .where({ instansi_id: tenantId, paket_id: paketId, vendor_id: vendorId })
         .first('tender_undangan_id');
     if (!r) throw errValidate(PPV_MSG.NOT_PESERTA);
 }
@@ -117,7 +117,7 @@ function kunciPesan(status: string): string | null {
  * Muat kertas kerja: paket ringkas (tanpa HPS) + tahap tampil vendor + flag can_act.
  */
 export async function prosesGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { vendorId } = await resolveActor(knex, ctx, params, true);
 
     const paketId = String(params.paket_id ?? '').trim();
@@ -127,8 +127,7 @@ export async function prosesGet(knex: Knex, ctx: Ctx, params: Record<string, unk
     await assertPeserta(knex, tenantId, paketId, vendorId);
 
     // Header paket — tanpa HPS / nilai rahasia.
-    const paket = (await knex('paket')
-        .where({ paket_id: paketId, tenant_id: tenantId })
+    const paket = (await knex('paket').where({ paket_id: paketId })
         .first(
             'paket_id',
             'paket_kode',
@@ -146,7 +145,7 @@ export async function prosesGet(knex: Knex, ctx: Ctx, params: Record<string, unk
 
     // Sumber undangan untuk badge keikutsertaan.
     const undangan = (await knex('tender_undangan')
-        .where({ tenant_id: tenantId, paket_id: paketId, vendor_id: vendorId })
+        .where({ instansi_id: tenantId, paket_id: paketId, vendor_id: vendorId })
         .first('tender_undangan_sumber', 'tender_undangan_diundang_pada')) as
         | Record<string, unknown>
         | undefined;
@@ -158,7 +157,7 @@ export async function prosesGet(knex: Knex, ctx: Ctx, params: Record<string, unk
             this.on('mt.metode_id', '=', 'p.metode_id').andOn('mt.tahap_id', '=', 'x.tahap_id');
         })
         .where('x.paket_id', paketId)
-        .where('x.tenant_id', tenantId)
+        
         .orderBy('x.paket_tahap_urutan', 'asc')
         .select(
             'x.paket_tahap_id',
@@ -180,7 +179,7 @@ export async function prosesGet(knex: Knex, ctx: Ctx, params: Record<string, unk
     const bcSesiMap = new Map<string, string>();
     if (await knex.schema.hasTable('beauty_contest_sesi')) {
         const sesiRows = (await knex('beauty_contest_sesi')
-            .where({ tenant_id: tenantId, vendor_id: vendorId })
+            .where({ instansi_id: tenantId, vendor_id: vendorId })
             .whereIn(
                 'paket_tahap_id',
                 rows.map((r) => String(r.paket_tahap_id)),

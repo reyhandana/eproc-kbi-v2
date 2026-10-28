@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
@@ -86,14 +86,13 @@ function openBlockersInMemory(all: ProcessTahap[], target: ProcessTahap): string
  * Tahap aktif = yang sedang berjalan; bila tidak ada, tahap pertama yang menunggu; bila semua selesai, tahap terakhir.
  */
 export async function prosesGet(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     if (!paketId) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);
     if (!UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_NOT_FOUND);
 
     // Header paket (tenant diperiksa agar tidak lintas organisasi).
-    const paket = (await knex('paket')
-        .where({ paket_id: paketId, tenant_id: tenantId })
+    const paket = (await knex('paket').where({ paket_id: paketId })
         .first(
             'paket_id', 'paket_kode', 'paket_judul', 'paket_status', 'paket_hps', 'metode_id', 'paket_pagu', 'paket_tkdn',
             'paket_deskripsi', 'paket_catatan', 'organisasi_id', 'jenis_pengadaan_id', 'kategori', 'jenis_kontrak', 'lokasi',
@@ -186,7 +185,7 @@ async function loadRingkasan(
         ? await safe(
               () =>
                   knex(MD_TABLE.jenisPengadaan)
-                      .where({ jenis_pengadaan_id: paket.jenis_pengadaan_id, tenant_id: tenantId })
+                      .where({ jenis_pengadaan_id: paket.jenis_pengadaan_id, instansi_id: tenantId })
                       .first('jenis_pengadaan_nama') as Promise<Record<string, unknown> | undefined>,
               undefined,
           )
@@ -195,7 +194,7 @@ async function loadRingkasan(
         ? await safe(
               () =>
                   knex(STR_TABLE.organisasi)
-                      .where({ organisasi_id: paket.organisasi_id, tenant_id: tenantId })
+                      .where({ organisasi_id: paket.organisasi_id, instansi_id: tenantId })
                       .first('organisasi_nama') as Promise<Record<string, unknown> | undefined>,
               undefined,
           )
@@ -347,7 +346,7 @@ async function assertBolehBukaTahap(
 
 /** Buka tahap (pending → ongoing). Wajib tanggal aktual; tahap sebelumnya harus sudah ditutup. */
 export async function tahapBuka(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     const expected = String(params.tahap_kode ?? '').trim() || null;
@@ -397,7 +396,7 @@ export async function tahapBuka(knex: Knex, ctx: EprocCtx, params: Record<string
 
 /** Tutup tahap (ongoing → closed) dengan aturan kelengkapan per kode tahap. */
 export async function tahapTutup(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     const expected = String(params.tahap_kode ?? '').trim() || null;
@@ -451,7 +450,7 @@ export async function tahapTutup(knex: Knex, ctx: EprocCtx, params: Record<strin
  * Hanya dari tahap aktif (berjalan, atau menunggu yang pertama); tahap yang dilewati tidak ikut dibuka.
  */
 export async function tahapKembali(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     /** Alasan opsional untuk jejak audit. */
@@ -645,7 +644,7 @@ async function reschedulePendingTahapJadwal(
  * Jadwal tahap `pending` berikutnya disusun ulang berantai.
  */
 export async function tahapSkip(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     const alasan = String(params.alasan ?? '').trim();
@@ -689,7 +688,7 @@ export async function tahapSkip(knex: Knex, ctx: EprocCtx, params: Record<string
  * Batalkan lewati (skipped → pending) + susun ulang jadwal pending.
  */
 export async function tahapUnskip(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!UUID_RE.test(paketId) || !UUID_RE.test(tahapId)) throw errValidate(PROCESS_MSG.TAHAP_REQUIRED);
@@ -729,11 +728,11 @@ export async function tahapUnskip(knex: Knex, ctx: EprocCtx, params: Record<stri
  * Katalog md_tahap + flag sudah dipakai di paket (untuk dialog sisip).
  */
 export async function tahapKatalog(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     if (!UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);
 
-    const paket = (await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first('paket_id')) as
+    const paket = (await knex('paket').where({ paket_id: paketId }).first('paket_id')) as
         | Record<string, unknown>
         | undefined;
     if (!paket) throw errValidate(PROCESS_MSG.PAKET_NOT_FOUND);
@@ -771,7 +770,7 @@ export async function tahapKatalog(knex: Knex, ctx: EprocCtx, params: Record<str
  * lalu susun ulang jadwal semua tahap `pending` (termasuk baris baru).
  */
 export async function tahapSisip(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const masterTahapId = String(params.tahap_id ?? '').trim();
     const afterIdRaw = params.after_paket_tahap_id != null ? String(params.after_paket_tahap_id).trim() : '';
@@ -779,7 +778,7 @@ export async function tahapSisip(knex: Knex, ctx: EprocCtx, params: Record<strin
     if (!UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);
     if (!UUID_RE.test(masterTahapId)) throw errValidate(PROCESS_MSG.TAHAP_KATALOG_NOT_FOUND);
 
-    const paket = (await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first('paket_id', 'paket_status')) as
+    const paket = (await knex('paket').where({ paket_id: paketId }).first('paket_id', 'paket_status')) as
         | Record<string, unknown>
         | undefined;
     if (!paket) throw errValidate(PROCESS_MSG.PAKET_NOT_FOUND);
@@ -850,7 +849,6 @@ export async function tahapSisip(knex: Knex, ctx: EprocCtx, params: Record<strin
         const stamp = trx.fn.now();
         await trx('paket_tahap').insert({
             paket_tahap_id: newId,
-            tenant_id: tenantId,
             paket_id: paketId,
             tahap_id: targetTahapId,
             paket_tahap_urutan: rows.length + 1,
@@ -896,13 +894,12 @@ export async function tahapSisip(knex: Knex, ctx: EprocCtx, params: Record<strin
     };
 }
 
-
 /**
  * Ringkasan generik satu tahap: info tahap + paket + data domain tahap (`evaluate` registry) + checklist tutup + hak aksi.
  * Tahap tanpa `evaluate` mengembalikan data kosong (panel generik).
  */
 export async function tahapRingkas(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);

@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — drop `tenant_id` pada `paket*`
+
+### Changed
+- Simpan header paket memakai `instansi_id` + stempel jabatan (`stampPaketWorkContext`). Anak `paket_*` tanpa `tenant_id`. Nomor paket dikunci per instansi+tahun.
+
 ## 2026-10-28 — tab 1 tanpa input jumlah
 
 ### Changed

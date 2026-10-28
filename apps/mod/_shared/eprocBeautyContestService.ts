@@ -12,15 +12,15 @@ import {
     validateJadwal,
 } from './eprocAanwijzingHelpers.js';
 import {
+    instansiOf,
     assertVendorActive,
     assertTahapOngoing,
     auditSafe as audit,
     isVendorActor,
     notifyVendorUser,
-    ownVendorId,
+    requireOwnVendorId,
     requireUuid,
     resolveActorVendor,
-    tenantOf,
     TAHAP_MSG,
     urlInVendorFolder,
     type TahapCtx as AanwijzingCtx,
@@ -76,7 +76,7 @@ async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string): Pr
     const row = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId, 't.tahap_kode': 'beauty_contest' })
+        .where({ 'pt.paket_tahap_id': paketTahapId, 't.tahap_kode': 'beauty_contest' })
         .first('pt.paket_id', 'pt.paket_tahap_id', 'pt.paket_tahap_status', 'p.tahun_anggaran', 'p.paket_status')) as TahapBc | undefined;
     if (!row) {
         throw errValidate(BC_MSG.TAHAP_NOT_FOUND);
@@ -86,7 +86,7 @@ async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string): Pr
 
 /** Sesi milik tenant (galat bila tidak ditemukan). */
 async function loadSesi(knex: Knex, tenantId: string, sesiId: string): Promise<Record<string, unknown>> {
-    const s = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: sesiId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const s = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: sesiId, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!s) {
         throw errValidate(BC_MSG.SESI_NOT_FOUND);
     }
@@ -98,8 +98,8 @@ async function assertSesiAkses(knex: Knex, ctx: BcCtx, sesi: Record<string, unkn
     if (!(await isVendorActor(knex, ctx.userId))) {
         return;
     }
-    const own = await ownVendorId(knex, ctx.userId);
-    if (!own || String(sesi.vendor_id ?? '') !== own) {
+    const own = await requireOwnVendorId(knex, ctx.userId, BC_MSG.OWN_ONLY);
+    if (String(sesi.vendor_id ?? '') !== own) {
         throw errValidate(BC_MSG.OWN_ONLY);
     }
 }
@@ -107,9 +107,9 @@ async function assertSesiAkses(knex: Knex, ctx: BcCtx, sesi: Record<string, unkn
 /** Penyedia peserta paket: diundang ∪ paket_vendor (id string). */
 async function pesertaPaketIds(knex: Knex, tenantId: string, paketId: string): Promise<Set<string>> {
     const res = await knex.raw(
-        `SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND tenant_id = ?
-         UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ? AND tenant_id = ?`,
-        [paketId, tenantId, paketId, tenantId],
+        `SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND instansi_id = ?
+         UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ?`,
+        [paketId, tenantId, paketId],
     );
     return new Set(((res.rows ?? []) as { vendor_id: string }[]).map((r) => String(r.vendor_id)));
 }
@@ -117,17 +117,14 @@ async function pesertaPaketIds(knex: Knex, tenantId: string, paketId: string): P
 /** Daftar tahap beauty contest → baris sesi (satu baris per penyedia) + kartu ringkasan (mengikuti filter kecuali status). */
 export async function sesiList(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 10);
     const keyword = String(params.keyword ?? '').trim();
     const tahun = Number(params.tahun) || null;
     const status = String(params.status ?? '').trim().toLowerCase();
     const paketId = String(params.paket_id ?? '').trim();
     const vendorActor = await isVendorActor(knex, ctx.userId);
-    const ownId = vendorActor ? await ownVendorId(knex, ctx.userId) : null;
-    if (vendorActor && !ownId) {
-        throw errValidate(BC_MSG.OWN_ONLY);
-    }
+    const ownId = vendorActor ? await requireOwnVendorId(knex, ctx.userId, BC_MSG.OWN_ONLY) : null;
 
     /** Dasar query: sesi + tahap + paket + penyedia + kehadiran/skor sesi. */
     const base = () => {
@@ -136,7 +133,7 @@ export async function sesiList(knex: Knex, ctx: BcCtx, params: Record<string, un
             .join('paket as p', 'p.paket_id', 'pt.paket_id')
             .leftJoin('vendor as v', 'v.vendor_id', 's.vendor_id')
             .leftJoin('beauty_contest as b', 'b.beauty_contest_sesi_id', 's.beauty_contest_sesi_id')
-            .where({ 's.tenant_id': tenantId });
+            .where({ 's.instansi_id': tenantId });
         q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'p.paket_kode', 's.sesi_nomor', 'v.vendor_nama']);
         if (tahun) q = q.andWhere('p.tahun_anggaran', tahun);
         if (paketId) q = q.andWhere('pt.paket_id', paketId);
@@ -184,7 +181,7 @@ export async function sesiList(knex: Knex, ctx: BcCtx, params: Record<string, un
     const tahunRows = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.tenant_id': tenantId, 't.tahap_kode': 'beauty_contest' })
+        .where({ 't.tahap_kode': 'beauty_contest' })
         .whereNotNull('p.tahun_anggaran')
         .distinct('p.tahun_anggaran')
         .orderBy('p.tahun_anggaran', 'desc')) as { tahun_anggaran: number }[];
@@ -197,7 +194,7 @@ export async function sesiList(knex: Knex, ctx: BcCtx, params: Record<string, un
 
 /** Sesi terpilih satu tahap: aktif (terbaru) → selesai terbaru → null (dibatalkan tidak dipilih otomatis). */
 async function pilihSesiTahap(knex: Knex, tenantId: string, paketTahapId: string, vendorId: string | null): Promise<Record<string, unknown> | null> {
-    let q = knex('beauty_contest_sesi').where({ paket_tahap_id: paketTahapId, tenant_id: tenantId }).whereNot('sesi_status', 'dibatalkan');
+    let q = knex('beauty_contest_sesi').where({ paket_tahap_id: paketTahapId, instansi_id: tenantId }).whereNot('sesi_status', 'dibatalkan');
     if (vendorId) q = q.andWhere('vendor_id', vendorId);
     const rows = (await q.orderBy('created_at', 'desc')) as Record<string, unknown>[];
     return rows.find((r) => isSesiAktif(r.sesi_status)) ?? rows[0] ?? null;
@@ -209,9 +206,9 @@ async function pilihSesiTahap(knex: Knex, tenantId: string, paketTahapId: string
  */
 export async function sesiGet(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const vendorActor = await isVendorActor(knex, ctx.userId);
-    const ownId = vendorActor ? await ownVendorId(knex, ctx.userId) : null;
+    const ownId = vendorActor ? await requireOwnVendorId(knex, ctx.userId, BC_MSG.OWN_ONLY) : null;
 
     const sesiParam = String(params.beauty_contest_sesi_id ?? '').trim();
     let sesi: Record<string, unknown> | null = null;
@@ -223,8 +220,10 @@ export async function sesiGet(knex: Knex, ctx: BcCtx, params: Record<string, unk
     } else {
         tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, BC_MSG.REQUIRED_FIELD));
         // Own-data: penyedia hanya boleh membuka tahap paket yang ia ikuti (undangan/apply).
-        if (vendorActor) {
-            const ikut = ownId ? await knex('tender_undangan').where({ paket_id: tahap.paket_id, vendor_id: ownId, tenant_id: tenantId }).first('vendor_id') : undefined;
+        if (vendorActor && ownId) {
+            const ikut = await knex('tender_undangan')
+                .where({ paket_id: tahap.paket_id, vendor_id: ownId, instansi_id: tenantId })
+                .first('vendor_id');
             if (!ikut) {
                 throw errValidate(TAHAP_MSG.BUKAN_PESERTA);
             }
@@ -242,7 +241,7 @@ export async function sesiGet(knex: Knex, ctx: BcCtx, params: Record<string, unk
         .join('vendor as v', 'v.vendor_id', 's.vendor_id')
         .leftJoin('vendor_detail as vd', 'vd.vendor_id', 'v.vendor_id')
         .leftJoin('beauty_contest as b', 'b.beauty_contest_sesi_id', 's.beauty_contest_sesi_id')
-        .where('s.tenant_id', tenantId)
+        .where('s.instansi_id', tenantId)
         .select(
             's.beauty_contest_sesi_id',
             's.sesi_status',
@@ -273,7 +272,7 @@ export async function sesiGet(knex: Knex, ctx: BcCtx, params: Record<string, unk
 
     const vendor = (await knex('vendor').where({ vendor_id: sesi.vendor_id }).first('vendor_id', 'vendor_nama')) as Record<string, unknown> | undefined;
     const berkas = await knex('beauty_contest_berkas')
-        .where({ beauty_contest_sesi_id: sesi.beauty_contest_sesi_id, tenant_id: tenantId })
+        .where({ beauty_contest_sesi_id: sesi.beauty_contest_sesi_id, instansi_id: tenantId })
         .orderBy('created_at', 'desc')
         .select('beauty_contest_berkas_id', 'berkas_jenis', 'berkas_nama', 'berkas_url', 'created_at');
     return { sesi: { ...sesi, vendor_nama: vendor?.vendor_nama ?? null }, ...dasar, peserta, kehadiran, berkas };
@@ -306,7 +305,7 @@ function nilaiSesi(params: Record<string, unknown>) {
  */
 export async function sesiUpsert(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const sesiParam = String(params.beauty_contest_sesi_id ?? '').trim();
 
     if (sesiParam) {
@@ -333,7 +332,7 @@ export async function sesiUpsert(knex: Knex, ctx: BcCtx, params: Record<string, 
     }
     const values = nilaiSesi(params);
     const aktif = await knex('beauty_contest_sesi')
-        .where({ paket_tahap_id: tahap.paket_tahap_id, vendor_id: vendorId, tenant_id: tenantId })
+        .where({ paket_tahap_id: tahap.paket_tahap_id, vendor_id: vendorId, instansi_id: tenantId })
         .whereIn('sesi_status', ['dijadwalkan', 'berlangsung'])
         .first('beauty_contest_sesi_id');
     if (aktif) {
@@ -344,10 +343,10 @@ export async function sesiUpsert(knex: Knex, ctx: BcCtx, params: Record<string, 
         // Urut nomor per tenant+tahun, dikunci agar tidak bentrok saat dibuat bersamaan.
         const tahun = Number(tahap.tahun_anggaran) || new Date().getFullYear();
         await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`bc:${tenantId}:${String(tahun)}`]);
-        const row = (await trx('beauty_contest_sesi').where({ tenant_id: tenantId }).whereRaw('sesi_nomor LIKE ?', [`BC-${String(tahun)}-%`]).count({ c: '*' }).first()) as { c?: string | number };
+        const row = (await trx('beauty_contest_sesi').where({ instansi_id: tenantId }).whereRaw('sesi_nomor LIKE ?', [`BC-${String(tahun)}-%`]).count({ c: '*' }).first()) as { c?: string | number };
         await trx('beauty_contest_sesi').insert({
             beauty_contest_sesi_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_tahap_id: tahap.paket_tahap_id,
             vendor_id: vendorId,
             sesi_nomor: formatBcNomor(tahun, Number(row?.c ?? 0) + 1),
@@ -365,7 +364,7 @@ export async function sesiUpsert(knex: Knex, ctx: BcCtx, params: Record<string, 
 /** Batalkan sesi yang masih dijadwalkan: jadi riwayat, penyedia boleh dibuatkan sesi baru. */
 export async function sesiBatal(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const alasan = needText(params.alasan ?? params.dibatalkan_alasan, BC_MSG.BATAL_ALASAN);
     const sesi = await loadSesi(knex, tenantId, requireUuid(params.beauty_contest_sesi_id, BC_MSG.REQUIRED_FIELD));
     assertBolehDibatalkan(sesi.sesi_status);
@@ -383,7 +382,7 @@ export async function sesiBatal(knex: Knex, ctx: BcCtx, params: Record<string, u
 /** Mulai (dijadwalkan → berlangsung) atau selesaikan (berlangsung → selesai) sesi dari ruang kerja. */
 export async function sesiTransisi(knex: Knex, ctx: BcCtx, params: Record<string, unknown>, aksi: 'mulai' | 'selesai') {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const sesi = await loadSesi(knex, tenantId, requireUuid(params.beauty_contest_sesi_id, BC_MSG.REQUIRED_FIELD));
     const baru = nextSesiStatus(sesi.sesi_status, aksi);
     // Sesi hanya boleh dimulai saat tahap berjalan; menyelesaikan tidak bergantung status tahap.
@@ -413,7 +412,7 @@ async function ensurePesertaRow(knex: Knex, ctx: BcCtx, tenantId: string, sesi: 
     const id = randomUUID();
     await knex('beauty_contest').insert({
         beauty_contest_id: id,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         paket_tahap_id: sesi.paket_tahap_id,
         beauty_contest_sesi_id: sesi.beauty_contest_sesi_id,
         vendor_id: sesi.vendor_id,
@@ -433,7 +432,7 @@ async function resolveBaris(knex: Knex, ctx: BcCtx, tenantId: string, params: Re
         sesi = await loadSesi(knex, tenantId, requireUuid(params.beauty_contest_sesi_id, BC_MSG.REQUIRED_FIELD));
         id = await ensurePesertaRow(knex, ctx, tenantId, sesi);
     }
-    const row = (await knex('beauty_contest').where({ beauty_contest_id: id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const row = (await knex('beauty_contest').where({ beauty_contest_id: id, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!row) {
         throw errValidate(BC_MSG.PESERTA_NOT_FOUND);
     }
@@ -447,7 +446,7 @@ async function resolveBaris(knex: Knex, ctx: BcCtx, tenantId: string, params: Re
 /** Kirim kehadiran (penyedia: miliknya; staf: atas nama penyedia sesi) dengan keterangan + bukti; menunggu verifikasi. */
 export async function presensiSet(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const sesi = await loadSesi(knex, tenantId, requireUuid(params.beauty_contest_sesi_id, BC_MSG.REQUIRED_FIELD));
     assertSesiBisaDiubah(sesi.sesi_status);
     // Penyedia hanya untuk sesinya sendiri; staf mengisi atas nama penyedia sesi.
@@ -479,7 +478,7 @@ export async function presensiSet(knex: Knex, ctx: BcCtx, params: Record<string,
 /** Panitia memverifikasi kehadiran: hadir / tidak hadir / ditolak (+ alasan); baris dibuat bila penyedia belum mengirim. */
 export async function presensiVerifikasi(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const status = pickEnum(params.status, PRESENSI_STATUS.filter((s) => s !== 'menunggu'), 'hadir', BC_MSG.STATUS_INVALID);
     const alasan = String(params.alasan ?? '').trim();
     requireAlasanFor(status, alasan);
@@ -502,7 +501,7 @@ export async function presensiVerifikasi(knex: Knex, ctx: BcCtx, params: Record<
 /** Panitia mengisi skor penyedia (opsional, ≥ 0) dan catatan/slot presentasi; baris dibuat bila belum ada. */
 export async function skorSet(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { id, sesi, row } = await resolveBaris(knex, ctx, tenantId, params);
     // Sesi dibatalkan tidak dinilai; sesi selesai masih boleh dikoreksi nilainya sebelum tahap ditutup.
     if (String(sesi.sesi_status) === 'dibatalkan') {
@@ -529,16 +528,15 @@ function bolehPaparan(sesi: Record<string, unknown>, jenis: unknown): boolean {
 /** Unggah berkas: `untuk=bukti` hanya mengembalikan URL (bukti presensi); selain itu disimpan sebagai berkas sesi. */
 export async function berkasUpload(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const sesi = await loadSesi(knex, tenantId, requireUuid(params.beauty_contest_sesi_id, BC_MSG.REQUIRED_FIELD));
     const info = validateVendorUpload('lampiran', params.file_name, params.file);
     // Penyedia: hanya bukti kehadiran, atau bahan paparan bila sesinya E-Beauty Contest yang masih aktif; folder penyedia sendiri.
     const vendorActor = await isVendorActor(knex, ctx.userId);
-    const ownId = vendorActor ? await ownVendorId(knex, ctx.userId) : null;
+    const ownId = vendorActor ? await requireOwnVendorId(knex, ctx.userId, BC_MSG.OWN_ONLY) : null;
     const untukBukti = String(params.untuk ?? '') === 'bukti';
     if (vendorActor) {
-        const milikSendiri = !!ownId && ownId === String(sesi.vendor_id);
-        if (!milikSendiri || (!untukBukti && !bolehPaparan(sesi, params.jenis))) {
+        if (ownId !== String(sesi.vendor_id) || (!untukBukti && !bolehPaparan(sesi, params.jenis))) {
             throw errValidate(BC_MSG.OWN_ONLY);
         }
     }
@@ -550,7 +548,7 @@ export async function berkasUpload(knex: Knex, ctx: BcCtx, params: Record<string
     const id = randomUUID();
     await knex('beauty_contest_berkas').insert({
         beauty_contest_berkas_id: id,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         beauty_contest_sesi_id: sesi.beauty_contest_sesi_id,
         berkas_jenis: pickEnum(params.jenis, BC_BERKAS_JENIS, 'berita_acara', 'Jenis berkas tidak dikenal.'),
         berkas_nama: optText(params.nama, 255) ?? nama,
@@ -564,19 +562,19 @@ export async function berkasUpload(knex: Knex, ctx: BcCtx, params: Record<string
 /** Hapus berkas sesi. */
 export async function berkasDelete(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.beauty_contest_berkas_id, BC_MSG.REQUIRED_FIELD);
     // Penyedia hanya boleh menghapus bahan paparan miliknya pada sesi E-Beauty Contest yang masih aktif.
     if (await isVendorActor(knex, ctx.userId)) {
-        const berkas = (await knex('beauty_contest_berkas').where({ beauty_contest_berkas_id: id, tenant_id: tenantId }).first('beauty_contest_sesi_id', 'berkas_jenis')) as Record<string, unknown> | undefined;
+        const berkas = (await knex('beauty_contest_berkas').where({ beauty_contest_berkas_id: id, instansi_id: tenantId }).first('beauty_contest_sesi_id', 'berkas_jenis')) as Record<string, unknown> | undefined;
         if (!berkas) throw errValidate(BC_MSG.BERKAS_NOT_FOUND);
         const sesi = await loadSesi(knex, tenantId, String(berkas.beauty_contest_sesi_id));
-        const ownId = await ownVendorId(knex, ctx.userId);
-        if (!ownId || ownId !== String(sesi.vendor_id) || !bolehPaparan(sesi, berkas.berkas_jenis)) {
+        const ownId = await requireOwnVendorId(knex, ctx.userId, BC_MSG.OWN_ONLY);
+        if (ownId !== String(sesi.vendor_id) || !bolehPaparan(sesi, berkas.berkas_jenis)) {
             throw errValidate(BC_MSG.OWN_ONLY);
         }
     }
-    const n = await knex('beauty_contest_berkas').where({ beauty_contest_berkas_id: id, tenant_id: tenantId }).del();
+    const n = await knex('beauty_contest_berkas').where({ beauty_contest_berkas_id: id, instansi_id: tenantId }).del();
     if (!n) {
         throw errValidate(BC_MSG.BERKAS_NOT_FOUND);
     }
@@ -594,7 +592,7 @@ export async function dataList(): Promise<unknown[]> {
  */
 export async function setupGet(knex: Knex, ctx: BcCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const sesiParam = String(params.beauty_contest_sesi_id ?? '').trim();
     const sesi = sesiParam ? await loadSesi(knex, tenantId, requireUuid(sesiParam, BC_MSG.REQUIRED_FIELD)) : null;
     const tahap = await loadTahap(knex, tenantId, requireUuid(sesi ? sesi.paket_tahap_id : params.paket_tahap_id, BC_MSG.REQUIRED_FIELD));
@@ -604,9 +602,9 @@ export async function setupGet(knex: Knex, ctx: BcCtx, params: Record<string, un
     const res = await knex.raw(
         `SELECT v.vendor_id, v.vendor_nama
            FROM vendor v
-          WHERE v.tenant_id = ? AND v.vendor_status = 'active' AND v.vendor_id IN (
-                SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND tenant_id = ?
-                UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ? AND tenant_id = ?)
+          WHERE v.instansi_id = ? AND v.vendor_status = 'active' AND v.vendor_id IN (
+                SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND instansi_id = ?
+                UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ?)
             AND NOT EXISTS (
                 SELECT 1 FROM beauty_contest_sesi s
                  WHERE s.paket_tahap_id = ? AND s.vendor_id = v.vendor_id AND s.sesi_status IN ('dijadwalkan', 'berlangsung'))
@@ -623,7 +621,7 @@ export async function setupGet(knex: Knex, ctx: BcCtx, params: Record<string, un
 
     const bahan = sesi
         ? await knex('beauty_contest_berkas')
-              .where({ beauty_contest_sesi_id: sesi.beauty_contest_sesi_id, tenant_id: tenantId })
+              .where({ beauty_contest_sesi_id: sesi.beauty_contest_sesi_id, instansi_id: tenantId })
               .whereIn('berkas_jenis', ['lampiran', 'materi'])
               .orderBy('created_at', 'asc')
               .select('beauty_contest_berkas_id', 'berkas_nama as nama', 'berkas_url as url', 'created_at')

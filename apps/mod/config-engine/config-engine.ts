@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
     listUserJabatanForRequest,
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
@@ -31,11 +31,10 @@ const CONFIG_ENGINE_MSG = {
     SAVED: 'Konfigurasi mesin pengadaan berhasil disimpan.',
 } as const;
 
-/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorTenantId(knex, ctx.userId, params);
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorInstansiId(knex, ctx.userId, params);
 }
-
 
 /** Pastikan tabel domain ada. */
 async function assertTable(knex: Knex, table: string): Promise<void> {
@@ -107,21 +106,21 @@ function viewFromRow(row: Record<string, unknown> | undefined): ConfigView {
 
 /** Ambil baris config tenant (atau undefined). */
 async function fetchRow(knex: Knex, tenantId: string): Promise<Record<string, unknown> | undefined> {
-    const row = await knex('tenant_config').where({ tenant_id: tenantId }).first();
+    const row = await knex('tenant_config').where({ instansi_id: tenantId }).first();
     return row as Record<string, unknown> | undefined;
 }
 
 /** Ringkasan buka modul. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<ConfigView> {
     await assertTable(knex, 'tenant_config');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     return viewFromRow(await fetchRow(knex, tenantId));
 }
 
 /** Ambil konfigurasi tenant sesi. */
 async function configGet(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<ConfigView> {
     await assertTable(knex, 'tenant_config');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     return viewFromRow(await fetchRow(knex, tenantId));
 }
 
@@ -164,7 +163,7 @@ function extensionsFromParams(params: Record<string, unknown>): Record<string, u
 /** Upsert konfigurasi tenant sesi. */
 async function configUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'tenant_config');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = assertValidFlags(flagsInputFromParams(params));
     const incomingExt = extensionsFromParams(params);
 
@@ -188,7 +187,7 @@ async function configUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown
         tenantConfigId = randomUUID();
         await knex('tenant_config').insert({
             tenant_config_id: tenantConfigId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             tenant_config_json: json,
             created_by: ctx.userId,
             updated_by: ctx.userId,

@@ -296,7 +296,7 @@ async function userAssignedOnRequestApproval(
     const hit = (await knex(`${WF_TABLE.tasks} as t`)
         .join(`${WF_TABLE.instances} as i`, 'i.id', 't.instance_id')
         .where({
-            't.tenant_id': tenantId,
+            't.instansi_id': tenantId,
             't.assigned_user_id': userId,
             'i.workflow_key': wfKey,
         })
@@ -522,7 +522,7 @@ async function applyOrganisasiAndUnit(
 
     if (orgId && hasOrgTable) {
         const org = await knex(STR_TABLE.organisasi)
-            .where({ organisasi_id: orgId, tenant_id: tenantId })
+            .where({ organisasi_id: orgId, instansi_id: tenantId })
             .first('organisasi_id', 'organisasi_kode', 'instansi_id');
         if (!org) {
             throw errValidate(REQUEST_MSG.UNIT_NOT_FOUND);
@@ -800,7 +800,7 @@ async function replaceSetCalonVendors(
             }
             if (hasVendorTable) {
                 const vendor = await trx('vendor')
-                    .where({ vendor_id: vendorId, tenant_id: opts.configTenantId })
+                    .where({ vendor_id: vendorId, instansi_id: opts.configTenantId })
                     .first();
                 if (!vendor) {
                     throw errValidate(REQUEST_MSG.VENDOR_NOT_FOUND);
@@ -1166,7 +1166,7 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
     if (row.metode_id && (await knex.schema.hasTable(MD_TABLE.metode))) {
         metode =
             ((await knex(MD_TABLE.metode)
-                .where({ metode_id: row.metode_id, tenant_id: configTenantId })
+                .where({ metode_id: row.metode_id, instansi_id: configTenantId })
                 .first()) as Record<string, unknown> | undefined) ?? null;
     }
 
@@ -1197,7 +1197,7 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
     if (row.jenis_pengadaan_id && (await knex.schema.hasTable(MD_TABLE.jenisPengadaan))) {
         jenisPengadaan =
             ((await knex(MD_TABLE.jenisPengadaan)
-                .where({ jenis_pengadaan_id: row.jenis_pengadaan_id, tenant_id: configTenantId })
+                .where({ jenis_pengadaan_id: row.jenis_pengadaan_id, instansi_id: configTenantId })
                 .first()) as Record<string, unknown> | undefined) ?? null;
     }
 
@@ -1213,7 +1213,7 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
     const unitOrgId = row.pengusul_organisasi_id || row.organisasi_id;
     if (!unitNama && unitOrgId && (await knex.schema.hasTable(STR_TABLE.organisasi))) {
         const org = await knex(STR_TABLE.organisasi)
-            .where({ organisasi_id: unitOrgId, tenant_id: configTenantId })
+            .where({ organisasi_id: unitOrgId, instansi_id: configTenantId })
             .first('organisasi_nama');
         unitNama = org?.organisasi_nama ? String(org.organisasi_nama) : null;
     }
@@ -1250,7 +1250,7 @@ export async function requestGet(knex: Knex, ctx: Ctx, params: Record<string, un
             .join('paket as p', 'p.paket_id', 'i.paket_id')
             .join('request_lingkup_item as li', 'li.request_lingkup_item_id', 's.request_lingkup_item_id')
             .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
-            .where({ 'l.request_id': requestId, 'p.tenant_id': configTenantId })
+            .where({ 'l.request_id': requestId })
             .groupBy('p.paket_id', 'p.paket_kode', 'p.paket_judul', 'p.paket_status')
             .select(
                 knex.raw('p.paket_id AS proc_req_id'),
@@ -1345,7 +1345,7 @@ export async function requestInsert(knex: Knex, ctx: Ctx, params: Record<string,
     const deskripsi = String(params.request_deskripsi ?? '').trim() || null;
 
     if (metodeId && (await knex.schema.hasTable(MD_TABLE.metode))) {
-        const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId, tenant_id: configTenantId }).first();
+        const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId, instansi_id: configTenantId }).first();
         if (!metode) {
             throw errValidate(REQUEST_MSG.METODE_REQUIRED);
         }
@@ -1519,7 +1519,7 @@ export async function requestUpdate(knex: Knex, ctx: Ctx, params: Record<string,
         patch.metode_id = parseOptionalUuid(params.metode_id);
         if (patch.metode_id && (await knex.schema.hasTable(MD_TABLE.metode))) {
             const metode = await knex(MD_TABLE.metode)
-                .where({ metode_id: patch.metode_id, tenant_id: configTenantId })
+                .where({ metode_id: patch.metode_id, instansi_id: configTenantId })
                 .first();
             if (!metode) {
                 throw errValidate(REQUEST_MSG.METODE_REQUIRED);
@@ -1661,7 +1661,7 @@ export async function requestSubmit(knex: Knex, ctx: Ctx, params: Record<string,
 
     let metodeKode = '';
     if (metodeId && (await knex.schema.hasTable(MD_TABLE.metode))) {
-        const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId, tenant_id: configTenantId }).first();
+        const metode = await knex(MD_TABLE.metode).where({ metode_id: metodeId, instansi_id: configTenantId }).first();
         if (!metode) {
             throw errValidate(REQUEST_MSG.METODE_REQUIRED);
         }
@@ -1864,7 +1864,7 @@ export async function requestVendorAdd(knex: Knex, ctx: Ctx, params: Record<stri
     if (!(await knex.schema.hasTable('vendor'))) {
         throw errValidate(REQUEST_MSG.VENDOR_NOT_FOUND);
     }
-    const vendor = await knex('vendor').where({ vendor_id: vendorId, tenant_id: configTenantId }).first();
+    const vendor = await knex('vendor').where({ vendor_id: vendorId, instansi_id: configTenantId }).first();
     if (!vendor) {
         throw errValidate(REQUEST_MSG.VENDOR_NOT_FOUND);
     }
@@ -2063,7 +2063,7 @@ export async function requestMetodePicklist(knex: Knex, ctx: Ctx, params: Record
     const work = await workOf(knex, ctx, params);
     const configTenantId = work.config_tenant_id;
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex(MD_TABLE.metode).where({ tenant_id: configTenantId });
+    let q = knex(MD_TABLE.metode).where({ instansi_id: configTenantId });
     if (await knex.schema.hasColumn(MD_TABLE.metode, 'metode_aktif')) {
         q = q.andWhere({ metode_aktif: true });
     }
@@ -2085,7 +2085,7 @@ export async function requestJenisPengadaanPicklist(knex: Knex, ctx: Ctx, params
     const work = await workOf(knex, ctx, params);
     const configTenantId = work.config_tenant_id;
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex(table).where({ tenant_id: configTenantId });
+    let q = knex(table).where({ instansi_id: configTenantId });
     q = applyKeywordIlike(q, keyword, ['jenis_pengadaan_nama']);
     const rows = await q
         .clone()
@@ -2104,7 +2104,7 @@ export async function requestJenisKontrakPicklist(knex: Knex, ctx: Ctx, params: 
     const work = await workOf(knex, ctx, params);
     const configTenantId = work.config_tenant_id;
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex(table).where({ tenant_id: configTenantId });
+    let q = knex(table).where({ instansi_id: configTenantId });
     q = applyKeywordIlike(q, keyword, ['jenis_kontrak_kode', 'jenis_kontrak']);
     const rows = await q
         .clone()
@@ -2128,7 +2128,7 @@ export async function requestVendorPicklist(knex: Knex, ctx: Ctx, params: Record
     const work = await workOf(knex, ctx, params);
     const configTenantId = work.config_tenant_id;
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex('vendor').where({ tenant_id: configTenantId, vendor_status: 'active' });
+    let q = knex('vendor').where({ instansi_id: configTenantId, vendor_status: 'active' });
     q = applyKeywordIlike(q, keyword, ['vendor_nama', 'vendor_npwp']);
     const rows = await q
         .clone()

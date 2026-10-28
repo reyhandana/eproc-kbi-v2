@@ -83,7 +83,7 @@ export async function loadSanggahInput(c: StageContext): Promise<SanggahInput> {
                 await knex.raw(
                     `SELECT s.sanggah_id, v.vendor_nama, s.sanggah_alasan, s.sanggah_status, s.sanggah_tindak_lanjut
                        FROM sanggah s JOIN vendor v ON v.vendor_id = s.vendor_id
-                      WHERE s.paket_id = ? AND s.tenant_id = ? ORDER BY s.created_at DESC`,
+                      WHERE s.paket_id = ? AND s.instansi_id = ? ORDER BY s.created_at DESC`,
                     [paketId, tenantId],
                 )
             ).rows as Record<string, unknown>[],

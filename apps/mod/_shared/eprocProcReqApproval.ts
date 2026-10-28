@@ -66,7 +66,7 @@ export async function syncProcReqApproval(
         }
         const instance = (await trx('approval_instance')
             .where({
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 approval_instance_tipe_dokumen: PROC_REQ_TIPE_DOKUMEN,
                 approval_instance_dokumen_id: String(row.proc_req_id),
             })
@@ -84,7 +84,7 @@ export async function syncProcReqApproval(
         let approver = String(actorUserId ?? '').trim();
         if (approver === '') {
             const last = (await trx('approval_tugas')
-                .where({ tenant_id: tenantId, approval_instance_id: instance.approval_instance_id })
+                .where({ instansi_id: tenantId, approval_instance_id: instance.approval_instance_id })
                 .whereIn('approval_tugas_status', [...TUGAS_DIPUTUSKAN])
                 .orderBy('updated_at', 'desc')
                 .first()) as Record<string, unknown> | undefined;
@@ -100,7 +100,7 @@ export async function syncProcReqApproval(
             patch.approved_by = approver;
         }
         const paketId = String(row.proc_req_id ?? row.paket_id);
-        await trx('paket').where({ paket_id: paketId, tenant_id: tenantId }).update(patch);
+        await trx('paket').where({ paket_id: paketId }).update(patch);
         // Publish dari review: isi tanggal pengumuman/mulai agar siap masuk modul paket.
         if (decision.next === 'published' && (await trx.schema.hasTable('paket_detail'))) {
             const now = trx.fn.now();
@@ -116,7 +116,6 @@ export async function syncProcReqApproval(
             } else {
                 await trx('paket_detail').insert({
                     paket_id: paketId,
-                    tenant_id: tenantId,
                     created_by: approver,
                     ...detailPatch,
                 });
@@ -124,7 +123,6 @@ export async function syncProcReqApproval(
         }
         if (await trx.schema.hasTable('paket_status_history')) {
             await trx('paket_status_history').insert({
-                tenant_id: tenantId,
                 paket_id: paketId,
                 status_dari: String(row.proc_req_status ?? row.paket_status),
                 status_ke: decision.next,
@@ -168,7 +166,7 @@ export async function loadProcReqAktivitas(
         const rows = (await knex('audit_log as a')
             .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
             .where({
-                'a.tenant_id': tenantId,
+                'a.instansi_id': tenantId,
                 'a.audit_log_tipe_entitas': 'proc_req',
                 'a.audit_log_id_entitas': procReqId,
             })
@@ -251,7 +249,7 @@ export async function loadRequestPaketAktivitas(knex: Knex, tenantId: string, re
         .join('paket as p', 'p.paket_id', 'i.paket_id')
         .join('request_lingkup_item as li', 'li.request_lingkup_item_id', 's.request_lingkup_item_id')
         .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
-        .where({ 'l.request_id': requestId, 'p.tenant_id': tenantId })
+        .where({ 'l.request_id': requestId })
         .distinct('p.paket_id', 'p.paket_kode')) as { paket_id: string; paket_kode: string | null }[];
 
     const out: JourneyAktivitas[] = [];
@@ -270,7 +268,7 @@ export async function loadRequestPaketAktivitas(knex: Knex, tenantId: string, re
         if (hasAudit) {
             const rows = (await knex('audit_log as a')
                 .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
-                .where({ 'a.tenant_id': tenantId, 'a.audit_log_id_entitas': paketId })
+                .where({ 'a.instansi_id': tenantId, 'a.audit_log_id_entitas': paketId })
                 .whereIn('a.audit_log_tipe_entitas', ['proc_req', 'paket'])
                 .whereIn('a.audit_log_aksi', Object.keys(AUDIT_PAKET_PERJALANAN))
                 .select('a.audit_log_aksi', 'a.audit_log_waktu', 'u.nama as aktor_nama')) as Record<string, unknown>[];
@@ -293,7 +291,7 @@ export async function loadRequestPaketAktivitas(knex: Knex, tenantId: string, re
         if (hasHistory) {
             const rows = (await knex('paket_status_history as h')
                 .leftJoin('fw_users as u', 'u.user_id', 'h.user_id')
-                .where({ 'h.tenant_id': tenantId, 'h.paket_id': paketId })
+                .where({ 'h.paket_id': paketId })
                 .whereIn('h.status_ke', Object.keys(PAKET_STATUS_PERJALANAN))
                 .select('h.status_ke', 'h.created_at', 'u.nama as aktor_nama')) as Record<string, unknown>[];
             for (const r of rows) {
@@ -311,7 +309,7 @@ export async function loadRequestPaketAktivitas(knex: Knex, tenantId: string, re
         if (hasTahap) {
             const rows = (await knex('paket_tahap as t')
                 .leftJoin('md_tahap as mt', 'mt.tahap_id', 't.tahap_id')
-                .where({ 't.tenant_id': tenantId, 't.paket_id': paketId })
+                .where({ 't.paket_id': paketId })
                 .whereIn('t.paket_tahap_status', ['ongoing', 'closed'])
                 .orderBy('t.paket_tahap_urutan', 'asc')
                 .select(

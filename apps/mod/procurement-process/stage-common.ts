@@ -68,7 +68,7 @@ export async function fetchTahap(
     tahapId: string,
     expectedKode: string | null = null,
 ) {
-    const paket = (await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first('paket_id', 'paket_status')) as
+    const paket = (await knex('paket').where({ paket_id: paketId }).first('paket_id', 'paket_status')) as
         | Record<string, unknown>
         | undefined;
     if (!paket) throw errValidate(PROCESS_MSG.PAKET_NOT_FOUND);
@@ -141,8 +141,7 @@ export async function loadStageContext(
     expectedKode: string | null = null,
 ): Promise<StageContext & { metodeNama: string | null }> {
     const { tahap, kode } = await fetchTahap(knex, tenantId, paketId, tahapId, expectedKode);
-    const paket = (await knex('paket')
-        .where({ paket_id: paketId, tenant_id: tenantId })
+    const paket = (await knex('paket').where({ paket_id: paketId })
         .first('paket_id', 'paket_kode', 'paket_judul', 'paket_status', 'metode_id')) as Record<string, unknown>;
     const metode = paket.metode_id
         ? await safe(
@@ -176,9 +175,9 @@ export async function pesertaPaket(
     const res = await knex.raw(
         `SELECT v.vendor_id, v.vendor_nama
            FROM vendor v
-          WHERE v.tenant_id = ? AND v.vendor_id IN (
-                SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND tenant_id = ?
-                UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ? AND tenant_id = ?)
+          WHERE v.instansi_id = ? AND v.vendor_id IN (
+                SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND instansi_id = ?
+                UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ?)
           ORDER BY v.vendor_nama ASC`,
         [tenantId, paketId, tenantId, paketId, tenantId],
     );

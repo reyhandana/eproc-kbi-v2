@@ -20,7 +20,7 @@ async function assertTables(c: VendorStageContext): Promise<void> {
  */
 async function findSesi(c: VendorStageContext): Promise<Record<string, unknown> | null> {
     const rows = (await c.knex('beauty_contest_sesi')
-        .where({ paket_tahap_id: c.paketTahapId, tenant_id: c.tenantId, vendor_id: c.vendorId })
+        .where({ paket_tahap_id: c.paketTahapId, instansi_id: c.tenantId, vendor_id: c.vendorId })
         .whereNot('sesi_status', 'dibatalkan')
         .orderBy('created_at', 'desc')
         .select('beauty_contest_sesi_id', 'sesi_nomor', 'sesi_keterangan', 'sesi_mulai', 'sesi_selesai', 'sesi_metode', 'sesi_lokasi', 'sesi_link', 'sesi_map_url', 'sesi_pic', 'sesi_pic_wa', 'sesi_catatan', 'sesi_status')) as Record<string, unknown>[];
@@ -47,7 +47,7 @@ export async function sesiGet(c: VendorStageContext) {
         .where({ beauty_contest_sesi_id: s.beauty_contest_sesi_id })
         .first('beauty_contest_jadwal as jadwal', 'beauty_contest_presensi_status as status', 'beauty_contest_presensi_waktu as waktu', 'beauty_contest_presensi_keterangan as keterangan', 'beauty_contest_presensi_bukti_url as bukti_url', 'beauty_contest_presensi_alasan as alasan')) as Record<string, unknown> | undefined) ?? null;
     const berkas = await c.knex('beauty_contest_berkas')
-        .where({ beauty_contest_sesi_id: s.beauty_contest_sesi_id, tenant_id: c.tenantId })
+        .where({ beauty_contest_sesi_id: s.beauty_contest_sesi_id, instansi_id: c.tenantId })
         .orderBy('created_at', 'desc')
         .select('berkas_jenis as jenis', 'berkas_nama as nama', 'berkas_url as url', 'created_at');
     const { beauty_contest_sesi_id: _id, ...sesi } = s;
@@ -74,7 +74,7 @@ export async function presensi(c: VendorStageContext) {
     if (!found) {
         await c.knex('beauty_contest').insert({
             beauty_contest_id: id,
-            tenant_id: c.tenantId,
+            instansi_id: c.tenantId,
             paket_tahap_id: c.paketTahapId,
             beauty_contest_sesi_id: s.beauty_contest_sesi_id,
             vendor_id: c.vendorId,

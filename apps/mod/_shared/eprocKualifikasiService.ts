@@ -28,13 +28,13 @@ import {
 import { optText } from './eprocAanwijzingHelpers.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import {
+    instansiOf,
     auditSafe as audit,
     isVendorActor,
     notifyPaketPic,
     notifyVendorUser,
-    ownVendorId,
+    requireOwnVendorId,
     requireUuid,
-    tenantOf,
     urlInVendorFolder,
     TAHAP_MSG,
     type TahapCtx,
@@ -81,7 +81,7 @@ async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string, kod
     const row = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId, 't.tahap_kode': kode })
+        .where({ 'pt.paket_tahap_id': paketTahapId, 't.tahap_kode': kode })
         .first('pt.paket_tahap_id', 'pt.paket_id', 'pt.paket_tahap_status', 't.tahap_id', 'p.paket_judul', 'p.paket_kode', 'p.paket_status', 'p.tahun_anggaran')) as
         | { paket_tahap_id: string; paket_id: string; paket_tahap_status: string; tahap_id: string; paket_judul: string; paket_kode: string; paket_status: string; tahun_anggaran: number | null }
         | undefined;
@@ -98,7 +98,7 @@ function paketOf(t: { paket_id: string; paket_judul: string; paket_kode: string;
 
 /** Pengaturan kualifikasi satu paket-tahap (null bila belum dibuat). */
 async function loadKual(knex: Knex, tenantId: string, paketTahapId: string): Promise<Record<string, unknown> | null> {
-    return ((await knex('kualifikasi').where({ paket_tahap_id: paketTahapId, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined) ?? null;
+    return ((await knex('kualifikasi').where({ paket_tahap_id: paketTahapId, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined) ?? null;
 }
 
 /** Pengaturan harus ada dan belum selesai (galat ramah bila tidak). */
@@ -117,7 +117,7 @@ async function defaultGrade(knex: Knex, tenantId: string, kode: KualifikasiKode)
     if (!(await knex.schema.hasTable('tenant_config'))) {
         return passingGradeFromConfig(null, kode);
     }
-    const row = (await knex('tenant_config').where({ tenant_id: tenantId }).first('tenant_config_json')) as { tenant_config_json?: unknown } | undefined;
+    const row = (await knex('tenant_config').where({ instansi_id: tenantId }).first('tenant_config_json')) as { tenant_config_json?: unknown } | undefined;
     const raw = row?.tenant_config_json;
     let cfg: Record<string, unknown> | null = null;
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
@@ -135,7 +135,7 @@ async function defaultGrade(knex: Knex, tenantId: string, kode: KualifikasiKode)
 /** Kriteria penilaian tahap ini (dikelola di master tahap). */
 async function loadKriteria(knex: Knex, tenantId: string, tahapId: string) {
     return (await knex(MD_TABLE.kriteriaEvaluasi)
-        .where({ tenant_id: tenantId, tahap_id: tahapId })
+        .where({ instansi_id: tenantId, tahap_id: tahapId })
         .orderBy('created_at', 'asc')
         .select('kriteria_evaluasi_id', 'kriteria_nama', 'kriteria_bobot', 'kriteria_kategori')) as { kriteria_evaluasi_id: string; kriteria_nama: string; kriteria_bobot: string | number | null; kriteria_kategori: string | null }[];
 }
@@ -143,7 +143,7 @@ async function loadKriteria(knex: Knex, tenantId: string, tahapId: string) {
 /** Id penyedia peserta paket: undangan/apply (`tender_undangan`, sama dengan gerbang penyedia) ∪ yang sudah punya baris penilaian. */
 async function loadPesertaIds(knex: Knex, tenantId: string, paketId: string, kualifikasiId: string | null): Promise<Set<string>> {
     const ids = new Set<string>();
-    for (const r of (await knex('tender_undangan').where({ paket_id: paketId, tenant_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(String(r));
+    for (const r of (await knex('tender_undangan').where({ paket_id: paketId, instansi_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(String(r));
     if (kualifikasiId) {
         for (const r of (await knex('kualifikasi_peserta').where({ kualifikasi_id: kualifikasiId }).pluck('vendor_id')) as string[]) ids.add(String(r));
     }
@@ -152,7 +152,7 @@ async function loadPesertaIds(knex: Knex, tenantId: string, paketId: string, kua
 
 /** Penyedia wajib terdaftar pada paket (undangan/apply) untuk membuka tahap. */
 async function assertIkut(knex: Knex, tenantId: string, paketId: string, vendorId: string): Promise<void> {
-    const ikut = await knex('tender_undangan').where({ paket_id: paketId, vendor_id: vendorId, tenant_id: tenantId }).first('vendor_id');
+    const ikut = await knex('tender_undangan').where({ paket_id: paketId, vendor_id: vendorId, instansi_id: tenantId }).first('vendor_id');
     if (!ikut) {
         throw errValidate(TAHAP_MSG.BUKAN_PESERTA);
     }
@@ -160,11 +160,7 @@ async function assertIkut(knex: Knex, tenantId: string, paketId: string, vendorI
 
 /** vendor_id penyedia pemanggil (galat bila akun belum terhubung ke penyedia). */
 async function requireOwnVendor(knex: Knex, ctx: KualCtx): Promise<string> {
-    const own = await ownVendorId(knex, ctx.userId);
-    if (!own) {
-        throw errValidate(KUAL_MSG.OWN_ONLY);
-    }
-    return own;
+    return requireOwnVendorId(knex, ctx.userId, KUAL_MSG.OWN_ONLY);
 }
 
 /** Baris peserta (dibuat bila belum ada) untuk satu penyedia pada pengaturan ini. */
@@ -174,7 +170,7 @@ async function ensurePeserta(knex: Knex, ctx: KualCtx, tenantId: string, kualifi
         return found;
     }
     const id = randomUUID();
-    await knex('kualifikasi_peserta').insert({ kualifikasi_peserta_id: id, tenant_id: tenantId, kualifikasi_id: kualifikasiId, vendor_id: vendorId, created_by: ctx.userId, updated_by: ctx.userId });
+    await knex('kualifikasi_peserta').insert({ kualifikasi_peserta_id: id, instansi_id: tenantId, kualifikasi_id: kualifikasiId, vendor_id: vendorId, created_by: ctx.userId, updated_by: ctx.userId });
     return (await knex('kualifikasi_peserta').where({ kualifikasi_peserta_id: id }).first()) as Record<string, unknown>;
 }
 
@@ -184,7 +180,7 @@ async function ensurePeserta(knex: Knex, ctx: KualCtx, tenantId: string, kualifi
  */
 export async function kualifikasiList(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parseKualFilter(params.status);
@@ -197,14 +193,15 @@ export async function kualifikasiList(knex: Knex, ctx: KualCtx, params: Record<s
         let q = knex('paket_tahap as pt')
             .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
             .join('paket as p', 'p.paket_id', 'pt.paket_id')
+            .where('p.instansi_id', tenantId)
             .leftJoin('kualifikasi as k', 'k.paket_tahap_id', 'pt.paket_tahap_id')
-            .where('pt.tenant_id', tenantId)
+            
             .where('t.tahap_kode', kode)
             .whereNotIn('p.paket_status', ['draft', 'dibatalkan']);
         if (tahun > 0) q = q.where('p.tahun_anggaran', tahun);
         if (vendorActor) {
             // Pengaturan 'draft' belum dibuka ke penyedia (ambang lulus dan catatan internal masih tertutup).
-            q = q.whereNotNull('k.kualifikasi_id').whereNot('k.kualifikasi_status', 'draft').whereIn('p.paket_id', knex('tender_undangan').where({ vendor_id: ownId, tenant_id: tenantId }).select('paket_id'));
+            q = q.whereNotNull('k.kualifikasi_id').whereNot('k.kualifikasi_status', 'draft').whereIn('p.paket_id', knex('tender_undangan').where({ vendor_id: ownId, instansi_id: tenantId }).select('paket_id'));
         }
         return applyKeywordIlike(q, keyword, ['p.paket_judul', 'p.paket_kode', 'k.kualifikasi_nomor']);
     };
@@ -227,7 +224,7 @@ export async function kualifikasiList(knex: Knex, ctx: KualCtx, params: Record<s
         'k.kualifikasi_mulai',
         'k.kualifikasi_selesai',
         'k.kualifikasi_status',
-        knex.raw('(SELECT COUNT(*)::int FROM tender_undangan tu WHERE tu.paket_id = p.paket_id AND tu.tenant_id = pt.tenant_id) AS jumlah_peserta'),
+        knex.raw('(SELECT COUNT(*)::int FROM tender_undangan tu WHERE tu.paket_id = p.paket_id) AS jumlah_peserta'),
         knex.raw("(SELECT COUNT(*)::int FROM kualifikasi_peserta kp WHERE kp.kualifikasi_id = k.kualifikasi_id AND kp.kualifikasi_peserta_hasil = 'lolos') AS jumlah_lolos"),
         knex.raw("(SELECT COUNT(*)::int FROM kualifikasi_peserta kp WHERE kp.kualifikasi_id = k.kualifikasi_id AND kp.kualifikasi_peserta_hasil = 'gugur') AS jumlah_gugur"),
         knex.raw("(SELECT COUNT(*)::int FROM kualifikasi_peserta kp WHERE kp.kualifikasi_id = k.kualifikasi_id AND kp.kualifikasi_peserta_hasil = 'menunggu') AS jumlah_menunggu"),
@@ -250,7 +247,7 @@ export async function kualifikasiList(knex: Knex, ctx: KualCtx, params: Record<s
     const tahunRows = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where('pt.tenant_id', tenantId)
+        
         .where('t.tahap_kode', kode)
         .whereNotNull('p.tahun_anggaran')
         .distinct('p.tahun_anggaran')
@@ -271,7 +268,7 @@ export async function kualifikasiList(knex: Knex, ctx: KualCtx, params: Record<s
 /** Detail kualifikasi satu paket-tahap. Staf: pengaturan, kriteria, seluruh peserta + nilai + dokumen. Penyedia: hasil dan dokumen sendiri. */
 export async function kualifikasiGet(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     const paket = paketOf(tahap);
     const kualAsli = await loadKual(knex, tenantId, tahap.paket_tahap_id);
@@ -304,7 +301,7 @@ export async function kualifikasiGet(knex: Knex, ctx: KualCtx, params: Record<st
     const kriteria = await loadKriteria(knex, tenantId, tahap.tahap_id);
     const ids = [...(await loadPesertaIds(knex, tenantId, tahap.paket_id, kual ? String(kual.kualifikasi_id) : null))];
     const vendors = ids.length
-        ? ((await knex('vendor as v').leftJoin('vendor_detail as vd', 'vd.vendor_id', 'v.vendor_id').whereIn('v.vendor_id', ids).where('v.tenant_id', tenantId).orderBy('v.vendor_nama', 'asc').select('v.vendor_id', 'v.vendor_nama', 'v.vendor_alamat', 'vd.vendor_nib')) as Record<string, unknown>[])
+        ? ((await knex('vendor as v').leftJoin('vendor_detail as vd', 'vd.vendor_id', 'v.vendor_id').whereIn('v.vendor_id', ids).where('v.instansi_id', tenantId).orderBy('v.vendor_nama', 'asc').select('v.vendor_id', 'v.vendor_nama', 'v.vendor_alamat', 'vd.vendor_nib')) as Record<string, unknown>[])
         : [];
     const pesertaRows = kual ? ((await knex('kualifikasi_peserta').where({ kualifikasi_id: kual.kualifikasi_id })) as Record<string, unknown>[]) : [];
     const byVendor = new Map(pesertaRows.map((p) => [String(p.vendor_id), p]));
@@ -340,7 +337,7 @@ export async function kualifikasiGet(knex: Knex, ctx: KualCtx, params: Record<st
 export async function kualifikasiUpsert(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     const existing = await loadKual(knex, tenantId, tahap.paket_tahap_id);
     if (!canSetupKualifikasi(tahap.paket_status, existing?.kualifikasi_status)) {
@@ -382,10 +379,10 @@ export async function kualifikasiUpsert(knex: Knex, ctx: KualCtx, params: Record
         const tahun = Number(tahap.tahun_anggaran) || new Date().getFullYear();
         await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`${kode}:${tenantId}:${String(tahun)}`]);
         // Urutan dari nomor tertinggi (bukan jumlah baris) agar tidak menerbitkan ulang nomor yang pernah dipakai.
-        const row = (await trx('kualifikasi').where({ tenant_id: tenantId }).whereRaw('kualifikasi_nomor LIKE ?', [`${awalanNomor(kode, tahun)}%`]).select(trx.raw("COALESCE(MAX(CAST(substring(kualifikasi_nomor FROM '[0-9]+$') AS integer)), 0) AS maks")).first()) as { maks?: string | number };
+        const row = (await trx('kualifikasi').where({ instansi_id: tenantId }).whereRaw('kualifikasi_nomor LIKE ?', [`${awalanNomor(kode, tahun)}%`]).select(trx.raw("COALESCE(MAX(CAST(substring(kualifikasi_nomor FROM '[0-9]+$') AS integer)), 0) AS maks")).first()) as { maks?: string | number };
         await trx('kualifikasi').insert({
             kualifikasi_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_tahap_id: tahap.paket_tahap_id,
             kualifikasi_nomor: formatKualifikasiNomor(kode, tahun, Number(row?.maks ?? 0) + 1),
             ...values,
@@ -430,7 +427,7 @@ export async function cekBisaTutup(knex: Knex, tenantId: string, paketTahapId: s
 export async function nilaiSet(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     const kual = assertBisaDinilai(await loadKual(knex, tenantId, tahap.paket_tahap_id));
     const vendorId = requireUuid(params.vendor_id, KUAL_MSG.REQUIRED_FIELD);
@@ -469,7 +466,7 @@ export async function nilaiSet(knex: Knex, ctx: KualCtx, params: Record<string, 
                 await trx('kualifikasi_nilai')
                     .insert({
                         kualifikasi_nilai_id: randomUUID(),
-                        tenant_id: tenantId,
+                        instansi_id: tenantId,
                         kualifikasi_peserta_id: pid,
                         kriteria_evaluasi_id: n.kid,
                         kualifikasi_nilai_kriteria_nama: n.k.kriteria_nama,
@@ -518,7 +515,7 @@ export async function nilaiSet(knex: Knex, ctx: KualCtx, params: Record<string, 
 export async function keputusanSet(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     const kual = assertBisaDinilai(await loadKual(knex, tenantId, tahap.paket_tahap_id));
     if (!canKeputusanKualifikasi(kual.kualifikasi_status)) {
@@ -556,7 +553,7 @@ export async function dokumenUpload(knex: Knex, ctx: KualCtx, params: Record<str
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(KUAL_MSG.VENDOR_ONLY);
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -585,7 +582,7 @@ export async function dokumenUpload(knex: Knex, ctx: KualCtx, params: Record<str
     const id = randomUUID();
     await knex('kualifikasi_dokumen').insert({
         kualifikasi_dokumen_id: id,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         kualifikasi_id: kual.kualifikasi_id,
         vendor_id: own,
         kualifikasi_dokumen_jenis: optText(params.jenis, 100),
@@ -602,11 +599,11 @@ export async function dokumenUpload(knex: Knex, ctx: KualCtx, params: Record<str
 /** Hapus dokumen kualifikasi. Penyedia: miliknya selama masih boleh diubah; panitia: dokumen mana pun selama belum selesai. */
 export async function dokumenDelete(knex: Knex, ctx: KualCtx, params: Record<string, unknown>, kode: KualifikasiKode) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, KUAL_MSG.REQUIRED_FIELD), kode);
     const kual = assertBisaDinilai(await loadKual(knex, tenantId, tahap.paket_tahap_id));
     const id = requireUuid(params.kualifikasi_dokumen_id, KUAL_MSG.REQUIRED_FIELD);
-    const doc = (await knex('kualifikasi_dokumen').where({ kualifikasi_dokumen_id: id, kualifikasi_id: kual.kualifikasi_id, tenant_id: tenantId }).first('vendor_id')) as { vendor_id: string } | undefined;
+    const doc = (await knex('kualifikasi_dokumen').where({ kualifikasi_dokumen_id: id, kualifikasi_id: kual.kualifikasi_id, instansi_id: tenantId }).first('vendor_id')) as { vendor_id: string } | undefined;
     if (!doc) {
         throw errValidate(KUAL_MSG.DOKUMEN_NOT_FOUND);
     }

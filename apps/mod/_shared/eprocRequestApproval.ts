@@ -125,7 +125,7 @@ export async function syncRequestApproval(
 
         const instance = (await trx(WF_TABLE.instances)
             .where({
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 workflow_key: workflowKeyForTipeDokumen(REQUEST_TIPE_DOKUMEN),
                 entity_id: String(row.request_id),
             })
@@ -145,7 +145,7 @@ export async function syncRequestApproval(
         let approver = String(actorUserId ?? '').trim();
         if (approver === '') {
             const last = (await trx(WF_TABLE.tasks)
-                .where({ tenant_id: tenantId, instance_id: instance.id })
+                .where({ instansi_id: tenantId, instance_id: instance.id })
                 .where({ status: 'COMPLETED' })
                 .orderBy('updated_at', 'desc')
                 .first()) as Record<string, unknown> | undefined;
@@ -227,7 +227,7 @@ export async function loadRequestApprovalAktivitas(knex: Knex, tenantId: string,
     const rows = (await knex('audit_log as a')
         .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
         .where({
-            'a.tenant_id': tenantId,
+            'a.instansi_id': tenantId,
             'a.audit_log_tipe_entitas': 'request',
             'a.audit_log_id_entitas': requestId,
         })

@@ -20,8 +20,8 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** Tenant konfigurasi dari instansi aktif actor. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
     return dashboardTenantOf(knex, ctx.userId, params, 'Data sesi tidak ditemukan. Silakan masuk ulang.');
 }
 
@@ -37,7 +37,7 @@ const dashboardPermintaanModule = {
             if (key === 'picklist.user_instansi') {
                 return dashboardInstansiPicklist(knex, ctx.userId);
             }
-            const tenantId = await tenantOf(knex, ctx, payload);
+            const tenantId = await instansiOf(knex, ctx, payload);
             if (key === 'data.list') return getPermintaanOptions(knex, tenantId, ctx.userId, payload);
             if (key === 'stats.summary') return getPermintaanSummary(knex, tenantId, ctx.userId, payload);
             if (key === 'list.monitoring') return getPermintaanMonitoring(knex, tenantId, ctx.userId, payload);

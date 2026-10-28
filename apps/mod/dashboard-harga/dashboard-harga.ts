@@ -21,8 +21,8 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** Tenant konfigurasi dari instansi aktif actor. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
     return dashboardTenantOf(knex, ctx.userId, params, 'Data sesi tidak ditemukan. Silakan masuk ulang.');
 }
 
@@ -38,7 +38,7 @@ const dashboardHargaModule = {
             if (key === 'picklist.user_instansi') {
                 return dashboardInstansiPicklist(knex, ctx.userId);
             }
-            const tenantId = await tenantOf(knex, ctx, payload);
+            const tenantId = await instansiOf(knex, ctx, payload);
             if (key === 'data.list') return getHargaOptions(knex, tenantId, payload);
             if (key === 'stats.summary') return getHargaSummary(knex, tenantId, payload);
             if (key === 'item.compare') return getHargaCompare(knex, tenantId, payload);

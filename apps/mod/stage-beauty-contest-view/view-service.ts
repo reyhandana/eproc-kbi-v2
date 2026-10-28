@@ -1,20 +1,20 @@
 import type { Knex } from 'knex';
-import { requireUuid, tenantOf, type TahapCtx } from '../_shared/eprocTahapContext.js';
+import {instansiOf, requireUuid, type TahapCtx } from '../_shared/eprocTahapContext.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { METODE_LABEL, VIEW_MSG, durasiMenit, ringkasanBaView } from './view-helpers.js';
 
 /** Detail baca-saja satu sesi beauty contest: informasi, jadwal, aktual, penyedia, kehadiran, penilaian, berkas, berita acara. */
 export async function viewGet(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const sid = requireUuid(params.beauty_contest_sesi_id, VIEW_MSG.REQUIRED);
 
-    const s = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: sid, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const s = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: sid, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!s) throw errValidate(VIEW_MSG.NOT_FOUND);
 
     // Tahap + paket induk (waktu aktual buka/tutup tahap).
     const tahap = (await knex('paket_tahap as pt')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.paket_tahap_id': s.paket_tahap_id, 'pt.tenant_id': tenantId })
+        .where({ 'pt.paket_tahap_id': s.paket_tahap_id })
         .first('pt.paket_id', 'pt.paket_tahap_status', 'pt.paket_tahap_dibuka_pada', 'pt.paket_tahap_ditutup_pada', 'p.paket_kode', 'p.paket_judul')) as Record<string, unknown> | undefined;
     if (!tahap) throw errValidate(VIEW_MSG.NOT_FOUND);
 
@@ -25,17 +25,17 @@ export async function viewGet(knex: Knex, ctx: TahapCtx, params: Record<string, 
         .first('v.vendor_id', 'v.vendor_nama', 'v.vendor_alamat', 'vd.vendor_nib')) as Record<string, unknown> | undefined;
 
     // Kehadiran + penilaian penyedia pada sesi ini (baris beauty_contest 1:1 sesi).
-    const b = (await knex('beauty_contest').where({ beauty_contest_sesi_id: sid, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const b = (await knex('beauty_contest').where({ beauty_contest_sesi_id: sid, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
 
     const berkas = (await knex('beauty_contest_berkas')
-        .where({ beauty_contest_sesi_id: sid, tenant_id: tenantId })
+        .where({ beauty_contest_sesi_id: sid, instansi_id: tenantId })
         .orderBy('created_at', 'asc')
         .select('beauty_contest_berkas_id', 'berkas_jenis', 'berkas_nama', 'berkas_url', 'created_at')) as Record<string, unknown>[];
 
     // Berita acara (tabel baru dari skrip 256 → tolerir bila belum ada).
     let ba: Record<string, unknown> = { ada: false };
     if (await knex.schema.hasTable('beauty_contest_ba')) {
-        const r = (await knex('beauty_contest_ba').where({ beauty_contest_sesi_id: sid, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+        const r = (await knex('beauty_contest_ba').where({ beauty_contest_sesi_id: sid, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
         if (r) {
             const file = r.beauty_contest_berkas_id
                 ? ((await knex('beauty_contest_berkas').where({ beauty_contest_berkas_id: r.beauty_contest_berkas_id }).first('berkas_nama', 'berkas_url')) as Record<string, unknown> | undefined)

@@ -16,7 +16,7 @@ async function loadFppmklScores(
     }
 
     const rows = await knex('fppmkl')
-        .where({ tenant_id: tenantId, paket_id: paketId })
+        .where({ instansi_id: tenantId, paket_id: paketId })
         .whereNotNull('fppmkl_skor_total')
         .select('vendor_id', 'fppmkl_skor_total', 'fppmkl_status', 'fppmkl_kuesioner');
 

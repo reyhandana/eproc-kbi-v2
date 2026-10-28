@@ -78,7 +78,7 @@ export async function getVendorHomeSummaryLive(
     }
 
     const vendorRow = (await knex('vendor')
-        .where({ tenant_id: tenantId, vendor_id: vendorId })
+        .where({ instansi_id: tenantId, vendor_id: vendorId })
         .first()) as
         | { vendor_nama?: string; vendor_npwp?: string; vendor_status?: string }
         | undefined;
@@ -147,12 +147,12 @@ export async function getVendorHomeSummaryLive(
     let undanganTotal = 0;
     if (await knex.schema.hasTable('tender_undangan')) {
         const totalRow = (await knex('tender_undangan')
-            .where({ tenant_id: tenantId, vendor_id: vendorId })
+            .where({ instansi_id: tenantId, vendor_id: vendorId })
             .count('* as c')
             .first()) as Record<string, unknown> | undefined;
         undanganTotal = num(totalRow);
         const weekRow = (await knex('tender_undangan')
-            .where({ tenant_id: tenantId, vendor_id: vendorId })
+            .where({ instansi_id: tenantId, vendor_id: vendorId })
             .where('tender_undangan_diundang_pada', '>=', knex.raw("now() - interval '7 days'"))
             .count('* as c')
             .first()) as Record<string, unknown> | undefined;
@@ -171,7 +171,7 @@ export async function getVendorHomeSummaryLive(
         const rows = (await knex('tender_undangan as tu')
             .join('paket as p', 'p.paket_id', 'tu.paket_id')
             .leftJoin('paket_detail as pd', 'pd.paket_id', 'p.paket_id')
-            .where('tu.tenant_id', tenantId)
+            .where('tu.instansi_id', tenantId)
             .andWhere('tu.vendor_id', vendorId)
             .orderBy('tu.tender_undangan_diundang_pada', 'desc')
             .limit(5)
@@ -257,7 +257,7 @@ export async function getVendorHomeSummaryLive(
     let kontrakNilai = 0;
     if (await knex.schema.hasTable('contract')) {
         const row = (await knex('contract')
-            .where({ tenant_id: tenantId, vendor_id: vendorId, contract_status: 'active' })
+            .where({ instansi_id: tenantId, vendor_id: vendorId, contract_status: 'active' })
             .count('* as c')
             .sum('contract_nilai as nilai')
             .first()) as Record<string, unknown> | undefined;
@@ -269,7 +269,7 @@ export async function getVendorHomeSummaryLive(
     let aktivitas: VendorHomeSummary['aktivitas'] = [];
     if (await knex.schema.hasTable('vendor_riwayat')) {
         const rows = (await knex('vendor_riwayat')
-            .where({ tenant_id: tenantId, vendor_id: vendorId })
+            .where({ instansi_id: tenantId, vendor_id: vendorId })
             .orderBy('created_at', 'desc')
             .limit(5)
             .select('vendor_riwayat_kejadian', 'vendor_riwayat_catatan', 'created_at')) as {

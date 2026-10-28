@@ -46,13 +46,13 @@ export async function resolvePermintaanScope(
     if (groups.some((group) => ['developer', 'admin-sistem', 'tim-pengadaan', 'approver'].includes(String(group)))) {
         return resolveOrganisationScope(groups, []);
     }
-    // user_jabatan tanpa tenant_id — filter lewat organisasi.tenant_id
+    // user_jabatan tanpa instansi_id — filter lewat organisasi.instansi_id
     const organisationIds =
         (await knex.schema.hasTable('user_jabatan')) && (await knex.schema.hasTable('organisasi'))
             ? ((await knex('user_jabatan as uj')
                   .join('organisasi as o', 'o.organisasi_id', 'uj.organisasi_id')
                   .where({ 'uj.user_id': userId, 'uj.active': 1 })
-                  .where('o.tenant_id', tenantId)
+                  .where('o.instansi_id', tenantId)
                   .where('uj.waktu_mulai', '<=', knex.fn.now())
                   .where((builder) =>
                       builder.whereNull('uj.waktu_selesai').orWhere('uj.waktu_selesai', '>=', knex.fn.now()),
@@ -97,7 +97,7 @@ function applyFilter(
     return query;
 }
 
-/** Query PR tenant-wide lewat organisasi — request tidak punya tenant_id (skrip 386). */
+/** Query PR tenant-wide lewat organisasi — request tidak punya instansi_id (skrip 386). */
 function requestByTenant(knex: Knex, tenantId: string): Knex.QueryBuilder {
     return knex('request as r')
         .join('organisasi as o', 'o.organisasi_id', 'r.organisasi_id')
@@ -117,7 +117,7 @@ function requestQuery(
     let query = requestByTenant(knex, tenantId);
     if (tables.md_metode) {
         query = query.leftJoin('md_metode as mm', function joinMetode() {
-            this.on('mm.metode_id', '=', 'r.metode_id').andOn('mm.tenant_id', '=', 'o.tenant_id');
+            this.on('mm.metode_id', '=', 'r.metode_id').andOn('mm.instansi_id', '=', 'o.instansi_id');
         });
     }
     applyScope(query, scope);
@@ -168,11 +168,11 @@ export async function getPermintaanOptionsLive(
     const organisationIds = (await base.clone().whereNotNull('r.organisasi_id').distinct('r.organisasi_id').pluck('r.organisasi_id')) as string[];
     const methodIds = (await base.clone().whereNotNull('r.metode_id').distinct('r.metode_id').pluck('r.metode_id')) as string[];
     const organisations = tables.organisasi && organisationIds.length
-        ? ((await knex('organisasi').where({ tenant_id: tenantId }).whereIn('organisasi_id', organisationIds)
+        ? ((await knex('organisasi').where({ instansi_id: tenantId }).whereIn('organisasi_id', organisationIds)
             .orderBy('organisasi_nama').select('organisasi_id', 'organisasi_nama')) as LiveOptions['organisasi'])
         : [];
     const methods = tables.md_metode && methodIds.length
-        ? ((await knex('md_metode').where({ tenant_id: tenantId }).whereIn('metode_id', methodIds)
+        ? ((await knex('md_metode').where({ instansi_id: tenantId }).whereIn('metode_id', methodIds)
             .orderBy('metode_nama').select('metode_id', 'metode_nama')) as LiveOptions['metode'])
         : [];
     const statuses = (await base.clone().whereNotNull('r.request_status').distinct('r.request_status').orderBy('r.request_status')) as { request_status: string }[];

@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
+    instansiOf,
     auditSafe as audit,
     isVendorActor,
     notifyPaketPic,
     notifyVendorUser,
-    ownVendorId,
+    requireOwnVendorId,
     requireUuid,
-    tenantOf,
     TAHAP_MSG,
     urlInVendorFolder,
     type TahapCtx as AanwijzingCtx,
@@ -54,11 +54,7 @@ async function notifyVendor(knex: Knex, vendorId: string, judul: string, pesan: 
 
 /** vendor_id penyedia pemanggil (galat bila akun belum terhubung ke penyedia). */
 async function requireOwnVendor(knex: Knex, ctx: PnwCtx): Promise<string> {
-    const own = await ownVendorId(knex, ctx.userId);
-    if (!own) {
-        throw errValidate(SPH_MSG.OWN_ONLY);
-    }
-    return own;
+    return requireOwnVendorId(knex, ctx.userId, SPH_MSG.OWN_ONLY);
 }
 
 /** Ekspresi SQL status tahap SPH dari kolom penyedia_masuk & lengkap. */
@@ -67,13 +63,13 @@ const STATUS_EXPR = "CASE WHEN x.penyedia_masuk <= 0 THEN 'belum' WHEN x.lengkap
 /** Status tahap SPH versi penyedia: hanya dari penawaran dan pemeriksaan miliknya sendiri (tanpa data pesaing). */
 const STATUS_EXPR_SAYA = "CASE WHEN NOT x.saya_kirim THEN 'belum' WHEN x.saya_status = 'lengkap' THEN 'selesai' ELSE 'diperiksa' END";
 
-/** CTE penawaran terbaru tiap penyedia pada seluruh ronde paket (bindings: paket_id, tenant_id). */
+/** CTE penawaran terbaru tiap penyedia pada seluruh ronde paket (bindings: paket_id, instansi_id). */
 const LAST_CTE = `last AS (
     SELECT DISTINCT ON (s.vendor_id) s.*, r.bidding_ronde_label
       FROM bidding_submission s
       JOIN bidding_ronde r ON r.bidding_ronde_id = s.bidding_ronde_id
       JOIN paket_tahap pt ON pt.paket_tahap_id = r.paket_tahap_id
-     WHERE pt.paket_id = ? AND s.tenant_id = ?
+     WHERE pt.paket_id = ? AND s.instansi_id = ?
      ORDER BY s.vendor_id, s.bidding_submission_dikirim_pada DESC NULLS LAST
 )`;
 
@@ -98,7 +94,7 @@ async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string) {
     const row = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId, 't.tahap_kode': 'penawaran_harga' })
+        .where({ 'pt.paket_tahap_id': paketTahapId, 't.tahap_kode': 'penawaran_harga' })
         .first('pt.paket_tahap_id', 'pt.paket_id', 'pt.paket_tahap_status', 'p.paket_kode', 'p.paket_judul', 'p.paket_status', 'p.paket_hps', 'p.paket_pagu', 'p.tahun_anggaran')) as
         | { paket_tahap_id: string; paket_id: string; paket_tahap_status: string; paket_kode: string | null; paket_judul: string; paket_status: string; paket_hps: string | null; paket_pagu: string | null; tahun_anggaran: number | null }
         | undefined;
@@ -137,7 +133,7 @@ function assertEditable(sub: Record<string, unknown> | null, pem: Record<string,
 async function workContext(knex: Knex, ctx: PnwCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     const vendorId = requireUuid(params.vendor_id, PNW_MSG.REQUIRED_FIELD);
     const sub = await loadLastSubmission(knex, tenantId, tahap.paket_id, vendorId);
@@ -148,7 +144,7 @@ async function workContext(knex: Knex, ctx: PnwCtx, params: Record<string, unkno
 /** Daftar tahap pemasukan SPH lintas paket + kartu ringkasan (mengikuti filter kecuali status). */
 export async function tahapList(knex: Knex, ctx: PnwCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 10);
     const keyword = String(params.keyword ?? '').trim();
     const tahun = Number(params.tahun) || null;
@@ -163,17 +159,18 @@ export async function tahapList(knex: Knex, ctx: PnwCtx, params: Record<string, 
                  (SELECT COUNT(DISTINCT s.vendor_id)::int FROM bidding_submission s
                     JOIN bidding_ronde r ON r.bidding_ronde_id = s.bidding_ronde_id
                     JOIN paket_tahap t2 ON t2.paket_tahap_id = r.paket_tahap_id
-                   WHERE t2.paket_id = pt.paket_id AND s.tenant_id = pt.tenant_id) AS penyedia_masuk,
+                   WHERE t2.paket_id = pt.paket_id) AS penyedia_masuk,
                  (SELECT COUNT(*)::int FROM penawaran_pemeriksaan pp WHERE pp.paket_tahap_id = pt.paket_tahap_id AND pp.pemeriksaan_status = 'lengkap') AS lengkap,
                  (SELECT COUNT(*)::int FROM penawaran_pemeriksaan pp WHERE pp.paket_tahap_id = pt.paket_tahap_id AND pp.pemeriksaan_status IN ('revisi', 'tidak_lengkap')) AS perlu_revisi,
                  EXISTS (SELECT 1 FROM bidding_submission s JOIN bidding_ronde r ON r.bidding_ronde_id = s.bidding_ronde_id
                           JOIN paket_tahap t3 ON t3.paket_tahap_id = r.paket_tahap_id
-                         WHERE t3.paket_id = pt.paket_id AND s.tenant_id = pt.tenant_id AND s.vendor_id = ?::uuid) AS saya_kirim,
+                         WHERE t3.paket_id = pt.paket_id AND s.vendor_id = ?::uuid) AS saya_kirim,
                  (SELECT pp.pemeriksaan_status FROM penawaran_pemeriksaan pp WHERE pp.paket_tahap_id = pt.paket_tahap_id AND pp.vendor_id = ?::uuid) AS saya_status
             FROM paket_tahap pt
             JOIN ${MD_TABLE.tahap} t ON t.tahap_id = pt.tahap_id
             JOIN paket p ON p.paket_id = pt.paket_id
-           WHERE pt.tenant_id = ? AND t.tahap_kode = 'penawaran_harga') AS x`,
+           WHERE t.tahap_kode = 'penawaran_harga'
+             AND p.instansi_id IN (SELECT instansi_id FROM instansi WHERE instansi_id = ?)) AS x`,
         [ownId, ownId, tenantId],
     );
     /** Filter dasar (tanpa status) dipakai juga untuk ringkasan. */
@@ -184,7 +181,7 @@ export async function tahapList(knex: Knex, ctx: PnwCtx, params: Record<string, 
         if (paketId) q = q.andWhere('x.paket_id', paketId);
         // Penyedia: hanya paket yang diikuti dan tahap yang sudah dimulai.
         if (vendorActor) {
-            q = q.whereIn('x.paket_id', knex('tender_undangan').where({ vendor_id: ownId, tenant_id: tenantId }).select('paket_id')).whereNot('x.paket_tahap_status', 'pending');
+            q = q.whereIn('x.paket_id', knex('tender_undangan').where({ vendor_id: ownId, instansi_id: tenantId }).select('paket_id')).whereNot('x.paket_tahap_status', 'pending');
         }
         return q;
     };
@@ -233,7 +230,7 @@ function assertTahapBerjalan(status: unknown): void {
 
 /** Penyedia wajib terdaftar pada paket (undangan/apply) untuk membuka tahap. */
 async function assertIkut(knex: Knex, tenantId: string, paketId: string, vendorId: string): Promise<void> {
-    const ikut = await knex('tender_undangan').where({ paket_id: paketId, vendor_id: vendorId, tenant_id: tenantId }).first('vendor_id');
+    const ikut = await knex('tender_undangan').where({ paket_id: paketId, vendor_id: vendorId, instansi_id: tenantId }).first('vendor_id');
     if (!ikut) {
         throw errValidate(TAHAP_MSG.BUKAN_PESERTA);
     }
@@ -247,7 +244,7 @@ async function tahapGetPenyedia(knex: Knex, ctx: PnwCtx, tenantId: string, tahap
         .leftJoin('bidding_ronde_peserta as p', function joinP() {
             this.on('p.bidding_ronde_id', '=', 'r.bidding_ronde_id').andOn('p.vendor_id', '=', knex.raw('?', [own]));
         })
-        .where({ 'r.paket_tahap_id': tahap.paket_tahap_id, 'r.tenant_id': tenantId })
+        .where({ 'r.paket_tahap_id': tahap.paket_tahap_id, 'r.instansi_id': tenantId })
         .orderBy('r.bidding_ronde_urutan', 'asc')
         .select(
             'r.bidding_ronde_id',
@@ -291,7 +288,7 @@ async function tahapGetPenyedia(knex: Knex, ctx: PnwCtx, tenantId: string, tahap
         .first('pemeriksaan_status as status', 'pemeriksaan_alasan as alasan', 'diperiksa_pada')) as Record<string, unknown> | undefined) ?? null;
     // Daftar item paket sebagai kerangka rincian: hanya nama, spesifikasi, jumlah, satuan (harga satuan = HPS, rahasia).
     const itemPaket = (await knex.schema.hasTable('paket_item'))
-        ? await knex('paket_item').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).orderBy('urutan', 'asc').select('paket_item_id', 'nama', 'spesifikasi', 'qty', 'satuan')
+        ? await knex('paket_item').where({ paket_id: tahap.paket_id }).orderBy('urutan', 'asc').select('paket_item_id', 'nama', 'spesifikasi', 'qty', 'satuan')
         : [];
     return {
         peran: 'penyedia',
@@ -310,7 +307,7 @@ export async function penawaranDokumenUpload(knex: Knex, ctx: PnwCtx, params: Re
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SPH_MSG.VENDOR_ONLY);
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -318,7 +315,7 @@ export async function penawaranDokumenUpload(knex: Knex, ctx: PnwCtx, params: Re
     // Hanya peserta ronde yang sedang berjalan yang boleh mengunggah (cegah berkas yatim).
     const pesertaAktif = await knex('bidding_ronde as r')
         .join('bidding_ronde_peserta as p', 'p.bidding_ronde_id', 'r.bidding_ronde_id')
-        .where({ 'r.paket_tahap_id': tahap.paket_tahap_id, 'r.tenant_id': tenantId, 'r.bidding_ronde_status': 'ongoing', 'p.vendor_id': own, 'p.bidding_ronde_peserta_status': 'included' })
+        .where({ 'r.paket_tahap_id': tahap.paket_tahap_id, 'r.instansi_id': tenantId, 'r.bidding_ronde_status': 'ongoing', 'p.vendor_id': own, 'p.bidding_ronde_peserta_status': 'included' })
         .first('r.bidding_ronde_id');
     if (!pesertaAktif) {
         throw errValidate(SPH_MSG.BUKAN_PESERTA);
@@ -335,7 +332,7 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SPH_MSG.VENDOR_ONLY);
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -351,7 +348,7 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
         if (harga <= 0) {
             throw errValidate(SPH_MSG.RINCIAN_NOL);
         }
-        const idItem = new Set(((await knex('paket_item').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).pluck('paket_item_id')) as string[]).map(String));
+        const idItem = new Set(((await knex('paket_item').where({ paket_id: tahap.paket_id }).pluck('paket_item_id')) as string[]).map(String));
         for (const r of rincian) {
             if (r.paket_item_id !== null && !idItem.has(r.paket_item_id)) {
                 r.paket_item_id = null;
@@ -375,14 +372,14 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
 
     let submissionId = '';
     await knex.transaction(async (trx) => {
-        const ronde = (await trx('bidding_ronde').where({ bidding_ronde_id: rondeId, paket_tahap_id: tahap.paket_tahap_id, tenant_id: tenantId }).forUpdate().first()) as Record<string, unknown> | undefined;
+        const ronde = (await trx('bidding_ronde').where({ bidding_ronde_id: rondeId, paket_tahap_id: tahap.paket_tahap_id, instansi_id: tenantId }).forUpdate().first()) as Record<string, unknown> | undefined;
         if (!ronde) {
             throw errValidate(SPH_MSG.RONDE_NOT_FOUND);
         }
         const peserta = (await trx('bidding_ronde_peserta').where({ bidding_ronde_id: rondeId, vendor_id: own }).first('bidding_ronde_peserta_status')) as { bidding_ronde_peserta_status?: string } | undefined;
         // Ronde sebelumnya (urutan lebih kecil di tahap yang sama) untuk aturan ceiling/perbaikan harga.
         const prev = (await trx('bidding_ronde')
-            .where({ paket_tahap_id: tahap.paket_tahap_id, tenant_id: tenantId })
+            .where({ paket_tahap_id: tahap.paket_tahap_id, instansi_id: tenantId })
             .where('bidding_ronde_urutan', '<', Number(ronde.bidding_ronde_urutan))
             .orderBy('bidding_ronde_urutan', 'desc')
             .first('bidding_ronde_id', 'bidding_ronde_status')) as { bidding_ronde_id: string; bidding_ronde_status: string } | undefined;
@@ -417,7 +414,7 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
         // Mode terbuka: penawaran tidak disegel (terlihat panitia + boleh revisi sampai deadline).
         let disegel = true;
         if (await trx.schema.hasTable('bidding_pengaturan')) {
-            const cfg = (await trx('bidding_pengaturan').where({ paket_tahap_id: tahap.paket_tahap_id, tenant_id: tenantId }).first('bidding_pengaturan_kerahasiaan')) as
+            const cfg = (await trx('bidding_pengaturan').where({ paket_tahap_id: tahap.paket_tahap_id, instansi_id: tenantId }).first('bidding_pengaturan_kerahasiaan')) as
                 | { bidding_pengaturan_kerahasiaan?: string }
                 | undefined;
             if (cfg && Object.prototype.hasOwnProperty.call(cfg, 'bidding_pengaturan_kerahasiaan')) {
@@ -425,7 +422,7 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
             } else {
                 const metode = (await trx('paket as p')
                     .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
-                    .where({ 'p.paket_id': tahap.paket_id, 'p.tenant_id': tenantId })
+                    .where({ 'p.paket_id': tahap.paket_id })
                     .first('m.metode_kode')) as { metode_kode?: string } | undefined;
                 disegel = defaultKerahasiaanDariMetode(metode?.metode_kode) !== 'terbuka';
             }
@@ -438,11 +435,11 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
             await trx('bidding_submission_dokumen').where({ bidding_submission_id: submissionId }).del();
         } else {
             submissionId = randomUUID();
-            await trx('bidding_submission').insert({ bidding_submission_id: submissionId, tenant_id: tenantId, bidding_ronde_id: rondeId, vendor_id: own, bidding_submission_harga: harga, bidding_submission_tkdn: tkdn, bidding_submission_disegel: disegel, bidding_submission_dikirim_pada: now, created_by: ctx.userId, updated_by: ctx.userId, created_at: now, updated_at: now });
+            await trx('bidding_submission').insert({ bidding_submission_id: submissionId, instansi_id: tenantId, bidding_ronde_id: rondeId, vendor_id: own, bidding_submission_harga: harga, bidding_submission_tkdn: tkdn, bidding_submission_disegel: disegel, bidding_submission_dikirim_pada: now, created_by: ctx.userId, updated_by: ctx.userId, created_at: now, updated_at: now });
         }
         if (dokumen.length > 0) {
             await trx('bidding_submission_dokumen').insert(
-                dokumen.map((d) => ({ bidding_submission_dokumen_id: randomUUID(), tenant_id: tenantId, bidding_submission_id: submissionId, bidding_submission_dokumen_jenis: d.jenis, bidding_submission_dokumen_url: d.url, created_by: ctx.userId, updated_by: ctx.userId })),
+                dokumen.map((d) => ({ bidding_submission_dokumen_id: randomUUID(), instansi_id: tenantId, bidding_submission_id: submissionId, bidding_submission_dokumen_jenis: d.jenis, bidding_submission_dokumen_url: d.url, created_by: ctx.userId, updated_by: ctx.userId })),
             );
         }
         // Rincian dikirim → ganti seluruh rincian lama dalam transaksi yang sama (harga sudah dihitung dari total rincian).
@@ -452,7 +449,7 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
                 await trx('penawaran_rincian').insert(
                     rincian.map((r) => ({
                         penawaran_rincian_id: randomUUID(),
-                        tenant_id: tenantId,
+                        instansi_id: tenantId,
                         bidding_submission_id: submissionId,
                         paket_item_id: r.paket_item_id,
                         rincian_nama: r.nama,
@@ -502,7 +499,7 @@ export async function penawaranRincianImport(knex: Knex, ctx: PnwCtx, params: Re
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SPH_MSG.VENDOR_ONLY);
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -550,11 +547,11 @@ export async function penawaranRincianTemplate(knex: Knex, ctx: PnwCtx, params: 
     if (!(await isVendorActor(knex, ctx.userId))) {
         throw errValidate(SPH_MSG.VENDOR_ONLY);
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const own = await requireOwnVendor(knex, ctx);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     await assertIkut(knex, tenantId, tahap.paket_id, own);
-    const item = (await knex('paket_item').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).orderBy('urutan', 'asc').select('nama', 'spesifikasi', 'qty', 'satuan')) as Record<string, unknown>[];
+    const item = (await knex('paket_item').where({ paket_id: tahap.paket_id }).orderBy('urutan', 'asc').select('nama', 'spesifikasi', 'qty', 'satuan')) as Record<string, unknown>[];
     const ExcelJS = (await import('exceljs')).default;
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Rincian Harga');
@@ -576,14 +573,14 @@ export async function dataList(): Promise<unknown[]> {
 /** Detail tahap: paket, ronde, dan peserta + status pemeriksaan (harga disamarkan selama tersegel). */
 export async function tahapGet(knex: Knex, ctx: PnwCtx, params: Record<string, unknown>) {
     await assertTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     if (await isVendorActor(knex, ctx.userId)) {
         return tahapGetPenyedia(knex, ctx, tenantId, tahap);
     }
     const ronde = (await knex('bidding_ronde as r')
         .join('paket_tahap as pt', 'pt.paket_tahap_id', 'r.paket_tahap_id')
-        .where({ 'pt.paket_id': tahap.paket_id, 'r.tenant_id': tenantId })
+        .where({ 'pt.paket_id': tahap.paket_id, 'r.instansi_id': tenantId })
         .orderBy('r.bidding_ronde_urutan', 'asc')
         .select(
             'r.bidding_ronde_id',
@@ -606,10 +603,10 @@ export async function tahapGet(knex: Knex, ctx: PnwCtx, params: Record<string, u
            LEFT JOIN vendor_detail vd ON vd.vendor_id = v.vendor_id
            LEFT JOIN last l ON l.vendor_id = v.vendor_id
            LEFT JOIN penawaran_pemeriksaan pp ON pp.vendor_id = v.vendor_id AND pp.paket_tahap_id = ?
-          WHERE v.tenant_id = ? AND v.vendor_id IN (
+          WHERE v.instansi_id = ? AND v.vendor_id IN (
                 SELECT vendor_id FROM last
-                UNION SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND tenant_id = ?
-                UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ? AND tenant_id = ?)
+                UNION SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND instansi_id = ?
+                UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ?)
           ORDER BY v.vendor_nama ASC`,
         [tahap.paket_id, tenantId, tahap.paket_tahap_id, tenantId, tahap.paket_id, tenantId, tahap.paket_id, tenantId],
     );
@@ -634,18 +631,18 @@ export async function tahapGet(knex: Knex, ctx: PnwCtx, params: Record<string, u
 export async function submissionBuka(knex: Knex, ctx: PnwCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PNW_MSG.REQUIRED_FIELD));
     const closed = (await knex('bidding_ronde as r')
         .join('paket_tahap as pt', 'pt.paket_tahap_id', 'r.paket_tahap_id')
-        .where({ 'pt.paket_id': tahap.paket_id, 'r.tenant_id': tenantId, 'r.bidding_ronde_status': 'closed' })
+        .where({ 'pt.paket_id': tahap.paket_id, 'r.instansi_id': tenantId, 'r.bidding_ronde_status': 'closed' })
         .pluck('r.bidding_ronde_id')) as string[];
     if (closed.length === 0) {
         throw errValidate(PNW_MSG.NO_CLOSED_RONDE);
     }
     const n = await knex('bidding_submission')
         .whereIn('bidding_ronde_id', closed)
-        .where({ tenant_id: tenantId, bidding_submission_disegel: true })
+        .where({ instansi_id: tenantId, bidding_submission_disegel: true })
         .update({ bidding_submission_disegel: false, updated_by: ctx.userId, updated_at: knex.fn.now(), approved_by: ctx.userId });
     await audit(knex, ctx, tenantId, 'bidding_submission', tahap.paket_tahap_id, 'buka', null, { unsealed: n });
     return { result: { ok: true, unsealed: n }, message: n > 0 ? 'Penawaran dibuka.' : 'Tidak ada penawaran yang tersegel.' };
@@ -656,13 +653,13 @@ export async function periksaGet(knex: Knex, ctx: PnwCtx, params: Record<string,
     const { tenantId, tahap, vendorId, sub, pem } = await workContext(knex, ctx, params);
     const vendor = (await knex('vendor as v')
         .leftJoin('vendor_detail as vd', 'vd.vendor_id', 'v.vendor_id')
-        .where({ 'v.vendor_id': vendorId, 'v.tenant_id': tenantId })
+        .where({ 'v.vendor_id': vendorId, 'v.instansi_id': tenantId })
         .first('v.vendor_nama', 'v.vendor_npwp', 'v.vendor_alamat', 'v.vendor_kategori', 'v.vendor_klasifikasi_usaha', 'v.vendor_email', 'v.vendor_telp', 'vd.vendor_nib', 'vd.vendor_kbli', 'vd.vendor_bidang_usaha', 'vd.vendor_wilayah_layanan')) as Record<string, unknown> | undefined;
     if (!vendor) {
         throw errValidate(PNW_MSG.NO_SUBMISSION);
     }
     const sebelum = (await knex('paket_item')
-        .where({ paket_id: tahap.paket_id, tenant_id: tenantId })
+        .where({ paket_id: tahap.paket_id })
         .orderBy('urutan', 'asc')
         .select('paket_item_id', 'nama', 'spesifikasi', 'qty', 'satuan', 'harga_satuan', 'subtotal')) as Record<string, unknown>[];
     const base = {
@@ -733,7 +730,7 @@ export async function rincianSet(knex: Knex, ctx: PnwCtx, params: Record<string,
             await trx('penawaran_rincian').insert(
                 rows.map((r) => ({
                     penawaran_rincian_id: randomUUID(),
-                    tenant_id: tenantId,
+                    instansi_id: tenantId,
                     bidding_submission_id: subId,
                     paket_item_id: r.paket_item_id,
                     rincian_nama: r.nama,
@@ -792,7 +789,7 @@ export async function periksaSet(knex: Knex, ctx: PnwCtx, params: Record<string,
     if (pem) {
         await knex('penawaran_pemeriksaan').where({ penawaran_pemeriksaan_id: pem.penawaran_pemeriksaan_id }).update(values);
     } else {
-        await knex('penawaran_pemeriksaan').insert({ penawaran_pemeriksaan_id: randomUUID(), tenant_id: tenantId, paket_tahap_id: tahap.paket_tahap_id, vendor_id: vendorId, ...values, created_by: ctx.userId });
+        await knex('penawaran_pemeriksaan').insert({ penawaran_pemeriksaan_id: randomUUID(), instansi_id: tenantId, paket_tahap_id: tahap.paket_tahap_id, vendor_id: vendorId, ...values, created_by: ctx.userId });
     }
     await audit(knex, ctx, tenantId, 'penawaran_pemeriksaan', tahap.paket_tahap_id, 'periksa', { status: pem?.pemeriksaan_status ?? null }, { vendor_id: vendorId, status, alasan });
     if (status !== 'menunggu') {

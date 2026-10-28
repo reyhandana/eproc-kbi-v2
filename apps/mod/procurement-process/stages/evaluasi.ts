@@ -103,7 +103,7 @@ export async function loadEvTeknisInput(c: StageContext): Promise<EvTeknisInput>
     const headRows = await safe(
         () =>
             knex('evaluasi_penilaian_head')
-                .where({ paket_id: paketId, tenant_id: tenantId })
+                .where({ paket_id: paketId, instansi_id: tenantId })
                 .orderBy('urutan', 'asc')
                 .select('evaluasi_penilaian_head_id as id', 'penilaian_text', 'bobot_pct') as unknown as Promise<
                 { id: string; penilaian_text: string; bobot_pct: string }[]
@@ -147,7 +147,7 @@ export async function loadEvTeknisInput(c: StageContext): Promise<EvTeknisInput>
                        JOIN bidding_ronde r ON r.bidding_ronde_id = s.bidding_ronde_id
                        JOIN paket_tahap pt ON pt.paket_tahap_id = r.paket_tahap_id
                        JOIN vendor v ON v.vendor_id = s.vendor_id
-                      WHERE pt.paket_id = ? AND s.tenant_id = ?
+                      WHERE pt.paket_id = ? AND s.instansi_id = ?
                         AND NOT EXISTS (
                             SELECT 1 FROM penawaran_pemeriksaan pp
                               JOIN paket_tahap pt2 ON pt2.paket_tahap_id = pp.paket_tahap_id

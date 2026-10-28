@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 import {
     listUserJabatanForRequest,
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
@@ -54,11 +54,10 @@ async function hasTahapUrutan(knex: Knex): Promise<boolean> {
     return knex.schema.hasColumn(MD_TABLE.tahap, 'tahap_urutan');
 }
 
-/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorTenantId(knex, ctx.userId, params);
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorInstansiId(knex, ctx.userId, params);
 }
-
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -162,14 +161,14 @@ async function getTenantRow(
     tenantId: string,
 ): Promise<Record<string, unknown>> {
     await assertTable(knex, table);
-    const row = await knex(table).where({ [pk]: id, tenant_id: tenantId }).first();
+    const row = await knex(table).where({ [pk]: id, instansi_id: tenantId }).first();
     if (!row) {
         throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
     }
     return row as Record<string, unknown>;
 }
 
-/** Ambil satu baris katalog global (tanpa tenant_id). */
+/** Ambil satu baris katalog global (tanpa instansi_id). */
 async function getGlobalRow(
     knex: Knex,
     table: string,
@@ -209,7 +208,7 @@ function hasModuleIdsParam(params: Record<string, unknown>): boolean {
 
 /** Ringkasan jumlah baris tahap (global) & kriteria (tenant). */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const countGlobal = async (table: string) => {
         if (!(await knex.schema.hasTable(table))) {
             return 0;
@@ -217,7 +216,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = 
         const row = await knex(table).count({ c: '*' }).first();
         return countNum(row as Record<string, unknown> | undefined);
     };
-    const countTenant = async (table: string) => countIfTable(knex, table, { tenant_id: tenantId });
+    const countTenant = async (table: string) => countIfTable(knex, table, { instansi_id: tenantId });
     return {
         tahap: await countGlobal(MD_TABLE.tahap),
         kriteria_evaluasi: await countTenant(MD_TABLE.kriteriaEvaluasi),
@@ -329,7 +328,7 @@ async function tahapList(knex: Knex, params: Record<string, unknown>) {
 /** Tambah tahap katalog. */
 async function tahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.tahap);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const hasDefaultDay = await knex.schema.hasColumn(MD_TABLE.tahap, 'default_day');
     const withUrutan = await hasTahapUrutan(knex);
     const row: Record<string, unknown> = {
@@ -359,7 +358,7 @@ async function tahapInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Ubah tahap katalog. */
 async function tahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.tahap_id, 'Tahap belum dipilih.');
     const before = await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', id);
     const hasDefaultDay = await knex.schema.hasColumn(MD_TABLE.tahap, 'default_day');
@@ -393,7 +392,7 @@ async function tahapUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Hapus tahap bila tidak terpetakan / tidak punya kriteria. */
 async function tahapDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.tahap_id, 'Tahap belum dipilih.');
     const before = await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', id);
     await assertNotReferenced(knex, [
@@ -412,7 +411,7 @@ async function tahapDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Daftar kriteria per tahap. */
 async function kriteriaList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.kriteriaEvaluasi))) {
         const { page, limit } = parsePageLimit(params);
         return listResponse([], 0, page, limit);
@@ -420,7 +419,7 @@ async function kriteriaList(knex: Knex, ctx: Ctx, params: Record<string, unknown
     const { page, limit, offset } = parsePageLimit(params);
     const q = knex(`${MD_TABLE.kriteriaEvaluasi} as ke`)
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'ke.tahap_id')
-        .where('ke.tenant_id', tenantId);
+        .where('ke.instansi_id', tenantId);
     const tahapId = String(params.tahap_id ?? '').trim();
     if (tahapId !== '') {
         void q.where('ke.tahap_id', requireUuid(tahapId, 'Tahap belum dipilih.'));
@@ -445,11 +444,11 @@ async function kriteriaList(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Tambah kriteria tahap. */
 async function kriteriaInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.kriteriaEvaluasi);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahapId = requireUuid(params.tahap_id, 'Tahap belum dipilih.');
     await getGlobalRow(knex, MD_TABLE.tahap, 'tahap_id', tahapId);
     const row = {
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         tahap_id: tahapId,
         kriteria_nama: requireText(params.kriteria_nama, 'Nama kriteria wajib diisi.'),
         kriteria_bobot: parseOptionalBobot(params.kriteria_bobot),
@@ -480,7 +479,7 @@ async function kriteriaInsert(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Ubah kriteria tahap. */
 async function kriteriaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.kriteria_evaluasi_id, 'Kriteria belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.kriteriaEvaluasi, 'kriteria_evaluasi_id', id, tenantId);
     const tahapId = requireUuid(params.tahap_id ?? before.tahap_id, 'Tahap belum dipilih.');
@@ -496,7 +495,7 @@ async function kriteriaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
     try {
         const after = firstReturning(
             await knex(MD_TABLE.kriteriaEvaluasi)
-                .where({ kriteria_evaluasi_id: id, tenant_id: tenantId })
+                .where({ kriteria_evaluasi_id: id, instansi_id: tenantId })
                 .update(patch)
                 .returning('*'),
         );
@@ -509,10 +508,10 @@ async function kriteriaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Hapus kriteria tahap. */
 async function kriteriaDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.kriteria_evaluasi_id, 'Kriteria belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.kriteriaEvaluasi, 'kriteria_evaluasi_id', id, tenantId);
-    await knex(MD_TABLE.kriteriaEvaluasi).where({ kriteria_evaluasi_id: id, tenant_id: tenantId }).delete();
+    await knex(MD_TABLE.kriteriaEvaluasi).where({ kriteria_evaluasi_id: id, instansi_id: tenantId }).delete();
     await audit(knex, ctx, tenantId, 'kriteria_evaluasi', id, 'delete', before, null);
     return { result: { ok: true }, message: 'Kriteria dihapus.' };
 }

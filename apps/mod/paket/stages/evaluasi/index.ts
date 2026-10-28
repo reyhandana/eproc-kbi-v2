@@ -43,7 +43,7 @@ function createEvaluasiStageBase(): StageModule {
             }
 
             const hasilRow = await ctx.knex('evaluasi_hasil')
-                .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                 .count('* as c')
                 .first();
             const hasilCount = Number((hasilRow as { c?: unknown })?.c ?? 0);
@@ -52,7 +52,7 @@ function createEvaluasiStageBase(): StageModule {
                 let skorCount = 0;
                 if (await ctx.knex.schema.hasTable('evaluasi_skor')) {
                     const skorRow = await ctx.knex('evaluasi_skor')
-                        .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                        .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                         .count('* as c')
                         .first();
                     skorCount = Number((skorRow as { c?: unknown })?.c ?? 0);
@@ -93,14 +93,14 @@ function createEvaluasiStageBase(): StageModule {
             let hasil = 0;
             if (hasSkor) {
                 const row = await ctx.knex('evaluasi_skor')
-                    .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                    .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                     .count('* as c')
                     .first();
                 skor = Number((row as { c?: unknown })?.c ?? 0);
             }
             if (hasHasil) {
                 const row = await ctx.knex('evaluasi_hasil')
-                    .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                    .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                     .count('* as c')
                     .first();
                 hasil = Number((row as { c?: unknown })?.c ?? 0);

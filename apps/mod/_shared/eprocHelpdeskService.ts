@@ -1,4 +1,4 @@
-import { resolveActorTenantId } from './eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from './eprocRequestWorkContext.js';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
@@ -54,14 +54,15 @@ const DEFAULT_KATEGORI: ReadonlyArray<readonly [string, string, number]> = [
 /** Pihak yang sedang membuka tiket. */
 type AktorSesi = { kind: HelpdeskAktor; vendorId: string | null; staff: boolean };
 
-async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
     if (!(await isStaff(knex, ctx as HelpdeskCtx))) {
         const vendorLink = await resolveVendorActor(knex, ctx.userId);
-        if (vendorLink?.tenant_id) {
-            return vendorLink.tenant_id;
+        if (vendorLink?.instansi_id) {
+            return vendorLink.instansi_id;
         }
     }
-    return resolveActorTenantId(knex, ctx.userId, params);
+    return resolveActorInstansiId(knex, ctx.userId, params);
 }
 
 /** Tabel helpdesk sudah ada. */
@@ -102,11 +103,11 @@ async function requirePengaju(knex: Knex, ctx: HelpdeskCtx): Promise<string> {
 /** Isi kategori bawaan sekali per tenant. */
 async function ensureKategori(knex: Knex, tenantId: string, userId: string): Promise<void> {
     if (!(await knex.schema.hasTable('helpdesk_kategori'))) return;
-    const existing = await knex('helpdesk_kategori').where({ tenant_id: tenantId }).first('helpdesk_kategori_id');
+    const existing = await knex('helpdesk_kategori').where({ instansi_id: tenantId }).first('helpdesk_kategori_id');
     if (existing) return;
     const rows = DEFAULT_KATEGORI.map(([kode, nama, urut]) => ({
         helpdesk_kategori_id: randomUUID(),
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         helpdesk_kategori_kode: kode,
         helpdesk_kategori_nama: nama,
         helpdesk_kategori_aktif: 1,
@@ -114,7 +115,7 @@ async function ensureKategori(knex: Knex, tenantId: string, userId: string): Pro
         created_by: userId,
         updated_by: userId,
     }));
-    await knex('helpdesk_kategori').insert(rows).onConflict(['tenant_id', 'helpdesk_kategori_kode']).ignore();
+    await knex('helpdesk_kategori').insert(rows).onConflict(['instansi_id', 'helpdesk_kategori_kode']).ignore();
 }
 
 /** Halaman dan batas baris. */
@@ -173,7 +174,7 @@ function scopedTickets(
     withStatus: boolean,
     hideDraft: boolean,
 ): Knex.QueryBuilder {
-    let query = baseQuery(knex).where('t.tenant_id', tenantId);
+    let query = baseQuery(knex).where('t.instansi_id', tenantId);
     if (vendorId) query = query.andWhere('t.vendor_id', vendorId);
     return applyFilters(query, params, withStatus, hideDraft);
 }
@@ -205,7 +206,7 @@ async function summaryOf(
         if (status === 'selesai' || status === 'ditutup') selesai += n;
     }
     const kategori = (await knex('helpdesk_kategori')
-        .where({ tenant_id: tenantId, helpdesk_kategori_aktif: 1 })
+        .where({ instansi_id: tenantId, helpdesk_kategori_aktif: 1 })
         .orderBy('helpdesk_kategori_urut', 'asc')
         .select('helpdesk_kategori_id', 'helpdesk_kategori_nama')) as Array<Record<string, unknown>>;
     return {
@@ -254,7 +255,7 @@ async function listTickets(
     cap: number,
 ): Promise<Record<string, unknown>> {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     await ensureKategori(knex, tenantId, ctx.userId);
     let vendorId: string | null = null;
     if (kind === 'pengadaan') {
@@ -339,7 +340,7 @@ async function pengadaanReplyCount(knex: Knex, tiketId: string): Promise<number>
 /** Muat satu tiket atau lempar pesan tidak ditemukan. */
 async function loadTicket(knex: Knex, tenantId: string, tiketId: string): Promise<Record<string, unknown>> {
     const row = (await baseQuery(knex)
-        .where('t.tenant_id', tenantId)
+        .where('t.instansi_id', tenantId)
         .andWhere('t.helpdesk_tiket_id', tiketId)
         .first(
             't.*',
@@ -375,7 +376,7 @@ function mapLampiran(row: Record<string, unknown>): Record<string, unknown> {
 /** Detail tiket, percakapan, dan aksi yang tersedia. */
 export async function helpdeskGet(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>, mode: 'view' | 'edit') {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tiketId = helpdeskUuid(params.helpdesk_tiket_id);
     if (!tiketId) throw errValidate(HELPDESK_MSG.NOT_FOUND);
     const actor = mode === 'edit'
@@ -387,7 +388,7 @@ export async function helpdeskGet(knex: Knex, ctx: HelpdeskCtx, params: Record<s
     const status = String(row.helpdesk_tiket_status ?? '');
     const bolehUbah = actor.kind === 'vendor' && canEditHelpdeskTicket(status, replies);
     const files = (await knex('helpdesk_lampiran')
-        .where({ tenant_id: tenantId, helpdesk_tiket_id: tiketId })
+        .where({ instansi_id: tenantId, helpdesk_tiket_id: tiketId })
         .orderBy('created_at', 'asc')) as Array<Record<string, unknown>>;
     const balasanRows = (await knex('helpdesk_balasan as b')
         .leftJoin('fw_users as u', 'u.user_id', 'b.created_by')
@@ -410,7 +411,7 @@ export async function helpdeskGet(knex: Knex, ctx: HelpdeskCtx, params: Record<s
     const aktivitas = (await knex('audit_log as a')
         .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
         .where({
-            'a.tenant_id': tenantId,
+            'a.instansi_id': tenantId,
             'a.audit_log_tipe_entitas': 'helpdesk_tiket',
             'a.audit_log_id_entitas': tiketId,
         })
@@ -467,19 +468,18 @@ export async function helpdeskGet(knex: Knex, ctx: HelpdeskCtx, params: Record<s
 /** Pilihan form: kategori, urgensi, dan pengadaan yang diikuti penyedia. */
 export async function helpdeskPicklist(knex: Knex, ctx: HelpdeskCtx) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, {});
+    const tenantId = await instansiOf(knex, ctx, {});
     const vendorId = await requirePengaju(knex, ctx);
     await ensureKategori(knex, tenantId, ctx.userId);
     const kategori = (await knex('helpdesk_kategori')
-        .where({ tenant_id: tenantId, helpdesk_kategori_aktif: 1 })
+        .where({ instansi_id: tenantId, helpdesk_kategori_aktif: 1 })
         .orderBy('helpdesk_kategori_urut', 'asc')
         .select('helpdesk_kategori_id', 'helpdesk_kategori_nama')) as Array<Record<string, unknown>>;
     let paket: Array<Record<string, unknown>> = [];
     if (await knex.schema.hasTable('paket_vendor')) {
         paket = (await knex('paket_vendor as pv')
             .join('paket as p', 'p.paket_id', 'pv.paket_id')
-            .where('pv.tenant_id', tenantId)
-            .andWhere('pv.vendor_id', vendorId)
+            .where('pv.vendor_id', vendorId)
             .orderBy('p.created_at', 'desc')
             .limit(200)
             .select('p.paket_id', 'p.paket_kode', 'p.paket_judul')) as Array<Record<string, unknown>>;
@@ -498,7 +498,7 @@ async function assertKategori(knex: Knex, tenantId: string, kategoriId: string |
         return null;
     }
     const row = await knex('helpdesk_kategori')
-        .where({ tenant_id: tenantId, helpdesk_kategori_id: kategoriId, helpdesk_kategori_aktif: 1 })
+        .where({ instansi_id: tenantId, helpdesk_kategori_id: kategoriId, helpdesk_kategori_aktif: 1 })
         .first('helpdesk_kategori_id');
     if (!row) throw errValidate(HELPDESK_MSG.KATEGORI);
     return kategoriId;
@@ -508,9 +508,10 @@ async function assertKategori(knex: Knex, tenantId: string, kategoriId: string |
 async function assertPaket(knex: Knex, tenantId: string, vendorId: string, paketId: string | null): Promise<string | null> {
     if (!paketId) return null;
     if (!(await knex.schema.hasTable('paket_vendor'))) throw errValidate(HELPDESK_MSG.PAKET);
-    const row = await knex('paket_vendor')
-        .where({ tenant_id: tenantId, vendor_id: vendorId, paket_id: paketId })
-        .first('paket_vendor_id');
+    const row = await knex('paket_vendor as pv')
+        .join('paket as p', 'p.paket_id', 'pv.paket_id')
+        .where({ 'pv.vendor_id': vendorId, 'pv.paket_id': paketId, 'p.instansi_id': tenantId })
+        .first('pv.paket_vendor_id');
     if (!row) throw errValidate(HELPDESK_MSG.PAKET);
     return paketId;
 }
@@ -547,7 +548,7 @@ async function nextKode(trx: Knex, tenantId: string): Promise<string> {
     const year = new Date().getFullYear();
     await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`helpdesk:${tenantId}:${year}`]);
     const row = (await trx('helpdesk_tiket')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .where('helpdesk_tiket_kode', 'like', `HD-${year}-%`)
         .select(trx.raw("COALESCE(MAX(CAST(substring(helpdesk_tiket_kode FROM '([0-9]+)$') AS int)), 0) AS n"))
         .first()) as { n?: string | number } | undefined;
@@ -557,7 +558,7 @@ async function nextKode(trx: Knex, tenantId: string): Promise<string> {
 /** Simpan tiket baru sebagai draf atau langsung diajukan. */
 export async function helpdeskInsert(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const vendorId = await requirePengaju(knex, ctx);
     const submit = String(params.mode ?? '') === 'lanjut';
     const form = await readForm(knex, tenantId, vendorId, params, submit);
@@ -567,7 +568,7 @@ export async function helpdeskInsert(knex: Knex, ctx: HelpdeskCtx, params: Recor
         const kode = await nextKode(trx, tenantId);
         await trx('helpdesk_tiket').insert({
             helpdesk_tiket_id: tiketId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             vendor_id: vendorId,
             helpdesk_tiket_kode: kode,
             helpdesk_tiket_status: status,
@@ -594,7 +595,7 @@ export async function helpdeskInsert(knex: Knex, ctx: HelpdeskCtx, params: Recor
 /** Ubah tiket yang masih boleh diedit penyedia. */
 export async function helpdeskUpdate(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const vendorId = await requirePengaju(knex, ctx);
     const tiketId = helpdeskUuid(params.helpdesk_tiket_id);
     if (!tiketId) throw errValidate(HELPDESK_MSG.NOT_FOUND);
@@ -608,7 +609,7 @@ export async function helpdeskUpdate(knex: Knex, ctx: HelpdeskCtx, params: Recor
     const form = await readForm(knex, tenantId, vendorId, params, submit || current === 'terbuka');
     const nextStatus = current === 'draft' && submit ? 'terbuka' : current;
     await knex.transaction(async (trx) => {
-        await trx('helpdesk_tiket').where({ tenant_id: tenantId, helpdesk_tiket_id: tiketId }).update({
+        await trx('helpdesk_tiket').where({ instansi_id: tenantId, helpdesk_tiket_id: tiketId }).update({
             ...form,
             helpdesk_tiket_status: nextStatus,
             helpdesk_tiket_diajukan_pada: nextStatus === 'terbuka' && current === 'draft' ? trx.fn.now() : row.helpdesk_tiket_diajukan_pada,
@@ -633,7 +634,7 @@ export async function helpdeskUpdate(knex: Knex, ctx: HelpdeskCtx, params: Recor
 
 /** Tiket milik sesi, plus apakah isinya masih boleh diubah. */
 async function ticketForLampiran(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>, allowReply: boolean) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tiketId = helpdeskUuid(params.helpdesk_tiket_id);
     if (!tiketId) throw errValidate(HELPDESK_MSG.NOT_FOUND);
     const row = await loadTicket(knex, tenantId, tiketId);
@@ -668,7 +669,7 @@ export async function helpdeskLampiranUpload(knex: Knex, ctx: HelpdeskCtx, param
     const lampiranId = randomUUID();
     await knex('helpdesk_lampiran').insert({
         helpdesk_lampiran_id: lampiranId,
-        tenant_id: loaded.tenantId,
+        instansi_id: loaded.tenantId,
         helpdesk_tiket_id: loaded.tiketId,
         helpdesk_balasan_id: replyId,
         helpdesk_lampiran_nama: String(params.file_name ?? `lampiran.${checked.ext}`).slice(0, 255),
@@ -708,7 +709,7 @@ async function insertBalasan(
     const balasanId = randomUUID();
     await trx('helpdesk_balasan').insert({
         helpdesk_balasan_id: balasanId,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         helpdesk_tiket_id: tiketId,
         helpdesk_balasan_pihak: pihak,
         helpdesk_balasan_isi: isi,
@@ -722,7 +723,7 @@ async function insertBalasan(
 /** Kirim balasan. Giliran berpindah ke pihak lawan. */
 export async function helpdeskBalasanInsert(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tiketId = helpdeskUuid(params.helpdesk_tiket_id);
     if (!tiketId) throw errValidate(HELPDESK_MSG.NOT_FOUND);
     const actor = await resolveActor(knex, ctx);
@@ -737,7 +738,7 @@ export async function helpdeskBalasanInsert(knex: Knex, ctx: HelpdeskCtx, params
     let balasanId = '';
     await knex.transaction(async (trx) => {
         balasanId = await insertBalasan(trx, tenantId, tiketId, actor.kind, isi, current, next, ctx.userId);
-        await trx('helpdesk_tiket').where({ tenant_id: tenantId, helpdesk_tiket_id: tiketId }).update({
+        await trx('helpdesk_tiket').where({ instansi_id: tenantId, helpdesk_tiket_id: tiketId }).update({
             helpdesk_tiket_status: next,
             updated_by: ctx.userId,
             updated_at: trx.fn.now(),
@@ -758,7 +759,7 @@ export async function helpdeskBalasanInsert(knex: Knex, ctx: HelpdeskCtx, params
 /** Ubah status tanpa wajib menulis balasan panjang. Catatan opsional ikut masuk percakapan. */
 export async function helpdeskStatusUpdate(knex: Knex, ctx: HelpdeskCtx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tiketId = helpdeskUuid(params.helpdesk_tiket_id);
     if (!tiketId) throw errValidate(HELPDESK_MSG.NOT_FOUND);
     const actor = await resolveActor(knex, ctx);
@@ -774,7 +775,7 @@ export async function helpdeskStatusUpdate(knex: Knex, ctx: HelpdeskCtx, params:
         if (catatan) {
             await insertBalasan(trx, tenantId, tiketId, actor.kind, catatan, current, next, ctx.userId);
         }
-        await trx('helpdesk_tiket').where({ tenant_id: tenantId, helpdesk_tiket_id: tiketId }).update({
+        await trx('helpdesk_tiket').where({ instansi_id: tenantId, helpdesk_tiket_id: tiketId }).update({
             helpdesk_tiket_status: next,
             helpdesk_tiket_selesai_pada: next === 'selesai' || next === 'ditutup' ? trx.fn.now() : null,
             updated_by: ctx.userId,

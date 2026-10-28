@@ -20,7 +20,7 @@ export async function hasilPenetapan(c: VendorStageContext) {
     if (!(await c.knex.schema.hasTable('penetapan'))) {
         return { hasil: 'belum', ditetapkan_pada: null, surat_url: null };
     }
-    const p = (await c.knex('penetapan').where({ paket_id: c.paketId, tenant_id: c.tenantId }).first('penetapan_status', 'vendor_id_pemenang', 'penetapan_tanggal', 'spp_url')) as { penetapan_status?: string; vendor_id_pemenang?: string; penetapan_tanggal?: Date | null; spp_url?: string | null } | undefined;
+    const p = (await c.knex('penetapan').where({ paket_id: c.paketId, instansi_id: c.tenantId }).first('penetapan_status', 'vendor_id_pemenang', 'penetapan_tanggal', 'spp_url')) as { penetapan_status?: string; vendor_id_pemenang?: string; penetapan_tanggal?: Date | null; spp_url?: string | null } | undefined;
     if (!p || p.penetapan_status !== 'ditetapkan') {
         return { hasil: 'belum', ditetapkan_pada: null, surat_url: null };
     }
@@ -34,16 +34,16 @@ export async function kontrakSaya(c: VendorStageContext) {
         return null;
     }
     const k = (await c.knex('contract')
-        .where({ paket_id: c.paketId, tenant_id: c.tenantId, vendor_id: c.vendorId })
+        .where({ paket_id: c.paketId, instansi_id: c.tenantId, vendor_id: c.vendorId })
         .first('contract_id', 'contract_nomor', 'contract_nilai', 'contract_mulai', 'contract_selesai', 'contract_status')) as Record<string, unknown> | undefined;
     if (!k) {
         return null;
     }
     const po = (await c.knex.schema.hasTable('po_spk'))
-        ? ((await c.knex('po_spk').where({ contract_id: k.contract_id, tenant_id: c.tenantId }).first('po_spk_status', 'po_spk_ruang_lingkup')) as Record<string, unknown> | undefined)
+        ? ((await c.knex('po_spk').where({ contract_id: k.contract_id, instansi_id: c.tenantId }).first('po_spk_status', 'po_spk_ruang_lingkup')) as Record<string, unknown> | undefined)
         : undefined;
     const dokumen = (await c.knex.schema.hasTable('contract_version'))
-        ? await c.knex('contract_version').where({ contract_id: k.contract_id, tenant_id: c.tenantId }).orderBy('contract_version_nomor', 'asc').select('contract_version_nomor as versi', 'contract_version_tipe as tipe', 'contract_version_nama as nama', 'contract_version_url as url')
+        ? await c.knex('contract_version').where({ contract_id: k.contract_id, instansi_id: c.tenantId }).orderBy('contract_version_nomor', 'asc').select('contract_version_nomor as versi', 'contract_version_tipe as tipe', 'contract_version_nama as nama', 'contract_version_url as url')
         : [];
     return {
         nomor: k.contract_nomor,
@@ -67,6 +67,6 @@ export async function ikutNegosiasi(c: VendorStageContext): Promise<boolean> {
     if (!(await c.knex.schema.hasTable('negosiasi'))) {
         return false;
     }
-    const r = await c.knex('negosiasi').where({ paket_id: c.paketId, tenant_id: c.tenantId, vendor_id: c.vendorId }).first('vendor_id');
+    const r = await c.knex('negosiasi').where({ paket_id: c.paketId, instansi_id: c.tenantId, vendor_id: c.vendorId }).first('vendor_id');
     return Boolean(r);
 }

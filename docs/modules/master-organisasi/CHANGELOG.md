@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29 — scope instansi tanpa jabatan aktif
+
+### Changed
+
+- Muat data organisasi/jabatan hanya lewat **`instansi_id`** dari `user_instansi` (picker instansi); tidak lagi memakai `useActorWorkContext` / action `user_jabatan_list`.
+- Backend: tenant MD dari `instansi.tenant_id` instansi actor, bukan penempatan jabatan login.
+- Bila user punya **≥2** baris `user_instansi`, Select instansi di **header** (sebelah kiri search); satu instansi tanpa dropdown (`useInstansiToolbar`).
+
 ## 2026-10-26 — struktur chart-only
 
 ### Changed

@@ -222,7 +222,7 @@ async function loadProfile(knex: Knex, userId: string, tenantId: string): Promis
         /** Nama unit dari meta.organisasi_id bila struktur kosong. */
         let orgQ = knex('organisasi').where({ organisasi_id: organisasiId });
         if (tenantId) {
-            orgQ = orgQ.andWhere({ tenant_id: tenantId });
+            orgQ = orgQ.andWhere({ instansi_id: tenantId });
         }
         const org = (await orgQ.first('organisasi_nama')) as { organisasi_nama?: string } | undefined;
         const unitNama = String(org?.organisasi_nama ?? '').trim();
@@ -247,10 +247,10 @@ async function loadTableFlags(knex: Knex): Promise<TableFlags> {
     const [planItemInstansi, paketTenant, paketKode, requestNomor, contractTenant, contractTitle, contractNomor, contractOwnerUnit] =
         await Promise.all([
             planItem ? knex.schema.hasColumn('plan_item', 'instansi_id') : Promise.resolve(false),
-            paket ? knex.schema.hasColumn('paket', 'tenant_id') : Promise.resolve(false),
+            paket ? knex.schema.hasColumn('paket', 'instansi_id') : Promise.resolve(false),
             paket ? knex.schema.hasColumn('paket', 'paket_kode') : Promise.resolve(false),
             request ? knex.schema.hasColumn('request', 'request_nomor') : Promise.resolve(false),
-            contract ? knex.schema.hasColumn('contract', 'tenant_id') : Promise.resolve(false),
+            contract ? knex.schema.hasColumn('contract', 'instansi_id') : Promise.resolve(false),
             contract ? knex.schema.hasColumn('contract', 'contract_title') : Promise.resolve(false),
             contract ? knex.schema.hasColumn('contract', 'contract_nomor') : Promise.resolve(false),
             contract ? knex.schema.hasColumn('contract', 'owner_unit_id') : Promise.resolve(false),
@@ -283,50 +283,50 @@ function scopedPlanItem(knex: Knex, tenantId: string, tahun: number, flags: Tabl
     if (flags.planItemInstansi) {
         query = query.whereIn(
             'pi.instansi_id',
-            knex('instansi').where({ tenant_id: tenantId }).select('instansi_id'),
+            knex('instansi').where({ instansi_id: tenantId }).select('instansi_id'),
         );
     } else {
-        query = query.where('pl.tenant_id', tenantId);
+        query = query.where('pl.instansi_id', tenantId);
     }
     return query.andWhere('pl.plan_tahun', tahun);
 }
 
 /**
- * Query request se-tenant lewat organisasi.tenant_id
- * (request tidak punya tenant_id).
+ * Query request se-tenant lewat organisasi.instansi_id
+ * (request tidak punya instansi_id).
  */
 function scopedRequest(knex: Knex, tenantId: string): Knex.QueryBuilder {
     return knex('request as r')
         .join('organisasi as o', 'o.organisasi_id', 'r.organisasi_id')
-        .where('o.tenant_id', tenantId);
+        .where('o.instansi_id', tenantId);
 }
 
 /**
- * Query paket se-tenant. Prefer `paket.tenant_id` (paket.organisasi_id nullable);
- * join organisasi hanya bila kolom tenant_id tidak ada.
+ * Query paket se-tenant. Prefer `paket.instansi_id`;
+ * join organisasi hanya bila kolom instansi belum ada.
  */
 function scopedPaket(knex: Knex, tenantId: string, flags: TableFlags): Knex.QueryBuilder {
     const query = knex('paket as p');
     if (flags.paketTenant) {
-        return query.where('p.tenant_id', tenantId);
+        return query.where('p.instansi_id', tenantId);
     }
     if (flags.organisasi) {
-        return query.join('organisasi as o', 'o.organisasi_id', 'p.organisasi_id').where('o.tenant_id', tenantId);
+        return query.join('organisasi as o', 'o.organisasi_id', 'p.organisasi_id').where('o.instansi_id', tenantId);
     }
     return query.whereRaw('1 = 0');
 }
 
 /**
- * Query kontrak se-tenant. Prefer `contract.tenant_id`;
+ * Query kontrak se-tenant. Prefer `contract.instansi_id`;
  * fallback join organisasi lewat owner_unit_id.
  */
 function scopedContract(knex: Knex, tenantId: string, flags: TableFlags): Knex.QueryBuilder {
     let query = knex('contract as c');
     if (flags.contractTenant) {
-        return query.where('c.tenant_id', tenantId);
+        return query.where('c.instansi_id', tenantId);
     }
     if (flags.organisasi && flags.contractOwnerUnit) {
-        return query.join('organisasi as o', 'o.organisasi_id', 'c.owner_unit_id').where('o.tenant_id', tenantId);
+        return query.join('organisasi as o', 'o.organisasi_id', 'c.owner_unit_id').where('o.instansi_id', tenantId);
     }
     return query.whereRaw('1 = 0');
 }
@@ -388,9 +388,9 @@ async function loadAktivitasPaket(knex: Knex, tenantId: string, flags: TableFlag
         .join('paket as p', 'p.paket_id', 'a.audit_log_id_entitas')
         .where('a.audit_log_tipe_entitas', 'paket');
     if (flags.organisasi) {
-        query = query.join('organisasi as o', 'o.organisasi_id', 'p.organisasi_id').andWhere('o.tenant_id', tenantId);
+        query = query.join('organisasi as o', 'o.organisasi_id', 'p.organisasi_id').andWhere('o.instansi_id', tenantId);
     } else {
-        query = query.andWhere('p.tenant_id', tenantId);
+        query = query.where('p.instansi_id', tenantId);
     }
     const cols = ['a.audit_log_aksi', 'a.audit_log_waktu', knex.raw("'paket' AS sumber"), 'p.paket_judul AS judul'];
     if (flags.paketKode) cols.push('p.paket_kode AS kode');
@@ -406,9 +406,9 @@ async function loadAktivitasKontrak(knex: Knex, tenantId: string, flags: TableFl
         .join('contract as c', 'c.contract_id', 'a.audit_log_id_entitas')
         .where('a.audit_log_tipe_entitas', 'contract');
     if (flags.contractTenant) {
-        query = query.andWhere('c.tenant_id', tenantId);
+        query = query.andWhere('c.instansi_id', tenantId);
     } else if (flags.organisasi && flags.contractOwnerUnit) {
-        query = query.join('organisasi as o', 'o.organisasi_id', 'c.owner_unit_id').andWhere('o.tenant_id', tenantId);
+        query = query.join('organisasi as o', 'o.organisasi_id', 'c.owner_unit_id').andWhere('o.instansi_id', tenantId);
     }
     const cols = ['a.audit_log_aksi', 'a.audit_log_waktu', knex.raw("'contract' AS sumber")];
     if (flags.contractTitle) cols.push('c.contract_title AS judul');
@@ -443,7 +443,7 @@ export async function getExecutiveHomeSummaryLive(
 ): Promise<ExecutiveHomeSummary> {
     const tenantId = String(ctx.tenantId ?? '').trim();
     if (tenantId === '') {
-        throw new Error('ERR_VALIDATE_422: tenant_id wajib');
+        throw new Error('ERR_VALIDATE_422: instansi_id wajib');
     }
     const userId = ctx.userId;
     const profile = await loadProfile(knex, userId, tenantId);

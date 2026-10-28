@@ -111,10 +111,10 @@ Katalog penuh seed tetap di `tahap`; materialisasi per paket hanya yang terpetak
 
 | Tabel | Fungsi | Isolasi |
 |-------|--------|---------|
-| `paket` | Header paket + status + HPS + FK request/metode/evaluasi + PIC | `tenant_id` |
-| `paket_detail` | Tanggal mulai/publish/selesai (1:1) | `tenant_id`; PK = `paket_id` |
-| `paket_tahap` | Instance tahap per paket (SSOT status) | `tenant_id`; UNIQUE `(paket_id, tahap_id)`, `(paket_id, paket_tahap_urutan)` |
-| `paket_dokumen` | TOR/KAK, HPS (rahasia), undangan, BA, hasil evaluasi, penetapan | `tenant_id` |
+| `paket` | Header paket + status + HPS + FK request/metode/evaluasi + PIC | `instansi_id` (+ stempel jabatan actor) |
+| `paket_detail` | Tanggal mulai/publish/selesai (1:1) | lewat `paket_id`; PK = `paket_id` |
+| `paket_tahap` | Instance tahap per paket (SSOT status) | lewat `paket_id`; UNIQUE `(paket_id, tahap_id)`, `(paket_id, paket_tahap_urutan)` |
+| `paket_dokumen` | TOR/KAK, HPS (rahasia), undangan, BA, hasil evaluasi, penetapan | lewat `paket_id` |
 
 **Tidak** ada `vendor_id` di `paket` (penetapan pemenang = Plan 13). **Tidak** membuat tabel `aanwijzing` / `bidding_*` di skrip ini.
 

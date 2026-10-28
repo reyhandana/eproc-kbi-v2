@@ -16,7 +16,6 @@ import {
     searchJabatan,
     type OrgCtx,
 } from './helpers.js';
-import { listUserJabatanForRequest } from '../_shared/eprocRequestWorkContext.js';
 import { STRUKTUR_MSG, uuidOrNull } from '../_shared/eprocStruktur.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -36,8 +35,6 @@ export async function handle(
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
     switch (key) {
-        case 'user_jabatan_list':
-            return await listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return await listOrganisasi(knex, ctx, params);
         case 'data_insert':
@@ -53,7 +50,10 @@ export async function handle(
         case 'data_delete': {
             const oid = uuidOrNull(params.organisasi_id);
             if (!oid) throw errValidate(STRUKTUR_MSG.ORG_ID_REQUIRED);
-            return { result: await deleteOrganisasi(knex, ctx, oid), message: 'Unit kerja dihapus' };
+            return {
+                result: await deleteOrganisasi(knex, ctx, oid, params),
+                message: 'Unit kerja dihapus',
+            };
         }
         case 'jabatan_list':
             return await listStrukturJabatan(knex, { ...params, flag: 'unit' });
@@ -72,7 +72,7 @@ export async function handle(
         case 'jabatan_delete': {
             const jid = uuidOrNull(params.jabatan_id);
             if (!jid) throw errValidate(STRUKTUR_MSG.JABATAN_ID_REQUIRED);
-            return { result: await deleteJabatan(knex, ctx, jid), message: 'Jabatan dihapus' };
+            return { result: await deleteJabatan(knex, ctx, jid, params), message: 'Jabatan dihapus' };
         }
         case 'user_jabatan_insert':
             return {

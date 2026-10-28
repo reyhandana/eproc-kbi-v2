@@ -17,7 +17,7 @@ async function assertTables(c: VendorStageContext): Promise<void> {
 /** Meeting aanwijzing tahap ini (null bila belum dibuat panitia). */
 async function findMeeting(c: VendorStageContext): Promise<Record<string, unknown> | null> {
     const m = (await c.knex('aanwijzing')
-        .where({ paket_tahap_id: c.paketTahapId, tenant_id: c.tenantId })
+        .where({ paket_tahap_id: c.paketTahapId, instansi_id: c.tenantId })
         .first('aanwijzing_id', 'aanwijzing_nomor', 'aanwijzing_keterangan', 'aanwijzing_mulai', 'aanwijzing_selesai', 'aanwijzing_metode', 'aanwijzing_lokasi', 'aanwijzing_pic', 'aanwijzing_pic_wa', 'aanwijzing_catatan', 'aanwijzing_status')) as Record<string, unknown> | undefined;
     return m ?? null;
 }
@@ -44,7 +44,7 @@ export async function aanwijzingGet(c: VendorStageContext) {
         .first('aanwijzing_presensi_status as status', 'aanwijzing_presensi_waktu as waktu', 'aanwijzing_presensi_keterangan as keterangan', 'aanwijzing_presensi_bukti_url as bukti_url', 'aanwijzing_presensi_alasan as alasan')) as Record<string, unknown> | undefined) ?? null;
     // Penyedia melihat pertanyaannya sendiri dan butir yang sudah difinalisasi (tanpa identitas penyedia lain).
     const rows = (await c.knex('aanwijzing_tanya_jawab')
-        .where({ aanwijzing_id: mid, tenant_id: c.tenantId })
+        .where({ aanwijzing_id: mid, instansi_id: c.tenantId })
         .where((b) => void b.where('vendor_id', c.vendorId).orWhere('aanwijzing_final', true))
         .orderBy('created_at', 'asc')
         .select('aanwijzing_tanya_jawab_id', 'vendor_id', 'aanwijzing_pertanyaan', 'aanwijzing_jawaban', 'aanwijzing_dijawab_pada', 'aanwijzing_final', 'aanwijzing_final_pertanyaan', 'aanwijzing_final_jawaban', 'created_at')) as Record<string, unknown>[];
@@ -61,7 +61,7 @@ export async function aanwijzingGet(c: VendorStageContext) {
         };
     });
     const berkas = await c.knex('aanwijzing_berkas')
-        .where({ aanwijzing_id: mid, tenant_id: c.tenantId })
+        .where({ aanwijzing_id: mid, instansi_id: c.tenantId })
         .orderBy('created_at', 'desc')
         .select('aanwijzing_berkas_jenis as jenis', 'aanwijzing_berkas_nama as nama', 'aanwijzing_berkas_url as url', 'created_at');
     const { aanwijzing_id: _id, ...jadwal } = m;
@@ -103,7 +103,7 @@ export async function presensi(c: VendorStageContext) {
         return { result: { ok: true }, message: 'Kehadiran diperbarui, menunggu verifikasi.' };
     }
     const id = randomUUID();
-    await c.knex('aanwijzing_presensi').insert({ aanwijzing_presensi_id: id, tenant_id: c.tenantId, aanwijzing_id: mid, vendor_id: c.vendorId, ...values, created_by: c.ctx.userId, created_at: c.knex.fn.now() });
+    await c.knex('aanwijzing_presensi').insert({ aanwijzing_presensi_id: id, instansi_id: c.tenantId, aanwijzing_id: mid, vendor_id: c.vendorId, ...values, created_by: c.ctx.userId, created_at: c.knex.fn.now() });
     await auditPp(c.knex, c.ctx, c.tenantId, 'aanwijzing_presensi', id, 'presensi_vendor', null, { vendor_id: c.vendorId });
     return { result: { ok: true }, message: 'Kehadiran terkirim, menunggu verifikasi.' };
 }
@@ -118,7 +118,7 @@ export async function tanya(c: VendorStageContext) {
     const id = randomUUID();
     await c.knex('aanwijzing_tanya_jawab').insert({
         aanwijzing_tanya_jawab_id: id,
-        tenant_id: c.tenantId,
+        instansi_id: c.tenantId,
         aanwijzing_id: m.aanwijzing_id,
         vendor_id: c.vendorId,
         aanwijzing_pertanyaan: pertanyaan,

@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { requireUuid } from '../_shared/eprocTahapContext.js';
 import { type EprocCtx } from '../_shared/eprocTenant.js';
@@ -20,7 +20,7 @@ async function muatSesi(knex: Knex, tenantId: string, m: Record<string, unknown>
         rows = (await knex('aanwijzing_sesi as s')
             .leftJoin('fw_users as uo', 'uo.user_id', 's.aanwijzing_sesi_dibuka_oleh')
             .leftJoin('fw_users as uc', 'uc.user_id', 's.aanwijzing_sesi_ditutup_oleh')
-            .where({ 's.aanwijzing_id': aid, 's.tenant_id': tenantId })
+            .where({ 's.aanwijzing_id': aid, 's.instansi_id': tenantId })
             .orderBy('s.aanwijzing_sesi_dibuka_pada', 'asc')
             .select(
                 's.aanwijzing_sesi_dibuka_pada as dibuka_pada',
@@ -38,16 +38,16 @@ async function muatSesi(knex: Knex, tenantId: string, m: Record<string, unknown>
 
 /** Detail baca-saja satu sesi aanwijzing: informasi, jadwal, aktual, undangan, peserta hadir, berita acara. */
 export async function viewGet(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const aid = requireUuid(params.aanwijzing_id, VIEW_MSG.REQUIRED);
 
-    const m = (await knex('aanwijzing').where({ aanwijzing_id: aid, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const m = (await knex('aanwijzing').where({ aanwijzing_id: aid, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!m) throw errValidate(VIEW_MSG.NOT_FOUND);
 
     // Tahap + paket induk (waktu aktual buka/tutup tahap).
     const tahap = (await knex('paket_tahap as pt')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.paket_tahap_id': m.paket_tahap_id, 'pt.tenant_id': tenantId })
+        .where({ 'pt.paket_tahap_id': m.paket_tahap_id })
         .first(
             'pt.paket_id',
             'pt.paket_tahap_status',
@@ -65,15 +65,15 @@ export async function viewGet(knex: Knex, ctx: EprocCtx, params: Record<string, 
     const undanganRes = await knex.raw(
         `SELECT v.vendor_id, v.vendor_nama, vd.vendor_nib,
                 (SELECT MIN(tu.tender_undangan_diundang_pada) FROM tender_undangan tu
-                  WHERE tu.vendor_id = v.vendor_id AND tu.paket_id = ? AND tu.tenant_id = ?) AS diundang_pada,
+                  WHERE tu.vendor_id = v.vendor_id AND tu.paket_id = ? AND tu.instansi_id = ?) AS diundang_pada,
                 p.aanwijzing_presensi_status AS status, p.aanwijzing_presensi_waktu AS waktu,
                 p.aanwijzing_presensi_keterangan AS keterangan
            FROM vendor v
            LEFT JOIN vendor_detail vd ON vd.vendor_id = v.vendor_id
            LEFT JOIN aanwijzing_presensi p ON p.vendor_id = v.vendor_id AND p.aanwijzing_id = ?
-          WHERE v.tenant_id = ? AND v.vendor_id IN (
-                SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND tenant_id = ?
-                UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ? AND tenant_id = ?
+          WHERE v.instansi_id = ? AND v.vendor_id IN (
+                SELECT vendor_id FROM tender_undangan WHERE paket_id = ? AND instansi_id = ?
+                UNION SELECT vendor_id FROM paket_vendor WHERE paket_id = ?
                 UNION SELECT vendor_id FROM aanwijzing_presensi WHERE aanwijzing_id = ?)
           ORDER BY v.vendor_nama ASC`,
         [paketId, tenantId, aid, tenantId, paketId, tenantId, paketId, tenantId, aid],
@@ -86,7 +86,7 @@ export async function viewGet(knex: Knex, ctx: EprocCtx, params: Record<string, 
     // Berita acara tersimpan + berkas .docx (tabel baru dari skrip 251 → tolerir bila belum ada).
     let ba: Record<string, unknown> = { ada: false };
     if (await knex.schema.hasTable('aanwijzing_ba')) {
-        const b = (await knex('aanwijzing_ba').where({ aanwijzing_id: aid, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+        const b = (await knex('aanwijzing_ba').where({ aanwijzing_id: aid, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
         if (b) {
             const berkas = b.aanwijzing_berkas_id
                 ? ((await knex('aanwijzing_berkas').where({ aanwijzing_berkas_id: b.aanwijzing_berkas_id }).first('aanwijzing_berkas_nama', 'aanwijzing_berkas_url')) as Record<string, unknown> | undefined)

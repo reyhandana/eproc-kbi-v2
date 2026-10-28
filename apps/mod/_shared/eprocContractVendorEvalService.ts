@@ -1,4 +1,4 @@
-import { resolveActorTenantId } from './eprocRequestWorkContext.js';
+import { getActorInstansiId } from './eprocStruktur.js';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { mapLegacyContractStatus } from './eprocContractHelpers.js';
@@ -70,12 +70,16 @@ function insertedId(rows: unknown, key: string): string {
     return String(first ?? '');
 }
 
-async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
-    try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
-    } catch {
+/** Instansi actor untuk baris kontrak/penilaian (`instansi_id`). */
+async function instansiOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+    const prefer = String(params.instansi_id ?? '').trim();
+    const instansiId = await getActorInstansiId(knex, ctx.userId, {
+        prefer_instansi_id: prefer !== '' ? prefer : null,
+    });
+    if (!instansiId) {
         throw errValidate(EVAL_MSG.TENANT);
     }
+    return instansiId;
 }
 
 /** Pastikan tabel penilaian ada. */
@@ -184,13 +188,13 @@ async function notifyPic(knex: Knex, picUserId: unknown, actorId: string, judul:
 }
 
 /** Isi indikator bawaan bila tenant belum punya. */
-async function ensureDefaultCriteria(knex: Knex, tenantId: string, userId: string): Promise<void> {
+async function ensureDefaultCriteria(knex: Knex, instansiId: string, userId: string): Promise<void> {
     await knex.transaction(async (trx) => {
-        await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`vendor-perf:${tenantId}`]);
-        const existing = await trx('vendor_performance_criterion').where({ tenant_id: tenantId }).count({ c: '*' }).first();
+        await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`vendor-perf:${instansiId}`]);
+        const existing = await trx('vendor_performance_criterion').where({ instansi_id: instansiId }).count({ c: '*' }).first();
         if (num(existing?.c) > 0) return;
         await trx('vendor_performance_criterion').insert(DEFAULT_CRITERIA.map((row) => ({
-            tenant_id: tenantId,
+            instansi_id: instansiId,
             criterion_kode: row.kode,
             criterion_nama: row.nama,
             criterion_bobot: row.bobot,
@@ -203,9 +207,9 @@ async function ensureDefaultCriteria(knex: Knex, tenantId: string, userId: strin
 }
 
 /** Indikator aktif tenant, urut. */
-async function loadActiveCriteria(knex: Knex, tenantId: string): Promise<Record<string, unknown>[]> {
+async function loadActiveCriteria(knex: Knex, instansiId: string): Promise<Record<string, unknown>[]> {
     return knex('vendor_performance_criterion')
-        .where({ tenant_id: tenantId, criterion_aktif: true })
+        .where({ instansi_id: instansiId, criterion_aktif: true })
         .orderBy('criterion_urutan', 'asc')
         .select(
             'vendor_performance_criterion_id',
@@ -242,16 +246,16 @@ function buildLines(criteria: Record<string, unknown>[], inputs: ScoreInput[], s
 /** Header kontrak dalam lingkup aktor. */
 async function fetchContract(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
     scope: EvalScope,
     hasPic: boolean,
 ): Promise<Record<string, unknown>> {
-    let q = knex('contract as c').where({ 'c.tenant_id': tenantId, 'c.contract_id': contractId });
+    let q = knex('contract as c').where({ 'c.instansi_id': instansiId, 'c.contract_id': contractId });
     q = applyScope(q, scope, hasPic);
     const row = (await q.first()) as Record<string, unknown> | undefined;
     if (row) return row;
-    const exists = await knex('contract').where({ tenant_id: tenantId, contract_id: contractId }).first('contract_id');
+    const exists = await knex('contract').where({ instansi_id: instansiId, contract_id: contractId }).first('contract_id');
     if (exists) throw errRbac(scope.kind === 'pic' ? EVAL_MSG.PIC_ONLY : EVAL_MSG.CONTRACT_NOT_FOUND);
     throw errValidate(EVAL_MSG.CONTRACT_NOT_FOUND);
 }
@@ -289,14 +293,15 @@ function mapReviewRow(row: Record<string, unknown>, scores: Record<string, unkno
 /** Akses modul: hitungan dalam lingkup. */
 export async function dataList(knex: Knex, ctx: VendorEvalCtx) {
     await assertEvalTables(knex);
-    const tenantId = await tenantOf(knex, ctx, {});
+    await instansiOf(knex, ctx, {});
+    const instansiId = await instansiOf(knex, ctx, {});
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     let q = knex('vendor_performance_review as r')
         .join('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.tenant_id', '=', 'r.tenant_id');
+            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.instansi_id', '=', 'r.instansi_id');
         })
-        .where('r.tenant_id', tenantId);
+        .where('r.instansi_id', instansiId);
     q = applyScope(q, scope, columns.pic);
     const totalRow = (await q.clone().count({ c: '*' }).first()) as { c?: unknown } | undefined;
     const finalRow = (await q.clone().where('r.review_status', 'finalized').count({ c: '*' }).first()) as { c?: unknown } | undefined;
@@ -311,9 +316,10 @@ export async function dataList(knex: Knex, ctx: VendorEvalCtx) {
 /** Daftar indikator aktif. Bobot bawaan diisi bila tenant masih kosong. */
 export async function criterionList(knex: Knex, ctx: VendorEvalCtx) {
     await assertEvalTables(knex);
-    const tenantId = await tenantOf(knex, ctx, {});
-    await ensureDefaultCriteria(knex, tenantId, ctx.userId);
-    const rows = await loadActiveCriteria(knex, tenantId);
+    await instansiOf(knex, ctx, {});
+    const instansiId = await instansiOf(knex, ctx, {});
+    await ensureDefaultCriteria(knex, instansiId, ctx.userId);
+    const rows = await loadActiveCriteria(knex, instansiId);
     return rows.map((row) => ({
         vendor_performance_criterion_id: row.vendor_performance_criterion_id,
         criterion_kode: row.criterion_kode,
@@ -326,7 +332,8 @@ export async function criterionList(knex: Knex, ctx: VendorEvalCtx) {
 /** Satu penilaian beserta skor indikator, dalam lingkup aktor. */
 export async function reviewGet(knex: Knex, ctx: VendorEvalCtx, params: Record<string, unknown>) {
     await assertEvalTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const reviewId = String(params.vendor_performance_review_id ?? params.review_id ?? '').trim();
@@ -358,9 +365,9 @@ export async function reviewGet(knex: Knex, ctx: VendorEvalCtx, params: Record<s
 
     let q = knex('vendor_performance_review as r')
         .join('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.tenant_id', '=', 'r.tenant_id');
+            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.instansi_id', '=', 'r.instansi_id');
         })
-        .where({ 'r.tenant_id': tenantId, 'r.vendor_performance_review_id': reviewId });
+        .where({ 'r.instansi_id': instansiId, 'r.vendor_performance_review_id': reviewId });
     q = applyScope(q, scope, columns.pic);
     if (await knex.schema.hasTable('vendor')) {
         q = q.leftJoin('vendor as v', 'v.vendor_id', 'r.vendor_id');
@@ -373,7 +380,7 @@ export async function reviewGet(knex: Knex, ctx: VendorEvalCtx, params: Record<s
     const row = (await q.select(select).first()) as Record<string, unknown> | undefined;
     if (!row) {
         const exists = await knex('vendor_performance_review')
-            .where({ tenant_id: tenantId, vendor_performance_review_id: reviewId })
+            .where({ instansi_id: instansiId, vendor_performance_review_id: reviewId })
             .first('vendor_performance_review_id');
         if (exists && scope.kind === 'pic') throw errRbac(EVAL_MSG.PIC_ONLY);
         throw errValidate(EVAL_MSG.NOT_FOUND);
@@ -406,7 +413,8 @@ export async function reviewGet(knex: Knex, ctx: VendorEvalCtx, params: Record<s
 /** Daftar penilaian beserta nilai indikator pada halaman ini. */
 export async function reviewList(knex: Knex, ctx: VendorEvalCtx, params: Record<string, unknown>) {
     await assertEvalTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const { page, limit, offset } = parsePageLimit(params, 20);
@@ -417,9 +425,9 @@ export async function reviewList(knex: Knex, ctx: VendorEvalCtx, params: Record<
 
     let base = knex('vendor_performance_review as r')
         .join('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.tenant_id', '=', 'r.tenant_id');
+            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.instansi_id', '=', 'r.instansi_id');
         })
-        .where('r.tenant_id', tenantId);
+        .where('r.instansi_id', instansiId);
     base = applyScope(base, scope, columns.pic);
     if (contractId) base = base.andWhere('r.contract_id', contractId);
     if (jenis && (REVIEW_KINDS as readonly string[]).includes(jenis)) base = base.andWhere('r.review_jenis', jenis);
@@ -514,16 +522,17 @@ export async function reviewList(knex: Knex, ctx: VendorEvalCtx, params: Record<
 export async function reviewUpsert(knex: Knex, ctx: VendorEvalCtx, params: Record<string, unknown>) {
     await assertEvalTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, EVAL_MSG.EDIT_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const meta = parseReviewMeta(params);
     const inputs = parseScoreInputs(params.scores, meta.scale);
     const reason = parseRevisionReason(params.revision_reason);
-    await ensureDefaultCriteria(knex, tenantId, ctx.userId);
-    const criteria = await loadActiveCriteria(knex, tenantId);
+    await ensureDefaultCriteria(knex, instansiId, ctx.userId);
+    const criteria = await loadActiveCriteria(knex, instansiId);
     const { lines, total } = buildLines(criteria, inputs, meta.scale);
-    const contract = await fetchContract(knex, tenantId, meta.contractId, scope, columns.pic);
+    const contract = await fetchContract(knex, instansiId, meta.contractId, scope, columns.pic);
     if (!EVAL_PHASE.has(contractStatus(contract))) throw errValidate(EVAL_MSG.CONTRACT_PHASE);
     const vendorId = String(contract.vendor_id ?? '').trim();
     if (!vendorId) throw errValidate(EVAL_MSG.VENDOR_MISSING);
@@ -531,7 +540,7 @@ export async function reviewUpsert(knex: Knex, ctx: VendorEvalCtx, params: Recor
     const saved = await knex.transaction(async (trx) => {
         const existing = meta.id
             ? (await trx('vendor_performance_review')
-                .where({ tenant_id: tenantId, vendor_performance_review_id: meta.id, contract_id: meta.contractId })
+                .where({ instansi_id: instansiId, vendor_performance_review_id: meta.id, contract_id: meta.contractId })
                 .first()) as Record<string, unknown> | undefined
             : undefined;
         if (meta.id && !existing) throw errValidate(EVAL_MSG.NOT_FOUND);
@@ -572,7 +581,7 @@ export async function reviewUpsert(knex: Knex, ctx: VendorEvalCtx, params: Recor
         } else {
             const inserted = await trx('vendor_performance_review').insert({
                 ...payload,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 contract_id: meta.contractId,
                 vendor_id: vendorId,
                 created_by: ctx.userId,
@@ -581,7 +590,7 @@ export async function reviewUpsert(knex: Knex, ctx: VendorEvalCtx, params: Recor
         }
         await trx('vendor_performance_scores').where({ vendor_performance_review_id: reviewId }).delete();
         await trx('vendor_performance_scores').insert(lines.map((line) => ({
-            tenant_id: tenantId,
+            instansi_id: instansiId,
             vendor_performance_review_id: reviewId,
             vendor_performance_criterion_id: line.criterionId,
             score_bobot: line.weight,
@@ -590,7 +599,7 @@ export async function reviewUpsert(knex: Knex, ctx: VendorEvalCtx, params: Recor
             created_by: ctx.userId,
             updated_by: ctx.userId,
         })));
-        await audit(trx, ctx, tenantId, reviewId, revision ? 'review_revise' : 'review_upsert', existing ?? null, {
+        await audit(trx, ctx, configTenantId, reviewId, revision ? 'review_revise' : 'review_upsert', existing ?? null, {
             total_score: total,
             review_status: payload.review_status,
             blocks_vendor: EVAL_BLOCKS_VENDOR,
@@ -620,7 +629,8 @@ async function transition(
     await assertEvalTables(knex);
     const groups = step === 'submit' ? EDITOR_GROUPS : APPROVER_GROUPS;
     await assertGroups(knex, ctx.userId, groups, step === 'submit' ? EVAL_MSG.EDIT_DENIED : EVAL_MSG.APPROVE_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const reviewId = String(params.vendor_performance_review_id ?? params.review_id ?? '').trim();
@@ -629,14 +639,14 @@ async function transition(
     }
     let q = knex('vendor_performance_review as r')
         .join('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.tenant_id', '=', 'r.tenant_id');
+            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.instansi_id', '=', 'r.instansi_id');
         })
-        .where({ 'r.tenant_id': tenantId, 'r.vendor_performance_review_id': reviewId });
+        .where({ 'r.instansi_id': instansiId, 'r.vendor_performance_review_id': reviewId });
     q = applyScope(q, scope, columns.pic);
     const row = (await q.first('r.*', 'c.pic_user_id')) as Record<string, unknown> | undefined;
     if (!row) {
         const exists = await knex('vendor_performance_review')
-            .where({ tenant_id: tenantId, vendor_performance_review_id: reviewId })
+            .where({ instansi_id: instansiId, vendor_performance_review_id: reviewId })
             .first('vendor_performance_review_id');
         if (exists && scope.kind === 'pic') throw errRbac(EVAL_MSG.PIC_ONLY);
         throw errValidate(EVAL_MSG.NOT_FOUND);
@@ -657,7 +667,7 @@ async function transition(
         patch.finalized_at = knex.fn.now();
     }
     await knex('vendor_performance_review').where({ vendor_performance_review_id: reviewId }).update(patch);
-    await audit(knex, ctx, tenantId, reviewId, `review_${step}`, { review_status: row.review_status }, {
+    await audit(knex, ctx, configTenantId, reviewId, `review_${step}`, { review_status: row.review_status }, {
         review_status: next,
         blocks_vendor: EVAL_BLOCKS_VENDOR,
     });
@@ -695,7 +705,8 @@ export async function reviewFinalize(knex: Knex, ctx: VendorEvalCtx, params: Rec
 /** Rekap nilai final per penyedia. Filter periode dan jenis pekerjaan. */
 export async function vendorScoreSummary(knex: Knex, ctx: VendorEvalCtx, params: Record<string, unknown>) {
     await assertEvalTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const vendorId = String(params.vendor_id ?? '').trim();
@@ -707,9 +718,9 @@ export async function vendorScoreSummary(knex: Knex, ctx: VendorEvalCtx, params:
     const selesai = String(params.periode_selesai ?? '').trim().slice(0, 10);
     let q = knex('vendor_performance_review as r')
         .join('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.tenant_id', '=', 'r.tenant_id');
+            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.instansi_id', '=', 'r.instansi_id');
         })
-        .where('r.tenant_id', tenantId);
+        .where('r.instansi_id', instansiId);
     q = applyScope(q, scope, columns.pic);
     if (vendorId) q = q.andWhere('r.vendor_id', vendorId);
     if (contractType && columns.type) q = q.andWhere('c.contract_type', contractType);

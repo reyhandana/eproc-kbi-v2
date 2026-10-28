@@ -89,7 +89,7 @@ Registrasi RBAC: `docs/database/script/310_insert_paket-kalender_module.sql` (ek
 
 ## Dependensi Helper `_shared`
 
-- `eprocTenant` — `tenant_id` sesi
+- `eprocRequestWorkContext` / `resolveActorTenantId` — tenant konfigurasi MD; filter paket lewat `instansi_id`
 - `eprocMdHelpers` — tabel master (`md_tahap`, `md_metode`)
 - `fwModuleHelpers` — `applyKeywordIlike`, `listResponse`
 - `fwUserFacingErrors` — `errValidate`, pesan tahun/tenant

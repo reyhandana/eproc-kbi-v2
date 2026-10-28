@@ -205,7 +205,7 @@ export async function loadPlanBinding(knex: Knex, tenantId: string): Promise<Pla
         return DEFAULT_PLAN_BINDING;
     }
     try {
-        const row = await knex('tenant_config').where({ tenant_id: id }).first();
+        const row = await knex('tenant_config').where({ instansi_id: id }).first();
         if (!row) {
             return DEFAULT_PLAN_BINDING;
         }

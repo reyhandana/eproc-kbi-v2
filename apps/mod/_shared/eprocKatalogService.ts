@@ -28,10 +28,10 @@ import {
     validateKatalogItemUpload,
     validateKatalogKontrakUpload,
 } from './katalogFileStorage.js';
-import { resolveActorTenantId } from './eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from './eprocRequestWorkContext.js';
 import { isVendorActor } from './eprocTahapContext.js';
 import { type EprocCtx } from './eprocTenant.js';
-import { requireVendorActor, resolveVendorId, resolveVendorTenantId } from './eprocVendorHelpers.js';
+import { requireVendorActor, resolveVendorId, resolveVendorInstansiId } from './eprocVendorHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 
@@ -41,29 +41,23 @@ export type KatalogCtx = EprocCtx & { userId: string };
 /** Preferensi sumber tenant: actor (internal), vendor (meta), atau auto. */
 type KatalogTenantPrefer = 'vendor' | 'actor' | 'auto';
 
-/**
- * Tenant konfigurasi — internal lewat instansi/jabatan; penyedia lewat vendor_user.
- */
-async function tenantOf(
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(
     knex: Knex,
     ctx: KatalogCtx,
     params: Record<string, unknown> = {},
     prefer: KatalogTenantPrefer = 'auto',
 ): Promise<string> {
-    const fromCtx = String((ctx as EprocCtx).tenantId ?? '').trim();
-    if (fromCtx !== '') {
-        return fromCtx;
-    }
     if (prefer === 'vendor') {
-        return resolveVendorTenantId(knex, ctx.userId, KATALOG_MSG.DISABLED);
+        return resolveVendorInstansiId(knex, ctx.userId, KATALOG_MSG.DISABLED);
     }
     if (prefer === 'actor') {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     }
     if (await isVendorActor(knex, ctx.userId)) {
-        return resolveVendorTenantId(knex, ctx.userId, KATALOG_MSG.DISABLED);
+        return resolveVendorInstansiId(knex, ctx.userId, KATALOG_MSG.DISABLED);
     }
-    return await resolveActorTenantId(knex, ctx.userId, params);
+    return await resolveActorInstansiId(knex, ctx.userId, params);
 }
 
 /** Tolak akses bila flag katalog_enabled=false; kembalikan tenantId. */
@@ -73,7 +67,7 @@ async function assertKatalogEnabled(
     params: Record<string, unknown> = {},
     prefer: KatalogTenantPrefer = 'auto',
 ): Promise<string> {
-    const tenantId = await tenantOf(knex, ctx, params, prefer);
+    const tenantId = await instansiOf(knex, ctx, params, prefer);
     const flags = await loadFlags(knex, tenantId);
     if (!flags.katalog_enabled) {
         throw errValidate(KATALOG_MSG.DISABLED);
@@ -84,9 +78,9 @@ async function assertKatalogEnabled(
 /** Ambil vendor aktif milik user; lempar bila tidak ada / tidak aktif. */
 async function requireActiveVendor(knex: Knex, ctx: KatalogCtx): Promise<{ vendorId: string; tenantId: string }> {
     const link = await requireVendorActor(knex, ctx.userId);
-    const tenantId = link.tenant_id;
+    const tenantId = link.instansi_id;
     const vendorId = link.vendor_id;
-    const vendor = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    const vendor = await knex('vendor').where({ vendor_id: vendorId, instansi_id: tenantId }).first();
     if (!vendor || String((vendor as { vendor_status?: unknown }).vendor_status ?? '') !== 'active') {
         throw errValidate(KATALOG_MSG.VENDOR_NOT_ACTIVE);
     }
@@ -106,7 +100,7 @@ async function insertItemRiwayat(
     },
 ): Promise<void> {
     await knex('katalog_item_riwayat').insert({
-        tenant_id: args.tenantId,
+        instansi_id: args.tenantId,
         katalog_item_id: args.itemId,
         katalog_item_riwayat_dari: args.dari,
         katalog_item_riwayat_ke: args.ke,
@@ -124,7 +118,7 @@ async function nextItemKode(trx: Knex.Transaction, tenantId: string, vendorId: s
     );
     await trx.raw('SELECT pg_advisory_xact_lock(?)', [hash || year]);
     const row = await trx('katalog_item')
-        .where({ tenant_id: tenantId, vendor_id: vendorId })
+        .where({ instansi_id: tenantId, vendor_id: vendorId })
         .whereRaw(`katalog_item_kode LIKE ?`, [`KLG-${year}-%`])
         .orderBy('katalog_item_kode', 'desc')
         .first();
@@ -145,7 +139,7 @@ async function nextKontrakKode(trx: Knex.Transaction, tenantId: string): Promise
     );
     await trx.raw('SELECT pg_advisory_xact_lock(?)', [hash || year]);
     const row = await trx('katalog_kontrak')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .whereRaw(`katalog_kontrak_kode LIKE ?`, [`KK-${year}-%`])
         .orderBy('katalog_kontrak_kode', 'desc')
         .first();
@@ -165,7 +159,7 @@ function applyVendorItemFilters(
     tenantId: string,
     vendorId: string,
 ): Knex.QueryBuilder {
-    void q.where('ki.tenant_id', tenantId).where('ki.vendor_id', vendorId);
+    void q.where('ki.instansi_id', tenantId).where('ki.vendor_id', vendorId);
     const status = String(params.status ?? params.katalog_item_status ?? '').trim();
     if (status) void q.andWhere('ki.katalog_item_status', status);
     const kategori = String(params.kategori ?? params.katalog_item_kategori ?? '').trim();
@@ -213,7 +207,7 @@ export async function katalogItemListVendor(
         .offset(offset);
 
     const statusRows = (await knex('katalog_item as ki')
-        .where({ 'ki.tenant_id': tenantId, 'ki.vendor_id': vendorId })
+        .where({ 'ki.instansi_id': tenantId, 'ki.vendor_id': vendorId })
         .select('ki.katalog_item_status')
         .count({ c: '*' })
         .groupBy('ki.katalog_item_status')) as Array<{ katalog_item_status: string; c: string }>;
@@ -241,7 +235,7 @@ export async function katalogItemGet(
     const q = knex('katalog_item as ki')
         .leftJoin('vendor as v', 'v.vendor_id', 'ki.vendor_id')
         .where('ki.katalog_item_id', itemId)
-        .where('ki.tenant_id', tenantId)
+        .where('ki.instansi_id', tenantId)
         .select(
             'ki.*',
             'v.vendor_nama',
@@ -262,10 +256,10 @@ export async function katalogItemGet(
     }
 
     const dokumen = await knex('katalog_item_dokumen')
-        .where({ katalog_item_id: itemId, tenant_id: tenantId })
+        .where({ katalog_item_id: itemId, instansi_id: tenantId })
         .orderBy('katalog_item_dokumen_urut', 'asc');
     const riwayat = await knex('katalog_item_riwayat')
-        .where({ katalog_item_id: itemId, tenant_id: tenantId })
+        .where({ katalog_item_id: itemId, instansi_id: tenantId })
         .orderBy('created_at', 'desc')
         .limit(50);
 
@@ -283,7 +277,7 @@ export async function katalogItemDokumenUpload(
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
 
     const item = await knex('katalog_item')
-        .where({ katalog_item_id: itemId, tenant_id: tenantId, vendor_id: vendorId })
+        .where({ katalog_item_id: itemId, instansi_id: tenantId, vendor_id: vendorId })
         .first();
     if (!item) throw errValidate(KATALOG_MSG.NOT_FOUND);
     const status = String((item as { katalog_item_status?: unknown }).katalog_item_status ?? '');
@@ -298,14 +292,14 @@ export async function katalogItemDokumenUpload(
     const nama = String(params.file_name ?? `dokumen.${ext}`).trim().slice(0, 255) || `dokumen.${ext}`;
 
     const maxUrut = await knex('katalog_item_dokumen')
-        .where({ katalog_item_id: itemId, tenant_id: tenantId })
+        .where({ katalog_item_id: itemId, instansi_id: tenantId })
         .max({ m: 'katalog_item_dokumen_urut' })
         .first();
     const urut = Number((maxUrut as { m?: number | null } | undefined)?.m ?? 0) + 1;
 
     const [row] = await knex('katalog_item_dokumen')
         .insert({
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             katalog_item_id: itemId,
             katalog_item_dokumen_nama: nama,
             katalog_item_dokumen_mime: mime,
@@ -342,7 +336,7 @@ export async function katalogItemDokumenDelete(
     const doc = await knex('katalog_item_dokumen as d')
         .innerJoin('katalog_item as ki', 'ki.katalog_item_id', 'd.katalog_item_id')
         .where('d.katalog_item_dokumen_id', dokumenId)
-        .where('d.tenant_id', tenantId)
+        .where('d.instansi_id', tenantId)
         .where('ki.vendor_id', vendorId)
         .select('d.*', 'ki.katalog_item_status')
         .first();
@@ -412,13 +406,13 @@ export async function katalogItemInsert(
                 : await nextItemKode(trx, tenantId, vendorId);
         if (p.kodeRaw) {
             const dup = await trx('katalog_item')
-                .where({ tenant_id: tenantId, vendor_id: vendorId, katalog_item_kode: kode })
+                .where({ instansi_id: tenantId, vendor_id: vendorId, katalog_item_kode: kode })
                 .first();
             if (dup) throw errValidate(KATALOG_MSG.DUPLICATE_KODE);
         }
         const [inserted] = await trx('katalog_item')
             .insert({
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 vendor_id: vendorId,
                 item_id: p.itemId ?? null,
                 katalog_item_kode: kode,
@@ -470,7 +464,7 @@ export async function katalogItemUpdate(
 
     const row = await knex.transaction(async (trx) => {
         const existing = await trx('katalog_item')
-            .where({ katalog_item_id: itemId, tenant_id: tenantId, vendor_id: vendorId })
+            .where({ katalog_item_id: itemId, instansi_id: tenantId, vendor_id: vendorId })
             .first();
         if (!existing) throw errValidate(KATALOG_MSG.NOT_FOUND);
         const status = String((existing as { katalog_item_status?: unknown }).katalog_item_status ?? '');
@@ -482,7 +476,7 @@ export async function katalogItemUpdate(
                 : String((existing as { katalog_item_kode?: unknown }).katalog_item_kode ?? '');
         if (kode !== String((existing as { katalog_item_kode?: unknown }).katalog_item_kode ?? '')) {
             const dup = await trx('katalog_item')
-                .where({ tenant_id: tenantId, vendor_id: vendorId, katalog_item_kode: kode })
+                .where({ instansi_id: tenantId, vendor_id: vendorId, katalog_item_kode: kode })
                 .whereNot({ katalog_item_id: itemId })
                 .first();
             if (dup) throw errValidate(KATALOG_MSG.DUPLICATE_KODE);
@@ -546,7 +540,7 @@ export async function katalogItemSubmit(
 
     await knex.transaction(async (trx) => {
         const existing = await trx('katalog_item')
-            .where({ katalog_item_id: itemId, tenant_id: tenantId, vendor_id: vendorId })
+            .where({ katalog_item_id: itemId, instansi_id: tenantId, vendor_id: vendorId })
             .first();
         if (!existing) throw errValidate(KATALOG_MSG.NOT_FOUND);
         const status = String((existing as { katalog_item_status?: unknown }).katalog_item_status ?? '');
@@ -589,7 +583,7 @@ export async function katalogItemArchive(
 
     await knex.transaction(async (trx) => {
         const existing = await trx('katalog_item')
-            .where({ katalog_item_id: itemId, tenant_id: tenantId, vendor_id: vendorId })
+            .where({ katalog_item_id: itemId, instansi_id: tenantId, vendor_id: vendorId })
             .first();
         if (!existing) throw errValidate(KATALOG_MSG.NOT_FOUND);
         const status = String((existing as { katalog_item_status?: unknown }).katalog_item_status ?? '');
@@ -626,7 +620,7 @@ export async function katalogItemListReview(
     const base = () => {
         const q = knex('katalog_item as ki')
             .leftJoin('vendor as v', 'v.vendor_id', 'ki.vendor_id')
-            .where('ki.tenant_id', tenantId)
+            .where('ki.instansi_id', tenantId)
             .where('ki.katalog_item_status', statusFilter);
         applyKeywordIlike(q, String(params.keyword ?? ''), [
             'ki.katalog_item_kode',
@@ -676,7 +670,7 @@ export async function katalogItemReviewDecide(
 
     await knex.transaction(async (trx) => {
         const existing = await trx('katalog_item')
-            .where({ katalog_item_id: itemId, tenant_id: tenantId })
+            .where({ katalog_item_id: itemId, instansi_id: tenantId })
             .first();
         if (!existing) throw errValidate(KATALOG_MSG.NOT_FOUND);
         const status = String((existing as { katalog_item_status?: unknown }).katalog_item_status ?? '');
@@ -731,7 +725,7 @@ export async function katalogItemBrowse(
     const base = () => {
         const q = knex('katalog_item as ki')
             .leftJoin('vendor as v', 'v.vendor_id', 'ki.vendor_id')
-            .where('ki.tenant_id', tenantId)
+            .where('ki.instansi_id', tenantId)
             .where('ki.katalog_item_status', 'published')
             .where('v.vendor_status', 'active');
         const kategori = String(params.kategori ?? '').trim();
@@ -785,7 +779,7 @@ export async function katalogKontrakBeliLangsung(
         const item = await trx('katalog_item as ki')
             .leftJoin('vendor as v', 'v.vendor_id', 'ki.vendor_id')
             .where('ki.katalog_item_id', itemId)
-            .where('ki.tenant_id', tenantId)
+            .where('ki.instansi_id', tenantId)
             .where('ki.katalog_item_status', 'published')
             .select('ki.*', 'v.vendor_status', 'v.vendor_nama')
             .first();
@@ -804,7 +798,7 @@ export async function katalogKontrakBeliLangsung(
         const vendorId = String((item as { vendor_id?: unknown }).vendor_id ?? '');
         const [hdr] = await trx('katalog_kontrak')
             .insert({
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 katalog_kontrak_kode: kode,
                 katalog_kontrak_judul: `Beli langsung — ${nama}`,
                 katalog_kontrak_status: 'aktif',
@@ -818,7 +812,7 @@ export async function katalogKontrakBeliLangsung(
             .returning('*');
         const kontrakId = String((hdr as { katalog_kontrak_id: string }).katalog_kontrak_id);
         await trx('katalog_kontrak_item').insert({
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             katalog_kontrak_id: kontrakId,
             katalog_item_id: itemId,
             katalog_kontrak_item_nama: nama,
@@ -852,7 +846,7 @@ async function nextPenawaranKode(trx: Knex.Transaction, tenantId: string): Promi
     );
     await trx.raw('SELECT pg_advisory_xact_lock(?)', [hash || year]);
     const row = await trx('katalog_penawaran')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .whereRaw(`katalog_penawaran_kode LIKE ?`, [`RFQ-${year}-%`])
         .orderBy('katalog_penawaran_kode', 'desc')
         .first();
@@ -878,7 +872,7 @@ async function insertPenawaranRiwayat(
     },
 ): Promise<void> {
     await knex('katalog_penawaran_riwayat').insert({
-        tenant_id: args.tenantId,
+        instansi_id: args.tenantId,
         katalog_penawaran_id: args.penawaranId,
         katalog_penawaran_riwayat_dari: args.dari,
         katalog_penawaran_riwayat_ke: args.ke,
@@ -898,7 +892,7 @@ export async function katalogPenawaranListBuyer(
     const { column, direction } = resolveKatalogPenawaranSort(params.sort_field, params.sort_order);
 
     const base = () => {
-        const q = knex('katalog_penawaran as kp').where('kp.tenant_id', tenantId);
+        const q = knex('katalog_penawaran as kp').where('kp.instansi_id', tenantId);
         const status = String(params.status ?? params.katalog_penawaran_status ?? '').trim();
         if (status) void q.andWhere('kp.katalog_penawaran_status', status);
         applyKeywordIlike(q, String(params.keyword ?? ''), [
@@ -934,7 +928,7 @@ export async function katalogPenawaranListBuyer(
         .offset(offset);
 
     const statusRows = (await knex('katalog_penawaran as kp')
-        .where({ 'kp.tenant_id': tenantId })
+        .where({ 'kp.instansi_id': tenantId })
         .select('kp.katalog_penawaran_status')
         .count({ c: '*' })
         .groupBy('kp.katalog_penawaran_status')) as Array<{ katalog_penawaran_status: string; c: string }>;
@@ -963,7 +957,7 @@ export async function katalogPenawaranListVendor(
     const base = () => {
         const q = knex('katalog_penawaran_vendor as pv')
             .innerJoin('katalog_penawaran as kp', 'kp.katalog_penawaran_id', 'pv.katalog_penawaran_id')
-            .where('pv.tenant_id', tenantId)
+            .where('pv.instansi_id', tenantId)
             .where('pv.vendor_id', vendorId);
         const status = String(params.status ?? params.katalog_penawaran_vendor_status ?? '').trim();
         if (status) void q.andWhere('pv.katalog_penawaran_vendor_status', status);
@@ -1018,18 +1012,18 @@ export async function katalogPenawaranGet(
 
     const hdr = await knex('katalog_penawaran as kp')
         .where('kp.katalog_penawaran_id', penawaranId)
-        .where('kp.tenant_id', tenantId)
+        .where('kp.instansi_id', tenantId)
         .first();
     if (!hdr) throw errValidate(KATALOG_MSG.PENAWARAN_NOT_FOUND);
 
     const items = await knex('katalog_penawaran_item')
-        .where({ katalog_penawaran_id: penawaranId, tenant_id: tenantId })
+        .where({ katalog_penawaran_id: penawaranId, instansi_id: tenantId })
         .orderBy('katalog_penawaran_item_urut', 'asc');
 
     let vendorsQ = knex('katalog_penawaran_vendor as pv')
         .leftJoin('vendor as v', 'v.vendor_id', 'pv.vendor_id')
         .where('pv.katalog_penawaran_id', penawaranId)
-        .where('pv.tenant_id', tenantId)
+        .where('pv.instansi_id', tenantId)
         .select(
             'pv.katalog_penawaran_vendor_id',
             'pv.vendor_id',
@@ -1049,11 +1043,11 @@ export async function katalogPenawaranGet(
     if (vendorIds.length) {
         vendorItems = await knex('katalog_penawaran_vendor_item')
             .whereIn('katalog_penawaran_vendor_id', vendorIds)
-            .where({ tenant_id: tenantId });
+            .where({ instansi_id: tenantId });
     }
 
     const riwayat = await knex('katalog_penawaran_riwayat')
-        .where({ katalog_penawaran_id: penawaranId, tenant_id: tenantId })
+        .where({ katalog_penawaran_id: penawaranId, instansi_id: tenantId })
         .orderBy('created_at', 'desc')
         .limit(50);
 
@@ -1099,7 +1093,7 @@ export async function katalogPenawaranCreate(
         const item = await knex('katalog_item as ki')
             .leftJoin('vendor as v', 'v.vendor_id', 'ki.vendor_id')
             .where('ki.katalog_item_id', katalogItemId)
-            .where('ki.tenant_id', tenantId)
+            .where('ki.instansi_id', tenantId)
             .where('ki.katalog_item_status', 'published')
             .select('ki.*', 'v.vendor_status')
             .first();
@@ -1148,7 +1142,7 @@ export async function katalogPenawaranCreate(
     if (!vendorIds.length) throw errValidate(KATALOG_MSG.PENAWARAN_VENDOR_REQUIRED);
 
     const activeVendors = await knex('vendor')
-        .where({ tenant_id: tenantId, vendor_status: 'active' })
+        .where({ instansi_id: tenantId, vendor_status: 'active' })
         .whereIn('vendor_id', vendorIds)
         .select('vendor_id');
     if (activeVendors.length !== vendorIds.length) {
@@ -1159,7 +1153,7 @@ export async function katalogPenawaranCreate(
         const kode = await nextPenawaranKode(trx, tenantId);
         const [hdr] = await trx('katalog_penawaran')
             .insert({
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 katalog_penawaran_kode: kode,
                 katalog_penawaran_judul: judul,
                 katalog_penawaran_status: 'dibuka',
@@ -1174,7 +1168,7 @@ export async function katalogPenawaranCreate(
         let urut = 1;
         for (const it of itemsIn) {
             await trx('katalog_penawaran_item').insert({
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 katalog_penawaran_id: penawaranId,
                 katalog_item_id: it.katalog_item_id ?? null,
                 katalog_penawaran_item_nama: it.nama,
@@ -1187,7 +1181,7 @@ export async function katalogPenawaranCreate(
 
         for (const vid of vendorIds) {
             await trx('katalog_penawaran_vendor').insert({
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 katalog_penawaran_id: penawaranId,
                 vendor_id: vid,
                 katalog_penawaran_vendor_status: 'diundang',
@@ -1233,7 +1227,7 @@ export async function katalogPenawaranVendorRespond(
 
     await knex.transaction(async (trx) => {
         const hdr = await trx('katalog_penawaran')
-            .where({ katalog_penawaran_id: penawaranId, tenant_id: tenantId })
+            .where({ katalog_penawaran_id: penawaranId, instansi_id: tenantId })
             .forUpdate()
             .first();
         if (!hdr) throw errValidate(KATALOG_MSG.PENAWARAN_NOT_FOUND);
@@ -1242,7 +1236,7 @@ export async function katalogPenawaranVendorRespond(
             .where({
                 katalog_penawaran_id: penawaranId,
                 vendor_id: vendorId,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
             })
             .forUpdate()
             .first();
@@ -1269,7 +1263,7 @@ export async function katalogPenawaranVendorRespond(
         } else {
             const lines = Array.isArray(params.items) ? (params.items as Record<string, unknown>[]) : [];
             const needItems = await trx('katalog_penawaran_item')
-                .where({ katalog_penawaran_id: penawaranId, tenant_id: tenantId })
+                .where({ katalog_penawaran_id: penawaranId, instansi_id: tenantId })
                 .select('katalog_penawaran_item_id', 'katalog_penawaran_item_qty');
             if (!needItems.length) throw errValidate(KATALOG_MSG.PENAWARAN_ITEM_REQUIRED);
 
@@ -1292,7 +1286,7 @@ export async function katalogPenawaranVendorRespond(
                 );
                 total += harga * qty;
                 await trx('katalog_penawaran_vendor_item').insert({
-                    tenant_id: tenantId,
+                    instansi_id: tenantId,
                     katalog_penawaran_vendor_id: pvId,
                     katalog_penawaran_item_id: itemId,
                     katalog_penawaran_vendor_item_harga: harga,
@@ -1363,7 +1357,7 @@ export async function katalogPenawaranBuyerDecide(
 
     const result = await knex.transaction(async (trx) => {
         const hdr = await trx('katalog_penawaran')
-            .where({ katalog_penawaran_id: penawaranId, tenant_id: tenantId })
+            .where({ katalog_penawaran_id: penawaranId, instansi_id: tenantId })
             .forUpdate()
             .first();
         if (!hdr) throw errValidate(KATALOG_MSG.PENAWARAN_NOT_FOUND);
@@ -1376,7 +1370,7 @@ export async function katalogPenawaranBuyerDecide(
             .where({
                 katalog_penawaran_vendor_id: pvId,
                 katalog_penawaran_id: penawaranId,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
             })
             .forUpdate()
             .first();
@@ -1431,7 +1425,7 @@ export async function katalogPenawaranBuyerDecide(
                 updated_at: trx.fn.now(),
             });
         await trx('katalog_penawaran_vendor')
-            .where({ katalog_penawaran_id: penawaranId, tenant_id: tenantId })
+            .where({ katalog_penawaran_id: penawaranId, instansi_id: tenantId })
             .whereNot({ katalog_penawaran_vendor_id: pvId })
             .whereIn('katalog_penawaran_vendor_status', ['diundang', 'ditawarkan', 'revisi'])
             .update({
@@ -1454,7 +1448,7 @@ export async function katalogPenawaranBuyerDecide(
         const judul = String((hdr as { katalog_penawaran_judul?: unknown }).katalog_penawaran_judul ?? 'Kontrak katalog');
         const [kontrak] = await trx('katalog_kontrak')
             .insert({
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 katalog_kontrak_kode: kode,
                 katalog_kontrak_judul: judul,
                 katalog_kontrak_status: 'aktif',
@@ -1471,7 +1465,7 @@ export async function katalogPenawaranBuyerDecide(
         let urut = 1;
         for (const vi of vendorItems) {
             await trx('katalog_kontrak_item').insert({
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 katalog_kontrak_id: kontrakId,
                 katalog_item_id: (vi as { katalog_item_id?: unknown }).katalog_item_id ?? null,
                 katalog_kontrak_item_nama: (vi as { katalog_penawaran_item_nama?: unknown }).katalog_penawaran_item_nama,
@@ -1531,7 +1525,7 @@ export async function katalogPenawaranCancel(
 
     await knex.transaction(async (trx) => {
         const hdr = await trx('katalog_penawaran')
-            .where({ katalog_penawaran_id: penawaranId, tenant_id: tenantId })
+            .where({ katalog_penawaran_id: penawaranId, instansi_id: tenantId })
             .forUpdate()
             .first();
         if (!hdr) throw errValidate(KATALOG_MSG.PENAWARAN_NOT_FOUND);
@@ -1578,7 +1572,7 @@ export async function katalogKontrakListBuyer(
     const base = () => {
         const q = knex('katalog_kontrak as kk')
             .leftJoin('vendor as v', 'v.vendor_id', 'kk.vendor_id')
-            .where('kk.tenant_id', tenantId);
+            .where('kk.instansi_id', tenantId);
         const status = String(params.status ?? params.katalog_kontrak_status ?? '').trim();
         if (status) void q.andWhere('kk.katalog_kontrak_status', status);
         const sumber = String(params.sumber ?? params.katalog_kontrak_sumber ?? '').trim();
@@ -1614,7 +1608,7 @@ export async function katalogKontrakListBuyer(
         .offset(offset);
 
     const statusRows = (await knex('katalog_kontrak as kk')
-        .where({ 'kk.tenant_id': tenantId })
+        .where({ 'kk.instansi_id': tenantId })
         .select('kk.katalog_kontrak_status')
         .count({ c: '*' })
         .groupBy('kk.katalog_kontrak_status')) as Array<{ katalog_kontrak_status: string; c: string }>;
@@ -1642,7 +1636,7 @@ export async function katalogKontrakListVendor(
 
     const base = () => {
         const q = knex('katalog_kontrak as kk')
-            .where('kk.tenant_id', tenantId)
+            .where('kk.instansi_id', tenantId)
             .where('kk.vendor_id', vendorId);
         const status = String(params.status ?? params.katalog_kontrak_status ?? '').trim();
         if (status) void q.andWhere('kk.katalog_kontrak_status', status);
@@ -1691,7 +1685,7 @@ export async function katalogKontrakGet(
         .leftJoin('vendor as v', 'v.vendor_id', 'kk.vendor_id')
         .leftJoin('katalog_penawaran as kp', 'kp.katalog_penawaran_id', 'kk.katalog_penawaran_id')
         .where('kk.katalog_kontrak_id', kontrakId)
-        .where('kk.tenant_id', tenantId)
+        .where('kk.instansi_id', tenantId)
         .select(
             'kk.*',
             'v.vendor_nama',
@@ -1708,10 +1702,10 @@ export async function katalogKontrakGet(
     if (!hdr) throw errValidate(KATALOG_MSG.KONTRAK_NOT_FOUND);
 
     const items = await knex('katalog_kontrak_item')
-        .where({ katalog_kontrak_id: kontrakId, tenant_id: tenantId })
+        .where({ katalog_kontrak_id: kontrakId, instansi_id: tenantId })
         .orderBy('katalog_kontrak_item_urut', 'asc');
     const dokumen = await knex('katalog_kontrak_dokumen')
-        .where({ katalog_kontrak_id: kontrakId, tenant_id: tenantId })
+        .where({ katalog_kontrak_id: kontrakId, instansi_id: tenantId })
         .orderBy('created_at', 'desc');
 
     const status = String((hdr as { katalog_kontrak_status?: unknown }).katalog_kontrak_status);
@@ -1738,7 +1732,7 @@ export async function katalogKontrakDokumenUpload(
     const kontrakId = requireKatalogText(params.katalog_kontrak_id, KATALOG_MSG.KONTRAK_NOT_FOUND);
 
     let q = knex('katalog_kontrak')
-        .where({ katalog_kontrak_id: kontrakId, tenant_id: tenantId });
+        .where({ katalog_kontrak_id: kontrakId, instansi_id: tenantId });
     if (opts.vendorOnly) {
         const { vendorId } = await requireActiveVendor(knex, ctx);
         q = q.andWhere({ vendor_id: vendorId });
@@ -1754,7 +1748,7 @@ export async function katalogKontrakDokumenUpload(
 
     const [row] = await knex('katalog_kontrak_dokumen')
         .insert({
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             katalog_kontrak_id: kontrakId,
             katalog_kontrak_dokumen_nama: nama,
             katalog_kontrak_dokumen_mime: mime,
@@ -1789,7 +1783,7 @@ export async function katalogKontrakDokumenDelete(
     let q = knex('katalog_kontrak_dokumen as d')
         .innerJoin('katalog_kontrak as kk', 'kk.katalog_kontrak_id', 'd.katalog_kontrak_id')
         .where('d.katalog_kontrak_dokumen_id', dokumenId)
-        .where('d.tenant_id', tenantId)
+        .where('d.instansi_id', tenantId)
         .select('d.*', 'kk.katalog_kontrak_status', 'kk.vendor_id');
     if (opts.vendorOnly) {
         const { vendorId } = await requireActiveVendor(knex, ctx);
@@ -1826,7 +1820,7 @@ export async function katalogKontrakComplete(
 
     await knex.transaction(async (trx) => {
         const hdr = await trx('katalog_kontrak')
-            .where({ katalog_kontrak_id: kontrakId, tenant_id: tenantId })
+            .where({ katalog_kontrak_id: kontrakId, instansi_id: tenantId })
             .forUpdate()
             .first();
         if (!hdr) throw errValidate(KATALOG_MSG.KONTRAK_NOT_FOUND);
@@ -1867,7 +1861,7 @@ export async function katalogKontrakCancel(
 
     await knex.transaction(async (trx) => {
         const hdr = await trx('katalog_kontrak')
-            .where({ katalog_kontrak_id: kontrakId, tenant_id: tenantId })
+            .where({ katalog_kontrak_id: kontrakId, instansi_id: tenantId })
             .forUpdate()
             .first();
         if (!hdr) throw errValidate(KATALOG_MSG.KONTRAK_NOT_FOUND);

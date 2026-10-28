@@ -47,7 +47,7 @@ function createPoSpkStageBase(): StageModule {
 
             const kontrak = await ctx
                 .knex('contract')
-                .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                 .first();
 
             if (!kontrak) {
@@ -58,7 +58,7 @@ function createPoSpkStageBase(): StageModule {
             const kontrakId = String((kontrak as { contract_id: string }).contract_id);
             const po = await ctx
                 .knex('po_spk')
-                .where({ contract_id: kontrakId, tenant_id: ctx.tenantId })
+                .where({ contract_id: kontrakId, instansi_id: ctx.tenantId })
                 .first();
 
             if (!po) {
@@ -89,7 +89,7 @@ function createPoSpkStageBase(): StageModule {
 
             const kontrak = await ctx
                 .knex('contract')
-                .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                 .first();
 
             if (!kontrak) {
@@ -106,7 +106,7 @@ function createPoSpkStageBase(): StageModule {
             const kontrakId = String((kontrak as { contract_id: string }).contract_id);
             const po = await ctx
                 .knex('po_spk')
-                .where({ contract_id: kontrakId, tenant_id: ctx.tenantId })
+                .where({ contract_id: kontrakId, instansi_id: ctx.tenantId })
                 .first();
 
             return {

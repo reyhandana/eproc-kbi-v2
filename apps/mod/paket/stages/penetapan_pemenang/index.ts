@@ -46,7 +46,7 @@ function createPenetapanStageBase(): StageModule {
 
             const row = await ctx
                 .knex('penetapan')
-                .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                 .first();
 
             if (!row) {
@@ -86,7 +86,7 @@ function createPenetapanStageBase(): StageModule {
 
             const row = await ctx
                 .knex('penetapan')
-                .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                 .first();
 
             let picAktif: string | null = null;
@@ -95,7 +95,7 @@ function createPenetapanStageBase(): StageModule {
                     .knex('pic')
                     .where({
                         paket_id: ctx.paketId,
-                        tenant_id: ctx.tenantId,
+                        instansi_id: ctx.tenantId,
                         pic_status: 'aktif',
                     })
                     .first();

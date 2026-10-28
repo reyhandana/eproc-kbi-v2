@@ -770,8 +770,8 @@ export async function refreshUserInstansi(knex: Knex, userId: string, tenantId?:
     const tenantSql = tenantId
         ? knex.raw(
               `
-      INSERT INTO ${STR_TABLE.userInstansi} (user_id, instansi_id, tenant_id)
-      SELECT DISTINCT uj.user_id, o.instansi_id, o.tenant_id
+      INSERT INTO ${STR_TABLE.userInstansi} (user_id, instansi_id)
+      SELECT DISTINCT uj.user_id, o.instansi_id
       FROM ${STR_TABLE.userJabatan} uj
       INNER JOIN ${STR_TABLE.organisasi} o ON o.organisasi_id = uj.organisasi_id
       WHERE uj.user_id = ? AND uj.active = 1 AND COALESCE(o.active, 1) = 1
@@ -781,8 +781,8 @@ export async function refreshUserInstansi(knex: Knex, userId: string, tenantId?:
           )
         : knex.raw(
               `
-      INSERT INTO ${STR_TABLE.userInstansi} (user_id, instansi_id, tenant_id)
-      SELECT DISTINCT uj.user_id, o.instansi_id, o.tenant_id
+      INSERT INTO ${STR_TABLE.userInstansi} (user_id, instansi_id)
+      SELECT DISTINCT uj.user_id, o.instansi_id
       FROM ${STR_TABLE.userJabatan} uj
       INNER JOIN ${STR_TABLE.organisasi} o ON o.organisasi_id = uj.organisasi_id
       WHERE uj.user_id = ? AND uj.active = 1 AND COALESCE(o.active, 1) = 1
@@ -820,21 +820,17 @@ export async function listOrganisasiByInstansi(
 /** Picklist unit kerja aktif (untuk usulan / filter). */
 export async function listOrganisasiPicklist(
     knex: Knex,
-    params: { tenant_id: string; instansi_id?: string | null },
+    params: { instansi_id: string },
 ): Promise<Array<Record<string, unknown>>> {
-    const tenantId = trimStr(params.tenant_id);
-    if (!tenantId) return [];
+    const instansiId = trimStr(params.instansi_id);
+    if (!instansiId) return [];
     if (!(await knex.schema.hasTable(STR_TABLE.organisasi))) {
         return [];
     }
     let q = knex(STR_TABLE.organisasi)
-        .where({ tenant_id: tenantId, active: 1 })
+        .where({ instansi_id: instansiId, active: 1 })
         .select('organisasi_id', 'organisasi_kode', 'organisasi_nama', 'instansi_id', 'parent_id')
         .orderBy('organisasi_kode');
-    const instansiId = uuidOrNull(params.instansi_id);
-    if (instansiId) {
-        q = q.andWhere('instansi_id', instansiId);
-    }
     return q;
 }
 

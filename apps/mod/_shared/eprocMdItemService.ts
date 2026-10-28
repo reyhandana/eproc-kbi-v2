@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from './eprocRequestWorkContext.js';
 import { writeAudit } from './eprocAudit.js';
 import { domainTableExists, isPgUniqueViolation, MD_TABLE, mdKnexTable, mdPgTableHasColumn, parseOptionalUuid } from './eprocMdHelpers.js';
@@ -124,7 +124,7 @@ export async function listMdItems(
         return { rows: [], total: 0, page, limit: effectiveLimit };
     }
 
-    let q = mdKnexTable(knex, table).where({ tenant_id: tenantId });
+    let q = mdKnexTable(knex, table).where({ instansi_id: tenantId });
     if (opts.aktifOnly) {
         q = q.andWhere({ item_aktif: 1 });
     }
@@ -179,7 +179,7 @@ async function loadItemTreeRefs(knex: Knex, tenantId: string): Promise<ItemNodeR
     if (await mdPgTableHasColumn(knex, table, 'item_urut')) {
         cols.push('item_urut');
     }
-    const rows = await mdKnexTable(knex, table).where({ tenant_id: tenantId }).select(cols).limit(5000);
+    const rows = await mdKnexTable(knex, table).where({ instansi_id: tenantId }).select(cols).limit(5000);
     return (rows as Record<string, unknown>[]).map((row) => ({
         item_id: String(row.item_id),
         parent_item_id: row.parent_item_id == null || String(row.parent_item_id).trim() === '' ? null : String(row.parent_item_id),
@@ -199,7 +199,7 @@ export async function listMdJenisNomorOrder(
         return [];
     }
     const rows = await mdKnexTable(knex, MD_TABLE.jenisPengadaan)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .select('jenis_pengadaan_id', 'jenis_pengadaan_nama');
     return (rows as Record<string, unknown>[])
         .map((row) => ({
@@ -246,7 +246,7 @@ export async function listMdItemPicklist(
 
 /** Saudara untuk mengisi urutan item baru. */
 async function siblingRefs(knex: Knex, tenantId: string, parentId: string | null): Promise<ItemNodeRef[]> {
-    let q = mdKnexTable(knex, MD_TABLE.item).where({ tenant_id: tenantId });
+    let q = mdKnexTable(knex, MD_TABLE.item).where({ instansi_id: tenantId });
     q = parentId ? q.where({ parent_item_id: parentId }) : q.whereNull('parent_item_id');
     const rows = await q.select('item_id', 'parent_item_id', 'item_urut', 'item_nama', 'item_kode');
     return (rows as Record<string, unknown>[]).map((row) => ({
@@ -268,7 +268,7 @@ export async function getMdItemById(
     if (!(await domainTableExists(knex, table))) {
         return null;
     }
-    const row = await mdKnexTable(knex, table).where({ item_id: itemId, tenant_id: tenantId }).first();
+    const row = await mdKnexTable(knex, table).where({ item_id: itemId, instansi_id: tenantId }).first();
     return row ? (row as Record<string, unknown>) : null;
 }
 
@@ -286,7 +286,7 @@ export async function insertMdItem(
     }
     let tenantId: string;
     try {
-        tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+        tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     } catch {
         throw errValidate(MD_ITEM_MSG.TENANT);
     }
@@ -313,7 +313,7 @@ export async function insertMdItem(
     if (jenisId) {
         const jenisOk = await domainTableExists(knex, MD_TABLE.jenisPengadaan)
             ? await mdKnexTable(knex, MD_TABLE.jenisPengadaan)
-                  .where({ jenis_pengadaan_id: jenisId, tenant_id: tenantId })
+                  .where({ jenis_pengadaan_id: jenisId, instansi_id: tenantId })
                   .first('jenis_pengadaan_id')
             : null;
         if (!jenisOk) {
@@ -322,7 +322,7 @@ export async function insertMdItem(
     }
     try {
         const row: Record<string, unknown> = {
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             item_kode: input.item_kode,
             item_nama: input.item_nama,
             item_spesifikasi: input.item_spesifikasi,

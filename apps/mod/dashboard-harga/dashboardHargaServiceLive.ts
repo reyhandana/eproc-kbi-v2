@@ -56,23 +56,23 @@ async function inspectSchema(knex: Knex) {
 function offerQuery(knex: Knex, tenantId: string, priceColumn: string) {
     let query = knex('penawaran_rincian as pr')
         .join('bidding_submission as bs', function joinSubmission() {
-            this.on('bs.bidding_submission_id', '=', 'pr.bidding_submission_id').andOn('bs.tenant_id', '=', 'pr.tenant_id');
+            this.on('bs.bidding_submission_id', '=', 'pr.bidding_submission_id').andOn('bs.instansi_id', '=', 'pr.instansi_id');
         })
         .join('bidding_ronde as br', function joinRound() {
-            this.on('br.bidding_ronde_id', '=', 'bs.bidding_ronde_id').andOn('br.tenant_id', '=', 'pr.tenant_id');
+            this.on('br.bidding_ronde_id', '=', 'bs.bidding_ronde_id').andOn('br.instansi_id', '=', 'pr.instansi_id');
         })
         .join('paket_tahap as pt', function joinStage() {
-            this.on('pt.paket_tahap_id', '=', 'br.paket_tahap_id').andOn('pt.tenant_id', '=', 'pr.tenant_id');
+            this.on('pt.paket_tahap_id', '=', 'br.paket_tahap_id');
         })
         .join('paket as p', function joinPackage() {
-            this.on('p.paket_id', '=', 'pt.paket_id').andOn('p.tenant_id', '=', 'pr.tenant_id');
+            this.on('p.paket_id', '=', 'pt.paket_id');
         })
         .join('contract as c', function joinContract() {
             this.on('c.paket_id', '=', 'p.paket_id')
                 .andOn('c.vendor_id', '=', 'bs.vendor_id')
-                .andOn('c.tenant_id', '=', 'pr.tenant_id');
+                .andOn('c.instansi_id', '=', 'pr.instansi_id');
         })
-        .where('pr.tenant_id', tenantId);
+        .where('pr.instansi_id', tenantId);
     query = query.select(
         'pr.rincian_nama as nama',
         'pr.rincian_satuan as satuan',
@@ -115,7 +115,7 @@ async function selectOffers(
     let query = offerQuery(knex, tenantId, schema.priceColumn);
     if (schema.tables.vendor) {
         query = query.leftJoin('vendor as v', function joinVendor() {
-            this.on('v.vendor_id', '=', 'bs.vendor_id').andOn('v.tenant_id', '=', 'pr.tenant_id');
+            this.on('v.vendor_id', '=', 'bs.vendor_id').andOn('v.instansi_id', '=', 'pr.instansi_id');
         }).select(knex.raw(`COALESCE(v.vendor_nama, '') AS vendor_nama`));
     } else {
         query = query.select(knex.raw(`'' AS vendor_nama`));
@@ -150,7 +150,7 @@ export async function getHargaOptionsLive(knex: Knex, tenantId: string) {
         .distinct(knex.raw('trim(pr.rincian_wilayah) AS wilayah')).orderBy('wilayah') as { wilayah: string }[];
     const kindIds = await base.clone().whereNotNull('p.jenis_pengadaan_id').distinct('p.jenis_pengadaan_id').pluck('p.jenis_pengadaan_id') as string[];
     const kinds = schema.tables.md_jenis_pengadaan && kindIds.length
-        ? await knex('md_jenis_pengadaan').where({ tenant_id: tenantId }).whereIn('jenis_pengadaan_id', kindIds)
+        ? await knex('md_jenis_pengadaan').where({ instansi_id: tenantId }).whereIn('jenis_pengadaan_id', kindIds)
             .select('jenis_pengadaan_id', 'jenis_pengadaan_nama').orderBy('jenis_pengadaan_nama')
         : [];
     return {
@@ -274,9 +274,9 @@ export async function getHargaDetailLive(knex: Knex, tenantId: string, params: R
         const filter = parseHargaFilter(params);
         const contractRows = await knex('contract_item as ci')
             .join('contract as c', function joinContract() {
-                this.on('c.contract_id', '=', 'ci.contract_id').andOn('c.tenant_id', '=', 'ci.tenant_id');
+                this.on('c.contract_id', '=', 'ci.contract_id').andOn('c.instansi_id', '=', 'ci.instansi_id');
             })
-            .where('ci.tenant_id', tenantId)
+            .where('ci.instansi_id', tenantId)
             .whereRaw('EXTRACT(YEAR FROM c.contract_mulai) = ?', [filter.tahun])
             .whereRaw('lower(trim(ci.contract_item_uraian)) = ?', [identity.nama])
             .whereRaw('lower(trim(ci.contract_item_satuan)) = ?', [identity.satuan])

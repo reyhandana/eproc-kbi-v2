@@ -101,12 +101,12 @@ function reviewBase(
 ): Knex.QueryBuilder {
     let query = knex('vendor_performance_review as r')
         .join('vendor as v', function joinVendor() {
-            this.on('v.vendor_id', '=', 'r.vendor_id').andOn('v.tenant_id', '=', 'r.tenant_id');
+            this.on('v.vendor_id', '=', 'r.vendor_id').andOn('v.instansi_id', '=', 'r.instansi_id');
         })
-        .where('r.tenant_id', tenantId);
+        .where('r.instansi_id', tenantId);
     if (flags.contract) {
         query = query.leftJoin('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.tenant_id', '=', 'r.tenant_id');
+            this.on('c.contract_id', '=', 'r.contract_id').andOn('c.instansi_id', '=', 'r.instansi_id');
         });
     }
     if (scope.empty) return query.whereRaw('1 = 0');
@@ -250,11 +250,11 @@ async function muatIndikator(
         reviewBase(knex, tenantId, userId, filter, scope, flags, { finalOnly: true })
             .join('vendor_performance_scores as s', function joinSkor() {
                 this.on('s.vendor_performance_review_id', '=', 'r.vendor_performance_review_id')
-                    .andOn('s.tenant_id', '=', 'r.tenant_id');
+                    .andOn('s.instansi_id', '=', 'r.instansi_id');
             })
             .join('vendor_performance_criterion as k', function joinKriteria() {
                 this.on('k.vendor_performance_criterion_id', '=', 's.vendor_performance_criterion_id')
-                    .andOn('k.tenant_id', '=', 's.tenant_id');
+                    .andOn('k.instansi_id', '=', 's.instansi_id');
             }),
         vendorIds,
     )
@@ -324,11 +324,11 @@ async function muatTerbaru(
 async function muatTahun(knex: Knex, tenantId: string, scope: KinerjaScope, flags: FlagTabel, userId: string): Promise<number[]> {
     const sekarang = new Date().getFullYear();
     if (!flags.siap || scope.empty) return [sekarang];
-    let query = knex('vendor_performance_review as r').where('r.tenant_id', tenantId);
+    let query = knex('vendor_performance_review as r').where('r.instansi_id', tenantId);
     if (scope.kind === 'pic' && flags.contract) {
         query = query
             .leftJoin('contract as c', function joinContract() {
-                this.on('c.contract_id', '=', 'r.contract_id').andOn('c.tenant_id', '=', 'r.tenant_id');
+                this.on('c.contract_id', '=', 'r.contract_id').andOn('c.instansi_id', '=', 'r.instansi_id');
             })
             .where('c.pic_user_id', userId);
     }

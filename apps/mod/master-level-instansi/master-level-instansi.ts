@@ -18,7 +18,7 @@ type Ctx = {
 };
 
 /** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     return resolveActorTenantId(knex, ctx.userId, params);
 }
 
@@ -49,21 +49,19 @@ async function assertCatalogUnique(
     excludeId: string | null,
 ): Promise<void> {
     const namaQ = knex(STR_TABLE.instansiLevel)
-        .where({ tenant_id: tenantId, instansi_level_nama: payload.instansi_level_nama })
-        .whereNull('instansi_id');
+        .where({ instansi_id: tenantId, instansi_level_nama: payload.instansi_level_nama });
     if (excludeId) namaQ.whereNot('instansi_level_id', excludeId);
     if (await namaQ.first('instansi_level_id')) throw errValidate(STRUKTUR_MSG.LEVEL_DUP_NAMA);
 
     const sortQ = knex(STR_TABLE.instansiLevel)
-        .where({ tenant_id: tenantId, instansi_level_sort: payload.instansi_level_sort })
-        .whereNull('instansi_id');
+        .where({ instansi_id: tenantId, instansi_level_sort: payload.instansi_level_sort });
     if (excludeId) sortQ.whereNot('instansi_level_id', excludeId);
     if (await sortQ.first('instansi_level_id')) throw errValidate(STRUKTUR_MSG.LEVEL_DUP_SORT);
 }
 
 /** Daftar katalog level instansi. */
 async function listLevels(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const keyword = trimStr(params.keyword);
     const hasKet = await knex.schema.hasColumn(STR_TABLE.instansiLevel, 'instansi_level_keterangan');
     const cols = [
@@ -77,8 +75,7 @@ async function listLevels(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
         cols.push('instansi_level_keterangan', knex.raw('instansi_level_keterangan AS keterangan'));
     }
     let qb = knex(STR_TABLE.instansiLevel)
-        .where({ tenant_id: tenantId })
-        .whereNull('instansi_id')
+        .where({ instansi_id: tenantId })
         .select(cols)
         .orderBy('instansi_level_sort')
         .orderBy('instansi_level_nama');
@@ -93,7 +90,7 @@ async function listLevels(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Tambah katalog. */
 async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, raw);
+    const tenantId = await instansiOf(knex, ctx, raw);
     const payload = parseLevelPayload(raw);
     await assertCatalogUnique(knex, tenantId, payload, null);
     const hasKet = await knex.schema.hasColumn(STR_TABLE.instansiLevel, 'instansi_level_keterangan');
@@ -105,8 +102,7 @@ async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
     const id = randomUUID();
     await knex(STR_TABLE.instansiLevel).insert({
         instansi_level_id: id,
-        tenant_id: tenantId,
-        instansi_id: null,
+        instansi_id: tenantId,
         ...row,
         created_by: ctx.userId,
         updated_by: ctx.userId,
@@ -126,7 +122,7 @@ async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
 
 /** Ubah katalog. */
 async function updateLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, raw);
+    const tenantId = await instansiOf(knex, ctx, raw);
     const id = uuidOrNull(raw.instansi_level_id);
     if (!id) throw errValidate(STRUKTUR_MSG.LEVEL_REQUIRED);
     const payload = parseLevelPayload(raw);
@@ -138,7 +134,7 @@ async function updateLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
         ...(hasKet ? { instansi_level_keterangan: payload.instansi_level_keterangan } : {}),
     };
     const n = await knex(STR_TABLE.instansiLevel)
-        .where({ instansi_level_id: id, tenant_id: tenantId })
+        .where({ instansi_level_id: id, instansi_id: tenantId })
         .whereNull('instansi_id')
         .update({
             ...row,
@@ -159,7 +155,7 @@ async function updateLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
 
 /** Hapus katalog jika tidak dipakai instansi / jenjang. */
 async function deleteLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, raw);
+    const tenantId = await instansiOf(knex, ctx, raw);
     const id = uuidOrNull(raw.instansi_level_id);
     if (!id) throw errValidate(STRUKTUR_MSG.LEVEL_REQUIRED);
     const instN = Number(
@@ -168,12 +164,12 @@ async function deleteLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
     );
     if (instN > 0) throw errValidate(STRUKTUR_MSG.STILL_REFERENCED);
     const jenjangN = Number(
-        (await knex(STR_TABLE.organisasiLevel).where({ instansi_level_id: id, tenant_id: tenantId }).count('* as c').first())
+        (await knex(STR_TABLE.organisasiLevel).where({ instansi_level_id: id, instansi_id: tenantId }).count('* as c').first())
             ?.c ?? 0,
     );
     if (jenjangN > 0) throw errValidate(STRUKTUR_MSG.STILL_REFERENCED);
     const n = await knex(STR_TABLE.instansiLevel)
-        .where({ instansi_level_id: id, tenant_id: tenantId })
+        .where({ instansi_level_id: id, instansi_id: tenantId })
         .whereNull('instansi_id')
         .del();
     if (!n) throw errValidate('Data tidak ditemukan.');

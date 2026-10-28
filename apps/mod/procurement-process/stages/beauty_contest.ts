@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../../_shared/eprocRequestWorkContext.js';
 import { isSesiAktif } from '../../_shared/eprocBeautyContestHelpers.js';
 import { type EprocCtx } from '../../_shared/eprocTenant.js';
@@ -133,7 +133,7 @@ export async function loadBcSesi(knex: Knex, tenantId: string, tahapId: string):
             knex('beauty_contest_sesi as s')
                 .leftJoin('vendor as v', 'v.vendor_id', 's.vendor_id')
                 .leftJoin('beauty_contest as b', 'b.beauty_contest_sesi_id', 's.beauty_contest_sesi_id')
-                .where({ 's.paket_tahap_id': tahapId, 's.tenant_id': tenantId })
+                .where({ 's.paket_tahap_id': tahapId, 's.instansi_id': tenantId })
                 .orderBy('s.created_at', 'desc')
                 .select(
                     's.*',
@@ -193,7 +193,7 @@ export async function loadBcInput(c: StageContext): Promise<BcInput> {
  * sesi aktif (banyak, satu per penyedia), riwayat (selesai/dibatalkan), penyedia yang belum punya sesi, checklist & aksi.
  */
 export async function beautyContestRingkas(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);
@@ -204,7 +204,7 @@ export async function beautyContestRingkas(knex: Knex, ctx: EprocCtx, params: Re
     const paketStatus = String(paket.paket_status ?? '');
     const paketAktif = PAKET_AKTIF.has(paketStatus);
     const tahapDitutup = tahapStatus === 'closed';
-    const paketRow = (await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first('paket_kode', 'paket_judul')) as Record<string, unknown> | undefined;
+    const paketRow = (await knex('paket').where({ paket_id: paketId }).first('paket_kode', 'paket_judul')) as Record<string, unknown> | undefined;
 
     const semua = await loadBcSesi(knex, tenantId, tahapId);
     const peserta = await pesertaPaket(knex, tenantId, paketId);

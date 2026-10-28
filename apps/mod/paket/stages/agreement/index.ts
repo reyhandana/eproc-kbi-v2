@@ -45,7 +45,7 @@ export function createAgreementStage(): StageModule {
 
             const kontrak = await ctx
                 .knex('contract')
-                .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                 .first();
 
             if (!kontrak) {
@@ -56,7 +56,7 @@ export function createAgreementStage(): StageModule {
             const kontrakId = String((kontrak as { contract_id: string }).contract_id);
             const ag = await ctx
                 .knex('agreement')
-                .where({ contract_id: kontrakId, tenant_id: ctx.tenantId })
+                .where({ contract_id: kontrakId, instansi_id: ctx.tenantId })
                 .first();
 
             if (!ag) {
@@ -87,7 +87,7 @@ export function createAgreementStage(): StageModule {
 
             const kontrak = await ctx
                 .knex('contract')
-                .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                 .first();
 
             if (!kontrak) {
@@ -104,7 +104,7 @@ export function createAgreementStage(): StageModule {
             const kontrakId = String((kontrak as { contract_id: string }).contract_id);
             const ag = await ctx
                 .knex('agreement')
-                .where({ contract_id: kontrakId, tenant_id: ctx.tenantId })
+                .where({ contract_id: kontrakId, instansi_id: ctx.tenantId })
                 .first();
 
             return {

@@ -41,23 +41,24 @@ function trim(v: unknown): string {
 }
 
 /**
- * Tenant konfigurasi dari master organisasi/instansi (bukan dari user_jabatan).
- * Dipakai hanya untuk join/filter tabel yang masih punya kolom tenant_id.
+ * Tenant konfigurasi = `instansi.tenant_id` (satu-satunya kolom tenant_id tersisa).
+ * Organisasi hanya punya `instansi_id` — resolve lewat instansi induk bila perlu.
  */
 async function resolveConfigTenantId(
     knex: Knex,
     organisasiId: string | null,
     instansiId: string | null,
 ): Promise<string> {
-    const orgId = trim(organisasiId);
-    if (orgId !== '' && (await knex.schema.hasTable(STR_TABLE.organisasi))) {
-        const org = (await knex(STR_TABLE.organisasi)
-            .where({ organisasi_id: orgId })
-            .first('tenant_id')) as { tenant_id?: unknown } | undefined;
-        const tid = trim(org?.tenant_id);
-        if (tid !== '') return tid;
+    let insId = trim(instansiId);
+    if (insId === '') {
+        const orgId = trim(organisasiId);
+        if (orgId !== '' && (await knex.schema.hasTable(STR_TABLE.organisasi))) {
+            const org = (await knex(STR_TABLE.organisasi)
+                .where({ organisasi_id: orgId })
+                .first('instansi_id')) as { instansi_id?: unknown } | undefined;
+            insId = trim(org?.instansi_id);
+        }
     }
-    const insId = trim(instansiId);
     if (insId !== '' && (await knex.schema.hasTable(STR_TABLE.instansi))) {
         const ins = (await knex(STR_TABLE.instansi)
             .where({ instansi_id: insId })
@@ -251,10 +252,10 @@ export async function resolveRequestWorkContext(
 /**
  * Tenant konfigurasi MD/WME dari organisasi/instansi penempatan `user_jabatan_id`.
  *
- * Identitas actor = `user_jabatan_id` (tabel `user_jabatan` **tanpa** kolom `tenant_id`).
- * Nilai yang dikembalikan = `organisasi.tenant_id` / `instansi.tenant_id` untuk tabel
- * domain yang masih bertenant (MD, paket, workflow). Bukan `fw_users.meta.tenant_id`
- * dan bukan kolom pada `user_jabatan`.
+ * Identitas actor = `user_jabatan_id` (tabel `user_jabatan` **tanpa** kolom `instansi_id`).
+ * Nilai yang dikembalikan = `organisasi.instansi_id` / `instansi.instansi_id` untuk tabel
+ * domain yang masih bertenant (MD, workflow). Bukan `fw_users.meta.instansi_id`
+ * dan bukan kolom pada `user_jabatan`. Header paket memakai `instansi_id` (skrip 443).
  */
 export async function resolveActorConfigTenantId(
     knex: Knex,
@@ -267,8 +268,7 @@ export async function resolveActorConfigTenantId(
 
 /**
  * Tenant konfigurasi dari payload modul (`user_jabatan_id`).
- * Wajib untuk modul internal — ganti `resolveTenantId` / meta sesi.
- * Vendor/portal tetap boleh memakai `resolveTenantId` sampai gelombang terpisah.
+ * Hanya untuk `instansi.instansi_id` / flags lama — SELECT/INSERT data memakai `resolveActorInstansiId`.
  */
 export async function resolveActorTenantId(
     knex: Knex,
@@ -280,7 +280,20 @@ export async function resolveActorTenantId(
 }
 
 /**
- * Tenant konfigurasi dari `user_instansi` (instansi aktif actor → `instansi.tenant_id`).
+ * `instansi_id` actor dari penempatan jabatan (`user_jabatan_id` di payload).
+ * Sumber SELECT/INSERT tabel domain yang kolomnya `instansi_id`.
+ */
+export async function resolveActorInstansiId(
+    knex: Knex,
+    userId: string,
+    params: Record<string, unknown> = {},
+): Promise<string> {
+    const work = await resolveRequestWorkContext(knex, { userId }, params);
+    return work.instansi_id;
+}
+
+/**
+ * Tenant konfigurasi dari `user_instansi` (instansi aktif actor → `instansi.instansi_id`).
  * Jalur interim modul tahap (`stage-*`) sebelum picker jabatan penuh.
  */
 export async function resolveTenantFromUserInstansi(
@@ -333,6 +346,44 @@ export function applyWorkVisibility(
         return q.where(`${alias}.jabatan_id`, scope.jabatan_id);
     }
     return q.where(`${alias}.organisasi_id`, scope.organisasi_id);
+}
+
+/**
+ * Scope list/get header paket ke instansi actor (pengganti `paket.instansi_id`).
+ * Jangan `return q.where(...)` dari fungsi async.
+ */
+export function applyPaketInstansiVisibility(
+    q: Knex.QueryBuilder,
+    instansiId: string,
+    alias = 'p',
+): Knex.QueryBuilder {
+    return q.where(`${alias}.instansi_id`, instansiId);
+}
+
+/**
+ * Subquery `instansi_id` se-tenant konfigurasi.
+ * Dipakai modul yang sudah punya `tenantId` (MD) tanpa resolve jabatan ulang.
+ */
+export function instansiIdsForConfigTenant(knex: Knex, tenantId: string): Knex.QueryBuilder {
+    return knex('instansi').where({ tenant_id: tenantId }).select('instansi_id');
+}
+
+/** Stempel identitas actor pada baris header `paket` (insert/update). */
+export function stampPaketWorkContext(
+    target: Record<string, unknown>,
+    work: RequestWorkContext,
+): void {
+    target.user_jabatan_id = work.user_jabatan_id;
+    target.user_id = work.user_id;
+    target.jabatan_id = work.jabatan_id;
+    target.jabatan_nama = work.jabatan_nama;
+    target.instansi_id = work.instansi_id;
+    if (!target.organisasi_id) {
+        target.organisasi_id = work.organisasi_id;
+        target.organisasi_nama = work.organisasi_nama;
+    } else if (!target.organisasi_nama) {
+        target.organisasi_nama = work.organisasi_nama;
+    }
 }
 
 /**

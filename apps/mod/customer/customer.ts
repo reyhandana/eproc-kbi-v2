@@ -8,7 +8,7 @@ import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
 import {
     listUserJabatanForRequest,
-    resolveActorConfigTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { getActorJabatanContext } from '../_shared/eprocStruktur.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
@@ -23,18 +23,18 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
         const requested = String(params.user_jabatan_id ?? '').trim();
         if (requested) {
-            return await resolveActorConfigTenantId(knex, ctx.userId, requested);
+            return await resolveActorInstansiId(knex, ctx.userId, params);
         }
         const primary = await getActorJabatanContext(knex, ctx.userId, { flag: 'primary' });
         if (!primary.user_jabatan_id) {
             throw errValidate(CUSTOMER_MSG.TENANT);
         }
-        return await resolveActorConfigTenantId(knex, ctx.userId, primary.user_jabatan_id);
+        return await resolveActorInstansiId(knex, ctx.userId, { user_jabatan_id: primary.user_jabatan_id });
     } catch (e) {
         if (e && typeof e === 'object' && 'code' in e) throw e;
         throw errValidate(CUSTOMER_MSG.TENANT);
@@ -76,7 +76,7 @@ async function audit(
 
 /** Akses modul + flag. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     return { customer_enabled: flags.customer_enabled };
 }
@@ -84,11 +84,11 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = 
 /** Daftar mitra. */
 async function customerList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'customer');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertCustomerEnabled(flags);
     const { page, limit, offset } = parsePageLimit(params);
-    const q = knex('customer').where({ tenant_id: tenantId });
+    const q = knex('customer').where({ instansi_id: tenantId });
     applyKeywordIlike(q, String(params.keyword ?? ''), ['customer_nama', 'customer_kontak', 'customer_alamat']);
     const totalRow = await q.clone().count({ c: '*' }).first();
     const rows = await q.clone().orderBy('customer_nama', 'asc').limit(limit).offset(offset);
@@ -98,11 +98,11 @@ async function customerList(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Detail mitra. */
 async function customerGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'customer');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertCustomerEnabled(flags);
     const id = requireUuid(params.customer_id, CUSTOMER_MSG.NOT_FOUND);
-    const row = await knex('customer').where({ tenant_id: tenantId, customer_id: id }).first();
+    const row = await knex('customer').where({ instansi_id: tenantId, customer_id: id }).first();
     if (!row) {
         throw errValidate(CUSTOMER_MSG.NOT_FOUND);
     }
@@ -112,13 +112,13 @@ async function customerGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 /** Tambah mitra. */
 async function customerInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'customer');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertCustomerEnabled(flags);
     const id = randomUUID();
     const row = {
         customer_id: id,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         customer_nama: requireText(params.customer_nama, CUSTOMER_MSG.NAMA_REQUIRED),
         customer_alamat: String(params.customer_alamat ?? '').trim() || null,
         customer_kontak: String(params.customer_kontak ?? '').trim() || null,
@@ -133,11 +133,11 @@ async function customerInsert(knex: Knex, ctx: Ctx, params: Record<string, unkno
 /** Ubah mitra. */
 async function customerUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'customer');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertCustomerEnabled(flags);
     const id = requireUuid(params.customer_id, CUSTOMER_MSG.NOT_FOUND);
-    const before = await knex('customer').where({ tenant_id: tenantId, customer_id: id }).first();
+    const before = await knex('customer').where({ instansi_id: tenantId, customer_id: id }).first();
     if (!before) {
         throw errValidate(CUSTOMER_MSG.NOT_FOUND);
     }
@@ -157,11 +157,11 @@ async function customerUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
 /** Hapus mitra. */
 async function customerDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'customer');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertCustomerEnabled(flags);
     const id = requireUuid(params.customer_id, CUSTOMER_MSG.NOT_FOUND);
-    const before = await knex('customer').where({ tenant_id: tenantId, customer_id: id }).first();
+    const before = await knex('customer').where({ instansi_id: tenantId, customer_id: id }).first();
     if (!before) {
         throw errValidate(CUSTOMER_MSG.NOT_FOUND);
     }

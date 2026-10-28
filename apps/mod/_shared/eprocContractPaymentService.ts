@@ -1,4 +1,4 @@
-import { resolveActorTenantId } from './eprocRequestWorkContext.js';
+import { getActorInstansiId } from './eprocStruktur.js';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { mapLegacyContractStatus } from './eprocContractHelpers.js';
@@ -27,7 +27,7 @@ import {
 } from './eprocContractPaymentHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
 import { type EprocCtx } from './eprocTenant.js';
-import { ownVendorId } from './eprocTahapContext.js';
+import { isVendorActor, requireOwnVendorId } from './eprocTahapContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
 
@@ -87,12 +87,16 @@ function round2(value: number): number {
     return Math.round(value * 100) / 100;
 }
 
-async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
-    try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
-    } catch {
+/** Instansi actor untuk baris kontrak/pembayaran (`instansi_id`). */
+async function instansiOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+    const prefer = String(params.instansi_id ?? '').trim();
+    const instansiId = await getActorInstansiId(knex, ctx.userId, {
+        prefer_instansi_id: prefer !== '' ? prefer : null,
+    });
+    if (!instansiId) {
         throw errValidate(PAYMENT_MSG.TENANT);
     }
+    return instansiId;
 }
 
 /** Pastikan tabel pembayaran pelaksanaan ada. */
@@ -137,9 +141,8 @@ async function assertGroups(knex: Knex, userId: string, groups: readonly string[
 async function resolveScope(knex: Knex, ctx: PaymentCtx): Promise<PaymentScope> {
     if (await hasAnyGroup(knex, ctx.userId, BROAD_GROUPS)) return { kind: 'tenant' };
     if (await hasGroup(knex, ctx.userId, 'contract-owner')) return { kind: 'pic', userId: ctx.userId };
-    if (await hasGroup(knex, ctx.userId, 'vendor')) {
-        const vendorId = await ownVendorId(knex, ctx.userId);
-        if (!vendorId) throw errValidate(PAYMENT_MSG.VENDOR_UNLINKED);
+    if (await isVendorActor(knex, ctx.userId)) {
+        const vendorId = await requireOwnVendorId(knex, ctx.userId, PAYMENT_MSG.VENDOR_UNLINKED);
         return { kind: 'vendor', vendorId };
     }
     return { kind: 'tenant' };
@@ -168,16 +171,16 @@ function outOfScopeError(scope: PaymentScope): Error {
 /** Header kontrak dalam lingkup aktor. */
 async function fetchContract(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
     scope: PaymentScope,
     hasPic: boolean,
 ): Promise<Record<string, unknown>> {
-    let q = knex('contract as c').where({ 'c.tenant_id': tenantId, 'c.contract_id': contractId });
+    let q = knex('contract as c').where({ 'c.instansi_id': instansiId, 'c.contract_id': contractId });
     q = applyScope(q, scope, hasPic);
     const row = (await q.first()) as Record<string, unknown> | undefined;
     if (row) return row;
-    const exists = await knex('contract').where({ tenant_id: tenantId, contract_id: contractId }).first('contract_id');
+    const exists = await knex('contract').where({ instansi_id: instansiId, contract_id: contractId }).first('contract_id');
     if (exists) throw outOfScopeError(scope);
     throw errValidate(PAYMENT_MSG.CONTRACT_NOT_FOUND);
 }
@@ -383,26 +386,26 @@ async function vendorUserIds(knex: Knex, vendorId: string): Promise<string[]> {
 }
 
 /** Samakan status termin dengan tagihan dan uang yang sudah lunas. */
-async function syncTermFromFacts(trx: Knex, tenantId: string, termId: string): Promise<void> {
+async function syncTermFromFacts(trx: Knex, instansiId: string, termId: string): Promise<void> {
     const term = (await trx('contract_payment_term')
-        .where({ tenant_id: tenantId, contract_payment_term_id: termId })
+        .where({ instansi_id: instansiId, contract_payment_term_id: termId })
         .forUpdate()
         .first()) as Record<string, unknown> | undefined;
     if (!term) return;
     const approvedRow = (await trx('payment_request')
-        .where({ tenant_id: tenantId, contract_payment_term_id: termId, payment_request_status: 'approved' })
+        .where({ instansi_id: instansiId, contract_payment_term_id: termId, payment_request_status: 'approved' })
         .sum({ s: 'payment_request_disetujui' })
         .first()) as { s?: unknown } | undefined;
     const paidRow = (await trx('payment_transaction as p')
         .join('payment_request as r', 'r.payment_request_id', 'p.payment_request_id')
-        .where('p.tenant_id', tenantId)
-        .where('r.tenant_id', tenantId)
+        .where('p.instansi_id', instansiId)
+        .where('r.instansi_id', instansiId)
         .where('r.contract_payment_term_id', termId)
         .where('p.payment_transaction_status', 'paid')
         .sum({ s: 'p.payment_transaction_nilai' })
         .first()) as { s?: unknown } | undefined;
     const activeRow = (await trx('payment_request')
-        .where({ tenant_id: tenantId, contract_payment_term_id: termId })
+        .where({ instansi_id: instansiId, contract_payment_term_id: termId })
         .whereIn('payment_request_status', ACTIVE_INVOICE as unknown as string[])
         .count({ c: '*' })
         .first()) as { c?: unknown } | undefined;
@@ -418,7 +421,7 @@ async function syncTermFromFacts(trx: Knex, tenantId: string, termId: string): P
     if (!open && paid <= MONEY_TOLERANCE && current === 'invoiced') next = 'eligible';
     if (next === current) return;
     await trx('contract_payment_term')
-        .where({ tenant_id: tenantId, contract_payment_term_id: termId })
+        .where({ instansi_id: instansiId, contract_payment_term_id: termId })
         .update({ contract_payment_term_status: next, updated_at: trx.fn.now() });
 }
 
@@ -469,7 +472,7 @@ function flagOn(value: unknown): boolean {
 /** Ambil status BAST, progres, milestone, dan dokumen pada satu kontrak. */
 async function loadLinkedEvidence(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
     rows: readonly Record<string, unknown>[],
 ): Promise<LinkedEvidence> {
@@ -488,7 +491,7 @@ async function loadLinkedEvidence(
         const selectCols = ['bast_id', 'bast_status'];
         if (hasJenis) selectCols.push('bast_jenis');
         const found = (await knex('bast')
-            .where({ tenant_id: tenantId, contract_id: contractId })
+            .where({ instansi_id: instansiId, contract_id: contractId })
             .select(selectCols)) as Record<string, unknown>[];
         for (const row of found) {
             const id = String(row.bast_id ?? '');
@@ -501,7 +504,7 @@ async function loadLinkedEvidence(
     }
     if (types.has('progress') && (await knex.schema.hasTable('progress_report'))) {
         const found = (await knex('progress_report')
-            .where({ tenant_id: tenantId, contract_id: contractId })
+            .where({ instansi_id: instansiId, contract_id: contractId })
             .select('progress_report_id', 'progress_report_status')) as Record<string, unknown>[];
         for (const row of found) {
             const id = String(row.progress_report_id ?? '');
@@ -512,7 +515,7 @@ async function loadLinkedEvidence(
     }
     if (types.has('milestone') && (await knex.schema.hasTable('contract_milestone'))) {
         const found = (await knex('contract_milestone')
-            .where({ tenant_id: tenantId, contract_id: contractId })
+            .where({ instansi_id: instansiId, contract_id: contractId })
             .select('contract_milestone_id', 'contract_milestone_status')) as Record<string, unknown>[];
         for (const row of found) {
             const id = String(row.contract_milestone_id ?? '');
@@ -523,7 +526,7 @@ async function loadLinkedEvidence(
     }
     if (types.has('document') && (await knex.schema.hasTable('contract_document'))) {
         const found = (await knex('contract_document')
-            .where({ tenant_id: tenantId, contract_id: contractId })
+            .where({ instansi_id: instansiId, contract_id: contractId })
             .select('contract_document_id')) as Record<string, unknown>[];
         for (const row of found) {
             const id = String(row.contract_document_id ?? '');
@@ -567,7 +570,7 @@ function toRequirementChecks(
 /** Lengkapi baris syarat dengan indikator terpenuhi untuk daftar. */
 async function decorateRequirements(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     rows: Record<string, unknown>[],
 ): Promise<Record<string, unknown>[]> {
     const groups = new Map<string, Record<string, unknown>[]>();
@@ -588,7 +591,7 @@ async function decorateRequirements(
         documentIds: new Set(),
     };
     for (const [contractId, list] of groups) {
-        const linked = contractId ? await loadLinkedEvidence(knex, tenantId, contractId, list) : emptyLinked;
+        const linked = contractId ? await loadLinkedEvidence(knex, instansiId, contractId, list) : emptyLinked;
         const checks = toRequirementChecks(list, linked);
         list.forEach((row, index) => {
             const check = checks[index];
@@ -616,14 +619,15 @@ function decisionEvent(raw: unknown): string {
 /** Ringkasan akses modul. */
 export async function dataList(knex: Knex, ctx: PaymentCtx) {
     await assertPaymentTables(knex);
-    const tenantId = await tenantOf(knex, ctx, {});
+    const configTenantId = await instansiOf(knex, ctx, {});
+    const instansiId = await instansiOf(knex, ctx, {});
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     let q = knex('contract_payment_term as t')
         .join('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 't.contract_id').andOn('c.tenant_id', '=', 't.tenant_id');
+            this.on('c.contract_id', '=', 't.contract_id').andOn('c.instansi_id', '=', 't.instansi_id');
         })
-        .where('t.tenant_id', tenantId);
+        .where('t.instansi_id', instansiId);
     q = applyScope(q, scope, columns.pic);
     const totalRow = (await q.clone().count({ c: '*' }).first()) as { c?: unknown } | undefined;
     const openRow = (await q.clone().whereIn('t.contract_payment_term_status', ['eligible', 'invoiced', 'partially_paid']).count({ c: '*' }).first()) as { c?: unknown } | undefined;
@@ -638,12 +642,13 @@ export async function dataList(knex: Knex, ctx: PaymentCtx) {
 /** Daftar termin, syarat pada halaman ini, dan ringkasan uang bila satu kontrak. */
 export async function termList(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = optionalId(params.contract_id, PAYMENT_MSG.CONTRACT_NOT_FOUND);
     let contract: Record<string, unknown> | null = null;
-    if (contractId) contract = await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+    if (contractId) contract = await fetchContract(knex, instansiId, contractId, scope, columns.pic);
     const status = resolveTermStatusFilter(params.status ?? params.contract_payment_term_status);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
@@ -651,9 +656,9 @@ export async function termList(knex: Knex, ctx: PaymentCtx, params: Record<strin
 
     let q = knex('contract_payment_term as t')
         .join('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 't.contract_id').andOn('c.tenant_id', '=', 't.tenant_id');
+            this.on('c.contract_id', '=', 't.contract_id').andOn('c.instansi_id', '=', 't.instansi_id');
         })
-        .where('t.tenant_id', tenantId);
+        .where('t.instansi_id', instansiId);
     q = applyScope(q, scope, columns.pic);
     if (contractId) q = q.andWhere('t.contract_id', contractId);
     const keywordCols = ['c.contract_nomor'];
@@ -690,11 +695,11 @@ export async function termList(knex: Knex, ctx: PaymentCtx, params: Record<strin
     const ids = rows.map((row) => String(row.contract_payment_term_id));
     const rawRequirements = ids.length
         ? ((await knex('payment_term_requirement')
-            .where({ tenant_id: tenantId })
+            .where({ instansi_id: instansiId })
             .whereIn('contract_payment_term_id', ids)
             .orderBy('created_at', 'asc')) as Record<string, unknown>[])
         : [];
-    const requirements = await decorateRequirements(knex, tenantId, rawRequirements);
+    const requirements = await decorateRequirements(knex, instansiId, rawRequirements);
     const byTerm = new Map<string, Record<string, unknown>[]>();
     for (const req of requirements) {
         const key = String(req.contract_payment_term_id);
@@ -710,20 +715,20 @@ export async function termList(knex: Knex, ctx: PaymentCtx, params: Record<strin
     if (contract && contractId) {
         const currentValue = currentValueOf(contract, columns.current);
         const claimedRow = (await knex('payment_request')
-            .where({ tenant_id: tenantId, contract_id: contractId })
+            .where({ instansi_id: instansiId, contract_id: contractId })
             .whereIn('payment_request_status', ['submitted', 'under_review', 'approved'])
             .sum({ s: 'payment_request_klaim' })
             .first()) as { s?: unknown } | undefined;
         const approvedRow = (await knex('payment_request')
-            .where({ tenant_id: tenantId, contract_id: contractId, payment_request_status: 'approved' })
+            .where({ instansi_id: instansiId, contract_id: contractId, payment_request_status: 'approved' })
             .sum({ s: 'payment_request_disetujui' })
             .first()) as { s?: unknown } | undefined;
         const paidRow = (await knex('payment_transaction')
-            .where({ tenant_id: tenantId, contract_id: contractId, payment_transaction_status: 'paid' })
+            .where({ instansi_id: instansiId, contract_id: contractId, payment_transaction_status: 'paid' })
             .sum({ s: 'payment_transaction_nilai' })
             .first()) as { s?: unknown } | undefined;
         const invoices = (await knex('payment_request')
-            .where({ tenant_id: tenantId, contract_id: contractId })
+            .where({ instansi_id: instansiId, contract_id: contractId })
             .orderBy('created_at', 'desc')
             .limit(100)) as Record<string, unknown>[];
         const nilaiDisetujui = round2(num(approvedRow?.s));
@@ -759,11 +764,12 @@ export async function termList(knex: Knex, ctx: PaymentCtx, params: Record<strin
 export async function termUpsert(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, PAYMENT_MSG.EDIT_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireId(params.contract_id, PAYMENT_MSG.CONTRACT_NOT_FOUND);
-    const contract = await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+    const contract = await fetchContract(knex, instansiId, contractId, scope, columns.pic);
     if (!TERM_PHASE.has(contractStatus(contract))) throw errValidate(PAYMENT_MSG.TERM_PHASE);
     const tipe = resolveTermType(params.tipe ?? params.contract_payment_term_tipe);
     const nilai = optionalMoney(params.nilai ?? params.contract_payment_term_nilai);
@@ -781,7 +787,7 @@ export async function termUpsert(knex: Knex, ctx: PaymentCtx, params: Record<str
             let status = 'scheduled';
             if (termId) {
                 const existing = (await trx('contract_payment_term')
-                    .where({ tenant_id: tenantId, contract_id: contractId, contract_payment_term_id: termId })
+                    .where({ instansi_id: instansiId, contract_id: contractId, contract_payment_term_id: termId })
                     .forUpdate()
                     .first()) as Record<string, unknown> | undefined;
                 if (!existing) throw errValidate(PAYMENT_MSG.TERM_NOT_FOUND);
@@ -814,23 +820,23 @@ export async function termUpsert(knex: Knex, ctx: PaymentCtx, params: Record<str
                 const inserted = await trx('contract_payment_term')
                     .insert({
                         ...payload,
-                        tenant_id: tenantId,
+                        instansi_id: instansiId,
                         contract_id: contractId,
                         created_by: ctx.userId,
                     })
                     .returning('contract_payment_term_id');
                 id = insertedId(inserted, 'contract_payment_term_id');
             } else {
-                await trx('contract_payment_term').where({ tenant_id: tenantId, contract_payment_term_id: termId }).update(payload);
+                await trx('contract_payment_term').where({ instansi_id: instansiId, contract_payment_term_id: termId }).update(payload);
             }
 
             const siblings = (await trx('contract_payment_term')
-                .where({ tenant_id: tenantId, contract_id: contractId })
+                .where({ instansi_id: instansiId, contract_id: contractId })
                 .select('contract_payment_term_id', 'contract_payment_term_tipe', 'contract_payment_term_nilai', 'contract_payment_term_persen')) as Record<string, unknown>[];
             const projected = projectTerms(siblings, id, { id, tipe, nilai, persen });
             assertTermTotalsWithinCurrentValue(projected, currentValue);
             if (reconcile) assertTermTotalsMatchCurrentValue(projected, currentValue);
-            await audit(trx, ctx, tenantId, 'contract_payment_term', id, 'upsert', null, { urutan, tipe, nilai, persen, status });
+            await audit(trx, ctx, configTenantId, 'contract_payment_term', id, 'upsert', null, { urutan, tipe, nilai, persen, status });
             return id;
         });
         return { result: { ok: true, contract_payment_term_id: savedId }, message: 'Termin berhasil disimpan.' };
@@ -843,7 +849,8 @@ export async function termUpsert(knex: Knex, ctx: PaymentCtx, params: Record<str
 export async function requirementUpsert(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, PAYMENT_MSG.EDIT_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const termId = requireId(params.contract_payment_term_id, PAYMENT_MSG.TERM_NOT_FOUND);
@@ -854,17 +861,17 @@ export async function requirementUpsert(knex: Knex, ctx: PaymentCtx, params: Rec
     const requirementId = optionalId(params.payment_term_requirement_id, PAYMENT_MSG.NOT_FOUND);
 
     const term = (await knex('contract_payment_term')
-        .where({ tenant_id: tenantId, contract_payment_term_id: termId })
+        .where({ instansi_id: instansiId, contract_payment_term_id: termId })
         .first()) as Record<string, unknown> | undefined;
     if (!term) throw errValidate(PAYMENT_MSG.TERM_NOT_FOUND);
-    await fetchContract(knex, tenantId, String(term.contract_id), scope, columns.pic);
+    await fetchContract(knex, instansiId, String(term.contract_id), scope, columns.pic);
 
     try {
         const savedId = await knex.transaction(async (trx) => {
             if (!requirementId) {
                 const inserted = await trx('payment_term_requirement')
                     .insert({
-                        tenant_id: tenantId,
+                        instansi_id: instansiId,
                         contract_id: term.contract_id,
                         contract_payment_term_id: termId,
                         payment_term_requirement_tipe: tipe,
@@ -876,11 +883,11 @@ export async function requirementUpsert(knex: Knex, ctx: PaymentCtx, params: Rec
                     })
                     .returning('payment_term_requirement_id');
                 const id = insertedId(inserted, 'payment_term_requirement_id');
-                await audit(trx, ctx, tenantId, 'payment_term_requirement', id, 'upsert', null, { tipe, status });
+                await audit(trx, ctx, configTenantId, 'payment_term_requirement', id, 'upsert', null, { tipe, status });
                 return id;
             }
             const updated = await trx('payment_term_requirement')
-                .where({ tenant_id: tenantId, payment_term_requirement_id: requirementId, contract_payment_term_id: termId })
+                .where({ instansi_id: instansiId, payment_term_requirement_id: requirementId, contract_payment_term_id: termId })
                 .update({
                     payment_term_requirement_tipe: tipe,
                     payment_term_requirement_ref_id: refId,
@@ -890,7 +897,7 @@ export async function requirementUpsert(knex: Knex, ctx: PaymentCtx, params: Rec
                     updated_at: trx.fn.now(),
                 });
             if (!updated) throw errValidate(PAYMENT_MSG.NOT_FOUND);
-            await audit(trx, ctx, tenantId, 'payment_term_requirement', requirementId, 'upsert', null, { tipe, status });
+            await audit(trx, ctx, configTenantId, 'payment_term_requirement', requirementId, 'upsert', null, { tipe, status });
             return requirementId;
         });
         return { result: { ok: true, payment_term_requirement_id: savedId }, message: 'Syarat pencairan berhasil disimpan.' };
@@ -903,12 +910,13 @@ export async function requirementUpsert(knex: Knex, ctx: PaymentCtx, params: Rec
 export async function invoiceSubmit(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, SUBMITTER_GROUPS, PAYMENT_MSG.SUBMIT_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireId(params.contract_id, PAYMENT_MSG.CONTRACT_NOT_FOUND);
     const termId = requireId(params.contract_payment_term_id, PAYMENT_MSG.TERM_NOT_FOUND);
-    const contract = await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+    const contract = await fetchContract(knex, instansiId, contractId, scope, columns.pic);
     if (contractStatus(contract) !== 'active') throw errValidate(PAYMENT_MSG.CONTRACT_ACTIVE);
     const nomor = requireText(params.nomor ?? params.payment_request_nomor, PAYMENT_MSG.INVOICE_NO, 100, 'Nomor tagihan terlalu panjang.');
     const tanggal = optionalDate(params.tanggal ?? params.payment_request_tanggal);
@@ -920,7 +928,7 @@ export async function invoiceSubmit(knex: Knex, ctx: PaymentCtx, params: Record<
     try {
         const saved = await knex.transaction(async (trx) => {
             const term = (await trx('contract_payment_term')
-                .where({ tenant_id: tenantId, contract_id: contractId, contract_payment_term_id: termId })
+                .where({ instansi_id: instansiId, contract_id: contractId, contract_payment_term_id: termId })
                 .forUpdate()
                 .first()) as Record<string, unknown> | undefined;
             if (!term) throw errValidate(PAYMENT_MSG.TERM_NOT_FOUND);
@@ -928,14 +936,14 @@ export async function invoiceSubmit(knex: Knex, ctx: PaymentCtx, params: Record<
             if (termStatus === 'on_hold' || termStatus === 'paid') throw errValidate(PAYMENT_MSG.TERM_STATUS);
             const cap = capOf(term, currentValue);
             let usedQuery = trx('payment_request')
-                .where({ tenant_id: tenantId, contract_payment_term_id: termId })
+                .where({ instansi_id: instansiId, contract_payment_term_id: termId })
                 .whereIn('payment_request_status', OPEN_INVOICE as unknown as string[]);
             if (requestId) usedQuery = usedQuery.whereNot('payment_request_id', requestId);
             const usedRow = (await usedQuery.sum({ s: 'payment_request_klaim' }).first()) as { s?: unknown } | undefined;
             if (klaim - (cap - num(usedRow?.s)) > MONEY_TOLERANCE) throw errValidate(PAYMENT_MSG.CLAIM_OVER);
 
             const reqs = (await trx('payment_term_requirement')
-                .where({ tenant_id: tenantId, contract_payment_term_id: termId })
+                .where({ instansi_id: instansiId, contract_payment_term_id: termId })
                 .select('payment_term_requirement_tipe', 'payment_term_requirement_status')) as Record<string, unknown>[];
             const softNote = softRequirementGap(reqs.map((row) => ({
                 tipe: String(row.payment_term_requirement_tipe ?? ''),
@@ -946,7 +954,7 @@ export async function invoiceSubmit(knex: Knex, ctx: PaymentCtx, params: Record<
             if (!requestId) {
                 const inserted = await trx('payment_request')
                     .insert({
-                        tenant_id: tenantId,
+                        instansi_id: instansiId,
                         contract_id: contractId,
                         contract_payment_term_id: termId,
                         payment_request_nomor: nomor,
@@ -960,12 +968,12 @@ export async function invoiceSubmit(knex: Knex, ctx: PaymentCtx, params: Record<
                 id = insertedId(inserted, 'payment_request_id');
             } else {
                 const existing = (await trx('payment_request')
-                    .where({ tenant_id: tenantId, contract_id: contractId, payment_request_id: requestId })
+                    .where({ instansi_id: instansiId, contract_id: contractId, payment_request_id: requestId })
                     .forUpdate()
                     .first()) as Record<string, unknown> | undefined;
                 if (!existing) throw errValidate(PAYMENT_MSG.INVOICE_NOT_FOUND);
                 const next = nextInvoiceStatus(String(existing.payment_request_status ?? ''), 'submit');
-                await trx('payment_request').where({ payment_request_id: requestId, tenant_id: tenantId }).update({
+                await trx('payment_request').where({ payment_request_id: requestId, instansi_id: instansiId }).update({
                     contract_payment_term_id: termId,
                     payment_request_nomor: nomor,
                     payment_request_tanggal: tanggal,
@@ -975,8 +983,8 @@ export async function invoiceSubmit(knex: Knex, ctx: PaymentCtx, params: Record<
                     updated_at: trx.fn.now(),
                 });
             }
-            await syncTermFromFacts(trx, tenantId, termId);
-            await audit(trx, ctx, tenantId, 'payment_request', id, 'submit', null, { nomor, klaim, soft_note: softNote });
+            await syncTermFromFacts(trx, instansiId, termId);
+            await audit(trx, ctx, configTenantId, 'payment_request', id, 'submit', null, { nomor, klaim, soft_note: softNote });
             return { id, softNote };
         });
         const finance = await financeIds(knex);
@@ -995,7 +1003,8 @@ export async function invoiceSubmit(knex: Knex, ctx: PaymentCtx, params: Record<
 export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, FINANCE_GROUPS, PAYMENT_MSG.DECIDE_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const requestId = requireId(params.payment_request_id, PAYMENT_MSG.INVOICE_NOT_FOUND);
@@ -1005,11 +1014,11 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
     try {
         const saved = await knex.transaction(async (trx) => {
             const existing = (await trx('payment_request')
-                .where({ tenant_id: tenantId, payment_request_id: requestId })
+                .where({ instansi_id: instansiId, payment_request_id: requestId })
                 .forUpdate()
                 .first()) as Record<string, unknown> | undefined;
             if (!existing) throw errValidate(PAYMENT_MSG.INVOICE_NOT_FOUND);
-            const contract = await fetchContract(knex, tenantId, String(existing.contract_id), scope, columns.pic);
+            const contract = await fetchContract(knex, instansiId, String(existing.contract_id), scope, columns.pic);
             const next = nextInvoiceStatus(String(existing.payment_request_status ?? ''), event);
             let approved: number | null = existing.payment_request_disetujui == null ? null : num(existing.payment_request_disetujui);
             if (event === 'approve') {
@@ -1019,12 +1028,12 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
                 const termId = String(existing.contract_payment_term_id ?? '');
                 if (termId) {
                     const term = (await trx('contract_payment_term')
-                        .where({ tenant_id: tenantId, contract_payment_term_id: termId })
+                        .where({ instansi_id: instansiId, contract_payment_term_id: termId })
                         .first()) as Record<string, unknown> | undefined;
                     if (!term) throw errValidate(PAYMENT_MSG.TERM_NOT_FOUND);
                     const cap = capOf(term, currentValueOf(contract, columns.current));
                     const others = (await trx('payment_request')
-                        .where({ tenant_id: tenantId, contract_payment_term_id: termId, payment_request_status: 'approved' })
+                        .where({ instansi_id: instansiId, contract_payment_term_id: termId, payment_request_status: 'approved' })
                         .whereNot('payment_request_id', requestId)
                         .sum({ s: 'payment_request_disetujui' })
                         .first()) as { s?: unknown } | undefined;
@@ -1035,7 +1044,7 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
             const termId = existing.contract_payment_term_id ? String(existing.contract_payment_term_id) : '';
             const reqs = termId
                 ? ((await trx('payment_term_requirement')
-                    .where({ tenant_id: tenantId, contract_payment_term_id: termId })
+                    .where({ instansi_id: instansiId, contract_payment_term_id: termId })
                     .select(
                         'payment_term_requirement_tipe',
                         'payment_term_requirement_status',
@@ -1045,7 +1054,7 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
                 : [];
             const checks = await toRequirementChecks(
                 reqs,
-                await loadLinkedEvidence(trx, tenantId, String(existing.contract_id ?? ''), reqs),
+                await loadLinkedEvidence(trx, instansiId, String(existing.contract_id ?? ''), reqs),
             );
             let gate: ApprovalGate = { unmet: [], overridden: false };
             if (event === 'approve') {
@@ -1057,14 +1066,14 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
             const softNote = event === 'approve'
                 ? ''
                 : softRequirementGap(checks.map((row) => ({ tipe: row.tipe, status: row.status })));
-            await trx('payment_request').where({ tenant_id: tenantId, payment_request_id: requestId }).update({
+            await trx('payment_request').where({ instansi_id: instansiId, payment_request_id: requestId }).update({
                 payment_request_status: next,
                 payment_request_disetujui: approved,
                 updated_by: ctx.userId,
                 updated_at: trx.fn.now(),
             });
-            if (termId) await syncTermFromFacts(trx, tenantId, termId);
-            await audit(trx, ctx, tenantId, 'payment_request', requestId, event, existing, {
+            if (termId) await syncTermFromFacts(trx, instansiId, termId);
+            await audit(trx, ctx, configTenantId, 'payment_request', requestId, event, existing, {
                 status: next,
                 approved,
                 catatan,
@@ -1117,13 +1126,14 @@ export async function invoiceDecide(knex: Knex, ctx: PaymentCtx, params: Record<
  * - `paid_at` (opsional, ISO-8601 / timestamp) — alias: `payment_transaction_dibayar_pada`
  * - `status` (opsional) — `pending` | `processing` | `paid` | `failed` | `reversed`; alias: `payment_transaction_status`
  *
- * Respons sukses: `{ ok: true, payment_transaction_id, status }`. Upsert by `(tenant_id, external_transaction_id)`;
+ * Respons sukses: `{ ok: true, payment_transaction_id, status }`. Upsert by `(instansi_id, external_transaction_id)`;
  * ID eksternal yang sudah terikat tagihan lain → ditolak. Detail: `docs/modules/contract-payment/SPEC.md` §Integrasi keuangan.
  */
 export async function paymentSync(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
     await assertGroups(knex, ctx.userId, FINANCE_GROUPS, PAYMENT_MSG.SYNC_DENIED);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const requestId = requireId(params.payment_request_id, PAYMENT_MSG.INVOICE_NOT_FOUND);
@@ -1135,23 +1145,23 @@ export async function paymentSync(knex: Knex, ctx: PaymentCtx, params: Record<st
 
     try {
         const saved = await knex.transaction(async (trx) => {
-            await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`pay:${tenantId}:${externalId}`]);
+            await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`pay:${instansiId}:${externalId}`]);
             const request = (await trx('payment_request')
-                .where({ tenant_id: tenantId, payment_request_id: requestId })
+                .where({ instansi_id: instansiId, payment_request_id: requestId })
                 .forUpdate()
                 .first()) as Record<string, unknown> | undefined;
             if (!request) throw errValidate(PAYMENT_MSG.INVOICE_NOT_FOUND);
-            await fetchContract(knex, tenantId, String(request.contract_id), scope, columns.pic);
+            await fetchContract(knex, instansiId, String(request.contract_id), scope, columns.pic);
             if (String(request.payment_request_status ?? '') !== 'approved') throw errValidate(PAYMENT_MSG.APPROVE_FIRST);
 
             const existing = (await trx('payment_transaction')
-                .where({ tenant_id: tenantId, external_transaction_id: externalId })
+                .where({ instansi_id: instansiId, external_transaction_id: externalId })
                 .forUpdate()
                 .first()) as Record<string, unknown> | undefined;
             assertExternalTransactionBind(existing ? String(existing.payment_request_id ?? '') : null, requestId);
             const status = nextPaymentStatus(existing ? String(existing.payment_transaction_status ?? '') : '', incomingStatus);
             const paidRow = (await trx('payment_transaction')
-                .where({ tenant_id: tenantId, payment_request_id: requestId, payment_transaction_status: 'paid' })
+                .where({ instansi_id: instansiId, payment_request_id: requestId, payment_transaction_status: 'paid' })
                 .whereNot('external_transaction_id', externalId)
                 .sum({ s: 'payment_transaction_nilai' })
                 .first()) as { s?: unknown } | undefined;
@@ -1161,7 +1171,7 @@ export async function paymentSync(knex: Knex, ctx: PaymentCtx, params: Record<st
             if (!existing) {
                 const inserted = await trx('payment_transaction')
                     .insert({
-                        tenant_id: tenantId,
+                        instansi_id: instansiId,
                         contract_id: request.contract_id,
                         payment_request_id: requestId,
                         external_transaction_id: externalId,
@@ -1175,7 +1185,7 @@ export async function paymentSync(knex: Knex, ctx: PaymentCtx, params: Record<st
                 id = insertedId(inserted, 'payment_transaction_id');
             } else {
                 await trx('payment_transaction')
-                    .where({ tenant_id: tenantId, payment_transaction_id: id })
+                    .where({ instansi_id: instansiId, payment_transaction_id: id })
                     .update({
                         payment_transaction_nilai: amount,
                         payment_transaction_dibayar_pada: paidAt,
@@ -1185,8 +1195,8 @@ export async function paymentSync(knex: Knex, ctx: PaymentCtx, params: Record<st
                     });
             }
             const termId = request.contract_payment_term_id ? String(request.contract_payment_term_id) : '';
-            if (termId) await syncTermFromFacts(trx, tenantId, termId);
-            await audit(trx, ctx, tenantId, 'payment_transaction', id, 'sync', existing ?? null, {
+            if (termId) await syncTermFromFacts(trx, instansiId, termId);
+            await audit(trx, ctx, configTenantId, 'payment_transaction', id, 'sync', existing ?? null, {
                 external_transaction_id: externalId,
                 amount,
                 status,
@@ -1205,11 +1215,12 @@ export async function paymentSync(knex: Knex, ctx: PaymentCtx, params: Record<st
 /** Daftar transaksi pembayaran dalam lingkup. */
 export async function paymentList(knex: Knex, ctx: PaymentCtx, params: Record<string, unknown>) {
     await assertPaymentTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = optionalId(params.contract_id, PAYMENT_MSG.CONTRACT_NOT_FOUND);
-    if (contractId) await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+    if (contractId) await fetchContract(knex, instansiId, contractId, scope, columns.pic);
     const requestId = optionalId(params.payment_request_id, PAYMENT_MSG.INVOICE_NOT_FOUND);
     const status = resolvePaymentStatusFilter(params.status ?? params.payment_transaction_status);
     const { page, limit, offset } = parsePageLimit(params);
@@ -1217,12 +1228,12 @@ export async function paymentList(knex: Knex, ctx: PaymentCtx, params: Record<st
 
     let q = knex('payment_transaction as p')
         .join('payment_request as r', function joinRequest() {
-            this.on('r.payment_request_id', '=', 'p.payment_request_id').andOn('r.tenant_id', '=', 'p.tenant_id');
+            this.on('r.payment_request_id', '=', 'p.payment_request_id').andOn('r.instansi_id', '=', 'p.instansi_id');
         })
         .join('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'p.contract_id').andOn('c.tenant_id', '=', 'p.tenant_id');
+            this.on('c.contract_id', '=', 'p.contract_id').andOn('c.instansi_id', '=', 'p.instansi_id');
         })
-        .where('p.tenant_id', tenantId);
+        .where('p.instansi_id', instansiId);
     q = applyScope(q, scope, columns.pic);
     if (contractId) q = q.andWhere('p.contract_id', contractId);
     if (requestId) q = q.andWhere('p.payment_request_id', requestId);

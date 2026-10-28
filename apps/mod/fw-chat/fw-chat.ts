@@ -215,7 +215,6 @@ async function addOrReactivateParticipant(
     return 'inserted';
 }
 
-
 /** Daftar user_id peserta aktif satu percakapan — untuk push realtime. */
 async function listParticipantUserIds(knex: Knex, conversationId: number): Promise<string[]> {
     const rows = await knex('fw_chat_participant')

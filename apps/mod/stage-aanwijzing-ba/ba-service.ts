@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { AANWIJZING_MSG, isSesiSelesai, sesiStatusOf } from '../_shared/eprocAanwijzingHelpers.js';
 import { aanwijzingGet } from '../_shared/eprocAanwijzingService.js';
@@ -30,7 +30,7 @@ type BahanBa = {
 /** Meeting milik tenant berdasarkan id (galat pengguna bila tidak ditemukan). */
 async function loadMeeting(knex: Knex, tenantId: string, aanwijzingId: unknown): Promise<Record<string, unknown>> {
     const id = requireUuid(aanwijzingId, AANWIJZING_MSG.REQUIRED_FIELD);
-    const m = (await knex('aanwijzing').where({ aanwijzing_id: id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const m = (await knex('aanwijzing').where({ aanwijzing_id: id, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!m) throw errValidate(AANWIJZING_MSG.NOT_FOUND);
     return m;
 }
@@ -47,7 +47,7 @@ async function muatBahan(
     params: Record<string, unknown>,
     aanwijzingId: unknown,
 ): Promise<BahanBa> {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const meeting = await loadMeeting(knex, tenantId, aanwijzingId);
     // aanwijzingGet hanya mengembalikan meeting aktif → dibatalkan/riwayat ditolak.
     const detail = (await aanwijzingGet(knex, ctx as TahapCtx, { paket_tahap_id: String(meeting.paket_tahap_id) })) as unknown as {
@@ -59,7 +59,7 @@ async function muatBahan(
     if (!detail.aanwijzing || String(detail.aanwijzing.aanwijzing_id) !== String(meeting.aanwijzing_id)) {
         throw errValidate(BA_MSG.MEETING_TIDAK_VALID);
     }
-    const ba = ((await knex('aanwijzing_ba').where({ aanwijzing_id: meeting.aanwijzing_id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined) ?? null;
+    const ba = ((await knex('aanwijzing_ba').where({ aanwijzing_id: meeting.aanwijzing_id, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined) ?? null;
     const berkas = ba?.aanwijzing_berkas_id
         ? (((await knex('aanwijzing_berkas').where({ aanwijzing_berkas_id: ba.aanwijzing_berkas_id }).first('aanwijzing_berkas_id', 'aanwijzing_berkas_nama', 'aanwijzing_berkas_url', 'updated_at')) as Record<string, unknown> | undefined) ?? null)
         : null;
@@ -144,7 +144,7 @@ export async function baGet(knex: Knex, ctx: EprocCtx, params: Record<string, un
 /** Simpan berita acara: sinkronkan kehadiran/final, hasilkan .docx, simpan sebagai berkas aanwijzing. */
 export async function baSimpan(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
     await assertBaTable(knex);
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const b = await muatBahan(knex, ctx, params, params.aanwijzing_id);
     const syarat = bolehDibuat(b);
     if (!syarat.ok) throw errValidate(syarat.alasan ?? BA_MSG.SESI_BELUM_DITUTUP);
@@ -187,7 +187,7 @@ export async function baSimpan(knex: Knex, ctx: EprocCtx, params: Record<string,
             await trx('aanwijzing_presensi')
                 .insert({
                     aanwijzing_presensi_id: randomUUID(),
-                    tenant_id: tenantId,
+                    instansi_id: tenantId,
                     aanwijzing_id: aid,
                     vendor_id: vendorId,
                     aanwijzing_presensi_hadir: hadir,
@@ -220,7 +220,7 @@ export async function baSimpan(knex: Knex, ctx: EprocCtx, params: Record<string,
                 if (!pilih && f.aanwijzing_final !== true) continue;
                 const item = butir.find((x) => x.forum_id === id);
                 await trx('aanwijzing_tanya_jawab')
-                    .where({ aanwijzing_tanya_jawab_id: id, tenant_id: tenantId })
+                    .where({ aanwijzing_tanya_jawab_id: id, instansi_id: tenantId })
                     .update({
                         aanwijzing_final: pilih,
                         aanwijzing_final_pertanyaan: pilih ? (item?.pertanyaan ?? null) : null,
@@ -276,7 +276,7 @@ export async function baSimpan(knex: Knex, ctx: EprocCtx, params: Record<string,
         berkasId = randomUUID();
         await knex('aanwijzing_berkas').insert({
             aanwijzing_berkas_id: berkasId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             aanwijzing_id: aid,
             aanwijzing_berkas_jenis: 'berita_acara',
             aanwijzing_berkas_nama: namaBerkas,
@@ -300,7 +300,7 @@ export async function baSimpan(knex: Knex, ctx: EprocCtx, params: Record<string,
         updated_at: knex.fn.now(),
     };
     await knex('aanwijzing_ba')
-        .insert({ aanwijzing_ba_id: randomUUID(), tenant_id: tenantId, aanwijzing_id: aid, ...nilai, created_by: ctx.userId, created_at: knex.fn.now() })
+        .insert({ aanwijzing_ba_id: randomUUID(), instansi_id: tenantId, aanwijzing_id: aid, ...nilai, created_by: ctx.userId, created_at: knex.fn.now() })
         .onConflict('aanwijzing_id')
         .merge(nilai);
     await auditSafe(knex, ctx as TahapCtx, tenantId, 'aanwijzing_ba', aid, b.ba ? 'ba_ubah' : 'ba_buat', b.ba ?? null, { nomor, butir: butir.length, peserta: peserta.length });

@@ -8,7 +8,7 @@ import { writeAudit } from '../_shared/eprocAudit.js';
 import { loadFlags } from '../_shared/eprocFlags.js';
 import {
     listUserJabatanForRequest,
-    resolveActorConfigTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { getActorJabatanContext } from '../_shared/eprocStruktur.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
@@ -35,19 +35,19 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
         const requested = String(params.user_jabatan_id ?? '').trim();
         if (requested) {
-            return await resolveActorConfigTenantId(knex, ctx.userId, requested);
+            return await resolveActorInstansiId(knex, ctx.userId, params);
         }
         // Master MD: tanpa picker UI — pakai penempatan utama.
         const primary = await getActorJabatanContext(knex, ctx.userId, { flag: 'primary' });
         if (!primary.user_jabatan_id) {
             throw errValidate(INVENTORY_MSG.TENANT);
         }
-        return await resolveActorConfigTenantId(knex, ctx.userId, primary.user_jabatan_id);
+        return await resolveActorInstansiId(knex, ctx.userId, { user_jabatan_id: primary.user_jabatan_id });
     } catch (e) {
         if (e && typeof e === 'object' && 'code' in e) throw e;
         throw errValidate(INVENTORY_MSG.TENANT);
@@ -97,7 +97,7 @@ async function audit(
 
 /** Flag + KPI ringkas. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     const hasTable = await knex.schema.hasTable('inventory');
     if (!hasTable) {
@@ -108,14 +108,14 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = 
     }
 
     const [itemRow, habisRow, openRow] = await Promise.all([
-        knex('inventory').where({ tenant_id: tenantId }).count({ c: '*' }).first(),
-        knex('inventory').where({ tenant_id: tenantId }).andWhere('inventory_stok', 0).count({ c: '*' }).first(),
+        knex('inventory').where({ instansi_id: tenantId }).count({ c: '*' }).first(),
+        knex('inventory').where({ instansi_id: tenantId }).andWhere('inventory_stok', 0).count({ c: '*' }).first(),
         knex.schema.hasTable('inventory_permintaan').then(async (ok) => {
             if (!ok) {
                 return { c: 0 };
             }
             return knex('inventory_permintaan')
-                .where({ tenant_id: tenantId, inventory_permintaan_status: 'diajukan' })
+                .where({ instansi_id: tenantId, inventory_permintaan_status: 'diajukan' })
                 .count({ c: '*' })
                 .first();
         }),
@@ -134,11 +134,11 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = 
 /** Daftar barang. */
 async function inventoryList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const { page, limit, offset } = parsePageLimit(params);
-    const q = knex('inventory').where({ tenant_id: tenantId });
+    const q = knex('inventory').where({ instansi_id: tenantId });
     applyKeywordIlike(q, String(params.keyword ?? ''), ['inventory_nama', 'inventory_tipe']);
     const totalRow = await q.clone().count({ c: '*' }).first();
     const rows = await q.clone().orderBy('inventory_nama', 'asc').limit(limit).offset(offset);
@@ -148,11 +148,11 @@ async function inventoryList(knex: Knex, ctx: Ctx, params: Record<string, unknow
 /** Detail barang. */
 async function inventoryGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const id = requireUuid(params.inventory_id, INVENTORY_MSG.NOT_FOUND);
-    const row = await knex('inventory').where({ tenant_id: tenantId, inventory_id: id }).first();
+    const row = await knex('inventory').where({ instansi_id: tenantId, inventory_id: id }).first();
     if (!row) {
         throw errValidate(INVENTORY_MSG.NOT_FOUND);
     }
@@ -162,7 +162,7 @@ async function inventoryGet(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Tambah barang. */
 async function inventoryInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const nama = requireText(params.inventory_nama, INVENTORY_MSG.NAMA_REQUIRED);
@@ -174,7 +174,7 @@ async function inventoryInsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
     const inventoryId = randomUUID();
     const row = {
         inventory_id: inventoryId,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         inventory_nama: nama,
         inventory_tipe: tipe,
         inventory_stok: stokAwal,
@@ -194,11 +194,11 @@ async function inventoryInsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Ubah nama/tipe/satuan (bukan stok — stok lewat mutasi). */
 async function inventoryUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const id = requireUuid(params.inventory_id, INVENTORY_MSG.NOT_FOUND);
-    const before = await knex('inventory').where({ tenant_id: tenantId, inventory_id: id }).first();
+    const before = await knex('inventory').where({ instansi_id: tenantId, inventory_id: id }).first();
     if (!before) {
         throw errValidate(INVENTORY_MSG.NOT_FOUND);
     }
@@ -209,7 +209,7 @@ async function inventoryUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkn
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
-    await knex('inventory').where({ tenant_id: tenantId, inventory_id: id }).update(patch);
+    await knex('inventory').where({ instansi_id: tenantId, inventory_id: id }).update(patch);
     const after = await knex('inventory').where({ inventory_id: id }).first();
     await audit(knex, ctx, tenantId, 'inventory', id, 'update', before, after);
     return { result: { ok: true, inventory_id: id }, message: 'Barang diperbarui.' };
@@ -218,13 +218,13 @@ async function inventoryUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Daftar permintaan. */
 async function permintaanList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory_permintaan');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const { page, limit, offset } = parsePageLimit(params);
     const q = knex('inventory_permintaan as p')
         .join('inventory as i', 'i.inventory_id', 'p.inventory_id')
-        .where('p.tenant_id', tenantId)
+        .where('p.instansi_id', tenantId)
         .select(
             'p.*',
             'i.inventory_nama',
@@ -243,11 +243,11 @@ async function permintaanList(knex: Knex, ctx: Ctx, params: Record<string, unkno
 /** Buat/ubah/ajukan permintaan. */
 async function permintaanUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory_permintaan');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const inventoryId = requireUuid(params.inventory_id, INVENTORY_MSG.NOT_FOUND);
-    const item = await knex('inventory').where({ tenant_id: tenantId, inventory_id: inventoryId }).first();
+    const item = await knex('inventory').where({ instansi_id: tenantId, inventory_id: inventoryId }).first();
     if (!item) {
         throw errValidate(INVENTORY_MSG.NOT_FOUND);
     }
@@ -260,7 +260,7 @@ async function permintaanUpsert(knex: Knex, ctx: Ctx, params: Record<string, unk
 
     if (existingId) {
         const before = await knex('inventory_permintaan')
-            .where({ tenant_id: tenantId, inventory_permintaan_id: existingId })
+            .where({ instansi_id: tenantId, inventory_permintaan_id: existingId })
             .first();
         if (!before) {
             throw errValidate(INVENTORY_MSG.PERMINTAAN_NOT_FOUND);
@@ -292,7 +292,7 @@ async function permintaanUpsert(knex: Knex, ctx: Ctx, params: Record<string, unk
     const row = {
         inventory_permintaan_id: id,
         inventory_id: inventoryId,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         inventory_permintaan_qty: qty,
         inventory_permintaan_status: submit ? 'diajukan' : 'draft',
         inventory_permintaan_catatan: catatan,
@@ -310,7 +310,7 @@ async function permintaanUpsert(knex: Knex, ctx: Ctx, params: Record<string, unk
 /** Setujui (keluar stok) atau tolak permintaan. */
 async function permintaanDecide(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory_permintaan');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const id = requireUuid(params.inventory_permintaan_id, INVENTORY_MSG.PERMINTAAN_NOT_FOUND);
@@ -322,7 +322,7 @@ async function permintaanDecide(knex: Knex, ctx: Ctx, params: Record<string, unk
     try {
         await knex.transaction(async (trx) => {
             const before = await trx('inventory_permintaan')
-                .where({ tenant_id: tenantId, inventory_permintaan_id: id })
+                .where({ instansi_id: tenantId, inventory_permintaan_id: id })
                 .forUpdate()
                 .first();
             if (!before) {
@@ -344,7 +344,7 @@ async function permintaanDecide(knex: Knex, ctx: Ctx, params: Record<string, unk
             }
 
             const item = await trx('inventory')
-                .where({ tenant_id: tenantId, inventory_id: before.inventory_id })
+                .where({ instansi_id: tenantId, inventory_id: before.inventory_id })
                 .forUpdate()
                 .first();
             if (!item) {
@@ -363,7 +363,7 @@ async function permintaanDecide(knex: Knex, ctx: Ctx, params: Record<string, unk
             await trx('inventory_mutasi').insert({
                 inventory_mutasi_id: mutasiId,
                 inventory_id: item.inventory_id,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 inventory_mutasi_tipe: 'keluar',
                 inventory_mutasi_qty: qty,
                 inventory_mutasi_catatan: 'Persetujuan permintaan',
@@ -393,13 +393,13 @@ async function permintaanDecide(knex: Knex, ctx: Ctx, params: Record<string, unk
 /** Riwayat mutasi. */
 async function mutasiList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory_mutasi');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const { page, limit, offset } = parsePageLimit(params);
     const q = knex('inventory_mutasi as m')
         .join('inventory as i', 'i.inventory_id', 'm.inventory_id')
-        .where('m.tenant_id', tenantId)
+        .where('m.instansi_id', tenantId)
         .select('m.*', 'i.inventory_nama', 'i.inventory_satuan');
     if (params.inventory_id) {
         q.andWhere('m.inventory_id', requireUuid(params.inventory_id));
@@ -415,7 +415,7 @@ async function mutasiList(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 /** Mutasi masuk / keluar / opname. */
 async function mutasiInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'inventory_mutasi');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const flags = await loadFlags(knex, tenantId);
     assertInventoryEnabled(flags);
     const inventoryId = requireUuid(params.inventory_id, INVENTORY_MSG.NOT_FOUND);
@@ -427,7 +427,7 @@ async function mutasiInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
     try {
         await knex.transaction(async (trx) => {
             const item = await trx('inventory')
-                .where({ tenant_id: tenantId, inventory_id: inventoryId })
+                .where({ instansi_id: tenantId, inventory_id: inventoryId })
                 .forUpdate()
                 .first();
             if (!item) {
@@ -444,7 +444,7 @@ async function mutasiInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
             await trx('inventory_mutasi').insert({
                 inventory_mutasi_id: mutasiId,
                 inventory_id: inventoryId,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 inventory_mutasi_tipe: tipe,
                 inventory_mutasi_qty: qty,
                 inventory_mutasi_catatan: catatan,

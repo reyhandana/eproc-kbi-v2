@@ -78,7 +78,7 @@ export function evaluateLelang(i: LelangInput): StageEvaluation {
 export async function loadLelangInput(c: StageContext): Promise<LelangInput> {
     const { knex, tenantId, tahapId } = c;
     const lelang = await safe(
-        () => knex('lelang').where({ tenant_id: tenantId, paket_tahap_id: tahapId }).first() as Promise<Record<string, unknown> | undefined>,
+        () => knex('lelang').where({ instansi_id: tenantId, paket_tahap_id: tahapId }).first() as Promise<Record<string, unknown> | undefined>,
         undefined,
     );
     const rows = lelang

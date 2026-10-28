@@ -27,8 +27,8 @@ type Ctx = {
 /** Parameter payload dispatcher. */
 type Params = Record<string, unknown>;
 
-/** tenant_id sesi — pesan ramah bila meta kosong. */
-function tenantOf(ctx: Ctx): string {
+/** Tenant konfigurasi dari meta sesi JWT — pesan ramah bila meta kosong. */
+function sessionTenantId(ctx: Ctx): string {
     try {
         return resolveTenantId(ctx as unknown as EprocCtx);
     } catch {
@@ -65,7 +65,7 @@ async function ownTugas(
     tugasId: string,
     userId: string,
 ): Promise<{ tugas: Record<string, unknown>; instance: Record<string, unknown> }> {
-    const tugas = (await knex('approval_tugas').where({ approval_tugas_id: tugasId, tenant_id: tenantId }).first()) as
+    const tugas = (await knex('approval_tugas').where({ approval_tugas_id: tugasId, instansi_id: tenantId }).first()) as
         | Record<string, unknown>
         | undefined;
     if (!tugas) {
@@ -75,7 +75,7 @@ async function ownTugas(
         throw errValidate(VENDOR_APPROVAL_MSG.NOT_OWNER);
     }
     const instance = (await knex('approval_instance')
-        .where({ approval_instance_id: tugas.approval_instance_id, tenant_id: tenantId })
+        .where({ approval_instance_id: tugas.approval_instance_id, instansi_id: tenantId })
         .first()) as Record<string, unknown> | undefined;
     if (!instance || String(instance.approval_instance_tipe_dokumen) !== VENDOR_TIPE_DOKUMEN) {
         throw errValidate(VENDOR_APPROVAL_MSG.BUKAN_VENDOR);
@@ -85,7 +85,7 @@ async function ownTugas(
 
 /** Header penyedia + PIC utama, dokumen ringkas, dan alamat untuk tinjauan approver. */
 async function loadVendor(knex: Knex | Knex.Transaction, tenantId: string, id: string): Promise<Record<string, unknown>> {
-    const row = (await knex('vendor').where({ vendor_id: id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const row = (await knex('vendor').where({ vendor_id: id, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!row) {
         throw errValidate(VENDOR_APPROVAL_MSG.VENDOR_HILANG);
     }
@@ -118,7 +118,7 @@ async function pemohonNama(knex: Knex, userId: unknown): Promise<string | null> 
 /** Daftar tugas approval onboarding penyedia milik user: filter, urut, paginasi + ringkasan personal. */
 async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = sessionTenantId(ctx);
     const { page, limit, offset } = parsePageLimit(params);
     const status = parseApprovalStatus(params.status ?? params.filter);
     const keyword = String(params.keyword ?? '').trim();
@@ -127,10 +127,10 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     const base = () =>
         knex('approval_tugas as t')
             .join('approval_instance as i', 'i.approval_instance_id', 't.approval_instance_id')
-            .joinRaw('JOIN vendor p ON p.vendor_id::text = i.approval_instance_dokumen_id::text AND p.tenant_id = i.tenant_id')
+            .joinRaw('JOIN vendor p ON p.vendor_id::text = i.approval_instance_dokumen_id::text AND p.instansi_id = i.instansi_id')
             .leftJoin('fw_users as u', 'u.user_id', 'i.created_by')
             .where({
-                't.tenant_id': tenantId,
+                't.instansi_id': tenantId,
                 't.approval_tugas_user_id': ctx.userId,
                 'i.approval_instance_tipe_dokumen': VENDOR_TIPE_DOKUMEN,
             });
@@ -192,7 +192,7 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
 /** Detail penyedia + timeline untuk satu tugas milik user. */
 async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = sessionTenantId(ctx);
     const tugasId = requireUuid(params.approval_tugas_id, VENDOR_APPROVAL_MSG.TUGAS_REQUIRED);
     const { tugas, instance } = await ownTugas(knex, tenantId, tugasId, ctx.userId);
     const vendorId = String(instance.approval_instance_dokumen_id);
@@ -215,7 +215,7 @@ async function approvalGet(knex: Knex, ctx: Ctx, params: Params) {
 /** Putuskan tugas (setuju / tolak / kembalikan) + sinkron status penyedia dalam satu transaksi. */
 async function approvalDecide(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
-    const tenantId = tenantOf(ctx);
+    const tenantId = sessionTenantId(ctx);
     const tugasId = requireUuid(params.approval_tugas_id, VENDOR_APPROVAL_MSG.TUGAS_REQUIRED);
     const keputusan = parseKeputusan(params.keputusan);
     const catatan = parseCatatan(keputusan, params.catatan);
@@ -227,7 +227,7 @@ async function approvalDecide(knex: Knex, ctx: Ctx, params: Params) {
             const { instance } = await ownTugas(trx, tenantId, tugasId, ctx.userId);
             vendorId = String(instance.approval_instance_dokumen_id);
             await decideApproval(trx, ctx as unknown as EprocCtx, { tugasId, keputusan, catatan });
-            const row = (await trx('vendor').where({ tenant_id: tenantId, vendor_id: vendorId }).first()) as
+            const row = (await trx('vendor').where({ instansi_id: tenantId, vendor_id: vendorId }).first()) as
                 | Record<string, unknown>
                 | undefined;
             if (!row) {

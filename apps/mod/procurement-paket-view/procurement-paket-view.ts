@@ -3,7 +3,7 @@ import { approvalDecide, approvalGet } from '../_shared/eprocProcReqApprovalInbo
 import { loadProcReqJourneyAktivitas } from '../_shared/eprocProcReqApproval.js';
 import {
     listUserJabatanForRequest,
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import {
     dataList,
@@ -52,7 +52,7 @@ async function procReqGetWithJourney(knex: Knex, ctx: Ctx, params: Record<string
         : [];
     const riwayat = await loadProcReqJourneyAktivitas(
         knex,
-        await resolveActorTenantId(knex, ctx.userId, params),
+        await resolveActorInstansiId(knex, ctx.userId, params),
         String(detail.proc_req_id),
         ids,
         steps,

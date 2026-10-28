@@ -1,4 +1,3 @@
-import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { mapLegacyContractStatus } from './eprocContractHelpers.js';
@@ -21,7 +20,8 @@ import {
 } from './eprocContractWarrantyHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
 import { type EprocCtx } from './eprocTenant.js';
-import { ownVendorId } from './eprocTahapContext.js';
+import { getActorInstansiId } from './eprocStruktur.js';
+import { isVendorActor, requireOwnVendorId } from './eprocTahapContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
 
@@ -100,12 +100,16 @@ function insertedId(rows: unknown, key: string): string {
     return String(first ?? '');
 }
 
-async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
-    try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
-    } catch {
+/** Instansi actor untuk baris kontrak/garansi (`instansi_id`). */
+async function instansiOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+    const prefer = String(params.instansi_id ?? '').trim();
+    const instansiId = await getActorInstansiId(knex, ctx.userId, {
+        prefer_instansi_id: prefer !== '' ? prefer : null,
+    });
+    if (!instansiId) {
         throw errValidate(WARRANTY_MSG.TENANT);
     }
+    return instansiId;
 }
 
 /** Pastikan tabel garansi ada. */
@@ -148,9 +152,8 @@ async function assertGroups(knex: Knex, userId: string, groups: readonly string[
 async function resolveScope(knex: Knex, ctx: WarrantyCtx): Promise<WarrantyScope> {
     if (await hasAnyGroup(knex, ctx.userId, BROAD_GROUPS)) return { kind: 'tenant' };
     if (await hasGroup(knex, ctx.userId, 'contract-owner')) return { kind: 'pic', userId: ctx.userId };
-    if (await hasGroup(knex, ctx.userId, 'vendor')) {
-        const vendorId = await ownVendorId(knex, ctx.userId);
-        if (!vendorId) throw errValidate(WARRANTY_MSG.VENDOR_UNLINKED);
+    if (await isVendorActor(knex, ctx.userId)) {
+        const vendorId = await requireOwnVendorId(knex, ctx.userId, WARRANTY_MSG.VENDOR_UNLINKED);
         return { kind: 'vendor', vendorId };
     }
     return { kind: 'tenant' };
@@ -188,16 +191,16 @@ function contractStatus(row: Record<string, unknown>): string {
 /** Header kontrak dalam lingkup aktor. */
 async function fetchContract(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
     scope: WarrantyScope,
     hasPic: boolean,
 ): Promise<Record<string, unknown>> {
-    let q = knex('contract as c').where({ 'c.tenant_id': tenantId, 'c.contract_id': contractId });
+    let q = knex('contract as c').where({ 'c.instansi_id': instansiId, 'c.contract_id': contractId });
     q = applyScope(q, scope, hasPic);
     const row = (await q.first()) as Record<string, unknown> | undefined;
     if (row) return row;
-    const exists = await knex('contract').where({ tenant_id: tenantId, contract_id: contractId }).first('contract_id');
+    const exists = await knex('contract').where({ instansi_id: instansiId, contract_id: contractId }).first('contract_id');
     if (exists) throw outOfScopeError(scope);
     throw errValidate(WARRANTY_MSG.CONTRACT_NOT_FOUND);
 }
@@ -246,7 +249,7 @@ async function notifyPic(
 /** Gabung kontrak pada alias `w`. */
 function joinContract(q: Knex.QueryBuilder): Knex.QueryBuilder {
     return q.join('contract as c', function joinOnContract() {
-        this.on('c.contract_id', '=', 'w.contract_id').andOn('c.tenant_id', '=', 'w.tenant_id');
+        this.on('c.contract_id', '=', 'w.contract_id').andOn('c.instansi_id', '=', 'w.instansi_id');
     });
 }
 
@@ -295,13 +298,13 @@ function mapClaim(row: Record<string, unknown>): Record<string, unknown> {
 /** Ingatkan PIC untuk masa yang mendekati tanggal selesai dan belum pernah diingatkan. */
 async function notifyNearEnds(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     scope: WarrantyScope,
     columns: WarrantyColumns,
     today: string,
 ): Promise<void> {
     if (!columns.pic) return;
-    let q = knex('contract_warranty as w').where('w.tenant_id', tenantId);
+    let q = knex('contract_warranty as w').where('w.instansi_id', instansiId);
     q = joinContract(q);
     q = applyScope(q, scope, columns.pic);
     const rows = (await q
@@ -324,7 +327,7 @@ async function notifyNearEnds(
         );
         if (!sent || !id) continue;
         await knex('contract_warranty')
-            .where({ tenant_id: tenantId, contract_warranty_id: id })
+            .where({ instansi_id: instansiId, contract_warranty_id: id })
             .update({ near_end_notified_at: new Date().toISOString(), updated_at: new Date().toISOString() });
     }
 }
@@ -332,17 +335,18 @@ async function notifyNearEnds(
 /** Ringkasan akses modul. */
 export async function dataList(knex: Knex, ctx: WarrantyCtx) {
     await assertWarrantyTables(knex);
-    const tenantId = await tenantOf(knex, ctx, {});
+    await instansiOf(knex, ctx, {});
+    const instansiId = await instansiOf(knex, ctx, {});
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
-    let q = knex('contract_warranty as w').where('w.tenant_id', tenantId);
+    let q = knex('contract_warranty as w').where('w.instansi_id', instansiId);
     q = joinContract(q);
     q = applyScope(q, scope, columns.pic);
     const totalRow = (await q.clone().count({ c: '*' }).first()) as { c?: unknown } | undefined;
     const openRow = (await knex('warranty_claim as k')
         .join('contract_warranty as w', 'w.contract_warranty_id', 'k.contract_warranty_id')
         .join('contract as c', 'c.contract_id', 'w.contract_id')
-        .where('k.tenant_id', tenantId)
+        .where('k.instansi_id', instansiId)
         .modify((builder) => {
             applyScope(builder, scope, columns.pic);
         })
@@ -360,7 +364,8 @@ export async function dataList(knex: Knex, ctx: WarrantyCtx) {
 /** Daftar masa garansi, ringkasan, dan klaim bila satu baris dipilih. */
 export async function warrantyList(knex: Knex, ctx: WarrantyCtx, params: Record<string, unknown>) {
     await assertWarrantyTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const today = todayUtc();
@@ -368,14 +373,14 @@ export async function warrantyList(knex: Knex, ctx: WarrantyCtx, params: Record<
     if (contractId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(contractId)) {
         throw errValidate(WARRANTY_MSG.CONTRACT_NOT_FOUND);
     }
-    if (contractId) await fetchContract(knex, tenantId, contractId, scope, columns.pic);
+    if (contractId) await fetchContract(knex, instansiId, contractId, scope, columns.pic);
     const status = resolveWarrantyStatusFilter(params.status ?? params.display_status);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const sort = resolveWarrantySort(params.sort_field, params.sort_order);
     const selectedId = String(params.contract_warranty_id ?? '').trim();
 
-    let base = knex('contract_warranty as w').where('w.tenant_id', tenantId);
+    let base = knex('contract_warranty as w').where('w.instansi_id', instansiId);
     base = joinContract(base);
     base = applyScope(base, scope, columns.pic);
     if (contractId) base = base.andWhere('w.contract_id', contractId);
@@ -420,7 +425,7 @@ export async function warrantyList(knex: Knex, ctx: WarrantyCtx, params: Record<
 
     const totalRow = (await filtered.clone().clearSelect().clearOrder().count({ c: '*' }).first()) as { c?: unknown } | undefined;
     const openClaimsRow = (await knex('warranty_claim as k')
-        .where('k.tenant_id', tenantId)
+        .where('k.instansi_id', instansiId)
         .whereIn('k.contract_warranty_id', filtered.clone().clearSelect().clearOrder().select('w.contract_warranty_id'))
         .whereIn('k.warranty_claim_status', OPEN_CLAIM as unknown as string[])
         .count({ c: '*' })
@@ -464,14 +469,14 @@ export async function warrantyList(knex: Knex, ctx: WarrantyCtx, params: Record<
             | undefined;
         if (owned) {
             const claimRows = (await knex('warranty_claim')
-                .where({ tenant_id: tenantId, contract_warranty_id: selectedId })
+                .where({ instansi_id: instansiId, contract_warranty_id: selectedId })
                 .orderBy('created_at', 'desc')
                 .limit(50)) as Record<string, unknown>[];
             claims = claimRows.map(mapClaim);
         }
     }
 
-    await notifyNearEnds(knex, tenantId, scope, columns, today);
+    await notifyNearEnds(knex, instansiId, scope, columns, today);
 
     return {
         ...listResponse(rows.map((row) => mapWarranty(row, today)), num(totalRow?.c), page, limit),
@@ -490,15 +495,16 @@ export async function warrantyUpsert(knex: Knex, ctx: WarrantyCtx, params: Recor
     await assertWarrantyTables(knex);
     await assertGroups(knex, ctx.userId, EDITOR_GROUPS, WARRANTY_MSG.EDIT_DENIED);
     const draft = parseWarrantyUpsert(params);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
-    const contract = await fetchContract(knex, tenantId, draft.contractId, scope, columns.pic);
+    const contract = await fetchContract(knex, instansiId, draft.contractId, scope, columns.pic);
     if (!WARRANTY_PHASE.has(contractStatus(contract))) throw errValidate(WARRANTY_MSG.CONTRACT_PHASE);
     if (draft.itemId) {
         if (!(await knex.schema.hasTable('contract_item'))) throw errValidate(WARRANTY_MSG.ITEM);
         const item = await knex('contract_item')
-            .where({ tenant_id: tenantId, contract_id: draft.contractId, contract_item_id: draft.itemId })
+            .where({ instansi_id: instansiId, contract_id: draft.contractId, contract_item_id: draft.itemId })
             .first('contract_item_id');
         if (!item) throw errValidate(WARRANTY_MSG.ITEM);
     }
@@ -508,7 +514,7 @@ export async function warrantyUpsert(knex: Knex, ctx: WarrantyCtx, params: Recor
         if (!draft.id) {
             const inserted = await trx('contract_warranty')
                 .insert({
-                    tenant_id: tenantId,
+                    instansi_id: instansiId,
                     contract_id: draft.contractId,
                     contract_item_id: draft.itemId,
                     contract_warranty_judul: draft.judul,
@@ -527,12 +533,12 @@ export async function warrantyUpsert(knex: Knex, ctx: WarrantyCtx, params: Recor
                 })
                 .returning('contract_warranty_id');
             const id = insertedId(inserted, 'contract_warranty_id');
-            await audit(trx, ctx, tenantId, 'contract_warranty', id, 'warranty_upsert', null, { ...draft, id });
+            await audit(trx, ctx, configTenantId, 'contract_warranty', id, 'warranty_upsert', null, { ...draft, id });
             return { id, previousEnds: null as string | null, notified: false };
         }
 
         const current = (await trx('contract_warranty')
-            .where({ tenant_id: tenantId, contract_warranty_id: draft.id, contract_id: draft.contractId })
+            .where({ instansi_id: instansiId, contract_warranty_id: draft.id, contract_id: draft.contractId })
             .first()) as Record<string, unknown> | undefined;
         if (!current) throw errValidate(WARRANTY_MSG.NOT_FOUND);
         const retentionStatus = nextRetentionOnUpsert(String(current.retention_status ?? 'none'), draft.retentionStatus);
@@ -552,7 +558,7 @@ export async function warrantyUpsert(knex: Knex, ctx: WarrantyCtx, params: Recor
             updated_by: ctx.userId,
             updated_at: now,
         });
-        await audit(trx, ctx, tenantId, 'contract_warranty', draft.id, 'warranty_upsert', current, { ...draft, retentionStatus });
+        await audit(trx, ctx, configTenantId, 'contract_warranty', draft.id, 'warranty_upsert', current, { ...draft, retentionStatus });
         return { id: draft.id, previousEnds, notified };
     });
 
@@ -585,12 +591,13 @@ export async function claimSubmit(knex: Knex, ctx: WarrantyCtx, params: Record<s
     const draft = parseClaimSubmit(params);
     const warrantyId = String(params.contract_warranty_id ?? '').trim();
     if (!/^[0-9a-f-]{36}$/i.test(warrantyId)) throw errValidate(WARRANTY_MSG.ID);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const today = todayUtc();
 
-    const warranty = (await joinContract(knex('contract_warranty as w').where({ 'w.tenant_id': tenantId, 'w.contract_warranty_id': warrantyId }))
+    const warranty = (await joinContract(knex('contract_warranty as w').where({ 'w.instansi_id': instansiId, 'w.contract_warranty_id': warrantyId }))
         .modify((builder) => {
             applyScope(builder, scope, columns.pic);
         })
@@ -607,7 +614,7 @@ export async function claimSubmit(knex: Knex, ctx: WarrantyCtx, params: Record<s
     const now = new Date().toISOString();
     const inserted = await knex('warranty_claim')
         .insert({
-            tenant_id: tenantId,
+            instansi_id: instansiId,
             contract_warranty_id: warrantyId,
             contract_id: warranty.contract_id,
             warranty_claim_judul: draft.judul,
@@ -623,7 +630,7 @@ export async function claimSubmit(knex: Knex, ctx: WarrantyCtx, params: Record<s
         })
         .returning('warranty_claim_id');
     const id = insertedId(inserted, 'warranty_claim_id');
-    await audit(knex, ctx, tenantId, 'warranty_claim', id, 'claim_submit', null, { ...draft, sla });
+    await audit(knex, ctx, configTenantId, 'warranty_claim', id, 'claim_submit', null, { ...draft, sla });
     if (columns.pic) {
         await notifyPic(knex, warranty.pic_user_id, 'Klaim garansi baru', `Klaim ${draft.judul} menunggu tindak lanjut.`, warrantyId);
     }
@@ -637,13 +644,14 @@ export async function claimResolve(knex: Knex, ctx: WarrantyCtx, params: Record<
     const decision = parseClaimResolve(params);
     const claimId = String(params.warranty_claim_id ?? '').trim();
     if (!/^[0-9a-f-]{36}$/i.test(claimId)) throw errValidate(WARRANTY_MSG.ID);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const claim = (await knex('warranty_claim as k')
         .join('contract_warranty as w', 'w.contract_warranty_id', 'k.contract_warranty_id')
         .join('contract as c', 'c.contract_id', 'w.contract_id')
-        .where({ 'k.tenant_id': tenantId, 'k.warranty_claim_id': claimId })
+        .where({ 'k.instansi_id': instansiId, 'k.warranty_claim_id': claimId })
         .modify((builder) => {
             applyScope(builder, scope, columns.pic);
         })
@@ -659,7 +667,7 @@ export async function claimResolve(knex: Knex, ctx: WarrantyCtx, params: Record<
         updated_by: ctx.userId,
         updated_at: now,
     });
-    await audit(knex, ctx, tenantId, 'warranty_claim', claimId, 'claim_resolve', claim, { status, catatan: decision.catatan });
+    await audit(knex, ctx, configTenantId, 'warranty_claim', claimId, 'claim_resolve', claim, { status, catatan: decision.catatan });
     return { result: { ok: true, warranty_claim_id: claimId, status }, message: 'Tindak lanjut klaim disimpan.' };
 }
 
@@ -671,17 +679,18 @@ export async function retentionRelease(knex: Knex, ctx: WarrantyCtx, params: Rec
     if (!/^[0-9a-f-]{36}$/i.test(warrantyId)) throw errValidate(WARRANTY_MSG.ID);
     const note = String(params.retention_note ?? params.catatan ?? '').trim();
     if (note.length > 2000) throw errValidate(WARRANTY_MSG.NOTE_LONG);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
-    const warranty = (await joinContract(knex('contract_warranty as w').where({ 'w.tenant_id': tenantId, 'w.contract_warranty_id': warrantyId }))
+    const warranty = (await joinContract(knex('contract_warranty as w').where({ 'w.instansi_id': instansiId, 'w.contract_warranty_id': warrantyId }))
         .modify((builder) => {
             applyScope(builder, scope, columns.pic);
         })
         .first('w.*')) as Record<string, unknown> | undefined;
     if (!warranty) throw errValidate(WARRANTY_MSG.NOT_FOUND);
     const openRow = (await knex('warranty_claim')
-        .where({ tenant_id: tenantId, contract_warranty_id: warrantyId })
+        .where({ instansi_id: instansiId, contract_warranty_id: warrantyId })
         .whereIn('warranty_claim_status', OPEN_CLAIM as unknown as string[])
         .count({ c: '*' })
         .first()) as { c?: unknown } | undefined;
@@ -695,7 +704,7 @@ export async function retentionRelease(knex: Knex, ctx: WarrantyCtx, params: Rec
         updated_by: ctx.userId,
         updated_at: now,
     });
-    await audit(knex, ctx, tenantId, 'contract_warranty', warrantyId, 'retention_release', warranty, {
+    await audit(knex, ctx, configTenantId, 'contract_warranty', warrantyId, 'retention_release', warranty, {
         retention_status: 'released',
         note,
     });

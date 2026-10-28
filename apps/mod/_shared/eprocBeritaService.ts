@@ -1,4 +1,4 @@
-import { resolveActorTenantId } from './eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from './eprocRequestWorkContext.js';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { saveBeritaCover, validateBeritaCover } from './beritaCoverStorage.js';
@@ -41,8 +41,9 @@ const PAKET_AKTIF = ['published', 'berjalan', 'evaluasi'];
 /** Satu baris audiens yang dikembalikan ke layar. */
 type AudiensView = AudiensRule & { teks: string | null };
 
-async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorTenantId(knex, ctx.userId, params);
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorInstansiId(knex, ctx.userId, params);
 }
 
 /** True bila pengguna boleh mengelola seluruh berita, bukan hanya yang ditujukan kepadanya. */
@@ -69,11 +70,11 @@ export async function loadReaderLens(knex: Knex, tenantId: string, userId: strin
         paketIkutIds: [],
     };
     if ((await knex.schema.hasTable('user_jabatan')) && (await knex.schema.hasTable('organisasi'))) {
-        // user_jabatan tanpa kolom tenant_id — scope lewat organisasi.tenant_id
+        // user_jabatan tanpa kolom instansi_id — scope lewat organisasi.instansi_id
         const jobsQ = knex('user_jabatan as uj')
             .join('organisasi as o', 'o.organisasi_id', 'uj.organisasi_id')
             .where({ 'uj.user_id': userId, 'uj.active': 1 })
-            .where('o.tenant_id', tenantId)
+            .where('o.instansi_id', tenantId)
             .where((q) => {
                 void q.whereNull('uj.waktu_selesai').orWhere('uj.waktu_selesai', '>=', knex.raw('CURRENT_DATE'));
             });
@@ -86,12 +87,12 @@ export async function loadReaderLens(knex: Knex, tenantId: string, userId: strin
                 `WITH RECURSIVE naik AS (
                     SELECT organisasi_id, parent_id, 1 AS depth
                     FROM organisasi
-                    WHERE tenant_id = ? AND organisasi_id IN (${marks})
+                    WHERE instansi_id = ? AND organisasi_id IN (${marks})
                     UNION ALL
                     SELECT p.organisasi_id, p.parent_id, n.depth + 1
                     FROM organisasi p
                     JOIN naik n ON p.organisasi_id = n.parent_id
-                    WHERE p.tenant_id = ? AND n.depth < 20
+                    WHERE p.instansi_id = ? AND n.depth < 20
                 )
                 SELECT DISTINCT organisasi_id::text AS organisasi_id FROM naik`,
                 [tenantId, ...ids, tenantId],
@@ -107,7 +108,7 @@ export async function loadReaderLens(knex: Knex, tenantId: string, userId: strin
     if (vendorId === null) {
         return lens;
     }
-    const vendor = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first('vendor_kategori');
+    const vendor = await knex('vendor').where({ vendor_id: vendorId, instansi_id: tenantId }).first('vendor_kategori');
     if (!vendor) {
         return lens;
     }
@@ -118,7 +119,6 @@ export async function loadReaderLens(knex: Knex, tenantId: string, userId: strin
         const ikut = (await knex('paket_vendor as pv')
             .join('paket as p', 'p.paket_id', 'pv.paket_id')
             .where('pv.vendor_id', vendorId)
-            .where('pv.tenant_id', tenantId)
             .select('pv.paket_id', 'p.paket_status')) as { paket_id: string; paket_status: string }[];
         lens.paketIkutIds = ikut.map((row) => String(row.paket_id));
         lens.hasPaketAktif = ikut.some((row) => PAKET_AKTIF.includes(String(row.paket_status)));
@@ -185,7 +185,7 @@ export function applyReaderScope(
         const inner = this.select(knex.raw('1'))
             .from('berita_audiens as a')
             .whereRaw('a.berita_id = b.berita_id')
-            .where('a.tenant_id', tenantId);
+            .where('a.instansi_id', tenantId);
         if (clauses.length === 0) {
             void inner.whereRaw('1 = 0');
             return inner;
@@ -207,7 +207,7 @@ export async function loadAudiensMap(knex: Knex, tenantId: string, ids: string[]
         return map;
     }
     const rows = (await knex('berita_audiens')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .whereIn('berita_id', ids)
         .orderBy('created_at', 'asc')
         .select('berita_id', 'berita_audiens_jenis', 'berita_audiens_ref', 'berita_audiens_teks')) as Record<string, unknown>[];
@@ -232,7 +232,7 @@ async function labelAudiens(knex: Knex, tenantId: string, rules: AudiensRule[]):
     const paketNames = new Map<string, string>();
     if (unitIds.length > 0 && (await knex.schema.hasTable('organisasi'))) {
         const rows = (await knex('organisasi')
-            .where({ tenant_id: tenantId })
+            .where({ instansi_id: tenantId })
             .whereIn('organisasi_id', unitIds)
             .select('organisasi_id', 'organisasi_nama')) as { organisasi_id: string; organisasi_nama: string }[];
         if (rows.length !== new Set(unitIds).size) {
@@ -243,8 +243,7 @@ async function labelAudiens(knex: Knex, tenantId: string, rules: AudiensRule[]):
         }
     }
     if (paketIds.length > 0 && (await knex.schema.hasTable('paket'))) {
-        const rows = (await knex('paket')
-            .where({ tenant_id: tenantId })
+        const rows = (await knex('paket').where('instansi_id', tenantId)
             .whereIn('paket_id', paketIds)
             .select('paket_id', 'paket_kode', 'paket_judul')) as { paket_id: string; paket_kode: string; paket_judul: string }[];
         if (rows.length !== new Set(paketIds).size) {
@@ -273,7 +272,7 @@ async function assertKategori(knex: Knex, tenantId: string, kategoriId: string |
         return;
     }
     const row = await knex('berita_kategori')
-        .where({ tenant_id: tenantId, berita_kategori_id: kategoriId, berita_kategori_aktif: 1 })
+        .where({ instansi_id: tenantId, berita_kategori_id: kategoriId, berita_kategori_aktif: 1 })
         .first('berita_kategori_id');
     if (!row) {
         throw errValidate(BERITA_MSG.KAT_NOT_FOUND);
@@ -284,7 +283,7 @@ async function assertKategori(knex: Knex, tenantId: string, kategoriId: string |
 async function pickSlug(knex: Knex, tenantId: string, base: string, excludeId: string | null): Promise<string> {
     let candidate = base;
     for (let n = 0; n < 40; n += 1) {
-        const q = knex('berita').where({ tenant_id: tenantId, berita_slug: candidate });
+        const q = knex('berita').where({ instansi_id: tenantId, berita_slug: candidate });
         if (excludeId !== null) {
             void q.whereNot('berita_id', excludeId);
         }
@@ -303,7 +302,7 @@ async function nextNomor(trx: Knex, tenantId: string): Promise<string> {
     await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`berita:${tenantId}:${year}`]);
     const prefix = `BRT-${year}-`;
     const row = await trx('berita')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .where('berita_nomor', 'like', `${prefix}%`)
         .orderBy('berita_nomor', 'desc')
         .first('berita_nomor');
@@ -314,14 +313,14 @@ async function nextNomor(trx: Knex, tenantId: string): Promise<string> {
 
 /** Ganti seluruh sasaran satu tulisan. */
 async function replaceAudiens(trx: Knex, tenantId: string, beritaId: string, rules: AudiensRule[]): Promise<void> {
-    await trx('berita_audiens').where({ tenant_id: tenantId, berita_id: beritaId }).delete();
+    await trx('berita_audiens').where({ instansi_id: tenantId, berita_id: beritaId }).delete();
     if (rules.length === 0) {
         return;
     }
     await trx('berita_audiens').insert(
         rules.map((rule) => ({
             berita_audiens_id: randomUUID(),
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             berita_id: beritaId,
             berita_audiens_jenis: rule.jenis,
             berita_audiens_ref: rule.ref_id,
@@ -396,7 +395,7 @@ function mapBeritaRow(row: Record<string, unknown>, audiens: AudiensView[]) {
 
 /** Daftar berita. Pengelola melihat semua; pembaca lain hanya yang ditujukan kepadanya. */
 export async function beritaList(knex: Knex, ctx: BeritaCtx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const manage = await userCanManageBerita(knex, ctx);
     const page = Math.max(Number(params.page ?? 1) || 1, 1);
     const capped = Math.min(Math.max(Number(params.limit ?? 10) || 10, 1), 50);
@@ -409,7 +408,7 @@ export async function beritaList(knex: Knex, ctx: BeritaCtx, params: Record<stri
     let scoped = knex('berita as b')
         .leftJoin('berita_kategori as k', 'k.berita_kategori_id', 'b.berita_kategori_id')
         .leftJoin('fw_users as u', 'u.user_id', 'b.created_by')
-        .where('b.tenant_id', tenantId);
+        .where('b.instansi_id', tenantId);
     if (!manage) {
         applyReaderScope(scoped, knex, tenantId, await loadReaderLens(knex, tenantId, ctx.userId));
     }
@@ -487,7 +486,7 @@ export async function beritaList(knex: Knex, ctx: BeritaCtx, params: Record<stri
 
 /** Detail satu tulisan. Pembaca yang bukan sasaran menerima pesan tidak ditemukan. */
 export async function beritaGet(knex: Knex, ctx: BeritaCtx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const beritaId = beritaUuid(params.berita_id);
     if (beritaId === null) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
@@ -495,7 +494,7 @@ export async function beritaGet(knex: Knex, ctx: BeritaCtx, params: Record<strin
     const row = (await knex('berita as b')
         .leftJoin('berita_kategori as k', 'k.berita_kategori_id', 'b.berita_kategori_id')
         .leftJoin('fw_users as u', 'u.user_id', 'b.created_by')
-        .where('b.tenant_id', tenantId)
+        .where('b.instansi_id', tenantId)
         .where('b.berita_id', beritaId)
         .first(
             'b.*',
@@ -526,7 +525,7 @@ async function assertManage(knex: Knex, ctx: BeritaCtx): Promise<string> {
     if (!(await userCanManageBerita(knex, ctx))) {
         throw errRbac(BERITA_MSG.AKSES);
     }
-    return await tenantOf(knex, ctx, {});
+    return await instansiOf(knex, ctx, {});
 }
 
 /** Simpan tulisan baru. */
@@ -542,7 +541,7 @@ export async function beritaInsert(knex: Knex, ctx: BeritaCtx, params: Record<st
         const nomor = await nextNomor(trx, tenantId);
         await trx('berita').insert({
             berita_id: beritaId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             berita_kategori_id: body.kategoriId,
             berita_nomor: nomor,
             berita_jenis: body.jenis,
@@ -580,7 +579,7 @@ export async function beritaUpdate(knex: Knex, ctx: BeritaCtx, params: Record<st
     if (beritaId === null) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
-    const current = await knex('berita').where({ tenant_id: tenantId, berita_id: beritaId }).first('berita_id', 'berita_status', 'berita_judul');
+    const current = await knex('berita').where({ instansi_id: tenantId, berita_id: beritaId }).first('berita_id', 'berita_status', 'berita_judul');
     if (!current) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
@@ -610,7 +609,7 @@ export async function beritaUpdate(knex: Knex, ctx: BeritaCtx, params: Record<st
         if (mode === 'terbit') {
             patch.berita_terbit_pada = trx.fn.now();
         }
-        await trx('berita').where({ tenant_id: tenantId, berita_id: beritaId }).update(patch);
+        await trx('berita').where({ instansi_id: tenantId, berita_id: beritaId }).update(patch);
         await replaceAudiens(trx, tenantId, beritaId, labeled);
         await writeAudit(trx, {
             tenantId,
@@ -632,12 +631,12 @@ export async function beritaDelete(knex: Knex, ctx: BeritaCtx, params: Record<st
     if (beritaId === null) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
-    const current = await knex('berita').where({ tenant_id: tenantId, berita_id: beritaId }).first('berita_judul');
+    const current = await knex('berita').where({ instansi_id: tenantId, berita_id: beritaId }).first('berita_judul');
     if (!current) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
     await knex.transaction(async (trx) => {
-        await trx('berita').where({ tenant_id: tenantId, berita_id: beritaId }).delete();
+        await trx('berita').where({ instansi_id: tenantId, berita_id: beritaId }).delete();
         await writeAudit(trx, {
             tenantId,
             entity: 'berita',
@@ -657,7 +656,7 @@ async function setStatus(knex: Knex, ctx: BeritaCtx, params: Record<string, unkn
     if (beritaId === null) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
-    const row = await knex('berita').where({ tenant_id: tenantId, berita_id: beritaId }).first('berita_id', 'berita_isi', 'berita_status');
+    const row = await knex('berita').where({ instansi_id: tenantId, berita_id: beritaId }).first('berita_id', 'berita_isi', 'berita_status');
     if (!row) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
@@ -680,7 +679,7 @@ async function setStatus(knex: Knex, ctx: BeritaCtx, params: Record<string, unkn
             patch.berita_terbit_pada = trx.fn.now();
             patch.berita_tayang_mulai = trx.raw('COALESCE(berita_tayang_mulai, NOW())');
         }
-        await trx('berita').where({ tenant_id: tenantId, berita_id: beritaId }).update(patch);
+        await trx('berita').where({ instansi_id: tenantId, berita_id: beritaId }).update(patch);
         await writeAudit(trx, {
             tenantId,
             entity: 'berita',
@@ -711,13 +710,13 @@ export async function beritaSampulUpload(knex: Knex, ctx: BeritaCtx, params: Rec
     if (beritaId === null) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
-    const row = await knex('berita').where({ tenant_id: tenantId, berita_id: beritaId }).first('berita_id');
+    const row = await knex('berita').where({ instansi_id: tenantId, berita_id: beritaId }).first('berita_id');
     if (!row) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
     const checked = validateBeritaCover(params.file_name, params.file);
     const url = await saveBeritaCover(beritaId, checked.ext, params.file as Buffer);
-    await knex('berita').where({ tenant_id: tenantId, berita_id: beritaId }).update({
+    await knex('berita').where({ instansi_id: tenantId, berita_id: beritaId }).update({
         berita_sampul: url,
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
@@ -729,18 +728,18 @@ export async function beritaSampulUpload(knex: Knex, ctx: BeritaCtx, params: Rec
 export async function beritaPicklist(knex: Knex, ctx: BeritaCtx) {
     const tenantId = await assertManage(knex, ctx);
     const kategori = (await knex('berita_kategori')
-        .where({ tenant_id: tenantId, berita_kategori_aktif: 1 })
+        .where({ instansi_id: tenantId, berita_kategori_aktif: 1 })
         .orderBy('berita_kategori_kode', 'asc')
         .select('berita_kategori_id', 'parent_id', 'berita_kategori_kode', 'berita_kategori_nama')) as Record<string, unknown>[];
     const unit = (await knex.schema.hasTable('organisasi'))
         ? await knex('organisasi')
-            .where({ tenant_id: tenantId, active: 1 })
+            .where({ instansi_id: tenantId, active: 1 })
             .orderBy('organisasi_kode', 'asc')
             .select('organisasi_id', 'parent_id', 'organisasi_kode', 'organisasi_nama')
         : [];
     const kategoriVendor = new Set<string>();
     if (await knex.schema.hasTable('vendor')) {
-        const vendors = (await knex('vendor').where({ tenant_id: tenantId }).whereNotNull('vendor_kategori').select('vendor_kategori')) as {
+        const vendors = (await knex('vendor').where({ instansi_id: tenantId }).whereNotNull('vendor_kategori').select('vendor_kategori')) as {
             vendor_kategori?: unknown;
         }[];
         for (const vendor of vendors) {
@@ -752,8 +751,7 @@ export async function beritaPicklist(knex: Knex, ctx: BeritaCtx) {
         }
     }
     const paket = (await knex.schema.hasTable('paket'))
-        ? await knex('paket')
-            .where({ tenant_id: tenantId })
+        ? await knex('paket').where('instansi_id', tenantId)
             .whereNotIn('paket_status', ['draft', 'ditolak', 'dibatalkan'])
             .orderBy('updated_at', 'desc')
             .limit(150)
@@ -776,7 +774,7 @@ export async function beritaPicklist(knex: Knex, ctx: BeritaCtx) {
 export async function kategoriList(knex: Knex, ctx: BeritaCtx) {
     const tenantId = await assertManage(knex, ctx);
     const rows = (await knex('berita_kategori')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .orderBy('berita_kategori_kode', 'asc')
         .select(
             'berita_kategori_id',
@@ -809,14 +807,14 @@ export async function kategoriSave(knex: Knex, ctx: BeritaCtx, params: Record<st
     let parentKode: string | null = null;
     if (parentId !== null) {
         const parent = await knex('berita_kategori')
-            .where({ tenant_id: tenantId, berita_kategori_id: parentId })
+            .where({ instansi_id: tenantId, berita_kategori_id: parentId })
             .first('berita_kategori_kode');
         if (!parent) {
             throw errValidate(BERITA_MSG.KAT_NOT_FOUND);
         }
         parentKode = String((parent as { berita_kategori_kode: string }).berita_kategori_kode);
     }
-    const existing = (await knex('berita_kategori').where({ tenant_id: tenantId }).select('berita_kategori_kode')) as {
+    const existing = (await knex('berita_kategori').where({ instansi_id: tenantId }).select('berita_kategori_kode')) as {
         berita_kategori_kode: string;
     }[];
     const kodeInput = beritaTrim(params.berita_kategori_kode);
@@ -826,7 +824,7 @@ export async function kategoriSave(knex: Knex, ctx: BeritaCtx, params: Record<st
     );
     const aktif = params.berita_kategori_aktif === false || params.berita_kategori_aktif === 0 ? 0 : 1;
     const id = beritaUuid(params.berita_kategori_id);
-    const clash = knex('berita_kategori').where({ tenant_id: tenantId, berita_kategori_kode: kode });
+    const clash = knex('berita_kategori').where({ instansi_id: tenantId, berita_kategori_kode: kode });
     if (id !== null) {
         void clash.whereNot('berita_kategori_id', id);
     }
@@ -840,7 +838,7 @@ export async function kategoriSave(knex: Knex, ctx: BeritaCtx, params: Record<st
         const beritaKategoriId = randomUUID();
         await knex('berita_kategori').insert({
             berita_kategori_id: beritaKategoriId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             parent_id: parentId,
             berita_kategori_kode: kode,
             berita_kategori_nama: nama,
@@ -852,11 +850,11 @@ export async function kategoriSave(knex: Knex, ctx: BeritaCtx, params: Record<st
         });
         return { result: { berita_kategori_id: beritaKategoriId }, message: 'Kategori disimpan.' };
     }
-    const current = await knex('berita_kategori').where({ tenant_id: tenantId, berita_kategori_id: id }).first('berita_kategori_id');
+    const current = await knex('berita_kategori').where({ instansi_id: tenantId, berita_kategori_id: id }).first('berita_kategori_id');
     if (!current) {
         throw errValidate(BERITA_MSG.KAT_NOT_FOUND);
     }
-    await knex('berita_kategori').where({ tenant_id: tenantId, berita_kategori_id: id }).update({
+    await knex('berita_kategori').where({ instansi_id: tenantId, berita_kategori_id: id }).update({
         parent_id: parentId,
         berita_kategori_kode: kode,
         berita_kategori_nama: nama,
@@ -874,12 +872,12 @@ export async function kategoriDelete(knex: Knex, ctx: BeritaCtx, params: Record<
     if (id === null) {
         throw errValidate(BERITA_MSG.KAT_NOT_FOUND);
     }
-    const child = await knex('berita_kategori').where({ tenant_id: tenantId, parent_id: id }).first('berita_kategori_id');
-    const used = await knex('berita').where({ tenant_id: tenantId, berita_kategori_id: id }).first('berita_id');
+    const child = await knex('berita_kategori').where({ instansi_id: tenantId, parent_id: id }).first('berita_kategori_id');
+    const used = await knex('berita').where({ instansi_id: tenantId, berita_kategori_id: id }).first('berita_id');
     if (child || used) {
         throw errValidate(BERITA_MSG.KAT_PAKAI);
     }
-    const n = await knex('berita_kategori').where({ tenant_id: tenantId, berita_kategori_id: id }).delete();
+    const n = await knex('berita_kategori').where({ instansi_id: tenantId, berita_kategori_id: id }).delete();
     if (n === 0) {
         throw errValidate(BERITA_MSG.KAT_NOT_FOUND);
     }

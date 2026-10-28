@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
+    getActorInstansiId,
     listStrukturJabatan,
     picklistFwUsers,
     picklistInstansiForActor,
@@ -11,7 +12,6 @@ import {
     trimStr,
     uuidOrNull,
 } from '../_shared/eprocStruktur.js';
-import { resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { resolveJabatanKode } from './jabatanKode.js';
@@ -23,23 +23,45 @@ export type OrgCtx = {
     user: Record<string, unknown>;
 };
 
-/** tenant_id konfigurasi dari jabatan aktif. */
-export async function tenantOf(
+/** Tenant konfigurasi MD dari instansi actor (`user_instansi`), bukan jabatan aktif. */
+async function configTenantOf(
     knex: Knex,
     ctx: OrgCtx,
     params: Record<string, unknown> = {},
 ): Promise<string> {
-    return resolveActorTenantId(knex, ctx.userId, params);
+    const instansiId = await getActorInstansiId(knex, ctx.userId, {
+        prefer_instansi_id: uuidOrNull(params.instansi_id),
+    });
+    if (!instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
+    const row = await knex(STR_TABLE.instansi)
+        .where({ instansi_id: instansiId })
+        .first('tenant_id');
+    const tid = trimStr(row?.tenant_id);
+    if (!tid) throw errValidate('Instansi tidak ditemukan.');
+    return tid;
+}
+
+/**
+ * Instansi efektif untuk baca/tulis organisasi & jabatan:
+ * `instansi_id` payload bila diizinkan `user_instansi`, else dari login.
+ */
+async function scopeInstansiId(
+    knex: Knex,
+    ctx: OrgCtx,
+    params: Record<string, unknown>,
+): Promise<string> {
+    const instansiId = await getActorInstansiId(knex, ctx.userId, {
+        prefer_instansi_id: uuidOrNull(params.instansi_id),
+    });
+    if (!instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
+    return instansiId;
 }
 
 /** Daftar unit kerja per instansi. */
 export async function listOrganisasi(knex: Knex, ctx: OrgCtx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
-    const instansiId = uuidOrNull(params.instansi_id);
-    if (!instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
+    const instansiId = await scopeInstansiId(knex, ctx, params);
     return knex(`${STR_TABLE.organisasi} as o`)
         .leftJoin(`${STR_TABLE.organisasi} as p`, 'p.organisasi_id', 'o.parent_id')
-        .where('o.tenant_id', tenantId)
         .where('o.instansi_id', instansiId)
         .select(
             'o.organisasi_id',
@@ -62,17 +84,16 @@ export async function saveOrganisasi(
     mode: 'insert' | 'update',
     raw: Record<string, unknown>,
 ) {
-    const tenantId = await tenantOf(knex, ctx, raw);
-    const instansiId = uuidOrNull(raw.instansi_id);
+    const configTenantId = await configTenantOf(knex, ctx, raw);
+    const instansiId = await scopeInstansiId(knex, ctx, raw);
     const kode = trimStr(raw.organisasi_kode);
     const nama = trimStr(raw.organisasi_nama);
-    if (!instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
     if (!kode) throw errValidate(STRUKTUR_MSG.KODE_REQUIRED);
     if (!nama) throw errValidate(STRUKTUR_MSG.NAMA_REQUIRED);
     const parentId = uuidOrNull(raw.parent_id);
     const levelSort = raw.level_sort != null && raw.level_sort !== '' ? Number(raw.level_sort) : 1;
     const inst = await knex(STR_TABLE.instansi)
-        .where({ instansi_id: instansiId, tenant_id: tenantId })
+        .where({ instansi_id: instansiId })
         .first('instansi_id', 'level_instansi_id');
     if (!inst) throw errValidate('Instansi tidak ditemukan.');
 
@@ -84,7 +105,6 @@ export async function saveOrganisasi(
         const organisasiId = randomUUID();
         await knex(STR_TABLE.organisasi).insert({
             organisasi_id: organisasiId,
-            tenant_id: tenantId,
             instansi_id: instansiId,
             instansi_level_id: inst.level_instansi_id ?? null,
             parent_id: parentId,
@@ -99,7 +119,7 @@ export async function saveOrganisasi(
             updated_at: knex.fn.now(),
         });
         await writeAudit(knex, {
-            tenantId,
+            tenantId: configTenantId,
             entity: 'organisasi',
             id: organisasiId,
             action: 'insert',
@@ -118,7 +138,7 @@ export async function saveOrganisasi(
         .first('organisasi_id');
     if (dup) throw errValidate(STRUKTUR_MSG.DUP_KODE);
     const n = await knex(STR_TABLE.organisasi)
-        .where({ organisasi_id: organisasiId, tenant_id: tenantId })
+        .where({ organisasi_id: organisasiId, instansi_id: instansiId })
         .update({
             parent_id: parentId,
             organisasi_kode: kode,
@@ -133,8 +153,13 @@ export async function saveOrganisasi(
 }
 
 /** Hapus unit jika tidak punya anak/jabatan. */
-export async function deleteOrganisasi(knex: Knex, ctx: OrgCtx, organisasiId: string) {
-    const tenantId = await tenantOf(knex, ctx, {});
+export async function deleteOrganisasi(
+    knex: Knex,
+    ctx: OrgCtx,
+    organisasiId: string,
+    params: Record<string, unknown> = {},
+) {
+    const instansiId = await scopeInstansiId(knex, ctx, params);
     const childN = Number(
         (await knex(STR_TABLE.organisasi).where({ parent_id: organisasiId }).count('* as c').first())?.c ?? 0,
     );
@@ -143,7 +168,9 @@ export async function deleteOrganisasi(knex: Knex, ctx: OrgCtx, organisasiId: st
         (await knex(STR_TABLE.jabatan).where({ organisasi_id: organisasiId }).count('* as c').first())?.c ?? 0,
     );
     if (jabN > 0) throw errValidate(STRUKTUR_MSG.STILL_REFERENCED);
-    const n = await knex(STR_TABLE.organisasi).where({ organisasi_id: organisasiId, tenant_id: tenantId }).del();
+    const n = await knex(STR_TABLE.organisasi)
+        .where({ organisasi_id: organisasiId, instansi_id: instansiId })
+        .del();
     if (!n) throw errValidate('Data tidak ditemukan.');
     return { ok: true };
 }
@@ -167,13 +194,13 @@ export async function saveJabatan(
     mode: 'insert' | 'update',
     raw: Record<string, unknown>,
 ) {
-    const tenantId = await tenantOf(knex, ctx, raw);
+    const instansiId = await scopeInstansiId(knex, ctx, raw);
     const organisasiId = uuidOrNull(raw.organisasi_id);
     const nama = trimStr(raw.jabatan_nama);
     if (!organisasiId) throw errValidate(STRUKTUR_MSG.ORG_ID_REQUIRED);
     if (!nama) throw errValidate(STRUKTUR_MSG.NAMA_REQUIRED);
     const org = await knex(STR_TABLE.organisasi)
-        .where({ organisasi_id: organisasiId, tenant_id: tenantId })
+        .where({ organisasi_id: organisasiId, instansi_id: instansiId })
         .first();
     if (!org) throw errValidate('Unit kerja tidak ditemukan.');
     const statusKepala = Number(raw.status_kepala) === 1 ? 1 : 0;
@@ -213,7 +240,6 @@ export async function saveJabatan(
         const newId = randomUUID();
         await knex(STR_TABLE.jabatan).insert({
             jabatan_id: newId,
-            tenant_id: tenantId,
             instansi_id: org.instansi_id,
             organisasi_id: organisasiId,
             organisasi_kode: org.organisasi_kode,
@@ -237,7 +263,7 @@ export async function saveJabatan(
         .first('jabatan_id');
     if (dup) throw errValidate(STRUKTUR_MSG.DUP_KODE);
     const n = await knex(STR_TABLE.jabatan)
-        .where({ jabatan_id: jabatanId, tenant_id: tenantId })
+        .where({ jabatan_id: jabatanId, instansi_id: instansiId })
         .update({
             jabatan_kode: kode,
             jabatan_nama: nama,
@@ -252,28 +278,38 @@ export async function saveJabatan(
 }
 
 /** Hapus jabatan jika tidak ada pejabat aktif. */
-export async function deleteJabatan(knex: Knex, ctx: OrgCtx, jabatanId: string) {
-    const tenantId = await tenantOf(knex, ctx, {});
+export async function deleteJabatan(
+    knex: Knex,
+    ctx: OrgCtx,
+    jabatanId: string,
+    params: Record<string, unknown> = {},
+) {
+    const instansiId = await scopeInstansiId(knex, ctx, params);
     const ujN = Number(
         (await knex(STR_TABLE.userJabatan).where({ jabatan_id: jabatanId, active: 1 }).count('* as c').first())?.c ?? 0,
     );
     if (ujN > 0) throw errValidate(STRUKTUR_MSG.STILL_REFERENCED);
-    const n = await knex(STR_TABLE.jabatan).where({ jabatan_id: jabatanId, tenant_id: tenantId }).del();
+    const n = await knex(STR_TABLE.jabatan).where({ jabatan_id: jabatanId, instansi_id: instansiId }).del();
     if (!n) throw errValidate('Data tidak ditemukan.');
     return { ok: true };
 }
 
 /** Assign pejabat ke jabatan. */
 export async function insertUserJabatan(knex: Knex, ctx: OrgCtx, raw: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, raw);
+    const instansiId = await scopeInstansiId(knex, ctx, raw);
+    const configTenantId = await configTenantOf(knex, ctx, raw);
     const userId = trimStr(raw.user_id);
     const jabatanId = uuidOrNull(raw.jabatan_id);
     const organisasiId = uuidOrNull(raw.organisasi_id);
     if (!userId) throw errValidate(STRUKTUR_MSG.USER_REQUIRED);
     if (!jabatanId) throw errValidate(STRUKTUR_MSG.JABATAN_ID_REQUIRED);
     if (!organisasiId) throw errValidate(STRUKTUR_MSG.ORG_ID_REQUIRED);
-    const jab = await knex(STR_TABLE.jabatan).where({ jabatan_id: jabatanId, tenant_id: tenantId }).first();
-    const org = await knex(STR_TABLE.organisasi).where({ organisasi_id: organisasiId, tenant_id: tenantId }).first();
+    const jab = await knex(STR_TABLE.jabatan)
+        .where({ jabatan_id: jabatanId, instansi_id: instansiId })
+        .first();
+    const org = await knex(STR_TABLE.organisasi)
+        .where({ organisasi_id: organisasiId, instansi_id: instansiId })
+        .first();
     if (!jab || !org) throw errValidate('Jabatan atau unit tidak ditemukan.');
 
     const existingPrimary = await knex(STR_TABLE.userJabatan)
@@ -299,23 +335,20 @@ export async function insertUserJabatan(knex: Knex, ctx: OrgCtx, raw: Record<str
         created_at: knex.fn.now(),
         updated_at: knex.fn.now(),
     });
-    await refreshUserInstansi(knex, userId, tenantId);
+    await refreshUserInstansi(knex, userId, configTenantId);
     return { ok: true, user_jabatan_id: id };
 }
 
 /** Akhiri penugasan. */
 export async function deleteUserJabatan(knex: Knex, ctx: OrgCtx, raw: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, raw);
+    const instansiId = await scopeInstansiId(knex, ctx, raw);
+    const configTenantId = await configTenantOf(knex, ctx, raw);
     const userJabatanId = uuidOrNull(raw.user_jabatan_id);
     if (!userJabatanId) throw errValidate('Penugasan wajib dipilih.');
     const row = await knex(STR_TABLE.userJabatan).where({ user_jabatan_id: userJabatanId }).first();
     if (!row) throw errValidate('Data tidak ditemukan.');
-    // Batasi hapus ke penempatan di instansi yang sama dengan unit jabatan (bukan tenant_id).
-    if (row.instansi_id != null) {
-        const orgOfRow = await knex(STR_TABLE.organisasi)
-            .where({ organisasi_id: row.organisasi_id, tenant_id: tenantId })
-            .first('organisasi_id');
-        if (!orgOfRow) throw errValidate('Data tidak ditemukan.');
+    if (row.instansi_id != null && String(row.instansi_id) !== instansiId) {
+        throw errValidate('Data tidak ditemukan.');
     }
     await knex(STR_TABLE.userJabatan)
         .where({ user_jabatan_id: userJabatanId })
@@ -325,15 +358,13 @@ export async function deleteUserJabatan(knex: Knex, ctx: OrgCtx, raw: Record<str
             updated_by: ctx.userId,
             updated_at: knex.fn.now(),
         });
-    await refreshUserInstansi(knex, String(row.user_id), tenantId);
+    await refreshUserInstansi(knex, String(row.user_id), configTenantId);
     return { ok: true };
 }
 
 /** Cari jabatan / pejabat se-instansi (nama/kode jabatan, unit, atau nama pejabat). */
 export async function searchJabatan(knex: Knex, ctx: OrgCtx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
-    const instansiId = uuidOrNull(params.instansi_id);
-    if (!instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
+    const instansiId = await scopeInstansiId(knex, ctx, params);
     const keyword = trimStr(params.keyword);
     if (!keyword) return [];
 
@@ -341,7 +372,6 @@ export async function searchJabatan(knex: Knex, ctx: OrgCtx, params: Record<stri
     const jabRows = await applyKeywordIlike(
         knex(`${STR_TABLE.jabatan} as j`)
             .innerJoin(`${STR_TABLE.organisasi} as o`, 'o.organisasi_id', 'j.organisasi_id')
-            .where('j.tenant_id', tenantId)
             .where('j.instansi_id', instansiId)
             .where('j.active', 1)
             .select(
@@ -370,7 +400,7 @@ export async function searchJabatan(knex: Knex, ctx: OrgCtx, params: Record<stri
             .innerJoin('fw_users as fu', 'fu.user_id', 'uj.user_id')
             .where('uj.instansi_id', instansiId)
             .where('uj.active', 1)
-            .where('j.tenant_id', tenantId)
+            .where('j.instansi_id', instansiId)
             .where('j.active', 1)
             .select(
                 'j.jabatan_id',
@@ -407,27 +437,28 @@ export async function searchJabatan(knex: Knex, ctx: OrgCtx, params: Record<stri
 
 /** Picklist instansi tenant. */
 export async function picklistInstansiTenant(knex: Knex, ctx: OrgCtx, params: Record<string, unknown> = {}) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await configTenantOf(knex, ctx, params);
     return knex(STR_TABLE.instansi)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: configTenantId })
         .select('instansi_id', 'instansi_kode', 'instansi_nama', 'instansi_singkat')
         .orderBy('instansi_kode');
 }
 
 /** Picklist jenjang unit — filter `level_instansi_id` instansi (katalog), bukan instansi_id. */
 export async function picklistLevel(knex: Knex, ctx: OrgCtx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await configTenantOf(knex, ctx, params);
     let levelId = uuidOrNull(params.level_instansi_id);
-    const instansiId = uuidOrNull(params.instansi_id);
+    const instansiId =
+        uuidOrNull(params.instansi_id) ?? (await getActorInstansiId(knex, ctx.userId, {}));
     if (!levelId && instansiId) {
         const inst = await knex(STR_TABLE.instansi)
-            .where({ instansi_id: instansiId, tenant_id: tenantId })
+            .where({ instansi_id: instansiId })
             .first('level_instansi_id');
         levelId = inst?.level_instansi_id != null ? String(inst.level_instansi_id) : null;
     }
     let q = knex(`${STR_TABLE.organisasiLevel} as ol`)
         .innerJoin(`${STR_TABLE.instansiLevel} as il`, 'il.instansi_level_id', 'ol.instansi_level_id')
-        .where('ol.tenant_id', tenantId)
+        .where('ol.instansi_id', configTenantId)
         .select(
             'ol.organisasi_level_id',
             'ol.organisasi_level_nama',
@@ -441,12 +472,10 @@ export async function picklistLevel(knex: Knex, ctx: OrgCtx, params: Record<stri
 
 /** Picklist parent unit. */
 export async function picklistParentOrg(knex: Knex, ctx: OrgCtx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
-    const instansiId = uuidOrNull(params.instansi_id);
-    if (!instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
+    const instansiId = await scopeInstansiId(knex, ctx, params);
     const excludeId = uuidOrNull(params.exclude_id);
     let q = knex(STR_TABLE.organisasi)
-        .where({ tenant_id: tenantId, instansi_id: instansiId, active: 1 })
+        .where({ instansi_id: instansiId, active: 1 })
         .select('organisasi_id', 'organisasi_kode', 'organisasi_nama')
         .orderBy('organisasi_kode');
     if (excludeId) q = q.whereNot('organisasi_id', excludeId);

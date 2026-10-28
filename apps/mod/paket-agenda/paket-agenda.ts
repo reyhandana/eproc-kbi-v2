@@ -14,7 +14,7 @@ import {
     type AgendaTahapRow,
     type FcEvent,
 } from '../_shared/eprocPaketAgendaHelpers.js';
-import { listUserJabatanForRequest, resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
+import { listUserJabatanForRequest, resolveActorInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -37,10 +37,10 @@ const PAKET_AGENDA_MSG = {
     ID_REQUIRED: 'Kegiatan belum dipilih.',
 } as const;
 
-/** tenant_id sesi, pesan tanpa nama kolom. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch {
         throw errValidate(AGENDA_MSG.TENANT);
     }
@@ -71,7 +71,7 @@ async function loadTahapEvents(
     let q = knex('paket_tahap as pt')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
-        .where('p.tenant_id', tenantId)
+        .where('p.instansi_id', tenantId)
         .where((b) =>
             b
                 .whereNotNull('pt.paket_tahap_mulai')
@@ -117,7 +117,7 @@ function manualBaseQuery(knex: Knex, tenantId: string): Knex.QueryBuilder {
         .join('paket as p', 'p.paket_id', 'a.paket_id')
         .leftJoin('paket_tahap as pt', 'pt.paket_tahap_id', 'a.paket_tahap_id')
         .leftJoin(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
-        .where('a.tenant_id', tenantId)
+        .where('p.instansi_id', tenantId)
         .select(
             'a.paket_agenda_id',
             'a.paket_id',
@@ -159,7 +159,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>): 
     } catch {
         throw errValidate(AGENDA_MSG.RANGE);
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
 
     const tahapEvents = await loadTahapEvents(knex, tenantId, range, keyword);
@@ -170,7 +170,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>): 
 /** Detail satu kegiatan manual (field mentah untuk form edit). */
 async function agendaGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const id = agendaIdOf(params);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const row = await manualBaseQuery(knex, tenantId).where('a.paket_agenda_id', id).first();
     if (!row) throw errValidate(PAKET_AGENDA_MSG.NOT_FOUND);
     return row;
@@ -183,7 +183,7 @@ async function assertPaketDanTahap(
     paketId: string,
     paketTahapId: string | null,
 ): Promise<void> {
-    const paket = await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first('paket_id');
+    const paket = await knex('paket').where({ paket_id: paketId }).first('paket_id');
     if (!paket) throw errValidate(PAKET_AGENDA_MSG.PAKET_NOT_FOUND);
     if (paketTahapId) {
         const tahap = await knex('paket_tahap')
@@ -211,13 +211,12 @@ function validatedValues(params: Record<string, unknown>) {
 
 /** Tambah kegiatan manual. */
 async function agendaInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const v = validatedValues(params);
     await assertPaketDanTahap(knex, tenantId, v.paket_id, v.paket_tahap_id);
 
     const [row] = await knex('paket_agenda')
         .insert({
-            tenant_id: tenantId,
             paket_id: v.paket_id,
             paket_tahap_id: v.paket_tahap_id,
             paket_agenda_judul: v.judul,
@@ -237,12 +236,12 @@ async function agendaInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Ubah kegiatan manual milik tenant. */
 async function agendaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const id = agendaIdOf(params);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const v = validatedValues(params);
     await assertPaketDanTahap(knex, tenantId, v.paket_id, v.paket_tahap_id);
 
     const n = await knex('paket_agenda')
-        .where({ paket_agenda_id: id, tenant_id: tenantId })
+        .where({ paket_agenda_id: id })
         .update({
             paket_id: v.paket_id,
             paket_tahap_id: v.paket_tahap_id,
@@ -262,18 +261,18 @@ async function agendaUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Hapus permanen kegiatan manual milik tenant. */
 async function agendaDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const id = agendaIdOf(params);
-    const tenantId = await tenantOf(knex, ctx, params);
-    const n = await knex('paket_agenda').where({ paket_agenda_id: id, tenant_id: tenantId }).del();
+    const tenantId = await instansiOf(knex, ctx, params);
+    const n = await knex('paket_agenda').where({ paket_agenda_id: id }).del();
     if (!n) throw errValidate(PAKET_AGENDA_MSG.NOT_FOUND);
     return { result: { ok: true, paket_agenda_id: id }, message: 'Kegiatan berhasil dihapus.' };
 }
 
 /** Picklist paket tenant untuk form kegiatan (maks. 50, filter kata kunci). */
 async function paketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
     let q = knex('paket as p')
-        .where('p.tenant_id', tenantId)
+        .where('p.instansi_id', tenantId)
         .select('p.paket_id', 'p.paket_kode', 'p.paket_judul')
         .orderBy('p.paket_judul', 'asc')
         .limit(PICKLIST_LIMIT);

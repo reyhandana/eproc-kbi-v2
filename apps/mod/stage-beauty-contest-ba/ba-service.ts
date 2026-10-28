@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import { auditSafe, requireUuid, tenantOf, type TahapCtx } from '../_shared/eprocTahapContext.js';
+import {instansiOf, auditSafe, requireUuid, type TahapCtx } from '../_shared/eprocTahapContext.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { saveVendorFile } from '../_shared/vendorFileStorage.js';
 import { buildBeritaAcaraDocx, type BaDokumen } from './ba-docx.js';
@@ -26,18 +26,18 @@ async function assertBaTable(knex: Knex): Promise<void> {
 
 /** Muat sesi milik tenant + paket + penyedia + kehadiran/skor + berita acara tersimpan. */
 async function muatBahan(knex: Knex, ctx: TahapCtx, sesiId: unknown, params: Record<string, unknown> = {}): Promise<BahanBa> {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(sesiId, BA_MSG.SESI_REQUIRED);
-    const sesi = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const sesi = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: id, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!sesi) throw errValidate(BA_MSG.SESI_NOT_FOUND);
     const paket = (await knex('paket_tahap as pt')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.paket_tahap_id': sesi.paket_tahap_id, 'pt.tenant_id': tenantId })
+        .where({ 'pt.paket_tahap_id': sesi.paket_tahap_id })
         .first('p.paket_id', 'p.paket_kode', 'p.paket_judul')) as Record<string, unknown> | undefined;
     if (!paket) throw errValidate(BA_MSG.SESI_NOT_FOUND);
     const vendor = (await knex('vendor').where({ vendor_id: sesi.vendor_id as string }).first('vendor_nama')) as Record<string, unknown> | undefined;
-    const nilai = ((await knex('beauty_contest').where({ beauty_contest_sesi_id: id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined) ?? null;
-    const ba = ((await knex('beauty_contest_ba').where({ beauty_contest_sesi_id: id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined) ?? null;
+    const nilai = ((await knex('beauty_contest').where({ beauty_contest_sesi_id: id, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined) ?? null;
+    const ba = ((await knex('beauty_contest_ba').where({ beauty_contest_sesi_id: id, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined) ?? null;
     const berkas = ba?.beauty_contest_berkas_id
         ? (((await knex('beauty_contest_berkas').where({ beauty_contest_berkas_id: ba.beauty_contest_berkas_id }).first('beauty_contest_berkas_id', 'berkas_nama', 'berkas_url', 'updated_at')) as Record<string, unknown> | undefined) ?? null)
         : null;
@@ -97,7 +97,7 @@ export async function baGet(knex: Knex, ctx: TahapCtx, params: Record<string, un
 /** Simpan berita acara: hasilkan .docx, simpan sebagai berkas sesi (jenis berita_acara) + baris berita acara. */
 export async function baSimpan(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
     await assertBaTable(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const b = await muatBahan(knex, ctx, params.beauty_contest_sesi_id, params);
     const syarat = bolehDibuat(b.sesi.sesi_status);
     if (!syarat.ok) throw errValidate(syarat.alasan ?? BA_MSG.SESI_BELUM_SELESAI);
@@ -152,7 +152,7 @@ export async function baSimpan(knex: Knex, ctx: TahapCtx, params: Record<string,
         berkasId = randomUUID();
         await knex('beauty_contest_berkas').insert({
             beauty_contest_berkas_id: berkasId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             beauty_contest_sesi_id: sid,
             berkas_jenis: 'berita_acara',
             berkas_nama: namaBerkas,
@@ -177,7 +177,7 @@ export async function baSimpan(knex: Knex, ctx: TahapCtx, params: Record<string,
         updated_at: knex.fn.now(),
     };
     await knex('beauty_contest_ba')
-        .insert({ beauty_contest_ba_id: randomUUID(), tenant_id: tenantId, beauty_contest_sesi_id: sid, ...nilai, created_by: ctx.userId, created_at: knex.fn.now() })
+        .insert({ beauty_contest_ba_id: randomUUID(), instansi_id: tenantId, beauty_contest_sesi_id: sid, ...nilai, created_by: ctx.userId, created_at: knex.fn.now() })
         .onConflict('beauty_contest_sesi_id')
         .merge(nilai);
     await auditSafe(knex, ctx, tenantId, 'beauty_contest_ba', sid, b.ba ? 'ba_ubah' : 'ba_buat', b.ba ?? null, { nomor, skor });

@@ -48,7 +48,7 @@ async function hapus(
 /** Id kontrak paket ini (kosong bila tabel belum ada). */
 async function kontrakIds(trx: Knex.Transaction, c: ResetCtx): Promise<string[]> {
     if (!(await adaTabel(trx, 'contract'))) return [];
-    const rows = (await trx('contract').where({ paket_id: c.paketId, tenant_id: c.tenantId }).select('contract_id')) as { contract_id: string }[];
+    const rows = (await trx('contract').where({ paket_id: c.paketId, instansi_id: c.tenantId }).select('contract_id')) as { contract_id: string }[];
     return rows.map((r) => String(r.contract_id));
 }
 
@@ -59,7 +59,7 @@ async function kontrakIds(trx: Knex.Transaction, c: ResetCtx): Promise<string[]>
 const HAPUS_PER_KODE: Record<string, (trx: Knex.Transaction, c: ResetCtx, hasil: ResetHasil) => Promise<void>> = {
     // Penilaian teknis + hasil evaluasi (peringkat) yang dihasilkan tahap ini.
     evaluasi: async (trx, c, hasil) => {
-        const byPaket = (q: Knex.QueryBuilder) => q.where({ paket_id: c.paketId, tenant_id: c.tenantId });
+        const byPaket = (q: Knex.QueryBuilder) => q.where({ paket_id: c.paketId, instansi_id: c.tenantId });
         await hapus(trx, hasil, 'evaluasi_penilaian_head', byPaket);
         await hapus(trx, hasil, 'evaluasi_penilaian', byPaket);
         await hapus(trx, hasil, 'evaluasi_skor', byPaket);
@@ -67,15 +67,15 @@ const HAPUS_PER_KODE: Record<string, (trx: Knex.Transaction, c: ResetCtx, hasil:
     },
     // Putaran klarifikasi / negosiasi harga (rincian ikut cascade).
     klarifikasi_negosiasi: async (trx, c, hasil) => {
-        await hapus(trx, hasil, 'negosiasi', (q) => q.where({ paket_id: c.paketId, tenant_id: c.tenantId }));
+        await hapus(trx, hasil, 'negosiasi', (q) => q.where({ paket_id: c.paketId, instansi_id: c.tenantId }));
     },
     // Penetapan pemenang.
     penetapan_pemenang: async (trx, c, hasil) => {
-        await hapus(trx, hasil, 'penetapan', (q) => q.where({ paket_id: c.paketId, tenant_id: c.tenantId }));
+        await hapus(trx, hasil, 'penetapan', (q) => q.where({ paket_id: c.paketId, instansi_id: c.tenantId }));
     },
     // Sanggahan penyedia (dokumen ikut cascade).
     masa_sanggah: async (trx, c, hasil) => {
-        await hapus(trx, hasil, 'sanggah', (q) => q.where({ paket_id: c.paketId, tenant_id: c.tenantId }));
+        await hapus(trx, hasil, 'sanggah', (q) => q.where({ paket_id: c.paketId, instansi_id: c.tenantId }));
     },
     // PO/SPK dari kontrak paket; kontrak itu sendiri milik tahap Kontrak.
     po_spk: async (trx, c, hasil) => {
@@ -99,7 +99,12 @@ export async function hapusDataTahap(trx: Knex.Transaction, c: ResetCtx): Promis
     const hasil: ResetHasil = {};
     // Data per tahap (generik): hapus untuk apa pun kode tahapnya.
     for (const tabel of TABEL_DATA_PER_TAHAP) {
-        await hapus(trx, hasil, tabel, (q) => q.where({ paket_tahap_id: c.tahapId, tenant_id: c.tenantId }));
+        // paket_pengumuman tidak punya instansi_id (skrip 443); isolasi lewat paket_tahap_id.
+        if (tabel === 'paket_pengumuman') {
+            await hapus(trx, hasil, tabel, (q) => q.where({ paket_tahap_id: c.tahapId }));
+        } else {
+            await hapus(trx, hasil, tabel, (q) => q.where({ paket_tahap_id: c.tahapId, instansi_id: c.tenantId }));
+        }
     }
     // Data per paket milik kode tahap ini.
     await HAPUS_PER_KODE[c.kode]?.(trx, c, hasil);

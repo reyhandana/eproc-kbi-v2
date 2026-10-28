@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 import {
     listUserJabatanForRequest,
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
@@ -36,11 +36,10 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorTenantId(knex, ctx.userId, params);
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorInstansiId(knex, ctx.userId, params);
 }
-
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -154,7 +153,7 @@ async function simpleList(
     const { page, limit, offset } = parsePageLimit(params);
     const q = knex(table);
     if (opts.tenantId) {
-        void q.where(`${table}.tenant_id`, opts.tenantId);
+        void q.where(`${table}.instansi_id`, opts.tenantId);
     }
     opts.extraWhere?.(q);
     const kw = keywordOf(params);
@@ -176,7 +175,7 @@ async function getTenantRow(
     tenantId: string,
 ): Promise<Record<string, unknown>> {
     await assertTable(knex, table);
-    const row = await knex(table).where({ [pk]: id, tenant_id: tenantId }).first();
+    const row = await knex(table).where({ [pk]: id, instansi_id: tenantId }).first();
     if (!row) {
         throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
     }
@@ -200,8 +199,8 @@ async function getGlobalRow(
 
 /** Ringkasan jumlah baris untuk data_list. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
-    const tenantId = await tenantOf(knex, ctx, params);
-    const countTenant = async (table: string) => countIfTable(knex, table, { tenant_id: tenantId });
+    const tenantId = await instansiOf(knex, ctx, params);
+    const countTenant = async (table: string) => countIfTable(knex, table, { instansi_id: tenantId });
     const countGlobal = async (table: string) => {
         if (!(await knex.schema.hasTable(table))) {
             return 0;
@@ -243,7 +242,7 @@ function requireProfilStatus(raw: unknown, fallback = 'draft'): string {
 
 /** Daftar profil evaluasi + formula. */
 async function evaluasiMetodeList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.evaluasiMetode))) {
         const { page, limit } = parsePageLimit(params);
         return listResponse([], 0, page, limit);
@@ -251,7 +250,7 @@ async function evaluasiMetodeList(knex: Knex, ctx: Ctx, params: Record<string, u
     const { page, limit, offset } = parsePageLimit(params);
     const q = knex(`${MD_TABLE.evaluasiMetode} as em`)
         .join(`${MD_TABLE.evaluasiFormula} as f`, 'f.evaluasi_formula_id', 'em.evaluasi_formula_id')
-        .where('em.tenant_id', tenantId);
+        .where('em.instansi_id', tenantId);
     const status = String(params.evaluasi_metode_status ?? '').trim();
     if (status !== '') {
         void q.where('em.evaluasi_metode_status', requireProfilStatus(status));
@@ -279,11 +278,11 @@ async function evaluasiMetodeList(knex: Knex, ctx: Ctx, params: Record<string, u
 /** Tambah profil evaluasi. */
 async function evaluasiMetodeInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.evaluasiMetode);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const formulaId = requireUuid(params.evaluasi_formula_id, 'Formula evaluasi wajib dipilih.');
     await getGlobalRow(knex, MD_TABLE.evaluasiFormula, 'evaluasi_formula_id', formulaId);
     const row = {
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         evaluasi_formula_id: formulaId,
         evaluasi_metode_nama: requireText(params.evaluasi_metode_nama, 'Nama profil wajib diisi.'),
         evaluasi_metode_min_skor_teknis: parseOptionalNumber(params.evaluasi_metode_min_skor_teknis),
@@ -303,7 +302,7 @@ async function evaluasiMetodeInsert(knex: Knex, ctx: Ctx, params: Record<string,
 
 /** Ubah profil evaluasi. */
 async function evaluasiMetodeUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.evaluasi_metode_id, 'Profil belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.evaluasiMetode, 'evaluasi_metode_id', id, tenantId);
     const formulaId = requireUuid(params.evaluasi_formula_id ?? before.evaluasi_formula_id, 'Formula evaluasi wajib dipilih.');
@@ -319,7 +318,7 @@ async function evaluasiMetodeUpdate(knex: Knex, ctx: Ctx, params: Record<string,
     };
     try {
         const after = firstReturning(
-            await knex(MD_TABLE.evaluasiMetode).where({ evaluasi_metode_id: id, tenant_id: tenantId }).update(patch).returning('*'),
+            await knex(MD_TABLE.evaluasiMetode).where({ evaluasi_metode_id: id, instansi_id: tenantId }).update(patch).returning('*'),
         );
         await audit(knex, ctx, tenantId, 'evaluasi_metode', id, 'update', before, after);
         return { result: { ok: true, evaluasi_metode_id: id }, message: 'Profil evaluasi diperbarui.' };
@@ -330,7 +329,7 @@ async function evaluasiMetodeUpdate(knex: Knex, ctx: Ctx, params: Record<string,
 
 /** Hapus profil evaluasi. */
 async function evaluasiMetodeDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.evaluasi_metode_id, 'Profil belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.evaluasiMetode, 'evaluasi_metode_id', id, tenantId);
     await assertNotReferenced(knex, [
@@ -338,7 +337,7 @@ async function evaluasiMetodeDelete(knex: Knex, ctx: Ctx, params: Record<string,
         { table: MD_TABLE.jenisPengadaan, where: { evaluasi_metode_id: id } },
         { table: 'paket', where: { evaluasi_metode_id: id } },
     ]);
-    await knex(MD_TABLE.evaluasiMetode).where({ evaluasi_metode_id: id, tenant_id: tenantId }).delete();
+    await knex(MD_TABLE.evaluasiMetode).where({ evaluasi_metode_id: id, instansi_id: tenantId }).delete();
     await audit(knex, ctx, tenantId, 'evaluasi_metode', id, 'delete', before, null);
     return { result: { ok: true }, message: 'Profil evaluasi dihapus.' };
 }
@@ -351,7 +350,7 @@ async function loadKomponenDrafts(
     opts?: { forUpdate?: boolean },
 ): Promise<KomponenDraft[]> {
     const q = knex(MD_TABLE.evaluasiMetodeKomponen)
-        .where({ evaluasi_metode_id: evaluasiMetodeId, tenant_id: tenantId })
+        .where({ evaluasi_metode_id: evaluasiMetodeId, instansi_id: tenantId })
         .select(
             'evaluasi_metode_komponen_id',
             'evaluasi_metode_komponen_tipe',
@@ -372,7 +371,7 @@ async function lockProfilKomponen(
     tenantId: string,
 ): Promise<KomponenDraft[]> {
     const parent = await trx(MD_TABLE.evaluasiMetode)
-        .where({ evaluasi_metode_id: parentId, tenant_id: tenantId })
+        .where({ evaluasi_metode_id: parentId, instansi_id: tenantId })
         .forUpdate()
         .first();
     if (!parent) {
@@ -407,7 +406,7 @@ function komponenFromParams(params: Record<string, unknown>): KomponenDraft {
 
 /** Daftar komponen per profil. */
 async function komponenList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const evaluasiMetodeId = String(params.evaluasi_metode_id ?? '').trim();
     return simpleList(knex, MD_TABLE.evaluasiMetodeKomponen, params, {
         tenantId,
@@ -425,11 +424,11 @@ async function komponenList(knex: Knex, ctx: Ctx, params: Record<string, unknown
 async function komponenInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.evaluasiMetode);
     await assertTable(knex, MD_TABLE.evaluasiMetodeKomponen);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const parentId = requireUuid(params.evaluasi_metode_id, 'Profil belum dipilih.');
     const draft = komponenFromParams(params);
     const rowBase = {
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         evaluasi_metode_id: parentId,
         evaluasi_metode_komponen_nama: requireText(params.evaluasi_metode_komponen_nama, 'Nama komponen wajib diisi.'),
         evaluasi_metode_komponen_tipe: draft.evaluasi_metode_komponen_tipe,
@@ -467,7 +466,7 @@ async function komponenInsert(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Ubah komponen profil (transaksi + lock). */
 async function komponenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.evaluasi_metode_komponen_id, 'Komponen belum dipilih.');
     const peek = await getTenantRow(knex, MD_TABLE.evaluasiMetodeKomponen, 'evaluasi_metode_komponen_id', id, tenantId);
     const parentId = String(peek.evaluasi_metode_id);
@@ -476,7 +475,7 @@ async function komponenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
         const { before, after } = await knex.transaction(async (trx) => {
             const existing = await lockProfilKomponen(trx, parentId, tenantId);
             const before = await trx(MD_TABLE.evaluasiMetodeKomponen)
-                .where({ evaluasi_metode_komponen_id: id, tenant_id: tenantId })
+                .where({ evaluasi_metode_komponen_id: id, instansi_id: tenantId })
                 .first();
             if (!before) {
                 throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
@@ -500,7 +499,7 @@ async function komponenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
             };
             const after = firstReturning(
                 await trx(MD_TABLE.evaluasiMetodeKomponen)
-                    .where({ evaluasi_metode_komponen_id: id, tenant_id: tenantId })
+                    .where({ evaluasi_metode_komponen_id: id, instansi_id: tenantId })
                     .update(patch)
                     .returning('*'),
             );
@@ -515,7 +514,7 @@ async function komponenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Hapus komponen; sisa skor tetap harus 100 bila masih ada (transaksi + lock). */
 async function komponenDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.evaluasi_metode_komponen_id, 'Komponen belum dipilih.');
     const peek = await getTenantRow(knex, MD_TABLE.evaluasiMetodeKomponen, 'evaluasi_metode_komponen_id', id, tenantId);
     const parentId = String(peek.evaluasi_metode_id);
@@ -523,7 +522,7 @@ async function komponenDelete(knex: Knex, ctx: Ctx, params: Record<string, unkno
         const before = await knex.transaction(async (trx) => {
             const existing = await lockProfilKomponen(trx, parentId, tenantId);
             const before = await trx(MD_TABLE.evaluasiMetodeKomponen)
-                .where({ evaluasi_metode_komponen_id: id, tenant_id: tenantId })
+                .where({ evaluasi_metode_komponen_id: id, instansi_id: tenantId })
                 .first();
             if (!before) {
                 throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
@@ -539,7 +538,7 @@ async function komponenDelete(knex: Knex, ctx: Ctx, params: Record<string, unkno
             });
             assertTotalBobotSkor(merged);
             await trx(MD_TABLE.evaluasiMetodeKomponen)
-                .where({ evaluasi_metode_komponen_id: id, tenant_id: tenantId })
+                .where({ evaluasi_metode_komponen_id: id, instansi_id: tenantId })
                 .delete();
             return before as Record<string, unknown>;
         });
@@ -552,7 +551,7 @@ async function komponenDelete(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Tetapkan profil default pada metode dan/atau jenis pengadaan (Knex update md_metode / md_jenis_pengadaan). */
 async function evaluasiMetodeSetDefault(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const profilId = requireUuid(params.evaluasi_metode_id, 'Profil belum dipilih.');
     const profil = await getTenantRow(knex, MD_TABLE.evaluasiMetode, 'evaluasi_metode_id', profilId, tenantId);
     assertDefaultProfilJikaDiisi(profilId, String(profil.evaluasi_metode_status ?? ''));
@@ -565,14 +564,14 @@ async function evaluasiMetodeSetDefault(knex: Knex, ctx: Ctx, params: Record<str
     if (metodeId) {
         await getTenantRow(knex, MD_TABLE.metode, 'metode_id', metodeId, tenantId);
         await knex(MD_TABLE.metode)
-            .where({ metode_id: metodeId, tenant_id: tenantId })
+            .where({ metode_id: metodeId, instansi_id: tenantId })
             .update({ evaluasi_metode_id: profilId, updated_by: ctx.userId, updated_at: knex.fn.now() });
         after.metode_id = metodeId;
     }
     if (jenisId) {
         await getTenantRow(knex, MD_TABLE.jenisPengadaan, 'jenis_pengadaan_id', jenisId, tenantId);
         await knex(MD_TABLE.jenisPengadaan)
-            .where({ jenis_pengadaan_id: jenisId, tenant_id: tenantId })
+            .where({ jenis_pengadaan_id: jenisId, instansi_id: tenantId })
             .update({ evaluasi_metode_id: profilId, updated_by: ctx.userId, updated_at: knex.fn.now() });
         after.jenis_pengadaan_id = jenisId;
     }
@@ -582,13 +581,13 @@ async function evaluasiMetodeSetDefault(knex: Knex, ctx: Ctx, params: Record<str
 
 /** Picklist metode pengadaan untuk dialog set default. */
 async function picklistMetode(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.metode))) {
         return [];
     }
     const { limit, offset } = parsePageLimit(params);
     return knex(MD_TABLE.metode)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .select('metode_id', 'metode_kode', 'metode_nama', 'metode_urutan')
         .orderBy('metode_urutan', 'asc')
         .orderBy('metode_nama', 'asc')
@@ -598,13 +597,13 @@ async function picklistMetode(knex: Knex, ctx: Ctx, params: Record<string, unkno
 
 /** Picklist jenis pengadaan untuk dialog set default. */
 async function picklistJenisPengadaan(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.jenisPengadaan))) {
         return [];
     }
     const { limit, offset } = parsePageLimit(params);
     return knex(MD_TABLE.jenisPengadaan)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .select('jenis_pengadaan_id', 'jenis_pengadaan_kode', 'jenis_pengadaan_nama')
         .orderBy('jenis_pengadaan_nama', 'asc')
         .offset(offset)

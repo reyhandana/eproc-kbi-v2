@@ -80,7 +80,7 @@ export function evaluateKual(i: KualInput, judul: string): StageEvaluation {
 export async function loadKualInput(c: StageContext): Promise<KualInput> {
     const { knex, tenantId, paketId, tahapId } = c;
     const kual = await safe(
-        () => knex('kualifikasi').where({ paket_tahap_id: tahapId, tenant_id: tenantId }).first() as Promise<Record<string, unknown> | undefined>,
+        () => knex('kualifikasi').where({ paket_tahap_id: tahapId, instansi_id: tenantId }).first() as Promise<Record<string, unknown> | undefined>,
         undefined,
     );
     const rows = kual
@@ -91,7 +91,7 @@ export async function loadKualInput(c: StageContext): Promise<KualInput> {
         : [];
     const byVendor = new Map(rows.map((r) => [String(r.vendor_id), r]));
     const undangan = await safe(
-        async () => (await knex('tender_undangan').where({ paket_id: paketId, tenant_id: tenantId }).pluck('vendor_id')) as string[],
+        async () => (await knex('tender_undangan').where({ paket_id: paketId, instansi_id: tenantId }).pluck('vendor_id')) as string[],
         [] as string[],
     );
     const ids = new Set<string>([...undangan.map(String), ...rows.map((r) => String(r.vendor_id))]);

@@ -5,10 +5,10 @@ import { loadFlags } from './eprocFlags.js';
 import { startApproval } from './eprocApproval.js';
 import { canVendorAccessContract } from './eprocContractHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
-import { resolveActorTenantId } from './eprocRequestWorkContext.js';
-import { isVendorActor } from './eprocTahapContext.js';
+import { isVendorActor, requireOwnVendorId } from './eprocTahapContext.js';
 import { type EprocCtx } from './eprocTenant.js';
-import { resolveVendorId, resolveVendorTenantId, userHasGroup } from './eprocVendorHelpers.js';
+import { getActorInstansiId } from './eprocStruktur.js';
+import { resolveVendorInstansiId } from './eprocVendorHelpers.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
 import {
@@ -72,27 +72,23 @@ type HandoverItemInput = {
     qty_minta: number | null;
 };
 
-/** Tenant konfigurasi internal (jabatan) atau meta vendor. */
-async function tenantOf(
+/** Instansi actor untuk baris BAST/handover (`instansi_id`). */
+async function instansiOf(
     knex: Knex,
     ctx: BastActorCtx,
     params: Record<string, unknown> = {},
 ): Promise<string> {
-    const fromCtx = String((ctx as unknown as EprocCtx).tenantId ?? '').trim();
-    if (fromCtx !== '') {
-        return fromCtx;
-    }
     if (await isVendorActor(knex, ctx.userId)) {
-        return resolveVendorTenantId(knex, ctx.userId, BAST_MSG.TENANT);
+        return resolveVendorInstansiId(knex, ctx.userId);
     }
-    try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
-    } catch (e) {
-        if (e && typeof e === 'object' && 'code' in e) {
-            throw e;
-        }
+    const prefer = String(params.instansi_id ?? '').trim();
+    const instansiId = await getActorInstansiId(knex, ctx.userId, {
+        prefer_instansi_id: prefer !== '' ? prefer : null,
+    });
+    if (!instansiId) {
         throw errValidate(BAST_MSG.TENANT);
     }
+    return instansiId;
 }
 
 /** Pastikan tabel ada. */
@@ -183,7 +179,7 @@ async function notifySafe(
 /** Beri tahu PIC aktif paket. */
 async function notifyPics(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     paketId: string,
     exceptUserId: string,
     judul: string,
@@ -195,7 +191,7 @@ async function notifyPics(
         return;
     }
     const pics = await knex('pic')
-        .where({ paket_id: paketId, tenant_id: tenantId, pic_status: 'aktif' })
+        .where({ paket_id: paketId, instansi_id: instansiId, pic_status: 'aktif' })
         .select('user_id');
     for (const pic of pics as { user_id: string }[]) {
         if (pic.user_id && pic.user_id !== exceptUserId) {
@@ -210,47 +206,27 @@ async function notifyPics(
     }
 }
 
-/** Grup yang boleh melihat seluruh BAST tenant, bukan hanya kontrak sendiri. */
-const BAST_STAFF_GROUPS = [
-    'developer',
-    'admin-master-data',
-    'tim-pengadaan',
-    'pemeriksa-bast',
-    'pengawas-teknis',
-    'contract-owner',
-    'executive',
-] as const;
-
 /**
  * Vendor murni dibatasi kontraknya sendiri.
- * Null = staf (termasuk akun yang juga anggota grup vendor).
+ * Null = staf (bukan aktor penyedia murni).
  */
 async function vendorScope(knex: Knex, ctx: BastActorCtx): Promise<string | null> {
-    if (!(await userHasGroup(knex, ctx.userId, 'vendor'))) {
+    if (!(await isVendorActor(knex, ctx.userId))) {
         return null;
     }
-    for (const groupId of BAST_STAFF_GROUPS) {
-        if (await userHasGroup(knex, ctx.userId, groupId)) {
-            return null;
-        }
-    }
-    const vendorId = await resolveVendorId(knex, ctx.userId);
-    if (!vendorId) {
-        throw errValidate(BAST_MSG.VENDOR_UNLINKED);
-    }
-    return vendorId;
+    return requireOwnVendorId(knex, ctx.userId, BAST_MSG.VENDOR_UNLINKED);
 }
 
 /** Ambil kontrak tenant; penyedia hanya kontrak miliknya. */
 async function fetchContract(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
     vendorId: string | null,
 ): Promise<Record<string, unknown>> {
     await assertTable(knex, 'contract');
     const row = await knex('contract')
-        .where({ contract_id: contractId, tenant_id: tenantId })
+        .where({ contract_id: contractId, instansi_id: instansiId })
         .first();
     if (!row) {
         throw errValidate(BAST_MSG.CONTRACT_NOT_FOUND);
@@ -269,7 +245,8 @@ export async function bastList(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'bast');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
@@ -283,11 +260,11 @@ export async function bastList(
 
     let q = knex('bast as b')
         .leftJoin('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'b.contract_id').andOn('c.tenant_id', '=', 'b.tenant_id');
+            this.on('c.contract_id', '=', 'b.contract_id').andOn('c.instansi_id', '=', 'b.instansi_id');
         })
         .leftJoin('vendor as v', 'v.vendor_id', 'c.vendor_id')
         .leftJoin('paket as p', 'p.paket_id', 'c.paket_id')
-        .where('b.tenant_id', tenantId);
+        .where('b.instansi_id', instansiId);
 
     if (vendorId) {
         q = q.where('c.vendor_id', vendorId);
@@ -366,18 +343,19 @@ export async function bastGet(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'bast');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const bastId = requireBastUuid(params.bast_id, BAST_MSG.NOT_FOUND);
     const shape = await bastShape(knex);
 
     const row = await knex('bast as b')
         .leftJoin('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'b.contract_id').andOn('c.tenant_id', '=', 'b.tenant_id');
+            this.on('c.contract_id', '=', 'b.contract_id').andOn('c.instansi_id', '=', 'b.instansi_id');
         })
         .leftJoin('vendor as v', 'v.vendor_id', 'c.vendor_id')
         .leftJoin('paket as p', 'p.paket_id', 'c.paket_id')
-        .where({ 'b.bast_id': bastId, 'b.tenant_id': tenantId })
+        .where({ 'b.bast_id': bastId, 'b.instansi_id': instansiId })
         .first();
     if (!row) {
         throw errValidate(BAST_MSG.NOT_FOUND);
@@ -390,7 +368,7 @@ export async function bastGet(
         detail.bast_jenis = 'closure';
     }
     if (shape.handover && detail.handover_request_id) {
-        detail.handover = await readHandoverBundle(knex, tenantId, String(detail.handover_request_id));
+        detail.handover = await readHandoverBundle(knex, instansiId, String(detail.handover_request_id));
     }
     return detail;
 }
@@ -398,13 +376,13 @@ export async function bastGet(
 /** Baris draf/ditolak yang masih boleh ditimpa. Selain itu pengajuan membuat BAST baru. */
 async function findResubmitTarget(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
     jenis: BastJenis,
     lingkup: BastLingkup | null,
     shape: BastShape,
 ): Promise<Record<string, unknown> | undefined> {
-    let q = knex('bast').where({ tenant_id: tenantId, contract_id: contractId });
+    let q = knex('bast').where({ instansi_id: instansiId, contract_id: contractId });
     if (shape.jenis) {
         q = q.where({ bast_jenis: jenis });
     }
@@ -422,10 +400,11 @@ export async function bastSubmit(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'bast');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const contractId = requireBastUuid(params.contract_id);
-    const contract = await fetchContract(knex, tenantId, contractId, vendorId);
+    const contract = await fetchContract(knex, instansiId, contractId, vendorId);
     const dokumenUrl = requireBastText(params.bast_dokumen_url, BAST_MSG.DOKUMEN_REQUIRED);
     const jenis = resolveBastJenis(params.bast_jenis);
     const lingkup = resolveBastLingkup(params.bast_lingkup);
@@ -439,19 +418,19 @@ export async function bastSubmit(
     const explicitId = parseBastUuid(params.bast_id, BAST_MSG.NOT_FOUND);
     const shape = await bastShape(knex);
     const now = new Date();
-    await assertBastHandover(knex, tenantId, contractId, jenis, handoverId);
+    await assertBastHandover(knex, instansiId, contractId, jenis, handoverId);
 
     let existing: Record<string, unknown> | undefined;
     if (explicitId) {
         const row = await knex('bast')
-            .where({ bast_id: explicitId, tenant_id: tenantId, contract_id: contractId })
+            .where({ bast_id: explicitId, instansi_id: instansiId, contract_id: contractId })
             .first();
         if (!row) {
             throw errValidate(BAST_MSG.NOT_FOUND);
         }
         existing = row as Record<string, unknown>;
     } else {
-        existing = await findResubmitTarget(knex, tenantId, contractId, jenis, lingkup, shape);
+        existing = await findResubmitTarget(knex, instansiId, contractId, jenis, lingkup, shape);
     }
 
     if (existing && isBastDocumentLocked(String(existing.bast_status ?? ''), existing.bast_terkunci)) {
@@ -494,7 +473,7 @@ export async function bastSubmit(
             bastId = randomUUID();
             const insertRow: Record<string, unknown> = {
                 bast_id: bastId,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 contract_id: contractId,
                 bast_dokumen_url: dokumenUrl,
                 bast_dikirim_pada: now,
@@ -518,7 +497,7 @@ export async function bastSubmit(
                 insertRow.handover_request_id = handoverId;
             }
             if (shape.versi) {
-                insertRow.bast_versi = await nextBastVersi(knex, tenantId, contractId, jenis, lingkup, shape);
+                insertRow.bast_versi = await nextBastVersi(knex, instansiId, contractId, jenis, lingkup, shape);
             }
             if (shape.terkunci) {
                 insertRow.bast_terkunci = false;
@@ -542,7 +521,7 @@ export async function bastSubmit(
             /* matrix belum ada — BAST tetap diajukan */
         }
 
-        await audit(knex, ctx, tenantId, bastId, 'submit', existing ?? null, {
+        await audit(knex, ctx, configTenantId, bastId, 'submit', existing ?? null, {
             bast_status: 'submitted',
             bast_jenis: jenis,
             bast_lingkup: lingkup,
@@ -561,7 +540,7 @@ export async function bastSubmit(
         }
         await notifyPics(
             knex,
-            tenantId,
+            instansiId,
             String(contract.paket_id ?? ''),
             ctx.userId,
             'BAST diajukan',
@@ -595,7 +574,8 @@ export async function bastDecide(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'bast');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     if (await vendorScope(knex, ctx)) {
         throw errRbac('Penyedia tidak dapat memutuskan BAST.');
     }
@@ -608,7 +588,7 @@ export async function bastDecide(
     const shape = await bastShape(knex);
 
     const existing = await knex('bast')
-        .where({ bast_id: bastId, tenant_id: tenantId })
+        .where({ bast_id: bastId, instansi_id: instansiId })
         .first();
     if (!existing) {
         throw errValidate(BAST_MSG.NOT_FOUND);
@@ -624,7 +604,7 @@ export async function bastDecide(
         throw errValidate(BAST_MSG.STATUS_ILLEGAL);
     }
 
-    const contract = await fetchContract(knex, tenantId, row.contract_id, null);
+    const contract = await fetchContract(knex, instansiId, row.contract_id, null);
     const jenis = shape.jenis ? resolveBastJenis(row.bast_jenis) : 'closure';
     const nextStatus = decision === 'approve' ? 'approved' : 'rejected';
     const now = new Date();
@@ -658,7 +638,7 @@ export async function bastDecide(
         }
     }
 
-    await audit(knex, ctx, tenantId, bastId, decision, existing, {
+    await audit(knex, ctx, configTenantId, bastId, decision, existing, {
         bast_status: nextStatus,
         bast_jenis: jenis,
         note: note || null,
@@ -679,7 +659,7 @@ export async function bastDecide(
     }
     await notifyPics(
         knex,
-        tenantId,
+        instansiId,
         String(contract.paket_id ?? ''),
         ctx.userId,
         judul,
@@ -706,10 +686,11 @@ export async function handoverSubmit(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'handover_request');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const contractId = requireBastUuid(params.contract_id);
-    const contract = await fetchContract(knex, tenantId, contractId, vendorId);
+    const contract = await fetchContract(knex, instansiId, contractId, vendorId);
     const tipe = resolveHandoverTipe(params.handover_request_tipe ?? params.tipe);
     const jadwal = parseWhen(params.handover_request_jadwal ?? params.jadwal);
     const status: HandoverStatus = jadwal ? 'scheduled' : 'submitted';
@@ -724,7 +705,7 @@ export async function handoverSubmit(
         await knex.transaction(async (trx) => {
             await trx('handover_request').insert({
                 handover_request_id: handoverId,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 contract_id: contractId,
                 handover_request_tipe: tipe,
                 handover_request_diajukan_pada: now,
@@ -740,7 +721,7 @@ export async function handoverSubmit(
                 await trx('handover_item').insert(
                     items.map((item) => ({
                         handover_item_id: randomUUID(),
-                        tenant_id: tenantId,
+                        instansi_id: instansiId,
                         contract_id: contractId,
                         handover_request_id: handoverId,
                         contract_item_id: item.contract_item_id,
@@ -761,13 +742,13 @@ export async function handoverSubmit(
         reraiseDb(err);
     }
 
-    await audit(knex, ctx, tenantId, handoverId, 'submit', null, {
+    await audit(knex, ctx, configTenantId, handoverId, 'submit', null, {
         handover_request_status: status,
         handover_request_tipe: tipe,
     }, 'handover_request');
     await notifyPics(
         knex,
-        tenantId,
+        instansiId,
         String(contract.paket_id ?? ''),
         ctx.userId,
         'Permohonan serah terima diajukan',
@@ -799,9 +780,10 @@ export async function handoverInspect(
     if (await vendorScope(knex, ctx)) {
         throw errRbac('Penyedia tidak dapat memeriksa serah terima.');
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const handoverId = requireBastUuid(params.handover_request_id, BAST_MSG.HANDOVER_NOT_FOUND);
-    const handover = await requireHandover(knex, tenantId, handoverId);
+    const handover = await requireHandover(knex, instansiId, handoverId);
     const current = String(handover.handover_request_status ?? '');
     const step = resolveHandoverStep({
         step: params.step ?? params.langkah,
@@ -823,7 +805,7 @@ export async function handoverInspect(
             updated_by: ctx.userId,
             updated_at: now,
         });
-        await audit(knex, ctx, tenantId, handoverId, 'schedule', handover, {
+        await audit(knex, ctx, configTenantId, handoverId, 'schedule', handover, {
             handover_request_status: 'scheduled',
         }, 'handover_request');
         return {
@@ -838,13 +820,13 @@ export async function handoverInspect(
 
     if (step === 'start') {
         assertHandoverTransition(current, 'inspecting');
-        const inspectionId = await ensureOpenInspection(knex, ctx, tenantId, handover, now);
+        const inspectionId = await ensureOpenInspection(knex, ctx, instansiId, handover, now);
         await knex('handover_request').where({ handover_request_id: handoverId }).update({
             handover_request_status: 'inspecting',
             updated_by: ctx.userId,
             updated_at: now,
         });
-        await audit(knex, ctx, tenantId, handoverId, 'start', handover, {
+        await audit(knex, ctx, configTenantId, handoverId, 'start', handover, {
             handover_request_status: 'inspecting',
             handover_inspection_id: inspectionId,
         }, 'handover_request');
@@ -863,7 +845,7 @@ export async function handoverInspect(
     const next = handoverStatusForHasil(hasil);
     assertHandoverTransition(current, next);
     if (next === 'accepted') {
-        const findings = await findingsForHandover(knex, tenantId, handoverId);
+        const findings = await findingsForHandover(knex, instansiId, handoverId);
         if (!canAcceptHandover(findings)) {
             throw errValidate(BAST_MSG.FINDING_BLOCKER);
         }
@@ -873,7 +855,7 @@ export async function handoverInspect(
     let inspectionId = '';
     try {
         inspectionId = await knex.transaction(async (trx) => {
-            const open = await openInspection(trx, tenantId, handoverId);
+            const open = await openInspection(trx, instansiId, handoverId);
             let id: string;
             if (open) {
                 id = String(open.handover_inspection_id);
@@ -889,7 +871,7 @@ export async function handoverInspect(
                 id = randomUUID();
                 await trx('handover_inspection').insert({
                     handover_inspection_id: id,
-                    tenant_id: tenantId,
+                    instansi_id: instansiId,
                     contract_id: handover.contract_id,
                     handover_request_id: handoverId,
                     inspector_user_id: inspector,
@@ -902,7 +884,7 @@ export async function handoverInspect(
                     updated_at: now,
                 });
             }
-            await applyAcceptedQty(trx, tenantId, handoverId, params.qty_terima ?? params.accepted_items, ctx.userId);
+            await applyAcceptedQty(trx, instansiId, handoverId, params.qty_terima ?? params.accepted_items, ctx.userId);
             await trx('handover_request').where({ handover_request_id: handoverId }).update({
                 handover_request_status: next,
                 updated_by: ctx.userId,
@@ -917,7 +899,7 @@ export async function handoverInspect(
         reraiseDb(err);
     }
 
-    await audit(knex, ctx, tenantId, handoverId, 'outcome', handover, {
+    await audit(knex, ctx, configTenantId, handoverId, 'outcome', handover, {
         handover_request_status: next,
         handover_inspection_hasil: hasil,
         handover_inspection_id: inspectionId,
@@ -955,20 +937,21 @@ export async function findingUpsert(
     if (await vendorScope(knex, ctx)) {
         throw errRbac('Penyedia tidak dapat mencatat temuan pemeriksaan.');
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const now = new Date();
     const findingId = parseBastUuid(params.inspection_finding_id, BAST_MSG.FINDING_NOT_FOUND);
 
     if (findingId) {
         const existing = await knex('inspection_finding')
-            .where({ inspection_finding_id: findingId, tenant_id: tenantId })
+            .where({ inspection_finding_id: findingId, instansi_id: instansiId })
             .first();
         if (!existing) {
             throw errValidate(BAST_MSG.FINDING_NOT_FOUND);
         }
         const row = existing as Record<string, unknown>;
-        const inspection = await requireInspection(knex, tenantId, String(row.handover_inspection_id ?? ''));
-        const handover = await requireHandover(knex, tenantId, String(inspection.handover_request_id ?? ''));
+        const inspection = await requireInspection(knex, instansiId, String(row.handover_inspection_id ?? ''));
+        const handover = await requireHandover(knex, instansiId, String(inspection.handover_request_id ?? ''));
         assertFindingEditable(handover);
         const patch: Record<string, unknown> = {
             updated_by: ctx.userId,
@@ -987,7 +970,7 @@ export async function findingUpsert(
             patch.inspection_finding_jatuh_tempo = parseFindingDue(params.inspection_finding_jatuh_tempo ?? params.jatuh_tempo);
         }
         await knex('inspection_finding').where({ inspection_finding_id: findingId }).update(patch);
-        await audit(knex, ctx, tenantId, findingId, 'update', existing, patch, 'inspection_finding');
+        await audit(knex, ctx, configTenantId, findingId, 'update', existing, patch, 'inspection_finding');
         return {
             result: {
                 ok: true,
@@ -999,8 +982,8 @@ export async function findingUpsert(
     }
 
     const inspectionId = requireBastUuid(params.handover_inspection_id, BAST_MSG.INSPECTION_NOT_FOUND);
-    const inspection = await requireInspection(knex, tenantId, inspectionId);
-    const handover = await requireHandover(knex, tenantId, String(inspection.handover_request_id ?? ''));
+    const inspection = await requireInspection(knex, instansiId, inspectionId);
+    const handover = await requireHandover(knex, instansiId, String(inspection.handover_request_id ?? ''));
     assertFindingEditable(handover);
     const uraian = requireBastText(params.inspection_finding_uraian ?? params.uraian);
     const tingkat = resolveFindingTingkat(params.inspection_finding_tingkat ?? params.tingkat);
@@ -1010,7 +993,7 @@ export async function findingUpsert(
     try {
         await knex('inspection_finding').insert({
             inspection_finding_id: id,
-            tenant_id: tenantId,
+            instansi_id: instansiId,
             contract_id: inspection.contract_id,
             handover_inspection_id: inspectionId,
             inspection_finding_uraian: uraian,
@@ -1028,7 +1011,7 @@ export async function findingUpsert(
         }
         reraiseDb(err);
     }
-    await audit(knex, ctx, tenantId, id, 'insert', null, {
+    await audit(knex, ctx, configTenantId, id, 'insert', null, {
         inspection_finding_status: status,
         inspection_finding_tingkat: tingkat,
     }, 'inspection_finding');
@@ -1050,14 +1033,15 @@ export async function handoverList(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'handover_request');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const handoverId = parseBastUuid(params.handover_request_id, BAST_MSG.HANDOVER_NOT_FOUND);
     if (flagOn(params.detail)) {
         if (!handoverId) {
             throw errValidate(BAST_MSG.HANDOVER_NOT_FOUND);
         }
-        const bundle = await readHandoverBundle(knex, tenantId, handoverId);
+        const bundle = await readHandoverBundle(knex, instansiId, handoverId);
         if (!bundle) {
             throw errValidate(BAST_MSG.HANDOVER_NOT_FOUND);
         }
@@ -1076,10 +1060,10 @@ export async function handoverList(
 
     let q = knex('handover_request as h')
         .leftJoin('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'h.contract_id').andOn('c.tenant_id', '=', 'h.tenant_id');
+            this.on('c.contract_id', '=', 'h.contract_id').andOn('c.instansi_id', '=', 'h.instansi_id');
         })
         .leftJoin('vendor as v', 'v.vendor_id', 'c.vendor_id')
-        .where('h.tenant_id', tenantId);
+        .where('h.instansi_id', instansiId);
     if (vendorId) {
         q = q.where('c.vendor_id', vendorId);
     }
@@ -1127,7 +1111,8 @@ export async function findingList(
     params: Record<string, unknown>,
 ) {
     await assertTable(knex, 'inspection_finding');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = await vendorScope(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
@@ -1140,9 +1125,9 @@ export async function findingList(
         .join('handover_inspection as i', 'i.handover_inspection_id', 'f.handover_inspection_id')
         .join('handover_request as h', 'h.handover_request_id', 'i.handover_request_id')
         .leftJoin('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'f.contract_id').andOn('c.tenant_id', '=', 'f.tenant_id');
+            this.on('c.contract_id', '=', 'f.contract_id').andOn('c.instansi_id', '=', 'f.instansi_id');
         })
-        .where('f.tenant_id', tenantId);
+        .where('f.instansi_id', instansiId);
     if (vendorId) {
         q = q.where('c.vendor_id', vendorId);
     }
@@ -1243,11 +1228,11 @@ function resolveFindingStatusFilter(raw: unknown): string | null {
 /** Serah terima milik tenant. */
 async function requireHandover(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     handoverId: string,
 ): Promise<Record<string, unknown>> {
     const row = await knex('handover_request')
-        .where({ handover_request_id: handoverId, tenant_id: tenantId })
+        .where({ handover_request_id: handoverId, instansi_id: instansiId })
         .first();
     if (!row) {
         throw errValidate(BAST_MSG.HANDOVER_NOT_FOUND);
@@ -1258,11 +1243,11 @@ async function requireHandover(
 /** Pemeriksaan milik tenant. */
 async function requireInspection(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     inspectionId: string,
 ): Promise<Record<string, unknown>> {
     const row = await knex('handover_inspection')
-        .where({ handover_inspection_id: inspectionId, tenant_id: tenantId })
+        .where({ handover_inspection_id: inspectionId, instansi_id: instansiId })
         .first();
     if (!row) {
         throw errValidate(BAST_MSG.INSPECTION_NOT_FOUND);
@@ -1273,11 +1258,11 @@ async function requireInspection(
 /** Inspeksi yang belum punya hasil, untuk dilanjutkan. */
 async function openInspection(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     handoverId: string,
 ): Promise<Record<string, unknown> | undefined> {
     const row = await knex('handover_inspection')
-        .where({ handover_request_id: handoverId, tenant_id: tenantId })
+        .where({ handover_request_id: handoverId, instansi_id: instansiId })
         .whereNull('handover_inspection_hasil')
         .orderBy('created_at', 'desc')
         .first();
@@ -1288,12 +1273,12 @@ async function openInspection(
 async function ensureOpenInspection(
     knex: Knex,
     ctx: BastActorCtx,
-    tenantId: string,
+    instansiId: string,
     handover: Record<string, unknown>,
     now: Date,
 ): Promise<string> {
     const handoverId = String(handover.handover_request_id);
-    const open = await openInspection(knex, tenantId, handoverId);
+    const open = await openInspection(knex, instansiId, handoverId);
     if (open) {
         return String(open.handover_inspection_id);
     }
@@ -1301,7 +1286,7 @@ async function ensureOpenInspection(
     try {
         await knex('handover_inspection').insert({
             handover_inspection_id: inspectionId,
-            tenant_id: tenantId,
+            instansi_id: instansiId,
             contract_id: handover.contract_id,
             handover_request_id: handoverId,
             inspector_user_id: ctx.userId,
@@ -1325,7 +1310,7 @@ async function ensureOpenInspection(
 /** Temuan pada seluruh inspeksi satu serah terima. */
 async function findingsForHandover(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     handoverId: string,
 ): Promise<{ tingkat: string; status: string }[]> {
     if (!(await knex.schema.hasTable('inspection_finding'))) {
@@ -1333,7 +1318,7 @@ async function findingsForHandover(
     }
     const rows = await knex('inspection_finding as f')
         .join('handover_inspection as i', 'i.handover_inspection_id', 'f.handover_inspection_id')
-        .where({ 'i.handover_request_id': handoverId, 'f.tenant_id': tenantId })
+        .where({ 'i.handover_request_id': handoverId, 'f.instansi_id': instansiId })
         .select('f.inspection_finding_tingkat as tingkat', 'f.inspection_finding_status as status');
     return rows as { tingkat: string; status: string }[];
 }
@@ -1341,7 +1326,7 @@ async function findingsForHandover(
 /** Pelaksanaan (dan tautan yang diisi) harus sudah diterima dan bebas blocker. */
 async function assertBastHandover(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
     jenis: BastJenis,
     handoverId: string | null,
@@ -1358,7 +1343,7 @@ async function assertBastHandover(
     const handover = await knex('handover_request')
         .where({
             handover_request_id: handoverId,
-            tenant_id: tenantId,
+            instansi_id: instansiId,
             contract_id: contractId,
         })
         .first();
@@ -1368,7 +1353,7 @@ async function assertBastHandover(
     if (String((handover as { handover_request_status?: string }).handover_request_status ?? '') !== 'accepted') {
         throw errValidate(BAST_MSG.HANDOVER_NOT_ACCEPTED);
     }
-    const findings = await findingsForHandover(knex, tenantId, handoverId);
+    const findings = await findingsForHandover(knex, instansiId, handoverId);
     if (!canAcceptHandover(findings)) {
         throw errValidate(BAST_MSG.FINDING_BLOCKER);
     }
@@ -1377,13 +1362,13 @@ async function assertBastHandover(
 /** Versi berikutnya untuk kontrak + jenis + lingkup yang sama. */
 async function nextBastVersi(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
     jenis: BastJenis,
     lingkup: BastLingkup | null,
     shape: BastShape,
 ): Promise<number> {
-    let q = knex('bast').where({ tenant_id: tenantId, contract_id: contractId });
+    let q = knex('bast').where({ instansi_id: instansiId, contract_id: contractId });
     if (shape.jenis) {
         q = q.where({ bast_jenis: jenis });
     }
@@ -1397,7 +1382,7 @@ async function nextBastVersi(
 /** Kuantitas diterima pada baris lingkup serah terima ini. */
 async function applyAcceptedQty(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     handoverId: string,
     raw: unknown,
     userId: string,
@@ -1423,7 +1408,7 @@ async function applyAcceptedQty(
             .where({
                 handover_item_id: itemId,
                 handover_request_id: handoverId,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
             })
             .update({
                 handover_item_qty_terima: qty,
@@ -1450,18 +1435,18 @@ function assertFindingEditable(handover: Record<string, unknown>): void {
 /** Serah terima beserta item, inspeksi, dan temuan. */
 async function readHandoverBundle(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     handoverId: string,
 ): Promise<Record<string, unknown> | null> {
     const row = await knex('handover_request as h')
         .leftJoin('contract as c', function joinContract() {
-            this.on('c.contract_id', '=', 'h.contract_id').andOn('c.tenant_id', '=', 'h.tenant_id');
+            this.on('c.contract_id', '=', 'h.contract_id').andOn('c.instansi_id', '=', 'h.instansi_id');
         })
         .leftJoin('vendor as v', 'v.vendor_id', 'c.vendor_id')
-        .where({ 'h.handover_request_id': handoverId, 'h.tenant_id': tenantId })
+        .where({ 'h.handover_request_id': handoverId, 'h.instansi_id': instansiId })
         .select(
             'h.handover_request_id',
-            'h.tenant_id',
+            'h.instansi_id',
             'h.contract_id',
             'h.handover_request_tipe',
             'h.handover_request_diajukan_pada',
@@ -1482,19 +1467,19 @@ async function readHandoverBundle(
     const bundle = row as Record<string, unknown>;
     bundle.items = (await knex.schema.hasTable('handover_item'))
         ? await knex('handover_item')
-            .where({ handover_request_id: handoverId, tenant_id: tenantId })
+            .where({ handover_request_id: handoverId, instansi_id: instansiId })
             .orderBy('created_at', 'asc')
         : [];
     const inspections = (await knex.schema.hasTable('handover_inspection'))
         ? ((await knex('handover_inspection')
-            .where({ handover_request_id: handoverId, tenant_id: tenantId })
+            .where({ handover_request_id: handoverId, instansi_id: instansiId })
             .orderBy('created_at', 'desc')) as Record<string, unknown>[])
         : [];
     bundle.inspections = inspections;
     const inspectionIds = inspections.map((item) => String(item.handover_inspection_id));
     bundle.findings = inspectionIds.length > 0 && (await knex.schema.hasTable('inspection_finding'))
         ? await knex('inspection_finding')
-            .where({ tenant_id: tenantId })
+            .where({ instansi_id: instansiId })
             .whereIn('handover_inspection_id', inspectionIds)
             .orderBy('created_at', 'desc')
         : [];
@@ -1510,8 +1495,9 @@ export async function bastHandoffInventory(
     ctx: BastActorCtx,
     params: Record<string, unknown>,
 ): Promise<{ ok: true; skipped: true; stub?: true }> {
-    const tenantId = await tenantOf(knex, ctx, params);
-    const flags = await loadFlags(knex, tenantId);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
+    const flags = await loadFlags(knex, configTenantId);
     requireBastUuid(params.bast_id, BAST_MSG.NOT_FOUND);
     if (!flags.inventory_enabled) {
         return { ok: true, skipped: true };

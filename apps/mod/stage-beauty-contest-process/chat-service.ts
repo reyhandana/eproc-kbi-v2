@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { BC_MSG } from '../_shared/eprocBeautyContestHelpers.js';
 import { sesiGet } from '../_shared/eprocBeautyContestService.js';
-import { isVendorActor, ownVendorId, requireUuid, tenantOf, type TahapCtx } from '../_shared/eprocTahapContext.js';
+import { instansiOf, isVendorActor, requireOwnVendorId, requireUuid, type TahapCtx } from '../_shared/eprocTahapContext.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { assertChatTerbuka, BC_CHAT_MSG, BERKAS_JENIS_PENYEDIA, chatState, normalizePesan } from './chat-rules.js';
 import { joinPresence, leavePresence, listOnline, notifyRoom, refreshPresence, type PresenceEntry } from './presence.js';
@@ -17,13 +17,13 @@ async function loadSesiRuang(
     sesiId: unknown,
     params: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(sesiId, BC_MSG.REQUIRED_FIELD);
-    const sesi = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const sesi = (await knex('beauty_contest_sesi').where({ beauty_contest_sesi_id: id, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!sesi) throw errValidate(BC_MSG.SESI_NOT_FOUND);
     if (await isVendorActor(knex, ctx.userId)) {
-        const own = await ownVendorId(knex, ctx.userId);
-        if (!own || String(sesi.vendor_id ?? '') !== own) throw errValidate(BC_MSG.OWN_ONLY);
+        const own = await requireOwnVendorId(knex, ctx.userId, BC_MSG.OWN_ONLY);
+        if (String(sesi.vendor_id ?? '') !== own) throw errValidate(BC_MSG.OWN_ONLY);
     }
     return sesi;
 }
@@ -45,16 +45,16 @@ function onlineView(entries: PresenceEntry[]) {
 export async function ruangGet(knex: Knex, ctx: TahapCtx, params: Record<string, unknown>) {
     const bundle = (await sesiGet(knex, ctx, params)) as Record<string, unknown>;
     const sesi = bundle.sesi as Record<string, unknown> | null;
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const vendorActor = await isVendorActor(knex, ctx.userId);
-    const sayaVendorId = vendorActor ? await ownVendorId(knex, ctx.userId) : null;
+    const sayaVendorId = vendorActor ? await requireOwnVendorId(knex, ctx.userId, BC_MSG.OWN_ONLY) : null;
     if (!sesi) return { ...bundle, pesan: [], online: [], saya: { user_id: ctx.userId, vendor_id: sayaVendorId } };
     const sesiId = String(sesi.beauty_contest_sesi_id);
 
     // Pesan chat kronologis; tabel baru → tolerir bila skrip 259 belum dijalankan.
     const pesanRows: PesanRow[] = (await knex.schema.hasTable('beauty_contest_pesan'))
         ? ((await knex('beauty_contest_pesan')
-              .where({ beauty_contest_sesi_id: sesiId, tenant_id: tenantId })
+              .where({ beauty_contest_sesi_id: sesiId, instansi_id: tenantId })
               .orderBy('created_at', 'asc')
               .select('beauty_contest_pesan_id', 'pesan_jenis', 'pesan_teks', 'pesan_balas_ke', 'created_by', 'created_at')) as PesanRow[])
         : [];
@@ -158,7 +158,7 @@ async function simpanPesan(
     const sesiId = String(sesi.beauty_contest_sesi_id);
     await knex('beauty_contest_pesan').insert({
         beauty_contest_pesan_id: id,
-        tenant_id: await tenantOf(knex, ctx, params),
+        instansi_id: await instansiOf(knex, ctx, params),
         beauty_contest_sesi_id: sesiId,
         pesan_jenis: jenis,
         pesan_teks: teks,
@@ -192,7 +192,7 @@ export async function presencePing(knex: Knex, ctx: TahapCtx, params: Record<str
             userId: ctx.userId,
             nama: String(u?.nama || u?.username || ctx.userId),
             tipe: vendorActor ? 'vendor' : 'panitia',
-            vendorId: vendorActor ? await ownVendorId(knex, ctx.userId) : null,
+            vendorId: vendorActor ? await requireOwnVendorId(knex, ctx.userId, BC_MSG.OWN_ONLY) : null,
         });
         if (baru) notifyRoom(roomId, 'presence', ctx.userId);
     }

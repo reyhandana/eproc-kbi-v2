@@ -31,7 +31,7 @@ function createPengumumanBase(): StageModule {
             if (!(await ctx.knex.schema.hasTable('paket_pengumuman'))) {
                 return { ok: false, reasons: ['Data pengumuman belum tersedia. Hubungi administrator sebelum menutup tahap.'] };
             }
-            const p = (await ctx.knex('paket_pengumuman').where({ paket_tahap_id: ctx.paketTahapId, tenant_id: ctx.tenantId }).first()) as Record<string, unknown> | undefined;
+            const p = (await ctx.knex('paket_pengumuman').where({ paket_tahap_id: ctx.paketTahapId }).first()) as Record<string, unknown> | undefined;
             if (!p) {
                 reasons.push('Belum ada pengumuman. Buat dan terbitkan pengumuman terlebih dahulu.');
                 return { ok: false, reasons };
@@ -54,7 +54,7 @@ function createPengumumanBase(): StageModule {
         async getSummary(ctx: StageContext): Promise<unknown> {
             const has = await ctx.knex.schema.hasTable('paket_pengumuman');
             const p = has
-                ? ((await ctx.knex('paket_pengumuman').where({ paket_tahap_id: ctx.paketTahapId, tenant_id: ctx.tenantId }).first('pengumuman_nomor', 'pengumuman_status', 'pengumuman_revisi')) as Record<string, unknown> | undefined)
+                ? ((await ctx.knex('paket_pengumuman').where({ paket_tahap_id: ctx.paketTahapId }).first('pengumuman_nomor', 'pengumuman_status', 'pengumuman_revisi')) as Record<string, unknown> | undefined)
                 : undefined;
             return { code: 'pengumuman', stub: false, available: has, nomor: p?.pengumuman_nomor ?? null, status: p?.pengumuman_status ?? null, revisi: p?.pengumuman_revisi ?? 0 };
         },

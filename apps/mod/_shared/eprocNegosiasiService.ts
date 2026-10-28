@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import { auditSafe as audit, isVendorActor, requireUuid, tenantOf, type TahapCtx as AanwijzingCtx } from './eprocTahapContext.js';
+import { instansiOf, auditSafe as audit, isVendorActor, requireUuid, type TahapCtx as AanwijzingCtx } from './eprocTahapContext.js';
 import { startApproval } from './eprocApproval.js';
 import { loadFlags } from './eprocFlags.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
@@ -36,7 +36,7 @@ async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string) {
     const row = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId, 't.tahap_kode': 'klarifikasi_negosiasi' })
+        .where({ 'pt.paket_tahap_id': paketTahapId, 't.tahap_kode': 'klarifikasi_negosiasi' })
         .first('pt.paket_tahap_id', 'pt.paket_id', 'p.paket_judul', 'p.paket_kode', 'p.paket_hps', 'p.paket_status')) as
         | { paket_tahap_id: string; paket_id: string; paket_judul: string; paket_kode: string | null; paket_hps: string | null; paket_status: string }
         | undefined;
@@ -48,7 +48,7 @@ async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string) {
 
 /** Penyedia aktif milik tenant (galat bila tidak ada). */
 async function assertVendor(knex: Knex, tenantId: string, vendorId: string): Promise<{ vendor_id: string; vendor_nama: string }> {
-    const v = (await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first('vendor_id', 'vendor_nama')) as { vendor_id: string; vendor_nama: string } | undefined;
+    const v = (await knex('vendor').where({ vendor_id: vendorId, instansi_id: tenantId }).first('vendor_id', 'vendor_nama')) as { vendor_id: string; vendor_nama: string } | undefined;
     if (!v) {
         throw errValidate(NEGO_MSG.PESERTA_NOT_FOUND);
     }
@@ -59,13 +59,13 @@ async function assertVendor(knex: Knex, tenantId: string, vendorId: string): Pro
 async function loadPesertaIds(knex: Knex, tenantId: string, paketId: string): Promise<string[]> {
     const ids = new Set<string>();
     if (await knex.schema.hasTable('evaluasi_hasil')) {
-        for (const r of (await knex('evaluasi_hasil').where({ paket_id: paketId, tenant_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(r);
+        for (const r of (await knex('evaluasi_hasil').where({ paket_id: paketId, instansi_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(r);
     }
-    for (const r of (await knex('negosiasi').where({ paket_id: paketId, tenant_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(r);
+    for (const r of (await knex('negosiasi').where({ paket_id: paketId, instansi_id: tenantId }).pluck('vendor_id')) as string[]) ids.add(r);
     if (ids.size === 0 && (await knex.schema.hasTable('penawaran_pemeriksaan'))) {
         const res = await knex.raw(
             `SELECT DISTINCT pp.vendor_id FROM penawaran_pemeriksaan pp JOIN paket_tahap pt ON pt.paket_tahap_id = pp.paket_tahap_id
-              WHERE pt.paket_id = ? AND pp.tenant_id = ? AND pp.pemeriksaan_status = 'lengkap'`,
+              WHERE pt.paket_id = ? AND pp.instansi_id = ? AND pp.pemeriksaan_status = 'lengkap'`,
             [paketId, tenantId],
         );
         for (const r of (res.rows ?? []) as { vendor_id: string }[]) ids.add(r.vendor_id);
@@ -80,7 +80,7 @@ async function loadLastSubmission(knex: Knex, tenantId: string, paketId: string,
            FROM bidding_submission s
            JOIN bidding_ronde r ON r.bidding_ronde_id = s.bidding_ronde_id
            JOIN paket_tahap pt ON pt.paket_tahap_id = r.paket_tahap_id
-          WHERE pt.paket_id = ? AND s.tenant_id = ? AND s.vendor_id = ?
+          WHERE pt.paket_id = ? AND s.instansi_id = ? AND s.vendor_id = ?
           ORDER BY s.bidding_submission_dikirim_pada DESC NULLS LAST LIMIT 1`,
         [paketId, tenantId, vendorId],
     );
@@ -91,17 +91,17 @@ async function loadLastSubmission(knex: Knex, tenantId: string, paketId: string,
 export async function negoGet(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, NEGO_MSG.REQUIRED));
     const ids = await loadPesertaIds(knex, tenantId, tahap.paket_id);
     if (ids.length === 0) {
         return { paket: { paket_id: tahap.paket_id, paket_judul: tahap.paket_judul, paket_kode: tahap.paket_kode, paket_hps: tahap.paket_hps, paket_status: tahap.paket_status }, peserta: [] };
     }
-    const vendors = (await knex('vendor').whereIn('vendor_id', ids).where({ tenant_id: tenantId }).select('vendor_id', 'vendor_nama')) as { vendor_id: string; vendor_nama: string }[];
+    const vendors = (await knex('vendor').whereIn('vendor_id', ids).where({ instansi_id: tenantId }).select('vendor_id', 'vendor_nama')) as { vendor_id: string; vendor_nama: string }[];
     const ranks = (await knex.schema.hasTable('evaluasi_hasil'))
         ? ((await knex('evaluasi_hasil').where({ paket_id: tahap.paket_id }).whereIn('vendor_id', ids).select('vendor_id', 'evaluasi_hasil_rank', 'evaluasi_hasil_nilai_akhir')) as { vendor_id: string; evaluasi_hasil_rank: number | null; evaluasi_hasil_nilai_akhir: string | null }[])
         : [];
-    const rows = (await knex('negosiasi').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).whereIn('vendor_id', ids).orderBy('negosiasi_ronde', 'asc').select('negosiasi_id', 'vendor_id', 'negosiasi_ronde', 'negosiasi_penawaran', 'negosiasi_harga_akhir', 'negosiasi_status', 'negosiasi_status_approval', 'negosiasi_ba_url')) as Record<string, unknown>[];
+    const rows = (await knex('negosiasi').where({ paket_id: tahap.paket_id, instansi_id: tenantId }).whereIn('vendor_id', ids).orderBy('negosiasi_ronde', 'asc').select('negosiasi_id', 'vendor_id', 'negosiasi_ronde', 'negosiasi_penawaran', 'negosiasi_harga_akhir', 'negosiasi_status', 'negosiasi_status_approval', 'negosiasi_ba_url')) as Record<string, unknown>[];
     const peserta = vendors.map((v) => {
         const mine = rows.filter((r) => r.vendor_id === v.vendor_id);
         const last = mine[mine.length - 1];
@@ -130,7 +130,7 @@ export async function negoGet(knex: Knex, ctx: NegoCtx, params: Record<string, u
 export async function negoDetail(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, NEGO_MSG.REQUIRED));
     const vendor = await assertVendor(knex, tenantId, requireUuid(params.vendor_id, NEGO_MSG.REQUIRED));
     if (!(await loadPesertaIds(knex, tenantId, tahap.paket_id)).includes(vendor.vendor_id)) {
@@ -151,7 +151,7 @@ export async function negoDetail(knex: Knex, ctx: NegoCtx, params: Record<string
         if (before.length) beforeSumber = 'penawaran';
     }
     if (!before.length) {
-        before = (await knex('paket_item').where({ paket_id: tahap.paket_id, tenant_id: tenantId }).orderBy('urutan', 'asc').select('nama', 'spesifikasi', knex.raw('NULL::text AS wilayah'), 'qty', 'satuan', 'harga_satuan', 'subtotal')) as Record<string, unknown>[];
+        before = (await knex('paket_item').where({ paket_id: tahap.paket_id }).orderBy('urutan', 'asc').select('nama', 'spesifikasi', knex.raw('NULL::text AS wilayah'), 'qty', 'satuan', 'harga_satuan', 'subtotal')) as Record<string, unknown>[];
     }
     const after = row
         ? ((await knex('negosiasi_rincian').where({ negosiasi_id: row.negosiasi_id }).orderBy('rincian_urutan', 'asc').select('rincian_nama as nama', 'rincian_spesifikasi as spesifikasi', 'rincian_wilayah as wilayah', 'rincian_qty as qty', 'rincian_satuan as satuan', 'rincian_harga_satuan as harga_satuan', 'rincian_subtotal as subtotal')) as Record<string, unknown>[])
@@ -180,7 +180,7 @@ export async function negoDetail(knex: Knex, ctx: NegoCtx, params: Record<string
 export async function negoSimpan(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, NEGO_MSG.REQUIRED));
     const vendor = await assertVendor(knex, tenantId, requireUuid(params.vendor_id, NEGO_MSG.REQUIRED));
     // Hanya penyedia peserta negosiasi paket ini, dan ronde harus berurutan.
@@ -208,14 +208,14 @@ export async function negoSimpan(knex: Knex, ctx: NegoCtx, params: Record<string
         if (existing) {
             await trx('negosiasi').where({ negosiasi_id: id }).update(values);
         } else {
-            await trx('negosiasi').insert({ negosiasi_id: id, tenant_id: tenantId, paket_id: tahap.paket_id, vendor_id: vendor.vendor_id, negosiasi_ronde: ronde, negosiasi_status_approval: 'draft', created_by: ctx.userId, ...values });
+            await trx('negosiasi').insert({ negosiasi_id: id, instansi_id: tenantId, paket_id: tahap.paket_id, vendor_id: vendor.vendor_id, negosiasi_ronde: ronde, negosiasi_status_approval: 'draft', created_by: ctx.userId, ...values });
         }
         await trx('negosiasi_rincian').where({ negosiasi_id: id }).del();
         if (rincian.length > 0) {
             await trx('negosiasi_rincian').insert(
                 rincian.map((r) => ({
                     negosiasi_rincian_id: randomUUID(),
-                    tenant_id: tenantId,
+                    instansi_id: tenantId,
                     negosiasi_id: id,
                     rincian_nama: r.nama,
                     rincian_spesifikasi: r.spesifikasi,
@@ -238,7 +238,7 @@ export async function negoSimpan(knex: Knex, ctx: NegoCtx, params: Record<string
 export async function negoBaUpload(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, NEGO_MSG.REQUIRED));
     const info = validateVendorUpload('lampiran', params.file_name, params.file);
     const url = await saveVendorFile(`nego_${tahap.paket_id}`, info.purpose, info.ext, params.file as Buffer);
@@ -249,11 +249,11 @@ export async function negoBaUpload(knex: Knex, ctx: NegoCtx, params: Record<stri
 export async function negoBaAjukan(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, NEGO_MSG.REQUIRED));
     const vendorId = requireUuid(params.vendor_id, NEGO_MSG.REQUIRED);
     const ronde = Math.max(1, Math.floor(Number(params.ronde ?? 1)) || 1);
-    const row = (await knex('negosiasi').where({ paket_id: tahap.paket_id, vendor_id: vendorId, negosiasi_ronde: ronde, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const row = (await knex('negosiasi').where({ paket_id: tahap.paket_id, vendor_id: vendorId, negosiasi_ronde: ronde, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!row) {
         throw errValidate(NEGO_MSG.NEGO_NOT_FOUND);
     }
@@ -336,7 +336,7 @@ const NEGO_STATUS_EXPR = "CASE WHEN x.total <= 0 THEN 'belum' WHEN x.terkunci >=
 export async function negoList(knex: Knex, ctx: NegoCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parseNegoFilter(params.status);
@@ -345,15 +345,17 @@ export async function negoList(knex: Knex, ctx: NegoCtx, params: Record<string, 
     /** Subquery dasar: satu baris per tahap negosiasi dengan hitungan negosiasi paket. */
     const inner = knex.raw(
         `(SELECT pt.paket_tahap_id, pt.paket_id, pt.paket_tahap_status, p.paket_kode, p.paket_judul, p.paket_status, p.tahun_anggaran,
-                 (SELECT COUNT(*)::int FROM negosiasi n WHERE n.paket_id = pt.paket_id AND n.tenant_id = pt.tenant_id) AS total,
-                 (SELECT COUNT(*)::int FROM negosiasi n WHERE n.paket_id = pt.paket_id AND n.tenant_id = pt.tenant_id AND n.negosiasi_status_approval IN ('pending_ba', 'approved')) AS terkunci,
-                 (SELECT COUNT(DISTINCT n.vendor_id)::int FROM negosiasi n WHERE n.paket_id = pt.paket_id AND n.tenant_id = pt.tenant_id) AS jumlah_penyedia,
-                 (SELECT MAX(n.negosiasi_ronde)::int FROM negosiasi n WHERE n.paket_id = pt.paket_id AND n.tenant_id = pt.tenant_id) AS ronde_terakhir,
-                 (SELECT COUNT(*)::int FROM negosiasi n WHERE n.paket_id = pt.paket_id AND n.tenant_id = pt.tenant_id AND n.negosiasi_status_approval = 'approved') AS ba_disetujui
+                 (SELECT COUNT(*)::int FROM negosiasi n WHERE n.paket_id = pt.paket_id) AS total,
+                 (SELECT COUNT(*)::int FROM negosiasi n WHERE n.paket_id = pt.paket_id AND n.negosiasi_status_approval IN ('pending_ba', 'approved')) AS terkunci,
+                 (SELECT COUNT(DISTINCT n.vendor_id)::int FROM negosiasi n WHERE n.paket_id = pt.paket_id) AS jumlah_penyedia,
+                 (SELECT MAX(n.negosiasi_ronde)::int FROM negosiasi n WHERE n.paket_id = pt.paket_id) AS ronde_terakhir,
+                 (SELECT COUNT(*)::int FROM negosiasi n WHERE n.paket_id = pt.paket_id AND n.negosiasi_status_approval = 'approved') AS ba_disetujui
             FROM paket_tahap pt
             JOIN ${MD_TABLE.tahap} t ON t.tahap_id = pt.tahap_id
             JOIN paket p ON p.paket_id = pt.paket_id
-           WHERE pt.tenant_id = ? AND t.tahap_kode = 'klarifikasi_negosiasi' AND p.paket_status NOT IN ('draft', 'dibatalkan')) AS x`,
+           WHERE t.tahap_kode = 'klarifikasi_negosiasi'
+             AND p.paket_status NOT IN ('draft', 'dibatalkan')
+             AND p.instansi_id IN (SELECT instansi_id FROM instansi WHERE instansi_id = ?)) AS x`,
         [tenantId],
     );
     /** Filter dasar (tanpa status) dipakai juga untuk ringkasan. */

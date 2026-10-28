@@ -63,7 +63,7 @@ function applyFilter(q: Knex.QueryBuilder, f: PopulasiFilter, scope: PopulasiFil
 
 /** Hitung baris vendor pada filter. */
 async function countVendors(knex: Knex, tenantId: string, f: PopulasiFilter, scope: PopulasiFilterScope, extra?: (q: Knex.QueryBuilder) => void): Promise<number> {
-    const q = knex('vendor as v').where('v.tenant_id', tenantId);
+    const q = knex('vendor as v').where('v.instansi_id', tenantId);
     applyFilter(q, f, scope);
     extra?.(q);
     const row = await q.count<{ n: string }[]>({ n: '*' }).first();
@@ -92,7 +92,7 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
         q.where((b) => {
             if (adaDokumen) {
                 b.whereExists(function existsNib() {
-                    const doc = this.select(knex.raw('1')).from('vendor_dokumen as d').whereRaw('d.vendor_id = v.vendor_id').where('d.tenant_id', tenantId);
+                    const doc = this.select(knex.raw('1')).from('vendor_dokumen as d').whereRaw('d.vendor_id = v.vendor_id').where('d.instansi_id', tenantId);
                     if (adaKategoriDok) doc.where('d.vendor_dokumen_kategori', 'nib');
                     else doc.whereRaw(`d.vendor_dokumen_jenis ILIKE '%nib%'`);
                 });
@@ -112,7 +112,7 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
         q.where((b) => {
             if (adaDokumen && adaKategoriDok) {
                 b.whereExists(function existsAkta() {
-                    this.select(knex.raw('1')).from('vendor_dokumen as d').whereRaw('d.vendor_id = v.vendor_id').where('d.tenant_id', tenantId).where('d.vendor_dokumen_kategori', 'akta');
+                    this.select(knex.raw('1')).from('vendor_dokumen as d').whereRaw('d.vendor_id = v.vendor_id').where('d.instansi_id', tenantId).where('d.vendor_dokumen_kategori', 'akta');
                 });
             }
             if (adaDetail) {
@@ -129,7 +129,7 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
         q.where((b) => {
             if (adaBank) {
                 b.whereExists(function existsBank() {
-                    this.select(knex.raw('1')).from('vendor_bank as bank').whereRaw('bank.vendor_id = v.vendor_id').where('bank.tenant_id', tenantId);
+                    this.select(knex.raw('1')).from('vendor_bank as bank').whereRaw('bank.vendor_id = v.vendor_id').where('bank.instansi_id', tenantId);
                 });
             }
             if (adaDetail) {
@@ -159,7 +159,7 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
 
     if (adaKategori) {
         const bidang = await knex('vendor as v')
-            .where('v.tenant_id', tenantId)
+            .where('v.instansi_id', tenantId)
             .modify((q) => applyFilter(q, f, 'widget'))
             .joinRaw(`CROSS JOIN LATERAL unnest(COALESCE(v.vendor_kategori, ARRAY[]::varchar[])) AS kat`)
             .whereRaw(`NULLIF(trim(kat), '') IS NOT NULL`)
@@ -172,7 +172,7 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
     }
 
     const badan = await knex('vendor as v')
-        .where('v.tenant_id', tenantId)
+        .where('v.instansi_id', tenantId)
         .modify((q) => applyFilter(q, f, 'widget'))
         .select('v.vendor_tipe', 'v.vendor_nama');
     const badanCount = new Map<string, number>();
@@ -184,7 +184,7 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
 
     if (adaSumber) {
         const kanal = await knex('vendor as v')
-            .where('v.tenant_id', tenantId)
+            .where('v.instansi_id', tenantId)
             .modify((q) => applyFilter(q, f, 'widget'))
             .select('v.vendor_sumber')
             .count({ jumlah: '*' })
@@ -202,7 +202,7 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
     if (adaDokumen) {
         const docs = await knex('vendor_dokumen as d')
             .join('vendor as v', 'v.vendor_id', 'd.vendor_id')
-            .where('d.tenant_id', tenantId)
+            .where('d.instansi_id', tenantId)
             .whereNotNull('d.vendor_dokumen_berlaku_sampai')
             .whereRaw('d.vendor_dokumen_berlaku_sampai >= CURRENT_DATE')
             .whereRaw(`d.vendor_dokumen_berlaku_sampai <= CURRENT_DATE + interval '90 days'`)
@@ -222,7 +222,7 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
     }
 
     const antrean = await knex('vendor as v')
-        .where('v.tenant_id', tenantId)
+        .where('v.instansi_id', tenantId)
         .whereIn('v.vendor_status', ['draft', 'pending'])
         .modify((q) => applyFilter(q, f, 'widget'))
         .select(knex.raw(`
@@ -247,7 +247,7 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
     if (adaDokumen) {
         const habisRow = await knex('vendor_dokumen as d')
             .join('vendor as v', 'v.vendor_id', 'd.vendor_id')
-            .where('d.tenant_id', tenantId)
+            .where('d.instansi_id', tenantId)
             .whereNotNull('d.vendor_dokumen_berlaku_sampai')
             .whereRaw('d.vendor_dokumen_berlaku_sampai >= CURRENT_DATE')
             .whereRaw(`d.vendor_dokumen_berlaku_sampai <= CURRENT_DATE + interval '90 days'`)
@@ -270,11 +270,11 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
             this.select(knex.raw('1'))
                 .from('vendor_verifikasi as vv')
                 .whereRaw('vv.vendor_id = v.vendor_id')
-                .where('vv.tenant_id', tenantId)
+                .where('vv.instansi_id', tenantId)
                 .where('vv.vendor_verifikasi_status', 'correction')
                 .whereRaw(`vv.created_at = (
                     SELECT max(vv2.created_at) FROM vendor_verifikasi vv2
-                    WHERE vv2.vendor_id = v.vendor_id AND vv2.tenant_id = ?
+                    WHERE vv2.vendor_id = v.vendor_id AND vv2.instansi_id = ?
                 )`, [tenantId]);
         });
     });
@@ -300,7 +300,7 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
                 b.orWhereRaw(
                     `EXISTS (
                         SELECT 1 FROM vendor_blacklist bl
-                        WHERE bl.vendor_id = v.vendor_id AND bl.tenant_id = v.tenant_id
+                        WHERE bl.vendor_id = v.vendor_id AND bl.instansi_id = v.instansi_id
                           AND bl.vendor_blacklist_status = 'active'
                           AND bl.vendor_blacklist_mulai <= CURRENT_DATE
                           AND (bl.vendor_blacklist_selesai IS NULL OR bl.vendor_blacklist_selesai >= CURRENT_DATE)
@@ -311,7 +311,7 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
     });
 
     const klasRows = await knex('vendor as v')
-        .where('v.tenant_id', tenantId)
+        .where('v.instansi_id', tenantId)
         .modify((q) => applyFilter(q, f, 'widget'))
         .select('v.vendor_id', 'v.vendor_klasifikasi_usaha');
     const bucketCount = new Map<string, number>([['Kecil', 0], ['Menengah', 0], ['Besar', 0], ['Lainnya', 0]]);
@@ -322,7 +322,7 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
     }
 
     const trenRows = await knex('vendor as v')
-        .where('v.tenant_id', tenantId)
+        .where('v.instansi_id', tenantId)
         .modify((q) => applyFilter(q, f, 'widget'))
         .whereRaw('EXTRACT(YEAR FROM v.created_at) = ?', [f.tahun])
         .select(knex.raw(`
@@ -367,7 +367,7 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
     }
 
     const provRows = await knex('vendor as v')
-        .where('v.tenant_id', tenantId)
+        .where('v.instansi_id', tenantId)
         .modify((q) => applyFilter(q, f, 'widget'))
         .select(knex.raw(`COALESCE(NULLIF(trim(v.vendor_provinsi), ''), 'Provinsi belum diisi') as label`))
         .count({ jumlah: '*' })
@@ -375,7 +375,7 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
         .orderBy('jumlah', 'desc');
 
     const titikRows = await knex('vendor as v')
-        .where('v.tenant_id', tenantId)
+        .where('v.instansi_id', tenantId)
         .whereNotNull('v.vendor_latitude')
         .whereNotNull('v.vendor_longitude')
         .whereBetween('v.vendor_latitude', [-90, 90])
@@ -393,7 +393,7 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
     });
 
     const terbaru = await knex('vendor as v')
-        .where('v.tenant_id', tenantId)
+        .where('v.instansi_id', tenantId)
         .modify((q) => applyFilter(q, f, 'widget'))
         .orderBy('v.created_at', 'desc')
         .limit(10)
@@ -402,7 +402,7 @@ export async function getPopulasiSummaryLive(knex: Knex, tenantId: string, param
     const aktivitas = (await knex.schema.hasTable('vendor_riwayat'))
         ? await knex('vendor_riwayat as r')
             .join('vendor as v', 'v.vendor_id', 'r.vendor_id')
-            .where('r.tenant_id', tenantId)
+            .where('r.instansi_id', tenantId)
             .orderBy('r.created_at', 'desc')
             .limit(15)
             .select('r.vendor_riwayat_kejadian', 'r.vendor_riwayat_catatan', 'r.created_at', 'v.vendor_nama')
@@ -501,7 +501,7 @@ export async function listVendorLive(knex: Knex, tenantId: string, params: Recor
     if (!(await knex.schema.hasTable('vendor'))) {
         return { rows: [], total: 0, page, limit };
     }
-    const base = knex('vendor as v').where('v.tenant_id', tenantId);
+    const base = knex('vendor as v').where('v.instansi_id', tenantId);
     applyFilter(base, f, 'table');
     const totalRow = await base.clone().count<{ n: string }[]>({ n: '*' }).first();
     const rows = await base.clone().orderBy(sort.column, sort.direction).orderBy('v.vendor_id', 'asc').offset(offset).limit(limit)
@@ -537,8 +537,8 @@ export async function listVendorLive(knex: Knex, tenantId: string, params: Recor
 /** Opsi filter dari data yang ada. */
 export async function opsiFilter(knex: Knex, tenantId: string): Promise<{ provinsi: string[]; tahun: number[] }> {
     if (!(await knex.schema.hasTable('vendor'))) return { provinsi: [], tahun: [new Date().getFullYear()] };
-    const prov = await knex('vendor').where({ tenant_id: tenantId }).whereNotNull('vendor_provinsi').distinct('vendor_provinsi').orderBy('vendor_provinsi');
-    const tahun = await knex('vendor').where({ tenant_id: tenantId }).whereNotNull('created_at').select(knex.raw('DISTINCT EXTRACT(YEAR FROM created_at)::int as tahun')).orderBy('tahun', 'desc');
+    const prov = await knex('vendor').where({ instansi_id: tenantId }).whereNotNull('vendor_provinsi').distinct('vendor_provinsi').orderBy('vendor_provinsi');
+    const tahun = await knex('vendor').where({ instansi_id: tenantId }).whereNotNull('created_at').select(knex.raw('DISTINCT EXTRACT(YEAR FROM created_at)::int as tahun')).orderBy('tahun', 'desc');
     const years = (tahun as { tahun: number }[]).map((r) => Number(r.tahun)).filter((n) => n > 0);
     return {
         provinsi: (prov as { vendor_provinsi: string }[]).map((r) => r.vendor_provinsi).filter(Boolean),
@@ -565,9 +565,9 @@ async function kontrakPerVendor(knex: Knex, tenantId: string, f: PopulasiFilter)
     if (!(await knex.schema.hasTable('contract'))) return map;
     const rows = await knex('contract as c')
         .join('vendor as v', function joinVendor() {
-            this.on('v.vendor_id', '=', 'c.vendor_id').andOn('v.tenant_id', '=', 'c.tenant_id');
+            this.on('v.vendor_id', '=', 'c.vendor_id').andOn('v.instansi_id', '=', 'c.instansi_id');
         })
-        .where('c.tenant_id', tenantId)
+        .where('c.instansi_id', tenantId)
         .modify((q) => applyFilter(q, f, 'widget'))
         .whereNotIn('c.contract_status', ['cancelled', 'draft'])
         .groupBy('c.vendor_id')
@@ -586,9 +586,9 @@ async function skorPerVendor(knex: Knex, tenantId: string, f: PopulasiFilter): P
     if (!(await knex.schema.hasTable('vendor_performance_review'))) return map;
     const rows = await knex('vendor_performance_review as r')
         .join('vendor as v', function joinVendor() {
-            this.on('v.vendor_id', '=', 'r.vendor_id').andOn('v.tenant_id', '=', 'r.tenant_id');
+            this.on('v.vendor_id', '=', 'r.vendor_id').andOn('v.instansi_id', '=', 'r.instansi_id');
         })
-        .where({ 'r.tenant_id': tenantId, 'r.review_status': 'finalized' })
+        .where({ 'r.instansi_id': tenantId, 'r.review_status': 'finalized' })
         .modify((q) => applyFilter(q, f, 'widget'))
         .whereNotNull('r.total_score')
         .groupBy('r.vendor_id')
@@ -602,7 +602,7 @@ async function skorPerVendor(knex: Knex, tenantId: string, f: PopulasiFilter): P
 
 /** Nama penyedia pada tenant. */
 async function namaVendor(knex: Knex, tenantId: string, f: PopulasiFilter): Promise<Map<string, string>> {
-    const rows = await knex('vendor as v').where('v.tenant_id', tenantId).modify((q) => applyFilter(q, f, 'widget')).select('v.vendor_id', 'v.vendor_nama');
+    const rows = await knex('vendor as v').where('v.instansi_id', tenantId).modify((q) => applyFilter(q, f, 'widget')).select('v.vendor_id', 'v.vendor_nama');
     return new Map((rows as { vendor_id: string; vendor_nama: string }[]).map((r) => [String(r.vendor_id), r.vendor_nama]));
 }
 
@@ -620,7 +620,7 @@ async function topTransaksi(
     for (const id of ids) tren.set(id, [0, 0, 0, 0, 0, 0]);
     if (ids.length && (await knex.schema.hasTable('contract'))) {
         const rows = await knex('contract')
-            .where({ tenant_id: tenantId })
+            .where({ instansi_id: tenantId })
             .whereIn('vendor_id', ids)
             .whereNotIn('contract_status', ['cancelled', 'draft'])
             .whereNotNull('contract_mulai')
@@ -652,10 +652,10 @@ async function topTransaksi(
 async function kbliPage(knex: Knex, tenantId: string, f: PopulasiFilter, params: Record<string, unknown>): Promise<PopulasiSummary['kbli']> {
     const { page, limit, offset } = parsePageLimit({ page: params.kbli_page, limit: params.kbli_limit ?? 8 }, 8);
     if (!(await knex.schema.hasTable('vendor_detail'))) return { rows: [], total: 0, page, limit };
-    const filtered = knex('vendor as v').where('v.tenant_id', tenantId).modify((q) => applyFilter(q, f, 'widget')).select('v.vendor_id');
+    const filtered = knex('vendor as v').where('v.instansi_id', tenantId).modify((q) => applyFilter(q, f, 'widget')).select('v.vendor_id');
     const base = knex('vendor_detail as d')
         .joinRaw('CROSS JOIN LATERAL unnest(COALESCE(d.vendor_kbli, ARRAY[]::varchar[])) AS kode')
-        .where('d.tenant_id', tenantId)
+        .where('d.instansi_id', tenantId)
         .whereIn('d.vendor_id', filtered)
         .groupBy('kode');
     const totalRow = await knex.from(base.clone().select('kode').as('k')).count<{ n: string }[]>({ n: '*' }).first();
@@ -663,7 +663,7 @@ async function kbliPage(knex: Knex, tenantId: string, f: PopulasiFilter, params:
     const kodeList = (rows as { kode: string }[]).map((r) => r.kode);
     const nama = new Map<string, string>();
     if (kodeList.length && (await knex.schema.hasTable('md_kbli'))) {
-        const md = await knex('md_kbli').where({ tenant_id: tenantId }).whereIn('kbli_kode', kodeList).select('kbli_kode', 'kbli_nama');
+        const md = await knex('md_kbli').where({ instansi_id: tenantId }).whereIn('kbli_kode', kodeList).select('kbli_kode', 'kbli_nama');
         for (const r of md as { kbli_kode: string; kbli_nama: string }[]) nama.set(r.kbli_kode, r.kbli_nama);
     }
     return {

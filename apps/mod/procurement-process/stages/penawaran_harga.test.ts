@@ -13,7 +13,6 @@ import {
     type PenawaranInput,
 } from './penawaran_harga.js';
 
-
 /** Peserta contoh (sudah kirim, terbuka, lengkap). */
 const p = (over: Partial<PenawaranInput['peserta'][number]> = {}) => ({
     vendor_id: 'v1',

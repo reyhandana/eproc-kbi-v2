@@ -97,7 +97,7 @@ export async function loadApprovalTimeline(
     }
     const workflowKey = workflowKeyForTipeDokumen(tipeDokumen);
     const instance = (await knex(WF_TABLE.instances)
-        .where({ tenant_id: tenantId, workflow_key: workflowKey, entity_id: dokumenId })
+        .where({ instansi_id: tenantId, workflow_key: workflowKey, entity_id: dokumenId })
         .orderBy('started_at', 'desc')
         .first()) as Record<string, unknown> | undefined;
     if (!instance) {
@@ -111,7 +111,7 @@ export async function loadApprovalTimeline(
     const rows = (await knex(`${WF_TABLE.tasks} as t`)
         .leftJoin('fw_users as u', 'u.user_id', 't.assigned_user_id')
         .leftJoin(`${WF_TABLE.instanceNodes} as n`, 'n.id', 't.instance_node_id')
-        .where({ 't.tenant_id': tenantId, 't.instance_id': instance.id })
+        .where({ 't.instansi_id': tenantId, 't.instance_id': instance.id })
         .orderBy('t.urutan', 'asc')
         .select(
             't.id as task_id',
@@ -207,7 +207,7 @@ export async function loadRequestAktivitas(
     }
     const rows = (await knex('audit_log as a')
         .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
-        .where('a.tenant_id', tenantId)
+        .where('a.instansi_id', tenantId)
         .andWhere((b) => {
             void b
                 .where({ 'a.audit_log_tipe_entitas': 'request', 'a.audit_log_id_entitas': requestId })

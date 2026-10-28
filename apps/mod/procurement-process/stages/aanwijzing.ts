@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../../_shared/eprocRequestWorkContext.js';
 import { AANWIJZING_MSG, canTandaiSelesai, isAanwijzingDimulai, isSesiSelesai, statusRiwayatTampil } from '../../_shared/eprocAanwijzingHelpers.js';
 import { type EprocCtx } from '../../_shared/eprocTenant.js';
@@ -12,7 +12,7 @@ import type { StageHandler } from './types.js';
  * Ringkasan operasional tahap Aanwijzing: jadwal, metode (onsite/online/e-aanwijzing), kehadiran, berkas BA.
  */
 export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     const tahapId = String(params.paket_tahap_id ?? '').trim();
     if (!paketId || !UUID_RE.test(paketId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);
@@ -25,15 +25,14 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
     const paketStatus = String(paket.paket_status ?? '');
     const paketAktif = PAKET_AKTIF.has(paketStatus);
 
-    const paketRow = (await knex('paket')
-        .where({ paket_id: paketId, tenant_id: tenantId })
+    const paketRow = (await knex('paket').where({ paket_id: paketId })
         .first('paket_kode', 'paket_judul')) as Record<string, unknown> | undefined;
 
     /** Semua meeting tahap; aktif = dijadwalkan|berlangsung. */
     const semua = await safe(
         () =>
             knex('aanwijzing')
-                .where({ paket_tahap_id: tahapId, tenant_id: tenantId })
+                .where({ paket_tahap_id: tahapId, instansi_id: tenantId })
                 .orderBy('created_at', 'desc')
                 .select(
                     'aanwijzing_id',
@@ -69,7 +68,7 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
         ? await safe(
               () =>
                   knex('aanwijzing_presensi')
-                      .where({ tenant_id: tenantId })
+                      .where({ instansi_id: tenantId })
                       .whereIn('aanwijzing_id', riwayatIds)
                       .select('aanwijzing_id', 'aanwijzing_presensi_status') as Promise<Record<string, unknown>[]>,
               [],
@@ -79,7 +78,7 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
         ? await safe(
               () =>
                   knex('aanwijzing_berkas')
-                      .where({ tenant_id: tenantId })
+                      .where({ instansi_id: tenantId })
                       .whereIn('aanwijzing_id', riwayatIds)
                       .orderBy('created_at', 'asc')
                       .select(
@@ -140,7 +139,7 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
         const presc = await safe(
             () =>
                 knex('aanwijzing_presensi')
-                    .where({ aanwijzing_id: mid, tenant_id: tenantId })
+                    .where({ aanwijzing_id: mid, instansi_id: tenantId })
                     .select('aanwijzing_presensi_status') as Promise<Record<string, unknown>[]>,
             [],
         );
@@ -154,7 +153,7 @@ export async function aanwijzingRingkas(knex: Knex, ctx: EprocCtx, params: Recor
         const berk = await safe(
             () =>
                 knex('aanwijzing_berkas')
-                    .where({ aanwijzing_id: mid, tenant_id: tenantId })
+                    .where({ aanwijzing_id: mid, instansi_id: tenantId })
                     .select(
                         'aanwijzing_berkas_id',
                         'aanwijzing_berkas_jenis',
@@ -257,7 +256,7 @@ export const aanwijzingStage: StageHandler = {
         const aw = await safe(
             () =>
                 knex('aanwijzing')
-                    .where({ paket_tahap_id: tahapId, tenant_id: tenantId })
+                    .where({ paket_tahap_id: tahapId, instansi_id: tenantId })
                     .whereNot('aanwijzing_status', 'dibatalkan')
                     .orderBy('created_at', 'desc')
                     .first(

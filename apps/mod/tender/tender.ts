@@ -4,9 +4,10 @@ import { writeAudit } from '../_shared/eprocAudit.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
     userJabatanListForModule,
 } from '../_shared/eprocRequestWorkContext.js';
+import { resolveVendorInstansiId } from '../_shared/eprocVendorHelpers.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
@@ -34,10 +35,13 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** Tenant konfigurasi dari penempatan jabatan aktif. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+    if (await isVendorOwnDataActor(knex, ctx.userId)) {
+        return resolveVendorInstansiId(knex, ctx.userId, TENDER_MSG.TENANT);
+    }
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch (e) {
         if (e && typeof e === 'object' && 'code' in e) {
             throw e;
@@ -155,10 +159,10 @@ async function fetchPaketPublik(
 ): Promise<Record<string, unknown>> {
     const row = await knex('paket as p')
         .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
-        .where({ 'p.paket_id': paketId, 'p.tenant_id': tenantId })
+        .where({ 'p.paket_id': paketId })
         .select(
             'p.paket_id',
-            'p.tenant_id',
+            'p.instansi_id',
             'p.plan_item_id',
             'p.metode_id',
             'p.paket_judul',
@@ -204,7 +208,7 @@ async function assertVendorActive(
     tenantId: string,
     vendorId: string,
 ): Promise<Record<string, unknown>> {
-    const row = await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first();
+    const row = await knex('vendor').where({ vendor_id: vendorId, instansi_id: tenantId }).first();
     if (!row) {
         throw errValidate(TENDER_MSG.VENDOR_NOT_FOUND);
     }
@@ -218,7 +222,7 @@ async function assertVendorActive(
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'tender_undangan');
     await assertTable(knex, 'paket');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
     const { page, limit, offset } = parsePageLimit(params);
@@ -228,14 +232,11 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
         .join('paket as p', 'p.paket_id', 'tu.paket_id')
         .leftJoin('vendor as v', 'v.vendor_id', 'tu.vendor_id')
         .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
-        .where({ 'tu.tenant_id': tenantId });
+        .where({ 'tu.instansi_id': tenantId });
 
     if (ownData) {
         if (!ownVendorId) {
-            return {
-                summary: { role: 'vendor', own_vendor_id: null, total_partisipasi: 0 },
-                ...listResponse([], 0, page, limit),
-            };
+            throw errValidate(TENDER_MSG.OWN_VENDOR_MISSING);
         }
         q = q.andWhere({ 'tu.vendor_id': ownVendorId });
     }
@@ -276,16 +277,19 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Portal daftar paket published/berjalan (tanpa HPS untuk vendor). */
 async function paketPublikList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
+    if (ownData && !ownVendorId) {
+        throw errValidate(TENDER_MSG.OWN_VENDOR_MISSING);
+    }
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
 
     let q = knex('paket as p')
         .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
         .leftJoin('paket_detail as pd', 'pd.paket_id', 'p.paket_id')
-        .where({ 'p.tenant_id': tenantId })
+        .where('p.instansi_id', tenantId)
         .whereIn('p.paket_status', ['published', 'berjalan']);
 
     q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'm.metode_nama', 'm.metode_kode']);
@@ -315,7 +319,7 @@ async function paketPublikList(knex: Knex, ctx: Ctx, params: Record<string, unkn
         .select(...selectCols)) as Record<string, unknown>[];
 
     // Filter KBLI untuk vendor pada metode terbuka (sembunyikan yang tidak cocok).
-    if (ownData && ownVendorId) {
+    if (ownVendorId) {
         const vendorKbli = await fetchVendorKbli(knex, ownVendorId);
         rawRows = rawRows.filter((row) => {
             const open = isMetodeTerbuka(row.metode_kode, row.metode_nama);
@@ -346,7 +350,7 @@ async function undanganKirim(knex: Knex, ctx: Ctx, params: Record<string, unknow
     await assertTable(knex, 'tender_undangan');
     await assertTable(knex, 'paket');
     await assertTable(knex, 'vendor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const paket = await fetchPaketPublik(knex, tenantId, paketId);
 
@@ -355,7 +359,7 @@ async function undanganKirim(knex: Knex, ctx: Ctx, params: Record<string, unknow
     if (await knex.schema.hasTable('paket_request') && (await knex.schema.hasTable('request_vendor'))) {
         const uvRows = await knex('paket_request as pr')
             .join('request_vendor as rv', 'rv.request_id', 'pr.request_id')
-            .where({ 'pr.paket_id': paketId, 'pr.tenant_id': tenantId })
+            .where({ 'pr.paket_id': paketId })
             .select('rv.vendor_id');
         for (const r of uvRows) {
             const vid = String((r as { vendor_id?: unknown }).vendor_id ?? '').trim();
@@ -367,7 +371,7 @@ async function undanganKirim(knex: Knex, ctx: Ctx, params: Record<string, unknow
 
     // Paket berbasis Procurement Request: kandidat undangan dari penyedia yang dipilih di paket.
     if (await knex.schema.hasTable('paket_vendor')) {
-        const pvRows = await knex('paket_vendor').where({ paket_id: paketId, tenant_id: tenantId }).select('vendor_id');
+        const pvRows = await knex('paket_vendor').where({ paket_id: paketId }).select('vendor_id');
         for (const r of pvRows) {
             const vid = String((r as { vendor_id?: unknown }).vendor_id ?? '').trim();
             if (vid && !fromRequest.includes(vid)) {
@@ -419,7 +423,7 @@ async function undanganKirim(knex: Knex, ctx: Ctx, params: Record<string, unknow
         try {
             await knex('tender_undangan').insert({
                 tender_undangan_id: id,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 paket_id: paketId,
                 vendor_id: vendorId,
                 tender_undangan_sumber: 'undangan',
@@ -468,7 +472,7 @@ async function applyPaket(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     await assertTable(knex, 'tender_undangan');
     await assertTable(knex, 'paket');
     await assertTable(knex, 'vendor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const paketId = requireUuid(params.paket_id);
 
@@ -508,7 +512,7 @@ async function applyPaket(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     try {
         await knex('tender_undangan').insert({
             tender_undangan_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_id: paketId,
             vendor_id: vendorId,
             tender_undangan_sumber: 'apply',
@@ -536,18 +540,18 @@ async function applyPaket(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 /** Detail aanwijzing + ringkas presensi/Q&A. */
 async function aanwijzingGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'aanwijzing');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const aanwijzingId = parseOptionalUuid(params.aanwijzing_id);
     const paketTahapId = parseOptionalUuid(params.paket_tahap_id);
 
     let meeting: Record<string, unknown> | undefined;
     if (aanwijzingId) {
         meeting = (await knex('aanwijzing')
-            .where({ aanwijzing_id: aanwijzingId, tenant_id: tenantId })
+            .where({ aanwijzing_id: aanwijzingId, instansi_id: tenantId })
             .first()) as Record<string, unknown> | undefined;
     } else if (paketTahapId) {
         meeting = (await knex('aanwijzing')
-            .where({ paket_tahap_id: paketTahapId, tenant_id: tenantId })
+            .where({ paket_tahap_id: paketTahapId, instansi_id: tenantId })
             .first()) as Record<string, unknown> | undefined;
     } else {
         throw errValidate(TENDER_MSG.REQUIRED_FIELD);
@@ -558,7 +562,7 @@ async function aanwijzingGet(knex: Knex, ctx: Ctx, params: Record<string, unknow
         if (paketTahapId && (await knex.schema.hasTable('paket_tahap'))) {
             const tahap = await knex('paket_tahap as pt')
                 .leftJoin(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
-                .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId })
+                .where({ 'pt.paket_tahap_id': paketTahapId })
                 .select('pt.*', 't.tahap_kode', 't.tahap_nama')
                 .first();
             if (!tahap) {
@@ -577,11 +581,14 @@ async function aanwijzingGet(knex: Knex, ctx: Ctx, params: Record<string, unknow
     const mid = String(meeting.aanwijzing_id);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
+    if (ownData && !ownVendorId) {
+        throw errValidate(TENDER_MSG.OWN_VENDOR_MISSING);
+    }
 
     let presensiQ = knex('aanwijzing_presensi as ap')
         .leftJoin('vendor as v', 'v.vendor_id', 'ap.vendor_id')
-        .where({ 'ap.aanwijzing_id': mid, 'ap.tenant_id': tenantId });
-    if (ownData && ownVendorId) {
+        .where({ 'ap.aanwijzing_id': mid, 'ap.instansi_id': tenantId });
+    if (ownVendorId) {
         presensiQ = presensiQ.andWhere({ 'ap.vendor_id': ownVendorId });
     }
     const presensi = await presensiQ
@@ -595,8 +602,8 @@ async function aanwijzingGet(knex: Knex, ctx: Ctx, params: Record<string, unknow
 
     let tjQ = knex('aanwijzing_tanya_jawab as tj')
         .leftJoin('vendor as v', 'v.vendor_id', 'tj.vendor_id')
-        .where({ 'tj.aanwijzing_id': mid, 'tj.tenant_id': tenantId });
-    if (ownData && ownVendorId) {
+        .where({ 'tj.aanwijzing_id': mid, 'tj.instansi_id': tenantId });
+    if (ownVendorId) {
         tjQ = tjQ.andWhere({ 'tj.vendor_id': ownVendorId });
     }
     const tanyaJawab = await tjQ
@@ -632,12 +639,13 @@ async function aanwijzingGet(knex: Knex, ctx: Ctx, params: Record<string, unknow
 async function aanwijzingUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'aanwijzing');
     await assertTable(knex, 'paket_tahap');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketTahapId = requireUuid(params.paket_tahap_id);
 
-    const tahap = await knex('paket_tahap')
-        .where({ paket_tahap_id: paketTahapId, tenant_id: tenantId })
-        .first();
+    const tahap = await knex('paket_tahap as pt')
+        .join('paket as p', 'p.paket_id', 'pt.paket_id')
+        .where({ 'pt.paket_tahap_id': paketTahapId, 'p.instansi_id': tenantId })
+        .first('pt.*');
     if (!tahap) {
         throw errValidate(TENDER_MSG.TAHAP_NOT_FOUND);
     }
@@ -655,7 +663,7 @@ async function aanwijzingUpsert(knex: Knex, ctx: Ctx, params: Record<string, unk
     const now = knex.fn.now();
 
     const existing = await knex('aanwijzing')
-        .where({ paket_tahap_id: paketTahapId, tenant_id: tenantId })
+        .where({ paket_tahap_id: paketTahapId, instansi_id: tenantId })
         .first();
 
     if (existing) {
@@ -682,7 +690,7 @@ async function aanwijzingUpsert(knex: Knex, ctx: Ctx, params: Record<string, unk
     try {
         await knex('aanwijzing').insert({
             aanwijzing_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_tahap_id: paketTahapId,
             aanwijzing_jadwal: jadwal,
             aanwijzing_lokasi: lokasi,
@@ -706,10 +714,10 @@ async function aanwijzingUpsert(knex: Knex, ctx: Ctx, params: Record<string, unk
 async function aanwijzingPresensiSet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'aanwijzing_presensi');
     await assertTable(knex, 'aanwijzing');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const aanwijzingId = requireUuid(params.aanwijzing_id);
     const meeting = await knex('aanwijzing')
-        .where({ aanwijzing_id: aanwijzingId, tenant_id: tenantId })
+        .where({ aanwijzing_id: aanwijzingId, instansi_id: tenantId })
         .first();
     if (!meeting) {
         throw errValidate(TENDER_MSG.AANWIJZING_NOT_FOUND);
@@ -752,7 +760,7 @@ async function aanwijzingPresensiSet(knex: Knex, ctx: Ctx, params: Record<string
     try {
         await knex('aanwijzing_presensi').insert({
             aanwijzing_presensi_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             aanwijzing_id: aanwijzingId,
             vendor_id: vendorId,
             aanwijzing_presensi_hadir: hadir,
@@ -774,10 +782,10 @@ async function aanwijzingPresensiSet(knex: Knex, ctx: Ctx, params: Record<string
 async function aanwijzingTanyaInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'aanwijzing_tanya_jawab');
     await assertTable(knex, 'aanwijzing');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const aanwijzingId = requireUuid(params.aanwijzing_id);
     const meeting = await knex('aanwijzing')
-        .where({ aanwijzing_id: aanwijzingId, tenant_id: tenantId })
+        .where({ aanwijzing_id: aanwijzingId, instansi_id: tenantId })
         .first();
     if (!meeting) {
         throw errValidate(TENDER_MSG.AANWIJZING_NOT_FOUND);
@@ -797,7 +805,7 @@ async function aanwijzingTanyaInsert(knex: Knex, ctx: Ctx, params: Record<string
     const now = knex.fn.now();
     await knex('aanwijzing_tanya_jawab').insert({
         aanwijzing_tanya_jawab_id: id,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         aanwijzing_id: aanwijzingId,
         vendor_id: vendorId,
         aanwijzing_pertanyaan: pertanyaan,
@@ -817,12 +825,12 @@ async function aanwijzingTanyaInsert(knex: Knex, ctx: Ctx, params: Record<string
 /** Panitia jawab Q&A. */
 async function aanwijzingJawab(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'aanwijzing_tanya_jawab');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tjId = requireUuid(params.aanwijzing_tanya_jawab_id);
     const jawaban = requireText(params.aanwijzing_jawaban ?? params.jawaban, TENDER_MSG.JAWABAN_REQUIRED);
 
     const row = await knex('aanwijzing_tanya_jawab')
-        .where({ aanwijzing_tanya_jawab_id: tjId, tenant_id: tenantId })
+        .where({ aanwijzing_tanya_jawab_id: tjId, instansi_id: tenantId })
         .first();
     if (!row) {
         throw errValidate(TENDER_MSG.NOT_FOUND);
@@ -859,16 +867,19 @@ async function beautyContestList(knex: Knex, ctx: Ctx, params: Record<string, un
     if (!(await knex.schema.hasTable('beauty_contest'))) {
         return [];
     }
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketTahapId = parseOptionalUuid(params.paket_tahap_id);
     const paketId = parseOptionalUuid(params.paket_id);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
     const ownVendorId = ownData ? await resolveVendorId(knex, ctx.userId) : null;
+    if (ownData && !ownVendorId) {
+        throw errValidate(TENDER_MSG.OWN_VENDOR_MISSING);
+    }
 
     let q = knex('beauty_contest as bc')
         .leftJoin('vendor as v', 'v.vendor_id', 'bc.vendor_id')
         .leftJoin('paket_tahap as pt', 'pt.paket_tahap_id', 'bc.paket_tahap_id')
-        .where({ 'bc.tenant_id': tenantId });
+        .where({ 'bc.instansi_id': tenantId });
 
     if (paketTahapId) {
         q = q.andWhere({ 'bc.paket_tahap_id': paketTahapId });
@@ -876,7 +887,7 @@ async function beautyContestList(knex: Knex, ctx: Ctx, params: Record<string, un
         q = q.andWhere({ 'pt.paket_id': paketId });
     }
 
-    if (ownData && ownVendorId) {
+    if (ownVendorId) {
         q = q.andWhere({ 'bc.vendor_id': ownVendorId });
     }
 
@@ -899,13 +910,14 @@ async function beautyContestList(knex: Knex, ctx: Ctx, params: Record<string, un
 async function beautyContestUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'beauty_contest');
     await assertTable(knex, 'paket_tahap');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketTahapId = requireUuid(params.paket_tahap_id);
     const vendorId = requireUuid(params.vendor_id);
 
-    const tahap = await knex('paket_tahap')
-        .where({ paket_tahap_id: paketTahapId, tenant_id: tenantId })
-        .first();
+    const tahap = await knex('paket_tahap as pt')
+        .join('paket as p', 'p.paket_id', 'pt.paket_id')
+        .where({ 'pt.paket_tahap_id': paketTahapId, 'p.instansi_id': tenantId })
+        .first('pt.*');
     if (!tahap) {
         throw errValidate(TENDER_MSG.TAHAP_NOT_FOUND);
     }
@@ -944,7 +956,7 @@ async function beautyContestUpsert(knex: Knex, ctx: Ctx, params: Record<string, 
     try {
         await knex('beauty_contest').insert({
             beauty_contest_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_tahap_id: paketTahapId,
             vendor_id: vendorId,
             beauty_contest_jadwal: jadwal,
@@ -967,12 +979,12 @@ async function beautyContestUpsert(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Isi skor BC ≥ 0. */
 async function beautyContestSkor(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'beauty_contest');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.beauty_contest_id);
     const skor = requireSkorNonNegatif(params.beauty_contest_skor ?? params.skor);
 
     const row = await knex('beauty_contest')
-        .where({ beauty_contest_id: id, tenant_id: tenantId })
+        .where({ beauty_contest_id: id, instansi_id: tenantId })
         .first();
     if (!row) {
         throw errValidate(TENDER_MSG.NOT_FOUND);
@@ -993,10 +1005,9 @@ async function beautyContestSkor(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Picklist paket published/berjalan. */
 async function tenderPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
-    let q = knex('paket')
-        .where({ tenant_id: tenantId })
+    let q = knex('paket').where('instansi_id', tenantId)
         .whereIn('paket_status', ['published', 'berjalan']);
     q = applyKeywordIlike(q, keyword, ['paket_judul']);
     return q
@@ -1009,7 +1020,7 @@ async function tenderPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Picklist vendor active (+ opsional filter request). */
 async function tenderVendorPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
     const requestId = parseOptionalUuid(params.request_id);
     const paketId = parseOptionalUuid(params.paket_id);
@@ -1018,7 +1029,7 @@ async function tenderVendorPicklist(knex: Knex, ctx: Ctx, params: Record<string,
     let filterRequest = requestId;
     if (!filterRequest && paketId && (await knex.schema.hasTable('paket_request'))) {
         const link = await knex('paket_request')
-            .where({ paket_id: paketId, tenant_id: tenantId })
+            .where({ paket_id: paketId })
             .first();
         filterRequest = parseOptionalUuid((link as { request_id?: unknown } | undefined)?.request_id);
     }
@@ -1028,7 +1039,7 @@ async function tenderVendorPicklist(knex: Knex, ctx: Ctx, params: Record<string,
             .join('vendor as v', 'v.vendor_id', 'uv.vendor_id')
             .where({
                 'uv.request_id': filterRequest,
-                'uv.tenant_id': tenantId,
+                'uv.instansi_id': tenantId,
                 'v.vendor_status': 'active',
             });
         q = applyKeywordIlike(q, keyword, ['v.vendor_nama', 'v.vendor_npwp']);
@@ -1039,7 +1050,7 @@ async function tenderVendorPicklist(knex: Knex, ctx: Ctx, params: Record<string,
             .select('v.vendor_id', 'v.vendor_nama', 'v.vendor_npwp', 'v.vendor_status');
     }
 
-    let q = knex('vendor').where({ tenant_id: tenantId, vendor_status: 'active' });
+    let q = knex('vendor').where({ instansi_id: tenantId, vendor_status: 'active' });
     q = applyKeywordIlike(q, keyword, ['vendor_nama', 'vendor_npwp']);
     return q
         .clone()

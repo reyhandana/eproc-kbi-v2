@@ -3,7 +3,6 @@
  */
 
 import type { Knex } from 'knex';
-import { CONTRACT_MSG } from './eprocContractHelpers.js';
 import {
     BULAN_INDONESIA,
     COMPLETED_CONTRACT_STATUSES,
@@ -30,7 +29,8 @@ import {
     type StatusSlice,
     type VendorScoreRow,
 } from './eprocContractDashboardHelpers.js';
-import { isVendorActor, ownVendorId, tenantOf, type TahapCtx } from './eprocTahapContext.js';
+import { CONTRACT_MSG } from './eprocContractHelpers.js';
+import { instansiOf, isVendorActor, requireOwnVendorId, type TahapCtx } from './eprocTahapContext.js';
 import { errValidate } from './fwUserFacingErrors.js';
 
 /** Context dispatcher yang dipakai lingkup tenant. */
@@ -66,9 +66,9 @@ const VERIFIED_SQL = `(
     FROM progress_verification v
     INNER JOIN progress_report pr
         ON pr.progress_report_id = v.progress_report_id
-       AND pr.tenant_id = v.tenant_id
+       AND pr.instansi_id = v.instansi_id
     WHERE pr.contract_milestone_id = m.contract_milestone_id
-      AND pr.tenant_id = m.tenant_id
+      AND pr.instansi_id = m.instansi_id
       AND pr.progress_report_status = 'approved'
 )`;
 
@@ -83,7 +83,7 @@ async function memberOf(knex: Knex, userId: string, groups: readonly string[]): 
 async function resolveScope(knex: Knex, userId: string): Promise<Scope> {
     if (await memberOf(knex, userId, BROAD_GROUPS)) return { kind: 'tenant' };
     if (await isVendorActor(knex, userId)) {
-        return { kind: 'vendor', vendorId: (await ownVendorId(knex, userId)) ?? '' };
+        return { kind: 'vendor', vendorId: await requireOwnVendorId(knex, userId, CONTRACT_MSG.VENDOR_UNLINKED) };
     }
     if (await memberOf(knex, userId, ['contract-owner'])) {
         return { kind: 'pic', userId };
@@ -106,7 +106,7 @@ function applyScope(q: Knex.QueryBuilder, scope: Scope, hasPic: boolean): Knex.Q
 
 /** Query kontrak dalam lingkup. */
 function scopedContracts(knex: Knex, tenantId: string, scope: Scope, hasPic: boolean): Knex.QueryBuilder {
-    return applyScope(knex('contract as c').where('c.tenant_id', tenantId), scope, hasPic);
+    return applyScope(knex('contract as c').where('c.instansi_id', tenantId), scope, hasPic);
 }
 
 /** Gabung tabel anak ke kontrak dalam lingkup. */
@@ -120,8 +120,8 @@ function joinScoped(
     return applyScope(
         q
             .join('contract as c', `${childAlias}.contract_id`, 'c.contract_id')
-            .where(`${childAlias}.tenant_id`, tenantId)
-            .where('c.tenant_id', tenantId),
+            .where(`${childAlias}.instansi_id`, tenantId)
+            .where('c.instansi_id', tenantId),
         scope,
         hasPic,
     );
@@ -758,7 +758,7 @@ export async function getContractDashboardSummaryLive(
     if (!(await knex.schema.hasTable('contract'))) {
         throw errValidate(CONTRACT_MSG.NOT_AVAILABLE);
     }
-    const tenantId = await tenantOf(knex, ctx as unknown as TahapCtx, params);
+    const tenantId = await instansiOf(knex, ctx as unknown as TahapCtx, params);
     const hasPic = await knex.schema.hasColumn('contract', 'pic_user_id');
     const hasTitle = await knex.schema.hasColumn('contract', 'contract_title');
     const hasCurrent = await knex.schema.hasColumn('contract', 'current_value');

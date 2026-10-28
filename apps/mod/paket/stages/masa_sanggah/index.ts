@@ -43,7 +43,7 @@ function createSanggahStageBase(): StageModule {
 
             const row = await ctx
                 .knex('sanggah')
-                .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                 .whereIn('sanggah_status', ['diajukan', 'diproses'])
                 .count('* as c')
                 .first();
@@ -76,12 +76,12 @@ function createSanggahStageBase(): StageModule {
 
             const totalRow = await ctx
                 .knex('sanggah')
-                .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                 .count('* as c')
                 .first();
             const openRow = await ctx
                 .knex('sanggah')
-                .where({ paket_id: ctx.paketId, tenant_id: ctx.tenantId })
+                .where({ paket_id: ctx.paketId, instansi_id: ctx.tenantId })
                 .whereIn('sanggah_status', ['diajukan', 'diproses'])
                 .count('* as c')
                 .first();

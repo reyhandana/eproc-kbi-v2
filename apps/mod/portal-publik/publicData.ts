@@ -25,11 +25,11 @@ export async function resolvePortalTenant(knex: Knex): Promise<string | null> {
     if (!(await knex.schema.hasTable('tenant_config'))) {
         return null;
     }
-    const rows = (await knex('tenant_config').select('tenant_id').limit(2)) as { tenant_id: string }[];
+    const rows = (await knex('tenant_config').select('instansi_id').limit(2)) as { instansi_id: string }[];
     if (rows.length !== 1) {
         return null;
     }
-    return parsePublicTenantId(String(rows[0]?.tenant_id ?? ''));
+    return parsePublicTenantId(String(rows[0]?.instansi_id ?? ''));
 }
 
 /** Angka dari `count`. */
@@ -71,8 +71,8 @@ async function pengadaanQuery(knex: Knex, tenantId: string): Promise<{ q: Knex.Q
     }
     let q = knex('paket_pengumuman as pg')
         .join('paket as p', 'p.paket_id', 'pg.paket_id')
-        .where('pg.tenant_id', tenantId)
-        .where('p.tenant_id', tenantId)
+        
+        .where('p.instansi_id', tenantId)
         .where('pg.pengumuman_status', 'diterbitkan')
         .whereNull('pg.pengumuman_ditarik_pada');
     q = q.innerJoin('md_metode as m', 'm.metode_id', 'p.metode_id');
@@ -183,15 +183,15 @@ function beritaPublikQuery(knex: Knex, tenantId: string, sumber: 'berita' | 'fw_
     }
     return knex('berita as b')
         .leftJoin('berita_kategori as k', function joinKategori() {
-            this.on('k.berita_kategori_id', 'b.berita_kategori_id').andOn('k.tenant_id', 'b.tenant_id');
+            this.on('k.berita_kategori_id', 'b.berita_kategori_id').andOn('k.instansi_id', 'b.instansi_id');
         })
-        .where('b.tenant_id', tenantId)
+        .where('b.instansi_id', tenantId)
         .where('b.berita_status', 'terbit')
         .whereExists(function publik() {
             this.select(knex.raw('1'))
                 .from('berita_audiens as a')
                 .whereRaw('a.berita_id = b.berita_id')
-                .where('a.tenant_id', tenantId)
+                .where('a.instansi_id', tenantId)
                 .where('a.berita_audiens_jenis', 'publik');
         })
         .where((b) => {
@@ -303,8 +303,8 @@ export async function listBlacklist(knex: Knex, tenantId: string | null, params:
     }
     let q = knex('vendor_blacklist as b')
         .join('vendor as v', 'v.vendor_id', 'b.vendor_id')
-        .where('b.tenant_id', tenantId)
-        .where('v.tenant_id', tenantId)
+        .where('b.instansi_id', tenantId)
+        .where('v.instansi_id', tenantId)
         .where('b.vendor_blacklist_status', 'active')
         .where('b.vendor_blacklist_mulai', '<=', knex.raw('CURRENT_DATE'))
         .where((b) => {
@@ -339,7 +339,7 @@ async function countVendorAktif(knex: Knex, tenantId: string): Promise<number> {
     if (!(await knex.schema.hasTable('vendor'))) {
         return 0;
     }
-    const row = await knex('vendor').where({ tenant_id: tenantId, vendor_status: 'active' }).countDistinct('vendor_id as c').first();
+    const row = await knex('vendor').where({ instansi_id: tenantId, vendor_status: 'active' }).countDistinct('vendor_id as c').first();
     return countValue(row);
 }
 

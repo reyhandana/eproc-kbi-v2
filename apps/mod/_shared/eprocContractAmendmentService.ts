@@ -13,7 +13,7 @@ import {
 } from './eprocContractAmendmentHelpers.js';
 import { mapLegacyContractStatus } from './eprocContractHelpers.js';
 import type { Ctx } from './eprocContractService.js';
-import { isVendorActor, ownVendorId, requireUuid, tenantOf, type TahapCtx } from './eprocTahapContext.js';
+import { instansiOf, isVendorActor, requireOwnVendorId, requireUuid, type TahapCtx } from './eprocTahapContext.js';
 import { errRbac, errValidate } from './fwUserFacingErrors.js';
 
 /** Batas baris yang dilihat aktor, selaras hub kontrak. */
@@ -132,8 +132,8 @@ async function loadColumns(knex: Knex): Promise<AmendmentColumns> {
 async function resolveScope(knex: Knex, ctx: Ctx): Promise<AmendmentScope> {
     if (await hasAnyGroup(knex, ctx.userId, BROAD_GROUPS)) return { kind: 'tenant' };
     if (await isVendorActor(knex, ctx.userId)) {
-        const vendorId = await ownVendorId(knex, ctx.userId);
-        return { kind: 'vendor', vendorId: vendorId ?? '' };
+        const vendorId = await requireOwnVendorId(knex, ctx.userId, AMENDMENT_MSG.VENDOR_UNLINKED);
+        return { kind: 'vendor', vendorId };
     }
     if (await hasGroup(knex, ctx.userId, 'contract-owner')) return { kind: 'pic', userId: ctx.userId };
     return { kind: 'tenant' };
@@ -162,18 +162,18 @@ function outOfScopeError(scope: AmendmentScope): Error {
 /** Header satu kontrak dalam lingkup. `lock` menahan baris sampai transaksi selesai. */
 async function fetchScopedContract(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
     scope: AmendmentScope,
     hasPic: boolean,
     lock: boolean,
 ): Promise<Record<string, unknown>> {
-    let q = knex('contract as c').where({ 'c.tenant_id': tenantId, 'c.contract_id': contractId });
+    let q = knex('contract as c').where({ 'c.instansi_id': instansiId, 'c.contract_id': contractId });
     q = applyScope(q, scope, hasPic);
     if (lock) q = q.forUpdate();
     const row = (await q.select('c.*').first()) as Record<string, unknown> | undefined;
     if (row) return row;
-    const exists = await knex('contract').where({ tenant_id: tenantId, contract_id: contractId }).first('contract_id');
+    const exists = await knex('contract').where({ instansi_id: instansiId, contract_id: contractId }).first('contract_id');
     if (exists) throw outOfScopeError(scope);
     throw errValidate(AMENDMENT_MSG.NOT_FOUND);
 }
@@ -191,11 +191,11 @@ function readCurrentValue(row: Record<string, unknown>, hasCurrent: boolean): { 
 }
 
 /** Nomor AMD-tahun-urut bila pengguna tidak mengisi. */
-async function nextAmendmentNumber(knex: Knex, tenantId: string, contractId: string): Promise<string> {
+async function nextAmendmentNumber(knex: Knex, instansiId: string, contractId: string): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `AMD-${year}-`;
     const rows = (await knex('contract_amendment')
-        .where({ tenant_id: tenantId, contract_id: contractId })
+        .where({ instansi_id: instansiId, contract_id: contractId })
         .where('contract_amendment_nomor', 'like', `${prefix}%`)
         .select('contract_amendment_nomor')) as { contract_amendment_nomor?: string }[];
     let max = 0;
@@ -207,11 +207,11 @@ async function nextAmendmentNumber(knex: Knex, tenantId: string, contractId: str
 }
 
 /** Id baris anak kontrak. Kosong bila tabel belum ada — tidak pernah dihapus di sini. */
-async function loadHistoryRows(knex: Knex, table: string, idCol: string, tenantId: string, contractId: string): Promise<Record<string, unknown>[]> {
+async function loadHistoryRows(knex: Knex, table: string, idCol: string, instansiId: string, contractId: string): Promise<Record<string, unknown>[]> {
     if (!(await knex.schema.hasTable(table))) return [];
     if (!(await knex.schema.hasColumn(table, 'contract_id'))) return [];
     if (!(await knex.schema.hasColumn(table, idCol))) return [];
-    return (await knex(table).where({ tenant_id: tenantId, contract_id: contractId }).select(idCol)) as Record<string, unknown>[];
+    return (await knex(table).where({ instansi_id: instansiId, contract_id: contractId }).select(idCol)) as Record<string, unknown>[];
 }
 
 /** Jadwal milestone atau termin yang boleh digeser tanggalnya. */
@@ -220,40 +220,41 @@ async function loadSchedule(
     table: string,
     idCol: string,
     dueCol: string,
-    tenantId: string,
+    instansiId: string,
     contractId: string,
 ): Promise<AmendmentScheduleRow[]> {
     if (!(await knex.schema.hasTable(table))) return [];
-    const rows = (await knex(table).where({ tenant_id: tenantId, contract_id: contractId }).select(idCol, dueCol)) as Record<string, unknown>[];
+    const rows = (await knex(table).where({ instansi_id: instansiId, contract_id: contractId }).select(idCol, dueCol)) as Record<string, unknown>[];
     return rows.map((row) => ({ id: String(row[idCol]), due: isoDay(row[dueCol]) }));
 }
 
 /** Jumlah pembayaran berstatus lunas. Tagihan yang belum lunas tidak mengurangi ruang nilai. */
-async function sumPaid(knex: Knex, tenantId: string, contractId: string): Promise<number> {
+async function sumPaid(knex: Knex, instansiId: string, contractId: string): Promise<number> {
     if (!(await knex.schema.hasTable('payment_transaction'))) return 0;
     const row = (await knex('payment_transaction')
-        .where({ tenant_id: tenantId, contract_id: contractId, payment_transaction_status: 'paid' })
+        .where({ instansi_id: instansiId, contract_id: contractId, payment_transaction_status: 'paid' })
         .sum({ total: 'payment_transaction_nilai' })
         .first()) as { total?: unknown } | undefined;
     return num(row?.total);
 }
 
 /** Kunci transaksi agar dua nomor addendum tidak bentrok. */
-async function lockAmendmentSeries(knex: Knex, tenantId: string, contractId: string): Promise<void> {
-    await knex.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`contract-amendment:${tenantId}:${contractId}`]);
+async function lockAmendmentSeries(knex: Knex, instansiId: string, contractId: string): Promise<void> {
+    await knex.raw('SELECT pg_advisory_xact_lock(hashtext(?))', [`contract-amendment:${instansiId}:${contractId}`]);
 }
 
 /** Daftar addendum satu kontrak. Kosong bila tabel belum ada. */
 export async function amendmentList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertContractTable(knex);
     if (!(await knex.schema.hasTable('contract_amendment'))) return [];
-    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
+    const configTenantId = await instansiOf(knex, ctx as TahapCtx, params);
+    const instansiId = await instansiOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const contractId = requireUuid(params.contract_id, AMENDMENT_MSG.NOT_FOUND);
-    await fetchScopedContract(knex, tenantId, contractId, scope, columns.pic, false);
+    await fetchScopedContract(knex, instansiId, contractId, scope, columns.pic, false);
     return knex('contract_amendment')
-        .where({ tenant_id: tenantId, contract_id: contractId })
+        .where({ instansi_id: instansiId, contract_id: contractId })
         .orderBy('created_at', 'desc')
         .limit(100);
 }
@@ -263,7 +264,8 @@ export async function amendmentSubmit(knex: Knex, ctx: Ctx, params: Record<strin
     await assertContractTable(knex);
     await assertAmendmentTable(knex);
     await assertGroups(knex, ctx.userId, SUBMIT_GROUPS, AMENDMENT_MSG.SUBMIT_DENIED);
-    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
+    const configTenantId = await instansiOf(knex, ctx as TahapCtx, params);
+    const instansiId = await instansiOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     if (scope.kind === 'vendor') throw errRbac(AMENDMENT_MSG.VENDOR);
     const columns = await loadColumns(knex);
@@ -271,12 +273,12 @@ export async function amendmentSubmit(knex: Knex, ctx: Ctx, params: Record<strin
     const input = parseAmendmentSubmit(params);
 
     const savedId = await knex.transaction(async (trx) => {
-        await lockAmendmentSeries(trx, tenantId, contractId);
-        const row = await fetchScopedContract(trx, tenantId, contractId, scope, columns.pic, true);
+        await lockAmendmentSeries(trx, instansiId, contractId);
+        const row = await fetchScopedContract(trx, instansiId, contractId, scope, columns.pic, true);
         const status = mapLegacyContractStatus(String(row.contract_status ?? ''));
         if (!canAmendContractStatus(status)) throw errValidate(AMENDMENT_MSG.CONTRACT_PHASE);
         const nilai = readCurrentValue(row, columns.current);
-        const nomor = input.nomor ?? await nextAmendmentNumber(trx, tenantId, contractId);
+        const nomor = input.nomor ?? await nextAmendmentNumber(trx, instansiId, contractId);
         const jadwal = {
             end_date: input.selesai,
             milestones: input.milestones,
@@ -284,7 +286,7 @@ export async function amendmentSubmit(knex: Knex, ctx: Ctx, params: Record<strin
         };
         try {
             const inserted = await trx('contract_amendment').insert({
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 contract_id: contractId,
                 contract_amendment_nomor: nomor,
                 contract_amendment_alasan: input.alasan,
@@ -301,7 +303,7 @@ export async function amendmentSubmit(knex: Knex, ctx: Ctx, params: Record<strin
             const id = insertedId(inserted, 'contract_amendment_id');
             if (await trx.schema.hasTable('audit_log')) {
                 await writeAudit(trx, {
-                    tenantId,
+                    tenantId: configTenantId,
                     entity: 'contract_amendment',
                     id,
                     action: 'submit',
@@ -334,7 +336,8 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
     await assertContractTable(knex);
     await assertAmendmentTable(knex);
     await assertGroups(knex, ctx.userId, APPROVE_GROUPS, AMENDMENT_MSG.DECIDE_DENIED);
-    const tenantId = await tenantOf(knex, ctx as TahapCtx, params);
+    const configTenantId = await instansiOf(knex, ctx as TahapCtx, params);
+    const instansiId = await instansiOf(knex, ctx as TahapCtx, params);
     const scope = await resolveScope(knex, ctx);
     if (scope.kind === 'vendor') throw errRbac(AMENDMENT_MSG.VENDOR);
     const columns = await loadColumns(knex);
@@ -343,9 +346,9 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
     const decision = parseAmendmentDecision(params.keputusan ?? params.decision);
 
     const outcome = await knex.transaction(async (trx) => {
-        await fetchScopedContract(trx, tenantId, contractId, scope, columns.pic, true);
+        await fetchScopedContract(trx, instansiId, contractId, scope, columns.pic, true);
         const amendment = (await trx('contract_amendment')
-            .where({ tenant_id: tenantId, contract_id: contractId, contract_amendment_id: amendmentId })
+            .where({ instansi_id: instansiId, contract_id: contractId, contract_amendment_id: amendmentId })
             .forUpdate()
             .first()) as Record<string, unknown> | undefined;
         if (!amendment) throw errValidate(AMENDMENT_MSG.NOT_FOUND);
@@ -353,7 +356,7 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
 
         if (decision === 'reject') {
             await trx('contract_amendment')
-                .where({ tenant_id: tenantId, contract_amendment_id: amendmentId })
+                .where({ instansi_id: instansiId, contract_amendment_id: amendmentId })
                 .update({
                     contract_amendment_status: nextStatus,
                     decided_by: ctx.userId,
@@ -363,7 +366,7 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
                 });
             if (await trx.schema.hasTable('audit_log')) {
                 await writeAudit(trx, {
-                    tenantId,
+                    tenantId: configTenantId,
                     entity: 'contract_amendment',
                     id: amendmentId,
                     action: 'reject',
@@ -375,20 +378,20 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
             return { status: nextStatus, initial_value: null as number | null, current_value: null as number | null, dampak: null };
         }
 
-        const row = await fetchScopedContract(trx, tenantId, contractId, scope, columns.pic, true);
+        const row = await fetchScopedContract(trx, instansiId, contractId, scope, columns.pic, true);
         const status = mapLegacyContractStatus(String(row.contract_status ?? ''));
         if (!canAmendContractStatus(status)) throw errValidate(AMENDMENT_MSG.CONTRACT_PHASE);
         const nilai = readCurrentValue(row, columns.current);
         const schedule = readAmendmentSchedule(amendment.contract_amendment_jadwal);
-        const payments = await loadHistoryRows(trx, 'payment_transaction', 'payment_transaction_id', tenantId, contractId);
-        const progress = await loadHistoryRows(trx, 'progress_report', 'progress_report_id', tenantId, contractId);
-        const invoices = await loadHistoryRows(trx, 'payment_request', 'payment_request_id', tenantId, contractId);
-        const bast = await loadHistoryRows(trx, 'bast', 'bast_id', tenantId, contractId);
-        const versions = await loadHistoryRows(trx, 'contract_version', 'contract_version_id', tenantId, contractId);
+        const payments = await loadHistoryRows(trx, 'payment_transaction', 'payment_transaction_id', instansiId, contractId);
+        const progress = await loadHistoryRows(trx, 'progress_report', 'progress_report_id', instansiId, contractId);
+        const invoices = await loadHistoryRows(trx, 'payment_request', 'payment_request_id', instansiId, contractId);
+        const bast = await loadHistoryRows(trx, 'bast', 'bast_id', instansiId, contractId);
+        const versions = await loadHistoryRows(trx, 'contract_version', 'contract_version_id', instansiId, contractId);
         const history: AmendmentHistory = { payments, progress, invoices, bast, versions };
-        const milestones = await loadSchedule(trx, 'contract_milestone', 'contract_milestone_id', 'contract_milestone_jatuh_tempo', tenantId, contractId);
-        const terms = await loadSchedule(trx, 'contract_payment_term', 'contract_payment_term_id', 'contract_payment_term_jatuh_tempo', tenantId, contractId);
-        const paidAmount = await sumPaid(trx, tenantId, contractId);
+        const milestones = await loadSchedule(trx, 'contract_milestone', 'contract_milestone_id', 'contract_milestone_jatuh_tempo', instansiId, contractId);
+        const terms = await loadSchedule(trx, 'contract_payment_term', 'contract_payment_term_id', 'contract_payment_term_jatuh_tempo', instansiId, contractId);
+        const paidAmount = await sumPaid(trx, instansiId, contractId);
         const effect = applyApprovedAmendment({
             initialValue: nilai.initial,
             currentValue: nilai.current,
@@ -410,13 +413,13 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
             updated_at: trx.fn.now(),
         };
         if (columns.selesai && schedule.endDate) contractPatch.contract_selesai = effect.endDate;
-        await trx('contract').where({ tenant_id: tenantId, contract_id: contractId }).update(contractPatch);
+        await trx('contract').where({ instansi_id: instansiId, contract_id: contractId }).update(contractPatch);
 
         for (const item of effect.milestones) {
             const before = milestones.find((rowDue) => rowDue.id === item.id);
             if (!before || before.due === item.due) continue;
             await trx('contract_milestone')
-                .where({ tenant_id: tenantId, contract_id: contractId, contract_milestone_id: item.id })
+                .where({ instansi_id: instansiId, contract_id: contractId, contract_milestone_id: item.id })
                 .update({
                     contract_milestone_jatuh_tempo: item.due,
                     updated_by: ctx.userId,
@@ -427,7 +430,7 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
             const before = terms.find((rowDue) => rowDue.id === item.id);
             if (!before || before.due === item.due) continue;
             await trx('contract_payment_term')
-                .where({ tenant_id: tenantId, contract_id: contractId, contract_payment_term_id: item.id })
+                .where({ instansi_id: instansiId, contract_id: contractId, contract_payment_term_id: item.id })
                 .update({
                     contract_payment_term_jatuh_tempo: item.due,
                     updated_by: ctx.userId,
@@ -448,7 +451,7 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
             version_count: effect.impact.versionCount,
         };
         await trx('contract_amendment')
-            .where({ tenant_id: tenantId, contract_amendment_id: amendmentId })
+            .where({ instansi_id: instansiId, contract_amendment_id: amendmentId })
             .update({
                 contract_amendment_status: nextStatus,
                 contract_amendment_dampak: trx.raw('?::jsonb', [JSON.stringify(dampak)]),
@@ -459,7 +462,7 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
             });
         if (await trx.schema.hasTable('audit_log')) {
             await writeAudit(trx, {
-                tenantId,
+                tenantId: configTenantId,
                 entity: 'contract_amendment',
                 id: amendmentId,
                 action: 'approve',
@@ -468,7 +471,7 @@ export async function amendmentApprove(knex: Knex, ctx: Ctx, params: Record<stri
                 userId: ctx.userId,
             });
             await writeAudit(trx, {
-                tenantId,
+                tenantId: configTenantId,
                 entity: 'contract',
                 id: contractId,
                 action: 'amend',

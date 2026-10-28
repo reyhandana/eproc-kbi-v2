@@ -60,16 +60,14 @@ async function insertUserInstansi(knex: Knex, _ctx: Ctx, params: Record<string, 
     const instansiId = uuidOrNull(params.instansi_id);
     if (!userId) throw errValidate(STRUKTUR_MSG.USER_REQUIRED);
     if (!instansiId) throw errValidate(STRUKTUR_MSG.INSTANSI_ID_REQUIRED);
-    const inst = (await knex(STR_TABLE.instansi).where({ instansi_id: instansiId }).first('tenant_id')) as
-        | { tenant_id?: string }
+    const inst = (await knex(STR_TABLE.instansi).where({ instansi_id: instansiId }).first('instansi_id')) as
+        | { instansi_id?: string }
         | undefined;
-    if (!inst?.tenant_id) throw errValidate('Instansi tidak ditemukan.');
-    const tenantId = String(inst.tenant_id);
+    if (!inst?.instansi_id) throw errValidate('Instansi tidak ditemukan.');
     await knex(STR_TABLE.userInstansi)
         .insert({
             user_id: userId,
             instansi_id: instansiId,
-            tenant_id: tenantId,
             created_at: knex.fn.now(),
             updated_at: knex.fn.now(),
         })

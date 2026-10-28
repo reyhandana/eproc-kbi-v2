@@ -3,7 +3,7 @@ import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
     userJabatanListForModule,
 } from '../_shared/eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
@@ -30,10 +30,10 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** Tenant konfigurasi dari penempatan jabatan aktif. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch (e) {
         if (e && typeof e === 'object' && 'code' in e) {
             throw e;
@@ -119,7 +119,7 @@ async function fetchPaket(
     paketId: string,
 ): Promise<Record<string, unknown>> {
     await assertTable(knex, 'paket');
-    const row = await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first();
+    const row = await knex('paket').where({ paket_id: paketId }).first();
     if (!row) {
         throw errValidate(PENETAPAN_MSG.PAKET_NOT_FOUND);
     }
@@ -135,7 +135,7 @@ async function fetchEvaluasiHasilRows(
     await assertTable(knex, 'evaluasi_hasil');
     const rows = await knex('evaluasi_hasil as eh')
         .leftJoin('vendor as v', 'v.vendor_id', 'eh.vendor_id')
-        .where({ 'eh.tenant_id': tenantId, 'eh.paket_id': paketId })
+        .where({ 'eh.instansi_id': tenantId, 'eh.paket_id': paketId })
         .orderBy('eh.evaluasi_hasil_rank', 'asc')
         .select(
             'eh.evaluasi_hasil_id',
@@ -186,7 +186,7 @@ function parseDasarRanking(raw: unknown): unknown {
 
 /** Ringkasan modul + list penetapan paginasi. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
 
@@ -194,14 +194,14 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     let picAktifCount = 0;
     if (await knex.schema.hasTable('penetapan')) {
         const row = await knex('penetapan')
-            .where({ tenant_id: tenantId })
+            .where({ instansi_id: tenantId })
             .count('* as c')
             .first();
         penetapanCount = Number((row as { c?: unknown })?.c ?? 0);
     }
     if (await knex.schema.hasTable('pic')) {
         const row = await knex('pic')
-            .where({ tenant_id: tenantId, pic_status: 'aktif' })
+            .where({ instansi_id: tenantId, pic_status: 'aktif' })
             .count('* as c')
             .first();
         picAktifCount = Number((row as { c?: unknown })?.c ?? 0);
@@ -217,7 +217,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     let q = knex('penetapan as pn')
         .leftJoin('paket as p', 'p.paket_id', 'pn.paket_id')
         .leftJoin('vendor as v', 'v.vendor_id', 'pn.vendor_id_pemenang')
-        .where({ 'pn.tenant_id': tenantId });
+        .where({ 'pn.instansi_id': tenantId });
     q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'v.vendor_nama', 'pn.penetapan_status']);
 
     const countRow = await q.clone().countDistinct('pn.penetapan_id as c').first();
@@ -251,7 +251,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Daftar penetapan (filter paket opsional). */
 async function penetapanList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'penetapan');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const paketId = parseOptionalUuid(params.paket_id);
@@ -260,7 +260,7 @@ async function penetapanList(knex: Knex, ctx: Ctx, params: Record<string, unknow
     let q = knex('penetapan as pn')
         .leftJoin('paket as p', 'p.paket_id', 'pn.paket_id')
         .leftJoin('vendor as v', 'v.vendor_id', 'pn.vendor_id_pemenang')
-        .where({ 'pn.tenant_id': tenantId });
+        .where({ 'pn.instansi_id': tenantId });
 
     if (paketId) {
         q = q.andWhere({ 'pn.paket_id': paketId });
@@ -295,7 +295,7 @@ async function penetapanList(knex: Knex, ctx: Ctx, params: Record<string, unknow
 /** Detail penetapan + dasar ranking. */
 async function penetapanGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'penetapan');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const penetapanId = parseOptionalUuid(params.penetapan_id);
     const paketId = parseOptionalUuid(params.paket_id);
 
@@ -306,7 +306,7 @@ async function penetapanGet(knex: Knex, ctx: Ctx, params: Record<string, unknown
     let q = knex('penetapan as pn')
         .leftJoin('paket as p', 'p.paket_id', 'pn.paket_id')
         .leftJoin('vendor as v', 'v.vendor_id', 'pn.vendor_id_pemenang')
-        .where({ 'pn.tenant_id': tenantId });
+        .where({ 'pn.instansi_id': tenantId });
 
     if (penetapanId) {
         q = q.andWhere({ 'pn.penetapan_id': penetapanId });
@@ -317,7 +317,7 @@ async function penetapanGet(knex: Knex, ctx: Ctx, params: Record<string, unknown
     const row = await q
         .select(
             'pn.penetapan_id',
-            'pn.tenant_id',
+            'pn.instansi_id',
             'pn.paket_id',
             'pn.vendor_id_pemenang',
             'pn.penetapan_dasar_ranking',
@@ -347,7 +347,7 @@ async function penetapanGet(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** Ajukan/ubah rekomendasi pemenang — wajib evaluasi_hasil untuk vendor. */
 async function penetapanRekomendasi(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'penetapan');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id_pemenang, PENETAPAN_MSG.VENDOR_REQUIRED);
     await fetchPaket(knex, tenantId, paketId);
@@ -359,7 +359,7 @@ async function penetapanRekomendasi(knex: Knex, ctx: Ctx, params: Record<string,
     const now = new Date();
 
     const existing = await knex('penetapan')
-        .where({ paket_id: paketId, tenant_id: tenantId })
+        .where({ paket_id: paketId, instansi_id: tenantId })
         .first();
 
     try {
@@ -402,7 +402,7 @@ async function penetapanRekomendasi(knex: Knex, ctx: Ctx, params: Record<string,
         const id = randomUUID();
         await knex('penetapan').insert({
             penetapan_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_id: paketId,
             vendor_id_pemenang: vendorId,
             penetapan_dasar_ranking: JSON.stringify(dasar),
@@ -437,7 +437,7 @@ async function penetapanRekomendasi(knex: Knex, ctx: Ctx, params: Record<string,
 /** Tetapkan pemenang — wajib ada evaluasi_hasil paket; tidak dari lelang otomatis. */
 async function penetapanTetapkan(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'penetapan');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const penetapanId = parseOptionalUuid(params.penetapan_id);
     const paketIdParam = parseOptionalUuid(params.paket_id);
 
@@ -445,7 +445,7 @@ async function penetapanTetapkan(knex: Knex, ctx: Ctx, params: Record<string, un
         throw errValidate(PENETAPAN_MSG.REQUIRED_FIELD);
     }
 
-    let q = knex('penetapan').where({ tenant_id: tenantId });
+    let q = knex('penetapan').where({ instansi_id: tenantId });
     if (penetapanId) {
         q = q.andWhere({ penetapan_id: penetapanId });
     } else {
@@ -503,7 +503,7 @@ async function penetapanTetapkan(knex: Knex, ctx: Ctx, params: Record<string, un
         const pics = await knex('pic')
             .where({
                 paket_id: row.paket_id,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 pic_status: 'aktif',
             })
             .select('user_id');
@@ -534,13 +534,13 @@ async function penetapanTetapkan(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Daftar PIC per paket. */
 async function picList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'pic');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
 
     return knex('pic as pc')
         .leftJoin('fw_users as u', 'u.user_id', 'pc.user_id')
-        .where({ 'pc.tenant_id': tenantId, 'pc.paket_id': paketId })
+        .where({ 'pc.instansi_id': tenantId, 'pc.paket_id': paketId })
         .orderByRaw(
             `CASE WHEN pc.pic_status = 'aktif' THEN 0 ELSE 1 END ASC, pc.updated_at DESC`,
         )
@@ -558,7 +558,7 @@ async function picList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Assign / ganti PIC aktif — paling banyak satu aktif per paket. */
 async function picAssign(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'pic');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const userId = requireText(params.user_id, PENETAPAN_MSG.PIC_USER_REQUIRED);
     await fetchPaket(knex, tenantId, paketId);
@@ -578,7 +578,7 @@ async function picAssign(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
             await trx('pic')
                 .where({
                     paket_id: paketId,
-                    tenant_id: tenantId,
+                    instansi_id: tenantId,
                     pic_status: 'aktif',
                 })
                 .whereNot({ user_id: userId })
@@ -605,7 +605,7 @@ async function picAssign(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
             const id = randomUUID();
             await trx('pic').insert({
                 pic_id: id,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 paket_id: paketId,
                 user_id: userId,
                 pic_status: 'aktif',
@@ -652,10 +652,10 @@ async function picAssign(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
 /** Picklist paket untuk penetapan. */
 async function penetapanPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
 
-    let q = knex('paket as p').where({ 'p.tenant_id': tenantId });
+    let q = knex('paket as p').where('p.instansi_id', tenantId);
     q = applyKeywordIlike(q, keyword, ['p.paket_judul']);
 
     /** Sertakan flag punya evaluasi_hasil / penetapan bila tabel ada. */
@@ -672,14 +672,14 @@ async function penetapanPaketPicklist(knex: Knex, ctx: Ctx, params: Record<strin
     if (hasHasil) {
         selectCols.push(
             knex.raw(
-                `(EXISTS (SELECT 1 FROM evaluasi_hasil eh WHERE eh.paket_id = p.paket_id AND eh.tenant_id = p.tenant_id)) as punya_evaluasi_hasil`,
+                `(EXISTS (SELECT 1 FROM evaluasi_hasil eh WHERE eh.paket_id = p.paket_id)) as punya_evaluasi_hasil`,
             ),
         );
     }
     if (hasPenetapan) {
         selectCols.push(
             knex.raw(
-                `(SELECT pn.penetapan_status FROM penetapan pn WHERE pn.paket_id = p.paket_id AND pn.tenant_id = p.tenant_id LIMIT 1) as penetapan_status`,
+                `(SELECT pn.penetapan_status FROM penetapan pn WHERE pn.paket_id = p.paket_id LIMIT 1) as penetapan_status`,
             ),
         );
     }
@@ -689,7 +689,7 @@ async function penetapanPaketPicklist(knex: Knex, ctx: Ctx, params: Record<strin
 
 /** Picklist ranking evaluasi_hasil per paket. */
 async function penetapanHasilPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
     return fetchEvaluasiHasilRows(knex, tenantId, paketId);

@@ -34,7 +34,7 @@ export async function startVendorOnboarding(
 /** Instance approval terbaru untuk satu penyedia. */
 async function latestInstance(knex: Knex, tenantId: string, vendorId: string): Promise<Record<string, unknown> | undefined> {
     return (await knex('approval_instance')
-        .where({ tenant_id: tenantId, approval_instance_tipe_dokumen: VENDOR_TIPE_DOKUMEN, approval_instance_dokumen_id: vendorId })
+        .where({ instansi_id: tenantId, approval_instance_tipe_dokumen: VENDOR_TIPE_DOKUMEN, approval_instance_dokumen_id: vendorId })
         .orderBy('created_at', 'desc')
         .first()) as Record<string, unknown> | undefined;
 }
@@ -54,6 +54,7 @@ export async function syncVendorOnboarding(
         return vendor;
     }
     const vendorId = String(vendor.vendor_id);
+    const instansiId = String(vendor.instansi_id ?? '').trim();
     const instance = await latestInstance(knex, tenantId, vendorId);
     const mapped = instance ? mapOnboardingDecision(instance.approval_instance_status) : null;
     if (!instance || !mapped) {
@@ -62,14 +63,17 @@ export async function syncVendorOnboarding(
 
     // Aktor + catatan = tugas terakhir yang sudah diputuskan (termasuk delegasi/tautan publik).
     const last = (await knex('approval_tugas')
-        .where({ tenant_id: tenantId, approval_instance_id: instance.approval_instance_id })
+        .where({ instansi_id: tenantId, approval_instance_id: instance.approval_instance_id })
         .whereIn('approval_tugas_status', [...TUGAS_DIPUTUSKAN])
         .orderBy('updated_at', 'desc')
         .first()) as Record<string, unknown> | undefined;
     const approver = String(actorUserId ?? '').trim() || String(last?.updated_by ?? last?.approval_tugas_user_id ?? ctx.userId);
     const catatan = mapped.verifikasiStatus === 'approved' ? null : String(last?.approval_tugas_catatan ?? '').trim() || null;
 
-    await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).update({
+    if (!instansiId) {
+        return vendor;
+    }
+    await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
         vendor_status: mapped.vendorStatus,
         approved_by: mapped.vendorStatus === 'active' ? approver : null,
         updated_by: approver,
@@ -77,7 +81,7 @@ export async function syncVendorOnboarding(
     });
     await knex('vendor_verifikasi').insert({
         vendor_verifikasi_id: randomUUID(),
-        tenant_id: tenantId,
+        instansi_id: instansiId,
         vendor_id: vendorId,
         vendor_verifikasi_model: 'staged_onboarding',
         vendor_verifikasi_status: mapped.verifikasiStatus,
@@ -90,7 +94,7 @@ export async function syncVendorOnboarding(
     });
     await knex('vendor_riwayat').insert({
         vendor_riwayat_id: randomUUID(),
-        tenant_id: tenantId,
+        instansi_id: instansiId,
         vendor_id: vendorId,
         vendor_riwayat_kejadian: 'verifikasi',
         vendor_riwayat_catatan: `Onboarding bertahap: ${mapped.verifikasiStatus}${catatan ? ` — ${catatan}` : ''}`,

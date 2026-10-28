@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 import { writeAudit } from '../../_shared/eprocAudit.js';
 import { eprocNotify } from '../../_shared/eprocNotify.js';
-import { resolveActorTenantId } from '../../_shared/eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from '../../_shared/eprocRequestWorkContext.js';
 import { errValidate } from '../../_shared/fwUserFacingErrors.js';
 import { AANWIJZING_MSG } from './aanwijzing/helpers.js';
 import { requireUuid } from '../helpers.js';
@@ -14,14 +14,14 @@ export type DispatchCtx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant konfigurasi dari penempatan jabatan actor. */
-export async function tenantOf(
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+export async function instansiOf(
     knex: Knex,
     ctx: DispatchCtx,
     params: Record<string, unknown> = {},
 ): Promise<string> {
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch {
         throw errValidate(AANWIJZING_MSG.TENANT);
     }
@@ -74,7 +74,7 @@ export async function resolveActorVendor(knex: Knex, ctx: DispatchCtx, requested
 
 /** Pastikan penyedia aktif di tenant ini. */
 export async function assertVendorActive(knex: Knex, tenantId: string, vendorId: string): Promise<void> {
-    const v = (await knex('vendor').where({ vendor_id: vendorId, tenant_id: tenantId }).first('vendor_status')) as { vendor_status?: string } | undefined;
+    const v = (await knex('vendor').where({ vendor_id: vendorId, instansi_id: tenantId }).first('vendor_status')) as { vendor_status?: string } | undefined;
     if (!v || String(v.vendor_status ?? '').toLowerCase() !== 'active') {
         throw errValidate(AANWIJZING_MSG.VENDOR_INACTIVE);
     }

@@ -36,7 +36,7 @@ export async function resolveMetodeIdByKode(
         throw errValidate(MSG_METODE);
     }
     const row = (await knex(MD_TABLE.metode)
-        .where({ tenant_id: tenantId, metode_kode: kode })
+        .where({ instansi_id: tenantId, metode_kode: kode })
         .first('metode_id')) as { metode_id?: string } | undefined;
     const id = String(row?.metode_id ?? '').trim();
     if (!id) {

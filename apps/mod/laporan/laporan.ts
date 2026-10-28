@@ -4,7 +4,7 @@
 
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
     userJabatanListForModule,
 } from '../_shared/eprocRequestWorkContext.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
@@ -25,10 +25,10 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** Tenant konfigurasi dari penempatan jabatan aktif. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch (e) {
         if (e && typeof e === 'object' && 'code' in e) {
             throw e;
@@ -61,7 +61,7 @@ async function lapRequest(knex: Knex, tenantId: string, from: string, to: string
     if (!(await knex.schema.hasTable('request'))) {
         return { period: { from, to }, columns: ['status', 'jumlah', 'total_hps'], rows: [] };
     }
-    let q = knex('request').where({ tenant_id: tenantId });
+    let q = knex('request').where({ instansi_id: tenantId });
     q = applyCreatedRange(q, from, to);
     const rows = (await q
         .select('request_status as status')
@@ -85,7 +85,7 @@ async function lapPengadaan(knex: Knex, tenantId: string, from: string, to: stri
     if (!(await knex.schema.hasTable('paket'))) {
         return { period: { from, to }, columns: ['status', 'jumlah', 'total_hps'], rows: [] };
     }
-    let q = knex('paket').where({ tenant_id: tenantId });
+    let q = knex('paket').where('instansi_id', tenantId);
     q = applyCreatedRange(q, from, to);
     if (metodeId) q = q.andWhere({ metode_id: metodeId });
     const rows = (await q
@@ -110,7 +110,7 @@ async function lapVendor(knex: Knex, tenantId: string, from: string, to: string)
     if (!(await knex.schema.hasTable('vendor'))) {
         return { period: { from, to }, columns: ['status', 'jumlah', 'rating_rata'], rows: [] };
     }
-    let q = knex('vendor').where({ tenant_id: tenantId });
+    let q = knex('vendor').where({ instansi_id: tenantId });
     q = applyCreatedRange(q, from, to);
     const rows = (await q
         .select('vendor_status as status')
@@ -137,15 +137,11 @@ async function lapMetodeJenis(knex: Knex, tenantId: string, from: string, to: st
     }
     let q = knex('paket as p')
         .join(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
-        .where('p.tenant_id', tenantId);
+        .where('p.instansi_id', tenantId);
     q = applyCreatedRange(q, from, to, 'p.created_at');
     if (await knex.schema.hasTable(MD_TABLE.jenisPengadaan)) {
         q = q.leftJoin(`${MD_TABLE.jenisPengadaan} as j`, function joinJenis() {
-            this.on('j.evaluasi_metode_id', '=', 'p.evaluasi_metode_id').andOn(
-                'j.tenant_id',
-                '=',
-                'p.tenant_id',
-            );
+            this.on('j.evaluasi_metode_id', '=', 'p.evaluasi_metode_id');
         });
         const rows = (await q
             .select(
@@ -190,7 +186,7 @@ async function lapKontrak(knex: Knex, tenantId: string, from: string, to: string
     if (!(await knex.schema.hasTable('contract'))) {
         return { period: { from, to }, columns: ['status', 'jumlah', 'total_nilai'], rows: [] };
     }
-    let q = knex('contract').where({ tenant_id: tenantId });
+    let q = knex('contract').where({ instansi_id: tenantId });
     q = applyCreatedRange(q, from, to);
     const rows = (await q
         .select('contract_status as status')
@@ -216,7 +212,7 @@ async function lapKinerja(knex: Knex, tenantId: string, from: string, to: string
         return { period: { from, to }, columns, rows: [] };
     }
     const hasDetail = await knex.schema.hasTable('paket_detail');
-    let q = knex('paket as p').where('p.tenant_id', tenantId);
+    let q = knex('paket as p').where('p.instansi_id', tenantId);
     q = applyCreatedRange(q, from, to, 'p.created_at');
     if (hasDetail) {
         q = q.leftJoin('paket_detail as d', 'd.paket_id', 'p.paket_id');
@@ -263,7 +259,7 @@ async function lapHelpdesk(knex: Knex, tenantId: string, from: string, to: strin
     if (!(await knex.schema.hasTable('vendor_tiket'))) {
         return { period: { from, to }, columns: ['status', 'jumlah'], rows: [] };
     }
-    let q = knex('vendor_tiket').where({ tenant_id: tenantId });
+    let q = knex('vendor_tiket').where({ instansi_id: tenantId });
     q = applyCreatedRange(q, from, to);
     const rows = (await q
         .select('vendor_tiket_status as status')
@@ -337,21 +333,21 @@ const laporanModule = {
             case 'data.list':
                 return dataList();
             case 'lap.request':
-                return runReport(knex, await tenantOf(knex, ctx, p), 'request', p);
+                return runReport(knex, await instansiOf(knex, ctx, p), 'request', p);
             case 'lap.pengadaan':
-                return runReport(knex, await tenantOf(knex, ctx, p), 'pengadaan', p);
+                return runReport(knex, await instansiOf(knex, ctx, p), 'pengadaan', p);
             case 'lap.vendor':
-                return runReport(knex, await tenantOf(knex, ctx, p), 'vendor', p);
+                return runReport(knex, await instansiOf(knex, ctx, p), 'vendor', p);
             case 'lap.metode_jenis':
-                return runReport(knex, await tenantOf(knex, ctx, p), 'metode_jenis', p);
+                return runReport(knex, await instansiOf(knex, ctx, p), 'metode_jenis', p);
             case 'lap.kontrak':
-                return runReport(knex, await tenantOf(knex, ctx, p), 'kontrak', p);
+                return runReport(knex, await instansiOf(knex, ctx, p), 'kontrak', p);
             case 'lap.kinerja':
-                return runReport(knex, await tenantOf(knex, ctx, p), 'kinerja', p);
+                return runReport(knex, await instansiOf(knex, ctx, p), 'kinerja', p);
             case 'lap.helpdesk':
-                return runReport(knex, await tenantOf(knex, ctx, p), 'helpdesk', p);
+                return runReport(knex, await instansiOf(knex, ctx, p), 'helpdesk', p);
             case 'lap.export':
-                return lapExport(knex, await tenantOf(knex, ctx, p), p);
+                return lapExport(knex, await instansiOf(knex, ctx, p), p);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

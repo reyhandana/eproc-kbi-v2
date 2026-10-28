@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import {
     BERITA_MSG,
@@ -21,7 +21,7 @@ import {
 } from '../_shared/eprocBeritaService.js';
 import { isVendorActor } from '../_shared/eprocTahapContext.js';
 import { type EprocCtx } from '../_shared/eprocTenant.js';
-import { resolveVendorTenantId } from '../_shared/eprocVendorHelpers.js';
+import { resolveVendorInstansiId } from '../_shared/eprocVendorHelpers.js';
 import { applyKeywordIlike, listResponse } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -36,24 +36,17 @@ const INBOX_MSG = {
     TENANT: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
 } as const;
 
-/**
- * Tenant konfigurasi: instansi (internal) atau vendor_user (penyedia).
- * Filter kolom `berita.tenant_id` tetap — hanya sumber resolusi yang berubah.
- */
-async function tenantOf(
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(
     knex: Knex,
     ctx: InboxCtx,
     params: Record<string, unknown> = {},
 ): Promise<string> {
-    const fromCtx = String(ctx.tenantId ?? '').trim();
-    if (fromCtx !== '') {
-        return fromCtx;
-    }
     if (await isVendorActor(knex, ctx.userId)) {
-        return resolveVendorTenantId(knex, ctx.userId, INBOX_MSG.TENANT);
+        return resolveVendorInstansiId(knex, ctx.userId, INBOX_MSG.TENANT);
     }
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch (e) {
         if (e && typeof e === 'object' && 'code' in e) throw e;
         throw errValidate(INBOX_MSG.TENANT);
@@ -85,7 +78,7 @@ function applyBacaFilter(query: Knex.QueryBuilder, knex: Knex, tenantId: string,
         void this.select(knex.raw('1'))
             .from('berita_baca as rb')
             .whereRaw('rb.berita_id = b.berita_id')
-            .where('rb.tenant_id', tenantId)
+            .where('rb.instansi_id', tenantId)
             .where('rb.user_id', userId);
     };
     if (baca === 'sudah') {
@@ -105,7 +98,7 @@ function readerQuery(
 ): Knex.QueryBuilder {
     const jenis = beritaTrim(params.jenis).toLowerCase();
     const keyword = beritaTrim(params.keyword);
-    const query = knex('berita as b').where('b.tenant_id', tenantId);
+    const query = knex('berita as b').where('b.instansi_id', tenantId);
     applyReaderScope(query, knex, tenantId, lens, cakupan);
     if (jenis === 'berita' || jenis === 'pengumuman') {
         void query.where('b.berita_jenis', jenis);
@@ -119,7 +112,7 @@ export async function inboxList(knex: Knex, ctx: InboxCtx, params: Record<string
     const page = Math.max(Number(params.page ?? 1) || 1, 1);
     const capped = Math.min(Math.max(Number(params.limit ?? 10) || 10, 1), 50);
     const offset = (page - 1) * capped;
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const lens = await loadReaderLens(knex, tenantId, ctx.userId);
     const cakupan = normalizeInboxCakupan(params.cakupan);
     const baca = normalizeInboxBaca(params.baca);
@@ -169,7 +162,7 @@ export async function inboxList(knex: Knex, ctx: InboxCtx, params: Record<string
     const readIds = ids.length === 0
         ? []
         : ((await knex('berita_baca')
-            .where({ tenant_id: tenantId, user_id: ctx.userId })
+            .where({ instansi_id: tenantId, user_id: ctx.userId })
             .whereIn('berita_id', ids)
             .pluck('berita_id')) as string[]);
     const readSet = new Set(readIds.map((id) => String(id)));
@@ -214,9 +207,9 @@ async function assertVisible(
     beritaId: string,
     params: Record<string, unknown>,
 ): Promise<string> {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const lens = await loadReaderLens(knex, tenantId, ctx.userId);
-    const visible = knex('berita as b').where('b.tenant_id', tenantId).where('b.berita_id', beritaId);
+    const visible = knex('berita as b').where('b.instansi_id', tenantId).where('b.berita_id', beritaId);
     applyReaderScope(visible, knex, tenantId, lens, 'semua');
     const row = await visible.first('b.berita_id');
     if (!row) {
@@ -232,11 +225,11 @@ async function insertBaca(knex: Knex, tenantId: string, userId: string, ids: str
         await knex('berita_baca')
             .insert(slice.map((beritaId) => ({
                 berita_baca_id: randomUUID(),
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 berita_id: beritaId,
                 user_id: userId,
             })))
-            .onConflict(['tenant_id', 'berita_id', 'user_id'])
+            .onConflict(['instansi_id', 'berita_id', 'user_id'])
             .ignore();
     }
 }
@@ -256,7 +249,7 @@ export async function inboxTandaiBaca(knex: Knex, ctx: InboxCtx, params: Record<
 /** Tandai semua yang belum dibaca pada saringan jenis, kata kunci, dan cakupan. */
 export async function inboxTandaiSemua(knex: Knex, ctx: InboxCtx, params: Record<string, unknown>) {
     await assertBacaTable(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const lens = await loadReaderLens(knex, tenantId, ctx.userId);
     const cakupan = normalizeInboxCakupan(params.cakupan);
     const query = readerQuery(knex, tenantId, lens, params, cakupan);

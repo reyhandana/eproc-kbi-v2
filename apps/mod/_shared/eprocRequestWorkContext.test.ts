@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import type { Knex } from 'knex';
 import {
     resolveActorConfigTenantId,
+    resolveActorInstansiId,
     resolveActorTenantId,
     resolveRequestWorkContext,
 } from './eprocRequestWorkContext.js';
@@ -169,5 +170,21 @@ describe('resolveActorTenantId', () => {
         const knex = mockKnex([UJ_A]);
         const tid = await resolveActorTenantId(knex, USER_ID, {});
         assert.equal(tid, TENANT);
+    });
+});
+
+describe('resolveActorInstansiId', () => {
+    it('mengembalikan instansi_id penempatan yang diminta', async () => {
+        const knex = mockKnex([UJ_A, UJ_B]);
+        const id = await resolveActorInstansiId(knex, USER_ID, {
+            user_jabatan_id: UJ_B.user_jabatan_id,
+        });
+        assert.equal(id, UJ_B.instansi_id);
+    });
+
+    it('otomatis bila satu penempatan tanpa params', async () => {
+        const knex = mockKnex([UJ_A]);
+        const id = await resolveActorInstansiId(knex, USER_ID, {});
+        assert.equal(id, UJ_A.instansi_id);
     });
 });

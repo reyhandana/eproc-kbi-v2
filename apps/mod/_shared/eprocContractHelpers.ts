@@ -14,6 +14,7 @@ export const CONTRACT_MSG = {
     META_UNAVAILABLE: 'Perubahan ini belum dapat disimpan.',
     OWN_ONLY: 'Anda hanya dapat melihat kontrak penyedia Anda.',
     PIC_ONLY: 'Anda hanya dapat melihat kontrak yang menjadi tanggung jawab Anda.',
+    VENDOR_UNLINKED: 'Akun Anda belum terhubung dengan data penyedia. Hubungi pengelola pengadaan.',
     VENDOR_MUTATE: 'Penyedia tidak dapat mengubah data kontrak ini.',
     TYPE_INVALID: 'Jenis kontrak tidak dikenal.',
     PROGRESS_METHOD: 'Metode progres tidak dikenal.',

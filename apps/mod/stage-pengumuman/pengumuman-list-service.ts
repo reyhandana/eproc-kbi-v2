@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
@@ -20,7 +20,7 @@ const PENG_FILTER = ['belum', 'draf', 'diterbitkan', 'ditarik'] as const;
  * Filter: tahun, status tahap, status pengumuman, keyword.
  */
 export async function pengumumanList(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const tahun = Number(params.tahun) || 0;
@@ -34,9 +34,9 @@ export async function pengumumanList(knex: Knex, ctx: EprocCtx, params: Record<s
             .join('paket as p', 'p.paket_id', 'pt.paket_id')
             .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
             .leftJoin('paket_pengumuman as pg', function () {
-                this.on('pg.paket_tahap_id', '=', 'pt.paket_tahap_id').andOn('pg.tenant_id', '=', 'pt.tenant_id');
+                this.on('pg.paket_tahap_id', '=', 'pt.paket_tahap_id');
             })
-            .where('pt.tenant_id', tenantId)
+            .where('p.instansi_id', tenantId)
             .whereRaw(`LOWER(COALESCE(t.tahap_kode, '')) = 'pengumuman'`)
             .whereNotIn('p.paket_status', ['draft', 'dibatalkan']);
         if (tahun > 0) q = q.where('p.tahun_anggaran', tahun);

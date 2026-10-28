@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import { auditSafe as audit, isVendorActor, requireUuid, tenantOf, type TahapCtx as AanwijzingCtx } from './eprocTahapContext.js';
+import { instansiOf, auditSafe as audit, isVendorActor, requireUuid, type TahapCtx as AanwijzingCtx } from './eprocTahapContext.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import {
@@ -56,7 +56,7 @@ async function loadTahap(knex: Knex, tenantId: string, paketTahapId: string) {
     const row = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId, 't.tahap_kode': 'evaluasi' })
+        .where({ 'pt.paket_tahap_id': paketTahapId, 't.tahap_kode': 'evaluasi' })
                 .first('pt.paket_tahap_id', 'pt.paket_id', 'p.paket_judul', 'p.paket_kode', 'p.paket_hps', 'p.paket_status')) as
         | { paket_tahap_id: string; paket_id: string; paket_judul: string; paket_kode: string | null; paket_hps: string | null; paket_status: string }
         | undefined;
@@ -75,7 +75,7 @@ async function loadPeserta(knex: Knex, tenantId: string, paketId: string): Promi
            JOIN bidding_ronde r ON r.bidding_ronde_id = s.bidding_ronde_id
            JOIN paket_tahap pt ON pt.paket_tahap_id = r.paket_tahap_id
            JOIN vendor v ON v.vendor_id = s.vendor_id
-          WHERE pt.paket_id = ? AND s.tenant_id = ?
+          WHERE pt.paket_id = ? AND s.instansi_id = ?
             ${hasPem ? `AND NOT EXISTS (
                 SELECT 1 FROM penawaran_pemeriksaan pp
                   JOIN paket_tahap pt2 ON pt2.paket_tahap_id = pp.paket_tahap_id
@@ -89,7 +89,7 @@ async function loadPeserta(knex: Knex, tenantId: string, paketId: string): Promi
 
 /** Matriks tersimpan: parameter + sub (terurut) dan peta nilai. */
 async function loadMatriks(knex: Knex, tenantId: string, paketId: string): Promise<{ heads: PnlHead[]; nilai: PnlNilai }> {
-    const heads = (await knex('evaluasi_penilaian_head').where({ paket_id: paketId, tenant_id: tenantId }).orderBy('urutan', 'asc').select('evaluasi_penilaian_head_id as id', 'penilaian_text', 'bobot_pct')) as { id: string; penilaian_text: string; bobot_pct: string }[];
+    const heads = (await knex('evaluasi_penilaian_head').where({ paket_id: paketId, instansi_id: tenantId }).orderBy('urutan', 'asc').select('evaluasi_penilaian_head_id as id', 'penilaian_text', 'bobot_pct')) as { id: string; penilaian_text: string; bobot_pct: string }[];
     const ids = heads.map((h) => h.id);
     const subs = ids.length
         ? ((await knex('evaluasi_penilaian_sub').whereIn('evaluasi_penilaian_head_id', ids).orderBy('urutan', 'asc').select('evaluasi_penilaian_sub_id as id', 'evaluasi_penilaian_head_id as head_id', 'penilaian_text', 'nilai_ref')) as { id: string; head_id: string; penilaian_text: string; nilai_ref: string | null }[])
@@ -119,7 +119,7 @@ async function ensureHeader(knex: Knex, ctx: PnlCtx, tenantId: string, paketId: 
     if (found) {
         return found;
     }
-    await knex('evaluasi_penilaian').insert({ evaluasi_penilaian_id: randomUUID(), tenant_id: tenantId, paket_id: paketId, created_by: ctx.userId, updated_by: ctx.userId }).onConflict('paket_id').ignore();
+    await knex('evaluasi_penilaian').insert({ evaluasi_penilaian_id: randomUUID(), instansi_id: tenantId, paket_id: paketId, created_by: ctx.userId, updated_by: ctx.userId }).onConflict('paket_id').ignore();
     return (await knex('evaluasi_penilaian').where({ paket_id: paketId }).first()) as Record<string, unknown>;
 }
 
@@ -150,7 +150,7 @@ function parseMatriks(rawHeads: unknown, rawNilai: unknown): { heads: PnlHead[];
 export async function penilaianGet(knex: Knex, ctx: PnlCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, MSG.REQUIRED));
     const header = (await knex('evaluasi_penilaian').where({ paket_id: tahap.paket_id }).first()) as Record<string, unknown> | undefined;
     const { heads, nilai } = await loadMatriks(knex, tenantId, tahap.paket_id);
@@ -174,7 +174,7 @@ export async function penilaianGet(knex: Knex, ctx: PnlCtx, params: Record<strin
 export async function penilaianSimpan(knex: Knex, ctx: PnlCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, MSG.REQUIRED));
     const header = await ensureHeader(knex, ctx, tenantId, tahap.paket_id);
     if (header.penilaian_status === 'final') {
@@ -208,7 +208,7 @@ export async function penilaianSimpan(knex: Knex, ctx: PnlCtx, params: Record<st
             if (existingHeads.includes(headId)) {
                 await trx('evaluasi_penilaian_head').where({ evaluasi_penilaian_head_id: headId }).update(vals);
             } else {
-                await trx('evaluasi_penilaian_head').insert({ evaluasi_penilaian_head_id: headId, tenant_id: tenantId, paket_id: tahap.paket_id, created_by: ctx.userId, ...vals });
+                await trx('evaluasi_penilaian_head').insert({ evaluasi_penilaian_head_id: headId, instansi_id: tenantId, paket_id: tahap.paket_id, created_by: ctx.userId, ...vals });
             }
             for (let si = 0; si < h.subs.length; si++) {
                 const s = h.subs[si]!;
@@ -220,7 +220,7 @@ export async function penilaianSimpan(knex: Knex, ctx: PnlCtx, params: Record<st
                 if (known) {
                     await trx('evaluasi_penilaian_sub').where({ evaluasi_penilaian_sub_id: subId }).update(sv);
                 } else {
-                    await trx('evaluasi_penilaian_sub').insert({ evaluasi_penilaian_sub_id: subId, tenant_id: tenantId, created_by: ctx.userId, ...sv });
+                    await trx('evaluasi_penilaian_sub').insert({ evaluasi_penilaian_sub_id: subId, instansi_id: tenantId, created_by: ctx.userId, ...sv });
                 }
             }
         }
@@ -247,7 +247,7 @@ export async function penilaianSimpan(knex: Knex, ctx: PnlCtx, params: Record<st
             }
             const score = skorSub(headBySub.get(subId)!, n);
             await trx('evaluasi_penilaian_nilai')
-                .insert({ evaluasi_penilaian_nilai_id: randomUUID(), tenant_id: tenantId, evaluasi_penilaian_sub_id: subId, vendor_id: vendorId, nilai: n, score, created_by: ctx.userId, updated_by: ctx.userId })
+                .insert({ evaluasi_penilaian_nilai_id: randomUUID(), instansi_id: tenantId, evaluasi_penilaian_sub_id: subId, vendor_id: vendorId, nilai: n, score, created_by: ctx.userId, updated_by: ctx.userId })
                 .onConflict(['evaluasi_penilaian_sub_id', 'vendor_id'])
                 .merge({ nilai: n, score, updated_by: ctx.userId, updated_at: knex.fn.now() });
         }
@@ -261,7 +261,7 @@ export async function penilaianSimpan(knex: Knex, ctx: PnlCtx, params: Record<st
 export async function penilaianFinal(knex: Knex, ctx: PnlCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, MSG.REQUIRED));
     const header = await ensureHeader(knex, ctx, tenantId, tahap.paket_id);
     if (header.penilaian_status === 'final') {
@@ -284,7 +284,7 @@ export async function penilaianFinal(knex: Knex, ctx: PnlCtx, params: Record<str
             await trx('evaluasi_hasil')
                 .insert({
                     evaluasi_hasil_id: randomUUID(),
-                    tenant_id: tenantId,
+                    instansi_id: tenantId,
                     paket_id: tahap.paket_id,
                     vendor_id: t.vendor_id,
                     evaluasi_hasil_nilai_akhir: t.total,
@@ -314,7 +314,7 @@ export async function penilaianFinal(knex: Knex, ctx: PnlCtx, params: Record<str
 export async function penilaianBuka(knex: Knex, ctx: PnlCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, MSG.REQUIRED));
     const header = (await knex('evaluasi_penilaian').where({ paket_id: tahap.paket_id }).first()) as Record<string, unknown> | undefined;
     if (!header || header.penilaian_status !== 'final') {
@@ -374,7 +374,7 @@ export function parsePnlFilter(value: unknown): (typeof PNL_FILTER_STATUS)[numbe
 export async function penilaianList(knex: Knex, ctx: PnlCtx, params: Record<string, unknown>) {
     await assertTables(knex);
     await assertStaff(knex, ctx);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params, 20);
     const keyword = String(params.keyword ?? '').trim();
     const status = parsePnlFilter(params.status);
@@ -391,7 +391,7 @@ export async function penilaianList(knex: Knex, ctx: PnlCtx, params: Record<stri
             .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
             .join('paket as p', 'p.paket_id', 'pt.paket_id')
             .leftJoin('evaluasi_penilaian as ep', 'ep.paket_id', 'pt.paket_id')
-            .where('pt.tenant_id', tenantId)
+            .where('p.instansi_id', tenantId)
             .where('t.tahap_kode', 'evaluasi')
             .whereNotIn('p.paket_status', ['draft', 'dibatalkan']);
         if (tahun > 0) q = q.where('p.tahun_anggaran', tahun);
@@ -419,7 +419,7 @@ export async function penilaianList(knex: Knex, ctx: PnlCtx, params: Record<stri
                 ? `(SELECT COUNT(DISTINCT s.vendor_id)::int FROM bidding_submission s
                 JOIN bidding_ronde r ON r.bidding_ronde_id = s.bidding_ronde_id
                 JOIN paket_tahap t2 ON t2.paket_tahap_id = r.paket_tahap_id
-               WHERE t2.paket_id = p.paket_id AND s.tenant_id = pt.tenant_id
+               WHERE t2.paket_id = p.paket_id
                  ${adaPemeriksaan ? `AND NOT EXISTS (SELECT 1 FROM penawaran_pemeriksaan pp JOIN paket_tahap pt2 ON pt2.paket_tahap_id = pp.paket_tahap_id
                           JOIN ${MD_TABLE.tahap} t3 ON t3.tahap_id = pt2.tahap_id AND t3.tahap_kode = 'penawaran_harga'
                          WHERE pt2.paket_id = p.paket_id AND pp.vendor_id = s.vendor_id AND pp.pemeriksaan_status = 'tidak_lengkap')` : ''}) AS jumlah_penyedia`
@@ -436,7 +436,7 @@ export async function penilaianList(knex: Knex, ctx: PnlCtx, params: Record<stri
     const tahunRows = (await knex('paket_tahap as pt')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
-        .where('pt.tenant_id', tenantId)
+        
         .where('t.tahap_kode', 'evaluasi')
         .whereNotNull('p.tahun_anggaran')
         .distinct('p.tahun_anggaran')

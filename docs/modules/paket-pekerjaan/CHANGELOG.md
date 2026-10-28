@@ -1,5 +1,10 @@
 # Changelog: paket-pekerjaan
 
+## 2026-10-28 — drop `tenant_id` pada `paket*`
+
+### Changed
+- Query pengumuman/apply memakai `paket.instansi_id`; insert `paket_apply` / `paket_apply_dokumen` tanpa `tenant_id`. `tender_undangan` dan `vendor` tetap bertenant.
+
 ## 2026-10-28 — header daftar
 
 ### Changed

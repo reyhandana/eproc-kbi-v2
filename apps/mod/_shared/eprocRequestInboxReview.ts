@@ -76,8 +76,8 @@ async function loadAlokasiStatus(
             .join('request_lingkup as l', 'l.request_lingkup_id', 'li.request_lingkup_id')
             .where('l.request_id', requestId)
             .whereNotIn('p.paket_status', [...PROC_REQ_STATUS_LEPAS_ALOKASI]);
-        if (await knex.schema.hasColumn('paket', 'tenant_id')) {
-            aq = aq.andWhere({ 'p.tenant_id': tenantId });
+        if (await knex.schema.hasColumn('paket', 'instansi_id')) {
+            aq = aq.where('p.instansi_id', tenantId);
         }
         const row = (await aq.sum({ q: 's.qty_alokasi' }).first()) as { q?: unknown } | undefined;
         qty = Number(row?.q ?? 0);

@@ -10,6 +10,7 @@ import {
     resolveTargetVendorId,
     resolveVendorActor,
     resolveVendorId,
+    resolveVendorInstansiId,
     resolveVendorTenantId,
     unwrapList,
     vendorHasPaketBerjalan,
@@ -31,11 +32,13 @@ function mockKnex(opts: {
     hasTable?: Record<string, boolean>;
     hasColumn?: Record<string, boolean>;
     vendorUserRow?: Record<string, unknown> | null;
+    instansiRow?: Record<string, unknown> | null;
     paketRow?: Record<string, unknown> | null;
 }): Knex {
-    const hasTable = opts.hasTable ?? { vendor_user: true, vendor: true, paket: false };
+    const hasTable = opts.hasTable ?? { vendor_user: true, vendor: true, instansi: true, paket: false };
     const hasColumn = opts.hasColumn ?? {};
     const vendorUserRow = opts.vendorUserRow ?? null;
+    const instansiRow = opts.instansiRow ?? null;
     const paketRow = opts.paketRow ?? null;
 
     const makeChain = (table: string) => {
@@ -69,6 +72,9 @@ function mockKnex(opts: {
                 const name = String(table);
                 if (name.includes('vendor_user')) {
                     return vendorUserRow ?? undefined;
+                }
+                if (name === 'instansi' || name.includes('instansi')) {
+                    return instansiRow ?? undefined;
                 }
                 if (name.includes('paket')) {
                     return paketRow ?? undefined;
@@ -124,24 +130,60 @@ describe('resolveVendorId', () => {
 
 describe('resolveVendorActor', () => {
     const vendorId = '11111111-1111-4111-8111-111111111111';
+    const instansiId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     const tenantId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const vendorUserId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
-    it('mengembalikan vendor_id + tenant_id dari vendor_user', async () => {
+    it('mengembalikan vendor_id + instansi_id dari vendor_user', async () => {
         const knex = mockKnex({
-            vendorUserRow: { vendor_id: vendorId, tenant_id: tenantId, vendor_user_id: vendorUserId },
+            vendorUserRow: { vendor_id: vendorId, instansi_id: instansiId, vendor_user_id: vendorUserId },
+            instansiRow: { tenant_id: tenantId },
         });
         assert.deepEqual(await resolveVendorActor(knex, 'user-a'), {
             vendor_id: vendorId,
+            instansi_id: instansiId,
             tenant_id: tenantId,
             vendor_user_id: vendorUserId,
         });
+        assert.equal(await resolveVendorInstansiId(knex, 'user-a'), instansiId);
         assert.equal(await resolveVendorTenantId(knex, 'user-a'), tenantId);
     });
 
-    it('requireVendorActor menolak akun tanpa tautan', async () => {
+    it('requireVendorActor menolak akun tanpa tautan (NOT_LINKED)', async () => {
         const knex = mockKnex({ vendorUserRow: null });
-        await assert.rejects(() => requireVendorActor(knex, 'user-b'), /ERR_VALIDATE_422/);
+        await assert.rejects(
+            () => requireVendorActor(knex, 'user-b'),
+            (err: unknown) => String((err as { message?: string }).message ?? '').includes(VENDOR_MSG.NOT_LINKED),
+        );
+    });
+
+    it('dua penyedia se-instansi punya vendor_id berbeda (isolasi own-data)', async () => {
+        const knexA = mockKnex({
+            vendorUserRow: { vendor_id: vendorId, instansi_id: instansiId, vendor_user_id: vendorUserId },
+            instansiRow: { tenant_id: tenantId },
+        });
+        const otherVendor = '22222222-2222-4222-8222-222222222222';
+        const knexB = mockKnex({
+            vendorUserRow: {
+                vendor_id: otherVendor,
+                instansi_id: instansiId,
+                vendor_user_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+            },
+            instansiRow: { tenant_id: tenantId },
+        });
+        const a = await requireVendorActor(knexA, 'user-a');
+        const b = await requireVendorActor(knexB, 'user-b');
+        assert.equal(a.instansi_id, b.instansi_id);
+        assert.notEqual(a.vendor_id, b.vendor_id);
+        assert.throws(
+            () =>
+                resolveTargetVendorId({
+                    isOwnData: true,
+                    ownVendorId: a.vendor_id,
+                    requestedVendorId: b.vendor_id,
+                }),
+            /ERR_VALIDATE_422/,
+        );
     });
 });
 
@@ -177,7 +219,7 @@ describe('resolveTargetVendorId (own-data filter)', () => {
                     ownVendorId: null,
                     requestedVendorId: null,
                 }),
-            new RegExp(VENDOR_MSG.NOT_FOUND),
+            new RegExp(VENDOR_MSG.NOT_LINKED),
         );
     });
 

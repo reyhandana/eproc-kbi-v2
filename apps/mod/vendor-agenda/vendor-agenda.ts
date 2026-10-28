@@ -20,7 +20,7 @@ import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
 /** Subquery paket_id yang mengundang penyedia di tenant ini (own-data). */
 function undanganPaketIds(knex: Knex, tenantId: string, vendorId: string): Knex.QueryBuilder {
-    return knex('tender_undangan').where({ tenant_id: tenantId, vendor_id: vendorId }).select('paket_id');
+    return knex('tender_undangan').where({ instansi_id: tenantId, vendor_id: vendorId }).select('paket_id');
 }
 
 /** Event tahap paket undangan penyedia yang beririsan dengan rentang kalender. */
@@ -35,7 +35,7 @@ async function loadTahapEvents(
     let q = knex('paket_tahap as pt')
         .join('paket as p', 'p.paket_id', 'pt.paket_id')
         .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
-        .where('p.tenant_id', tenantId)
+        .where('p.instansi_id', tenantId)
         .whereIn('pt.paket_id', undanganPaketIds(knex, tenantId, vendorId))
         .where((b) =>
             b
@@ -88,7 +88,6 @@ async function loadManualEvents(
         .join('paket as p', 'p.paket_id', 'a.paket_id')
         .leftJoin('paket_tahap as pt', 'pt.paket_tahap_id', 'a.paket_tahap_id')
         .leftJoin(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
-        .where('a.tenant_id', tenantId)
         .whereIn('a.paket_id', undanganPaketIds(knex, tenantId, vendorId))
         .where('a.paket_agenda_mulai', '<=', range.end.toISOString())
         .where('a.paket_agenda_selesai', '>=', range.start.toISOString())
@@ -123,7 +122,7 @@ async function dataList(knex: Knex, ctx: TahapCtx, params: Record<string, unknow
         throw errValidate(AGENDA_MSG.RANGE);
     }
     const link = await requireVendorActor(knex, ctx.userId);
-    const tenantId = link.tenant_id;
+    const tenantId = link.instansi_id;
     const vendorId = link.vendor_id;
     if (!(await knex.schema.hasTable('tender_undangan'))) return [];
     const keyword = String(params.keyword ?? '').trim();

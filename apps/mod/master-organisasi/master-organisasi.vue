@@ -10,7 +10,6 @@ import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import Tree from 'primevue/tree';
-import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
@@ -34,30 +33,9 @@ import './master-organisasi.css';
 const MODULE_ID = 'master-organisasi';
 
 const { module } = useApi();
-const {
-  jabatanOptions,
-  activeUserJabatanId,
-  workContextError,
-  needsJabatanPicker,
-  withWorkContext,
-  loadJabatanOptions,
-  setActiveUserJabatanId,
-} = useActorWorkContext(MODULE_ID);
-const jabatanSelect = computed(() =>
-  jabatanOptions.value.map((j) => ({
-    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
-    value: String(j.user_jabatan_id),
-  })),
-);
-const jabatanFilter = computed({
-  get: () => activeUserJabatanId.value,
-  set: (v) => {
-    setActiveUserJabatanId(v);
-    void loadOrg();
-  },
-});
+/** Dispatcher modul ini — scope instansi dari `user_instansi`, tanpa konteks jabatan aktif. */
 function api(option, action, data = {}) {
-  return module(MODULE_ID, option, action, withWorkContext(data));
+  return module(MODULE_ID, option, action, data);
 }
 const { can } = useRbac(MODULE_ID);
 const toast = useToast();
@@ -65,10 +43,14 @@ const { confirm } = useSwal();
 const { formatUserFacingError } = useUtils();
 /** Metadata modul dari pohon boot. */
 const auth = useAuthStore();
-/** Picklist instansi: boot `user_context` dulu, lalu action modul ini. */
+/** Picklist instansi dari `user_instansi` (boot atau `picklist/user_instansi`). */
 const {
-  instansiOptions: toolbarInstansiOptions,
-  loadInstansi: loadToolbarInstansi,
+  instansiOptions,
+  curInstansi,
+  showInstansiSelect,
+  effectiveInstansiId,
+  loadInstansi: loadInstansiPicklist,
+  resolveCurInstansiSelection,
 } = useInstansiToolbar(MODULE_ID, { picklistAction: 'user_instansi' });
 
 // ============================================================
@@ -78,10 +60,6 @@ const {
 const pageError = ref('');
 /** Sedang memuat. */
 const loading = ref(false);
-/** Opsi instansi. */
-const instansiOptions = ref([]);
-/** Instansi terpilih. */
-const curInstansi = ref(null);
 /** Daftar flat unit. */
 const orgRows = ref([]);
 /** Node pohon. */
@@ -235,8 +213,8 @@ function buildOrgTreeNodes(flat) {
   return roots;
 }
 
-/** Instansi efektif. */
-const instansiId = computed(() => curInstansi.value?.instansi_id ?? null);
+/** Instansi efektif (satu baris `user_instansi` otomatis; >1 lewat Select header). */
+const instansiId = computed(() => effectiveInstansiId());
 
 /** Label unit terpilih. */
 const selectedOrgLabel = computed(() => selectedOrg.value?.organisasi_nama || 'Pilih unit');
@@ -401,18 +379,14 @@ function onSearchSelect(event) {
   }
 }
 
-/** Muat instansi (boot/toolbar dulu, fallback semua instansi tenant). */
+/** Muat opsi instansi actor; fallback picklist tenant bila `user_instansi` kosong. */
 async function loadInstansi() {
   try {
-    await loadToolbarInstansi();
-    let rows = toolbarInstansiOptions.value ?? [];
-    if (!rows.length) {
+    await loadInstansiPicklist();
+    if (!instansiOptions.value.length) {
       const all = await api('picklist', 'instansi', {});
-      rows = unwrapList(all.result);
-    }
-    instansiOptions.value = rows;
-    if (!curInstansi.value && rows.length) {
-      curInstansi.value = rows[0];
+      instansiOptions.value = unwrapList(all.result);
+      resolveCurInstansiSelection();
     }
   } catch (e) {
     pageError.value = formatUserFacingError(e);
@@ -535,7 +509,10 @@ async function deleteOrg() {
   const ok = await confirm({ title: 'Hapus unit kerja?', text: selectedOrg.value.organisasi_nama, icon: 'warning' });
   if (!ok) return;
   try {
-    await api('data', 'delete', { organisasi_id: selectedOrg.value.organisasi_id });
+    await api('data', 'delete', {
+      organisasi_id: selectedOrg.value.organisasi_id,
+      instansi_id: instansiId.value,
+    });
     toast.success('Unit kerja dihapus');
     selectedOrg.value = null;
     await loadOrg();
@@ -644,7 +621,7 @@ async function deleteJab(row) {
   const ok = await confirm({ title: 'Hapus jabatan?', text: row.jabatan_nama, icon: 'warning' });
   if (!ok) return;
   try {
-    await api('jabatan', 'delete', { jabatan_id: row.jabatan_id });
+    await api('jabatan', 'delete', { jabatan_id: row.jabatan_id, instansi_id: instansiId.value });
     toast.success('Jabatan dihapus');
     await loadJabatan();
   } catch (e) {
@@ -699,11 +676,6 @@ async function endAssign(pejabat) {
 }
 
 onMounted(async () => {
-  const ok = await loadJabatanOptions();
-  if (!ok && workContextError.value) {
-    toast.error(workContextError.value);
-    return;
-  }
   await loadInstansi();
   await loadOrg();
 });
@@ -728,9 +700,18 @@ onMounted(async () => {
             <h1 class="pl-title">{{ pageTitle }}</h1>
           </div>
           <div class="pl-head-actions mo-head-actions">
-            <div v-if="needsJabatanPicker" class="flex align-items-center gap-2">
-              <label for="mo-jabatan" class="text-sm white-space-nowrap">Jabatan aktif</label>
-              <Select id="mo-jabatan" v-model="jabatanFilter" :options="jabatanSelect" option-label="label" option-value="value" placeholder="Pilih jabatan…" size="small" class="w-16rem" />
+            <div v-if="showInstansiSelect" class="mo-instansi-pick">
+              <label for="mo-instansi" class="mo-instansi-pick__label">Instansi</label>
+              <Select
+                id="mo-instansi"
+                v-model="curInstansi"
+                :options="instansiOptions"
+                option-label="instansi_nama"
+                placeholder="Pilih instansi…"
+                size="small"
+                class="mo-instansi-select"
+                aria-label="Pilih instansi"
+              />
             </div>
             <div class="mo-search" aria-label="Cari unit atau jabatan">
               <i class="pi pi-search mo-search__ico" aria-hidden="true"></i>
@@ -808,21 +789,6 @@ onMounted(async () => {
         </header>
 
         <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
-
-        <section v-if="instansiOptions.length > 1" class="pl-filters">
-          <div class="pl-filter">
-            <label for="mo-f-ins">Instansi</label>
-            <Select
-              id="mo-f-ins"
-              v-model="curInstansi"
-              :options="instansiOptions"
-              option-label="instansi_nama"
-              placeholder="Instansi"
-              size="small"
-              class="w-full"
-            />
-          </div>
-        </section>
 
         <section
           v-if="isStrukturView"

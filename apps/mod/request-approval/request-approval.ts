@@ -130,7 +130,7 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
             .join(`${WF_TABLE.instances} as i`, 'i.id', 't.instance_id')
             .joinRaw('JOIN request r ON r.request_id::text = i.entity_id::text')
             .where({
-                't.tenant_id': tenantId,
+                't.instansi_id': tenantId,
                 't.assigned_user_id': ctx.userId,
                 'i.workflow_key': wfKey,
             });

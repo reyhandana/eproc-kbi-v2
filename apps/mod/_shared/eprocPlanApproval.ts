@@ -106,7 +106,7 @@ async function latestInstance(
 ): Promise<Record<string, unknown> | undefined> {
     return (await knex('approval_instance')
         .where({
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             approval_instance_tipe_dokumen: PLAN_TIPE_DOKUMEN,
             approval_instance_dokumen_id: itemId,
         })
@@ -142,7 +142,7 @@ export async function syncPlanItemApproval(
     if (approver === '') {
         // Aktor = pengubah tugas terakhir yang sudah diputuskan (termasuk delegasi).
         const last = (await knex('approval_tugas')
-            .where({ tenant_id: tenantId, approval_instance_id: instance.approval_instance_id })
+            .where({ instansi_id: tenantId, approval_instance_id: instance.approval_instance_id })
             .whereIn('approval_tugas_status', [...TUGAS_DIPUTUSKAN])
             .orderBy('updated_at', 'desc')
             .first()) as Record<string, unknown> | undefined;
@@ -214,7 +214,7 @@ export async function loadPlanAktivitas(knex: Knex, tenantId: string, itemId: st
     const rows = (await knex('audit_log as a')
         .leftJoin('fw_users as u', 'u.user_id', 'a.audit_log_aktor_user_id')
         .where({
-            'a.tenant_id': tenantId,
+            'a.instansi_id': tenantId,
             'a.audit_log_tipe_entitas': 'plan_item',
             'a.audit_log_id_entitas': itemId,
         })

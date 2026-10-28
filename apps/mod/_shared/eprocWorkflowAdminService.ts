@@ -50,20 +50,13 @@ type Ctx = WfAdminCtx;
 /** Alias internal. */
 type Params = WfAdminParams;
 
-/** tenant_id dari instansi jabatan actor — bukan `fw_users.meta`. */
-async function tenantOf(knex: Knex, ctx: Ctx): Promise<string> {
+/** `instansi_id` actor login. */
+async function instansiOf(knex: Knex, ctx: Ctx): Promise<string> {
     const instansiId = await getActorInstansiId(knex, ctx.userId);
     if (!instansiId) {
         throw errValidate('Anda belum memiliki penempatan instansi aktif. Hubungi administrator.');
     }
-    const row = (await knex(STR_TABLE.instansi)
-        .where({ instansi_id: instansiId })
-        .first('tenant_id')) as { tenant_id?: unknown } | undefined;
-    const tenantId = String(row?.tenant_id ?? '').trim();
-    if (!tenantId) {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
-    return tenantId;
+    return instansiId;
 }
 
 /** Hitung count Knex. */
@@ -111,7 +104,7 @@ async function assertWfTables(knex: Knex): Promise<void> {
 
 /** Ambil definisi milik tenant. */
 async function getDefinition(knex: Knex | Knex.Transaction, id: string, tenantId: string): Promise<Record<string, unknown>> {
-    const row = await knex(WF_TABLE.definitions).where({ id, tenant_id: tenantId }).first();
+    const row = await knex(WF_TABLE.definitions).where({ id, instansi_id: tenantId }).first();
     if (!row) throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
     return row as Record<string, unknown>;
 }
@@ -124,7 +117,7 @@ async function getVersion(
     tenantId: string,
 ): Promise<Record<string, unknown>> {
     const row = await knex(WF_TABLE.versions)
-        .where({ id: versionId, definition_id: definitionId, tenant_id: tenantId })
+        .where({ id: versionId, definition_id: definitionId, instansi_id: tenantId })
         .first();
     if (!row) throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
     return row as Record<string, unknown>;
@@ -137,12 +130,12 @@ async function loadWorkingVersion(
     tenantId: string,
 ): Promise<Record<string, unknown> | null> {
     const draft = (await knex(WF_TABLE.versions)
-        .where({ definition_id: definitionId, tenant_id: tenantId, status: 'draft' })
+        .where({ definition_id: definitionId, instansi_id: tenantId, status: 'draft' })
         .orderBy('version_no', 'desc')
         .first()) as Record<string, unknown> | undefined;
     if (draft) return draft;
     const published = (await knex(WF_TABLE.versions)
-        .where({ definition_id: definitionId, tenant_id: tenantId, status: 'published' })
+        .where({ definition_id: definitionId, instansi_id: tenantId, status: 'published' })
         .orderBy('version_no', 'desc')
         .first()) as Record<string, unknown> | undefined;
     return published ?? null;
@@ -219,7 +212,7 @@ async function upsertNodePolicies(
         await trx(WF_TABLE.assignment).insert({
             id: randomUUID(),
             node_id: nodeId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             resolver_type: payload.resolver_type,
             target_config_json: toJsonb(payload.target_config, {}),
             fallback_policy: payload.fallback_policy,
@@ -231,7 +224,7 @@ async function upsertNodePolicies(
         .insert({
             id: randomUUID(),
             node_id: nodeId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             mode: payload.routing_mode,
             default_edge_id: null,
             candidate_scope_json: toJsonb(payload.candidate_scope, {}),
@@ -244,7 +237,7 @@ async function upsertNodePolicies(
         await trx(WF_TABLE.adhoc).insert({
             id: randomUUID(),
             node_id: nodeId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             allowed_actions_json: toJsonb(payload.adhoc_actions, []),
             candidate_scope_json: toJsonb(payload.candidate_scope, {}),
             max_nodes: payload.max_nodes,
@@ -273,7 +266,7 @@ async function cloneVersionGraph(
         await trx(WF_TABLE.nodes).insert({
             id: newId,
             version_id: toVersionId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             node_key: n.node_key,
             node_type: n.node_type,
             label: n.label,
@@ -286,7 +279,7 @@ async function cloneVersionGraph(
             await trx(WF_TABLE.assignment).insert({
                 id: randomUUID(),
                 node_id: newId,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 resolver_type: assign.resolver_type,
                 target_config_json: toJsonb(assign.target_config_json, {}),
                 fallback_policy: assign.fallback_policy,
@@ -298,7 +291,7 @@ async function cloneVersionGraph(
             await trx(WF_TABLE.routing).insert({
                 id: randomUUID(),
                 node_id: newId,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 mode: routing.mode,
                 default_edge_id: null,
                 candidate_scope_json: toJsonb(routing.candidate_scope_json, {}),
@@ -311,7 +304,7 @@ async function cloneVersionGraph(
             await trx(WF_TABLE.adhoc).insert({
                 id: randomUUID(),
                 node_id: newId,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 allowed_actions_json: toJsonb(adhoc.allowed_actions_json, []),
                 candidate_scope_json: toJsonb(adhoc.candidate_scope_json, {}),
                 max_nodes: adhoc.max_nodes,
@@ -328,7 +321,7 @@ async function cloneVersionGraph(
         await trx(WF_TABLE.edges).insert({
             id: randomUUID(),
             version_id: toVersionId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             from_node_id: fromId,
             to_node_id: toId,
             decision_code: e.decision_code,
@@ -387,10 +380,10 @@ function versionChecksum(nodes: Record<string, unknown>[], edges: Record<string,
 
 /** Katalog definisi + versi aktif. */
 async function definitionList(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params);
     await assertWfTables(knex);
-    const q = knex(`${WF_TABLE.definitions} as d`).where('d.tenant_id', tenantId);
+    const q = knex(`${WF_TABLE.definitions} as d`).where('d.instansi_id', tenantId);
     const moduleKey = String(params.module_key ?? '').trim().toUpperCase();
     if (moduleKey) q.andWhere('d.module_key', moduleKey);
     const enabled = String(params.is_enabled ?? '').trim();
@@ -429,13 +422,13 @@ async function definitionList(knex: Knex, ctx: Ctx, params: Params) {
         .offset(offset)
         .limit(limit)) as Record<string, unknown>[];
 
-    const summaryBase = knex(WF_TABLE.definitions).where({ tenant_id: tenantId });
+    const summaryBase = knex(WF_TABLE.definitions).where({ instansi_id: tenantId });
     const [allRow, onRow, pubRow] = await Promise.all([
         summaryBase.clone().count({ c: '*' }).first(),
         summaryBase.clone().where({ is_enabled: 1 }).count({ c: '*' }).first(),
         knex(`${WF_TABLE.versions} as v`)
             .join(`${WF_TABLE.definitions} as d`, 'd.id', 'v.definition_id')
-            .where({ 'd.tenant_id': tenantId, 'v.status': 'published' })
+            .where({ 'd.instansi_id': tenantId, 'v.status': 'published' })
             .countDistinct({ c: 'd.id' })
             .first(),
     ]);
@@ -451,7 +444,7 @@ async function definitionList(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Detail definisi + versi kerja + graf. */
 async function definitionGet(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const id = requireUuid(params.id ?? params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const definition = await getDefinition(knex, id, tenantId);
     const versionHint = parseOptionalUuid(params.version_id);
@@ -463,7 +456,7 @@ async function definitionGet(knex: Knex, ctx: Ctx, params: Params) {
         loadNodesWithPolicies(knex, String(version.id)),
         loadEdges(knex, String(version.id)),
         knex(WF_TABLE.versions)
-            .where({ definition_id: id, tenant_id: tenantId })
+            .where({ definition_id: id, instansi_id: tenantId })
             .orderBy('version_no', 'desc')
             .select('id', 'version_no', 'status', 'published_at', 'checksum', 'created_at'),
     ]);
@@ -472,7 +465,7 @@ async function definitionGet(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Ubah nama/modul/aktif (bukan kunci proses). */
 async function definitionUpdate(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const id = requireUuid(params.id ?? params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const before = await getDefinition(knex, id, tenantId);
     const payload = parseDefinitionPayload({
@@ -480,7 +473,7 @@ async function definitionUpdate(knex: Knex, ctx: Ctx, params: Params) {
         workflow_key: before.workflow_key,
     });
     try {
-        await knex(WF_TABLE.definitions).where({ id, tenant_id: tenantId }).update({
+        await knex(WF_TABLE.definitions).where({ id, instansi_id: tenantId }).update({
             name: payload.name,
             module_key: payload.module_key,
             is_enabled: payload.is_enabled,
@@ -496,31 +489,31 @@ async function definitionUpdate(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Hapus definisi yang belum punya versi terbit dan belum punya instance. */
 async function definitionDelete(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const id = requireUuid(params.id ?? params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const before = await getDefinition(knex, id, tenantId);
     const published = await knex(WF_TABLE.versions).where({ definition_id: id, status: 'published' }).first();
     if (published) throw errValidate(WF_ADMIN_MSG.CANNOT_DELETE_PUBLISHED);
     const inst = await knex(WF_TABLE.instances).where({ definition_id: id }).first();
     if (inst) throw errValidate(MASTER_DATA_MSG.STILL_REFERENCED);
-    await knex(WF_TABLE.definitions).where({ id, tenant_id: tenantId }).delete();
+    await knex(WF_TABLE.definitions).where({ id, instansi_id: tenantId }).delete();
     await audit(knex, ctx, tenantId, 'workflow_definition', id, 'delete', before, null);
     return { ok: true };
 }
 
 /** Buat draf baru dari versi terbit (immutable). */
 async function versionCreateDraft(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
     await getDefinition(knex, definitionId, tenantId);
     const existingDraft = await knex(WF_TABLE.versions)
-        .where({ definition_id: definitionId, tenant_id: tenantId, status: 'draft' })
+        .where({ definition_id: definitionId, instansi_id: tenantId, status: 'draft' })
         .first();
     if (existingDraft) {
         return definitionGet(knex, ctx, { id: definitionId, version_id: String(existingDraft.id) });
     }
     const published = (await knex(WF_TABLE.versions)
-        .where({ definition_id: definitionId, tenant_id: tenantId, status: 'published' })
+        .where({ definition_id: definitionId, instansi_id: tenantId, status: 'published' })
         .orderBy('version_no', 'desc')
         .first()) as Record<string, unknown> | undefined;
     if (!published) throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
@@ -533,7 +526,7 @@ async function versionCreateDraft(knex: Knex, ctx: Ctx, params: Params) {
         await trx(WF_TABLE.versions).insert({
             id: verId,
             definition_id: definitionId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             version_no: Number(maxRow?.n ?? 1) + 1,
             status: 'draft',
             created_by: ctx.userId,
@@ -547,7 +540,7 @@ async function versionCreateDraft(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Publikasikan draf setelah validasi graf. */
 async function versionPublish(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
     await getDefinition(knex, definitionId, tenantId);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
@@ -570,7 +563,7 @@ async function versionPublish(knex: Knex, ctx: Ctx, params: Params) {
     const checksum = versionChecksum(nodes, edges);
     await knex.transaction(async (trx) => {
         await trx(WF_TABLE.versions)
-            .where({ definition_id: definitionId, tenant_id: tenantId, status: 'published' })
+            .where({ definition_id: definitionId, instansi_id: tenantId, status: 'published' })
             .update({ status: 'retired', updated_by: ctx.userId, updated_at: trx.fn.now() });
         await trx(WF_TABLE.versions).where({ id: versionId }).update({
             status: 'published',
@@ -586,7 +579,7 @@ async function versionPublish(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Sisip langkah pada draf. */
 async function nodeInsert(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const version = await getVersion(knex, versionId, definitionId, tenantId);
@@ -601,7 +594,7 @@ async function nodeInsert(knex: Knex, ctx: Ctx, params: Params) {
             await trx(WF_TABLE.nodes).insert({
                 id,
                 version_id: versionId,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 node_key: payload.node_key,
                 node_type: payload.node_type,
                 label: payload.label,
@@ -620,7 +613,7 @@ async function nodeInsert(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Ubah langkah pada draf. */
 async function nodeUpdate(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const nodeId = requireUuid(params.node_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
@@ -651,7 +644,7 @@ async function nodeUpdate(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Hapus langkah (bukan START/END). */
 async function nodeDelete(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const nodeId = requireUuid(params.node_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
@@ -677,7 +670,7 @@ async function nodeDelete(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Ubah urutan langkah. */
 async function nodeReorder(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const version = await getVersion(knex, versionId, definitionId, tenantId);
@@ -700,7 +693,7 @@ async function nodeReorder(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Tambah jalur. */
 async function edgeInsert(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const version = await getVersion(knex, versionId, definitionId, tenantId);
@@ -713,7 +706,7 @@ async function edgeInsert(knex: Knex, ctx: Ctx, params: Params) {
     await knex(WF_TABLE.edges).insert({
         id,
         version_id: versionId,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         from_node_id: payload.from_node_id,
         to_node_id: payload.to_node_id,
         decision_code: payload.decision_code,
@@ -726,7 +719,7 @@ async function edgeInsert(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Ubah jalur. */
 async function edgeUpdate(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const edgeId = requireUuid(params.edge_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
@@ -748,7 +741,7 @@ async function edgeUpdate(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Hapus jalur. */
 async function edgeDelete(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const edgeId = requireUuid(params.edge_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
@@ -783,9 +776,9 @@ function pickRoutingMode() {
 
 /** Pilihan level organisasi di instansi actor. */
 async function pickOrganisasiLevel(knex: Knex, ctx: Ctx) {
-    const tenantId = await tenantOf(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     return knex(STR_TABLE.organisasiLevel)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .select('organisasi_level_id', 'organisasi_level_nama', 'organisasi_level_sort')
         .orderBy('organisasi_level_sort');
 }

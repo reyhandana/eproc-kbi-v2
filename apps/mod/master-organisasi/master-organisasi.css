@@ -52,6 +52,26 @@
   justify-content: flex-end;
 }
 
+.module-master-organisasi .mo-instansi-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 0 1 auto;
+  min-width: 11rem;
+  max-width: 18rem;
+}
+
+.module-master-organisasi .mo-instansi-pick__label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  line-height: 1;
+}
+
+.module-master-organisasi .mo-instansi-select {
+  width: 100%;
+}
+
 .module-master-organisasi .mo-search {
   position: relative;
   flex: 1 1 14rem;

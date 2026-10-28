@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 import {
     listUserJabatanForRequest,
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
@@ -26,11 +26,10 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorTenantId(knex, ctx.userId, params);
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorInstansiId(knex, ctx.userId, params);
 }
-
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -134,7 +133,7 @@ async function getTenantRow(
     tenantId: string,
 ): Promise<Record<string, unknown>> {
     await assertTable(knex, table);
-    const row = await knex(table).where({ [pk]: id, tenant_id: tenantId }).first();
+    const row = await knex(table).where({ [pk]: id, instansi_id: tenantId }).first();
     if (!row) {
         throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
     }
@@ -162,8 +161,8 @@ async function assertEvaluasiMetodeDefaultFk(
 
 /** Ringkasan jumlah baris jenis pengadaan untuk data_list. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
-    const tenantId = await tenantOf(knex, ctx, params);
-    const countTenant = async (table: string) => countIfTable(knex, table, { tenant_id: tenantId });
+    const tenantId = await instansiOf(knex, ctx, params);
+    const countTenant = async (table: string) => countIfTable(knex, table, { instansi_id: tenantId });
     return {
         jenis_pengadaan: await countTenant(MD_TABLE.jenisPengadaan),
     };
@@ -171,13 +170,13 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = 
 
 /** Picklist profil evaluasi (exclude nonaktif) untuk form default jenis. */
 async function picklistEvaluasiMetode(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.evaluasiMetode))) {
         return [];
     }
     const { limit, offset } = parsePageLimit(params);
     const q = knex(MD_TABLE.evaluasiMetode)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .whereNot('evaluasi_metode_status', 'nonaktif')
         .select('evaluasi_metode_id', 'evaluasi_metode_nama', 'evaluasi_metode_status')
         .orderBy('evaluasi_metode_nama', 'asc')
@@ -188,7 +187,7 @@ async function picklistEvaluasiMetode(knex: Knex, ctx: Ctx, params: Record<strin
 
 /** Daftar jenis pengadaan + nama profil default. */
 async function jenisList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     if (!(await knex.schema.hasTable(MD_TABLE.jenisPengadaan))) {
         const { page, limit } = parsePageLimit(params);
         return listResponse([], 0, page, limit);
@@ -196,7 +195,7 @@ async function jenisList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
     const { page, limit, offset } = parsePageLimit(params);
     const q = knex(`${MD_TABLE.jenisPengadaan} as j`)
         .leftJoin(`${MD_TABLE.evaluasiMetode} as em`, 'em.evaluasi_metode_id', 'j.evaluasi_metode_id')
-        .where('j.tenant_id', tenantId);
+        .where('j.instansi_id', tenantId);
     const kw = keywordOf(params);
     if (kw !== '') {
         applyKeywordIlike(q, kw, ['j.jenis_pengadaan_nama', 'em.evaluasi_metode_nama']);
@@ -215,9 +214,9 @@ async function jenisList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
 /** Tambah jenis pengadaan. */
 async function jenisInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.jenisPengadaan);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const row = {
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         jenis_pengadaan_nama: requireText(params.jenis_pengadaan_nama, 'Nama jenis pengadaan wajib diisi.'),
         evaluasi_metode_id: parseOptionalUuid(params.evaluasi_metode_id),
         created_by: ctx.userId,
@@ -244,7 +243,7 @@ async function jenisInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Ubah jenis pengadaan. */
 async function jenisUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.jenis_pengadaan_id, 'Jenis pengadaan belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.jenisPengadaan, 'jenis_pengadaan_id', id, tenantId);
     const patch = {
@@ -257,7 +256,7 @@ async function jenisUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     try {
         const after = firstReturning(
             await knex(MD_TABLE.jenisPengadaan)
-                .where({ jenis_pengadaan_id: id, tenant_id: tenantId })
+                .where({ jenis_pengadaan_id: id, instansi_id: tenantId })
                 .update(patch)
                 .returning('*'),
         );
@@ -270,14 +269,14 @@ async function jenisUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
 /** Hapus jenis pengadaan bila tidak dirujuk transaksi. */
 async function jenisDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.jenis_pengadaan_id, 'Jenis pengadaan belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.jenisPengadaan, 'jenis_pengadaan_id', id, tenantId);
     await assertNotReferenced(knex, [
         { table: 'request', where: { jenis_pengadaan_id: id } },
         { table: 'paket', where: { jenis_pengadaan_id: id } },
     ]);
-    await knex(MD_TABLE.jenisPengadaan).where({ jenis_pengadaan_id: id, tenant_id: tenantId }).delete();
+    await knex(MD_TABLE.jenisPengadaan).where({ jenis_pengadaan_id: id, instansi_id: tenantId }).delete();
     await audit(knex, ctx, tenantId, 'jenis_pengadaan', id, 'delete', before, null);
     return { result: { ok: true }, message: 'Jenis pengadaan dihapus.' };
 }

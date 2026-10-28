@@ -186,7 +186,7 @@ async function loadProfile(knex: Knex, userId: string, tenantId: string): Promis
         /** Nama unit dari meta.organisasi_id bila struktur kosong. */
         let orgQ = knex('organisasi').where({ organisasi_id: organisasiId });
         if (tenantId) {
-            orgQ = orgQ.andWhere({ tenant_id: tenantId });
+            orgQ = orgQ.andWhere({ instansi_id: tenantId });
         }
         const org = (await orgQ.first('organisasi_nama')) as { organisasi_nama?: string } | undefined;
         const unitNama = String(org?.organisasi_nama ?? '').trim();
@@ -213,27 +213,26 @@ async function loadTableFlags(knex: Knex): Promise<TableFlags> {
 }
 
 /**
- * Query paket se-tenant. Join organisasi bila tabel ada (scope instansi);
- * selain itu filter tenant_id di paket.
+ * Query paket se-tenant lewat organisasi.instansi_id atau paket.instansi_id.
  */
 function scopedPaket(knex: Knex, tenantId: string, flags: TableFlags): Knex.QueryBuilder {
     let query = knex('paket as p');
     if (flags.organisasi) {
-        query = query.join('organisasi as o', 'o.organisasi_id', 'p.organisasi_id').where('o.tenant_id', tenantId);
+        query = query.join('organisasi as o', 'o.organisasi_id', 'p.organisasi_id').where('o.instansi_id', tenantId);
     } else {
-        query = query.where('p.tenant_id', tenantId);
+        query = query.where('p.instansi_id', tenantId);
     }
     return query;
 }
 
 /**
- * Query request se-instansi lewat organisasi.tenant_id
- * (request tidak punya tenant_id).
+ * Query request se-instansi lewat organisasi.instansi_id
+ * (request tidak punya instansi_id).
  */
 function scopedRequest(knex: Knex, tenantId: string): Knex.QueryBuilder {
     return knex('request as r')
         .join('organisasi as o', 'o.organisasi_id', 'r.organisasi_id')
-        .where('o.tenant_id', tenantId);
+        .where('o.instansi_id', tenantId);
 }
 
 /** Kartu perlu tindakan: review dulu, lalu PR masuk, lalu monitoring. */
@@ -311,9 +310,9 @@ async function loadAktivitas(
         .join('paket as p', 'p.paket_id', 'a.audit_log_id_entitas')
         .where('a.audit_log_tipe_entitas', 'paket');
     if (flags.organisasi) {
-        query = query.join('organisasi as o', 'o.organisasi_id', 'p.organisasi_id').andWhere('o.tenant_id', tenantId);
+        query = query.join('organisasi as o', 'o.organisasi_id', 'p.organisasi_id').andWhere('o.instansi_id', tenantId);
     } else {
-        query = query.andWhere('p.tenant_id', tenantId);
+        query = query.where('p.instansi_id', tenantId);
     }
     const cols = ['a.audit_log_aksi', 'a.audit_log_waktu', 'p.paket_judul'];
     if (flags.paketKode) cols.push('p.paket_kode');
@@ -340,7 +339,7 @@ export async function getApproverPengadaanHomeSummaryLive(
 ): Promise<ApproverPengadaanHomeSummary> {
     const tenantId = String(ctx.tenantId ?? '').trim();
     if (tenantId === '') {
-        throw new Error('ERR_VALIDATE_422: tenant_id wajib');
+        throw new Error('ERR_VALIDATE_422: instansi_id wajib');
     }
     const userId = ctx.userId;
     const profile = await loadProfile(knex, userId, tenantId);

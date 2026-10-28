@@ -13,7 +13,7 @@ import {
     type StageLifecycleAction,
     type TahapWajibStatus,
 } from './helpers.js';
-import { resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import './stages/bootstrap.js';
 import { stageRegistry } from './stages/registry.js';
@@ -28,10 +28,10 @@ export type StageCtx = {
 };
 type Ctx = StageCtx;
 
-/** tenant konfigurasi dari penempatan jabatan actor. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch {
         throw errValidate(PAKET_MSG.TENANT);
     }
@@ -90,7 +90,7 @@ export async function loadTenantConfig(knex: Knex, tenantId: string): Promise<Te
     if (!(await knex.schema.hasTable('tenant_config'))) {
         return {};
     }
-    const row = await knex('tenant_config').where({ tenant_id: tenantId }).first();
+    const row = await knex('tenant_config').where({ instansi_id: tenantId }).first();
     if (!row) {
         return {};
     }
@@ -108,7 +108,6 @@ export async function loadTenantConfig(knex: Knex, tenantId: string): Promise<Te
     return {};
 }
 
-
 /** Instance paket_tahap + kode tahap + flag wajib/tampil dari metode_tahap. */
 export async function fetchPaketTahapJoined(
     knex: Knex,
@@ -121,7 +120,7 @@ export async function fetchPaketTahapJoined(
         .leftJoin(`${MD_TABLE.metodeTahap} as mt`, function joinMt() {
             this.on('mt.metode_id', '=', 'p.metode_id').andOn('mt.tahap_id', '=', 'pt.tahap_id');
         })
-        .where({ 'pt.paket_tahap_id': paketTahapId, 'pt.tenant_id': tenantId })
+        .where({ 'pt.paket_tahap_id': paketTahapId })
         .select(
             'pt.*',
             't.tahap_kode',
@@ -173,7 +172,7 @@ export async function listTahapWithWajib(
         .leftJoin(`${MD_TABLE.metodeTahap} as mt`, function joinMt() {
             this.on('mt.metode_id', '=', 'p.metode_id').andOn('mt.tahap_id', '=', 'pt.tahap_id');
         })
-        .where({ 'pt.paket_id': paketId, 'pt.tenant_id': tenantId })
+        .where({ 'pt.paket_id': paketId })
         .select(
             'pt.paket_tahap_id',
             'pt.paket_tahap_status',
@@ -191,7 +190,6 @@ export async function listTahapWithWajib(
         tahap_kode: String(r.tahap_kode ?? ''),
     }));
 }
-
 
 /**
  * activateNextStage — info tahap pending berikutnya tanpa auto-open.
@@ -237,7 +235,7 @@ export async function handleStage(
     action: StageLifecycleAction,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     await assertTable(knex, 'paket_tahap');
     const paketTahapId = requireUuid(
         params.paket_tahap_id ?? params.paketTahapId,

@@ -1,5 +1,12 @@
 # Changelog: paket
 
+## 2026-10-28 — drop `tenant_id` (isolasi instansi)
+
+### Changed
+- Header `paket` memakai `instansi_id` + stempel jabatan actor (pola request 386 / plan 437). Daftar/get staf se-instansi.
+- Anak `paket_*` tidak lagi menyimpan `tenant_id`; isolasi lewat `paket_id`.
+- Skrip `docs/database/script/443_paket_drop_tenant_add_instansi.sql` (eksekusi setelah konfirmasi).
+
 ## 2026-10-28 — picklist RUP longgar
 
 ### Changed

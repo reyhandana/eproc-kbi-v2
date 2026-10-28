@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import {
     AANWIJZING_MSG,
@@ -41,13 +41,12 @@ export async function dataList(): Promise<unknown[]> {
  * Bundel ruang kerja: paket + tahap + meeting aktif + bahan materi + peserta + forum.
  */
 export async function prosesGet(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const paketId = String(params.paket_id ?? '').trim();
     if (!paketId) throw errValidate(SAP_MSG.PAKET_REQUIRED);
     if (!UUID_RE.test(paketId)) throw errValidate(SAP_MSG.PAKET_NOT_FOUND);
 
-    const paket = (await knex('paket')
-        .where({ paket_id: paketId, tenant_id: tenantId })
+    const paket = (await knex('paket').where({ paket_id: paketId })
         .first('paket_id', 'paket_kode', 'paket_judul', 'paket_status', 'metode_id')) as
         | Record<string, unknown>
         | undefined;
@@ -103,7 +102,7 @@ export async function prosesGet(knex: Knex, ctx: EprocCtx, params: Record<string
     // Pesan bebas panitia (di luar tanya-jawab); tabel baru → tolerir bila skrip 248 belum dijalankan.
     const pesanRows = (await knex.schema.hasTable('aanwijzing_pesan'))
         ? ((await knex('aanwijzing_pesan')
-              .where({ aanwijzing_id: aw.aanwijzing_id, tenant_id: tenantId })
+              .where({ aanwijzing_id: aw.aanwijzing_id, instansi_id: tenantId })
               .orderBy('created_at', 'asc')
               .select('aanwijzing_pesan_id', 'aanwijzing_pesan_teks', 'created_by', 'created_at')) as Record<string, unknown>[])
         : [];
@@ -111,7 +110,7 @@ export async function prosesGet(knex: Knex, ctx: EprocCtx, params: Record<string
     // Riwayat sesi (buka/tutup berulang); sebelum skrip 250 → satu baris turunan dari kolom jejak terakhir.
     const sesiRows = (await knex.schema.hasTable('aanwijzing_sesi'))
         ? ((await knex('aanwijzing_sesi')
-              .where({ aanwijzing_id: aw.aanwijzing_id, tenant_id: tenantId })
+              .where({ aanwijzing_id: aw.aanwijzing_id, instansi_id: tenantId })
               .orderBy('aanwijzing_sesi_dibuka_pada', 'asc')
               .select('aanwijzing_sesi_dibuka_pada', 'aanwijzing_sesi_dibuka_oleh', 'aanwijzing_sesi_ditutup_pada', 'aanwijzing_sesi_ditutup_oleh')) as Record<string, unknown>[])
         : aw.aanwijzing_sesi_dibuka_pada
@@ -154,7 +153,7 @@ export async function prosesGet(knex: Knex, ctx: EprocCtx, params: Record<string
     if (!vendorActor && (await knex.schema.hasTable('aanwijzing_ba'))) {
         const ba = (await knex('aanwijzing_ba as b')
             .leftJoin('aanwijzing_berkas as k', 'k.aanwijzing_berkas_id', 'b.aanwijzing_berkas_id')
-            .where({ 'b.aanwijzing_id': aw.aanwijzing_id, 'b.tenant_id': tenantId })
+            .where({ 'b.aanwijzing_id': aw.aanwijzing_id, 'b.instansi_id': tenantId })
             .first('b.aanwijzing_ba_nomor', 'b.updated_at', 'k.aanwijzing_berkas_url', 'k.aanwijzing_berkas_nama')) as Record<string, unknown> | undefined;
         if (ba) {
             beritaAcara = {
@@ -249,7 +248,7 @@ function onlineView(entries: PresenceEntry[], sayaVendorId: string | null) {
 /** Meeting milik tenant berdasarkan id (galat pengguna bila tidak ditemukan). */
 async function loadMeetingRuang(knex: Knex, tenantId: string, aanwijzingId: unknown): Promise<Record<string, unknown>> {
     const id = requireUuid(aanwijzingId, AANWIJZING_MSG.REQUIRED_FIELD);
-    const m = (await knex('aanwijzing').where({ aanwijzing_id: id, tenant_id: tenantId }).first()) as Record<string, unknown> | undefined;
+    const m = (await knex('aanwijzing').where({ aanwijzing_id: id, instansi_id: tenantId }).first()) as Record<string, unknown> | undefined;
     if (!m) throw errValidate(AANWIJZING_MSG.NOT_FOUND);
     return m;
 }
@@ -272,7 +271,7 @@ async function catatHadirOtomatis(knex: Knex, tenantId: string, aanwijzingId: st
         if (!ada) {
             await knex('aanwijzing_presensi').insert({
                 aanwijzing_presensi_id: randomUUID(),
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 aanwijzing_id: aanwijzingId,
                 vendor_id: vendorId,
                 aanwijzing_presensi_hadir: true,
@@ -302,7 +301,7 @@ async function catatHadirOtomatis(knex: Knex, tenantId: string, aanwijzingId: st
 
 /** Buka sesi (boleh berulang setelah ditutup): periode baru tercatat di riwayat; waktu & pembuka tercatat. */
 export async function sesiBuka(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const meeting = await loadMeetingRuang(knex, tenantId, params.aanwijzing_id);
     assertSesiBolehDibuka(meeting);
     // Riwayat sesi wajib ada (skrip 250); tanpa itu buka ulang akan menimpa jejak sebelumnya.
@@ -322,7 +321,7 @@ export async function sesiBuka(knex: Knex, ctx: EprocCtx, params: Record<string,
     };
     await knex.transaction(async (trx) => {
         await trx('aanwijzing_sesi').insert({
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             aanwijzing_id: id,
             aanwijzing_sesi_dibuka_pada: now,
             aanwijzing_sesi_dibuka_oleh: ctx.userId,
@@ -343,7 +342,7 @@ export async function sesiBuka(knex: Knex, ctx: EprocCtx, params: Record<string,
 
 /** Tutup sesi: waktu & penutup tercatat di riwayat; forum terkunci sampai sesi dibuka lagi. */
 export async function sesiTutup(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const meeting = await loadMeetingRuang(knex, tenantId, params.aanwijzing_id);
     assertSesiBolehDitutup(meeting);
     if (!(await knex.schema.hasTable('aanwijzing_sesi'))) throw errValidate(SAP_MSG.RIWAYAT_BELUM_SIAP);
@@ -358,7 +357,7 @@ export async function sesiTutup(knex: Knex, ctx: EprocCtx, params: Record<string
     await knex.transaction(async (trx) => {
         // Tutup periode yang masih terbuka (maksimal satu per aanwijzing).
         await trx('aanwijzing_sesi')
-            .where({ aanwijzing_id: id, tenant_id: tenantId })
+            .where({ aanwijzing_id: id, instansi_id: tenantId })
             .whereNull('aanwijzing_sesi_ditutup_pada')
             .update({ aanwijzing_sesi_ditutup_pada: now, aanwijzing_sesi_ditutup_oleh: ctx.userId });
         await trx('aanwijzing').where({ aanwijzing_id: id }).update(patch);
@@ -378,7 +377,7 @@ export async function sesiTandaiSelesai(knex: Knex, ctx: EprocCtx, params: Recor
 
 /** Pertanyaan di ruang: hanya saat sesi dibuka. */
 export async function tanyaDiRuang(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const meeting = await loadMeetingRuang(knex, tenantId, params.aanwijzing_id);
     assertSesiForumTerbuka(meeting);
     const hasil = await tanyaInsert(knex, ctx as TahapCtx, params);
@@ -393,10 +392,10 @@ export async function tanyaDiRuang(knex: Knex, ctx: EprocCtx, params: Record<str
 
 /** Jawaban di ruang: hanya saat sesi dibuka (setelah ditutup tidak ada yang dapat menjawab). */
 export async function jawabDiRuang(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const tjId = requireUuid(params.aanwijzing_tanya_jawab_id, AANWIJZING_MSG.REQUIRED_FIELD);
     const tj = (await knex('aanwijzing_tanya_jawab')
-        .where({ aanwijzing_tanya_jawab_id: tjId, tenant_id: tenantId })
+        .where({ aanwijzing_tanya_jawab_id: tjId, instansi_id: tenantId })
         .first('aanwijzing_id')) as { aanwijzing_id: string } | undefined;
     if (!tj) throw errValidate(AANWIJZING_MSG.TJ_NOT_FOUND);
     const meeting = await loadMeetingRuang(knex, tenantId, tj.aanwijzing_id);
@@ -408,7 +407,7 @@ export async function jawabDiRuang(knex: Knex, ctx: EprocCtx, params: Record<str
 
 /** Pesan bebas panitia di chat (di luar tanya-jawab): hanya saat sesi dibuka. */
 export async function pesanKirim(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const meeting = await loadMeetingRuang(knex, tenantId, params.aanwijzing_id);
     assertSesiForumTerbuka(meeting);
     // Tabel baru (skrip 248): bila belum ada, beri pesan ramah tanpa istilah teknis.
@@ -417,7 +416,7 @@ export async function pesanKirim(knex: Knex, ctx: EprocCtx, params: Record<strin
     const id = randomUUID();
     await knex('aanwijzing_pesan').insert({
         aanwijzing_pesan_id: id,
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         aanwijzing_id: meeting.aanwijzing_id,
         aanwijzing_pesan_teks: teks,
         created_by: ctx.userId,
@@ -432,7 +431,7 @@ export async function pesanKirim(knex: Knex, ctx: EprocCtx, params: Record<strin
  * balasan memuat daftar online terbaru untuk pemirsa.
  */
 export async function presencePing(knex: Knex, ctx: EprocCtx, params: Record<string, unknown>) {
-    const tenantId = await resolveActorTenantId(knex, ctx.userId, params);
+    const tenantId = await resolveActorInstansiId(knex, ctx.userId, params);
     const meeting = await loadMeetingRuang(knex, tenantId, params.aanwijzing_id);
     const roomId = String(meeting.aanwijzing_id);
     const aktif = !(params.aktif === false || params.aktif === 'false' || params.aktif === 0 || params.aktif === '0');

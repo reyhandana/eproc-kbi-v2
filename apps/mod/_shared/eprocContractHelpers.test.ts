@@ -183,4 +183,11 @@ describe('canVendorAccessContract', () => {
         assert.equal(canVendorAccessContract('v-1', null), false);
         assert.equal(canVendorAccessContract(undefined, undefined), false);
     });
+
+    it('isolasi se-instansi: kontrak vendor B tidak terbuka untuk vendor A', () => {
+        const vendorA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+        const vendorB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+        assert.equal(canVendorAccessContract(vendorA, vendorB), false);
+        assert.equal(canVendorAccessContract(vendorB, vendorB), true);
+    });
 });

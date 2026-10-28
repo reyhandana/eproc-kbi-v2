@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
-import { resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
+import { getActorInstansiId } from '../_shared/eprocStruktur.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { requireUuid } from '../_shared/eprocVendorHelpers.js';
@@ -30,16 +30,16 @@ export type Ctx = {
 /** Baris daftar yang dikirim ke UI. */
 type BlacklistRow = Record<string, unknown>;
 
-/** Tenant konfigurasi dari jabatan aktif (modul internal). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
-    } catch (e) {
-        if (e && typeof e === 'object' && 'code' in e) {
-            throw e;
-        }
+/** Instansi actor untuk baris `vendor*` / `vendor_blacklist`. */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    const prefer = String(params.instansi_id ?? '').trim();
+    const instansiId = await getActorInstansiId(knex, ctx.userId, {
+        prefer_instansi_id: prefer !== '' ? prefer : null,
+    });
+    if (!instansiId) {
         throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
     }
+    return instansiId;
 }
 
 /** Pastikan skema daftar hitam (jenis + bukti) sudah diterapkan. */
@@ -71,9 +71,9 @@ function reraise(err: unknown): never {
 }
 
 /** Selaraskan status kedaluwarsa dan status penyedia — tanpa cron. */
-async function syncState(knex: Knex, tenantId: string, userId: string): Promise<void> {
+async function syncState(knex: Knex, instansiId: string, userId: string): Promise<void> {
     await knex('vendor_blacklist')
-        .where({ tenant_id: tenantId, vendor_blacklist_status: 'active', vendor_blacklist_jenis: 'sementara' })
+        .where({ instansi_id: instansiId, vendor_blacklist_status: 'active', vendor_blacklist_jenis: 'sementara' })
         .whereRaw('vendor_blacklist_selesai < CURRENT_DATE')
         .update({
             vendor_blacklist_status: 'expired',
@@ -85,7 +85,7 @@ async function syncState(knex: Knex, tenantId: string, userId: string): Promise<
         this.select(knex.raw('1'))
             .from('vendor_blacklist as b')
             .whereRaw('b.vendor_id = vendor.vendor_id')
-            .andWhere('b.tenant_id', tenantId)
+            .andWhere('b.instansi_id', instansiId)
             .andWhere('b.vendor_blacklist_status', 'active')
             .andWhereRaw('b.vendor_blacklist_mulai <= CURRENT_DATE')
             .andWhere(function window() {
@@ -94,7 +94,7 @@ async function syncState(knex: Knex, tenantId: string, userId: string): Promise<
     };
 
     await knex('vendor')
-        .where({ tenant_id: tenantId, vendor_status: 'blacklisted' })
+        .where({ instansi_id: instansiId, vendor_status: 'blacklisted' })
         .whereNotExists(berlaku)
         .update({
             vendor_status: 'active',
@@ -103,7 +103,7 @@ async function syncState(knex: Knex, tenantId: string, userId: string): Promise<
         });
 
     await knex('vendor')
-        .where({ tenant_id: tenantId, vendor_status: 'active' })
+        .where({ instansi_id: instansiId, vendor_status: 'active' })
         .whereExists(berlaku)
         .update({
             vendor_status: 'blacklisted',
@@ -113,12 +113,12 @@ async function syncState(knex: Knex, tenantId: string, userId: string): Promise<
 }
 
 /** Query dasar daftar (tenant + join penyedia dan pencatat). */
-function baseQuery(knex: Knex, tenantId: string) {
+function baseQuery(knex: Knex, instansiId: string) {
     return knex('vendor_blacklist as b')
         .innerJoin('vendor as v', 'v.vendor_id', 'b.vendor_id')
         .leftJoin('fw_users as u', 'u.user_id', 'b.created_by')
-        .where('b.tenant_id', tenantId)
-        .where('v.tenant_id', tenantId);
+        .where('b.instansi_id', instansiId)
+        .where('v.instansi_id', instansiId);
 }
 
 /** Filter kata kunci, jenis, dan (opsional) status. */
@@ -176,8 +176,8 @@ function decorate(row: BlacklistRow): BlacklistRow {
 }
 
 /** Ringkasan kartu: ikut filter kecuali status. */
-async function loadSummary(knex: Knex, tenantId: string, params: Record<string, unknown>) {
-    const base = () => applyFilters(baseQuery(knex, tenantId), params, { status: false });
+async function loadSummary(knex: Knex, instansiId: string, params: Record<string, unknown>) {
+    const base = () => applyFilters(baseQuery(knex, instansiId), params, { status: false });
     const [berlaku, sementara, permanen, dicabut] = await Promise.all([
         base().where('b.vendor_blacklist_status', 'active').count({ c: '*' }).first(),
         base().where({ 'b.vendor_blacklist_status': 'active', 'b.vendor_blacklist_jenis': 'sementara' }).count({ c: '*' }).first(),
@@ -195,11 +195,12 @@ async function loadSummary(knex: Knex, tenantId: string, params: Record<string, 
 /** Daftar berhalaman. */
 export async function blacklistList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
-    await syncState(knex, tenantId, ctx.userId);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
+    await syncState(knex, instansiId, ctx.userId);
     const { page, limit, offset } = parsePageLimit(params, 10);
     const sort = resolveBlacklistSort(params.sort_field, params.sort_order);
-    const filtered = applyFilters(baseQuery(knex, tenantId), params, { status: true });
+    const filtered = applyFilters(baseQuery(knex, instansiId), params, { status: true });
     const totalRow = await filtered.clone().count({ c: '*' }).first();
     const total = countNum(totalRow as Record<string, unknown> | undefined);
     const rows = (await filtered
@@ -208,17 +209,18 @@ export async function blacklistList(knex: Knex, ctx: Ctx, params: Record<string,
         .orderBy(sort.column, sort.direction)
         .offset(offset)
         .limit(limit)) as BlacklistRow[];
-    const summary = await loadSummary(knex, tenantId, params);
+    const summary = await loadSummary(knex, instansiId, params);
     return { ...listResponse(rows.map(decorate), total, page, limit), summary };
 }
 
 /** Ekspor mengikuti filter aktif, dibatasi 5000 baris. */
 export async function blacklistExport(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
-    await syncState(knex, tenantId, ctx.userId);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
+    await syncState(knex, instansiId, ctx.userId);
     const sort = resolveBlacklistSort(params.sort_field, params.sort_order);
-    const rows = (await applyFilters(baseQuery(knex, tenantId), params, { status: true })
+    const rows = (await applyFilters(baseQuery(knex, instansiId), params, { status: true })
         .select(...SELECT_COLS)
         .orderBy(sort.column, sort.direction)
         .limit(5000)) as BlacklistRow[];
@@ -228,10 +230,11 @@ export async function blacklistExport(knex: Knex, ctx: Ctx, params: Record<strin
 /** Satu catatan. */
 export async function blacklistGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
-    await syncState(knex, tenantId, ctx.userId);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
+    await syncState(knex, instansiId, ctx.userId);
     const id = requireUuid(params.vendor_blacklist_id, BL_MSG.NOT_FOUND);
-    const row = (await baseQuery(knex, tenantId).where('b.vendor_blacklist_id', id).first(...SELECT_COLS)) as
+    const row = (await baseQuery(knex, instansiId).where('b.vendor_blacklist_id', id).first(...SELECT_COLS)) as
         | BlacklistRow
         | undefined;
     if (!row) {
@@ -241,9 +244,9 @@ export async function blacklistGet(knex: Knex, ctx: Ctx, params: Record<string, 
 }
 
 /** Penyedia yang boleh dikenai sanksi. */
-async function loadVendor(knex: Knex, tenantId: string, vendorId: string) {
+async function loadVendor(knex: Knex, instansiId: string, vendorId: string) {
     const row = (await knex('vendor')
-        .where({ vendor_id: vendorId, tenant_id: tenantId })
+        .where({ vendor_id: vendorId, instansi_id: instansiId })
         .first('vendor_id', 'vendor_nama', 'vendor_status')) as
         | { vendor_id: string; vendor_nama: string; vendor_status: string }
         | undefined;
@@ -256,14 +259,14 @@ async function loadVendor(knex: Knex, tenantId: string, vendorId: string) {
 /** Tandai penyedia hitam bila periode sudah mencakup hari ini. */
 async function applyVendorStatus(
     trx: Knex.Transaction,
-    tenantId: string,
+    instansiId: string,
     vendorId: string,
     mulai: string,
     selesai: string | null,
     userId: string,
 ): Promise<void> {
     let q = trx('vendor')
-        .where({ vendor_id: vendorId, tenant_id: tenantId })
+        .where({ vendor_id: vendorId, instansi_id: instansiId })
         .whereRaw('?::date <= CURRENT_DATE', [mulai]);
     if (selesai) {
         q = q.whereRaw('?::date >= CURRENT_DATE', [selesai]);
@@ -330,8 +333,9 @@ async function audit(
 /** Catat daftar hitam baru. */
 export async function blacklistInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
-    await syncState(knex, tenantId, ctx.userId);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
+    await syncState(knex, instansiId, ctx.userId);
     const vendorId = requireUuid(params.vendor_id, BL_MSG.VENDOR_REQUIRED);
     const jenis = requireJenis(params.vendor_blacklist_jenis ?? params.jenis);
     const { mulai, selesai } = resolvePeriode(jenis, params.vendor_blacklist_mulai ?? params.mulai, params.vendor_blacklist_selesai ?? params.selesai);
@@ -342,7 +346,7 @@ export async function blacklistInsert(knex: Knex, ctx: Ctx, params: Record<strin
     const ukuranRaw = Number(params.vendor_blacklist_bukti_ukuran ?? params.bukti_ukuran ?? 0);
     const ukuran = Number.isFinite(ukuranRaw) && ukuranRaw > 0 ? Math.round(ukuranRaw) : null;
 
-    const vendor = await loadVendor(knex, tenantId, vendorId);
+    const vendor = await loadVendor(knex, instansiId, vendorId);
     if (vendor.vendor_status !== 'active' && vendor.vendor_status !== 'blacklisted') {
         throw errValidate(BL_MSG.VENDOR_STATUS);
     }
@@ -351,14 +355,14 @@ export async function blacklistInsert(knex: Knex, ctx: Ctx, params: Record<strin
     try {
         await knex.transaction(async (trx) => {
             const dup = await trx('vendor_blacklist')
-                .where({ vendor_id: vendorId, tenant_id: tenantId, vendor_blacklist_status: 'active' })
+                .where({ vendor_id: vendorId, instansi_id: instansiId, vendor_blacklist_status: 'active' })
                 .first('vendor_blacklist_id');
             if (dup) {
                 throw errValidate(BL_MSG.ALREADY_ACTIVE);
             }
             await trx('vendor_blacklist').insert({
                 vendor_blacklist_id: id,
-                tenant_id: tenantId,
+                instansi_id: instansiId,
                 vendor_id: vendorId,
                 vendor_blacklist_jenis: jenis,
                 vendor_blacklist_alasan: alasan,
@@ -374,11 +378,11 @@ export async function blacklistInsert(knex: Knex, ctx: Ctx, params: Record<strin
                 created_at: trx.fn.now(),
                 updated_at: trx.fn.now(),
             });
-            await applyVendorStatus(trx, tenantId, vendorId, mulai, selesai, ctx.userId);
+            await applyVendorStatus(trx, instansiId, vendorId, mulai, selesai, ctx.userId);
             if (await trx.schema.hasTable('vendor_riwayat')) {
                 await trx('vendor_riwayat').insert({
                     vendor_riwayat_id: randomUUID(),
-                    tenant_id: tenantId,
+                    instansi_id: instansiId,
                     vendor_id: vendorId,
                     vendor_riwayat_kejadian: 'blacklist',
                     vendor_riwayat_catatan: `${labelJenis(jenis)}: ${alasan}`,
@@ -394,7 +398,7 @@ export async function blacklistInsert(knex: Knex, ctx: Ctx, params: Record<strin
         reraise(err);
     }
 
-    await audit(knex, ctx, tenantId, id, 'blacklist', null, { vendor_id: vendorId, jenis, alasan });
+    await audit(knex, ctx, configTenantId, id, 'blacklist', null, { vendor_id: vendorId, jenis, alasan });
     const pic = await primaryUserId(knex, vendorId);
     if (pic) {
         await notifySafe(knex, pic, 'Penyedia masuk daftar hitam', alasan, vendorId);
@@ -408,12 +412,13 @@ export async function blacklistInsert(knex: Knex, ctx: Ctx, params: Record<strin
 /** Cabut daftar hitam yang masih berlaku. */
 export async function blacklistRevoke(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
-    await syncState(knex, tenantId, ctx.userId);
+    const configTenantId = await instansiOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
+    await syncState(knex, instansiId, ctx.userId);
     const id = requireUuid(params.vendor_blacklist_id, BL_MSG.NOT_FOUND);
     const alasan = requireAlasanCabut(params.vendor_blacklist_cabut_alasan ?? params.alasan);
     const existing = (await knex('vendor_blacklist')
-        .where({ vendor_blacklist_id: id, tenant_id: tenantId })
+        .where({ vendor_blacklist_id: id, instansi_id: instansiId })
         .first()) as BlacklistRow | undefined;
     if (!existing) {
         throw errValidate(BL_MSG.NOT_FOUND);
@@ -427,7 +432,7 @@ export async function blacklistRevoke(knex: Knex, ctx: Ctx, params: Record<strin
     try {
         await knex.transaction(async (trx) => {
             await trx('vendor_blacklist')
-                .where({ vendor_blacklist_id: id, tenant_id: tenantId })
+                .where({ vendor_blacklist_id: id, instansi_id: instansiId })
                 .update({
                     vendor_blacklist_status: 'revoked',
                     vendor_blacklist_cabut_alasan: alasan,
@@ -439,7 +444,7 @@ export async function blacklistRevoke(knex: Knex, ctx: Ctx, params: Record<strin
             if (await trx.schema.hasTable('vendor_riwayat')) {
                 await trx('vendor_riwayat').insert({
                     vendor_riwayat_id: randomUUID(),
-                    tenant_id: tenantId,
+                    instansi_id: instansiId,
                     vendor_id: vendorId,
                     vendor_riwayat_kejadian: 'blacklist_cabut',
                     vendor_riwayat_catatan: alasan,
@@ -454,8 +459,8 @@ export async function blacklistRevoke(knex: Knex, ctx: Ctx, params: Record<strin
         if (err instanceof Error && err.message.startsWith('ERR_')) throw err;
         reraise(err);
     }
-    await syncState(knex, tenantId, ctx.userId);
-    await audit(knex, ctx, tenantId, id, 'blacklist_cabut', existing, { alasan });
+    await syncState(knex, instansiId, ctx.userId);
+    await audit(knex, ctx, configTenantId, id, 'blacklist_cabut', existing, { alasan });
     const pic = await primaryUserId(knex, vendorId);
     if (pic) {
         await notifySafe(knex, pic, 'Daftar hitam dicabut', alasan, vendorId);
@@ -469,9 +474,9 @@ export async function blacklistRevoke(knex: Knex, ctx: Ctx, params: Record<strin
 /** Unggah bukti sebelum simpan. */
 export async function blacklistFileUpload(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id, BL_MSG.VENDOR_REQUIRED);
-    await loadVendor(knex, tenantId, vendorId);
+    await loadVendor(knex, instansiId, vendorId);
     const info = validateVendorUpload('dokumen', params.file_name, params.file);
     const url = await saveVendorFile(vendorId, info.purpose, info.ext, params.file as Buffer);
     return {
@@ -489,9 +494,9 @@ export async function blacklistFileUpload(knex: Knex, ctx: Ctx, params: Record<s
 /** Pilihan penyedia untuk form. */
 export async function vendorPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const instansiId = await instansiOf(knex, ctx, params);
     let q = knex('vendor')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: instansiId })
         .whereIn('vendor_status', ['active', 'blacklisted'])
         .select('vendor_id', 'vendor_nama', 'vendor_kode', 'vendor_status')
         .orderBy('vendor_nama', 'asc')
@@ -501,7 +506,7 @@ export async function vendorPicklist(knex: Knex, ctx: Ctx, params: Record<string
     const ensure = String(params.vendor_id ?? '').trim();
     if (ensure && !rows.some((r) => String(r.vendor_id) === ensure)) {
         const extra = await knex('vendor')
-            .where({ tenant_id: tenantId, vendor_id: ensure })
+            .where({ instansi_id: instansiId, vendor_id: ensure })
             .first('vendor_id', 'vendor_nama', 'vendor_kode', 'vendor_status');
         if (extra) rows.unshift(extra as BlacklistRow);
     }

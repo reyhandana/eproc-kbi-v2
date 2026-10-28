@@ -27,12 +27,12 @@ import {
 
 /** Nama tahap ongoing urutan terkecil untuk alias paket `p`. */
 const TAHAP_NAMA_SQL = `(SELECT mt.tahap_nama FROM paket_tahap pt JOIN md_tahap mt ON mt.tahap_id = pt.tahap_id
- WHERE pt.tenant_id = p.tenant_id AND pt.paket_id = p.paket_id AND pt.paket_tahap_status = 'ongoing'
+ WHERE pt.paket_id = p.paket_id AND pt.paket_tahap_status = 'ongoing'
  ORDER BY pt.paket_tahap_urutan ASC LIMIT 1)`;
 
 /** Tanggal selesai tahap ongoing urutan terkecil untuk alias paket `p`. */
 const TAHAP_SELESAI_SQL = `(SELECT pt.paket_tahap_selesai FROM paket_tahap pt
- WHERE pt.tenant_id = p.tenant_id AND pt.paket_id = p.paket_id AND pt.paket_tahap_status = 'ongoing'
+ WHERE pt.paket_id = p.paket_id AND pt.paket_tahap_status = 'ongoing'
  ORDER BY pt.paket_tahap_urutan ASC LIMIT 1)`;
 
 /** Nama bulan singkat untuk label aktivitas. */
@@ -223,7 +223,7 @@ async function loadProfile(knex: Knex, userId: string, tenantId: string): Promis
         /** Nama unit dari meta.organisasi_id bila struktur kosong. */
         let orgQ = knex('organisasi').where({ organisasi_id: organisasiId });
         if (tenantId) {
-            orgQ = orgQ.andWhere({ tenant_id: tenantId });
+            orgQ = orgQ.andWhere({ instansi_id: tenantId });
         }
         const org = (await orgQ.first('organisasi_nama')) as { organisasi_nama?: string } | undefined;
         const unitNama = String(org?.organisasi_nama ?? '').trim();
@@ -241,10 +241,10 @@ async function loadPaketPic(
     userId: string,
     tables: { detail: boolean; tahap: boolean; mdTahap: boolean },
 ): Promise<Record<string, unknown>[]> {
-    let query = knex('paket as p').where('p.tenant_id', tenantId).where('p.paket_pic_user_id', userId);
+    let query = knex('paket as p').where('p.instansi_id', tenantId).where('p.paket_pic_user_id', userId);
     if (tables.detail) {
         query = query.leftJoin('paket_detail as pd', function joinDetail() {
-            this.on('pd.paket_id', '=', 'p.paket_id').andOn('pd.tenant_id', '=', 'p.tenant_id');
+            this.on('pd.paket_id', '=', 'p.paket_id');
         });
     }
     /** Seluruh paket PIC; pemecahan aktif/selesai dilakukan di memori. */
@@ -255,7 +255,7 @@ async function loadPaketPic(
         'p.paket_status',
         'p.paket_hps',
         'p.paket_pic_user_id',
-        'p.tenant_id',
+        'p.instansi_id',
         'p.updated_at',
         'p.created_at',
         knex.raw(tables.detail ? 'pd.paket_tanggal_selesai' : 'NULL AS paket_tanggal_selesai'),
@@ -410,8 +410,8 @@ async function loadAntrian(
     /** Tugas terbuka milik user untuk kartu antrian. */
     const terbuka = (await knex(`${tasks} as t`)
         .join(`${instances} as i`, 'i.id', 't.instance_id')
-        .where('t.tenant_id', tenantId)
-        .where('i.tenant_id', tenantId)
+        .where('t.instansi_id', tenantId)
+        .where('i.instansi_id', tenantId)
         .where('t.assigned_user_id', userId)
         .whereIn('t.status', ['OPEN', 'CLAIMED'])
         .orderBy('t.created_at', 'desc')
@@ -420,8 +420,8 @@ async function loadAntrian(
     /** Tugas terbaru apa pun statusnya untuk umpan aktivitas. */
     const terbaru = (await knex(`${tasks} as t`)
         .join(`${instances} as i`, 'i.id', 't.instance_id')
-        .where('t.tenant_id', tenantId)
-        .where('i.tenant_id', tenantId)
+        .where('t.instansi_id', tenantId)
+        .where('i.instansi_id', tenantId)
         .where('t.assigned_user_id', userId)
         .orderBy('t.created_at', 'desc')
         .limit(8)
@@ -439,7 +439,7 @@ export async function getProcurementHomeSummaryLive(
 ): Promise<ProcurementHomeSummary> {
     const tenantId = String(ctx.tenantId ?? '').trim();
     if (tenantId === '') {
-        throw new Error('ERR_VALIDATE_422: tenant_id wajib');
+        throw new Error('ERR_VALIDATE_422: instansi_id wajib');
     }
     const userId = ctx.userId;
     const profile = await loadProfile(knex, userId, tenantId);

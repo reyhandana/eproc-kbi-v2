@@ -83,7 +83,7 @@ export function parseExecFilter(params: Record<string, unknown>, tahunIni: numbe
     };
 }
 
-/** EXISTS PR yang merujuk RUP. Request tidak punya tenant_id (skrip 386); plan_item_id sudah unik. */
+/** EXISTS PR yang merujuk RUP. Request tidak punya instansi_id (skrip 386); plan_item_id sudah unik. */
 export function requestLinkedToPlanItemSql(): string {
     return 'EXISTS (SELECT 1 FROM request r WHERE r.plan_item_id = pi.plan_item_id)';
 }

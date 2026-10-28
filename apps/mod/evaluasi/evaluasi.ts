@@ -1,4 +1,4 @@
-import { resolveActorTenantId } from '../_shared/eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { startApproval } from '../_shared/eprocApproval.js';
@@ -7,6 +7,7 @@ import { loadFlags } from '../_shared/eprocFlags.js';
 import { eprocNotify } from '../_shared/eprocNotify.js';
 import { MD_TABLE } from '../_shared/eprocMdHelpers.js';
 import { type EprocCtx } from '../_shared/eprocTenant.js';
+import { resolveVendorInstansiId } from '../_shared/eprocVendorHelpers.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { bootstrapFormulas, formulaRegistry } from './formulas/registry.js';
@@ -39,9 +40,13 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-async function tenantOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
+    if (await isVendorOwnDataActor(knex, ctx.userId)) {
+        return resolveVendorInstansiId(knex, ctx.userId, EVALUASI_MSG.TENANT);
+    }
     try {
-        return await resolveActorTenantId(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch {
         throw errValidate(EVALUASI_MSG.TENANT);
     }
@@ -124,7 +129,7 @@ async function fetchPaket(
     paketId: string,
 ): Promise<Record<string, unknown>> {
     await assertTable(knex, 'paket');
-    const row = await knex('paket').where({ paket_id: paketId, tenant_id: tenantId }).first();
+    const row = await knex('paket').where({ paket_id: paketId }).first();
     if (!row) {
         throw errValidate(EVALUASI_MSG.PAKET_NOT_FOUND);
     }
@@ -200,13 +205,13 @@ export async function computeAndSnapshotResults(
     const now = new Date();
 
     await knex.transaction(async (trx) => {
-        await trx('evaluasi_hasil').where({ paket_id: paketId, tenant_id: tenantId }).del();
+        await trx('evaluasi_hasil').where({ paket_id: paketId, instansi_id: tenantId }).del();
 
         for (const r of ranked) {
             const id = randomUUID();
             await trx('evaluasi_hasil').insert({
                 evaluasi_hasil_id: id,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 paket_id: paketId,
                 vendor_id: r.vendorId,
                 evaluasi_hasil_nilai_akhir: r.nilaiAkhir,
@@ -235,7 +240,7 @@ export async function computeAndSnapshotResults(
 
 /** Ringkasan modul + list paket picklist ringkas. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
 
@@ -243,14 +248,14 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     let skorCount = 0;
     if (await knex.schema.hasTable('evaluasi_hasil')) {
         const row = await knex('evaluasi_hasil')
-            .where({ tenant_id: tenantId })
+            .where({ instansi_id: tenantId })
             .count('* as c')
             .first();
         hasilCount = Number((row as { c?: unknown })?.c ?? 0);
     }
     if (await knex.schema.hasTable('evaluasi_skor')) {
         const row = await knex('evaluasi_skor')
-            .where({ tenant_id: tenantId })
+            .where({ instansi_id: tenantId })
             .count('* as c')
             .first();
         skorCount = Number((row as { c?: unknown })?.c ?? 0);
@@ -265,7 +270,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 
     let q = knex('paket as p')
         .leftJoin(`${MD_TABLE.evaluasiMetode} as em`, 'em.evaluasi_metode_id', 'p.evaluasi_metode_id')
-        .where({ 'p.tenant_id': tenantId })
+        .where('p.instansi_id', tenantId)
         .whereNotNull('p.evaluasi_metode_id');
     q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'em.evaluasi_metode_nama']);
 
@@ -299,7 +304,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Daftar skor per paket + meta komponen/formula/vendor untuk matriks UI. */
 async function evaluasiSkorList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'evaluasi_skor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const paket = await fetchPaket(knex, tenantId, paketId);
     const metodeId = String(paket.evaluasi_metode_id ?? '').trim();
@@ -312,7 +317,7 @@ async function evaluasiSkorList(knex: Knex, ctx: Ctx, params: Record<string, unk
             'es.evaluasi_metode_komponen_id',
         )
         .leftJoin('vendor as v', 'v.vendor_id', 'es.vendor_id')
-        .where({ 'es.tenant_id': tenantId, 'es.paket_id': paketId });
+        .where({ 'es.instansi_id': tenantId, 'es.paket_id': paketId });
 
     if (vendorId) {
         q = q.andWhere({ 'es.vendor_id': vendorId });
@@ -427,7 +432,7 @@ async function evaluasiSkorList(knex: Knex, ctx: Ctx, params: Record<string, unk
 async function evaluasiSkorSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'evaluasi_skor');
     await assertTable(knex, MD_TABLE.evaluasiMetodeKomponen);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id);
     const komponenId = requireUuid(params.evaluasi_metode_komponen_id);
@@ -497,7 +502,7 @@ async function evaluasiSkorSubmit(knex: Knex, ctx: Ctx, params: Record<string, u
         const id = randomUUID();
         await knex('evaluasi_skor').insert({
             evaluasi_skor_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_id: paketId,
             vendor_id: vendorId,
             evaluasi_metode_komponen_id: komponenId,
@@ -519,7 +524,7 @@ async function evaluasiSkorSubmit(knex: Knex, ctx: Ctx, params: Record<string, u
 
 /** Trigger hitung + snapshot. */
 async function evaluasiHasilHitung(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const paket = await fetchPaket(knex, tenantId, paketId);
     const metodeId = requireMetodeId(paket);
@@ -534,13 +539,13 @@ async function evaluasiHasilHitung(knex: Knex, ctx: Ctx, params: Record<string, 
 /** Ambil ranking/snapshot hasil. */
 async function evaluasiHasilGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'evaluasi_hasil');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
 
     return knex('evaluasi_hasil as eh')
         .leftJoin('vendor as v', 'v.vendor_id', 'eh.vendor_id')
-        .where({ 'eh.tenant_id': tenantId, 'eh.paket_id': paketId })
+        .where({ 'eh.instansi_id': tenantId, 'eh.paket_id': paketId })
         .orderBy('eh.evaluasi_hasil_rank', 'asc')
         .select(
             'eh.evaluasi_hasil_id',
@@ -557,14 +562,14 @@ async function evaluasiHasilGet(knex: Knex, ctx: Ctx, params: Record<string, unk
 /** List negosiasi per paket. */
 async function negosiasiList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'negosiasi');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
     const vendorId = parseOptionalUuid(params.vendor_id);
 
     let q = knex('negosiasi as n')
         .leftJoin('vendor as v', 'v.vendor_id', 'n.vendor_id')
-        .where({ 'n.tenant_id': tenantId, 'n.paket_id': paketId });
+        .where({ 'n.instansi_id': tenantId, 'n.paket_id': paketId });
     if (vendorId) {
         q = q.andWhere({ 'n.vendor_id': vendorId });
     }
@@ -590,7 +595,7 @@ async function negosiasiList(knex: Knex, ctx: Ctx, params: Record<string, unknow
 /** Buat/ubah ronde negosiasi. */
 async function negosiasiUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'negosiasi');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id);
     await fetchPaket(knex, tenantId, paketId);
@@ -609,7 +614,7 @@ async function negosiasiUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
     try {
         if (negosiasiId) {
             const existing = await knex('negosiasi')
-                .where({ negosiasi_id: negosiasiId, tenant_id: tenantId })
+                .where({ negosiasi_id: negosiasiId, instansi_id: tenantId })
                 .first();
             if (!existing) {
                 throw errValidate(EVALUASI_MSG.NEGOSIASI_NOT_FOUND);
@@ -634,7 +639,7 @@ async function negosiasiUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
         const id = randomUUID();
         await knex('negosiasi').insert({
             negosiasi_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_id: paketId,
             vendor_id: vendorId,
             negosiasi_ronde: ronde,
@@ -657,12 +662,12 @@ async function negosiasiUpsert(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Simpan URL BA; bila require_ba_approval → startApproval. */
 async function negosiasiSubmitBa(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'negosiasi');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const negosiasiId = requireUuid(params.negosiasi_id);
     const baUrl = requireText(params.negosiasi_ba_url, EVALUASI_MSG.BA_URL_REQUIRED);
 
     const row = await knex('negosiasi')
-        .where({ negosiasi_id: negosiasiId, tenant_id: tenantId })
+        .where({ negosiasi_id: negosiasiId, instansi_id: tenantId })
         .first();
     if (!row) {
         throw errValidate(EVALUASI_MSG.NEGOSIASI_NOT_FOUND);
@@ -729,14 +734,14 @@ async function negosiasiSubmitBa(knex: Knex, ctx: Ctx, params: Record<string, un
 /** List MPV per paket. */
 async function mpvList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'mpv');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
     const vendorId = parseOptionalUuid(params.vendor_id);
 
     let q = knex('mpv as m')
         .leftJoin('vendor as v', 'v.vendor_id', 'm.vendor_id')
-        .where({ 'm.tenant_id': tenantId, 'm.paket_id': paketId });
+        .where({ 'm.instansi_id': tenantId, 'm.paket_id': paketId });
     if (vendorId) {
         q = q.andWhere({ 'm.vendor_id': vendorId });
     }
@@ -758,7 +763,7 @@ async function mpvList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
 /** Buat/ubah entri MPV per vendor. */
 async function mpvUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'mpv');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id);
     await fetchPaket(knex, tenantId, paketId);
@@ -772,7 +777,7 @@ async function mpvUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
     try {
         if (mpvId) {
             const existing = await knex('mpv')
-                .where({ mpv_id: mpvId, tenant_id: tenantId })
+                .where({ mpv_id: mpvId, instansi_id: tenantId })
                 .first();
             if (!existing) {
                 throw errValidate(EVALUASI_MSG.MPV_NOT_FOUND);
@@ -794,7 +799,7 @@ async function mpvUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
         const id = randomUUID();
         await knex('mpv').insert({
             mpv_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_id: paketId,
             vendor_id: vendorId,
             mpv_matriks: matriks,
@@ -818,14 +823,14 @@ async function mpvUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
 /** List FPPMKL per paket. */
 async function fppmklList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'fppmkl');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
     const vendorId = parseOptionalUuid(params.vendor_id);
 
     let q = knex('fppmkl as f')
         .leftJoin('vendor as v', 'v.vendor_id', 'f.vendor_id')
-        .where({ 'f.tenant_id': tenantId, 'f.paket_id': paketId });
+        .where({ 'f.instansi_id': tenantId, 'f.paket_id': paketId });
     if (vendorId) {
         q = q.andWhere({ 'f.vendor_id': vendorId });
     }
@@ -847,7 +852,7 @@ async function fppmklList(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 /** Buat/ubah entri FPPMKL per vendor. */
 async function fppmklUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'fppmkl');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     const vendorId = requireUuid(params.vendor_id);
     await fetchPaket(knex, tenantId, paketId);
@@ -861,7 +866,7 @@ async function fppmklUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
     try {
         if (fppmklId) {
             const existing = await knex('fppmkl')
-                .where({ fppmkl_id: fppmklId, tenant_id: tenantId })
+                .where({ fppmkl_id: fppmklId, instansi_id: tenantId })
                 .first();
             if (!existing) {
                 throw errValidate(EVALUASI_MSG.FPPMKL_NOT_FOUND);
@@ -883,7 +888,7 @@ async function fppmklUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
         const id = randomUUID();
         await knex('fppmkl').insert({
             fppmkl_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_id: paketId,
             vendor_id: vendorId,
             fppmkl_kuesioner: kuesioner,
@@ -907,7 +912,7 @@ async function fppmklUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown
 /** List sanggah per paket (filter tenant + opsional vendor). */
 async function sanggahList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'sanggah');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
 
@@ -916,7 +921,7 @@ async function sanggahList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 
     let q = knex('sanggah as s')
         .leftJoin('vendor as v', 'v.vendor_id', 's.vendor_id')
-        .where({ 's.tenant_id': tenantId, 's.paket_id': paketId });
+        .where({ 's.instansi_id': tenantId, 's.paket_id': paketId });
     if (scope.vendorId) {
         q = q.andWhere({ 's.vendor_id': scope.vendorId });
     }
@@ -939,7 +944,7 @@ async function sanggahList(knex: Knex, ctx: Ctx, params: Record<string, unknown>
 /** Buat/ubah sanggah vendor atau tindak lanjut panitia. */
 async function sanggahUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'sanggah');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const paketId = requireUuid(params.paket_id);
     await fetchPaket(knex, tenantId, paketId);
 
@@ -950,7 +955,7 @@ async function sanggahUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
     try {
         if (sanggahId) {
             const existing = await knex('sanggah')
-                .where({ sanggah_id: sanggahId, tenant_id: tenantId, paket_id: paketId })
+                .where({ sanggah_id: sanggahId, instansi_id: tenantId, paket_id: paketId })
                 .first();
             if (!existing) {
                 throw errValidate(EVALUASI_MSG.SANGGAH_NOT_FOUND);
@@ -1001,7 +1006,7 @@ async function sanggahUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
         const id = randomUUID();
         await knex('sanggah').insert({
             sanggah_id: id,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             paket_id: paketId,
             vendor_id: vendorId,
             sanggah_alasan: alasan,
@@ -1031,12 +1036,12 @@ async function sanggahUpsert(knex: Knex, ctx: Ctx, params: Record<string, unknow
 /** Picklist paket yang punya metode evaluasi. */
 async function evaluasiPaketPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'paket');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
 
     let q = knex('paket as p')
         .leftJoin(`${MD_TABLE.evaluasiMetode} as em`, 'em.evaluasi_metode_id', 'p.evaluasi_metode_id')
-        .where({ 'p.tenant_id': tenantId })
+        .where('p.instansi_id', tenantId)
         .whereNotNull('p.evaluasi_metode_id');
     q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'em.evaluasi_metode_nama']);
 

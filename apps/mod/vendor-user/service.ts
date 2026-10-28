@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../_shared/eprocAudit.js';
-import { resolveTenantFromUserInstansi } from '../_shared/eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { isVendorActor } from '../_shared/eprocTahapContext.js';
 import {
     isPgUniqueViolation,
     parseOptionalText,
     requireText,
     requireUuid,
-    resolveVendorTenantId,
     VENDOR_MSG,
+    resolveVendorInstansiId,
 } from '../_shared/eprocVendorHelpers.js';
 import { generateUniqueFwUserId } from '../_shared/fwUserId.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
@@ -31,13 +31,13 @@ export type Ctx = {
     hashPassword: (plain: string) => Promise<string>;
 };
 
-/** Tenant konfigurasi: staf lewat user_instansi; vendor portal lewat meta sesi. */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     if (await isVendorActor(knex, ctx.userId)) {
-        return resolveVendorTenantId(knex, ctx.userId);
+        return resolveVendorInstansiId(knex, ctx.userId);
     }
     try {
-        return await resolveTenantFromUserInstansi(knex, ctx.userId, params);
+        return await resolveActorInstansiId(knex, ctx.userId, params);
     } catch (e) {
         if (e && typeof e === 'object' && 'code' in e) {
             throw e;
@@ -60,7 +60,7 @@ function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
 
 /** Meta JSON untuk fw_users baru. */
 function metaJsonForNewUser(tenantId: string): string {
-    return JSON.stringify({ tenant_id: tenantId });
+    return JSON.stringify({ instansi_id: tenantId });
 }
 
 /** Tulis jejak audit bila tabel tersedia. */
@@ -94,7 +94,7 @@ async function loadVendor(
     vendorId: string,
 ): Promise<{ vendor_id: string; vendor_status: string; vendor_nama: string }> {
     const row = (await knex('vendor')
-        .where({ vendor_id: vendorId, tenant_id: tenantId })
+        .where({ vendor_id: vendorId, instansi_id: tenantId })
         .first('vendor_id', 'vendor_status', 'vendor_nama')) as
         | { vendor_id: string; vendor_status: string; vendor_nama: string }
         | undefined;
@@ -151,8 +151,8 @@ function baseListQuery(knex: Knex, tenantId: string) {
     return knex('vendor_user as vu')
         .innerJoin('vendor as v', 'v.vendor_id', 'vu.vendor_id')
         .innerJoin('fw_users as u', 'u.user_id', 'vu.user_id')
-        .where('vu.tenant_id', tenantId)
-        .where('v.tenant_id', tenantId);
+        .where('vu.instansi_id', tenantId)
+        .where('v.instansi_id', tenantId);
 }
 
 /** Terapkan filter list pada query join vendor_user. */
@@ -187,7 +187,7 @@ function applyListFilters(
 /** Daftar satu baris per penyedia + nested users; summary hitungan. */
 export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
     const filters = {
         vendorId: String(params.vendor_id ?? '').trim(),
@@ -235,7 +235,7 @@ export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unkn
         const userRows = await knex('vendor_user as vu')
             .innerJoin('fw_users as u', 'u.user_id', 'vu.user_id')
             .whereIn('vu.vendor_id', vendorIds)
-            .where('vu.tenant_id', tenantId)
+            .where('vu.instansi_id', tenantId)
             .select(
                 'vu.vendor_user_id',
                 'vu.vendor_id',
@@ -270,8 +270,8 @@ export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unkn
 
     const summaryBase = knex('vendor_user as vu')
         .innerJoin('vendor as v', 'v.vendor_id', 'vu.vendor_id')
-        .where('vu.tenant_id', tenantId)
-        .where('v.tenant_id', tenantId);
+        .where('vu.instansi_id', tenantId)
+        .where('v.instansi_id', tenantId);
     const peranRows = (await summaryBase
         .clone()
         .groupBy('vu.vendor_user_peran')
@@ -300,7 +300,7 @@ export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unkn
 /** Detail satu baris pasangan. */
 export async function dataGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.vendor_user_id, VENDOR_USER_MSG.NOT_FOUND);
     const row = await baseListQuery(knex, tenantId)
         .where('vu.vendor_user_id', id)
@@ -330,7 +330,7 @@ export async function dataGet(knex: Knex, ctx: Ctx, params: Record<string, unkno
 /** Insert: tautkan existing atau buat akun baru. */
 export async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const vendorId = requireUuid(params.vendor_id, VENDOR_USER_MSG.VENDOR_REQUIRED);
     await loadVendor(knex, tenantId, vendorId);
     const mode = parseInsertMode(params.mode);
@@ -394,7 +394,7 @@ export async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, un
             const now = trx.fn.now();
             await trx('vendor_user').insert({
                 vendor_user_id: linkId,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 vendor_id: vendorId,
                 user_id: newUserId,
                 vendor_user_peran: peran,
@@ -428,9 +428,9 @@ export async function dataInsert(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Ubah peran / flag utama. */
 export async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.vendor_user_id, VENDOR_USER_MSG.NOT_FOUND);
-    const link = (await knex('vendor_user').where({ vendor_user_id: id, tenant_id: tenantId }).first()) as
+    const link = (await knex('vendor_user').where({ vendor_user_id: id, instansi_id: tenantId }).first()) as
         | { vendor_user_id: string; vendor_id: string; vendor_user_peran: string; vendor_user_utama: boolean }
         | undefined;
     if (!link) {
@@ -486,9 +486,9 @@ export async function dataUpdate(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Lepas pasangan (tidak menonaktifkan fw_users). */
 export async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.vendor_user_id, VENDOR_USER_MSG.NOT_FOUND);
-    const link = (await knex('vendor_user').where({ vendor_user_id: id, tenant_id: tenantId }).first()) as
+    const link = (await knex('vendor_user').where({ vendor_user_id: id, instansi_id: tenantId }).first()) as
         | {
               vendor_user_id: string;
               vendor_id: string;
@@ -522,11 +522,11 @@ export async function dataDelete(knex: Knex, ctx: Ctx, params: Record<string, un
 /** Picklist penyedia (tenant). */
 export async function vendorPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const keyword = String(params.keyword ?? '').trim();
     const limit = Math.min(Math.max(Number(params.limit ?? 50) || 50, 1), 200);
     let qb = knex('vendor')
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .select('vendor_id', 'vendor_kode', 'vendor_nama', 'vendor_status')
         .orderBy('vendor_nama')
         .limit(limit);

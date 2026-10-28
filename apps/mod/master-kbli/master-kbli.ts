@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 import {
     listUserJabatanForRequest,
-    resolveActorTenantId,
+    resolveActorInstansiId,
 } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
@@ -26,11 +26,10 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function tenantOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorTenantId(knex, ctx.userId, params);
+/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
+    return resolveActorInstansiId(knex, ctx.userId, params);
 }
-
 
 /** Ambil angka count Knex. */
 function countNum(row: Record<string, unknown> | undefined, key = 'c'): number {
@@ -157,7 +156,7 @@ async function getTenantRow(
     tenantId: string,
 ): Promise<Record<string, unknown>> {
     await assertTable(knex, table);
-    const row = await knex(table).where({ [pk]: id, tenant_id: tenantId }).first();
+    const row = await knex(table).where({ [pk]: id, instansi_id: tenantId }).first();
     if (!row) {
         throw errValidate(MASTER_DATA_MSG.NOT_FOUND);
     }
@@ -166,13 +165,13 @@ async function getTenantRow(
 
 /** Ringkasan jumlah baris KBLI + daftar tahun edisi yang ada. */
 async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
-    const tenantId = await tenantOf(knex, ctx, params);
-    const countTenant = async (table: string) => countIfTable(knex, table, { tenant_id: tenantId });
+    const tenantId = await instansiOf(knex, ctx, params);
+    const countTenant = async (table: string) => countIfTable(knex, table, { instansi_id: tenantId });
     /** Tahun edisi unik di katalog tenant (desc). */
     let tahun: number[] = [];
     if (await knex.schema.hasTable(MD_TABLE.kbli)) {
         const rows = await knex(MD_TABLE.kbli)
-            .where({ tenant_id: tenantId })
+            .where({ instansi_id: tenantId })
             .distinct('kbli_tahun')
             .orderBy('kbli_tahun', 'desc');
         tahun = rows
@@ -187,7 +186,7 @@ async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = 
 
 /** Daftar KBLI + nama/kode induk; picklist mengabaikan cap paginasi 200. */
 async function kbliList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const picklist = isPicklist(params);
     if (!(await knex.schema.hasTable(MD_TABLE.kbli))) {
         if (picklist) {
@@ -199,7 +198,7 @@ async function kbliList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const { page, limit, offset } = parsePageLimit(params);
     const q = knex(`${MD_TABLE.kbli} as k`)
         .leftJoin(`${MD_TABLE.kbli} as induk`, 'induk.kbli_id', 'k.kbli_induk_id')
-        .where('k.tenant_id', tenantId);
+        .where('k.instansi_id', tenantId);
     const tahunFilter = parseOptionalKbliTahun(params.kbli_tahun);
     if (tahunFilter !== null) {
         q.where('k.kbli_tahun', tahunFilter);
@@ -250,14 +249,14 @@ async function assertIndukSameYear(
 /** Tambah KBLI. */
 async function kbliInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, MD_TABLE.kbli);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const tahun = requireKbliTahun(params.kbli_tahun);
     const indukId = parseOptionalUuid(params.kbli_induk_id);
     if (indukId) {
         await assertIndukSameYear(knex, tenantId, indukId, tahun);
     }
     const row = {
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         kbli_tahun: tahun,
         kbli_kode: requireText(params.kbli_kode, 'Kode KBLI wajib diisi.'),
         kbli_nama: requireText(params.kbli_nama, 'Nama KBLI wajib diisi.'),
@@ -276,7 +275,7 @@ async function kbliInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Ubah KBLI. */
 async function kbliUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.kbli_id, 'KBLI belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.kbli, 'kbli_id', id, tenantId);
     const tahun = requireKbliTahun(params.kbli_tahun);
@@ -297,7 +296,7 @@ async function kbliUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     };
     try {
         const after = firstReturning(
-            await knex(MD_TABLE.kbli).where({ kbli_id: id, tenant_id: tenantId }).update(patch).returning('*'),
+            await knex(MD_TABLE.kbli).where({ kbli_id: id, instansi_id: tenantId }).update(patch).returning('*'),
         );
         await audit(knex, ctx, tenantId, 'kbli', id, 'update', before, after);
         return { result: { ok: true, kbli_id: id }, message: 'KBLI diperbarui.' };
@@ -308,7 +307,7 @@ async function kbliUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Hapus KBLI bila tidak punya anak / tidak dipakai vendor atau usulan. */
 async function kbliDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.kbli_id, 'KBLI belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.kbli, 'kbli_id', id, tenantId);
     await assertNotReferenced(knex, [
@@ -316,7 +315,7 @@ async function kbliDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
         { table: 'vendor', where: { kbli_id: id } },
         { table: 'request', where: { kbli_id: id } },
     ]);
-    await knex(MD_TABLE.kbli).where({ kbli_id: id, tenant_id: tenantId }).delete();
+    await knex(MD_TABLE.kbli).where({ kbli_id: id, instansi_id: tenantId }).delete();
     await audit(knex, ctx, tenantId, 'kbli', id, 'delete', before, null);
     return { result: { ok: true }, message: 'KBLI dihapus.' };
 }

@@ -103,14 +103,14 @@ export async function loadNegoInput(c: StageContext): Promise<NegoInput> {
     const { knex, tenantId, paketId } = c;
     const ids = new Set<string>();
     const hasil = await safe(
-        () => knex('evaluasi_hasil').where({ paket_id: paketId, tenant_id: tenantId }).select('vendor_id', 'evaluasi_hasil_rank') as unknown as Promise<Record<string, unknown>[]>,
+        () => knex('evaluasi_hasil').where({ paket_id: paketId, instansi_id: tenantId }).select('vendor_id', 'evaluasi_hasil_rank') as unknown as Promise<Record<string, unknown>[]>,
         [] as Record<string, unknown>[],
     );
     for (const r of hasil) ids.add(String(r.vendor_id));
     const rows = await safe(
         () =>
             knex('negosiasi')
-                .where({ paket_id: paketId, tenant_id: tenantId })
+                .where({ paket_id: paketId, instansi_id: tenantId })
                 .orderBy('negosiasi_ronde', 'asc')
                 .select('vendor_id', 'negosiasi_ronde', 'negosiasi_harga_akhir', 'negosiasi_status', 'negosiasi_status_approval', 'negosiasi_ba_url') as unknown as Promise<
                 Record<string, unknown>[]
@@ -125,7 +125,7 @@ export async function loadNegoInput(c: StageContext): Promise<NegoInput> {
                 (
                     await knex.raw(
                         `SELECT DISTINCT pp.vendor_id FROM penawaran_pemeriksaan pp JOIN paket_tahap pt ON pt.paket_tahap_id = pp.paket_tahap_id
-                          WHERE pt.paket_id = ? AND pp.tenant_id = ? AND pp.pemeriksaan_status = 'lengkap'`,
+                          WHERE pt.paket_id = ? AND pp.instansi_id = ? AND pp.pemeriksaan_status = 'lengkap'`,
                         [paketId, tenantId],
                     )
                 ).rows as Record<string, unknown>[],
@@ -134,7 +134,7 @@ export async function loadNegoInput(c: StageContext): Promise<NegoInput> {
         for (const r of res) ids.add(String(r.vendor_id));
     }
     const names = ids.size
-        ? ((await knex('vendor').whereIn('vendor_id', [...ids]).where({ tenant_id: tenantId }).select('vendor_id', 'vendor_nama')) as Record<string, unknown>[])
+        ? ((await knex('vendor').whereIn('vendor_id', [...ids]).where({ instansi_id: tenantId }).select('vendor_id', 'vendor_nama')) as Record<string, unknown>[])
         : [];
     const peserta = names.map((v) => {
         const vid = String(v.vendor_id);

@@ -36,7 +36,6 @@ describe('daftar negosiasi', () => {
     });
 });
 
-
 describe('aturan negosiasi: ronde dan berkas BA', () => {
     it('ronde hanya yang ada atau tepat berikutnya', () => {
         assert.equal(rondeBolehDisimpan(1, 0), true);

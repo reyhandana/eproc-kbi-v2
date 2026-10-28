@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import { resolveActorConfigTenantId } from './eprocRequestWorkContext.js';
+import { resolveActorInstansiId } from './eprocRequestWorkContext.js';
 import { type EprocCtx } from './eprocTenant.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import {
@@ -56,13 +56,15 @@ function applyRoutingOptionSelectedFilter(q: Knex.QueryBuilder, selected: string
     });
 }
 
-/** Tenant kolom WME dari `user_jabatan_id` (organisasi/instansi), bukan meta user. */
-async function tenantOfActor(
+/** `instansi_id` actor dari `user_jabatan_id`. */
+async function instansiOf(
     knex: Db,
     ctx: EprocCtx,
     userJabatanId?: string | null,
 ): Promise<string> {
-    return resolveActorConfigTenantId(knex as Knex, ctx.userId, userJabatanId ?? ctx.userJabatanId);
+    return resolveActorInstansiId(knex as Knex, ctx.userId, {
+        user_jabatan_id: userJabatanId ?? ctx.userJabatanId,
+    });
 }
 
 /** Jalankan dalam transaksi bila belum. */
@@ -89,7 +91,7 @@ async function writeWfAudit(
 ): Promise<void> {
     await knex(WF_TABLE.audit).insert({
         id: randomUUID(),
-        tenant_id: opts.tenantId,
+        instansi_id: opts.tenantId,
         instance_id: opts.instanceId ?? null,
         task_id: opts.taskId ?? null,
         actor_id: opts.actorId ?? null,
@@ -111,7 +113,7 @@ async function enqueueOutbox(
 ): Promise<void> {
     await knex(WF_TABLE.outbox).insert({
         id: randomUUID(),
-        tenant_id: tenantId,
+        instansi_id: tenantId,
         event_key: eventKey,
         aggregate_id: aggregateId,
         payload_json: JSON.stringify(payload),
@@ -129,12 +131,12 @@ async function loadPublishedVersion(
     workflowKey: string,
 ): Promise<{ definition: Record<string, unknown>; version: Record<string, unknown> }> {
     const definition = (await knex(WF_TABLE.definitions)
-        .where({ tenant_id: tenantId, workflow_key: workflowKey, is_enabled: 1 })
+        .where({ instansi_id: tenantId, workflow_key: workflowKey, is_enabled: 1 })
         .first()) as Record<string, unknown> | undefined;
     if (!definition) throw errValidate(WF_MSG.NO_DEFINITION);
 
     const version = (await knex(WF_TABLE.versions)
-        .where({ definition_id: definition.id, tenant_id: tenantId, status: 'published' })
+        .where({ definition_id: definition.id, instansi_id: tenantId, status: 'published' })
         .orderBy('version_no', 'desc')
         .first()) as Record<string, unknown> | undefined;
     if (!version) throw errValidate(WF_MSG.NO_PUBLISHED);
@@ -144,7 +146,7 @@ async function loadPublishedVersion(
 /** Muat nodes + policies untuk version. */
 async function loadDefNodes(knex: Db, tenantId: string, versionId: string): Promise<DefNode[]> {
     const nodes = (await knex(WF_TABLE.nodes)
-        .where({ version_id: versionId, tenant_id: tenantId })
+        .where({ version_id: versionId, instansi_id: tenantId })
         .orderBy('sort_order', 'asc')) as Record<string, unknown>[];
 
     const result: DefNode[] = [];
@@ -280,7 +282,7 @@ export async function previewWorkflow(
     };
     warnings: string[];
 }> {
-    const tenantId = await tenantOfActor(knex, ctx, params.user_jabatan_id);
+    const tenantId = await instansiOf(knex, ctx, params.user_jabatan_id);
     const { version } = await loadPublishedVersion(knex, tenantId, params.workflow_key);
     const nodes = await loadDefNodes(knex, tenantId, String(version.id));
     const edges = await loadEdges(knex, String(version.id));
@@ -319,11 +321,11 @@ export async function startWorkflow(
     ctx: EprocCtx,
     params: WorkflowStartParams,
 ): Promise<{ instance_id: string; status: string; current_nodes: Array<{ instance_node_id: string; label: string }> }> {
-    const tenantId = await tenantOfActor(knex, ctx, params.user_jabatan_id);
+    const tenantId = await instansiOf(knex, ctx, params.user_jabatan_id);
     return withTrx(knex, async (trx) => {
         if (params.idempotency_key) {
             const existing = (await trx(WF_TABLE.instances)
-                .where({ tenant_id: tenantId, idempotency_key: params.idempotency_key })
+                .where({ instansi_id: tenantId, idempotency_key: params.idempotency_key })
                 .first()) as Record<string, unknown> | undefined;
             if (existing) {
                 const nodes = (await trx(WF_TABLE.instanceNodes)
@@ -371,7 +373,7 @@ export async function startWorkflow(
         try {
             await trx(WF_TABLE.instances).insert({
                 id: instanceId,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 definition_id: definition.id,
                 version_id: version.id,
                 workflow_key: params.workflow_key,
@@ -517,7 +519,7 @@ async function activateTaskNode(
     await trx(WF_TABLE.instanceNodes).insert({
         id: instanceNodeId,
         instance_id: opts.instanceId,
-        tenant_id: opts.tenantId,
+        instansi_id: opts.tenantId,
         definition_node_id: opts.node.id,
         node_key: opts.node.node_key,
         node_type: opts.node.node_type,
@@ -531,7 +533,7 @@ async function activateTaskNode(
     const taskId = randomUUID();
     await trx(WF_TABLE.tasks).insert({
         id: taskId,
-        tenant_id: opts.tenantId,
+        instansi_id: opts.tenantId,
         instance_id: opts.instanceId,
         instance_node_id: instanceNodeId,
         urutan: opts.urutan,
@@ -545,7 +547,7 @@ async function activateTaskNode(
         await trx(WF_TABLE.tokens).insert({
             id: randomUUID(),
             instance_id: opts.instanceId,
-            tenant_id: opts.tenantId,
+            instansi_id: opts.tenantId,
             instance_node_id: instanceNodeId,
             branch_key: opts.node.node_key,
             status: 'ACTIVE',
@@ -570,10 +572,10 @@ export async function completeTask(
     ctx: EprocCtx,
     params: WorkflowCompleteParams,
 ): Promise<{ instance_id: string; instance_status: string; outcome: string | null }> {
-    const tenantId = await tenantOfActor(knex, ctx, params.user_jabatan_id);
+    const tenantId = await instansiOf(knex, ctx, params.user_jabatan_id);
     return withTrx(knex, async (trx) => {
         const task = (await trx(WF_TABLE.tasks)
-            .where({ id: params.task_id, tenant_id: tenantId })
+            .where({ id: params.task_id, instansi_id: tenantId })
             .forUpdate()
             .first()) as Record<string, unknown> | undefined;
         if (!task) throw errValidate(WF_MSG.TASK_NOT_FOUND);
@@ -591,7 +593,7 @@ export async function completeTask(
         }
 
         const instance = (await trx(WF_TABLE.instances)
-            .where({ id: task.instance_id, tenant_id: tenantId })
+            .where({ id: task.instance_id, instansi_id: tenantId })
             .forUpdate()
             .first()) as Record<string, unknown> | undefined;
         if (!instance) throw errValidate(WF_MSG.TASK_NOT_FOUND);
@@ -599,7 +601,7 @@ export async function completeTask(
         const now = new Date();
         await trx(WF_TABLE.decisions).insert({
             id: randomUUID(),
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             task_id: task.id,
             decision: params.decision,
             actor_id: params.actor_id,
@@ -685,7 +687,7 @@ export async function completeTask(
         if (selectedOpt) {
             await trx(WF_TABLE.routeDecisions).insert({
                 id: randomUUID(),
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 instance_id: instance.id,
                 from_node_id: task.instance_node_id,
                 selected_target_json: JSON.stringify(params.next_routing),
@@ -871,7 +873,7 @@ async function hasDelegation(knex: Db, tenantId: string, fromUserId: string, toU
     const now = new Date();
     const row = await knex(WF_TABLE.delegations)
         .where({
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             from_user_id: fromUserId,
             to_user_id: toUserId,
             status: 'ACTIVE',
@@ -888,10 +890,10 @@ export async function createAdhocRequest(
     ctx: EprocCtx,
     params: WorkflowAdhocParams,
 ): Promise<{ adhoc_request_id: string }> {
-    const tenantId = await tenantOfActor(knex, ctx, params.user_jabatan_id);
+    const tenantId = await instansiOf(knex, ctx, params.user_jabatan_id);
     return withTrx(knex, async (trx) => {
         const task = (await trx(WF_TABLE.tasks)
-            .where({ id: params.task_id, tenant_id: tenantId })
+            .where({ id: params.task_id, instansi_id: tenantId })
             .forUpdate()
             .first()) as Record<string, unknown> | undefined;
         if (!task) throw errValidate(WF_MSG.TASK_NOT_FOUND);
@@ -937,7 +939,7 @@ export async function createAdhocRequest(
         const now = new Date();
         await trx(WF_TABLE.adhocRequests).insert({
             id: adhocId,
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             instance_id: task.instance_id,
             source_task_id: task.id,
             action: params.action,
@@ -961,7 +963,7 @@ export async function createAdhocRequest(
             await trx(WF_TABLE.instanceNodes).insert({
                 id: inodeId,
                 instance_id: task.instance_id,
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 definition_node_id: null,
                 node_key: `ADHOC_REVIEW_${randomUUID().slice(0, 8)}`,
                 node_type: 'REVIEW',
@@ -975,7 +977,7 @@ export async function createAdhocRequest(
             });
             await trx(WF_TABLE.tasks).insert({
                 id: randomUUID(),
-                tenant_id: tenantId,
+                instansi_id: tenantId,
                 instance_id: task.instance_id,
                 instance_node_id: inodeId,
                 urutan: Number(task.urutan) + 100,
@@ -1001,7 +1003,7 @@ export async function createAdhocRequest(
 
 /** Setelah review ad-hoc selesai — resume task asal bila semua child done. */
 export async function maybeResumeAfterAdhocReview(knex: Db, tenantId: string, completedTaskId: string): Promise<void> {
-    const task = (await knex(WF_TABLE.tasks).where({ id: completedTaskId, tenant_id: tenantId }).first()) as
+    const task = (await knex(WF_TABLE.tasks).where({ id: completedTaskId, instansi_id: tenantId }).first()) as
         | Record<string, unknown>
         | undefined;
     if (!task) return;
@@ -1045,10 +1047,10 @@ export async function resumeInstance(
     ctx: EprocCtx,
     params: { instance_id: string; actor_id: string; context?: Record<string, unknown>; reason?: string },
 ): Promise<{ instance_id: string }> {
-    const tenantId = await tenantOfActor(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     return withTrx(knex, async (trx) => {
         const instance = (await trx(WF_TABLE.instances)
-            .where({ id: params.instance_id, tenant_id: tenantId })
+            .where({ id: params.instance_id, instansi_id: tenantId })
             .forUpdate()
             .first()) as Record<string, unknown> | undefined;
         if (!instance || String(instance.status) !== 'WAITING_REVISION') {
@@ -1099,7 +1101,7 @@ export async function listTasksForUser(
 ): Promise<
     Array<{
         approval_tugas_id: string;
-        tenant_id: string;
+        instansi_id: string;
         approval_instance_id: string;
         approval_tugas_urutan: number;
         approval_tugas_user_id: string;
@@ -1108,14 +1110,14 @@ export async function listTasksForUser(
         approval_tugas_kanal: string;
     }>
 > {
-    const tenantId = await tenantOfActor(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const rows = (await knex(WF_TABLE.tasks)
-        .where({ tenant_id: tenantId, assigned_user_id: ctx.userId })
+        .where({ instansi_id: tenantId, assigned_user_id: ctx.userId })
         .whereIn('status', ['OPEN', 'CLAIMED'])
         .orderBy('created_at', 'asc')) as Record<string, unknown>[];
     return rows.map((r) => ({
         approval_tugas_id: String(r.id),
-        tenant_id: String(r.tenant_id),
+        instansi_id: String(r.instansi_id),
         approval_instance_id: String(r.instance_id),
         approval_tugas_urutan: Number(r.urutan),
         approval_tugas_user_id: String(r.assigned_user_id),
@@ -1176,8 +1178,8 @@ export async function getAvailableActions(
     actions: Array<{ action: string; label: string; reason_required?: boolean; target_selection?: unknown }>;
     next_routing: { mode: string; default_option_id: string | null; options: unknown[] };
 }> {
-    const tenantId = await tenantOfActor(knex, ctx);
-    const task = (await knex(WF_TABLE.tasks).where({ id: taskId, tenant_id: tenantId }).first()) as
+    const tenantId = await instansiOf(knex, ctx);
+    const task = (await knex(WF_TABLE.tasks).where({ id: taskId, instansi_id: tenantId }).first()) as
         | Record<string, unknown>
         | undefined;
     if (!task) throw errValidate(WF_MSG.TASK_NOT_FOUND);
@@ -1237,9 +1239,9 @@ export async function getInstanceSummary(
     ctx: EprocCtx,
     instanceId: string,
 ): Promise<Record<string, unknown>> {
-    const tenantId = await tenantOfActor(knex, ctx);
+    const tenantId = await instansiOf(knex, ctx);
     const instance = (await knex(WF_TABLE.instances)
-        .where({ id: instanceId, tenant_id: tenantId })
+        .where({ id: instanceId, instansi_id: tenantId })
         .first()) as Record<string, unknown> | undefined;
     if (!instance) throw errValidate(WF_MSG.TASK_NOT_FOUND);
     const tasks = (await knex(WF_TABLE.tasks).where({ instance_id: instanceId }).orderBy('urutan', 'asc')) as Record<
@@ -1268,7 +1270,7 @@ export async function processOutboxForSubscriber(
     handler: (event: { id: string; event_key: string; payload: Record<string, unknown> }) => Promise<void>,
 ): Promise<number> {
     const rows = (await knex(WF_TABLE.outbox)
-        .where({ tenant_id: tenantId })
+        .where({ instansi_id: tenantId })
         .whereNull('processed_at')
         .orderBy('created_at', 'asc')
         .limit(50)) as Record<string, unknown>[];
@@ -1283,7 +1285,7 @@ export async function processOutboxForSubscriber(
         await handler({ id: String(row.id), event_key: String(row.event_key), payload });
         await knex(WF_TABLE.receipts).insert({
             id: randomUUID(),
-            tenant_id: tenantId,
+            instansi_id: tenantId,
             subscriber,
             event_id: row.id,
             received_at: new Date(),
