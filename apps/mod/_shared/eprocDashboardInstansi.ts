@@ -8,7 +8,7 @@ export const DASHBOARD_INSTANSI_MSG = {
     TENANT: 'Instansi belum terpasang pada akun Anda. Hubungi administrator.',
 } as const;
 
-/** Tenant konfigurasi dashboard dari `instansi_id` payload atau instansi aktif actor. */
+/** `instansi_id` actor dashboard dari payload atau `user_instansi` (filter data domain live). */
 export async function dashboardTenantOf(
     knex: Knex,
     userId: string,

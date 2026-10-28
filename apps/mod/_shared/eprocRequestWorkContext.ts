@@ -316,8 +316,8 @@ export async function resolveMasterDataInstansiId(
 }
 
 /**
- * Tenant konfigurasi dari `user_instansi` (instansi aktif actor → `instansi.instansi_id`).
- * Jalur interim modul tahap (`stage-*`) sebelum picker jabatan penuh.
+ * `instansi_id` actor dari `user_instansi` (opsional `params.instansi_id`).
+ * Dipakai dashboard/home live — filter kolom domain `instansi_id`, bukan `instansi.tenant_id`.
  */
 export async function resolveTenantFromUserInstansi(
     knex: Knex,
@@ -335,7 +335,7 @@ export async function resolveTenantFromUserInstansi(
     if (!instansiId) {
         throw errValidate('Instansi belum terpasang pada akun Anda. Hubungi administrator.');
     }
-    return resolveConfigTenantId(knex, null, instansiId);
+    return instansiId;
 }
 
 /** Scope visibilitas baris transaksi: jabatan_id (rekan se-jabatan) atau organisasi. */

@@ -4,6 +4,7 @@
 
 ### Fixed
 - Subquery tahap ongoing `list_monitoring` / `stats_summary` tidak lagi `WHERE AND` setelah `tenant_id` dihapus dari `paket_tahap` (syntax error Postgres).
+- Live kosong: scope dashboard memakai `instansi_id` actor (`user_instansi`), bukan `instansi.tenant_id` konfigurasi — selaras kolom `paket.instansi_id` pasca migrasi.
 
 ## 2026-10-27
 
