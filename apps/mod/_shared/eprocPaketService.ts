@@ -705,7 +705,8 @@ export async function paketListPage(knex: Knex, ctx: Ctx, params: Params) {
     /** Kunci metode by kode (modul scoped) — menimpa metode_id dari klien. */
     const metodeKodeLock = String(params.metode_kode ?? '').trim();
     if (metodeKodeLock) {
-        metodeRaw = await resolveMetodeIdByKode(knex, tenantId, metodeKodeLock);
+        /** MD `instansi_id` = baris instansi actor (GTN), bukan `config_tenant_id`. */
+        metodeRaw = await resolveMetodeIdByKode(knex, instansiId, metodeKodeLock);
     }
     const unitRaw = String(params.organisasi_id ?? '').trim();
     const pengumuman = String(params.pengumuman ?? '').trim();

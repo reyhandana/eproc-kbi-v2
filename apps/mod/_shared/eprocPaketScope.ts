@@ -23,12 +23,13 @@ const MSG_METODE =
     'Metode pengadaan untuk filter modul ini belum tersedia. Hubungi administrator.';
 
 /**
- * Resolusi metode_id tenant dari kode metode (unik per tenant).
+ * Resolusi metode_id dari kode metode (unik per `md_metode.instansi_id`).
+ * @param instansiId — instansi actor (selaras master-metode / seed GTN), bukan tenant konfigurasi.
  * @throws errValidate bila tidak ada
  */
 export async function resolveMetodeIdByKode(
     knex: Knex,
-    tenantId: string,
+    instansiId: string,
     metodeKode: string,
 ): Promise<string> {
     const kode = String(metodeKode ?? '').trim();
@@ -36,7 +37,7 @@ export async function resolveMetodeIdByKode(
         throw errValidate(MSG_METODE);
     }
     const row = (await knex(MD_TABLE.metode)
-        .where({ instansi_id: tenantId, metode_kode: kode })
+        .where({ instansi_id: instansiId, metode_kode: kode })
         .first('metode_id')) as { metode_id?: string } | undefined;
     const id = String(row?.metode_id ?? '').trim();
     if (!id) {
