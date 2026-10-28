@@ -237,7 +237,8 @@ async function muatChartAdministrasi(knex: Knex, tenantId: string, f: PopulasiFi
         .groupByRaw('1');
     const antreanCount = new Map(ANTREAN_BUCKET.map((label) => [label, 0]));
     for (const row of antrean as { label: string; jumlah: string }[]) {
-        if (antreanCount.has(row.label)) antreanCount.set(row.label, Number(row.jumlah));
+        const label = row.label as (typeof ANTREAN_BUCKET)[number];
+        if (antreanCount.has(label)) antreanCount.set(label, Number(row.jumlah));
     }
     chart.antrean_verifikasi = ANTREAN_BUCKET.map((label) => ({ label, jumlah: antreanCount.get(label) ?? 0 }));
 

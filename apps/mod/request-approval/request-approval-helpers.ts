@@ -10,7 +10,14 @@ export {
 } from '../_shared/eprocRequestApprovalInbox.js';
 
 /** Filter status tugas pada daftar: satu status, semua, atau `selesai` (semua yang sudah diputuskan). */
-export type ApprovalStatusFilter = 'menunggu' | 'disetujui' | 'ditolak' | 'dikembalikan' | 'selesai' | 'semua';
+export type ApprovalStatusFilter =
+    | 'menunggu'
+    | 'tertunda'
+    | 'disetujui'
+    | 'ditolak'
+    | 'dikembalikan'
+    | 'selesai'
+    | 'semua';
 
 export { mapWmeTaskStatusUi } from '../_shared/eprocRequestApprovalInbox.js';
 

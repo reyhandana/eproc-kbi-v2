@@ -608,7 +608,7 @@ async function validateAndLockSources(
 /** Ringkasan buka modul. */
 export async function dataList(knex: Knex, ctx: Ctx) {
     await assertTable(knex, 'paket');
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx, {});
     const row = await knex('paket').where({ tenant_id: tenantId }).count({ c: '*' }).first();
     return { total_proc_req: countNum(row as Record<string, unknown> | undefined) };
 }
@@ -1605,20 +1605,29 @@ export async function procReqSubmit(knex: Knex, ctx: Ctx, params: Params) {
             // Validasi ulang alokasi (PR/RUP mungkin berubah sejak draft disimpan).
             const itemRows = (await trx('paket_item').where({ paket_id: id }).orderBy('urutan', 'asc')) as Record<string, unknown>[];
             const srcRows = (await trx('paket_item_source').whereIn('paket_item_id', itemRows.map((i) => String(i.paket_item_id)))) as Record<string, unknown>[];
-            const items: ItemInput[] = itemRows.map((i) => ({
-                item_id: parseOptionalUuid(i.item_id),
-                nama: String(i.nama),
-                spesifikasi: i.spesifikasi != null ? String(i.spesifikasi) : null,
-                satuan: i.satuan != null ? String(i.satuan) : null,
-                harga_satuan: Number(i.harga_satuan),
-                sources: srcRows
+            const items: ItemInput[] = itemRows.map((i) => {
+                const sources = srcRows
                     .filter((s) => String(s.paket_item_id) === String(i.paket_item_id))
                     .map((s) => ({
                         request_lingkup_item_id: (s.request_lingkup_item_id as string | null) ?? null,
                         plan_item_id: (s.plan_item_id as string | null) ?? null,
                         qty_alokasi: Number(s.qty_alokasi),
-                    })),
-            }));
+                    }))
+                    .filter((s) => s.request_lingkup_item_id || s.plan_item_id);
+                const qtyRaw = Number(i.qty);
+                const qty = sources.length === 0 && Number.isFinite(qtyRaw) && qtyRaw > 0 ? qtyRaw : null;
+                const clientKey = String(i._key ?? i.client_key ?? '').trim();
+                return {
+                    item_id: parseOptionalUuid(i.item_id),
+                    client_key: clientKey || null,
+                    nama: String(i.nama),
+                    spesifikasi: i.spesifikasi != null ? String(i.spesifikasi) : null,
+                    satuan: i.satuan != null ? String(i.satuan) : null,
+                    harga_satuan: Number(i.harga_satuan),
+                    qty,
+                    sources,
+                };
+            });
             await validateAndLockSources(trx, tenantId, parsePola(row.proc_req_pola), items, id);
 
             await startApproval(trx, ctx as unknown as EprocCtx, {

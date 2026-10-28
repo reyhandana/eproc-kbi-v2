@@ -491,7 +491,7 @@ function milestoneBase(knex: Knex, tenantId: string, scope: ProgressScope, hasPi
 /** Ringkasan akses modul: jumlah milestone dalam lingkup. */
 export async function dataList(knex: Knex, ctx: ProgressCtx) {
     await assertProgressTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx, {});
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     const base = milestoneBase(knex, tenantId, scope, columns.pic);

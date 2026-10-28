@@ -526,7 +526,7 @@ async function assertManage(knex: Knex, ctx: BeritaCtx): Promise<string> {
     if (!(await userCanManageBerita(knex, ctx))) {
         throw errRbac(BERITA_MSG.AKSES);
     }
-    return await tenantOf(knex, ctx, params);
+    return await tenantOf(knex, ctx, {});
 }
 
 /** Simpan tulisan baru. */

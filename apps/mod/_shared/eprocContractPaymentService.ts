@@ -616,7 +616,7 @@ function decisionEvent(raw: unknown): string {
 /** Ringkasan akses modul. */
 export async function dataList(knex: Knex, ctx: PaymentCtx) {
     await assertPaymentTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx, {});
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     let q = knex('contract_payment_term as t')

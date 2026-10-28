@@ -200,7 +200,7 @@ async function syncApprovalStatus(
 
 /** Ringkasan buka modul + meta flag prakondisi. */
 async function dataList(knex: Knex, ctx: Ctx) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx, {});
     const flags = await loadFlags(knex, tenantId);
     return {
         prinsip_enabled: flags.prinsip_enabled,

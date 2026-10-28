@@ -1070,7 +1070,7 @@ export async function resumeInstance(
         // Buka kembali task terakhir yang minta revisi (atau task OPEN pertama yang di-skip — buat ulang dari PENDING).
         const lastDecision = (await trx(WF_TABLE.decisions)
             .join(WF_TABLE.tasks, `${WF_TABLE.tasks}.id`, `${WF_TABLE.decisions}.task_id`)
-            .where(`${WF_TABLE.tasks}.instance_id`, instance.id)
+            .where(`${WF_TABLE.tasks}.instance_id`, String(instance.id))
             .where(`${WF_TABLE.decisions}.decision`, 'RETURN_FOR_REVISION')
             .orderBy(`${WF_TABLE.decisions}.decided_at`, 'desc')
             .first(`${WF_TABLE.tasks}.id as task_id`)) as { task_id?: string } | undefined;

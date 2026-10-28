@@ -800,7 +800,7 @@ export async function planItemUpdate(knex: Knex, ctx: Ctx, params: Record<string
     if (!before) {
         throw errValidate(PLAN_MSG.NOT_FOUND);
     }
-    const header = await fetchPlan(knex, tenantId, String((before as { plan_id: string }, scope).plan_id));
+    const header = await fetchPlan(knex, tenantId, String((before as { plan_id: string }).plan_id));
     assertEditableStatus(header.plan_status, PLAN_MSG.STATUS_ITEM);
 
     const patch: Record<string, unknown> = {
@@ -850,7 +850,7 @@ export async function planItemDelete(knex: Knex, ctx: Ctx, params: Record<string
     if (!before) {
         throw errValidate(PLAN_MSG.NOT_FOUND);
     }
-    const header = await fetchPlan(knex, tenantId, String((before as { plan_id: string }, scope).plan_id));
+    const header = await fetchPlan(knex, tenantId, String((before as { plan_id: string }).plan_id));
     assertEditableStatus(header.plan_status, PLAN_MSG.STATUS_ITEM);
 
     await knex('plan_item').where({ plan_item_id: itemId }).del();
@@ -864,7 +864,7 @@ export async function planItemDelete(knex: Knex, ctx: Ctx, params: Record<string
 
 /** Stub impor E-RKAP. */
 export async function planImport(_knex: Knex, ctx: Ctx, _params: Record<string, unknown>) {
-    const tenantId = await configTenantOf(knex, ctx, params);
+    const tenantId = await configTenantOf(_knex, ctx, _params);
     const flags = await loadFlags(_knex, tenantId);
     assertPlanMutateAllowed(flags);
     assertImportStub();

@@ -387,7 +387,7 @@ function versionChecksum(nodes: Record<string, unknown>[], edges: Record<string,
 
 /** Katalog definisi + versi aktif. */
 async function definitionList(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const { page, limit, offset } = parsePageLimit(params);
     await assertWfTables(knex);
     const q = knex(`${WF_TABLE.definitions} as d`).where('d.tenant_id', tenantId);
@@ -451,7 +451,7 @@ async function definitionList(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Detail definisi + versi kerja + graf. */
 async function definitionGet(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const id = requireUuid(params.id ?? params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const definition = await getDefinition(knex, id, tenantId);
     const versionHint = parseOptionalUuid(params.version_id);
@@ -472,7 +472,7 @@ async function definitionGet(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Ubah nama/modul/aktif (bukan kunci proses). */
 async function definitionUpdate(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const id = requireUuid(params.id ?? params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const before = await getDefinition(knex, id, tenantId);
     const payload = parseDefinitionPayload({
@@ -496,7 +496,7 @@ async function definitionUpdate(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Hapus definisi yang belum punya versi terbit dan belum punya instance. */
 async function definitionDelete(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const id = requireUuid(params.id ?? params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const before = await getDefinition(knex, id, tenantId);
     const published = await knex(WF_TABLE.versions).where({ definition_id: id, status: 'published' }).first();
@@ -510,7 +510,7 @@ async function definitionDelete(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Buat draf baru dari versi terbit (immutable). */
 async function versionCreateDraft(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
     await getDefinition(knex, definitionId, tenantId);
     const existingDraft = await knex(WF_TABLE.versions)
@@ -547,7 +547,7 @@ async function versionCreateDraft(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Publikasikan draf setelah validasi graf. */
 async function versionPublish(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
     await getDefinition(knex, definitionId, tenantId);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
@@ -586,7 +586,7 @@ async function versionPublish(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Sisip langkah pada draf. */
 async function nodeInsert(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const version = await getVersion(knex, versionId, definitionId, tenantId);
@@ -620,7 +620,7 @@ async function nodeInsert(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Ubah langkah pada draf. */
 async function nodeUpdate(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const nodeId = requireUuid(params.node_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
@@ -651,7 +651,7 @@ async function nodeUpdate(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Hapus langkah (bukan START/END). */
 async function nodeDelete(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const nodeId = requireUuid(params.node_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
@@ -677,7 +677,7 @@ async function nodeDelete(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Ubah urutan langkah. */
 async function nodeReorder(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const version = await getVersion(knex, versionId, definitionId, tenantId);
@@ -700,7 +700,7 @@ async function nodeReorder(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Tambah jalur. */
 async function edgeInsert(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const version = await getVersion(knex, versionId, definitionId, tenantId);
@@ -726,7 +726,7 @@ async function edgeInsert(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Ubah jalur. */
 async function edgeUpdate(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const edgeId = requireUuid(params.edge_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
@@ -748,7 +748,7 @@ async function edgeUpdate(knex: Knex, ctx: Ctx, params: Params) {
 
 /** Hapus jalur. */
 async function edgeDelete(knex: Knex, ctx: Ctx, params: Params) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     const definitionId = requireUuid(params.definition_id, MASTER_DATA_MSG.NOT_FOUND);
     const versionId = requireUuid(params.version_id, MASTER_DATA_MSG.NOT_FOUND);
     const edgeId = requireUuid(params.edge_id ?? params.id, MASTER_DATA_MSG.NOT_FOUND);
@@ -783,7 +783,7 @@ function pickRoutingMode() {
 
 /** Pilihan level organisasi di instansi actor. */
 async function pickOrganisasiLevel(knex: Knex, ctx: Ctx) {
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx);
     return knex(STR_TABLE.organisasiLevel)
         .where({ tenant_id: tenantId })
         .select('organisasi_level_id', 'organisasi_level_nama', 'organisasi_level_sort')

@@ -392,7 +392,7 @@ async function nextDocumentVersion(knex: Knex, tenantId: string, contractId: str
 async function loadAktivitas(knex: Knex, tenantId: string, contractId: string): Promise<Record<string, unknown>[]> {
     if (!(await knex.schema.hasTable('audit_log'))) return [];
     const clauses = ['(a.audit_log_tipe_entitas = ? AND a.audit_log_id_entitas = ?)'];
-    const bindings: unknown[] = ['contract', contractId];
+    const bindings: (string | number)[] = ['contract', contractId];
     for (const rel of AUDIT_RELATIONS) {
         if (!(await knex.schema.hasTable(rel.table))) continue;
         if (!(await knex.schema.hasColumn(rel.table, 'contract_id'))) continue;

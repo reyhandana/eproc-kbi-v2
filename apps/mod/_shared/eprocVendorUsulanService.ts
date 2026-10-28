@@ -17,6 +17,7 @@ import { resolveActorTenantId } from './eprocRequestWorkContext.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import { startVendorOnboarding } from './eprocVendorApproval.js';
+import { type EprocCtx } from './eprocTenant.js';
 
 /** Context dispatcher subset. */
 export type Ctx = {

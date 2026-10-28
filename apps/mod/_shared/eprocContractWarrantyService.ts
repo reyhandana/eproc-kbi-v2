@@ -332,7 +332,7 @@ async function notifyNearEnds(
 /** Ringkasan akses modul. */
 export async function dataList(knex: Knex, ctx: WarrantyCtx) {
     await assertWarrantyTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx, {});
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     let q = knex('contract_warranty as w').where('w.tenant_id', tenantId);

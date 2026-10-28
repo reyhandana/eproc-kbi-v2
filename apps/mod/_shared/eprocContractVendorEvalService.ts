@@ -289,7 +289,7 @@ function mapReviewRow(row: Record<string, unknown>, scores: Record<string, unkno
 /** Akses modul: hitungan dalam lingkup. */
 export async function dataList(knex: Knex, ctx: VendorEvalCtx) {
     await assertEvalTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx, {});
     const scope = await resolveScope(knex, ctx);
     const columns = await loadColumns(knex);
     let q = knex('vendor_performance_review as r')
@@ -311,7 +311,7 @@ export async function dataList(knex: Knex, ctx: VendorEvalCtx) {
 /** Daftar indikator aktif. Bobot bawaan diisi bila tenant masih kosong. */
 export async function criterionList(knex: Knex, ctx: VendorEvalCtx) {
     await assertEvalTables(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx, {});
     await ensureDefaultCriteria(knex, tenantId, ctx.userId);
     const rows = await loadActiveCriteria(knex, tenantId);
     return rows.map((row) => ({

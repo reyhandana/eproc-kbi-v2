@@ -467,7 +467,7 @@ export async function helpdeskGet(knex: Knex, ctx: HelpdeskCtx, params: Record<s
 /** Pilihan form: kategori, urgensi, dan pengadaan yang diikuti penyedia. */
 export async function helpdeskPicklist(knex: Knex, ctx: HelpdeskCtx) {
     await assertReady(knex);
-    const tenantId = await tenantOf(knex, ctx, params);
+    const tenantId = await tenantOf(knex, ctx, {});
     const vendorId = await requirePengaju(knex, ctx);
     await ensureKategori(knex, tenantId, ctx.userId);
     const kategori = (await knex('helpdesk_kategori')

@@ -212,11 +212,11 @@ export async function katalogItemListVendor(
         .limit(limit)
         .offset(offset);
 
-    const statusRows = await knex('katalog_item as ki')
+    const statusRows = (await knex('katalog_item as ki')
         .where({ 'ki.tenant_id': tenantId, 'ki.vendor_id': vendorId })
         .select('ki.katalog_item_status')
-        .count<{ katalog_item_status: string; c: string }>({ c: '*' })
-        .groupBy('ki.katalog_item_status');
+        .count({ c: '*' })
+        .groupBy('ki.katalog_item_status')) as Array<{ katalog_item_status: string; c: string }>;
     const status_counts: Record<string, number> = {};
     for (const r of statusRows) {
         status_counts[String(r.katalog_item_status)] = Number(r.c ?? 0);
@@ -933,11 +933,11 @@ export async function katalogPenawaranListBuyer(
         .limit(limit)
         .offset(offset);
 
-    const statusRows = await knex('katalog_penawaran as kp')
+    const statusRows = (await knex('katalog_penawaran as kp')
         .where({ 'kp.tenant_id': tenantId })
         .select('kp.katalog_penawaran_status')
-        .count<{ katalog_penawaran_status: string; c: string }>({ c: '*' })
-        .groupBy('kp.katalog_penawaran_status');
+        .count({ c: '*' })
+        .groupBy('kp.katalog_penawaran_status')) as Array<{ katalog_penawaran_status: string; c: string }>;
     const status_counts: Record<string, number> = {};
     for (const r of statusRows) {
         status_counts[String(r.katalog_penawaran_status)] = Number(r.c ?? 0);
@@ -1613,11 +1613,11 @@ export async function katalogKontrakListBuyer(
         .limit(limit)
         .offset(offset);
 
-    const statusRows = await knex('katalog_kontrak as kk')
+    const statusRows = (await knex('katalog_kontrak as kk')
         .where({ 'kk.tenant_id': tenantId })
         .select('kk.katalog_kontrak_status')
-        .count<{ katalog_kontrak_status: string; c: string }>({ c: '*' })
-        .groupBy('kk.katalog_kontrak_status');
+        .count({ c: '*' })
+        .groupBy('kk.katalog_kontrak_status')) as Array<{ katalog_kontrak_status: string; c: string }>;
     const status_counts: Record<string, number> = {};
     for (const r of statusRows) {
         status_counts[String(r.katalog_kontrak_status)] = Number(r.c ?? 0);
