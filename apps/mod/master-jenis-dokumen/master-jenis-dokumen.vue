@@ -50,6 +50,7 @@ const jenisFields = [
   <div class="module-master-jenis-dokumen">
     <EprocMasterPage
       :module-id="MODULE_ID"
+      :require-work-context="false"
       title="Jenis Dokumen"
       icon="ti ti-file-text"
       option="jenis_dokumen"

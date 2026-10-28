@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29 — scope instansi_id
+
+### Changed
+
+- Browse marketplace memakai `instansi_id` dari `user_instansi` (`resolveMasterDataInstansiId`), bukan jabatan aktif.
+- UI: picker instansi (bila multi) lewat `useActorInstansiContext`; payload `instansi_id`.
+- Action `picklist_user_instansi` (skrip `448`); `user_jabatan_list` tidak dipakai layar ini.
+
 ## 2026-10-28 — actor work context
 
 ### Changed

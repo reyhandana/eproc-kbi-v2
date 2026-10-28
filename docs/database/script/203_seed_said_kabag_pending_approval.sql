@@ -20,11 +20,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_said text;
     v_pemohon text;
     v_dir text;
@@ -54,21 +55,21 @@ BEGIN
         RAISE EXCEPTION 'Akun username said tidak ditemukan.';
     END IF;
 
-    SELECT tenant_id INTO v_tenant FROM organisasi WHERE organisasi_kode = 'BAG-PER' LIMIT 1;
-    IF v_tenant IS NULL THEN
-        SELECT tenant_id INTO v_tenant FROM organisasi LIMIT 1;
+    SELECT tenant_id INTO v_instansi FROM organisasi WHERE organisasi_kode = 'BAG-PER' LIMIT 1;
+    IF v_instansi IS NULL THEN
+        SELECT tenant_id INTO v_instansi FROM organisasi LIMIT 1;
     END IF;
-    IF v_tenant IS NULL THEN
+    IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Tenant/organisasi belum ada (jalankan seed struktur 096).';
     END IF;
 
     SELECT i.instansi_id INTO v_inst_kp
       FROM instansi i
-     WHERE i.instansi_kode = 'KP' AND i.tenant_id = v_tenant
+     WHERE i.instansi_kode = 'KP' AND i.tenant_id = v_instansi
      LIMIT 1;
     SELECT o.organisasi_id INTO v_org_bag_per
       FROM organisasi o
-     WHERE o.organisasi_kode = 'BAG-PER' AND o.tenant_id = v_tenant
+     WHERE o.organisasi_kode = 'BAG-PER' AND o.tenant_id = v_instansi
      LIMIT 1;
     SELECT j.jabatan_id INTO v_jab_kabag
       FROM jabatan j
@@ -132,7 +133,7 @@ BEGIN
         active, is_primary, jabatan_nama, jabatan_kode, organisasi_nama, organisasi_kode,
         created_by, updated_by
     )
-    SELECT gen_random_uuid(), v_tenant, v_said, v_inst_kp, v_org_bag_per, v_jab_kabag,
+    SELECT gen_random_uuid(), v_instansi, v_said, v_inst_kp, v_org_bag_per, v_jab_kabag,
            1, 1,
            'Kepala Bagian Perencanaan Pengadaan', 'KABAG-PER',
            'Bagian Perencanaan Pengadaan', 'BAG-PER',
@@ -155,7 +156,7 @@ BEGIN
      WHERE user_id = v_said AND jabatan_id = v_jab_kabag AND active = 1;
 
     INSERT INTO user_instansi (user_id, instansi_id, tenant_id)
-    VALUES (v_said, v_inst_kp, v_tenant)
+    VALUES (v_said, v_inst_kp, v_instansi)
     ON CONFLICT (user_id, instansi_id) DO NOTHING;
 
     INSERT INTO fw_group_has_users (group_id, user_id, created_at, updated_at)
@@ -214,7 +215,7 @@ BEGIN
         request_pagu, request_saldo_reserved, request_prioritas, request_tanggal_dibutuhkan,
         request_punya_calon_vendor, created_by, updated_by
     ) VALUES (
-        v_req, v_tenant, 'BAG-PER', v_org_bag_per, v_metode, v_jenis,
+        v_req, v_instansi, 'BAG-PER', v_org_bag_per, v_metode, v_jenis,
         'Pengadaan Perangkat Keras Tim Perencanaan',
         'Menunggu persetujuan Kepala Bagian (Said) — laptop dan monitor untuk staf perencanaan.',
         85000000, 'pending', 'PR-' || v_tahun || '-9001',
@@ -227,7 +228,7 @@ BEGIN
         request_id, tenant_id, request_target_pelaksanaan, request_jangka_waktu,
         request_jenis_kontrak, request_cara_pembayaran, created_by, updated_by
     ) VALUES (
-        v_req, v_tenant, 'Triwulan berjalan', '45 hari kalender',
+        v_req, v_instansi, 'Triwulan berjalan', '45 hari kalender',
         'harga-satuan', 'Pembayaran setelah serah terima.', v_pemohon, v_pemohon
     );
 
@@ -236,7 +237,7 @@ BEGIN
         request_lingkup_id, tenant_id, request_id, request_lingkup_nama,
         request_lingkup_uraian, request_lingkup_urutan, created_by, updated_by
     ) VALUES (
-        v_lingkup, v_tenant, v_req, 'Perangkat kerja',
+        v_lingkup, v_instansi, v_req, 'Perangkat kerja',
         'Kebutuhan perangkat untuk uji Approval PR oleh Said.', 1, v_pemohon, v_pemohon
     );
 
@@ -246,8 +247,8 @@ BEGIN
         request_lingkup_item_harga_satuan, request_lingkup_item_subtotal,
         request_lingkup_item_urutan, created_by, updated_by
     ) VALUES
-        (gen_random_uuid(), v_tenant, v_lingkup, 'Laptop bisnis 14 inci', 4, 'unit', 15000000, 60000000, 1, v_pemohon, v_pemohon),
-        (gen_random_uuid(), v_tenant, v_lingkup, 'Monitor 24 inci', 4, 'unit', 3500000, 14000000, 2, v_pemohon, v_pemohon);
+        (gen_random_uuid(), v_instansi, v_lingkup, 'Laptop bisnis 14 inci', 4, 'unit', 15000000, 60000000, 1, v_pemohon, v_pemohon),
+        (gen_random_uuid(), v_instansi, v_lingkup, 'Monitor 24 inci', 4, 'unit', 3500000, 14000000, 2, v_pemohon, v_pemohon);
 
     UPDATE request SET request_hps = 74000000 WHERE request_id = v_req;
 
@@ -257,7 +258,7 @@ BEGIN
         approval_instance_snapshot, approval_instance_status, approval_instance_alur_id,
         created_by, updated_by
     ) VALUES (
-        v_inst, v_tenant, 'request', v_req,
+        v_inst, v_instansi, 'request', v_req,
         jsonb_build_object(
             'judul', 'Pengadaan Perangkat Keras Tim Perencanaan',
             'pagu', 90000000,
@@ -271,8 +272,8 @@ BEGIN
         approval_tugas_urutan, approval_tugas_user_id, approval_tugas_status,
         approval_tugas_kanal, approval_tugas_alur_level_id, created_by, updated_by
     ) VALUES
-        (gen_random_uuid(), v_tenant, v_inst, 1, v_said, 'menunggu', 'in_app', v_lvl1, v_pemohon, v_pemohon),
-        (gen_random_uuid(), v_tenant, v_inst, 2, v_dir, 'tertunda', 'in_app', v_lvl2, v_pemohon, v_pemohon);
+        (gen_random_uuid(), v_instansi, v_inst, 1, v_said, 'menunggu', 'in_app', v_lvl1, v_pemohon, v_pemohon),
+        (gen_random_uuid(), v_instansi, v_inst, 2, v_dir, 'tertunda', 'in_app', v_lvl2, v_pemohon, v_pemohon);
 
     -- PR-9002: jasa konsultansi kecil — juga menunggu said
     v_req := gen_random_uuid();
@@ -283,7 +284,7 @@ BEGIN
         request_pagu, request_saldo_reserved, request_prioritas, request_tanggal_dibutuhkan,
         request_punya_calon_vendor, created_by, updated_by
     ) VALUES (
-        v_req, v_tenant, 'BAG-PER', v_org_bag_per, v_metode, v_jenis,
+        v_req, v_instansi, 'BAG-PER', v_org_bag_per, v_metode, v_jenis,
         'Jasa Pendampingan Penyusunan Rencana Pengadaan',
         'Menunggu persetujuan Kepala Bagian (Said) — pendampingan penyusunan rencana tahunan.',
         120000000, 'pending', 'PR-' || v_tahun || '-9002',
@@ -296,7 +297,7 @@ BEGIN
         request_id, tenant_id, request_target_pelaksanaan, request_jangka_waktu,
         request_jenis_kontrak, request_cara_pembayaran, created_by, updated_by
     ) VALUES (
-        v_req, v_tenant, 'Semester berjalan', '60 hari kalender',
+        v_req, v_instansi, 'Semester berjalan', '60 hari kalender',
         'lumpsum', 'Termin sesuai progres.', v_pemohon, v_pemohon
     );
 
@@ -305,7 +306,7 @@ BEGIN
         request_lingkup_id, tenant_id, request_id, request_lingkup_nama,
         request_lingkup_uraian, request_lingkup_urutan, created_by, updated_by
     ) VALUES (
-        v_lingkup, v_tenant, v_req, 'Pendampingan perencanaan',
+        v_lingkup, v_instansi, v_req, 'Pendampingan perencanaan',
         'Paket jasa untuk uji daftar Approval PR.', 1, v_pemohon, v_pemohon
     );
 
@@ -315,7 +316,7 @@ BEGIN
         request_lingkup_item_harga_satuan, request_lingkup_item_subtotal,
         request_lingkup_item_urutan, created_by, updated_by
     ) VALUES
-        (gen_random_uuid(), v_tenant, v_lingkup, 'Workshop dan penyusunan dokumen', 1, 'paket', 120000000, 120000000, 1, v_pemohon, v_pemohon);
+        (gen_random_uuid(), v_instansi, v_lingkup, 'Workshop dan penyusunan dokumen', 1, 'paket', 120000000, 120000000, 1, v_pemohon, v_pemohon);
 
     v_inst := gen_random_uuid();
     INSERT INTO approval_instance (
@@ -323,7 +324,7 @@ BEGIN
         approval_instance_snapshot, approval_instance_status, approval_instance_alur_id,
         created_by, updated_by
     ) VALUES (
-        v_inst, v_tenant, 'request', v_req,
+        v_inst, v_instansi, 'request', v_req,
         jsonb_build_object(
             'judul', 'Jasa Pendampingan Penyusunan Rencana Pengadaan',
             'pagu', 125000000,
@@ -337,8 +338,8 @@ BEGIN
         approval_tugas_urutan, approval_tugas_user_id, approval_tugas_status,
         approval_tugas_kanal, approval_tugas_alur_level_id, created_by, updated_by
     ) VALUES
-        (gen_random_uuid(), v_tenant, v_inst, 1, v_said, 'menunggu', 'in_app', v_lvl1, v_pemohon, v_pemohon),
-        (gen_random_uuid(), v_tenant, v_inst, 2, v_dir, 'tertunda', 'in_app', v_lvl2, v_pemohon, v_pemohon);
+        (gen_random_uuid(), v_instansi, v_inst, 1, v_said, 'menunggu', 'in_app', v_lvl1, v_pemohon, v_pemohon),
+        (gen_random_uuid(), v_instansi, v_inst, 2, v_dir, 'tertunda', 'in_app', v_lvl2, v_pemohon, v_pemohon);
 
     RAISE NOTICE '203: said = KABAG-PER; seed PR-%-9001 & PR-%-9002 menunggu approval said (schema %).',
                  v_tahun, v_tahun, v_schema;

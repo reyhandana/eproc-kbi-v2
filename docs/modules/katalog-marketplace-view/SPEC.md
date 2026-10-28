@@ -35,3 +35,8 @@ Beli langsung dan minta penawaran dari layar ini; detail RFQ/kontrak dibuka lewa
 | `item_get` | Detail published (+ dokumen) |
 | `kontrak_beli_langsung` | Buat kontrak aktif |
 | `penawaran_create` | Buat RFQ ke vendor produk |
+| `picklist_user_instansi` | Picklist instansi actor (`user_instansi`) |
+
+## Konteks kerja actor (2026-10-29)
+
+Detail / beli / RFQ memakai `instansi_id` dari `user_instansi` (payload tab atau picklist). Tidak memakai `user_jabatan_id`.

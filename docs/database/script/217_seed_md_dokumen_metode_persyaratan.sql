@@ -21,11 +21,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
     v_tender uuid;
     v_terbatas uuid;
@@ -41,11 +42,11 @@ BEGIN
         RAISE EXCEPTION 'Tabel %.md_dokumen_metode tidak ditemukan.', v_schema;
     END IF;
 
-    SELECT tenant_id INTO v_tenant FROM organisasi LIMIT 1;
-    IF v_tenant IS NULL THEN
-        SELECT tenant_id INTO v_tenant FROM md_metode LIMIT 1;
+    SELECT tenant_id INTO v_instansi FROM organisasi LIMIT 1;
+    IF v_instansi IS NULL THEN
+        SELECT tenant_id INTO v_instansi FROM md_metode LIMIT 1;
     END IF;
-    IF v_tenant IS NULL THEN
+    IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Tidak ada tenant untuk seed dokumen metode.';
     END IF;
 
@@ -111,17 +112,16 @@ BEGIN
             (v_pl, 'Surat Pernyataan Kesanggupan', true);
     END IF;
 
-    INSERT INTO md_dokumen_metode (
-        dokumen_metode_id, tenant_id, metode_id,
+    INSERT INTO md_dokumen_metode (dokumen_metode_id, instansi_id, metode_id,
         dokumen_metode_nama, dokumen_metode_wajib,
         created_by, updated_by, created_at, updated_at
     )
-    SELECT gen_random_uuid(), v_tenant, s.metode_id,
+    SELECT gen_random_uuid(), v_instansi, s.metode_id,
            s.nama, s.wajib,
            v_actor, v_actor, now(), now()
       FROM _syarat s
     ON CONFLICT (metode_id, dokumen_metode_nama) DO NOTHING;
 
     GET DIAGNOSTICS n_ins = ROW_COUNT;
-    RAISE NOTICE '217: insert % baris md_dokumen_metode (schema %, tenant %).', n_ins, v_schema, v_tenant;
+    RAISE NOTICE '217: insert % baris md_dokumen_metode (schema %, tenant %).', n_ins, v_schema, v_instansi;
 END $$;

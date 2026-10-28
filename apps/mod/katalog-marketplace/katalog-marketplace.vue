@@ -7,7 +7,7 @@ import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import { useActorWorkContext } from '@/composables/useActorWorkContext';
+import { useActorInstansiContext } from '@/composables/useActorInstansiContext';
 import { useApi } from '@/composables/useApi';
 import { useKatalogMarketplaceView } from '@/composables/useKatalogMarketplaceView';
 import { useUtils } from '@/composables/useUtils';
@@ -24,32 +24,32 @@ function unwrapList(data) {
 
 /** Dispatcher + formatter. */
 const { module } = useApi();
-/** Konteks jabatan aktif. */
+/** Konteks instansi actor (`user_instansi`), tanpa jabatan. */
 const {
-    jabatanOptions,
-    activeUserJabatanId,
+    instansiOptions,
+    activeInstansiId,
     workContextError,
-    needsJabatanPicker,
+    needsInstansiPicker,
     withWorkContext,
-    loadJabatanOptions,
-    setActiveUserJabatanId,
-} = useActorWorkContext(MODULE_ID);
-/** Opsi Select jabatan. */
-const jabatanSelect = computed(() =>
-    jabatanOptions.value.map((j) => ({
-        label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
-        value: String(j.user_jabatan_id),
+    loadInstansiOptions,
+    setActiveInstansiId,
+} = useActorInstansiContext(MODULE_ID);
+/** Opsi Select instansi. */
+const instansiSelect = computed(() =>
+    instansiOptions.value.map((row) => ({
+        label: String(row.instansi_nama ?? row.instansi_singkat ?? row.instansi_id ?? 'Instansi'),
+        value: String(row.instansi_id),
     })),
 );
-/** Filter jabatan + reload. */
-const jabatanFilter = computed({
-    get: () => activeUserJabatanId.value,
+/** Filter instansi + muat ulang grid. */
+const instansiFilter = computed({
+    get: () => activeInstansiId.value,
     set: (v) => {
-        setActiveUserJabatanId(v);
+        setActiveInstansiId(v);
         void loadBrowse();
     },
 });
-/** API modul dengan user_jabatan_id. */
+/** API modul dengan `instansi_id`. */
 function api(option, action, data = {}) {
     return module(MODULE_ID, option, action, withWorkContext(data));
 }
@@ -139,9 +139,9 @@ function onPage(event) {
 }
 
 onMounted(async () => {
-    const ok = await loadJabatanOptions();
+    const ok = await loadInstansiOptions();
     if (!ok) {
-        pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+        pageError.value = workContextError.value || 'Instansi belum terpasang pada akun Anda.';
         return;
     }
     void loadBrowse();
@@ -166,15 +166,15 @@ onMounted(async () => {
 
             <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
 
-                <div v-if="needsJabatanPicker" class="km-jabatan" style="margin-bottom: .75rem; max-width: 22rem;">
-                    <label for="wc-jabatan" style="display:block;font-size:.75rem;margin-bottom:.25rem;opacity:.8;">Jabatan aktif</label>
+                <div v-if="needsInstansiPicker" class="km-instansi" style="margin-bottom: .75rem; max-width: 22rem;">
+                    <label for="wc-instansi" style="display:block;font-size:.75rem;margin-bottom:.25rem;opacity:.8;">Instansi</label>
                     <Select
-                        id="wc-jabatan"
-                        v-model="jabatanFilter"
-                        :options="jabatanSelect"
+                        id="wc-instansi"
+                        v-model="instansiFilter"
+                        :options="instansiSelect"
                         option-label="label"
                         option-value="value"
-                        placeholder="Pilih jabatan…"
+                        placeholder="Pilih instansi…"
                         size="small"
                         class="w-full"
                     />
@@ -212,7 +212,7 @@ onMounted(async () => {
                     :key="item.katalog_item_id"
                     type="button"
                     class="km-product-card"
-                    @click="openKatalogMarketplaceView({ ...item, user_jabatan_id: activeUserJabatanId })"
+                    @click="openKatalogMarketplaceView({ ...item, instansi_id: activeInstansiId })"
                 >
                     <div class="km-product-icon" aria-hidden="true">
                         <i class="pi pi-shopping-bag" />

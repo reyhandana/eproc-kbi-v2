@@ -27,7 +27,8 @@ DECLARE
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'  -- v_schema_default — samakan dengan DB_PG_SCHEMA di apps/api/.env
     );
-    v_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
+    v_config_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
 BEGIN
     -- 1) Tahap baru (kode unik global).
     EXECUTE format($q$
@@ -49,13 +50,13 @@ BEGIN
 
     -- 3) Metode baru per tenant.
     EXECUTE format($q$
-        INSERT INTO %1$I.md_metode (tenant_id, metode_kode, metode_nama, metode_deskripsi, metode_urutan)
+        INSERT INTO %1$I.md_metode (instansi_id, metode_kode, metode_nama, metode_deskripsi, metode_urutan)
         VALUES
             (%2$L, 'pengadaan-langsung', 'Pengadaan Langsung', 'Pengadaan langsung (eproc-pid)', 40),
             (%2$L, 'penunjukan-langsung-mitra-bisnis', 'Penunjukan Langsung Mitra Bisnis', 'Penunjukan langsung kepada mitra bisnis (eproc-pid)', 50),
             (%2$L, 'kerjasama-langsung', 'Kerjasama Langsung', 'Kerjasama langsung (eproc-pid)', 60)
-        ON CONFLICT (tenant_id, metode_kode) DO NOTHING
-    $q$, v_schema, v_tenant);
+        ON CONFLICT (instansi_id, metode_kode) DO NOTHING
+    $q$, v_schema, v_instansi);
 
     -- 4) Pemetaan metode-tahap: (metode, tahap, urutan, wajib, tampil vendor).
     EXECUTE format($q$
@@ -106,7 +107,7 @@ BEGIN
         JOIN %1$I.md_metode m ON m.tenant_id = %2$L::uuid AND m.metode_kode = p.metode_kode
         JOIN %1$I.md_tahap t ON t.tahap_kode = p.tahap_kode
         ON CONFLICT DO NOTHING
-    $q$, v_schema, v_tenant);
+    $q$, v_schema, v_instansi);
 
     RAISE NOTICE '145: seed tahap/metode/pemetaan eproc-pid selesai (schema %).', v_schema;
 END $$;

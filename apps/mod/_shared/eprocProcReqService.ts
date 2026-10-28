@@ -92,11 +92,14 @@ const HEADER_TEXT_COLS = [
 /** Nilai prioritas paket (kolom opsional `paket_prioritas`). */
 const PRIORITAS_VALUES = new Set(['Rendah', 'Sedang', 'Tinggi']);
 
-/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+/** `instansi_id` actor login (jabatan aktif). */
 async function instansiOf(knex: Knex, ctx: { userId: string }, params: Record<string, unknown> = {}): Promise<string> {
     try {
         return await resolveActorInstansiId(knex, ctx.userId, params);
-    } catch {
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
         throw errValidate(PROC_REQ_MSG.TENANT);
     }
 }

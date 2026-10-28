@@ -60,6 +60,7 @@ const dokumenChild = {
   <div class="module-master-metode">
     <EprocMasterPage
       :module-id="MODULE_ID"
+      :require-work-context="false"
       title="Metode"
       icon="ti ti-sitemap"
       option="metode"

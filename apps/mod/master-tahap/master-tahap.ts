@@ -1,8 +1,5 @@
 import type { Knex } from 'knex';
-import {
-    listUserJabatanForRequest,
-    resolveActorInstansiId,
-} from '../_shared/eprocRequestWorkContext.js';
+import { resolveMasterDataInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     isPgCheckViolation,
@@ -54,9 +51,9 @@ async function hasTahapUrutan(knex: Knex): Promise<boolean> {
     return knex.schema.hasColumn(MD_TABLE.tahap, 'tahap_urutan');
 }
 
-/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+/** `instansi_id` actor dari user_instansi (selaras seed GTN). */
 async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorInstansiId(knex, ctx.userId, params);
+    return resolveMasterDataInstansiId(knex, ctx.userId, params);
 }
 
 /** Ambil angka count Knex. */
@@ -544,8 +541,6 @@ const masterDataTahapModule = {
                 return kriteriaUpdate(knex, ctx, params);
             case 'kriteria_evaluasi.delete':
                 return kriteriaDelete(knex, ctx, params);
-            case 'user_jabatan.list':
-                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

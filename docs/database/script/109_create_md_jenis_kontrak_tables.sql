@@ -14,12 +14,13 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
     v_rel oid;
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = v_schema) THEN
@@ -65,7 +66,7 @@ BEGIN
         SELECT 1 FROM pg_constraint WHERE conname = 'uk_md_jenis_kontrak_tenant_kode' AND conrelid = v_rel
     ) THEN
         EXECUTE format(
-            'ALTER TABLE %I.md_jenis_kontrak ADD CONSTRAINT uk_md_jenis_kontrak_tenant_kode UNIQUE (tenant_id, jenis_kontrak_kode)',
+            'ALTER TABLE %I.md_jenis_kontrak ADD CONSTRAINT uk_md_jenis_kontrak_tenant_kode UNIQUE (instansi_id, jenis_kontrak_kode)',
             v_schema
         );
     END IF;
@@ -151,8 +152,8 @@ BEGIN
     EXECUTE format(
         $sql$
         SELECT COALESCE(
-            (SELECT tenant_id FROM %I.md_jenis_kontrak ORDER BY created_at NULLS LAST LIMIT 1),
-            (SELECT tenant_id FROM %I.md_metode ORDER BY created_at NULLS LAST LIMIT 1),
+            (SELECT instansi_id FROM %I.md_jenis_kontrak ORDER BY created_at NULLS LAST LIMIT 1),
+            (SELECT instansi_id FROM %I.md_metode ORDER BY created_at NULLS LAST LIMIT 1),
             (
                 SELECT NULLIF(trim(u.meta::jsonb->>'tenant_id'), '')::uuid
                 FROM %I.fw_users u
@@ -161,16 +162,16 @@ BEGIN
                 ORDER BY CASE WHEN COALESCE(u.isadmin, 0) <> 0 THEN 0 ELSE 1 END, u.user_id
                 LIMIT 1
             ),
-            'a19e0000-0000-4000-8000-000000000001'::uuid
+            'a19e0300-0000-4000-8000-000000000001'::uuid
         )
         $sql$,
         v_schema, v_schema, v_schema
-    ) INTO v_tenant;
+    ) INTO v_instansi;
 
     EXECUTE format(
         $sql$
         INSERT INTO %I.md_jenis_kontrak (
-            tenant_id, jenis_kontrak_kode, jenis_kontrak,
+            instansi_id, jenis_kontrak_kode, jenis_kontrak,
             is_boq, is_milestone, is_kpi, is_po_turunan,
             created_by, updated_by, created_at, updated_at
         )
@@ -180,7 +181,7 @@ BEGIN
             (%L, 'turnkey', 'Turnkey', 0, 1, 0, 0, %L, %L, NOW(), NOW()),
             (%L, 'payung', 'Payung', 1, 0, 0, 1, %L, %L, NOW(), NOW()),
             (%L, 'berbasis_kinerja', 'Berbasis Kinerja', 0, 1, 1, 0, %L, %L, NOW(), NOW())
-        ON CONFLICT (tenant_id, jenis_kontrak_kode) DO UPDATE
+        ON CONFLICT (instansi_id, jenis_kontrak_kode) DO UPDATE
         SET
             jenis_kontrak = EXCLUDED.jenis_kontrak,
             is_boq = EXCLUDED.is_boq,
@@ -191,12 +192,12 @@ BEGIN
             updated_at = NOW()
         $sql$,
         v_schema,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor
     );
 
-    RAISE NOTICE '109: md_jenis_kontrak + seed 5 jenis siap di schema % (tenant %).', v_schema, v_tenant;
+    RAISE NOTICE '109: md_jenis_kontrak + seed 5 jenis siap di schema % (tenant %).', v_schema, v_instansi;
 END $$;

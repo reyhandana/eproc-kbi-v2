@@ -13,11 +13,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
     v_eval uuid;
     v_n int;
@@ -31,11 +32,11 @@ BEGIN
         RAISE EXCEPTION 'Tabel %.md_jenis_pengadaan tidak ditemukan.', v_schema;
     END IF;
 
-    SELECT tenant_id INTO v_tenant FROM organisasi LIMIT 1;
-    IF v_tenant IS NULL THEN
-        SELECT tenant_id INTO v_tenant FROM md_jenis_pengadaan LIMIT 1;
+    SELECT tenant_id INTO v_instansi FROM organisasi LIMIT 1;
+    IF v_instansi IS NULL THEN
+        SELECT tenant_id INTO v_instansi FROM md_jenis_pengadaan LIMIT 1;
     END IF;
-    IF v_tenant IS NULL THEN
+    IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Tenant tidak ditemukan.';
     END IF;
 
@@ -47,10 +48,10 @@ BEGIN
 
     SELECT evaluasi_metode_id INTO v_eval
       FROM md_jenis_pengadaan
-     WHERE tenant_id = v_tenant AND evaluasi_metode_id IS NOT NULL
+     WHERE instansi_id = v_instansi AND evaluasi_metode_id IS NOT NULL
      LIMIT 1;
     IF v_eval IS NULL AND to_regclass(format('%I.md_evaluasi_metode', v_schema)) IS NOT NULL THEN
-        SELECT evaluasi_metode_id INTO v_eval FROM md_evaluasi_metode WHERE tenant_id = v_tenant LIMIT 1;
+        SELECT evaluasi_metode_id INTO v_eval FROM md_evaluasi_metode WHERE instansi_id = v_instansi LIMIT 1;
     END IF;
 
     -- Rename seed MVP
@@ -58,17 +59,17 @@ BEGIN
        SET jenis_pengadaan_nama = 'Barang',
            updated_by = v_actor,
            updated_at = NOW()
-     WHERE tenant_id = v_tenant
+     WHERE instansi_id = v_instansi
        AND jenis_pengadaan_nama = 'Barang MVP';
     GET DIAGNOSTICS v_n = ROW_COUNT;
     RAISE NOTICE '202: rename Barang MVP → Barang = %', v_n;
 
     -- Pastikan empat kategori standar ada
     INSERT INTO md_jenis_pengadaan (
-        jenis_pengadaan_id, tenant_id, jenis_pengadaan_nama, evaluasi_metode_id,
+        jenis_pengadaan_id, instansi_id, jenis_pengadaan_nama, evaluasi_metode_id,
         created_by, updated_by, created_at, updated_at
     )
-    SELECT gen_random_uuid(), v_tenant, x.nama, v_eval, v_actor, v_actor, NOW(), NOW()
+    SELECT gen_random_uuid(), v_instansi, x.nama, v_eval, v_actor, v_actor, NOW(), NOW()
       FROM (VALUES
             ('Barang'),
             ('Jasa Lainnya'),
@@ -77,7 +78,7 @@ BEGIN
            ) AS x(nama)
      WHERE NOT EXISTS (
         SELECT 1 FROM md_jenis_pengadaan j
-         WHERE j.tenant_id = v_tenant AND j.jenis_pengadaan_nama = x.nama
+         WHERE j.tenant_id = v_instansi AND j.jenis_pengadaan_nama = x.nama
      );
     GET DIAGNOSTICS v_n = ROW_COUNT;
     RAISE NOTICE '202: jenis baru ditambah = %', v_n;
@@ -88,8 +89,8 @@ BEGIN
            updated_by = v_actor,
            updated_at = NOW()
       FROM md_jenis_pengadaan j
-     WHERE r.tenant_id = v_tenant
-       AND j.tenant_id = v_tenant
+     WHERE r.tenant_id = v_instansi
+       AND j.tenant_id = v_instansi
        AND NULLIF(trim(r.request_kategori), '') IS NOT NULL
        AND j.jenis_pengadaan_nama = trim(r.request_kategori)
        AND r.jenis_pengadaan_id IS DISTINCT FROM j.jenis_pengadaan_id;

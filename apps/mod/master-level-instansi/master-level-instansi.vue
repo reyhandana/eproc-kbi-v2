@@ -45,6 +45,7 @@ const fields = [
       add-label="Tambah"
       :columns="columns"
       :fields="fields"
+      :require-work-context="false"
     />
   </div>
 </template>

@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
+import { dashboardInstansiPicklist } from '../_shared/eprocDashboardInstansi.js';
 import { katalogItemBrowse, type KatalogCtx } from '../_shared/eprocKatalogService.js';
-import { listUserJabatanForRequest } from '../_shared/eprocRequestWorkContext.js';
 
 /** Konteks dispatcher dengan otorisasi wajib. */
 type Ctx = KatalogCtx & {
@@ -19,8 +19,8 @@ export async function handle(
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
     switch (key) {
-        case 'user_jabatan_list':
-            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
+        case 'picklist_user_instansi':
+            return dashboardInstansiPicklist(knex, ctx.userId);
         case 'data_list':
         case 'item_browse':
             return katalogItemBrowse(knex, ctx, params);

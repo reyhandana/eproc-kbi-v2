@@ -33,7 +33,7 @@ export type PaguCheckResult = {
 export const REQUEST_MSG = {
     NOT_FOUND: 'Data request tidak ditemukan.',
     NOT_AVAILABLE: 'Data request belum tersedia. Hubungi administrator.',
-    TENANT: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
+    TENANT: 'Instansi belum terpasang pada akun Anda. Hubungi administrator.',
     REQUIRED_FIELD: 'Lengkapi isian yang wajib.',
     EMBEDDED_INACTIVE: 'Bentuk surat tertanam belum aktif.',
     STATUS_EDIT: 'Request hanya dapat diubah saat berstatus draf atau dikembalikan.',

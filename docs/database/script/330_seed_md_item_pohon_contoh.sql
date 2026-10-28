@@ -10,11 +10,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
     v_seed int;
     v_ada int;
@@ -34,12 +35,12 @@ BEGIN
     EXECUTE format(
         $sql$
         SELECT COALESCE(
-            (SELECT tenant_id FROM %I.md_jenis_pengadaan ORDER BY jenis_pengadaan_nama LIMIT 1),
-            'a19e0000-0000-4000-8000-000000000001'::uuid
+            (SELECT instansi_id FROM %I.md_jenis_pengadaan ORDER BY jenis_pengadaan_nama LIMIT 1),
+            'a19e0300-0000-4000-8000-000000000001'::uuid
         )
         $sql$,
         v_schema
-    ) INTO v_tenant;
+    ) INTO v_instansi;
 
     CREATE TEMP TABLE _seed_md_item (
         kode text PRIMARY KEY,
@@ -213,7 +214,7 @@ BEGIN
     EXECUTE format(
         $sql$
         INSERT INTO %I.md_item (
-            tenant_id, item_kode, item_nama, item_spesifikasi, item_satuan, item_harga_satuan,
+            instansi_id, item_kode, item_nama, item_spesifikasi, item_satuan, item_harga_satuan,
             item_aktif, item_tipe, item_urut, parent_item_id, jenis_pengadaan_id,
             created_by, updated_by, created_at, updated_at
         )
@@ -235,9 +236,9 @@ BEGIN
             NOW()
         FROM _seed_md_item s
         JOIN %I.md_jenis_pengadaan j
-          ON j.tenant_id = %L::uuid
+          ON j.instansi_id = %L::uuid
          AND j.jenis_pengadaan_nama = s.jenis_nama
-        ON CONFLICT (tenant_id, item_kode) DO UPDATE SET
+        ON CONFLICT (instansi_id, item_kode) DO UPDATE SET
             item_nama = EXCLUDED.item_nama,
             item_spesifikasi = EXCLUDED.item_spesifikasi,
             item_satuan = EXCLUDED.item_satuan,
@@ -250,11 +251,11 @@ BEGIN
             updated_at = NOW()
         $sql$,
         v_schema,
-        v_tenant,
+        v_instansi,
         v_actor,
         v_actor,
         v_schema,
-        v_tenant
+        v_instansi
     );
 
     EXECUTE format(
@@ -263,7 +264,7 @@ BEGIN
         WHERE tenant_id = %L::uuid AND item_kode LIKE 'cth-%%'
         $sql$,
         v_schema,
-        v_tenant
+        v_instansi
     ) INTO v_ada;
 
     IF v_ada < v_seed THEN
@@ -278,16 +279,16 @@ BEGIN
             updated_at = NOW()
         FROM _seed_md_item s
         JOIN %I.md_item AS parent
-          ON parent.tenant_id = %L::uuid
+          ON parent.instansi_id = %L::uuid
          AND parent.item_kode = s.parent_kode
-        WHERE child.tenant_id = %L::uuid
+        WHERE child.instansi_id = %L::uuid
           AND child.item_kode = s.kode
           AND COALESCE(s.parent_kode, '') <> ''
         $sql$,
         v_schema,
         v_schema,
-        v_tenant,
-        v_tenant
+        v_instansi,
+        v_instansi
     );
 
     -- Item lama tetap ada; hanya digantung ke kelompok agar pohon tidak dobel.
@@ -326,16 +327,16 @@ BEGIN
                 ('jsa-pelatihan', 'cth-konsul-latih', 20)
         ) AS map(kode, parent_kode, urut)
         JOIN %I.md_item AS parent
-          ON parent.tenant_id = %L::uuid
+          ON parent.instansi_id = %L::uuid
          AND parent.item_kode = map.parent_kode
-        WHERE child.tenant_id = %L::uuid
+        WHERE child.instansi_id = %L::uuid
           AND child.item_kode = map.kode
         $sql$,
         v_schema,
         v_schema,
-        v_tenant,
-        v_tenant
+        v_instansi,
+        v_instansi
     );
 
-    RAISE NOTICE '330: % baris contoh pohon md_item untuk tenant %.', v_seed, v_tenant;
+    RAISE NOTICE '330: % baris contoh pohon md_item untuk tenant %.', v_seed, v_instansi;
 END $$;

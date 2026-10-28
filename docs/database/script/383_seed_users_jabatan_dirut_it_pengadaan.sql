@@ -28,7 +28,8 @@ DECLARE
     );
     -- bcrypt cost 10 untuk plaintext eproc2026 (sama seed 350)
     v_password text := '$2b$10$gvTnIXTpzAbSdInLL4ua9O.8NaJOeIAJbLpNt1Tc/d6VHGOXODt7a';
-    v_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
+    v_config_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
     v_actor text;
     v_users int := 0;
     v_uj int := 0;
@@ -62,8 +63,8 @@ BEGIN
              ORDER BY CASE WHEN COALESCE(u.isadmin, 0) <> 0 THEN 0 ELSE 1 END, u.user_id
              LIMIT 1
         ),
-        v_tenant
-    ) INTO v_tenant;
+        v_instansi
+    ) INTO v_instansi;
 
     CREATE TEMP TABLE _seed_uj (
         username text PRIMARY KEY,
@@ -127,7 +128,7 @@ BEGIN
        SET meta = COALESCE(u.meta::jsonb, '{}'::jsonb)
                   || jsonb_build_object(
                       'seed', '383',
-                      'tenant_id', v_tenant::text,
+                      'tenant_id', v_instansi::text,
                       'jabatan_kode', s.jabatan_kode
                   ),
            updated_at = NOW()

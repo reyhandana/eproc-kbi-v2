@@ -1,8 +1,5 @@
 import type { Knex } from 'knex';
-import {
-    listUserJabatanForRequest,
-    resolveActorInstansiId,
-} from '../_shared/eprocRequestWorkContext.js';
+import { resolveMasterDataInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import { listMdItemPicklist, listMdJenisNomorOrder } from '../_shared/eprocMdItemService.js';
 import {
@@ -67,9 +64,9 @@ type ItemBody = {
     jenis_pengadaan_id: string | null;
 };
 
-/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+/** `instansi_id` actor dari user_instansi (selaras seed GTN). */
 async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorInstansiId(knex, ctx.userId, params);
+    return resolveMasterDataInstansiId(knex, ctx.userId, params);
 }
 
 /** Ambil angka count Knex. */
@@ -533,8 +530,6 @@ const masterItemModule = {
                 return dataPicklist(knex, ctx, params);
             case 'picklist.jenis_pengadaan':
                 return picklistJenisPengadaan(knex, ctx, params);
-            case 'user_jabatan.list':
-                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

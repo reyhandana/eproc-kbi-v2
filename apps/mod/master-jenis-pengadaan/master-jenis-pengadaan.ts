@@ -1,8 +1,5 @@
 import type { Knex } from 'knex';
-import {
-    listUserJabatanForRequest,
-    resolveActorInstansiId,
-} from '../_shared/eprocRequestWorkContext.js';
+import { resolveMasterDataInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     assertDefaultProfilJikaDiisi,
@@ -26,9 +23,9 @@ type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
-/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+/** `instansi_id` actor dari user_instansi (selaras seed GTN). */
 async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorInstansiId(knex, ctx.userId, params);
+    return resolveMasterDataInstansiId(knex, ctx.userId, params);
 }
 
 /** Ambil angka count Knex. */
@@ -301,8 +298,6 @@ const masterDataJenisPengadaanModule = {
                 return jenisDelete(knex, ctx, params);
             case 'picklist.evaluasi_metode':
                 return picklistEvaluasiMetode(knex, ctx, params);
-            case 'user_jabatan.list':
-                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

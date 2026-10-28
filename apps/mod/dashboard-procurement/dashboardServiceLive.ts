@@ -63,25 +63,23 @@ async function cekTabel(knex: Knex, names: readonly string[]): Promise<Record<st
 }
 
 /** Ekspresi tahap ongoing pertama; md_tahap sengaja hanya dihubungkan lewat tahap_id. */
-function tahapNamaSql(tables: Record<string, boolean>): string {
+export function tahapNamaSql(tables: Record<string, boolean>): string {
     if (!tables.paket_tahap || !tables.md_tahap) return 'NULL';
     return `(SELECT mt.tahap_nama
         FROM paket_tahap pt
         JOIN md_tahap mt ON mt.tahap_id = pt.tahap_id
-        WHERE 
-          AND pt.paket_id = p.paket_id
+        WHERE pt.paket_id = p.paket_id
           AND pt.paket_tahap_status = 'ongoing'
         ORDER BY pt.paket_tahap_urutan ASC
         LIMIT 1)`;
 }
 
 /** Subquery tanggal selesai tahap ongoing urutan terkecil. */
-function tahapSelesaiSql(tables: Record<string, boolean>): string {
+export function tahapSelesaiSql(tables: Record<string, boolean>): string {
     if (!tables.paket_tahap) return 'NULL';
     return `(SELECT pt.paket_tahap_selesai
         FROM paket_tahap pt
-        WHERE 
-          AND pt.paket_id = p.paket_id
+        WHERE pt.paket_id = p.paket_id
           AND pt.paket_tahap_status = 'ongoing'
         ORDER BY pt.paket_tahap_urutan ASC
         LIMIT 1)`;
@@ -150,8 +148,7 @@ function filterTender(
             q.whereExists(function tahapFilter() {
                 this.select('*')
                     .from('paket_tahap as ptx')
-                    
-                    .andWhereRaw('ptx.paket_id = p.paket_id')
+                    .whereRaw('ptx.paket_id = p.paket_id')
                     .andWhere('ptx.paket_tahap_status', 'ongoing')
                     .andWhere('ptx.tahap_id', filter.tahap_id);
             });
@@ -203,8 +200,7 @@ function tenderQuery(
                     knex('paket_tahap as ptq')
                         .join('md_tahap as mtq', 'mtq.tahap_id', 'ptq.tahap_id')
                         .select(knex.raw('1'))
-                        
-                        .andWhereRaw('ptq.paket_id = p.paket_id')
+                        .whereRaw('ptq.paket_id = p.paket_id')
                         .andWhere('ptq.paket_tahap_status', 'ongoing')
                         .andWhere('mtq.tahap_nama', 'ilike', like),
                 );

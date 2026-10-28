@@ -14,11 +14,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
     v_missing int;
 BEGIN
@@ -29,8 +30,8 @@ BEGIN
     EXECUTE format(
         'SELECT tenant_id FROM %I.berita_kategori WHERE berita_kategori_kode = %L ORDER BY tenant_id LIMIT 1',
         v_schema, '01'
-    ) INTO v_tenant;
-    IF v_tenant IS NULL THEN
+    ) INTO v_instansi;
+    IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Kategori berita 01 belum ada. Jalankan 331 terlebih dahulu.';
     END IF;
 
@@ -144,13 +145,13 @@ BEGIN
           ON k.tenant_id = %2$L::uuid
          AND k.berita_kategori_kode = s.kat_kode
         ON CONFLICT (tenant_id, berita_nomor) DO NOTHING
-    $sql$, v_schema, v_tenant, v_actor);
+    $sql$, v_schema, v_instansi, v_actor);
 
     EXECUTE format(
         'SELECT count(*) FROM (VALUES (%L),(%L),(%L),(%L),(%L),(%L),(%L),(%L),(%L),(%L)) AS s(nomor) LEFT JOIN %I.berita b ON b.tenant_id = %L::uuid AND b.berita_nomor = s.nomor WHERE b.berita_id IS NULL',
         'BRT-2026-0001', 'BRT-2026-0002', 'BRT-2026-0003', 'BRT-2026-0004', 'BRT-2026-0005',
         'BRT-2026-0006', 'BRT-2026-0007', 'BRT-2026-0008', 'BRT-2026-0009', 'BRT-2026-0010',
-        v_schema, v_tenant
+        v_schema, v_instansi
     ) INTO v_missing;
     IF v_missing <> 0 THEN
         RAISE EXCEPTION 'Sebagian berita contoh gagal disimpan. Periksa kategori 01, 01.01, 02, dan 02.01.';
@@ -186,7 +187,7 @@ BEGIN
         WHERE t.jenis = 'unit'
           AND o.tenant_id = %2$L::uuid
           AND o.organisasi_kode = t.ref_kode
-    $sql$, v_schema, v_tenant);
+    $sql$, v_schema, v_instansi);
 
     EXECUTE format($sql$
         UPDATE tmp_berita_audiens t
@@ -195,7 +196,7 @@ BEGIN
         WHERE t.jenis = 'vendor_pengadaan'
           AND p.tenant_id = %2$L::uuid
           AND p.paket_kode = t.ref_kode
-    $sql$, v_schema, v_tenant);
+    $sql$, v_schema, v_instansi);
 
     IF EXISTS (
         SELECT 1 FROM tmp_berita_audiens
@@ -221,5 +222,5 @@ BEGIN
               AND a.berita_audiens_ref IS NOT DISTINCT FROM t.ref_id
               AND a.berita_audiens_teks IS NOT DISTINCT FROM t.teks
         )
-    $sql$, v_schema, v_tenant);
+    $sql$, v_schema, v_instansi);
 END $$;

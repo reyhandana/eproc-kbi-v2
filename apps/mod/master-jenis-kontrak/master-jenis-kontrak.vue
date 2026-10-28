@@ -77,6 +77,7 @@ const fields = [
   <div class="module-master-jenis-kontrak">
     <EprocMasterPage
       :module-id="MODULE_ID"
+      :require-work-context="false"
       title="Jenis kontrak"
       icon="ti ti-file-check"
       option="data"

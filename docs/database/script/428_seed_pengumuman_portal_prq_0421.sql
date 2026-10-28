@@ -15,11 +15,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_hari text;
     v_ani text;
     v_tahap uuid;
@@ -34,9 +35,9 @@ BEGIN
         RAISE EXCEPTION 'Tabel paket_pengumuman belum ada. Jalankan 164 dulu.';
     END IF;
 
-    SELECT tenant_id INTO v_tenant FROM instansi WHERE instansi_kode = '1' LIMIT 1;
-    IF v_tenant IS NULL THEN
-        SELECT tenant_id INTO v_tenant FROM organisasi LIMIT 1;
+    SELECT tenant_id INTO v_instansi FROM instansi WHERE instansi_kode = '1' LIMIT 1;
+    IF v_instansi IS NULL THEN
+        SELECT tenant_id INTO v_instansi FROM organisasi LIMIT 1;
     END IF;
 
     SELECT tahap_id INTO v_tahap FROM md_tahap WHERE tahap_kode = 'pengumuman' LIMIT 1;
@@ -53,7 +54,7 @@ BEGIN
     SELECT p.paket_id, p.paket_kode, p.paket_judul, p.paket_deskripsi,
            substring(p.paket_kode FROM '[0-9]+$') AS urut
       FROM paket p
-     WHERE p.tenant_id = v_tenant
+     WHERE p.tenant_id = v_instansi
        AND p.paket_kode BETWEEN 'PRQ-2026-0421' AND 'PRQ-2026-0430';
 
     IF NOT EXISTS (SELECT 1 FROM _pkt) THEN
@@ -65,7 +66,7 @@ BEGIN
         paket_tahap_status, paket_tahap_mulai, paket_tahap_selesai,
         paket_tahap_wajib, created_by, updated_by
     )
-    SELECT gen_random_uuid(), v_tenant, k.paket_id, v_tahap,
+    SELECT gen_random_uuid(), v_instansi, k.paket_id, v_tahap,
            COALESCE((SELECT max(pt.paket_tahap_urutan) FROM paket_tahap pt WHERE pt.paket_id = k.paket_id), 0) + 1,
            'ongoing', now() - interval '3 days', now() + interval '21 days',
            true, v_ani, v_ani
@@ -86,7 +87,7 @@ BEGIN
         pengumuman_ditarik_pada, pengumuman_ditarik_alasan,
         created_by, updated_by, created_at, updated_at
     )
-    SELECT gen_random_uuid(), v_tenant, k.paket_id, pt.paket_tahap_id,
+    SELECT gen_random_uuid(), v_instansi, k.paket_id, pt.paket_tahap_id,
            'PENG-2026-' || lpad(k.urut, 4, '0'),
            'Pengumuman ' || k.paket_judul,
            COALESCE(NULLIF(trim(k.paket_deskripsi), ''),

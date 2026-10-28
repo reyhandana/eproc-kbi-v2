@@ -23,11 +23,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_tahun int := EXTRACT(YEAR FROM CURRENT_DATE)::int;
     v_tahun_txt text := to_char(CURRENT_DATE, 'YYYY');
 
@@ -75,11 +76,11 @@ BEGIN
         RAISE EXCEPTION 'Tabel workflow belum ada. Jalankan 371 + 379 + 409 dulu.';
     END IF;
 
-    SELECT tenant_id INTO v_tenant FROM instansi WHERE instansi_kode = '1' LIMIT 1;
-    IF v_tenant IS NULL THEN
-        SELECT tenant_id INTO v_tenant FROM organisasi LIMIT 1;
+    SELECT tenant_id INTO v_instansi FROM instansi WHERE instansi_kode = '1' LIMIT 1;
+    IF v_instansi IS NULL THEN
+        SELECT tenant_id INTO v_instansi FROM organisasi LIMIT 1;
     END IF;
-    IF v_tenant IS NULL THEN
+    IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Tenant/organisasi belum ada.';
     END IF;
 
@@ -131,7 +132,7 @@ BEGIN
     SELECT d.id, v.id INTO v_pr_def, v_pr_ver
       FROM workflow_definitions d
       JOIN workflow_versions v ON v.definition_id = d.id AND v.tenant_id = d.tenant_id
-     WHERE d.tenant_id = v_tenant AND d.workflow_key = 'PURCHASE_REQUEST_APPROVAL'
+     WHERE d.tenant_id = v_instansi AND d.workflow_key = 'PURCHASE_REQUEST_APPROVAL'
        AND d.is_enabled = 1 AND v.status = 'published'
      ORDER BY v.version_no DESC
      LIMIT 1;
@@ -149,7 +150,7 @@ BEGIN
     SELECT d.id, v.id INTO v_pkt_def, v_pkt_ver
       FROM workflow_definitions d
       JOIN workflow_versions v ON v.definition_id = d.id AND v.tenant_id = d.tenant_id
-     WHERE d.tenant_id = v_tenant AND d.workflow_key = 'PROCUREMENT_REQUEST_APPROVAL'
+     WHERE d.tenant_id = v_instansi AND d.workflow_key = 'PROCUREMENT_REQUEST_APPROVAL'
        AND d.is_enabled = 1 AND v.status = 'published'
      ORDER BY v.version_no DESC
      LIMIT 1;
@@ -163,7 +164,7 @@ BEGIN
 
     SELECT array_agg(vendor_id) INTO v_vend FROM (
         SELECT vendor_id FROM vendor
-         WHERE tenant_id = v_tenant AND vendor_status = 'active'
+         WHERE instansi_id = v_instansi AND vendor_status = 'active'
          ORDER BY vendor_id LIMIT 3
     ) s;
     v_vend := COALESCE(v_vend, ARRAY[]::uuid[]);
@@ -385,7 +386,7 @@ BEGIN
            v_tono, v_tono_uj, v_jabatan_id, v_jabatan_nama,
            v_org, v_org_nama
       FROM _s427 s
-      JOIN md_metode m ON m.metode_kode = s.metode_kode AND m.tenant_id = v_tenant;
+      JOIN md_metode m ON m.metode_kode = s.metode_kode AND m.tenant_id = v_instansi;
 
     INSERT INTO request_detail (
         request_id, request_target_pelaksanaan, request_jangka_waktu,
@@ -420,7 +421,7 @@ BEGIN
         context_snapshot_json, lock_version, idempotency_key, correlation_id,
         created_at, updated_at
     )
-    SELECT s.pr_wf_id, v_tenant, v_pr_def, v_pr_ver,
+    SELECT s.pr_wf_id, v_instansi, v_pr_def, v_pr_ver,
            'PURCHASE_REQUEST_APPROVAL', 'PROCUREMENT',
            'PURCHASE_REQUEST', s.request_id::text,
            'COMPLETED', 'APPROVED', v_tono, s.dibuat + interval '1 day', s.t_pr_selesai,
@@ -445,17 +446,17 @@ BEGIN
         id, instance_id, tenant_id, definition_node_id, node_key, node_type, label,
         source, status, started_at, ended_at, created_by, created_at
     )
-    SELECT s.pr_n_unit, s.pr_wf_id, v_tenant, v_pr_unit, 'UNIT_HEAD', 'APPROVAL',
+    SELECT s.pr_n_unit, s.pr_wf_id, v_instansi, v_pr_unit, 'UNIT_HEAD', 'APPROVAL',
            'Persetujuan Kepala Unit', 'DEFINITION', 'DONE',
            s.t_unit - interval '30 minutes', s.t_unit, v_tono, s.dibuat + interval '1 day'
       FROM _s427 s
     UNION ALL
-    SELECT s.pr_n_div, s.pr_wf_id, v_tenant, v_pr_div, 'DIVISION_HEAD', 'APPROVAL',
+    SELECT s.pr_n_div, s.pr_wf_id, v_instansi, v_pr_div, 'DIVISION_HEAD', 'APPROVAL',
            'Persetujuan Kepala Divisi', 'DEFINITION', 'DONE',
            s.t_div - interval '30 minutes', s.t_div, v_tono, s.t_unit
       FROM _s427 s
     UNION ALL
-    SELECT s.pr_n_dir, s.pr_wf_id, v_tenant, v_pr_dir, 'DIRECTOR_APPROVAL', 'APPROVAL',
+    SELECT s.pr_n_dir, s.pr_wf_id, v_instansi, v_pr_dir, 'DIRECTOR_APPROVAL', 'APPROVAL',
            'Persetujuan Direktur', 'DEFINITION', 'DONE',
            s.t_dir - interval '30 minutes', s.t_dir, v_tono, s.t_div
       FROM _s427 s
@@ -465,30 +466,30 @@ BEGIN
         id, tenant_id, instance_id, instance_node_id, urutan, assigned_user_id,
         status, comment, completed_at, lock_version, created_at, updated_at
     )
-    SELECT s.pr_t_unit, v_tenant, s.pr_wf_id, s.pr_n_unit, 1, v_siti,
+    SELECT s.pr_t_unit, v_instansi, s.pr_wf_id, s.pr_n_unit, 1, v_siti,
            'COMPLETED', 'Disetujui. Kebutuhan unit sudah sesuai.', s.t_unit, 1, s.dibuat + interval '1 day', s.t_unit
       FROM _s427 s
     UNION ALL
-    SELECT s.pr_t_div, v_tenant, s.pr_wf_id, s.pr_n_div, 2, v_budi,
+    SELECT s.pr_t_div, v_instansi, s.pr_wf_id, s.pr_n_div, 2, v_budi,
            'COMPLETED', 'Disetujui. Lanjut proses pengadaan.', s.t_div, 1, s.t_unit, s.t_div
       FROM _s427 s
     UNION ALL
-    SELECT s.pr_t_dir, v_tenant, s.pr_wf_id, s.pr_n_dir, 3, v_dewi,
+    SELECT s.pr_t_dir, v_instansi, s.pr_wf_id, s.pr_n_dir, 3, v_dewi,
            'COMPLETED', 'Disetujui. Nilai di atas ambang, pengadaan dapat dilanjutkan.',
            s.t_dir, 1, s.t_div, s.t_dir
       FROM _s427 s
      WHERE s.butuh_direktur AND v_pr_dir IS NOT NULL;
 
     INSERT INTO workflow_decisions (id, tenant_id, task_id, decision, actor_id, comment, decided_at)
-    SELECT gen_random_uuid(), v_tenant, s.pr_t_unit, 'APPROVE', v_siti,
+    SELECT gen_random_uuid(), v_instansi, s.pr_t_unit, 'APPROVE', v_siti,
            'Disetujui. Kebutuhan unit sudah sesuai.', s.t_unit
       FROM _s427 s
     UNION ALL
-    SELECT gen_random_uuid(), v_tenant, s.pr_t_div, 'APPROVE', v_budi,
+    SELECT gen_random_uuid(), v_instansi, s.pr_t_div, 'APPROVE', v_budi,
            'Disetujui. Lanjut proses pengadaan.', s.t_div
       FROM _s427 s
     UNION ALL
-    SELECT gen_random_uuid(), v_tenant, s.pr_t_dir, 'APPROVE', v_dewi,
+    SELECT gen_random_uuid(), v_instansi, s.pr_t_dir, 'APPROVE', v_dewi,
            'Disetujui. Nilai di atas ambang, pengadaan dapat dilanjutkan.', s.t_dir
       FROM _s427 s
      WHERE s.butuh_direktur AND v_pr_dir IS NOT NULL;
@@ -497,7 +498,7 @@ BEGIN
         tenant_id, audit_log_tipe_entitas, audit_log_id_entitas,
         audit_log_aksi, audit_log_aktor_user_id, audit_log_waktu
     )
-    SELECT v_tenant, 'request', s.request_id, a.aksi,
+    SELECT v_instansi, 'request', s.request_id, a.aksi,
            CASE a.aksi
                WHEN 'insert' THEN v_tono
                WHEN 'submit' THEN v_tono
@@ -521,7 +522,7 @@ BEGIN
         lokasi, sumber_anggaran, kode_anggaran, paket_pola, paket_prioritas, paket_tender_ke,
         paket_struktur_lingkup, created_by, updated_by, approved_by, created_at, updated_at
     )
-    SELECT s.paket_id, v_tenant, s.paket_kode, m.metode_id, m.evaluasi_metode_id, v_ani,
+    SELECT s.paket_id, v_instansi, s.paket_kode, m.metode_id, m.evaluasi_metode_id, v_ani,
            s.judul, s.uraian, s.subtotal, round(s.subtotal * 1.05, 2), NULLIF(s.tkdn, 0), 'published',
            v_org, v_org_kode, v_tahun,
            CASE WHEN s.jenis_kode = 'jasa' THEN v_jenis_jasa ELSE v_jenis_barang END,
@@ -533,13 +534,13 @@ BEGIN
            1, 'satu',
            v_ani, v_hari, v_hari, s.t_paket, s.t_publish
       FROM _s427 s
-      JOIN md_metode m ON m.metode_kode = s.metode_kode AND m.tenant_id = v_tenant;
+      JOIN md_metode m ON m.metode_kode = s.metode_kode AND m.tenant_id = v_instansi;
 
     INSERT INTO paket_detail (
         paket_id, tenant_id, paket_tanggal_mulai, paket_tanggal_selesai,
         paket_tanggal_publish, paket_kbli, created_by, updated_by, approved_by
     )
-    SELECT paket_id, v_tenant, t_publish, t_publish + interval '60 days',
+    SELECT paket_id, v_instansi, t_publish, t_publish + interval '60 days',
            t_publish, ARRAY['62011'], v_ani, v_hari, v_hari
       FROM _s427;
 
@@ -547,14 +548,14 @@ BEGIN
         paket_item_id, tenant_id, paket_id, nama, spesifikasi,
         qty, satuan, harga_satuan, subtotal, urutan, created_by, updated_by
     )
-    SELECT paket_item_id, v_tenant, paket_id, item_nama, spek,
+    SELECT paket_item_id, v_instansi, paket_id, item_nama, spek,
            qty, satuan, harga, subtotal, 1, v_ani, v_ani
       FROM _s427;
 
     INSERT INTO paket_item_source (
         tenant_id, paket_item_id, request_lingkup_item_id, qty_alokasi, nilai_alokasi, created_by
     )
-    SELECT v_tenant, paket_item_id, item_id, qty, subtotal, v_ani
+    SELECT v_instansi, paket_item_id, item_id, qty, subtotal, v_ani
       FROM _s427;
 
     INSERT INTO paket_tahap (
@@ -562,15 +563,15 @@ BEGIN
         paket_tahap_status, paket_tahap_mulai, paket_tahap_selesai,
         paket_tahap_wajib, created_by, updated_by
     )
-    SELECT gen_random_uuid(), v_tenant, s.paket_id, mt.tahap_id, mt.metode_tahap_urutan,
+    SELECT gen_random_uuid(), v_instansi, s.paket_id, mt.tahap_id, mt.metode_tahap_urutan,
            'pending',
            (s.t_publish::date + ((mt.metode_tahap_urutan - 1) * 5))::timestamp,
            (s.t_publish::date + (mt.metode_tahap_urutan * 5) - 1)::timestamp,
            mt.metode_tahap_wajib, v_ani, v_ani
       FROM _s427 s
-      JOIN md_metode m ON m.metode_kode = s.metode_kode AND m.tenant_id = v_tenant
+      JOIN md_metode m ON m.metode_kode = s.metode_kode AND m.tenant_id = v_instansi
       JOIN md_metode_tahap mt
-        ON mt.metode_id = m.metode_id AND mt.tenant_id = v_tenant AND mt.metode_tahap_default;
+        ON mt.metode_id = m.metode_id AND mt.tenant_id = v_instansi AND mt.metode_tahap_default;
 
     -- Tahap pengumuman wajib ada (pengadaan-langsung tidak punya default)
     INSERT INTO paket_tahap (
@@ -578,7 +579,7 @@ BEGIN
         paket_tahap_status, paket_tahap_mulai, paket_tahap_selesai,
         paket_tahap_wajib, created_by, updated_by
     )
-    SELECT gen_random_uuid(), v_tenant, s.paket_id, t.tahap_id,
+    SELECT gen_random_uuid(), v_instansi, s.paket_id, t.tahap_id,
            COALESCE((SELECT max(pt.paket_tahap_urutan) FROM paket_tahap pt WHERE pt.paket_id = s.paket_id), 0) + 1,
            'ongoing', s.t_publish, s.t_publish + interval '21 days',
            true, v_ani, v_ani
@@ -600,7 +601,7 @@ BEGIN
         created_by, updated_by, created_at, updated_at
     )
     SELECT format('a4270030-0001-4000-8000-%s', lpad(s.idx::text, 12, '0'))::uuid,
-           v_tenant, s.paket_id, pt.paket_tahap_id,
+           v_instansi, s.paket_id, pt.paket_tahap_id,
            'PENG-' || v_tahun_txt || '-' || lpad((420 + s.idx)::text, 4, '0'),
            'Pengumuman ' || s.judul,
            'Panitia mengundang penyedia yang memenuhi syarat untuk mengikuti ' || lower(s.judul)
@@ -623,7 +624,7 @@ BEGIN
        AND t.tahap_kode = 'pengumuman';
 
     INSERT INTO paket_persyaratan (tenant_id, paket_id, nama, wajib, dipilih, urutan, created_by)
-    SELECT v_tenant, s.paket_id, p.nama, true, true, p.urutan, v_ani
+    SELECT v_instansi, s.paket_id, p.nama, true, true, p.urutan, v_ani
       FROM _s427 s
      CROSS JOIN (VALUES (1, 'NIB / Izin Usaha'), (2, 'NPWP'), (3, 'Surat Penawaran')) AS p(urutan, nama);
 
@@ -632,7 +633,7 @@ BEGIN
         paket_dokumen_tanggal, paket_dokumen_url, paket_dokumen_rahasia, paket_dokumen_akses,
         created_by, updated_by
     )
-    SELECT v_tenant, s.paket_id, d.jenis, d.nama, d.kode || '-' || s.paket_kode,
+    SELECT v_instansi, s.paket_id, d.jenis, d.nama, d.kode || '-' || s.paket_kode,
            s.t_paket::date, '/storage/seed/lorem-ipsum.pdf',
            (d.jenis = 'hps'), d.akses, v_ani, v_ani
       FROM _s427 s
@@ -642,18 +643,18 @@ BEGIN
      ) AS d(jenis, nama, kode, akses);
 
     INSERT INTO paket_tim (tenant_id, paket_id, user_id, peran, created_by)
-    SELECT v_tenant, s.paket_id, u.user_id, 'pengadaan', v_ani
+    SELECT v_instansi, s.paket_id, u.user_id, 'pengadaan', v_ani
       FROM _s427 s
      CROSS JOIN (SELECT DISTINCT x AS user_id FROM unnest(ARRAY[v_ani, v_hari]) x) u;
 
     INSERT INTO paket_vendor (tenant_id, paket_id, vendor_id, created_by)
-    SELECT v_tenant, s.paket_id, v.vendor_id, v_ani
+    SELECT v_instansi, s.paket_id, v.vendor_id, v_ani
       FROM _s427 s
       CROSS JOIN LATERAL unnest(v_vend) WITH ORDINALITY AS v(vendor_id, ord)
      WHERE s.vendor_n > 0 AND v.ord <= s.vendor_n;
 
     INSERT INTO paket_status_history (tenant_id, paket_id, status_dari, status_ke, user_id, catatan, created_at)
-    SELECT v_tenant, s.paket_id, h.dari, h.ke,
+    SELECT v_instansi, s.paket_id, h.dari, h.ke,
            CASE WHEN h.ke = 'published' THEN v_hari ELSE v_ani END,
            h.catatan,
            CASE h.ke
@@ -675,7 +676,7 @@ BEGIN
         context_snapshot_json, lock_version, idempotency_key, correlation_id,
         created_at, updated_at
     )
-    SELECT s.pkt_wf_id, v_tenant, v_pkt_def, v_pkt_ver,
+    SELECT s.pkt_wf_id, v_instansi, v_pkt_def, v_pkt_ver,
            'PROCUREMENT_REQUEST_APPROVAL', 'PROCUREMENT',
            'PROCUREMENT_REQUEST', s.paket_id::text,
            'COMPLETED', 'APPROVED', v_ani, s.t_submit_paket, s.t_publish,
@@ -695,7 +696,7 @@ BEGIN
         id, instance_id, tenant_id, definition_node_id, node_key, node_type, label,
         source, status, started_at, ended_at, created_by, created_at
     )
-    SELECT s.pkt_n_head, s.pkt_wf_id, v_tenant, v_pkt_head, 'REVIEW_HEAD', 'APPROVAL',
+    SELECT s.pkt_n_head, s.pkt_wf_id, v_instansi, v_pkt_head, 'REVIEW_HEAD', 'APPROVAL',
            'Review Kepala Divisi Pengadaan', 'DEFINITION', 'DONE',
            s.t_submit_paket, s.t_publish, v_ani, s.t_submit_paket
       FROM _s427 s;
@@ -704,13 +705,13 @@ BEGIN
         id, tenant_id, instance_id, instance_node_id, urutan, assigned_user_id,
         status, comment, completed_at, lock_version, created_at, updated_at
     )
-    SELECT s.pkt_t_head, v_tenant, s.pkt_wf_id, s.pkt_n_head, 1, v_hari,
+    SELECT s.pkt_t_head, v_instansi, s.pkt_wf_id, s.pkt_n_head, 1, v_hari,
            'COMPLETED', 'Review selesai. Paket dapat diumumkan.', s.t_publish,
            1, s.t_submit_paket, s.t_publish
       FROM _s427 s;
 
     INSERT INTO workflow_decisions (id, tenant_id, task_id, decision, actor_id, comment, decided_at)
-    SELECT gen_random_uuid(), v_tenant, s.pkt_t_head, 'APPROVE', v_hari,
+    SELECT gen_random_uuid(), v_instansi, s.pkt_t_head, 'APPROVE', v_hari,
            'Review selesai. Paket dapat diumumkan.', s.t_publish
       FROM _s427 s;
 
@@ -718,7 +719,7 @@ BEGIN
         tenant_id, audit_log_tipe_entitas, audit_log_id_entitas,
         audit_log_aksi, audit_log_aktor_user_id, audit_log_waktu
     )
-    SELECT v_tenant, 'proc_req', s.paket_id, a.aksi,
+    SELECT v_instansi, 'proc_req', s.paket_id, a.aksi,
            CASE WHEN a.aksi = 'publish' THEN v_hari ELSE v_ani END,
            CASE a.aksi
                WHEN 'insert' THEN s.t_paket

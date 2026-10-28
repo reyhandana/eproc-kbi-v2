@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29 — Tanpa konteks jabatan aktif
+
+### Changed
+
+- UI: `require-work-context=false` pada `EprocMasterPage`.
+- Backend: katalog `instansi_level` global (`instansi_id` NULL); audit memakai `getActorConfigTenantId`, tanpa `user_jabatan_list`.
+
 ## 2026-10-23 — layout list seperti stage-pengumuman
 
 ### Changed

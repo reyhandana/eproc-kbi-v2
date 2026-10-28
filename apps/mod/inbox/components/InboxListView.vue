@@ -22,17 +22,9 @@ const props = defineProps({
     moduleSubtitle: { type: String, default: '' },
     /** Nama grup menu untuk breadcrumb. */
     breadcrumbGroup: { type: String, default: '' },
-    /** Gabungkan user_jabatan_id ke payload API. */
-    withWorkContext: { type: Function, default: (p) => p ?? {} },
-    /** Tampilkan Select jabatan (multi penempatan). */
-    needsJabatanPicker: { type: Boolean, default: false },
-    /** Opsi Select jabatan. */
-    jabatanSelect: { type: Array, default: () => [] },
-    /** UUID jabatan aktif. */
-    activeUserJabatanId: { type: String, default: '' },
 });
 
-const emit = defineEmits(['view', 'error', 'jabatan-change']);
+const emit = defineEmits(['view', 'error']);
 
 /** Dispatcher, toast, dan formatter tanggal. */
 const { module } = useApi();
@@ -124,7 +116,7 @@ async function load() {
             props.moduleId,
             'data',
             'list',
-            props.withWorkContext({
+            {
                 page: page.value,
                 limit: limit.value,
                 keyword: appliedKeyword.value,
@@ -133,7 +125,7 @@ async function load() {
                 baca: baca.value || '',
                 sort_field: sortField.value,
                 sort_order: sortOrder.value,
-            }),
+            },
         );
         rows.value = unwrapList(res.result);
         total.value = Number(res.total ?? 0);
@@ -194,7 +186,7 @@ function tanggal(row) {
 /** Tandai sudah dibaca lalu buka halaman baca. */
 async function openRow(row) {
     try {
-        await module(props.moduleId, 'inbox', 'baca', props.withWorkContext({ berita_id: row.berita_id }));
+        await module(props.moduleId, 'inbox', 'baca', { berita_id: row.berita_id });
         if (!row.sudah_dibaca) {
             row.sudah_dibaca = true;
             summary.value.belum_dibaca = Math.max(0, Number(summary.value.belum_dibaca) - 1);
@@ -213,11 +205,11 @@ async function markAll() {
             props.moduleId,
             'inbox',
             'baca_semua',
-            props.withWorkContext({
+            {
                 keyword: appliedKeyword.value,
                 jenis: jenis.value || '',
                 cakupan: cakupan.value || '',
-            }),
+            },
         );
         toast.success(res.message || 'Ditandai sudah dibaca.');
         await load();
@@ -271,20 +263,6 @@ onMounted(() => { void load(); });
         </section>
 
         <section class="pl-filters">
-            <div v-if="needsJabatanPicker" class="pl-filter pl-filter--jabatan">
-                <label for="inbox-jabatan">Jabatan aktif</label>
-                <Select
-                    id="inbox-jabatan"
-                    :model-value="activeUserJabatanId"
-                    :options="jabatanSelect"
-                    option-label="label"
-                    option-value="value"
-                    placeholder="Pilih jabatan…"
-                    size="small"
-                    class="w-full"
-                    @update:model-value="emit('jabatan-change', $event)"
-                />
-            </div>
             <div class="pl-filter">
                 <label>Jenis</label>
                 <Select v-model="jenis" :options="jenisOptions" option-label="label" option-value="value" placeholder="Semua jenis" show-clear size="small" class="w-full" @change="applyFilter" />

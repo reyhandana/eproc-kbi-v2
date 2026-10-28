@@ -293,6 +293,29 @@ export async function resolveActorInstansiId(
 }
 
 /**
+ * `instansi_id` untuk master data / config — dari `user_instansi`, tanpa wajib jabatan aktif.
+ * Opsional `params.instansi_id` bila user punya akses ke beberapa instansi.
+ */
+export async function resolveMasterDataInstansiId(
+    knex: Knex,
+    userId: string,
+    params: Record<string, unknown> = {},
+): Promise<string> {
+    const uid = trim(userId);
+    if (uid === '') {
+        throw errValidate(REQUEST_MSG.TENANT);
+    }
+    const prefer = trim(params.instansi_id);
+    const instansiId = await getActorInstansiId(knex, uid, {
+        prefer_instansi_id: prefer !== '' ? prefer : null,
+    });
+    if (!instansiId) {
+        throw errValidate('Instansi belum terpasang pada akun Anda. Hubungi administrator.');
+    }
+    return instansiId;
+}
+
+/**
  * Tenant konfigurasi dari `user_instansi` (instansi aktif actor → `instansi.instansi_id`).
  * Jalur interim modul tahap (`stage-*`) sebelum picker jabatan penuh.
  */

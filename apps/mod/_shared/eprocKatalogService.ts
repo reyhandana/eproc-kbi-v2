@@ -28,7 +28,7 @@ import {
     validateKatalogItemUpload,
     validateKatalogKontrakUpload,
 } from './katalogFileStorage.js';
-import { resolveActorInstansiId } from './eprocRequestWorkContext.js';
+import { resolveActorInstansiId, resolveMasterDataInstansiId } from './eprocRequestWorkContext.js';
 import { isVendorActor } from './eprocTahapContext.js';
 import { type EprocCtx } from './eprocTenant.js';
 import { requireVendorActor, resolveVendorId, resolveVendorInstansiId } from './eprocVendorHelpers.js';
@@ -38,26 +38,33 @@ import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpe
 /** Konteks dispatcher e-katalog. */
 export type KatalogCtx = EprocCtx & { userId: string };
 
-/** Preferensi sumber tenant: actor (internal), vendor (meta), atau auto. */
-type KatalogTenantPrefer = 'vendor' | 'actor' | 'auto';
+/** Preferensi sumber instansi: jabatan, `user_instansi`, vendor, atau auto. */
+type KatalogTenantPrefer = 'vendor' | 'actor' | 'actor_instansi' | 'auto';
 
-/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+/** `instansi_id` actor login (jabatan, `user_instansi`, atau portal penyedia). */
 async function instansiOf(
     knex: Knex,
     ctx: KatalogCtx,
     params: Record<string, unknown> = {},
     prefer: KatalogTenantPrefer = 'auto',
 ): Promise<string> {
-    if (prefer === 'vendor') {
-        return resolveVendorInstansiId(knex, ctx.userId, KATALOG_MSG.DISABLED);
+    switch (prefer) {
+        case 'vendor':
+            return resolveVendorInstansiId(knex, ctx.userId, KATALOG_MSG.DISABLED);
+        case 'actor':
+            return await resolveActorInstansiId(knex, ctx.userId, params);
+        case 'actor_instansi':
+            return await resolveMasterDataInstansiId(knex, ctx.userId, params);
+        case 'auto':
+            if (await isVendorActor(knex, ctx.userId)) {
+                return resolveVendorInstansiId(knex, ctx.userId, KATALOG_MSG.DISABLED);
+            }
+            return await resolveActorInstansiId(knex, ctx.userId, params);
+        default: {
+            const _exhaustive: never = prefer;
+            return _exhaustive;
+        }
     }
-    if (prefer === 'actor') {
-        return await resolveActorInstansiId(knex, ctx.userId, params);
-    }
-    if (await isVendorActor(knex, ctx.userId)) {
-        return resolveVendorInstansiId(knex, ctx.userId, KATALOG_MSG.DISABLED);
-    }
-    return await resolveActorInstansiId(knex, ctx.userId, params);
 }
 
 /** Tolak akses bila flag katalog_enabled=false; kembalikan tenantId. */
@@ -227,9 +234,14 @@ export async function katalogItemGet(
     knex: Knex,
     ctx: KatalogCtx,
     params: Record<string, unknown>,
-    opts: { ownVendor?: boolean; publishedOnly?: boolean } = {},
+    opts: { ownVendor?: boolean; publishedOnly?: boolean; actorInstansi?: boolean } = {},
 ): Promise<unknown> {
-    const prefer = opts.ownVendor ? 'vendor' : 'actor';
+    /** Vendor sendiri, instansi `user_instansi`, atau jabatan aktif. */
+    const prefer: KatalogTenantPrefer = opts.ownVendor
+        ? 'vendor'
+        : opts.actorInstansi
+          ? 'actor_instansi'
+          : 'actor';
     const tenantId = await assertKatalogEnabled(knex, ctx, params, prefer);
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
     const q = knex('katalog_item as ki')
@@ -718,7 +730,7 @@ export async function katalogItemBrowse(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor_instansi');
     const { page, limit, offset } = parsePageLimit(params, 24);
     const { column, direction } = resolveKatalogItemSort(params.sort_field, params.sort_order);
 
@@ -771,7 +783,7 @@ export async function katalogKontrakBeliLangsung(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor_instansi');
     const itemId = requireKatalogText(params.katalog_item_id, KATALOG_MSG.NOT_FOUND);
     const qty = requirePositiveNumber(params.qty ?? 1, KATALOG_MSG.QTY_INVALID);
 
@@ -1075,7 +1087,7 @@ export async function katalogPenawaranCreate(
     ctx: KatalogCtx,
     params: Record<string, unknown>,
 ): Promise<unknown> {
-    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor');
+    const tenantId = await assertKatalogEnabled(knex, ctx, params, 'actor_instansi');
     const judul = requireKatalogText(params.katalog_penawaran_judul ?? params.judul, KATALOG_MSG.PENAWARAN_JUDUL_REQUIRED);
     const catatan = params.katalog_penawaran_catatan !== undefined
         ? String(params.katalog_penawaran_catatan ?? '').trim() || null

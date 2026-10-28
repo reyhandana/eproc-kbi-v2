@@ -2,8 +2,8 @@
 -- 359 — Seed contoh item e-katalog (3 published + 1 draft)
 --
 -- Prasyarat: 355 (DDL), vendor aktif ada.
--- Tenant: a19e0000-0000-4000-8000-000000000001
--- Idempoten: ON CONFLICT (tenant_id, vendor_id, katalog_item_kode) DO NOTHING
+-- Instansi GTN: a19e0300-0000-4000-8000-000000000001
+-- Idempoten: ON CONFLICT (instansi_id, vendor_id, katalog_item_kode) DO NOTHING
 --   ./script/run-pg-sql.sh docs/database/script/359_seed_katalog_sample_items.sql
 -- =============================================================================
 
@@ -13,7 +13,8 @@ DECLARE
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
+    v_config_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
     v_n int := 0;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = v_schema) THEN
@@ -57,7 +58,7 @@ BEGIN
                 )
         )
         INSERT INTO %1$I.katalog_item (
-            tenant_id, vendor_id,
+            instansi_id, vendor_id,
             katalog_item_kode, katalog_item_nama, katalog_item_uraian,
             katalog_item_satuan, katalog_item_harga, katalog_item_mata_uang,
             katalog_item_min_order, katalog_item_lead_time_hari, katalog_item_kategori,
@@ -83,10 +84,10 @@ BEGIN
         FROM seed s
         INNER JOIN %1$I.vendor v
             ON v.vendor_id = s.vendor_id
-           AND v.tenant_id = %2$L::uuid
+           AND v.instansi_id = %2$L::uuid
            AND v.vendor_status = 'active'
-        ON CONFLICT (tenant_id, vendor_id, katalog_item_kode) DO NOTHING
-    $sql$, v_schema, v_tenant::text);
+        ON CONFLICT (instansi_id, vendor_id, katalog_item_kode) DO NOTHING
+    $sql$, v_schema, v_instansi::text);
 
     GET DIAGNOSTICS v_n = ROW_COUNT;
     RAISE NOTICE '359: seed katalog sample — % baris baru di schema %', v_n, v_schema;

@@ -21,6 +21,7 @@ export const PROC_REQ_APPROVAL_MSG = {
     BUKAN_PROC_REQ: 'Tugas ini bukan review paket pengadaan.',
     PROC_REQ_HILANG: 'Paket pengadaan untuk tugas ini tidak ditemukan.',
     NOT_AVAILABLE: 'Data review belum tersedia. Hubungi administrator.',
+    INSTANSI: 'Instansi belum terpasang pada akun Anda. Hubungi administrator.',
 } as const;
 
 /** Keputusan valid atau 422. */

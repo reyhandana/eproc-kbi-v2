@@ -1,11 +1,11 @@
 import type { Knex } from 'knex';
+import { dashboardInstansiPicklist } from '../_shared/eprocDashboardInstansi.js';
 import {
     katalogItemGet,
     katalogKontrakBeliLangsung,
     katalogPenawaranCreate,
     type KatalogCtx,
 } from '../_shared/eprocKatalogService.js';
-import { listUserJabatanForRequest } from '../_shared/eprocRequestWorkContext.js';
 import { listResponse } from '../_shared/fwModuleHelpers.js';
 
 /** Konteks dispatcher dengan otorisasi wajib. */
@@ -25,12 +25,12 @@ export async function handle(
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
     switch (key) {
-        case 'user_jabatan_list':
-            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
+        case 'picklist_user_instansi':
+            return dashboardInstansiPicklist(knex, ctx.userId);
         case 'data_list':
             return listResponse([], 0, 1, 25);
         case 'item_get':
-            return katalogItemGet(knex, ctx, params, { publishedOnly: true });
+            return katalogItemGet(knex, ctx, params, { publishedOnly: true, actorInstansi: true });
         case 'kontrak_beli_langsung':
             return katalogKontrakBeliLangsung(knex, ctx, params);
         case 'penawaran_create':

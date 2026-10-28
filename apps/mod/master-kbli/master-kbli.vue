@@ -58,6 +58,7 @@ const kbliFields = [
   <div class="module-master-kbli">
     <EprocMasterPage
       :module-id="MODULE_ID"
+      :require-work-context="false"
       title="KBLI"
       icon="ti ti-layout-grid"
       option="kbli"

@@ -15,6 +15,7 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'  -- v_schema_default — samakan dengan DB_PG_SCHEMA di apps/api/.env

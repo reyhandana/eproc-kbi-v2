@@ -59,8 +59,8 @@ export async function userCanManageBerita(knex: Knex, ctx: BeritaCtx): Promise<b
     return false;
 }
 
-/** Unit pengguna plus seluruh induknya, agar sasaran unit mencakup anak secara rekursif. */
-export async function loadReaderLens(knex: Knex, tenantId: string, userId: string): Promise<ReaderLens> {
+/** Unit pengguna plus seluruh induknya, agar sasaran unit mencakup anak secara rekursif. `instansiId` null = semua penempatan `user_id`. */
+export async function loadReaderLens(knex: Knex, instansiId: string | null, userId: string): Promise<ReaderLens> {
     const lens: ReaderLens = {
         ancestorOrgIds: [],
         hasUnit: false,
@@ -70,32 +70,36 @@ export async function loadReaderLens(knex: Knex, tenantId: string, userId: strin
         paketIkutIds: [],
     };
     if ((await knex.schema.hasTable('user_jabatan')) && (await knex.schema.hasTable('organisasi'))) {
-        // user_jabatan tanpa kolom instansi_id — scope lewat organisasi.instansi_id
         const jobsQ = knex('user_jabatan as uj')
             .join('organisasi as o', 'o.organisasi_id', 'uj.organisasi_id')
             .where({ 'uj.user_id': userId, 'uj.active': 1 })
-            .where('o.instansi_id', tenantId)
             .where((q) => {
                 void q.whereNull('uj.waktu_selesai').orWhere('uj.waktu_selesai', '>=', knex.raw('CURRENT_DATE'));
             });
+        if (instansiId) {
+            void jobsQ.where('o.instansi_id', instansiId);
+        }
         const jobs = (await jobsQ.pluck('uj.organisasi_id')) as string[];
         const ids = [...new Set(jobs.map((id) => String(id)).filter((id) => id !== ''))];
         if (ids.length > 0) {
             lens.hasUnit = true;
             const marks = ids.map(() => '?').join(', ');
+            const instansiPred = instansiId ? 'instansi_id = ? AND ' : '';
+            const instansiJoin = instansiId ? 'p.instansi_id = ? AND ' : '';
+            const bindings = instansiId ? [instansiId, ...ids, instansiId] : [...ids];
             const raw = await knex.raw(
                 `WITH RECURSIVE naik AS (
                     SELECT organisasi_id, parent_id, 1 AS depth
                     FROM organisasi
-                    WHERE instansi_id = ? AND organisasi_id IN (${marks})
+                    WHERE ${instansiPred}organisasi_id IN (${marks})
                     UNION ALL
                     SELECT p.organisasi_id, p.parent_id, n.depth + 1
                     FROM organisasi p
                     JOIN naik n ON p.organisasi_id = n.parent_id
-                    WHERE p.instansi_id = ? AND n.depth < 20
+                    WHERE ${instansiJoin}n.depth < 20
                 )
                 SELECT DISTINCT organisasi_id::text AS organisasi_id FROM naik`,
-                [tenantId, ...ids, tenantId],
+                bindings,
             );
             const rows = (Array.isArray(raw) ? raw : (raw.rows ?? [])) as { organisasi_id: string }[];
             lens.ancestorOrgIds = rows.map((row) => String(row.organisasi_id));
@@ -108,7 +112,11 @@ export async function loadReaderLens(knex: Knex, tenantId: string, userId: strin
     if (vendorId === null) {
         return lens;
     }
-    const vendor = await knex('vendor').where({ vendor_id: vendorId, instansi_id: tenantId }).first('vendor_kategori');
+    const vendorQ = knex('vendor').where({ vendor_id: vendorId });
+    if (instansiId) {
+        void vendorQ.where({ instansi_id: instansiId });
+    }
+    const vendor = await vendorQ.first('vendor_kategori');
     if (!vendor) {
         return lens;
     }
@@ -133,7 +141,7 @@ type AudiensClause = (q: Knex.QueryBuilder) => void;
 export function applyReaderScope(
     query: Knex.QueryBuilder,
     knex: Knex,
-    tenantId: string,
+    instansiId: string | null,
     lens: ReaderLens,
     cakupan: InboxCakupan = 'semua',
 ): void {
@@ -184,8 +192,10 @@ export function applyReaderScope(
     void query.whereExists(function readerExists() {
         const inner = this.select(knex.raw('1'))
             .from('berita_audiens as a')
-            .whereRaw('a.berita_id = b.berita_id')
-            .where('a.instansi_id', tenantId);
+            .whereRaw('a.berita_id = b.berita_id');
+        if (instansiId) {
+            void inner.where('a.instansi_id', instansiId);
+        }
         if (clauses.length === 0) {
             void inner.whereRaw('1 = 0');
             return inner;
@@ -201,14 +211,16 @@ export function applyReaderScope(
 }
 
 /** Muat audiens beberapa tulisan sekaligus. */
-export async function loadAudiensMap(knex: Knex, tenantId: string, ids: string[]): Promise<Map<string, AudiensView[]>> {
+export async function loadAudiensMap(knex: Knex, instansiId: string | null, ids: string[]): Promise<Map<string, AudiensView[]>> {
     const map = new Map<string, AudiensView[]>();
     if (ids.length === 0) {
         return map;
     }
-    const rows = (await knex('berita_audiens')
-        .where({ instansi_id: tenantId })
-        .whereIn('berita_id', ids)
+    const audiensQ = knex('berita_audiens').whereIn('berita_id', ids);
+    if (instansiId) {
+        void audiensQ.where({ instansi_id: instansiId });
+    }
+    const rows = (await audiensQ
         .orderBy('created_at', 'asc')
         .select('berita_id', 'berita_audiens_jenis', 'berita_audiens_ref', 'berita_audiens_teks')) as Record<string, unknown>[];
     for (const row of rows) {

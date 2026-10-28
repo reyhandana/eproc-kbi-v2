@@ -16,11 +16,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'  -- v_schema_default — samakan dengan DB_PG_SCHEMA di apps/api/.env
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_admin text;
     v_plan uuid;
     v_tahun int := 2026;
@@ -38,8 +39,8 @@ BEGIN
         RAISE EXCEPTION 'Tabel %.plan_item tidak ditemukan.', v_schema;
     END IF;
 
-    SELECT tenant_id INTO v_tenant FROM md_metode ORDER BY created_at LIMIT 1;
-    IF v_tenant IS NULL THEN
+    SELECT tenant_id INTO v_instansi FROM md_metode ORDER BY created_at LIMIT 1;
+    IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Master metode pengadaan belum ada.';
     END IF;
     SELECT user_id INTO v_admin FROM fw_users WHERE username = 'admin' LIMIT 1;
@@ -50,7 +51,7 @@ BEGIN
          LIMIT 1;
     END IF;
     SELECT jenis_pengadaan_id INTO v_jenis
-      FROM md_jenis_pengadaan WHERE tenant_id = v_tenant ORDER BY created_at LIMIT 1;
+      FROM md_jenis_pengadaan WHERE instansi_id = v_instansi ORDER BY created_at LIMIT 1;
 
     -- ── 1) Lepas rujukan domain ke plan_item ──
     IF to_regclass(format('%I.request', v_schema)) IS NOT NULL THEN
@@ -114,7 +115,7 @@ BEGIN
 
     SELECT plan_id INTO v_plan
       FROM plan
-     WHERE tenant_id = v_tenant AND plan_tipe = 'rup' AND plan_tahun = v_tahun AND plan_status = 'aktif'
+     WHERE instansi_id = v_instansi AND plan_tipe = 'rup' AND plan_tahun = v_tahun AND plan_status = 'aktif'
      ORDER BY created_at
      LIMIT 1;
     IF v_plan IS NULL THEN
@@ -123,7 +124,7 @@ BEGIN
             plan_id, tenant_id, plan_tipe, plan_tahun, unit_id, plan_status,
             created_by, updated_by, approved_by
         ) VALUES (
-            v_plan, v_tenant, 'rup', v_tahun, 'DIR-PENG', 'aktif',
+            v_plan, v_instansi, 'rup', v_tahun, 'DIR-PENG', 'aktif',
             v_admin, v_admin, v_admin
         );
     END IF;
@@ -180,7 +181,7 @@ BEGIN
 
     WITH metode AS (
         SELECT metode_id, row_number() OVER (ORDER BY metode_nama) - 1 AS idx, count(*) OVER () AS total
-          FROM md_metode WHERE tenant_id = v_tenant
+          FROM md_metode WHERE instansi_id = v_instansi
     )
     INSERT INTO plan_item (
         plan_item_id, plan_id, tenant_id, plan_item_nama, plan_item_pagu, plan_item_saldo, plan_item_status,
@@ -191,7 +192,7 @@ BEGIN
     SELECT
         gen_random_uuid(),
         v_plan,
-        v_tenant,
+        v_instansi,
         s.nama,
         s.pagu,
         s.pagu,

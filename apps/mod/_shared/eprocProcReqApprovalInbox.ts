@@ -30,12 +30,15 @@ type Ctx = {
 /** Parameter payload. */
 type Params = Record<string, unknown>;
 
-/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+/** `instansi_id` actor login (jabatan aktif). */
 async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
     try {
         return await resolveActorInstansiId(knex, ctx.userId, params);
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
+    } catch (e) {
+        if (e && typeof e === 'object' && 'code' in e) {
+            throw e;
+        }
+        throw errValidate(PROC_REQ_APPROVAL_MSG.INSTANSI);
     }
 }
 

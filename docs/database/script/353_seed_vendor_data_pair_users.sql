@@ -19,11 +19,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
+    v_config_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
     v_actor text;
     v_password text := '$2b$10$gvTnIXTpzAbSdInLL4ua9O.8NaJOeIAJbLpNt1Tc/d6VHGOXODt7a';
     v_vendor_ins int := 0;
@@ -64,15 +65,14 @@ BEGIN
             RAISE EXCEPTION 'User login % belum ada. Jalankan skrip 352 dulu.', r.username;
         END IF;
 
-        INSERT INTO vendor (
-            vendor_id, tenant_id, vendor_nama, vendor_kode, vendor_tipe, vendor_status,
+        INSERT INTO vendor (vendor_id, instansi_id, vendor_nama, vendor_kode, vendor_tipe, vendor_status,
             vendor_email, vendor_telp, vendor_npwp, vendor_npwp_nama,
             vendor_alamat, vendor_kabupaten, vendor_provinsi, vendor_kategori,
             vendor_sumber, vendor_kantor_pusat, vendor_pkp,
             vendor_pic_nama, vendor_pic_email, vendor_pic_telp,
             created_by, updated_by
         ) VALUES (
-            r.vid, v_tenant, r.nama, 'VND-02' || lpad(r.no::text, 2, '0'), 'badan', 'active',
+            r.vid, v_instansi, r.nama, 'VND-02' || lpad(r.no::text, 2, '0'), 'badan', 'active',
             r.username || '@eproc.local', '021-700-' || lpad(r.no::text, 4, '0'),
             '10.20.30.' || lpad(r.no::text, 2, '0') || '-001.000', r.nama,
             'Jl. Industri No. ' || r.no || ', ' || r.kota, r.kota, 'Indonesia',
@@ -97,11 +97,10 @@ BEGIN
         END IF;
         v_vendor_ins := v_vendor_ins + 1;
 
-        INSERT INTO vendor_detail (
-            vendor_id, tenant_id, vendor_nib, vendor_kbli, vendor_bidang_usaha,
+        INSERT INTO vendor_detail (vendor_id, instansi_id, vendor_nib, vendor_kbli, vendor_bidang_usaha,
             vendor_wilayah_layanan, created_by, updated_by
         ) VALUES (
-            r.vid, v_tenant,
+            r.vid, v_instansi,
             '0123456790' || lpad(r.no::text, 6, '0'),
             ARRAY[r.kbli],
             'Pengadaan barang/jasa',
@@ -115,14 +114,14 @@ BEGIN
                 updated_at = NOW();
 
         INSERT INTO vendor_verifikasi (
-            tenant_id, vendor_id, vendor_verifikasi_model, vendor_verifikasi_status,
+            instansi_id, vendor_id, vendor_verifikasi_model, vendor_verifikasi_status,
             vendor_verifikasi_alasan, created_by
         )
-        SELECT v_tenant, r.vid, 'drt_simple', 'approved', 'Seed 353: vendor aktif', v_actor
+        SELECT v_instansi, r.vid, 'drt_simple', 'approved', 'Seed 353: vendor aktif', v_actor
         WHERE NOT EXISTS (SELECT 1 FROM vendor_verifikasi x WHERE x.vendor_id = r.vid);
 
-        INSERT INTO vendor_user (tenant_id, vendor_id, user_id, vendor_user_peran, vendor_user_utama, created_by)
-        SELECT v_tenant, r.vid, u.user_id, 'pic', true, v_actor
+        INSERT INTO vendor_user (instansi_id, vendor_id, user_id, vendor_user_peran, vendor_user_utama, created_by)
+        SELECT v_instansi, r.vid, u.user_id, 'pic', true, v_actor
         FROM fw_users u
         WHERE lower(u.username) = lower(r.username)
           AND NOT EXISTS (
@@ -167,8 +166,7 @@ BEGIN
           WHERE x.group_id = 'vendor' AND x.user_id = u.user_id
       );
 
-    INSERT INTO vendor (
-        vendor_id, tenant_id, vendor_nama, vendor_kode, vendor_tipe, vendor_status,
+    INSERT INTO vendor (vendor_id, instansi_id, vendor_nama, vendor_kode, vendor_tipe, vendor_status,
         vendor_email, vendor_telp, vendor_npwp, vendor_npwp_nama,
         vendor_alamat, vendor_kabupaten, vendor_provinsi, vendor_kategori,
         vendor_sumber, vendor_kantor_pusat, vendor_pkp,
@@ -176,7 +174,7 @@ BEGIN
         created_by, updated_by
     ) VALUES (
         'a19e0020-0000-4000-8000-000000000011'::uuid,
-        v_tenant,
+        v_instansi,
         'Bambang Sutrisno',
         'VND-0211',
         'perorangan',
@@ -206,12 +204,11 @@ BEGIN
             updated_by = EXCLUDED.updated_by,
             updated_at = NOW();
 
-    INSERT INTO vendor_detail (
-        vendor_id, tenant_id, vendor_nib, vendor_kbli, vendor_bidang_usaha,
+    INSERT INTO vendor_detail (vendor_id, instansi_id, vendor_nib, vendor_kbli, vendor_bidang_usaha,
         vendor_wilayah_layanan, created_by, updated_by
     ) VALUES (
         'a19e0020-0000-4000-8000-000000000011'::uuid,
-        v_tenant,
+        v_instansi,
         NULL,
         ARRAY['62011'],
         'Jasa perorangan / tenaga ahli',
@@ -224,18 +221,18 @@ BEGIN
             updated_at = NOW();
 
     INSERT INTO vendor_verifikasi (
-        tenant_id, vendor_id, vendor_verifikasi_model, vendor_verifikasi_status,
+        instansi_id, vendor_id, vendor_verifikasi_model, vendor_verifikasi_status,
         vendor_verifikasi_alasan, created_by
     )
-    SELECT v_tenant, 'a19e0020-0000-4000-8000-000000000011'::uuid,
+    SELECT v_instansi, 'a19e0020-0000-4000-8000-000000000011'::uuid,
            'drt_simple', 'approved', 'Seed 353: contoh perorangan', v_actor
     WHERE NOT EXISTS (
         SELECT 1 FROM vendor_verifikasi x
         WHERE x.vendor_id = 'a19e0020-0000-4000-8000-000000000011'::uuid
     );
 
-    INSERT INTO vendor_user (tenant_id, vendor_id, user_id, vendor_user_peran, vendor_user_utama, created_by)
-    SELECT v_tenant, 'a19e0020-0000-4000-8000-000000000011'::uuid, u.user_id, 'pic', true, v_actor
+    INSERT INTO vendor_user (instansi_id, vendor_id, user_id, vendor_user_peran, vendor_user_utama, created_by)
+    SELECT v_instansi, 'a19e0020-0000-4000-8000-000000000011'::uuid, u.user_id, 'pic', true, v_actor
     FROM fw_users u
     WHERE lower(u.username) = 'bambang'
       AND NOT EXISTS (

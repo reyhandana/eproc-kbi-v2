@@ -1,5 +1,10 @@
 # Changelog: dashboard-procurement
 
+## 2026-10-29
+
+### Fixed
+- Subquery tahap ongoing `list_monitoring` / `stats_summary` tidak lagi `WHERE AND` setelah `tenant_id` dihapus dari `paket_tahap` (syntax error Postgres).
+
 ## 2026-10-27
 
 ### Added

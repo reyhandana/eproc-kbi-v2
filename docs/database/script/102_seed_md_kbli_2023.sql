@@ -15,18 +15,19 @@
 --   bila ada (1569 terhubung).
 -- Sumber data: HuggingFace ronnieaban/kbli2020 (dataset.csv).
 --
--- Idempoten: ON CONFLICT (tenant_id, kbli_tahun, kbli_kode) DO UPDATE nama
--- Tenant: tenant_id di md_kbli / meta user; fallback UUID demo Plan 19
+-- Idempoten: ON CONFLICT (instansi_id, kbli_tahun, kbli_kode) DO UPDATE nama
+-- Scope: instansi_id (UUID instansi GTN) di md_kbli / meta user; fallback instansi GTN (a19e0300-0000-4000-8000-000000000001)
 -- Eksekusi manual user — jangan dijalankan oleh agent
 -- =============================================================================
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
     v_tahun integer := 2023;
     v_n integer;
@@ -49,23 +50,23 @@ BEGIN
     EXECUTE format(
         $sql$
         SELECT COALESCE(
-            (SELECT tenant_id FROM %I.md_kbli ORDER BY created_at NULLS LAST LIMIT 1),
+            (SELECT instansi_id FROM %I.md_kbli ORDER BY created_at NULLS LAST LIMIT 1),
             (
                 SELECT NULLIF(trim(u.meta::jsonb->>'tenant_id'), '')::uuid
                 FROM %I.fw_users u
                 WHERE NULLIF(trim(u.meta::jsonb->>'tenant_id'), '') IS NOT NULL
                 LIMIT 1
             ),
-            'a19e0000-0000-4000-8000-000000000001'::uuid
+            'a19e0300-0000-4000-8000-000000000001'::uuid
         )
         $sql$,
         v_schema, v_schema
-    ) INTO v_tenant;
+    ) INTO v_instansi;
 
     EXECUTE format(
         $sql$
         INSERT INTO %I.md_kbli (
-            tenant_id, kbli_tahun, kbli_kode, kbli_nama,
+            instansi_id, kbli_tahun, kbli_kode, kbli_nama,
             created_by, updated_by, created_at, updated_at
         )
         SELECT
@@ -2370,12 +2371,12 @@ BEGIN
         ('98200', 'Aktivitas yang menghasilkan jasa oleh rumah tangga yang digunakan untuk memenuhi kebutuhan sendiri'),
         ('99000', 'Aktivitas Badan Internasional Dan Badan Ekstra Internasional Lainnya')
         ) AS x(kode, nama)
-        ON CONFLICT (tenant_id, kbli_tahun, kbli_kode) DO UPDATE
+        ON CONFLICT (instansi_id, kbli_tahun, kbli_kode) DO UPDATE
         SET kbli_nama = EXCLUDED.kbli_nama,
             updated_by = EXCLUDED.updated_by,
             updated_at = now()
         $sql$,
-        v_schema, v_tenant, v_tahun, v_actor, v_actor
+        v_schema, v_instansi, v_tahun, v_actor, v_actor
     );
 
     -- tautkan kelompok 5 digit ke subgolongan 4 digit pada tahun yang sama
@@ -2394,13 +2395,13 @@ BEGIN
           AND induk.kbli_kode = left(anak.kbli_kode, 4)
           AND (anak.kbli_induk_id IS DISTINCT FROM induk.kbli_id)
         $sql$,
-        v_schema, v_schema, v_tenant, v_tahun
+        v_schema, v_schema, v_instansi, v_tahun
     );
 
     EXECUTE format(
         $sql$ SELECT count(*) FROM %I.md_kbli WHERE tenant_id = %L AND kbli_tahun = %s $sql$,
-        v_schema, v_tenant, v_tahun
+        v_schema, v_instansi, v_tahun
     ) INTO v_n;
 
-    RAISE NOTICE 'Seed KBLI tahun % untuk tenant %: % baris.', v_tahun, v_tenant, v_n;
+    RAISE NOTICE 'Seed KBLI tahun % untuk tenant %: % baris.', v_tahun, v_instansi, v_n;
 END $$;

@@ -81,6 +81,13 @@ describe('mapDecideError', () => {
     });
 });
 
+describe('PROC_REQ_APPROVAL_MSG.INSTANSI', () => {
+    it('memakai istilah instansi, bukan tenant', () => {
+        assert.match(PROC_REQ_APPROVAL_MSG.INSTANSI, /Instansi/);
+        assert.doesNotMatch(PROC_REQ_APPROVAL_MSG.INSTANSI, /tenant/i);
+    });
+});
+
 describe('decisionMessage', () => {
     it('pesan per keputusan (publish / tolak / koreksi)', () => {
         assert.match(decisionMessage('approve'), /dipublish|publish/i);

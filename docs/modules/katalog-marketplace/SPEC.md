@@ -38,14 +38,16 @@ Cluster e-katalog: `vendor-katalog`, `katalog-marketplace`, `katalog-review`, `k
 
 | action_id | option | action | Deskripsi | log |
 |-----------|--------|--------|-----------|-----|
-| `data_list` | `data` | `list` | Stub daftar kosong | 0 |
+| `data_list` | `data` | `list` | Alias browse (paginasi) | 0 |
+| `item_browse` | `item` | `browse` | Grid produk published per `instansi_id` | 0 |
+| `picklist_user_instansi` | `picklist` | `user_instansi` | Picklist instansi actor (`user_instansi`) | 0 |
 
 ## Bukan Tanggung Jawab Modul Ini
 
 - Mesin tahap tender / bidding / evaluasi paket
 - Bridge wajib ke cluster `contract*`
 
-## Konteks kerja actor (2026-10-28)
+## Konteks kerja actor (2026-10-29)
 
-Modul ini (pembeli/internal) memakai `user_jabatan_id` dari penempatan jabatan aktif untuk resolve `config_tenant_id` (filter `tenant_id` domain). Bukan `fw_users.meta.tenant_id`. Action `user_jabatan_list` wajib. Modul `vendor-katalog-*` tetap meta sesi vendor.
+Browse memakai `instansi_id` dari `user_instansi` (opsional `params.instansi_id` bila multi-instansi). Tidak memakai `user_jabatan_id`. Action `picklist_user_instansi` untuk fallback picker. Filter domain: `katalog_item.instansi_id`. Modul `vendor-katalog-*` tetap meta sesi vendor.
 

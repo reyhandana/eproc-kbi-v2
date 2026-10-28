@@ -13,7 +13,7 @@ Tempat berita dan pengumuman yang sudah terbit masuk untuk pemakai yang sedang l
 ## Flow
 
 1. Pengguna atau vendor membuka menu Kotak Masuk di grup Komunikasi.
-2. Daftar memuat tulisan terbit yang masih dalam jadwal tayang dan cocok dengan lensa pembaca (publik, unit, atau vendor).
+2. Daftar memuat tulisan terbit yang masih dalam jadwal tayang dan cocok dengan lensa pembaca dari **`user_id` login** (semua unit aktif + vendor terhubung). Tidak memakai `instansi_id` / `user_jabatan_id` di payload.
 3. Saringan memisahkan semua, publik, untuk Anda, serta belum atau sudah dibaca.
 4. Membuka judul menandai tulisan sudah dibaca lalu membuka tab `berita-view`.
 5. Tombol tandai sudah dibaca menandai seluruh yang belum dibaca pada saringan jenis, kata kunci, dan cakupan yang sedang aktif.
@@ -48,7 +48,7 @@ Belum dibaca → sudah dibaca. Jejak disimpan per pemakai. Menghapus tulisan men
 |-------|---------|-------------|
 | `berita`, `berita_audiens`, `berita_kategori` | `berita` | Daftar tulisan yang boleh dibaca. |
 | `fw_users` | framework | Nama penulis. |
-| `organisasi`, `user_jabatan` | organisasi | Unit pembaca. |
+| `organisasi`, `user_jabatan` | organisasi | Lensa unit dari `user_id` (semua penempatan aktif). |
 | `vendor`, `paket`, `paket_vendor` | vendor / paket | Lensa vendor. |
 
 ## Hubungan dengan Modul Lain

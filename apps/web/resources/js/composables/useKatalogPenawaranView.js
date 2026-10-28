@@ -24,6 +24,9 @@ export function useKatalogPenawaranView(fromModuleId) {
                 ...(String(row?.user_jabatan_id ?? '').trim()
                     ? { user_jabatan_id: String(row.user_jabatan_id).trim() }
                     : {}),
+                ...(String(row?.instansi_id ?? '').trim()
+                    ? { instansi_id: String(row.instansi_id).trim() }
+                    : {}),
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
             true,

@@ -4,7 +4,7 @@ import { errValidate } from './fwUserFacingErrors.js';
 export const PROC_REQ_MSG = {
     NOT_FOUND: 'Data Procurement Request tidak ditemukan.',
     NOT_AVAILABLE: 'Data Procurement Request belum tersedia. Hubungi administrator.',
-    TENANT: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
+    TENANT: 'Instansi belum terpasang pada akun Anda. Hubungi administrator.',
     REQUIRED_FIELD: 'Lengkapi isian yang wajib.',
     JUDUL_REQUIRED: 'Judul Procurement Request wajib diisi.',
     POLA_INVALID: 'Pola pembentukan tidak valid.',

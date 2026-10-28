@@ -3,16 +3,17 @@
 --
 -- Schema target: DB_PG_SCHEMA di apps/api/.env
 -- Prasyarat: 186 (tabel md_item)
--- Idempoten: ON CONFLICT (tenant_id, item_kode) DO UPDATE (refresh nama/harga)
+-- Idempoten: ON CONFLICT (instansi_id, item_kode) DO UPDATE (refresh nama/harga)
 -- =============================================================================
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = v_schema) THEN
@@ -27,7 +28,7 @@ BEGIN
     EXECUTE format(
         $sql$
         SELECT COALESCE(
-            (SELECT tenant_id FROM %I.md_metode ORDER BY created_at NULLS LAST LIMIT 1),
+            (SELECT instansi_id FROM %I.md_metode ORDER BY created_at NULLS LAST LIMIT 1),
             (
                 SELECT NULLIF(trim(u.meta::jsonb->>'tenant_id'), '')::uuid
                 FROM %I.fw_users u
@@ -36,16 +37,16 @@ BEGIN
                 ORDER BY CASE WHEN COALESCE(u.isadmin, 0) <> 0 THEN 0 ELSE 1 END, u.user_id
                 LIMIT 1
             ),
-            'a19e0000-0000-4000-8000-000000000001'::uuid
+            'a19e0300-0000-4000-8000-000000000001'::uuid
         )
         $sql$,
         v_schema, v_schema
-    ) INTO v_tenant;
+    ) INTO v_instansi;
 
     EXECUTE format(
         $sql$
         INSERT INTO %I.md_item (
-            tenant_id, item_kode, item_nama, item_spesifikasi, item_satuan,
+            instansi_id, item_kode, item_nama, item_spesifikasi, item_satuan,
             item_harga_satuan, item_aktif, created_by, updated_by, created_at, updated_at
         )
         VALUES
@@ -69,7 +70,7 @@ BEGIN
             (%L::uuid, 'ksn-snack-rapat', 'Konsumsi snack rapat', 'Snack box per orang (roti, jus, buah)', 'orang', 45000, 1, %L, %L, NOW(), NOW()),
             (%L::uuid, 'ksn-makan-siang', 'Konsumsi makan siang box', 'Nasi + lauk + sayur + minum', 'orang', 65000, 1, %L, %L, NOW(), NOW()),
             (%L::uuid, 'sup-toner-hp-410', 'Toner HP CF410A hitam', 'Original atau setara ISO, garansi toko', 'pcs', 1150000, 1, %L, %L, NOW(), NOW())
-        ON CONFLICT (tenant_id, item_kode) DO UPDATE SET
+        ON CONFLICT (instansi_id, item_kode) DO UPDATE SET
             item_nama = EXCLUDED.item_nama,
             item_spesifikasi = EXCLUDED.item_spesifikasi,
             item_satuan = EXCLUDED.item_satuan,
@@ -79,28 +80,28 @@ BEGIN
             updated_at = NOW()
         $sql$,
         v_schema,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor
     );
 
-    RAISE NOTICE '189: 20 item md_item untuk tenant %.', v_tenant;
+    RAISE NOTICE '189: 20 item md_item untuk tenant %.', v_instansi;
 END $$;

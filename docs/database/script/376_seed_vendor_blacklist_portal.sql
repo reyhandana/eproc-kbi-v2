@@ -15,7 +15,8 @@ DECLARE
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
+    v_config_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
     v_epsilon uuid := 'a19e0010-0000-4000-8000-000000000005';
     v_actor text;
     v_alasan text := 'Melanggar ketentuan pengadaan: tidak memenuhi kewajiban kontrak dan menyampaikan dokumen yang tidak sesuai.';
@@ -32,7 +33,7 @@ BEGIN
 
     PERFORM set_config('search_path', v_schema, true);
 
-    IF NOT EXISTS (SELECT 1 FROM vendor WHERE vendor_id = v_epsilon AND tenant_id = v_tenant) THEN
+    IF NOT EXISTS (SELECT 1 FROM vendor WHERE vendor_id = v_epsilon AND tenant_id = v_instansi) THEN
         RAISE EXCEPTION 'Vendor Epsilon (seed 167) tidak ditemukan di schema %.', v_schema;
     END IF;
 
@@ -57,14 +58,14 @@ BEGIN
               OR length(trim(vendor_blacklist_alasan)) < 8
            )
         $sql$,
-        v_schema, v_alasan, v_actor, v_tenant, v_epsilon
+        v_schema, v_alasan, v_actor, v_instansi, v_epsilon
     );
 
     -- Pastikan ada minimal satu blacklist aktif untuk demo portal.
     IF NOT EXISTS (
         SELECT 1
           FROM vendor_blacklist
-         WHERE tenant_id = v_tenant
+         WHERE instansi_id = v_instansi
            AND vendor_id = v_epsilon
            AND vendor_blacklist_status = 'active'
     ) THEN
@@ -79,7 +80,7 @@ BEGIN
             created_by,
             updated_by
         ) VALUES (
-            v_tenant,
+            v_instansi,
             v_epsilon,
             v_alasan,
             CURRENT_DATE - 1,
@@ -95,7 +96,7 @@ BEGIN
            SET vendor_blacklist_alasan = v_alasan,
                updated_at = NOW(),
                updated_by = COALESCE(v_actor, updated_by)
-         WHERE tenant_id = v_tenant
+         WHERE instansi_id = v_instansi
            AND vendor_id = v_epsilon
            AND vendor_blacklist_status = 'active'
            AND vendor_blacklist_alasan IS DISTINCT FROM v_alasan;
@@ -107,7 +108,7 @@ BEGIN
            updated_at = NOW(),
            updated_by = COALESCE(v_actor, updated_by)
      WHERE vendor_id = v_epsilon
-       AND tenant_id = v_tenant
+       AND tenant_id = v_instansi
        AND vendor_status IS DISTINCT FROM 'blacklisted';
 
     RAISE NOTICE '376: alasan blacklist Epsilon diset di schema %.', v_schema;

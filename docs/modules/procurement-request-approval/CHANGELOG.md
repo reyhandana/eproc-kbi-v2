@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29
+
+### Changed
+- Scope daftar memakai `user_jabatan_id` (`useActorWorkContext`); pesan actor memakai instansi, bukan “organisasi tenant”.
+- `instansiOf` tidak lagi menelan error jabatan/instansi menjadi pesan tenant lama.
+
 ## 2026-10-28 — Grup approver-pengadaan
 
 ### Added

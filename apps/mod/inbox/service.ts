@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import {
-    resolveActorInstansiId,
-} from '../_shared/eprocRequestWorkContext.js';
-import {
     BERITA_MSG,
     beritaTrim,
     beritaUuid,
@@ -19,9 +16,7 @@ import {
     loadAudiensMap,
     loadReaderLens,
 } from '../_shared/eprocBeritaService.js';
-import { isVendorActor } from '../_shared/eprocTahapContext.js';
 import { type EprocCtx } from '../_shared/eprocTenant.js';
-import { resolveVendorInstansiId } from '../_shared/eprocVendorHelpers.js';
 import { applyKeywordIlike, listResponse } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
@@ -33,25 +28,7 @@ const INBOX_MSG = {
     NOT_READY: 'Kotak masuk belum aktif.',
     NONE: 'Tidak ada berita yang belum dibaca pada saringan ini.',
     READ: 'Ditandai sudah dibaca.',
-    TENANT: 'Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.',
 } as const;
-
-/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
-async function instansiOf(
-    knex: Knex,
-    ctx: InboxCtx,
-    params: Record<string, unknown> = {},
-): Promise<string> {
-    if (await isVendorActor(knex, ctx.userId)) {
-        return resolveVendorInstansiId(knex, ctx.userId, INBOX_MSG.TENANT);
-    }
-    try {
-        return await resolveActorInstansiId(knex, ctx.userId, params);
-    } catch (e) {
-        if (e && typeof e === 'object' && 'code' in e) throw e;
-        throw errValidate(INBOX_MSG.TENANT);
-    }
-}
 
 /** Ukuran sisipan tanda baca agar tidak memuat ribuan baris sekaligus. */
 const BACA_CHUNK = 200;
@@ -69,8 +46,8 @@ async function countRows(query: Knex.QueryBuilder): Promise<number> {
     return Number((row as { c?: unknown } | undefined)?.c ?? 0);
 }
 
-/** Batasi ke tulisan yang belum atau sudah dibaca pemakai ini. */
-function applyBacaFilter(query: Knex.QueryBuilder, knex: Knex, tenantId: string, userId: string, baca: '' | 'belum' | 'sudah'): void {
+/** Batasi ke tulisan yang belum atau sudah dibaca pemakai ini (`user_id` saja). */
+function applyBacaFilter(query: Knex.QueryBuilder, knex: Knex, userId: string, baca: '' | 'belum' | 'sudah'): void {
     if (baca === '') {
         return;
     }
@@ -78,7 +55,6 @@ function applyBacaFilter(query: Knex.QueryBuilder, knex: Knex, tenantId: string,
         void this.select(knex.raw('1'))
             .from('berita_baca as rb')
             .whereRaw('rb.berita_id = b.berita_id')
-            .where('rb.instansi_id', tenantId)
             .where('rb.user_id', userId);
     };
     if (baca === 'sudah') {
@@ -88,18 +64,17 @@ function applyBacaFilter(query: Knex.QueryBuilder, knex: Knex, tenantId: string,
     void query.whereNotExists(exists);
 }
 
-/** Tulisan terbit pada cakupan ini, plus jenis dan kata kunci. Lensa dimuat sekali oleh pemanggil. */
+/** Tulisan terbit pada cakupan ini, plus jenis dan kata kunci. Lensa dari `user_id`. */
 function readerQuery(
     knex: Knex,
-    tenantId: string,
     lens: Awaited<ReturnType<typeof loadReaderLens>>,
     params: Record<string, unknown>,
     cakupan: ReturnType<typeof normalizeInboxCakupan>,
 ): Knex.QueryBuilder {
     const jenis = beritaTrim(params.jenis).toLowerCase();
     const keyword = beritaTrim(params.keyword);
-    const query = knex('berita as b').where('b.instansi_id', tenantId);
-    applyReaderScope(query, knex, tenantId, lens, cakupan);
+    const query = knex('berita as b');
+    applyReaderScope(query, knex, null, lens, cakupan);
     if (jenis === 'berita' || jenis === 'pengumuman') {
         void query.where('b.berita_jenis', jenis);
     }
@@ -112,19 +87,18 @@ export async function inboxList(knex: Knex, ctx: InboxCtx, params: Record<string
     const page = Math.max(Number(params.page ?? 1) || 1, 1);
     const capped = Math.min(Math.max(Number(params.limit ?? 10) || 10, 1), 50);
     const offset = (page - 1) * capped;
-    const tenantId = await instansiOf(knex, ctx, params);
-    const lens = await loadReaderLens(knex, tenantId, ctx.userId);
+    const lens = await loadReaderLens(knex, null, ctx.userId);
     const cakupan = normalizeInboxCakupan(params.cakupan);
     const baca = normalizeInboxBaca(params.baca);
     const sort = resolveBeritaSort(params.sort_field, params.sort_order);
-    const query = readerQuery(knex, tenantId, lens, params, cakupan);
-    applyBacaFilter(query, knex, tenantId, ctx.userId, baca);
+    const query = readerQuery(knex, lens, params, cakupan);
+    applyBacaFilter(query, knex, ctx.userId, baca);
 
-    const summarySemua = readerQuery(knex, tenantId, lens, params, 'semua');
-    const summaryPublik = readerQuery(knex, tenantId, lens, params, 'publik');
-    const summaryAnda = readerQuery(knex, tenantId, lens, params, 'untuk_anda');
+    const summarySemua = readerQuery(knex, lens, params, 'semua');
+    const summaryPublik = readerQuery(knex, lens, params, 'publik');
+    const summaryAnda = readerQuery(knex, lens, params, 'untuk_anda');
     const belumQuery = summarySemua.clone();
-    applyBacaFilter(belumQuery, knex, tenantId, ctx.userId, 'belum');
+    applyBacaFilter(belumQuery, knex, ctx.userId, 'belum');
 
     const [totalSemua, belum, publik, untukAnda, total] = await Promise.all([
         countRows(summarySemua),
@@ -158,11 +132,11 @@ export async function inboxList(knex: Knex, ctx: InboxCtx, params: Record<string
         )) as Record<string, unknown>[];
 
     const ids = rows.map((row) => String(row.berita_id));
-    const audiensMap = await loadAudiensMap(knex, tenantId, ids);
+    const audiensMap = await loadAudiensMap(knex, null, ids);
     const readIds = ids.length === 0
         ? []
         : ((await knex('berita_baca')
-            .where({ instansi_id: tenantId, user_id: ctx.userId })
+            .where({ user_id: ctx.userId })
             .whereIn('berita_id', ids)
             .pluck('berita_id')) as string[]);
     const readSet = new Set(readIds.map((id) => String(id)));
@@ -201,34 +175,40 @@ export async function inboxList(knex: Knex, ctx: InboxCtx, params: Record<string
 }
 
 /** Pastikan tulisan ini memang masuk kotak pemakai. */
-async function assertVisible(
-    knex: Knex,
-    ctx: InboxCtx,
-    beritaId: string,
-    params: Record<string, unknown>,
-): Promise<string> {
-    const tenantId = await instansiOf(knex, ctx, params);
-    const lens = await loadReaderLens(knex, tenantId, ctx.userId);
-    const visible = knex('berita as b').where('b.instansi_id', tenantId).where('b.berita_id', beritaId);
-    applyReaderScope(visible, knex, tenantId, lens, 'semua');
+async function assertVisible(knex: Knex, ctx: InboxCtx, beritaId: string): Promise<void> {
+    const lens = await loadReaderLens(knex, null, ctx.userId);
+    const visible = knex('berita as b').where('b.berita_id', beritaId);
+    applyReaderScope(visible, knex, null, lens, 'semua');
     const row = await visible.first('b.berita_id');
     if (!row) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
-    return tenantId;
 }
 
-/** Simpan jejak baca. Bentrok unik diabaikan. */
-async function insertBaca(knex: Knex, tenantId: string, userId: string, ids: string[]): Promise<void> {
+/** Simpan jejak baca. Bentrok unik diabaikan. `instansi_id` dari baris berita, bukan actor. */
+async function insertBaca(knex: Knex, userId: string, ids: string[]): Promise<void> {
+    if (ids.length === 0) {
+        return;
+    }
+    const instansiRows = (await knex('berita')
+        .whereIn('berita_id', ids)
+        .select('berita_id', 'instansi_id')) as { berita_id: string; instansi_id: string }[];
+    const instansiById = new Map(instansiRows.map((row) => [String(row.berita_id), String(row.instansi_id ?? '')]));
     for (let offset = 0; offset < ids.length; offset += BACA_CHUNK) {
         const slice = ids.slice(offset, offset + BACA_CHUNK);
-        await knex('berita_baca')
-            .insert(slice.map((beritaId) => ({
+        const payload = slice
+            .map((beritaId) => ({
                 berita_baca_id: randomUUID(),
-                instansi_id: tenantId,
+                instansi_id: instansiById.get(beritaId) ?? '',
                 berita_id: beritaId,
                 user_id: userId,
-            })))
+            }))
+            .filter((row) => row.instansi_id !== '');
+        if (payload.length === 0) {
+            continue;
+        }
+        await knex('berita_baca')
+            .insert(payload)
             .onConflict(['instansi_id', 'berita_id', 'user_id'])
             .ignore();
     }
@@ -241,24 +221,23 @@ export async function inboxTandaiBaca(knex: Knex, ctx: InboxCtx, params: Record<
     if (beritaId === null) {
         throw errValidate(BERITA_MSG.NOT_FOUND);
     }
-    const tenantId = await assertVisible(knex, ctx, beritaId, params);
-    await insertBaca(knex, tenantId, ctx.userId, [beritaId]);
+    await assertVisible(knex, ctx, beritaId);
+    await insertBaca(knex, ctx.userId, [beritaId]);
     return { result: { ok: true }, message: INBOX_MSG.READ };
 }
 
 /** Tandai semua yang belum dibaca pada saringan jenis, kata kunci, dan cakupan. */
 export async function inboxTandaiSemua(knex: Knex, ctx: InboxCtx, params: Record<string, unknown>) {
     await assertBacaTable(knex);
-    const tenantId = await instansiOf(knex, ctx, params);
-    const lens = await loadReaderLens(knex, tenantId, ctx.userId);
+    const lens = await loadReaderLens(knex, null, ctx.userId);
     const cakupan = normalizeInboxCakupan(params.cakupan);
-    const query = readerQuery(knex, tenantId, lens, params, cakupan);
-    applyBacaFilter(query, knex, tenantId, ctx.userId, 'belum');
+    const query = readerQuery(knex, lens, params, cakupan);
+    applyBacaFilter(query, knex, ctx.userId, 'belum');
     const ids = (await query.clone().clearSelect().clearOrder().pluck('b.berita_id')) as string[];
     if (ids.length === 0) {
         return { result: { ok: true, jumlah: 0 }, message: INBOX_MSG.NONE };
     }
     const cleanIds = ids.map((id) => String(id));
-    await insertBaca(knex, tenantId, ctx.userId, cleanIds);
+    await insertBaca(knex, ctx.userId, cleanIds);
     return { result: { ok: true, jumlah: cleanIds.length }, message: `${cleanIds.length} berita ditandai sudah dibaca.` };
 }

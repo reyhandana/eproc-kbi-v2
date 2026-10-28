@@ -15,13 +15,13 @@ Inbox **Review Paket** untuk Kepala Divisi Pengadaan: tinjau paket yang diajukan
 ## Flow
 
 1. Pemohon mengajukan paket (status `pending`) → workflow `PROCUREMENT_REQUEST_APPROVAL` (START → Kepala Divisi Pengadaan → END).
-2. Inbox list (`approval_list`): tugas milik user; ikon mata membuka **`procurement-paket-view`** dengan `approval_tugas_id` + tab **Review**.
+2. Inbox list (`approval_list`): tugas milik user, di-scope `instansi_id` dari jabatan aktif (`user_jabatan_id`; picker bila multi penempatan); ikon mata membuka **`procurement-paket-view`** dengan `approval_tugas_id` + tab **Review**.
 3. Keputusan di detail paket (`procurement-paket-view`): catatan + **Publish** / **Koreksi kembali** (pola seperti `request-view` Peninjauan).
 4. Sinkron status: Publish → `published`; Koreksi → `dikembalikan`. Event `fw:proc-req-approval-decided` memuat ulang inbox.
 
 ## Daftar option/action
 
-Inbox: `data_list`, `approval_list`, `approval_get`, `approval_decide` (tetap ada untuk kompatibilitas). Keputusan UI utama lewat action sama di `procurement-paket-view`. Grup: `developer`, `approver-pengadaan`, `admin-sistem` (bukan `tim-pengadaan` / `approver` — skrip `412`).
+Inbox: `data_list`, `approval_list`, `approval_get`, `approval_decide`, `user_jabatan_list` (tetap ada untuk kompatibilitas). Keputusan UI utama lewat action sama di `procurement-paket-view`. Grup: `developer`, `approver-pengadaan`, `admin-sistem` (bukan `tim-pengadaan` / `approver` — skrip `412`).
 
 ## Dependensi Helper `_shared`
 

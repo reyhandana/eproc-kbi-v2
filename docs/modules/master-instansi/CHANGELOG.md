@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29 — Tanpa konteks jabatan aktif
+
+### Changed
+
+- UI: `EprocMasterPage` dengan `require-work-context=false` — tidak memuat `user_jabatan_list` / picker jabatan.
+- Backend: scope daftar/CRUD lewat **`tenant_id`** konfigurasi dari `user_instansi` (bukan jabatan aktif).
+- Picklist level: katalog `instansi_level` dengan **`instansi_id` NULL**.
+
 ## 2026-10-23 — layout list seperti stage-pengumuman
 
 ### Changed

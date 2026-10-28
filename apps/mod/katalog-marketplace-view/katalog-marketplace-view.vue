@@ -6,7 +6,7 @@ import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
 import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
-import { useActorWorkContext } from '@/composables/useActorWorkContext';
+import { useActorInstansiContext } from '@/composables/useActorInstansiContext';
 import { useApi } from '@/composables/useApi';
 import { useKatalogKontrakView } from '@/composables/useKatalogKontrakView';
 import { useKatalogPenawaranView } from '@/composables/useKatalogPenawaranView';
@@ -25,26 +25,27 @@ const MODULE_ID = 'katalog-marketplace-view';
 
 /** Dispatcher + toast. */
 const { module } = useApi();
-/** Konteks jabatan (dari payload tab atau picker otomatis). */
+/** Konteks instansi actor (`user_instansi`), tanpa jabatan. */
 const {
-    activeUserJabatanId,
+    activeInstansiId,
     withWorkContext,
-    loadJabatanOptions,
-    setActiveUserJabatanId,
+    loadInstansiOptions,
+    setActiveInstansiId,
     workContextError,
-} = useActorWorkContext(MODULE_ID);
-/** API dengan user_jabatan_id. */
+} = useActorInstansiContext(MODULE_ID);
+/** API dengan `instansi_id`. */
 function api(option, action, data = {}) {
     return module(MODULE_ID, option, action, withWorkContext(data));
 }
-/** Siapkan jabatan dari payload atau daftar penempatan. */
+/** Siapkan instansi dari picklist, lalu kunci dari payload tab bila ada. */
 async function ensureWorkContext() {
-    const fromPayload = String(props.payload?.user_jabatan_id ?? '').trim();
+    const ok = await loadInstansiOptions();
+    if (!ok) return false;
+    const fromPayload = String(props.payload?.instansi_id ?? '').trim();
     if (fromPayload) {
-        setActiveUserJabatanId(fromPayload);
-        return true;
+        setActiveInstansiId(fromPayload);
     }
-    return loadJabatanOptions();
+    return true;
 }
 const toast = useToast();
 const { formatUserFacingError, formatRupiah } = useUtils();
@@ -147,7 +148,7 @@ async function handleBeliLangsung() {
         if (created?.katalog_kontrak_id) {
             openKatalogKontrakView({
                 ...created,
-                user_jabatan_id: activeUserJabatanId.value || undefined,
+                instansi_id: activeInstansiId.value || undefined,
             });
         }
     } catch (e) {
@@ -179,7 +180,7 @@ async function handleMintaPenawaran() {
         if (created?.katalog_penawaran_id) {
             openKatalogPenawaranView({
                 ...created,
-                user_jabatan_id: activeUserJabatanId.value || undefined,
+                instansi_id: activeInstansiId.value || undefined,
             });
         }
     } catch (e) {
@@ -194,7 +195,7 @@ watch(
     async () => {
         const ok = await ensureWorkContext();
         if (!ok) {
-            pageError.value = workContextError.value || 'Konteks jabatan tidak tersedia.';
+            pageError.value = workContextError.value || 'Instansi belum terpasang pada akun Anda.';
             return;
         }
         void loadDetail();

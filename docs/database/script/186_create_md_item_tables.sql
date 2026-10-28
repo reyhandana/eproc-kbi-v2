@@ -8,12 +8,13 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
     v_rel oid;
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = v_schema) THEN
@@ -59,7 +60,7 @@ BEGIN
         SELECT 1 FROM pg_constraint WHERE conname = 'uk_md_item_tenant_kode' AND conrelid = v_rel
     ) THEN
         EXECUTE format(
-            'ALTER TABLE %I.md_item ADD CONSTRAINT uk_md_item_tenant_kode UNIQUE (tenant_id, item_kode)',
+            'ALTER TABLE %I.md_item ADD CONSTRAINT uk_md_item_tenant_kode UNIQUE (instansi_id, item_kode)',
             v_schema
         );
     END IF;
@@ -115,7 +116,7 @@ BEGIN
     EXECUTE format(
         $sql$
         SELECT COALESCE(
-            (SELECT tenant_id FROM %I.md_metode ORDER BY created_at NULLS LAST LIMIT 1),
+            (SELECT instansi_id FROM %I.md_metode ORDER BY created_at NULLS LAST LIMIT 1),
             (
                 SELECT NULLIF(trim(u.meta::jsonb->>'tenant_id'), '')::uuid
                 FROM %I.fw_users u
@@ -124,28 +125,28 @@ BEGIN
                 ORDER BY CASE WHEN COALESCE(u.isadmin, 0) <> 0 THEN 0 ELSE 1 END, u.user_id
                 LIMIT 1
             ),
-            'a19e0000-0000-4000-8000-000000000001'::uuid
+            'a19e0300-0000-4000-8000-000000000001'::uuid
         )
         $sql$,
         v_schema, v_schema
-    ) INTO v_tenant;
+    ) INTO v_instansi;
 
     EXECUTE format(
         $sql$
         INSERT INTO %I.md_item (
-            tenant_id, item_kode, item_nama, item_spesifikasi, item_satuan, item_harga_satuan,
+            instansi_id, item_kode, item_nama, item_spesifikasi, item_satuan, item_harga_satuan,
             item_aktif, created_by, updated_by, created_at, updated_at
         )
         VALUES
             (%L, 'ltp-std', 'Laptop bisnis standar', 'Core i5, RAM 16GB, SSD 512GB', 'unit', 12500000, 1, %L, %L, NOW(), NOW()),
             (%L, 'krt-a4', 'Kertas A4 80gr', 'Rim isi 500 lembar', 'rim', 55000, 1, %L, %L, NOW(), NOW()),
             (%L, 'jasa-kons', 'Jasa konsultansi IT', 'Per hari kerja onsite', 'hari', 2500000, 1, %L, %L, NOW(), NOW())
-        ON CONFLICT (tenant_id, item_kode) DO NOTHING
+        ON CONFLICT (instansi_id, item_kode) DO NOTHING
         $sql$,
         v_schema,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor,
-        v_tenant, v_actor, v_actor
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor,
+        v_instansi, v_actor, v_actor
     );
 
     RAISE NOTICE '186: md_item siap (schema %).', v_schema;

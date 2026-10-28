@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import {
-    listUserJabatanForRequest,
-    resolveActorTenantId,
-} from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
+import { catalogInstansiLevelQuery } from '../_shared/eprocMasterConfigTenant.js';
+import {
+    configTenantForInstansiRow,
+    masterInstansiId,
+    masterInstansiIdList,
+} from '../_shared/eprocMasterInstansiScope.js';
 import { STR_TABLE, STRUKTUR_MSG, trimStr, uuidOrNull } from '../_shared/eprocStruktur.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
@@ -16,12 +18,6 @@ type Ctx = {
     user: Record<string, unknown>;
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
-
-/** tenant_id konfigurasi dari jabatan aktif (bukan meta user). */
-async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorTenantId(knex, ctx.userId, params);
-}
-
 
 /** Urutan numerik dari payload (alias eoffice: sort). */
 function parseSort(raw: Record<string, unknown>): number {
@@ -41,27 +37,27 @@ function parseLevelPayload(raw: Record<string, unknown>) {
     };
 }
 
-/** Tolak nama/sort ganda pada katalog tenant. */
+/** Tolak nama/sort ganda pada katalog global. */
 async function assertCatalogUnique(
     knex: Knex,
-    tenantId: string,
     payload: { instansi_level_nama: string; instansi_level_sort: number },
     excludeId: string | null,
 ): Promise<void> {
-    const namaQ = knex(STR_TABLE.instansiLevel)
-        .where({ instansi_id: tenantId, instansi_level_nama: payload.instansi_level_nama });
+    const namaQ = catalogInstansiLevelQuery(knex).where({
+        instansi_level_nama: payload.instansi_level_nama,
+    });
     if (excludeId) namaQ.whereNot('instansi_level_id', excludeId);
     if (await namaQ.first('instansi_level_id')) throw errValidate(STRUKTUR_MSG.LEVEL_DUP_NAMA);
 
-    const sortQ = knex(STR_TABLE.instansiLevel)
-        .where({ instansi_id: tenantId, instansi_level_sort: payload.instansi_level_sort });
+    const sortQ = catalogInstansiLevelQuery(knex).where({
+        instansi_level_sort: payload.instansi_level_sort,
+    });
     if (excludeId) sortQ.whereNot('instansi_level_id', excludeId);
     if (await sortQ.first('instansi_level_id')) throw errValidate(STRUKTUR_MSG.LEVEL_DUP_SORT);
 }
 
 /** Daftar katalog level instansi. */
-async function listLevels(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const tenantId = await instansiOf(knex, ctx, params);
+async function listLevels(knex: Knex, _ctx: Ctx, params: Record<string, unknown>) {
     const keyword = trimStr(params.keyword);
     const hasKet = await knex.schema.hasColumn(STR_TABLE.instansiLevel, 'instansi_level_keterangan');
     const cols = [
@@ -74,11 +70,7 @@ async function listLevels(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     if (hasKet) {
         cols.push('instansi_level_keterangan', knex.raw('instansi_level_keterangan AS keterangan'));
     }
-    let qb = knex(STR_TABLE.instansiLevel)
-        .where({ instansi_id: tenantId })
-        .select(cols)
-        .orderBy('instansi_level_sort')
-        .orderBy('instansi_level_nama');
+    let qb = catalogInstansiLevelQuery(knex).select(cols).orderBy('instansi_level_sort').orderBy('instansi_level_nama');
     if (keyword) {
         const searchCols = hasKet
             ? (['instansi_level_nama', 'instansi_level_keterangan'] as const)
@@ -90,9 +82,10 @@ async function listLevels(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
 
 /** Tambah katalog. */
 async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = await instansiOf(knex, ctx, raw);
+    const instansiId = await masterInstansiId(knex, ctx.userId, raw);
+    const tenantId = await configTenantForInstansiRow(knex, instansiId);
     const payload = parseLevelPayload(raw);
-    await assertCatalogUnique(knex, tenantId, payload, null);
+    await assertCatalogUnique(knex, payload, null);
     const hasKet = await knex.schema.hasColumn(STR_TABLE.instansiLevel, 'instansi_level_keterangan');
     const row = {
         instansi_level_nama: payload.instansi_level_nama,
@@ -102,7 +95,7 @@ async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
     const id = randomUUID();
     await knex(STR_TABLE.instansiLevel).insert({
         instansi_level_id: id,
-        instansi_id: tenantId,
+        instansi_id: null,
         ...row,
         created_by: ctx.userId,
         updated_by: ctx.userId,
@@ -122,20 +115,20 @@ async function insertLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
 
 /** Ubah katalog. */
 async function updateLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = await instansiOf(knex, ctx, raw);
+    const instansiId = await masterInstansiId(knex, ctx.userId, raw);
+    const tenantId = await configTenantForInstansiRow(knex, instansiId);
     const id = uuidOrNull(raw.instansi_level_id);
     if (!id) throw errValidate(STRUKTUR_MSG.LEVEL_REQUIRED);
     const payload = parseLevelPayload(raw);
-    await assertCatalogUnique(knex, tenantId, payload, id);
+    await assertCatalogUnique(knex, payload, id);
     const hasKet = await knex.schema.hasColumn(STR_TABLE.instansiLevel, 'instansi_level_keterangan');
     const row = {
         instansi_level_nama: payload.instansi_level_nama,
         instansi_level_sort: payload.instansi_level_sort,
         ...(hasKet ? { instansi_level_keterangan: payload.instansi_level_keterangan } : {}),
     };
-    const n = await knex(STR_TABLE.instansiLevel)
-        .where({ instansi_level_id: id, instansi_id: tenantId })
-        .whereNull('instansi_id')
+    const n = await catalogInstansiLevelQuery(knex)
+        .where({ instansi_level_id: id })
         .update({
             ...row,
             updated_by: ctx.userId,
@@ -155,23 +148,32 @@ async function updateLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
 
 /** Hapus katalog jika tidak dipakai instansi / jenjang. */
 async function deleteLevel(knex: Knex, ctx: Ctx, raw: Record<string, unknown>) {
-    const tenantId = await instansiOf(knex, ctx, raw);
+    const scopeIds = await masterInstansiIdList(knex, ctx.userId, raw);
+    const instansiId = scopeIds[0] ?? (await masterInstansiId(knex, ctx.userId, raw));
+    const tenantId = await configTenantForInstansiRow(knex, instansiId);
     const id = uuidOrNull(raw.instansi_level_id);
     if (!id) throw errValidate(STRUKTUR_MSG.LEVEL_REQUIRED);
     const instN = Number(
-        (await knex(STR_TABLE.instansi).where({ level_instansi_id: id, tenant_id: tenantId }).count('* as c').first())
-            ?.c ?? 0,
+        (
+            await knex(STR_TABLE.instansi)
+                .where({ level_instansi_id: id })
+                .whereIn('instansi_id', scopeIds)
+                .count('* as c')
+                .first()
+        )?.c ?? 0,
     );
     if (instN > 0) throw errValidate(STRUKTUR_MSG.STILL_REFERENCED);
     const jenjangN = Number(
-        (await knex(STR_TABLE.organisasiLevel).where({ instansi_level_id: id, instansi_id: tenantId }).count('* as c').first())
-            ?.c ?? 0,
+        (
+            await knex(STR_TABLE.organisasiLevel)
+                .where({ instansi_level_id: id })
+                .whereIn('instansi_id', scopeIds)
+                .count('* as c')
+                .first()
+        )?.c ?? 0,
     );
     if (jenjangN > 0) throw errValidate(STRUKTUR_MSG.STILL_REFERENCED);
-    const n = await knex(STR_TABLE.instansiLevel)
-        .where({ instansi_level_id: id, instansi_id: tenantId })
-        .whereNull('instansi_id')
-        .del();
+    const n = await catalogInstansiLevelQuery(knex).where({ instansi_level_id: id }).del();
     if (!n) throw errValidate('Data tidak ditemukan.');
     await writeAudit(knex, {
         tenantId,
@@ -194,8 +196,6 @@ export async function handle(
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
     switch (key) {
-        case 'user_jabatan_list':
-            return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
         case 'data_list':
             return await listLevels(knex, ctx, params);
         case 'data_insert':

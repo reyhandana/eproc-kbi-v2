@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import {
-    listUserJabatanForRequest,
-    resolveActorInstansiId,
-} from '../_shared/eprocRequestWorkContext.js';
+import { resolveMasterDataInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import { writeAudit } from '../_shared/eprocAudit.js';
 import {
     assertValidFlags,
@@ -31,9 +28,9 @@ const CONFIG_ENGINE_MSG = {
     SAVED: 'Konfigurasi mesin pengadaan berhasil disimpan.',
 } as const;
 
-/** `instansi_id` actor login (jabatan aktif / portal penyedia). */
+/** `instansi_id` actor dari user_instansi (selaras seed GTN). */
 async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<string> {
-    return resolveActorInstansiId(knex, ctx.userId, params);
+    return resolveMasterDataInstansiId(knex, ctx.userId, params);
 }
 
 /** Pastikan tabel domain ada. */
@@ -223,8 +220,6 @@ const eprocConfigEngineModule = {
                 return configGet(knex, ctx, params);
             case 'config.update':
                 return configUpdate(knex, ctx, params);
-            case 'user_jabatan.list':
-                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             default:
                 throw new Error(`ERR_ACTION_404: ${actionId}`);
         }

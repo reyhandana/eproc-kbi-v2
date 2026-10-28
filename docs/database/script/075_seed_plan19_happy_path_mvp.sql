@@ -21,11 +21,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_config_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
     v_actor text;
     v_formula uuid;
     v_tipe_harga uuid;
@@ -79,7 +80,7 @@ BEGIN
         RAISE EXCEPTION 'Tidak ada baris fw_users — buat user login dulu.';
     END IF;
 
-    -- Pakai tenant_id yang sudah ada di meta user; fallback UUID demo Plan 19
+    -- Pakai tenant_id yang sudah ada di meta user; fallback instansi GTN (a19e0300-0000-4000-8000-000000000001)
     EXECUTE format(
         $sql$
         SELECT COALESCE(
@@ -95,7 +96,7 @@ BEGIN
         )
         $sql$,
         v_schema
-    ) INTO v_tenant;
+    ) INTO v_config_tenant;
 
     -- Isi tenant_id hanya bila masih kosong (jangan menimpa tenant lain)
     EXECUTE format(
@@ -108,7 +109,7 @@ BEGIN
             ELSE meta
         END
         $sql$,
-        v_schema, v_tenant::text, v_tenant::text
+        v_schema, v_config_tenant::text, v_config_tenant::text
     );
 
     EXECUTE format(
@@ -131,44 +132,44 @@ BEGIN
     EXECUTE format(
         $sql$
         INSERT INTO %I.tenant_config (
-            tenant_config_id, tenant_id, tenant_config_json, created_by, updated_by, created_at, updated_at
+            tenant_config_id, instansi_id, tenant_config_json, created_by, updated_by, created_at, updated_at
         )
         VALUES (
             'a19e0000-0000-4000-8000-000000000010', %L::uuid, %L::jsonb, %L, %L, NOW(), NOW()
         )
-        ON CONFLICT (tenant_id) DO UPDATE
+        ON CONFLICT (instansi_id) DO UPDATE
         SET tenant_config_json = EXCLUDED.tenant_config_json,
             updated_by = EXCLUDED.updated_by,
             updated_at = NOW()
         $sql$,
-        v_schema, v_tenant, v_flags, v_actor, v_actor
+        v_schema, v_instansi, v_flags, v_actor, v_actor
     );
 
     -- ── profil evaluasi ──
     EXECUTE format(
         $sql$
         INSERT INTO %I.md_evaluasi_metode (
-            evaluasi_metode_id, tenant_id, evaluasi_formula_id, evaluasi_metode_nama,
+            evaluasi_metode_id, instansi_id, evaluasi_formula_id, evaluasi_metode_nama,
             evaluasi_metode_status, created_by, updated_by, created_at, updated_at
         )
         VALUES (%L, %L, %L, 'Harga Terendah MVP', 'aktif', %L, %L, NOW(), NOW())
-        ON CONFLICT (tenant_id, evaluasi_metode_nama) DO UPDATE
+        ON CONFLICT (instansi_id, evaluasi_metode_nama) DO UPDATE
         SET evaluasi_formula_id = EXCLUDED.evaluasi_formula_id,
             evaluasi_metode_status = 'aktif',
             updated_by = EXCLUDED.updated_by,
             updated_at = NOW()
         $sql$,
-        v_schema, v_eval, v_tenant, v_formula, v_actor, v_actor
+        v_schema, v_eval, v_instansi, v_formula, v_actor, v_actor
     );
     EXECUTE format(
-        $sql$ SELECT evaluasi_metode_id FROM %I.md_evaluasi_metode WHERE tenant_id = %L AND evaluasi_metode_nama = 'Harga Terendah MVP' $sql$,
-        v_schema, v_tenant
+        $sql$ SELECT evaluasi_metode_id FROM %I.md_evaluasi_metode WHERE instansi_id = %L AND evaluasi_metode_nama = 'Harga Terendah MVP' $sql$,
+        v_schema, v_instansi
     ) INTO v_eval;
 
     EXECUTE format(
         $sql$
         INSERT INTO %I.md_evaluasi_metode_komponen (
-            evaluasi_metode_komponen_id, tenant_id, evaluasi_metode_id,
+            evaluasi_metode_komponen_id, instansi_id, evaluasi_metode_id,
             evaluasi_metode_komponen_nama, evaluasi_metode_komponen_tipe,
             evaluasi_metode_komponen_sumber, evaluasi_metode_komponen_bobot,
             evaluasi_metode_komponen_urutan, created_by, updated_by, created_at, updated_at
@@ -176,7 +177,7 @@ BEGIN
         VALUES (%L, %L, %L, 'Harga penawaran', 'skor', 'harga_otomatis', 100, 1, %L, %L, NOW(), NOW())
         ON CONFLICT (evaluasi_metode_id, evaluasi_metode_komponen_urutan) DO NOTHING
         $sql$,
-        v_schema, v_komp, v_tenant, v_eval, v_actor, v_actor
+        v_schema, v_komp, v_instansi, v_eval, v_actor, v_actor
     );
     EXECUTE format(
         $sql$
@@ -190,35 +191,35 @@ BEGIN
     EXECUTE format(
         $sql$
         INSERT INTO %I.md_metode (
-            metode_id, tenant_id, metode_kode, metode_nama, metode_deskripsi,
+            metode_id, instansi_id, metode_kode, metode_nama, metode_deskripsi,
             metode_urutan, evaluasi_metode_id, created_by, updated_by, created_at, updated_at
         )
         VALUES (%L, %L, 'mvp-ebidding', 'e-Bidding MVP', 'Metode happy-path Plan 19', 1, %L, %L, %L, NOW(), NOW())
-        ON CONFLICT (tenant_id, metode_kode) DO UPDATE
+        ON CONFLICT (instansi_id, metode_kode) DO UPDATE
         SET evaluasi_metode_id = EXCLUDED.evaluasi_metode_id,
             updated_by = EXCLUDED.updated_by,
             updated_at = NOW()
         $sql$,
-        v_schema, v_metode, v_tenant, v_eval, v_actor, v_actor
+        v_schema, v_metode, v_instansi, v_eval, v_actor, v_actor
     );
     EXECUTE format(
-        $sql$ SELECT metode_id FROM %I.md_metode WHERE tenant_id = %L AND metode_kode = 'mvp-ebidding' $sql$,
-        v_schema, v_tenant
+        $sql$ SELECT metode_id FROM %I.md_metode WHERE instansi_id = %L AND metode_kode = 'mvp-ebidding' $sql$,
+        v_schema, v_instansi
     ) INTO v_metode;
 
     EXECUTE format(
         $sql$
         INSERT INTO %I.md_jenis_pengadaan (
-            jenis_pengadaan_id, tenant_id, jenis_pengadaan_nama, evaluasi_metode_id,
+            jenis_pengadaan_id, instansi_id, jenis_pengadaan_nama, evaluasi_metode_id,
             created_by, updated_by, created_at, updated_at
         )
         VALUES (%L, %L, 'Barang MVP', %L, %L, %L, NOW(), NOW())
-        ON CONFLICT (tenant_id, jenis_pengadaan_nama) DO UPDATE
+        ON CONFLICT (instansi_id, jenis_pengadaan_nama) DO UPDATE
         SET evaluasi_metode_id = EXCLUDED.evaluasi_metode_id,
             updated_by = EXCLUDED.updated_by,
             updated_at = NOW()
         $sql$,
-        v_schema, v_jenis, v_tenant, v_eval, v_actor, v_actor
+        v_schema, v_jenis, v_instansi, v_eval, v_actor, v_actor
     );
 
     v_urut := 0;
@@ -237,8 +238,7 @@ BEGIN
         END IF;
         EXECUTE format(
             $sql$
-            INSERT INTO %I.md_metode_tahap (
-                tenant_id, metode_id, tahap_id, metode_tahap_urutan,
+            INSERT INTO %I.md_metode_tahap (instansi_id, metode_id, tahap_id, metode_tahap_urutan,
                 metode_tahap_wajib, metode_tahap_tampil_vendor,
                 created_by, updated_by, created_at, updated_at
             )
@@ -246,7 +246,7 @@ BEGIN
             ON CONFLICT (metode_id, tahap_id) DO UPDATE
             SET metode_tahap_urutan = EXCLUDED.metode_tahap_urutan
             $sql$,
-            v_schema, v_tenant, v_metode, v_tahap, v_urut, v_actor, v_actor
+            v_schema, v_instansi, v_metode, v_tahap, v_urut, v_actor, v_actor
         );
     END LOOP;
 
@@ -254,7 +254,7 @@ BEGIN
     EXECUTE format(
         $sql$
         INSERT INTO %I.vendor (
-            vendor_id, tenant_id, vendor_nama, vendor_npwp, vendor_alamat,
+            vendor_id, instansi_id, vendor_nama, vendor_npwp, vendor_alamat,
             vendor_status, created_by, updated_by, created_at, updated_at
         )
         VALUES
@@ -264,23 +264,23 @@ BEGIN
         SET vendor_status = 'active', updated_by = EXCLUDED.updated_by, updated_at = NOW()
         $sql$,
         v_schema,
-        v_vendor_a, v_tenant, v_actor, v_actor,
-        v_vendor_b, v_tenant, v_actor, v_actor
+        v_vendor_a, v_instansi, v_actor, v_actor,
+        v_vendor_b, v_instansi, v_actor, v_actor
     );
 
     EXECUTE format(
         $sql$
-        INSERT INTO %I.vendor_detail (vendor_id, tenant_id, vendor_bidang_usaha, created_by, created_at)
+        INSERT INTO %I.vendor_detail (vendor_id, instansi_id, vendor_bidang_usaha, created_by, created_at)
         VALUES (%L, %L, 'Pengadaan barang', %L, NOW()), (%L, %L, 'Pengadaan barang', %L, NOW())
         ON CONFLICT (vendor_id) DO NOTHING
         $sql$,
-        v_schema, v_vendor_a, v_tenant, v_actor, v_vendor_b, v_tenant, v_actor
+        v_schema, v_vendor_a, v_instansi, v_actor, v_vendor_b, v_instansi, v_actor
     );
 
     EXECUTE format(
         $sql$
         INSERT INTO %I.vendor_verifikasi (
-            vendor_verifikasi_id, tenant_id, vendor_id, vendor_verifikasi_model,
+            vendor_verifikasi_id, instansi_id, vendor_id, vendor_verifikasi_model,
             vendor_verifikasi_status, vendor_verifikasi_alasan, created_by, created_at
         )
         VALUES
@@ -288,14 +288,14 @@ BEGIN
             ('a19e0011-0000-4000-8000-000000000002', %L, %L, 'drt_simple', 'approved', 'Seed Plan 19', %L, NOW())
         ON CONFLICT (vendor_verifikasi_id) DO NOTHING
         $sql$,
-        v_schema, v_tenant, v_vendor_a, v_actor, v_tenant, v_vendor_b, v_actor
+        v_schema, v_instansi, v_vendor_a, v_actor, v_instansi, v_vendor_b, v_actor
     );
 
     -- ── usulan ──
     EXECUTE format(
         $sql$
         INSERT INTO %I.usulan (
-            usulan_id, tenant_id, metode_id, usulan_judul, usulan_deskripsi,
+            usulan_id, instansi_id, metode_id, usulan_judul, usulan_deskripsi,
             usulan_hps, usulan_status, created_by, updated_by, approved_by, created_at, updated_at
         )
         VALUES (
@@ -305,23 +305,23 @@ BEGIN
         ON CONFLICT (usulan_id) DO UPDATE
         SET usulan_status = 'disetujui', approved_by = EXCLUDED.approved_by, updated_at = NOW()
         $sql$,
-        v_schema, v_usulan, v_tenant, v_metode, v_actor, v_actor, v_actor
+        v_schema, v_usulan, v_instansi, v_metode, v_actor, v_actor, v_actor
     );
 
     EXECUTE format(
         $sql$
-        INSERT INTO %I.usulan_detail (usulan_id, tenant_id, usulan_ruang_lingkup, usulan_justifikasi, created_by, created_at)
+        INSERT INTO %I.usulan_detail (usulan_id, instansi_id, usulan_ruang_lingkup, usulan_justifikasi, created_by, created_at)
         VALUES (%L, %L, 'ATK kantor 12 bulan', 'Kebutuhan operasional', %L, NOW())
         ON CONFLICT (usulan_id) DO NOTHING
         $sql$,
-        v_schema, v_usulan, v_tenant, v_actor
+        v_schema, v_usulan, v_instansi, v_actor
     );
 
     -- ── paket + tahap ──
     EXECUTE format(
         $sql$
         INSERT INTO %I.paket (
-            paket_id, tenant_id, usulan_id, metode_id, evaluasi_metode_id, paket_pic_user_id,
+            paket_id, instansi_id, usulan_id, metode_id, evaluasi_metode_id, paket_pic_user_id,
             paket_judul, paket_hps, paket_status, created_by, updated_by, created_at, updated_at
         )
         VALUES (
@@ -331,7 +331,7 @@ BEGIN
         ON CONFLICT (usulan_id) DO UPDATE
         SET paket_status = 'selesai', evaluasi_metode_id = EXCLUDED.evaluasi_metode_id, updated_at = NOW()
         $sql$,
-        v_schema, v_paket, v_tenant, v_usulan, v_metode, v_eval, v_actor, v_actor, v_actor
+        v_schema, v_paket, v_instansi, v_usulan, v_metode, v_eval, v_actor, v_actor, v_actor
     );
     EXECUTE format(
         $sql$ SELECT paket_id FROM %I.paket WHERE usulan_id = %L $sql$,
@@ -341,13 +341,13 @@ BEGIN
     EXECUTE format(
         $sql$
         INSERT INTO %I.paket_detail (
-            paket_id, tenant_id, paket_tanggal_mulai, paket_tanggal_publish, paket_tanggal_selesai,
+            paket_id, instansi_id, paket_tanggal_mulai, paket_tanggal_publish, paket_tanggal_selesai,
             created_by, created_at
         )
         VALUES (%L, %L, NOW() - INTERVAL '14 days', NOW() - INTERVAL '13 days', NOW() - INTERVAL '1 day', %L, NOW())
         ON CONFLICT (paket_id) DO NOTHING
         $sql$,
-        v_schema, v_paket, v_tenant, v_actor
+        v_schema, v_paket, v_instansi, v_actor
     );
 
     v_urut := 0;
@@ -362,7 +362,7 @@ BEGIN
         EXECUTE format(
             $sql$
             INSERT INTO %I.paket_tahap (
-                paket_tahap_id, tenant_id, paket_id, tahap_id, paket_tahap_urutan,
+                paket_tahap_id, instansi_id, paket_id, tahap_id, paket_tahap_urutan,
                 paket_tahap_status, paket_tahap_dibuka_pada, paket_tahap_ditutup_pada,
                 created_by, created_at
             )
@@ -370,7 +370,7 @@ BEGIN
             ON CONFLICT (paket_id, tahap_id) DO UPDATE
             SET paket_tahap_status = 'closed'
             $sql$,
-            v_schema, v_pt, v_tenant, v_paket, v_tahap, v_urut, v_actor
+            v_schema, v_pt, v_instansi, v_paket, v_tahap, v_urut, v_actor
         );
         IF v_kode = 'e_bidding' THEN
             EXECUTE format(
@@ -395,7 +395,7 @@ BEGIN
         ON CONFLICT (paket_tahap_id, bidding_ronde_urutan) DO UPDATE
         SET bidding_ronde_status = 'closed'
         $sql$,
-        v_schema, v_ronde, v_tenant, v_tahap_bid, v_tipe_harga, v_actor, v_actor
+        v_schema, v_ronde, v_instansi, v_tahap_bid, v_tipe_harga, v_actor, v_actor
     );
     EXECUTE format(
         $sql$ SELECT bidding_ronde_id FROM %I.bidding_ronde WHERE paket_tahap_id = %L AND bidding_ronde_urutan = 1 $sql$,
@@ -413,7 +413,7 @@ BEGIN
             ('a19e0042-0000-4000-8000-000000000002', %L, %L, %L, 'included', %L, NOW())
         ON CONFLICT (bidding_ronde_id, vendor_id) DO NOTHING
         $sql$,
-        v_schema, v_tenant, v_ronde, v_vendor_a, v_actor, v_tenant, v_ronde, v_vendor_b, v_actor
+        v_schema, v_instansi, v_ronde, v_vendor_a, v_actor, v_instansi, v_ronde, v_vendor_b, v_actor
     );
 
     EXECUTE format(
@@ -431,8 +431,8 @@ BEGIN
             bidding_submission_disegel = false
         $sql$,
         v_schema,
-        v_sub_a, v_tenant, v_ronde, v_vendor_a, v_actor,
-        v_sub_b, v_tenant, v_ronde, v_vendor_b, v_actor
+        v_sub_a, v_instansi, v_ronde, v_vendor_a, v_actor,
+        v_sub_b, v_instansi, v_ronde, v_vendor_b, v_actor
     );
 
     -- ── evaluasi (lowest_price: Alfa rank 1) ──
@@ -452,14 +452,14 @@ BEGIN
         SET evaluasi_hasil_rank = EXCLUDED.evaluasi_hasil_rank,
             evaluasi_hasil_nilai_akhir = EXCLUDED.evaluasi_hasil_nilai_akhir
         $sql$,
-        v_schema, v_tenant, v_paket, v_vendor_a, v_actor, v_tenant, v_paket, v_vendor_b, v_actor
+        v_schema, v_instansi, v_paket, v_vendor_a, v_actor, v_instansi, v_paket, v_vendor_b, v_actor
     );
 
     -- ── penetapan ──
     EXECUTE format(
         $sql$
         INSERT INTO %I.penetapan (
-            penetapan_id, tenant_id, paket_id, vendor_id_pemenang, penetapan_dasar_ranking,
+            penetapan_id, instansi_id, paket_id, vendor_id_pemenang, penetapan_dasar_ranking,
             penetapan_status, created_by, updated_by, approved_by, created_at, updated_at
         )
         VALUES (
@@ -469,14 +469,14 @@ BEGIN
         ON CONFLICT (paket_id) DO UPDATE
         SET penetapan_status = 'ditetapkan', vendor_id_pemenang = EXCLUDED.vendor_id_pemenang
         $sql$,
-        v_schema, v_penetapan, v_tenant, v_paket, v_vendor_a, v_actor, v_actor, v_actor
+        v_schema, v_penetapan, v_instansi, v_paket, v_vendor_a, v_actor, v_actor, v_actor
     );
 
     -- ── kontrak pola B ──
     EXECUTE format(
         $sql$
         INSERT INTO %I.kontrak (
-            kontrak_id, tenant_id, paket_id, vendor_id, kontrak_pola_penutupan,
+            kontrak_id, instansi_id, paket_id, vendor_id, kontrak_pola_penutupan,
             kontrak_nomor, kontrak_nilai, kontrak_mulai, kontrak_selesai, kontrak_status,
             created_by, updated_by, created_at, updated_at
         )
@@ -487,7 +487,7 @@ BEGIN
         ON CONFLICT (paket_id) DO UPDATE
         SET kontrak_status = 'selesai', kontrak_nilai = EXCLUDED.kontrak_nilai
         $sql$,
-        v_schema, v_kontrak, v_tenant, v_paket, v_vendor_a, v_actor, v_actor
+        v_schema, v_kontrak, v_instansi, v_paket, v_vendor_a, v_actor, v_actor
     );
     EXECUTE format($sql$ SELECT kontrak_id FROM %I.kontrak WHERE paket_id = %L $sql$, v_schema, v_paket) INTO v_kontrak;
 
@@ -500,7 +500,7 @@ BEGIN
         VALUES ('a19e0071-0000-4000-8000-000000000001', %L, %L, 1, 'draft', '/storage/seed/lorem-ipsum.pdf', %L, NOW())
         ON CONFLICT (kontrak_id, kontrak_versi_nomor) DO NOTHING
         $sql$,
-        v_schema, v_tenant, v_kontrak, v_actor
+        v_schema, v_instansi, v_kontrak, v_actor
     );
 
     EXECUTE format(
@@ -515,7 +515,7 @@ BEGIN
         )
         ON CONFLICT (kontrak_id) DO NOTHING
         $sql$,
-        v_schema, v_tenant, v_kontrak, v_actor
+        v_schema, v_instansi, v_kontrak, v_actor
     );
 
     EXECUTE format(
@@ -529,7 +529,7 @@ BEGIN
         )
         ON CONFLICT (kontrak_id) DO NOTHING
         $sql$,
-        v_schema, v_tenant, v_kontrak, v_actor
+        v_schema, v_instansi, v_kontrak, v_actor
     );
 
     EXECUTE format(
@@ -545,7 +545,7 @@ BEGIN
         ON CONFLICT (bast_id) DO UPDATE
         SET bast_status = 'approved', approved_by = EXCLUDED.approved_by
         $sql$,
-        v_schema, v_tenant, v_kontrak, v_actor, v_actor, v_actor
+        v_schema, v_instansi, v_kontrak, v_actor, v_actor, v_actor
     );
 
     EXECUTE format(
@@ -561,8 +561,8 @@ BEGIN
              'approve', %L, '{"status":"approved"}'::jsonb, NOW() - INTERVAL '1 day')
         ON CONFLICT (audit_log_id) DO NOTHING
         $sql$,
-        v_schema, v_tenant, v_paket, v_actor, v_tenant, v_actor
+        v_schema, v_instansi, v_paket, v_actor, v_instansi, v_actor
     );
 
-    RAISE NOTICE 'Plan 19 seed OK — tenant=% paket=% vendor_pemenang=Alfa', v_tenant, v_paket;
+    RAISE NOTICE 'Plan 19 seed OK — tenant=% paket=% vendor_pemenang=Alfa', v_instansi, v_paket;
 END $$;

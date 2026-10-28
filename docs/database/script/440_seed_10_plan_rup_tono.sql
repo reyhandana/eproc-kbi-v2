@@ -13,6 +13,7 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
@@ -78,9 +79,9 @@ BEGIN
     END IF;
 
     SELECT jenis_pengadaan_id INTO v_jenis
-      FROM md_jenis_pengadaan WHERE tenant_id = v_config_tenant ORDER BY created_at LIMIT 1;
+      FROM md_jenis_pengadaan WHERE instansi_id = v_config_tenant ORDER BY created_at LIMIT 1;
     SELECT metode_id INTO v_metode
-      FROM md_metode WHERE tenant_id = v_config_tenant ORDER BY metode_nama LIMIT 1;
+      FROM md_metode WHERE instansi_id = v_config_tenant ORDER BY metode_nama LIMIT 1;
     IF v_jenis IS NULL OR v_metode IS NULL THEN
         RAISE EXCEPTION 'Master jenis/metode pengadaan belum ada.';
     END IF;

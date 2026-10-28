@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29 — scope instansi_id
+
+### Changed
+
+- `item_get` / beli langsung / buat RFQ memakai `instansi_id` (`user_instansi`), bukan jabatan aktif.
+- UI: `useActorInstansiContext`; payload tab `instansi_id` dari grid marketplace.
+- Action `picklist_user_instansi` (skrip `448`).
+
 ## 2026-10-28 — actor work context
 
 ### Changed

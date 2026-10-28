@@ -19,11 +19,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
     v_approver text;
     v_jenis_barang uuid;
@@ -38,8 +39,8 @@ BEGIN
     END IF;
     PERFORM set_config('search_path', v_schema, true);
 
-    SELECT tenant_id INTO v_tenant FROM organisasi LIMIT 1;
-    IF v_tenant IS NULL THEN
+    SELECT tenant_id INTO v_instansi FROM organisasi LIMIT 1;
+    IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Tidak ada organisasi/tenant. Jalankan seed struktur dulu.';
     END IF;
 
@@ -63,7 +64,7 @@ BEGIN
 
     SELECT array_agg(vendor_id) INTO v_vend FROM (
         SELECT vendor_id FROM vendor
-         WHERE tenant_id = v_tenant AND vendor_status = 'active'
+         WHERE instansi_id = v_instansi AND vendor_status = 'active'
          ORDER BY vendor_id LIMIT 3
     ) s;
     v_vend := COALESCE(v_vend, ARRAY[]::uuid[]);
@@ -134,14 +135,14 @@ BEGIN
     -- ── Hapus seed S226 lama (anak → induk) ──
     CREATE TEMP TABLE _s226_old_paket ON COMMIT DROP AS
     SELECT paket_id FROM paket
-     WHERE tenant_id = v_tenant
+     WHERE instansi_id = v_instansi
        AND (paket_kode LIKE 'PKT-' || v_tahun_txt || '-S226-%' OR paket_judul LIKE '%[S226]%');
     CREATE TEMP TABLE _s226_old_pr ON COMMIT DROP AS
     SELECT request_id FROM request
-     WHERE tenant_id = v_tenant
+     WHERE instansi_id = v_instansi
        AND (request_nomor LIKE 'PR-' || v_tahun_txt || '-S226-%' OR request_judul LIKE '%[S226]%');
 
-    DELETE FROM audit_log WHERE tenant_id = v_tenant AND audit_log_id_entitas IN (
+    DELETE FROM audit_log WHERE instansi_id = v_instansi AND audit_log_id_entitas IN (
         SELECT paket_id FROM _s226_old_paket UNION SELECT request_id FROM _s226_old_pr);
     DELETE FROM paket_status_history WHERE paket_id IN (SELECT paket_id FROM _s226_old_paket);
     DELETE FROM paket_vendor WHERE paket_id IN (SELECT paket_id FROM _s226_old_paket);
@@ -174,7 +175,7 @@ BEGIN
         request_pagu, request_saldo_reserved, request_prioritas, request_tanggal_dibutuhkan,
         request_punya_calon_vendor, created_by, updated_by, approved_by, created_at, updated_at
     )
-    SELECT r.request_id, v_tenant, r.org_kode, o.organisasi_id, m.metode_id,
+    SELECT r.request_id, v_instansi, r.org_kode, o.organisasi_id, m.metode_id,
            CASE WHEN p.jenis_kode = 'jasa' THEN v_jenis_jasa ELSE v_jenis_barang END,
            r.judul, r.uraian, r.subtotal, 'disetujui', r.request_nomor,
            r.dibuat::date, 'Pemohon ' || r.org_kode,
@@ -184,8 +185,8 @@ BEGIN
            (p.vendor_n > 0), v_actor, v_actor, v_approver, r.dibuat, r.disetujui
       FROM _s226_pr r
       JOIN _s226_paket p ON p.idx = r.paket_idx
-      JOIN md_metode m ON m.metode_kode = p.metode_kode AND m.tenant_id = v_tenant
-      LEFT JOIN organisasi o ON o.organisasi_kode = r.org_kode AND o.tenant_id = v_tenant;
+      JOIN md_metode m ON m.metode_kode = p.metode_kode AND m.tenant_id = v_instansi
+      LEFT JOIN organisasi o ON o.organisasi_kode = r.org_kode AND o.tenant_id = v_instansi;
 
     IF EXISTS (
         SELECT 1 FROM information_schema.columns
@@ -199,7 +200,7 @@ BEGIN
         request_id, tenant_id, request_target_pelaksanaan, request_jangka_waktu,
         request_jenis_kontrak, request_cara_pembayaran, created_by, updated_by
     )
-    SELECT request_id, v_tenant, 'Triwulan IV ' || v_tahun_txt, '60 hari kalender',
+    SELECT request_id, v_instansi, 'Triwulan IV ' || v_tahun_txt, '60 hari kalender',
            'harga-satuan', 'Pembayaran setelah BAST.', v_actor, v_actor
       FROM _s226_pr;
 
@@ -207,7 +208,7 @@ BEGIN
         request_lingkup_id, tenant_id, request_id, request_lingkup_nama,
         request_lingkup_uraian, request_lingkup_urutan, created_by, updated_by
     )
-    SELECT lingkup_id, v_tenant, request_id, item_nama, uraian, 1, v_actor, v_actor
+    SELECT lingkup_id, v_instansi, request_id, item_nama, uraian, 1, v_actor, v_actor
       FROM _s226_pr;
 
     INSERT INTO request_lingkup_item (
@@ -217,14 +218,14 @@ BEGIN
         request_lingkup_item_harga_satuan, request_lingkup_item_subtotal,
         request_lingkup_item_urutan, created_by, updated_by
     )
-    SELECT item_id, v_tenant, lingkup_id, item_nama, spek, qty, satuan, harga, subtotal, 1, v_actor, v_actor
+    SELECT item_id, v_instansi, lingkup_id, item_nama, spek, qty, satuan, harga, subtotal, 1, v_actor, v_actor
       FROM _s226_pr;
 
     INSERT INTO audit_log (
         tenant_id, audit_log_tipe_entitas, audit_log_id_entitas,
         audit_log_aksi, audit_log_aktor_user_id, audit_log_waktu
     )
-    SELECT v_tenant, 'request', r.request_id, a.aksi,
+    SELECT v_instansi, 'request', r.request_id, a.aksi,
            CASE WHEN a.aksi = 'approve' THEN v_approver ELSE v_actor END,
            CASE a.aksi
                WHEN 'insert' THEN r.dibuat + interval '5 minutes'
@@ -244,7 +245,7 @@ BEGIN
         lokasi, sumber_anggaran, kode_anggaran, paket_pola, paket_prioritas, paket_tender_ke,
         created_by, updated_by, approved_by, created_at, updated_at
     )
-    SELECT p.paket_id, v_tenant, p.paket_kode, m.metode_id, m.evaluasi_metode_id, v_actor,
+    SELECT p.paket_id, v_instansi, p.paket_kode, m.metode_id, m.evaluasi_metode_id, v_actor,
            p.judul, p.deskripsi, h.hps, round(h.hps * 1.05, 2), NULLIF(p.tkdn, 0), 'published',
            o.organisasi_id, p.org_kode, v_tahun,
            CASE WHEN p.jenis_kode = 'jasa' THEN v_jenis_jasa ELSE v_jenis_barang END,
@@ -255,8 +256,8 @@ BEGIN
            'Sedang', 1,
            v_actor, v_actor, v_approver, p.publish_at - interval '3 days', p.publish_at
       FROM _s226_paket p
-      JOIN md_metode m ON m.metode_kode = p.metode_kode AND m.tenant_id = v_tenant
-      LEFT JOIN organisasi o ON o.organisasi_kode = p.org_kode AND o.tenant_id = v_tenant
+      JOIN md_metode m ON m.metode_kode = p.metode_kode AND m.tenant_id = v_instansi
+      LEFT JOIN organisasi o ON o.organisasi_kode = p.org_kode AND o.tenant_id = v_instansi
       JOIN (SELECT paket_idx, sum(subtotal) AS hps, count(*) AS jml_pr FROM _s226_pr GROUP BY paket_idx) h
         ON h.paket_idx = p.idx;
 
@@ -264,7 +265,7 @@ BEGIN
         paket_id, tenant_id, paket_tanggal_mulai, paket_tanggal_selesai,
         paket_tanggal_publish, paket_kbli, created_by, updated_by, approved_by
     )
-    SELECT paket_id, v_tenant, mulai, selesai, publish_at, ARRAY['62011'], v_actor, v_actor, v_approver
+    SELECT paket_id, v_instansi, mulai, selesai, publish_at, ARRAY['62011'], v_actor, v_actor, v_approver
       FROM _s226_paket;
 
     -- Item paket (1 baris per item PR) + alokasi penuh dari PR sumber.
@@ -277,14 +278,14 @@ BEGIN
         paket_item_id, tenant_id, paket_id, nama, spesifikasi,
         qty, satuan, harga_satuan, subtotal, urutan, created_by
     )
-    SELECT paket_item_id, v_tenant, paket_id, item_nama, spek, qty, satuan, harga, subtotal,
+    SELECT paket_item_id, v_instansi, paket_id, item_nama, spek, qty, satuan, harga, subtotal,
            row_number() OVER (PARTITION BY paket_id ORDER BY idx), v_actor
       FROM _s226_item;
 
     INSERT INTO paket_item_source (
         tenant_id, paket_item_id, request_lingkup_item_id, qty_alokasi, nilai_alokasi, created_by
     )
-    SELECT v_tenant, paket_item_id, item_id, qty, subtotal, v_actor
+    SELECT v_instansi, paket_item_id, item_id, qty, subtotal, v_actor
       FROM _s226_item;
 
     -- Tahap default metode, dijadwalkan berurutan mulai tanggal mulai paket.
@@ -293,18 +294,18 @@ BEGIN
         paket_tahap_status, paket_tahap_mulai, paket_tahap_selesai,
         paket_tahap_wajib, created_by, updated_by
     )
-    SELECT gen_random_uuid(), v_tenant, p.paket_id, mt.tahap_id, mt.metode_tahap_urutan,
+    SELECT gen_random_uuid(), v_instansi, p.paket_id, mt.tahap_id, mt.metode_tahap_urutan,
            'pending',
            (p.mulai + ((mt.metode_tahap_urutan - 1) * 5))::timestamp,
            (p.mulai + (mt.metode_tahap_urutan * 5) - 1)::timestamp,
            mt.metode_tahap_wajib, v_actor, v_actor
       FROM _s226_paket p
-      JOIN md_metode m ON m.metode_kode = p.metode_kode AND m.tenant_id = v_tenant
+      JOIN md_metode m ON m.metode_kode = p.metode_kode AND m.tenant_id = v_instansi
       JOIN md_metode_tahap mt
-        ON mt.metode_id = m.metode_id AND mt.tenant_id = v_tenant AND mt.metode_tahap_default;
+        ON mt.metode_id = m.metode_id AND mt.tenant_id = v_instansi AND mt.metode_tahap_default;
 
     INSERT INTO paket_persyaratan (tenant_id, paket_id, nama, wajib, dipilih, urutan, created_by)
-    SELECT v_tenant, p.paket_id, s.nama, true, true, s.urutan, v_actor
+    SELECT v_instansi, p.paket_id, s.nama, true, true, s.urutan, v_actor
       FROM _s226_paket p
      CROSS JOIN (VALUES (1, 'NIB / Izin Usaha'), (2, 'NPWP'), (3, 'Surat Penawaran')) AS s(urutan, nama);
 
@@ -313,7 +314,7 @@ BEGIN
         paket_dokumen_tanggal, paket_dokumen_url, paket_dokumen_rahasia, paket_dokumen_akses,
         created_by, updated_by
     )
-    SELECT v_tenant, p.paket_id, d.jenis, d.nama, d.kode || '-S226-' || lpad(p.idx::text, 2, '0'),
+    SELECT v_instansi, p.paket_id, d.jenis, d.nama, d.kode || '-S226-' || lpad(p.idx::text, 2, '0'),
            (p.publish_at - interval '4 days')::date, '/storage/seed/lorem-ipsum.pdf',
            (d.jenis = 'hps'), d.akses, v_actor, v_actor
       FROM _s226_paket p
@@ -323,19 +324,19 @@ BEGIN
      ) AS d(jenis, nama, kode, akses);
 
     INSERT INTO paket_tim (tenant_id, paket_id, user_id, peran, created_by)
-    SELECT v_tenant, paket_id, u.user_id, 'pengadaan', v_actor
+    SELECT v_instansi, paket_id, u.user_id, 'pengadaan', v_actor
       FROM _s226_paket
      CROSS JOIN (SELECT DISTINCT x AS user_id FROM unnest(ARRAY[v_actor, v_approver]) x) u;
 
     -- Vendor undangan: 0 untuk tender umum; N penyedia pertama untuk terbatas/langsung.
     INSERT INTO paket_vendor (tenant_id, paket_id, vendor_id, created_by)
-    SELECT v_tenant, p.paket_id, v.vendor_id, v_actor
+    SELECT v_instansi, p.paket_id, v.vendor_id, v_actor
       FROM _s226_paket p
       CROSS JOIN LATERAL unnest(v_vend) WITH ORDINALITY AS v(vendor_id, ord)
      WHERE p.vendor_n > 0 AND v.ord <= p.vendor_n;
 
     INSERT INTO paket_status_history (tenant_id, paket_id, status_dari, status_ke, user_id, catatan, created_at)
-    SELECT v_tenant, p.paket_id, h.dari, h.ke, CASE WHEN h.ke = 'disetujui' THEN v_approver ELSE v_actor END,
+    SELECT v_instansi, p.paket_id, h.dari, h.ke, CASE WHEN h.ke = 'disetujui' THEN v_approver ELSE v_actor END,
            h.catatan, p.publish_at - h.offset_hari * interval '1 day'
       FROM _s226_paket p
      CROSS JOIN (VALUES
@@ -349,7 +350,7 @@ BEGIN
         tenant_id, audit_log_tipe_entitas, audit_log_id_entitas,
         audit_log_aksi, audit_log_aktor_user_id, audit_log_waktu
     )
-    SELECT v_tenant, 'paket', p.paket_id, a.aksi, v_actor, p.publish_at - a.offset_hari * interval '1 day'
+    SELECT v_instansi, 'paket', p.paket_id, a.aksi, v_actor, p.publish_at - a.offset_hari * interval '1 day'
       FROM _s226_paket p
      CROSS JOIN (VALUES ('insert', 4), ('publish', 0)) AS a(aksi, offset_hari);
 

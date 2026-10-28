@@ -435,22 +435,16 @@ export async function searchJabatan(knex: Knex, ctx: OrgCtx, params: Record<stri
     return out;
 }
 
-/** Picklist instansi tenant. */
-export async function picklistInstansiTenant(knex: Knex, ctx: OrgCtx, params: Record<string, unknown> = {}) {
-    const configTenantId = await configTenantOf(knex, ctx, params);
-    return knex(STR_TABLE.instansi)
-        .where({ instansi_id: configTenantId })
-        .select('instansi_id', 'instansi_kode', 'instansi_nama', 'instansi_singkat')
-        .orderBy('instansi_kode');
+/** Picklist instansi yang boleh diakses actor (`user_instansi`). */
+export async function picklistInstansiTenant(knex: Knex, ctx: OrgCtx, _params: Record<string, unknown> = {}) {
+    return picklistInstansiForActor(knex, ctx.userId);
 }
 
-/** Picklist jenjang unit — filter `level_instansi_id` instansi (katalog), bukan instansi_id. */
+/** Picklist jenjang unit per `instansi_id` actor. */
 export async function picklistLevel(knex: Knex, ctx: OrgCtx, params: Record<string, unknown>) {
-    const configTenantId = await configTenantOf(knex, ctx, params);
+    const instansiId = await scopeInstansiId(knex, ctx, params);
     let levelId = uuidOrNull(params.level_instansi_id);
-    const instansiId =
-        uuidOrNull(params.instansi_id) ?? (await getActorInstansiId(knex, ctx.userId, {}));
-    if (!levelId && instansiId) {
+    if (!levelId) {
         const inst = await knex(STR_TABLE.instansi)
             .where({ instansi_id: instansiId })
             .first('level_instansi_id');
@@ -458,7 +452,7 @@ export async function picklistLevel(knex: Knex, ctx: OrgCtx, params: Record<stri
     }
     let q = knex(`${STR_TABLE.organisasiLevel} as ol`)
         .innerJoin(`${STR_TABLE.instansiLevel} as il`, 'il.instansi_level_id', 'ol.instansi_level_id')
-        .where('ol.instansi_id', configTenantId)
+        .where('ol.instansi_id', instansiId)
         .select(
             'ol.organisasi_level_id',
             'ol.organisasi_level_nama',

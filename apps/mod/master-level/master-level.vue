@@ -76,6 +76,7 @@ const fields = [
       :columns="columns"
       :fields="fields"
       :toolbar-filters="toolbarFilters"
+      :require-work-context="false"
     />
   </div>
 </template>

@@ -21,11 +21,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
     v_jenis uuid;
     v_org_per uuid;
@@ -49,8 +50,8 @@ BEGIN
         RAISE EXCEPTION 'Tabel %.request tidak ditemukan.', v_schema;
     END IF;
 
-    SELECT tenant_id INTO v_tenant FROM organisasi LIMIT 1;
-    IF v_tenant IS NULL THEN
+    SELECT tenant_id INTO v_instansi FROM organisasi LIMIT 1;
+    IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Tidak ada organisasi (tenant) untuk seed.';
     END IF;
 
@@ -188,7 +189,7 @@ BEGIN
             request_punya_calon_vendor, created_by, updated_by,
             approved_by
         )
-        SELECT gen_random_uuid(), v_tenant, s.unit_kode, s.org, s.metode, v_jenis,
+        SELECT gen_random_uuid(), v_instansi, s.unit_kode, s.org, s.metode, v_jenis,
                s.judul, s.deskripsi, s.hps, s.status,
                'PR-' || v_tahun || '-' || lpad(s.n::text, 4, '0'),
                s.tgl, s.pic, s.kategori, s.sumber,
@@ -208,7 +209,7 @@ BEGIN
         request_id, tenant_id, request_target_pelaksanaan, request_jangka_waktu,
         request_jenis_kontrak, request_cara_pembayaran, created_by, updated_by
     )
-    SELECT r.request_id, v_tenant,
+    SELECT r.request_id, v_instansi,
            CASE r.n
                WHEN 1 THEN 'Triwulan IV 2026'
                WHEN 2 THEN 'Semester II 2026'
@@ -229,7 +230,7 @@ BEGIN
             request_lingkup_id, tenant_id, request_id, request_lingkup_nama,
             request_lingkup_uraian, request_lingkup_urutan, created_by, updated_by
         )
-        SELECT gen_random_uuid(), v_tenant, r.request_id,
+        SELECT gen_random_uuid(), v_instansi, r.request_id,
                CASE r.n
                    WHEN 1 THEN 'Perangkat keras'
                    WHEN 2 THEN 'Lingkup konsultansi'
@@ -263,7 +264,7 @@ BEGIN
         request_lingkup_item_harga_satuan, request_lingkup_item_subtotal,
         request_lingkup_item_urutan, created_by, updated_by
     )
-    SELECT gen_random_uuid(), v_tenant, nl.lingkup_id,
+    SELECT gen_random_uuid(), v_instansi, nl.lingkup_id,
            i.nama, i.qty, i.satuan, i.harga, round(i.qty * i.harga, 2),
            i.urut, v_actor, v_actor
       FROM _seed_item i
@@ -288,7 +289,7 @@ BEGIN
             request_vendor_nama, request_vendor_status, request_vendor_estimasi_harga,
             request_vendor_urutan, created_by, updated_by
         )
-        SELECT gen_random_uuid(), v_tenant, p.request_id, v_vendor1,
+        SELECT gen_random_uuid(), v_instansi, p.request_id, v_vendor1,
                (SELECT vendor_nama FROM vendor WHERE vendor_id = v_vendor1),
                'terdaftar', 410000000, 1, v_actor, v_actor
           FROM _new_pr p WHERE p.n = 2;
@@ -299,7 +300,7 @@ BEGIN
         request_vendor_nama, request_vendor_status, request_vendor_estimasi_harga,
         request_vendor_alasan, request_vendor_urutan, created_by, updated_by
     )
-    SELECT gen_random_uuid(), v_tenant, p.request_id, NULL,
+    SELECT gen_random_uuid(), v_instansi, p.request_id, NULL,
            'CV Mitra Baru Digital', 'baru', 395000000,
            'Punya pengalaman serupa di BUMN lain.', 2, v_actor, v_actor
       FROM _new_pr p WHERE p.n = 2;
@@ -310,7 +311,7 @@ BEGIN
             request_vendor_nama, request_vendor_status, request_vendor_estimasi_harga,
             request_vendor_urutan, created_by, updated_by
         )
-        SELECT gen_random_uuid(), v_tenant, p.request_id, v_vendor2,
+        SELECT gen_random_uuid(), v_instansi, p.request_id, v_vendor2,
                (SELECT vendor_nama FROM vendor WHERE vendor_id = v_vendor2),
                'terdaftar', 88000000, 1, v_actor, v_actor
           FROM _new_pr p WHERE p.n = 4;
@@ -320,7 +321,7 @@ BEGIN
             request_vendor_nama, request_vendor_status, request_vendor_estimasi_harga,
             request_vendor_urutan, created_by, updated_by
         )
-        SELECT gen_random_uuid(), v_tenant, p.request_id, v_vendor1,
+        SELECT gen_random_uuid(), v_instansi, p.request_id, v_vendor1,
                (SELECT vendor_nama FROM vendor WHERE vendor_id = v_vendor1),
                'terdaftar', 88000000, 1, v_actor, v_actor
           FROM _new_pr p WHERE p.n = 4;
@@ -331,7 +332,7 @@ BEGIN
         request_vendor_nama, request_vendor_status, request_vendor_estimasi_harga,
         request_vendor_alasan, request_vendor_urutan, created_by, updated_by
     )
-    SELECT gen_random_uuid(), v_tenant, p.request_id, NULL,
+    SELECT gen_random_uuid(), v_instansi, p.request_id, NULL,
            'UD Bersih Sentosa', 'baru', 52000000,
            'Vendor lokal dekat lokasi kerja.', 1, v_actor, v_actor
       FROM _new_pr p WHERE p.n = 5;

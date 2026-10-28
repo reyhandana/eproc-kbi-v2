@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29 — Tanpa konteks jabatan aktif
+
+### Changed
+
+- UI: `require-work-context=false` pada `EprocMasterPage`.
+- Backend: tenant lewat `getActorConfigTenantId` (`user_instansi`); jenjang di-scope join `instansi.tenant_id`, bukan jabatan/`instansi_id` actor.
+- Picklist level instansi: katalog global (`instansi_level.instansi_id` NULL).
+
 ## 2026-10-23 — layout list seperti stage-pengumuman
 
 ### Changed

@@ -1,5 +1,10 @@
 # Changelog: config-engine
 
+## 2026-10-29
+
+### Changed
+- Scope `tenant_config` lewat `resolveActorInstansiId` (`user_instansi`); action `user_jabatan.list` dihapus; UI tanpa picker jabatan.
+
 ## 2026-09-08
 
 ### Changed

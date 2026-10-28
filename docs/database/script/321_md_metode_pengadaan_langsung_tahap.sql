@@ -17,12 +17,13 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
     v_actor text;
-    v_tenant uuid;
+    v_instansi uuid;
     v_metode uuid;
     n_metode int := 0;
     n_tahap int := 0;
@@ -62,30 +63,28 @@ BEGIN
 
     -- Tenant yang sudah punya metode lain, atau fallback demo.
     FOR r IN
-        SELECT DISTINCT tenant_id
-          FROM md_metode
+        SELECT DISTINCT instansi_id FROM md_metode
          WHERE tenant_id IS NOT NULL
         UNION
-        SELECT DISTINCT tenant_id
-          FROM organisasi
+        SELECT DISTINCT instansi_id FROM instansi WHERE instansi_id IS NOT NULL
          WHERE tenant_id IS NOT NULL
         UNION
-        SELECT 'a19e0000-0000-4000-8000-000000000001'::uuid
+        SELECT 'a19e0300-0000-4000-8000-000000000001'::uuid
     LOOP
-        v_tenant := r.tenant_id;
+        v_instansi := r.tenant_id;
 
         INSERT INTO md_metode (
-            tenant_id, metode_kode, metode_nama, metode_deskripsi,
+            instansi_id, metode_kode, metode_nama, metode_deskripsi,
             metode_urutan, created_by, updated_by, created_at, updated_at
         ) VALUES (
-            v_tenant,
+            v_instansi,
             'pengadaan-langsung',
             'Pengadaan Langsung',
             'Pengadaan dengan mengundang beberapa penyedia secara langsung (tanpa tender terbuka).',
             40,
             v_actor, v_actor, NOW(), NOW()
         )
-        ON CONFLICT (tenant_id, metode_kode) DO UPDATE SET
+        ON CONFLICT (instansi_id, metode_kode) DO UPDATE SET
             metode_nama = EXCLUDED.metode_nama,
             metode_deskripsi = EXCLUDED.metode_deskripsi,
             metode_urutan = EXCLUDED.metode_urutan,
@@ -94,7 +93,7 @@ BEGIN
 
         SELECT metode_id INTO v_metode
           FROM md_metode
-         WHERE tenant_id = v_tenant AND metode_kode = 'pengadaan-langsung'
+         WHERE instansi_id = v_instansi AND metode_kode = 'pengadaan-langsung'
          LIMIT 1;
 
         IF v_metode IS NULL THEN
@@ -109,13 +108,12 @@ BEGIN
             ('po_spk', 3, false, true),
             ('kontrak', 4, false, true)
         )
-        INSERT INTO md_metode_tahap (
-            tenant_id, metode_id, tahap_id,
+        INSERT INTO md_metode_tahap (instansi_id, metode_id, tahap_id,
             metode_tahap_urutan, metode_tahap_wajib, metode_tahap_tampil_vendor,
             metode_tahap_default, created_by, updated_by, created_at, updated_at
         )
         SELECT
-            v_tenant, v_metode, t.tahap_id,
+            v_instansi, v_metode, t.tahap_id,
             p.urutan, p.wajib, p.vendor,
             true, v_actor, v_actor, NOW(), NOW()
           FROM peta p
@@ -130,12 +128,11 @@ BEGIN
 
         -- Persyaratan dokumen contoh.
         IF to_regclass(format('%I.md_dokumen_metode', v_schema)) IS NOT NULL THEN
-            INSERT INTO md_dokumen_metode (
-                dokumen_metode_id, tenant_id, metode_id,
+            INSERT INTO md_dokumen_metode (dokumen_metode_id, instansi_id, metode_id,
                 dokumen_metode_nama, dokumen_metode_wajib,
                 created_by, updated_by, created_at, updated_at
             )
-            SELECT gen_random_uuid(), v_tenant, v_metode, s.nama, s.wajib,
+            SELECT gen_random_uuid(), v_instansi, v_metode, s.nama, s.wajib,
                    v_actor, v_actor, NOW(), NOW()
               FROM (VALUES
                 ('NIB (Nomor Induk Berusaha)', true),

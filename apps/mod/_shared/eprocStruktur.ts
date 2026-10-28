@@ -477,6 +477,26 @@ export async function getActorInstansiId(
     return jabatanInstansiId;
 }
 
+/** `tenant_id` konfigurasi dari instansi actor (`instansi.tenant_id`) atau `fw_users.meta.tenant_id`. */
+export async function getConfigTenantIdForActor(knex: Knex, userId: string): Promise<string> {
+    const instansiId = await getActorInstansiId(knex, userId, {});
+    if (instansiId) {
+        const row = await knex(STR_TABLE.instansi)
+            .where({ instansi_id: instansiId })
+            .first('tenant_id');
+        const tid = trimStr(row?.tenant_id);
+        if (tid) return tid;
+    }
+    const user = await knex('fw_users').where({ user_id: userId }).first('meta');
+    const meta = user?.meta;
+    const fromMeta =
+        typeof meta === 'object' && meta !== null && !Array.isArray(meta)
+            ? trimStr((meta as Record<string, unknown>).tenant_id)
+            : '';
+    if (fromMeta) return fromMeta;
+    throw errValidate('Tenant konfigurasi belum tersedia. Hubungi administrator.');
+}
+
 /**
  * Konteks jabatan + organisasi + instansi user login (sumber: `user_jabatan`).
  * Wrapper dokumentatif atas `getStrukturUserContext` — wajib dipakai modul domain.

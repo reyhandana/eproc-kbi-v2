@@ -58,6 +58,7 @@ const kriteriaChild = {
   <div class="module-master-tahap">
     <EprocMasterPage
       :module-id="MODULE_ID"
+      :require-work-context="false"
       title="Tahap"
       icon="ti ti-list"
       option="tahap"

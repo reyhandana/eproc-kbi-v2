@@ -37,6 +37,7 @@ const jenisFields = [
   <div class="module-master-jenis-pengadaan">
     <EprocMasterPage
       :module-id="MODULE_ID"
+      :require-work-context="false"
       title="Jenis pengadaan"
       icon="ti ti-category"
       option="jenis_pengadaan"

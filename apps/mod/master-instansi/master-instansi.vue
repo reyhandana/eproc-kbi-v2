@@ -62,6 +62,7 @@ const fields = [
       icon="ti ti-building"
       option="data"
       pk="instansi_id"
+      :require-work-context="false"
       search-placeholder="Cari kode atau nama…"
       record-label="instansi"
       add-label="Tambah"

@@ -17,11 +17,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'  -- v_schema_default — samakan dengan DB_PG_SCHEMA di apps/api/.env
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_admin text;
     v_plan uuid;
     v_tahun int := 2026;
@@ -35,21 +36,21 @@ BEGIN
     END IF;
     PERFORM set_config('search_path', v_schema || ',public', true);
 
-    SELECT tenant_id INTO v_tenant FROM md_metode ORDER BY created_at LIMIT 1;
-    IF v_tenant IS NULL THEN
+    SELECT tenant_id INTO v_instansi FROM md_metode ORDER BY created_at LIMIT 1;
+    IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Master metode pengadaan belum ada.';
     END IF;
     SELECT user_id INTO v_admin FROM fw_users WHERE username = 'admin' LIMIT 1;
-    SELECT jenis_pengadaan_id INTO v_jenis FROM md_jenis_pengadaan WHERE tenant_id = v_tenant ORDER BY created_at LIMIT 1;
+    SELECT jenis_pengadaan_id INTO v_jenis FROM md_jenis_pengadaan WHERE instansi_id = v_instansi ORDER BY created_at LIMIT 1;
 
     -- Header RUP aktif untuk tahun ini (dipakai ulang bila sudah ada).
     SELECT plan_id INTO v_plan FROM plan
-     WHERE tenant_id = v_tenant AND plan_tipe = 'rup' AND plan_tahun = v_tahun AND plan_status = 'aktif'
+     WHERE instansi_id = v_instansi AND plan_tipe = 'rup' AND plan_tahun = v_tahun AND plan_status = 'aktif'
      ORDER BY created_at LIMIT 1;
     IF v_plan IS NULL THEN
         v_plan := gen_random_uuid();
         INSERT INTO plan (plan_id, tenant_id, plan_tipe, plan_tahun, unit_id, plan_status, created_by, updated_by, approved_by)
-        VALUES (v_plan, v_tenant, 'rup', v_tahun, 'DIR-PENG', 'aktif', v_admin, v_admin, v_admin);
+        VALUES (v_plan, v_instansi, 'rup', v_tahun, 'DIR-PENG', 'aktif', v_admin, v_admin, v_admin);
     END IF;
 
     -- ── 10 paket RUP disetujui ──
@@ -71,16 +72,16 @@ BEGIN
 
     WITH base AS (
         SELECT COALESCE(MAX(NULLIF(substring(plan_item_kode FROM '(\d+)$'), '')::int), 0) AS maks
-          FROM plan_item WHERE tenant_id = v_tenant AND plan_item_kode LIKE 'RUP-' || v_tahun || '-%'
+          FROM plan_item WHERE instansi_id = v_instansi AND plan_item_kode LIKE 'RUP-' || v_tahun || '-%'
     ),
     todo AS (
         SELECT s.*, row_number() OVER (ORDER BY s.n) AS rn
           FROM _seed_rup s
-         WHERE NOT EXISTS (SELECT 1 FROM plan_item x WHERE x.tenant_id = v_tenant AND x.plan_item_nama = s.nama)
+         WHERE NOT EXISTS (SELECT 1 FROM plan_item x WHERE x.instansi_id = v_instansi AND x.plan_item_nama = s.nama)
     ),
     metode AS (
         SELECT metode_id, row_number() OVER (ORDER BY metode_nama) - 1 AS idx, count(*) OVER () AS total
-          FROM md_metode WHERE tenant_id = v_tenant
+          FROM md_metode WHERE instansi_id = v_instansi
     )
     INSERT INTO plan_item (
         plan_item_id, plan_id, tenant_id, plan_item_nama, plan_item_pagu, plan_item_saldo, plan_item_status,
@@ -88,7 +89,7 @@ BEGIN
         plan_item_sumber_anggaran, plan_item_uraian, plan_item_tgl_mulai_pengadaan, plan_item_tgl_target_kontrak,
         plan_item_pic, created_by, updated_by, approved_by
     )
-    SELECT gen_random_uuid(), v_plan, v_tenant, t.nama, t.pagu, t.pagu, 'disetujui',
+    SELECT gen_random_uuid(), v_plan, v_instansi, t.nama, t.pagu, t.pagu, 'disetujui',
            'RUP-' || v_tahun || '-' || lpad((b.maks + t.rn)::text, 4, '0'), t.unit, v_jenis,
            (SELECT m.metode_id FROM metode m WHERE m.idx = (t.n - 1) % m.total LIMIT 1),
            t.volume, t.satuan, t.sumber, 'Data dummy untuk uji Procurement Request.',
@@ -145,16 +146,16 @@ BEGIN
     CREATE TEMP TABLE _new_pr (n int, request_id uuid, nomor text) ON COMMIT DROP;
     WITH base AS (
         SELECT COALESCE(MAX(NULLIF(substring(request_nomor FROM '(\d+)$'), '')::int), 0) AS maks
-          FROM request WHERE tenant_id = v_tenant AND request_nomor LIKE 'PR-' || v_tahun || '-%'
+          FROM request WHERE instansi_id = v_instansi AND request_nomor LIKE 'PR-' || v_tahun || '-%'
     ),
     todo AS (
         SELECT p.*, row_number() OVER (ORDER BY p.n) AS rn
           FROM _seed_pr p
-         WHERE NOT EXISTS (SELECT 1 FROM request x WHERE x.tenant_id = v_tenant AND x.request_judul = p.judul)
+         WHERE NOT EXISTS (SELECT 1 FROM request x WHERE x.instansi_id = v_instansi AND x.request_judul = p.judul)
     ),
     metode AS (
         SELECT metode_id, row_number() OVER (ORDER BY metode_nama) - 1 AS idx, count(*) OVER () AS total
-          FROM md_metode WHERE tenant_id = v_tenant
+          FROM md_metode WHERE instansi_id = v_instansi
     ),
     hps AS (
         SELECT pr AS n, SUM(qty * harga) AS total FROM _seed_pr_item GROUP BY pr
@@ -165,7 +166,7 @@ BEGIN
             request_deskripsi, request_hps, request_status, request_nomor, request_tanggal, request_pic,
             request_kategori, request_pagu, request_saldo_reserved, created_by, updated_by, approved_by
         )
-        SELECT gen_random_uuid(), v_tenant, o.organisasi_kode, o.organisasi_id,
+        SELECT gen_random_uuid(), v_instansi, o.organisasi_kode, o.organisasi_id,
                (SELECT m.metode_id FROM metode m WHERE m.idx = (t.n - 1) % m.total LIMIT 1), v_jenis, t.judul,
                'Data dummy untuk uji Procurement Request.', h.total, 'disetujui',
                'PR-' || v_tahun || '-' || lpad((b.maks + t.rn)::text, 4, '0'),
@@ -174,7 +175,7 @@ BEGIN
           FROM todo t
           CROSS JOIN base b
           JOIN hps h ON h.n = t.n
-          LEFT JOIN organisasi o ON o.tenant_id = v_tenant AND o.organisasi_kode = t.unit_kode
+          LEFT JOIN organisasi o ON o.tenant_id = v_instansi AND o.organisasi_kode = t.unit_kode
         RETURNING request_id, request_judul, request_nomor
     )
     INSERT INTO _new_pr SELECT p.n, i.request_id, i.request_nomor FROM ins i JOIN _seed_pr p ON p.judul = i.request_judul;
@@ -184,7 +185,7 @@ BEGIN
         request_id, tenant_id, request_target_pelaksanaan, request_jangka_waktu, request_jenis_kontrak,
         request_cara_pembayaran, created_by, updated_by
     )
-    SELECT r.request_id, v_tenant, 'Triwulan IV 2026', '60 hari kalender', 'harga-satuan',
+    SELECT r.request_id, v_instansi, 'Triwulan IV 2026', '60 hari kalender', 'harga-satuan',
            'Pembayaran bertahap setelah serah terima barang.', v_admin, v_admin
       FROM _new_pr r;
 
@@ -193,7 +194,7 @@ BEGIN
     WITH l AS (
         INSERT INTO request_lingkup (request_lingkup_id, tenant_id, request_id, request_lingkup_nama, request_lingkup_uraian,
                                      request_lingkup_urutan, created_by, updated_by)
-        SELECT gen_random_uuid(), v_tenant, r.request_id, 'Lingkup Utama', 'Rincian kebutuhan barang/jasa.', 1, v_admin, v_admin
+        SELECT gen_random_uuid(), v_instansi, r.request_id, 'Lingkup Utama', 'Rincian kebutuhan barang/jasa.', 1, v_admin, v_admin
           FROM _new_pr r
         RETURNING request_lingkup_id, request_id
     )
@@ -204,7 +205,7 @@ BEGIN
         request_lingkup_item_satuan, request_lingkup_item_harga_satuan, request_lingkup_item_subtotal,
         request_lingkup_item_urutan, created_by, updated_by
     )
-    SELECT gen_random_uuid(), v_tenant, nl.lingkup_id, i.nama, i.qty, i.satuan, i.harga, round(i.qty * i.harga, 2), i.urut, v_admin, v_admin
+    SELECT gen_random_uuid(), v_instansi, nl.lingkup_id, i.nama, i.qty, i.satuan, i.harga, round(i.qty * i.harga, 2), i.urut, v_admin, v_admin
       FROM _seed_pr_item i JOIN _new_lingkup nl ON nl.pr = i.pr;
     GET DIAGNOSTICS v_n_item = ROW_COUNT;
 

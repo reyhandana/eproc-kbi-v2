@@ -26,7 +26,8 @@ DECLARE
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'  -- v_schema_default — samakan dengan DB_PG_SCHEMA di apps/api/.env
     );
-    v_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
+    v_config_tenant uuid := 'a19e0000-0000-4000-8000-000000000001';
     v_gid text;
     v_actor text;
     v_alur uuid;
@@ -83,9 +84,9 @@ BEGIN
         INSERT INTO %1$I.md_alur (tenant_id, instansi_id, alur_nama, alur_keterangan, alur_flag, alur_active, alur_autofill, created_by, updated_by)
         SELECT %2$L::uuid, NULL, 'Onboarding Penyedia', 'Persetujuan bertahap onboarding penyedia: Kasubbag Pemilihan Penyedia → Kabag Pelaksanaan Pengadaan.',
                '["vendor_onboarding"]'::jsonb, 1, 0, %3$L, %3$L
-        WHERE NOT EXISTS (SELECT 1 FROM %1$I.md_alur WHERE tenant_id = %2$L::uuid AND alur_nama = 'Onboarding Penyedia')
-    $sql$, v_schema, v_tenant, v_actor);
-    EXECUTE format($sql$ SELECT alur_id FROM %I.md_alur WHERE tenant_id = %L::uuid AND alur_nama = 'Onboarding Penyedia' $sql$, v_schema, v_tenant) INTO v_alur;
+        WHERE NOT EXISTS (SELECT 1 FROM %1$I.md_alur WHERE instansi_id = %2$L::uuid AND alur_nama = 'Onboarding Penyedia')
+    $sql$, v_schema, v_instansi, v_actor);
+    EXECUTE format($sql$ SELECT alur_id FROM %I.md_alur WHERE tenant_id = %L::uuid AND alur_nama = 'Onboarding Penyedia' $sql$, v_schema, v_instansi) INTO v_alur;
     EXECUTE format($sql$
         INSERT INTO %1$I.md_alur_level
             (tenant_id, alur_id, alur_level_sort, alur_level_deskripsi, alur_step, jabatan_id, approval, edit_all, tembusan, sign,
@@ -98,7 +99,7 @@ BEGIN
         JOIN %1$I.jabatan j ON j.tenant_id = %2$L::uuid AND j.jabatan_nama = l.jabatan_nama
         WHERE %3$L IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM %1$I.md_alur_level x WHERE x.alur_id = %3$L::uuid AND x.alur_level_sort = l.urutan)
-    $sql$, v_schema, v_tenant, v_alur, v_actor);
+    $sql$, v_schema, v_instansi, v_alur, v_actor);
 
     -- 5) Hak akses.
     FOREACH v_gid IN ARRAY ARRAY['developer']

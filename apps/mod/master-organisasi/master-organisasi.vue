@@ -700,19 +700,16 @@ onMounted(async () => {
             <h1 class="pl-title">{{ pageTitle }}</h1>
           </div>
           <div class="pl-head-actions mo-head-actions">
-            <div v-if="showInstansiSelect" class="mo-instansi-pick">
-              <label for="mo-instansi" class="mo-instansi-pick__label">Instansi</label>
-              <Select
-                id="mo-instansi"
-                v-model="curInstansi"
-                :options="instansiOptions"
-                option-label="instansi_nama"
-                placeholder="Pilih instansi…"
-                size="small"
-                class="mo-instansi-select"
-                aria-label="Pilih instansi"
-              />
-            </div>
+            <Select
+              v-if="showInstansiSelect"
+              v-model="curInstansi"
+              :options="instansiOptions"
+              option-label="instansi_nama"
+              placeholder="Instansi"
+              size="small"
+              class="mo-instansi-select"
+              aria-label="Pilih instansi"
+            />
             <div class="mo-search" aria-label="Cari unit atau jabatan">
               <i class="pi pi-search mo-search__ico" aria-hidden="true"></i>
               <AutoComplete

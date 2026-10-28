@@ -42,6 +42,8 @@ const props = defineProps({
   toolbarFilters: { type: Array, default: () => [] },
   /** Label di kiri kontrol (inline); default stacked di atas. */
   formInline: { type: Boolean, default: false },
+  /** false = muat/CRUD tanpa picker jabatan aktif (`user_jabatan_id`). */
+  requireWorkContext: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['changed']);
@@ -64,7 +66,13 @@ const {
   loadJabatanOptions,
   setActiveUserJabatanId,
 } = useActorWorkContext(props.moduleId);
-provide('eprocWithWorkContext', withWorkContext);
+
+/** Payload API — dengan atau tanpa konteks jabatan aktif. */
+function apiPayload(payload = {}) {
+  return props.requireWorkContext ? withWorkContext(payload) : { ...payload };
+}
+
+provide('eprocWithWorkContext', apiPayload);
 
 /** Opsi Select jabatan aktif (multi penempatan). */
 const jabatanSelect = computed(() =>
@@ -336,7 +344,7 @@ async function loadSelectOptions() {
       props.moduleId,
       field.loadOption,
       field.loadAction || 'list',
-      withWorkContext({
+      apiPayload({
         page: 1,
         limit: field.loadLimit || 200,
         ...extra,
@@ -431,7 +439,7 @@ async function loadToolbarFilterOptions() {
   /** Payload ringkas data_list bila filter butuh opsi dari situ. */
   let dataPayload = null;
   if (needDataList) {
-    const res = await module(props.moduleId, 'data', 'list', withWorkContext({}));
+    const res = await module(props.moduleId, 'data', 'list', apiPayload({}));
     dataPayload = res.result ?? {};
   }
   for (const filter of props.toolbarFilters || []) {
@@ -451,7 +459,7 @@ async function loadToolbarFilterOptions() {
         props.moduleId,
         filter.loadOption,
         filter.loadAction || 'list',
-        withWorkContext({
+        apiPayload({
           page: 1,
           limit: filter.loadLimit || 200,
           ...(filter.loadExtra || {}),
@@ -484,7 +492,7 @@ async function loadList() {
       props.moduleId,
       props.option,
       'list',
-      withWorkContext({
+      apiPayload({
         page,
         limit: limit.value,
         keyword: appliedKeyword.value,
@@ -588,7 +596,7 @@ async function saveForm() {
   saving.value = true;
   try {
     const action = formMode.value === 'edit' ? 'update' : 'insert';
-    await module(props.moduleId, props.option, action, withWorkContext({ ...form.value }));
+    await module(props.moduleId, props.option, action, apiPayload({ ...form.value }));
     toast.success(formMode.value === 'edit' ? 'Data diperbarui.' : 'Data disimpan.');
     showForm.value = false;
     emit('changed');
@@ -609,7 +617,7 @@ async function handleDelete(row) {
       props.moduleId,
       props.option,
       'delete',
-      withWorkContext({ [props.pk]: row[props.pk] }),
+      apiPayload({ [props.pk]: row[props.pk] }),
     );
     toast.success('Data dihapus.');
     emit('changed');
@@ -640,15 +648,17 @@ function onChildChanged() {
 }
 
 onMounted(async () => {
-  const ok = await loadJabatanOptions();
-  if (!ok && workContextError.value) {
-    pageError.value = workContextError.value;
-    return;
+  if (props.requireWorkContext) {
+    const ok = await loadJabatanOptions();
+    if (!ok && workContextError.value) {
+      pageError.value = workContextError.value;
+      return;
+    }
   }
   await reloadAll();
 });
 
-defineExpose({ reload: reloadAll, withWorkContext });
+defineExpose({ reload: reloadAll, withWorkContext: apiPayload });
 </script>
 
 <template>
@@ -691,10 +701,10 @@ defineExpose({ reload: reloadAll, withWorkContext });
       </header>
 
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
-      <AppPageAlert v-else-if="workContextError">{{ workContextError }}</AppPageAlert>
+      <AppPageAlert v-else-if="requireWorkContext && workContextError">{{ workContextError }}</AppPageAlert>
 
       <section class="pl-filters">
-        <div v-if="needsJabatanPicker" class="pl-filter pl-filter--jabatan">
+        <div v-if="requireWorkContext && needsJabatanPicker" class="pl-filter pl-filter--jabatan">
           <label for="emp-filter-jabatan">Jabatan aktif</label>
           <Select
             id="emp-filter-jabatan"

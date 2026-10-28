@@ -14,11 +14,12 @@
 
 DO $$
 DECLARE
+    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(
         NULLIF(trim(current_setting('app.schema', true)), ''),
         'eproc'
     );
-    v_tenant uuid;
+    v_instansi uuid;
     v_actor text;
     v_jenis uuid;
     v_org uuid;
@@ -43,8 +44,8 @@ BEGIN
         RAISE EXCEPTION 'Tabel %.request tidak ditemukan.', v_schema;
     END IF;
 
-    SELECT tenant_id INTO v_tenant FROM organisasi LIMIT 1;
-    IF v_tenant IS NULL THEN
+    SELECT tenant_id INTO v_instansi FROM organisasi LIMIT 1;
+    IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Tidak ada organisasi (tenant) untuk seed.';
     END IF;
 
@@ -86,7 +87,7 @@ BEGIN
     CREATE TEMP TABLE _s216_old ON COMMIT DROP AS
     SELECT request_id
       FROM request
-     WHERE tenant_id = v_tenant
+     WHERE instansi_id = v_instansi
        AND (
             request_nomor LIKE 'PR-' || v_tahun || '-S216-%'
          OR request_judul LIKE '%[S216]%'
@@ -206,7 +207,7 @@ BEGIN
             request_punya_calon_vendor, created_by, updated_by, approved_by,
             created_at, updated_at
         )
-        SELECT gen_random_uuid(), v_tenant, s.unit_kode, s.org, s.metode, v_jenis,
+        SELECT gen_random_uuid(), v_instansi, s.unit_kode, s.org, s.metode, v_jenis,
                s.judul, s.deskripsi, round(s.qty * s.harga, 2), 'disetujui',
                'PR-' || v_tahun || '-S216-' || lpad(s.n::text, 2, '0'),
                s.tgl, 'Pemohon Seed S216', s.kategori, s.lokasi, s.sumber,
@@ -234,7 +235,7 @@ BEGIN
         request_id, tenant_id, request_target_pelaksanaan, request_jangka_waktu,
         request_jenis_kontrak, request_cara_pembayaran, created_by, updated_by
     )
-    SELECT p.request_id, v_tenant,
+    SELECT p.request_id, v_instansi,
            'Triwulan IV ' || v_tahun,
            '60 hari kalender',
            'harga-satuan',
@@ -248,7 +249,7 @@ BEGIN
             request_lingkup_id, tenant_id, request_id, request_lingkup_nama,
             request_lingkup_uraian, request_lingkup_urutan, created_by, updated_by
         )
-        SELECT gen_random_uuid(), v_tenant, p.request_id, s.lingkup,
+        SELECT gen_random_uuid(), v_instansi, p.request_id, s.lingkup,
                s.deskripsi, 1, v_actor, v_actor
           FROM _new_pr p
           JOIN _seed s ON s.n = p.n
@@ -266,7 +267,7 @@ BEGIN
         request_lingkup_item_harga_satuan, request_lingkup_item_subtotal,
         request_lingkup_item_urutan, created_by, updated_by
     )
-    SELECT gen_random_uuid(), v_tenant, nl.lingkup_id,
+    SELECT gen_random_uuid(), v_instansi, nl.lingkup_id,
            s.item_nama, s.item_spes,
            s.qty, s.satuan, s.harga, round(s.qty * s.harga, 2),
            1, v_actor, v_actor

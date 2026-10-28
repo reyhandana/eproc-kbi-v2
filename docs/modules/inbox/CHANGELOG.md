@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29
+
+### Changed
+- Kotak masuk di-scope `user_id` saja: lensa unit/vendor dari akun login, jejak baca tanpa filter instansi actor.
+- Tidak memakai `user_jabatan_id` / picker jabatan; `instansi_id` jejak baca diambil dari baris berita.
+
 ## 2026-10-28 — padding kolom judul
 
 ### Fixed
