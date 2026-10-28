@@ -131,9 +131,10 @@ export async function aanwijzingGet(knex: Knex, ctx: AanwijzingCtx, params: Reco
         throw errValidate(AANWIJZING_MSG.TAHAP_NOT_FOUND);
     }
     const vendorActor = await isVendorActor(knex, ctx.userId);
+    /** ID vendor login; null bila actor internal. */
+    const ownId = vendorActor ? await requireOwnVendorId(knex, ctx.userId) : null;
     // Own-data: penyedia hanya boleh membuka tahap paket yang ia ikuti (undangan/apply).
-    if (vendorActor) {
-        const ownId = await requireOwnVendorId(knex, ctx.userId);
+    if (vendorActor && ownId) {
         const ikut = await knex('tender_undangan')
             .where({ paket_id: tahap.paket_id, vendor_id: ownId, instansi_id: tenantId })
             .first('vendor_id');
@@ -179,17 +180,18 @@ export async function aanwijzingGet(knex: Knex, ctx: AanwijzingCtx, params: Reco
         [mid, tenantId, tahap.paket_id, tenantId, tahap.paket_id, mid],
     );
     let hadir = (peserta.rows ?? []) as Record<string, unknown>[];
-    if (vendorActor) {
+    if (vendorActor && ownId) {
         hadir = hadir.filter((r) => String(r.vendor_id) === ownId);
     }
 
     let forumQ = knex('aanwijzing_tanya_jawab as tj')
         .leftJoin('vendor as v', 'v.vendor_id', 'tj.vendor_id')
         .where({ 'tj.aanwijzing_id': mid, 'tj.instansi_id': tenantId });
-    if (vendorActor) {
+    if (vendorActor && ownId) {
         // Penyedia melihat pertanyaannya sendiri dan butir yang sudah difinalisasi.
+        const vendorId = ownId;
         forumQ = forumQ.andWhere((b) => {
-            void b.where('tj.vendor_id', ownId).orWhere('tj.aanwijzing_final', true);
+            void b.where('tj.vendor_id', vendorId).orWhere('tj.aanwijzing_final', true);
         });
     }
     const forum = await forumQ.orderBy('tj.created_at', 'asc').select(
