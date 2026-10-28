@@ -1,5 +1,10 @@
 # CHANGELOG: stage-aanwijzing-process
 
+## 2026-10-28 — perbaikan deklarasi Tutup Sesi
+
+### Fixed
+- Deklarasi `async function onTutupSesi()` yang hilang di Vue (badan handler ada di tingkat modul → Vite gagal compile `'return' outside of function`).
+
 ## 2026-10-23 — berita acara setelah sesi ditandai selesai
 
 ### Added

@@ -150,4 +150,14 @@ Task 2: complete (home-approver, SQL 426, Important: no swallow pending; aktivit
 Minor carry: beban double-count; truncated entity_id titles; Lihat semua always request-approval; deep-link to request/plan not approval modules
 Task 3: complete (home-approver-pengadaan, SQL 429 after 427/428 collision, review Approved)
 Minor carry: akses cepat procurement-paket-view tanpa PK
-Task 4: in progress
+Task 4: complete (home-legal, SQL 430, review Approved; picklist action_id aligned to picklist_user_instansi across home-*)
+Minor carry: selesai_tahun via updated_at; aktivitas scopedContract fallback
+Task 5: complete (home-executive, SQL 431, scopedPaket uses p.tenant_id, review r2 Approved)
+Minor carry: aktivitas paket still joins organisasi; UTC year
+Task 6: complete (home-developer, SQL 432, review Approved)
+Minor carry: beban complete inverted; UTC activity labels
+Task 7: complete (home-admin, SQL 433, review Approved)
+Minor carry: beban complete inverted
+Task 8: complete (SQL 434 first-load + catalog + SPEC, review Approved)
+Status: CODE COMPLETE — await SQL 425, 426, 429–434 confirm
+Minor carry (wave): beban complete inverted; UTC year; akses cepat empty PK; folder-catalog 23 pre-existing gaps

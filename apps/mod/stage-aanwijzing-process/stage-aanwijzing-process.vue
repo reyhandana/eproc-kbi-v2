@@ -350,6 +350,7 @@ async function onTandaiSelesai() {
 }
 
 /** Tutup sesi: forum terkunci untuk semua orang, waktu tutup tercatat (tidak dapat dibuka lagi). */
+async function onTutupSesi() {
   if (!aw.value?.aanwijzing_id) return;
   const ok = await swal.confirm(
     'Tutup sesi E-Aanwijzing?',

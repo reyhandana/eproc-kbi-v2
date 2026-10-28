@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-28 — padding kolom judul
+
+### Fixed
+- Padding kiri kolom Judul di daftar kotak masuk diperlebar agar titik status dan judul tidak menempel tepi kartu.
+
 ## 2026-10-28 — tenant portal penyedia
 
 ### Changed

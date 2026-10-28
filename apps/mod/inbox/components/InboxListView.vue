@@ -318,9 +318,10 @@ onMounted(() => { void load(); });
                     striped-rows
                     :loading="loading"
                     removable-sort
+                    class="pl-table"
                     @sort="onSort"
                 >
-                    <Column header="Judul" field="judul" sortable style="min-width: 18rem">
+                    <Column header="Judul" field="judul" sortable header-class="in-col-judul" body-class="in-col-judul" style="min-width: 18rem">
                         <template #body="{ data }">
                             <button type="button" class="pl-title-link" :class="{ 'in-unread': !data.sudah_dibaca }" @click="openRow(data)">
                                 <span v-if="!data.sudah_dibaca" class="in-dot" aria-hidden="true"></span>

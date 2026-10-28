@@ -64,6 +64,14 @@
 .module-inbox .pl-search { flex: 1 1 14rem; }
 .module-inbox .pl-card { background: var(--drc-surface); border: 1px solid var(--drc-border); border-radius: 0.7rem; overflow: hidden; }
 .module-inbox .pl-table-scroll { overflow-x: auto; }
+.module-inbox .pl-table { font-size: 0.85rem; }
+.module-inbox .pl-table .p-datatable-column-header-content { font-weight: 700; }
+.module-inbox .pl-table.p-datatable .p-datatable-thead > tr > th { padding: 0.7rem 0.75rem; }
+.module-inbox .pl-table.p-datatable .p-datatable-tbody > tr > td { padding: 0.7rem 0.75rem; vertical-align: middle; }
+.module-inbox .pl-table.p-datatable .p-datatable-thead > tr > th.in-col-judul,
+.module-inbox .pl-table.p-datatable .p-datatable-tbody > tr > td.in-col-judul {
+  padding-left: 1.25rem;
+}
 .module-inbox .pl-title-link { display: inline-flex; gap: 0.35rem; align-items: center; padding: 0; border: 0; background: none; color: var(--drc-primary); font-weight: 650; cursor: pointer; text-align: left; }
 .module-inbox .in-unread { font-weight: 750; }
 .module-inbox .in-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--drc-primary); flex: 0 0 auto; }
