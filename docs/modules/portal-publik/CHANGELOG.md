@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-29
+
+### Changed
+
+- Halaman `/front`: kontak topbar dan footer — email `info@integraindonesia.co.id`, telp `0274-5304851`, alamat Cokro Square Yogyakarta (Integra Indonesia).
+- Footer: teks disclaimer «UI prototype — data ilustratif» dihapus.
+
 ## 2026-10-28
 
 ### Changed

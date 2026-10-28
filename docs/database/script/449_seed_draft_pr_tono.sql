@@ -35,6 +35,7 @@ DECLARE
     v_item_id uuid := 'a4490000-0000-4000-8000-000000000030';
 
     n_del int := 0;
+    r record;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = v_schema) THEN
         RAISE EXCEPTION 'Schema % tidak ditemukan.', v_schema;
@@ -89,9 +90,61 @@ BEGIN
         RAISE EXCEPTION 'Master jenis pengadaan untuk instansi % belum ada.', v_instansi;
     END IF;
 
+    -- Hapus approval/workflow sebelum DELETE request (hindari timeline yatim bila request_id/nomor dipakai ulang).
+    FOR r IN
+        SELECT request_id FROM request
+         WHERE request_id::text LIKE 'a4490000-0000-4000-8000-%'
+            OR (user_id = v_tono AND request_nomor LIKE 'PR-' || v_tahun || '-S449-%')
+            OR (user_id = v_tono AND request_nomor = 'PR-' || v_tahun || '-9001')
+    LOOP
+        CREATE TEMP TABLE _449_wf ON COMMIT DROP AS
+        SELECT i.id FROM workflow_instances i WHERE i.entity_id = r.request_id::text;
+        IF EXISTS (SELECT 1 FROM _449_wf) THEN
+            DELETE FROM workflow_decisions d
+             USING workflow_tasks t, _449_wf w
+             WHERE d.task_id = t.id AND t.instance_id = w.id;
+            DELETE FROM workflow_tasks t USING _449_wf w WHERE t.instance_id = w.id;
+            DELETE FROM workflow_execution_tokens x USING _449_wf w WHERE x.instance_id = w.id;
+            DELETE FROM workflow_instance_edges e USING _449_wf w WHERE e.instance_id = w.id;
+            DELETE FROM workflow_instance_nodes n USING _449_wf w WHERE n.instance_id = w.id;
+            DELETE FROM workflow_route_decisions rd USING _449_wf w WHERE rd.instance_id = w.id;
+            IF to_regclass(format('%I.workflow_adhoc_requests', v_schema)) IS NOT NULL THEN
+                DELETE FROM workflow_adhoc_requests a USING _449_wf w WHERE a.instance_id = w.id;
+            END IF;
+            DELETE FROM workflow_inbox_receipts ir
+             WHERE ir.event_id IN (
+                SELECT o.id FROM workflow_outbox_events o JOIN _449_wf w ON o.aggregate_id = w.id
+             );
+            DELETE FROM workflow_outbox_events o USING _449_wf w WHERE o.aggregate_id = w.id;
+            DELETE FROM workflow_audit_logs al USING _449_wf w WHERE al.instance_id = w.id;
+            DELETE FROM workflow_instances i USING _449_wf w WHERE i.id = w.id;
+        END IF;
+        DROP TABLE IF EXISTS _449_wf;
+
+        IF to_regclass(format('%I.approval_tautan_publik', v_schema)) IS NOT NULL THEN
+            DELETE FROM approval_tautan_publik tp
+             WHERE tp.approval_tugas_id IN (
+                SELECT t.approval_tugas_id
+                  FROM approval_tugas t
+                  JOIN approval_instance i ON i.approval_instance_id = t.approval_instance_id
+                 WHERE i.approval_instance_tipe_dokumen = 'request'
+                   AND i.approval_instance_dokumen_id = r.request_id::text
+             );
+        END IF;
+        DELETE FROM approval_tugas t
+         USING approval_instance i
+         WHERE t.approval_instance_id = i.approval_instance_id
+           AND i.approval_instance_tipe_dokumen = 'request'
+           AND i.approval_instance_dokumen_id = r.request_id::text;
+        DELETE FROM approval_instance
+         WHERE approval_instance_tipe_dokumen = 'request'
+           AND approval_instance_dokumen_id = r.request_id::text;
+    END LOOP;
+
     DELETE FROM request
      WHERE request_id::text LIKE 'a4490000-0000-4000-8000-%'
-        OR (user_id = v_tono AND request_nomor LIKE 'PR-' || v_tahun || '-S449-%');
+        OR (user_id = v_tono AND request_nomor LIKE 'PR-' || v_tahun || '-S449-%')
+        OR (user_id = v_tono AND request_nomor = 'PR-' || v_tahun || '-9001');
     GET DIAGNOSTICS n_del = ROW_COUNT;
 
     INSERT INTO request (
