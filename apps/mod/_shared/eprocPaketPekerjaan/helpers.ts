@@ -22,6 +22,7 @@ export const PP_MSG = {
     PERSYARATAN: 'Persyaratan wajib belum lengkap',
     BERKAS_INVALID: 'Berkas persyaratan tidak valid. Unggah ulang berkas Anda.',
     DOKUMEN_PROFIL: 'Dokumen profil yang dipilih tidak ditemukan.',
+    DOKUMEN_BELUM_DAPAT: 'Dokumen profil ini belum dapat dipakai. Perbaiki dulu di profil.',
     TIDAK_BOLEH_APPLY: 'Apply tidak diizinkan untuk paket ini.',
 } as const;
 

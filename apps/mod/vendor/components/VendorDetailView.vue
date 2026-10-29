@@ -14,6 +14,8 @@ import ApprovalTimeline from './ApprovalTimeline.vue';
 import RefStatusTag from './RefStatusTag.vue';
 import UserAvatar from './UserAvatar.vue';
 import VendorAvatar from './VendorAvatar.vue';
+import VendorDokumenRiwayat from '../../_shared/VendorDokumenRiwayat.vue';
+import { reviewStatusLabel } from '../../_shared/eprocVendorDokumenUi.js';
 import { canDeleteStatus, canEditStatus, canSubmitStatus } from './vendorStatus.js';
 
 // ============================================================
@@ -40,7 +42,7 @@ const emit = defineEmits(['back', 'edit', 'submit', 'delete', 'verify-approve', 
 // ============================================================
 // RBAC modul ini + form entry, formatter tampilan
 const { can } = useRbac(props.moduleId);
-const { can: canEntry } = useRbac('vendor-edit');
+const { can: canEntry } = useRbac('vendor-profile-edit');
 const { formatDate, formatRupiah } = useUtils();
 
 // ============================================================
@@ -60,7 +62,7 @@ const isOwn = computed(() => Boolean(props.row.is_own_data));
 const perorangan = computed(() => v.value.vendor_tipe === 'perorangan');
 
 /** Ubah hanya bila status mengizinkan dan akun punya hak entry. */
-const showEdit = computed(() => canEntry('vendor_update') && canEditStatus(status.value, !isOwn.value));
+const showEdit = computed(() => canEntry('staff_update') && canEditStatus(status.value, !isOwn.value));
 
 /** Aksi menu Proses Lanjutan menurut status + hak akses. */
 const menuItems = computed(() => {
@@ -115,6 +117,14 @@ const skor = computed(() => props.row.skor ?? []);
 const tiket = computed(() => props.row.tiket ?? []);
 const blacklist = computed(() => props.row.blacklist ?? []);
 const riwayat = computed(() => props.row.riwayat ?? []);
+/** Versi dokumen yang panel riwayatnya terbuka. */
+const riwayatId = ref('');
+/** Judul riwayat dari nama jenis versi yang dipilih. */
+const riwayatJudul = computed(() => {
+  const doc = dokumen.value.find((d) => d.vendor_dokumen_id === riwayatId.value);
+  const nama = doc?.jenis_nama || doc?.vendor_dokumen_jenis || 'dokumen';
+  return doc ? `Riwayat ${nama}` : '';
+});
 
 /** Alasan penolakan/pengembalian verifikasi terakhir (status Ditolak atau Draft hasil revisi). */
 const alasanTolak = computed(() => {
@@ -299,10 +309,11 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
               <Column field="vendor_dokumen_nomor" header="Nomor NIB" />
               <Column field="vendor_dokumen_pemberi" header="Pemberi Izin" />
               <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-            <Column header="Aksi" style="width: 5rem">
+              <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+              <Column header="Aksi" style="width: 6rem">
                 <template #body="{ data }">
                   <a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
-                  <span v-else class="pl-sub">—</span>
+                  <button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_nomor || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button>
                 </template>
               </Column>
             </DataTable>
@@ -312,13 +323,14 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
           <div class="pl-table-scroll">
             <DataTable :value="dokIzin" data-key="vendor_dokumen_id" size="small">
               <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada izin.</p></div></template>
-              <Column field="vendor_dokumen_jenis" header="Jenis" />
+              <Column header="Jenis"><template #body="{ data }"><span>{{ data.jenis_nama || data.vendor_dokumen_jenis }}</span></template></Column>
               <Column field="vendor_dokumen_nomor" header="Nomor" />
               <Column header="Berlaku s.d."><template #body="{ data }">{{ tgl(data.vendor_dokumen_berlaku_sampai) }}</template></Column>
-            <Column header="Aksi" style="width: 5rem">
+              <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+              <Column header="Aksi" style="width: 6rem">
                 <template #body="{ data }">
                   <a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
-                  <span v-else class="pl-sub">—</span>
+                  <button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'izin'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button>
                 </template>
               </Column>
             </DataTable>
@@ -328,19 +340,21 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
             <div class="pl-table-scroll">
               <DataTable :value="dokAkta" data-key="vendor_dokumen_id" size="small">
                 <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada akta.</p></div></template>
-                <Column field="vendor_dokumen_jenis" header="Jenis" />
+                <Column header="Jenis"><template #body="{ data }"><span>{{ data.jenis_nama || data.vendor_dokumen_jenis }}</span></template></Column>
                 <Column field="vendor_dokumen_nomor" header="Nomor" />
                 <Column field="vendor_dokumen_pemberi" header="Notaris" />
                 <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-              <Column header="Aksi" style="width: 5rem">
+                <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+                <Column header="Aksi" style="width: 6rem">
                 <template #body="{ data }">
                   <a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
-                  <span v-else class="pl-sub">—</span>
+                  <button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'akta'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button>
                 </template>
               </Column>
             </DataTable>
             </div>
           </template>
+          <VendorDokumenRiwayat :reviews="row.dokumen_review || []" :dokumen-id="riwayatId" :judul="riwayatJudul" />
         </section>
 
         <section v-if="!perorangan" class="pl-d-card">

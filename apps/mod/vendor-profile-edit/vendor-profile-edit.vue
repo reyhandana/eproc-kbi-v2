@@ -25,6 +25,8 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
+import VendorDokumenRiwayat from '../_shared/VendorDokumenRiwayat.vue';
+import { canAddCatalog, jenisOptionsFor, reviewStatusLabel, withJenisField } from '../_shared/eprocVendorDokumenUi.js';
 import RefStatusTag from './components/RefStatusTag.vue';
 import { CURRENCY_OPTIONS, KATEGORI_OPTIONS, KLASIFIKASI_OPTIONS, ROW_TABS, TAB_ORDER } from './components/rowTabs.js';
 import { evaluateForm, validateForSave, visibleSections } from './form-rules.ts';
@@ -47,8 +49,18 @@ const MODULE_ID = 'vendor-profile-edit';
 // Dispatcher API + RBAC + toast + konfirmasi + formatter + store tab
 const { module, moduleWithFiles } = useApi();
 const { can } = useRbac(MODULE_ID);
+/** Tim pengadaan/admin: action `staff_*` menyimpan langsung (bukan alur penyedia). */
+const staffLangsung = computed(() => can('staff_update'));
+
+/** Option tulis: penyedia tetap `vendor*`, pengadaan memakai `staff*`. */
+function writeOption(option) {
+  if (!staffLangsung.value) return option;
+  if (option === 'vendor') return 'staff';
+  if (String(option).startsWith('vendor_')) return `staff_${String(option).slice('vendor_'.length)}`;
+  return option;
+}
 const toast = useToast();
-const { confirmDelete } = useSwal();
+const { confirm, confirmDelete } = useSwal();
 const { formatUserFacingError, formatDate, formatRupiah } = useUtils();
 const modulesStore = useModulesStore();
 
@@ -118,6 +130,8 @@ const kbliList = ref([]);
 
 /** Dialog baris generik: tab aktif, mode, isian, dan baris yang diubah. */
 const rowDialog = reactive({ visible: false, tab: null, editing: null, values: {}, error: '', fileSize: {} });
+/** Versi dokumen yang riwayat tinjauannya dibuka. */
+const riwayatId = ref('');
 
 /** Opsi Select kecil. */
 const TIPE_OPTIONS = [
@@ -194,11 +208,14 @@ const dialogTitle = computed(() => {
   if (!def) return '';
   return rowDialog.editing ? `Ubah ${def.title}` : def.addLabel;
 });
-/** Isian dialog yang berlaku untuk mode tambah/ubah. */
+/** Isian dialog yang berlaku untuk mode tambah/ubah. Jenis berkas diambil dari katalog. */
 const dialogFields = computed(() => {
   const def = ROW_TABS[rowDialog.tab];
   if (!def) return [];
-  return def.fields.filter((f) => (rowDialog.editing ? !f.createOnly : !f.editOnly));
+  const fields = def.fields.filter((f) => (rowDialog.editing ? !f.createOnly : !f.editOnly));
+  if (!def.kategori) return fields;
+  const options = jenisOptionsFor(bundle.value?.jenis_kelengkapan, def.kategori, bundle.value?.dokumen);
+  return withJenisField(fields, options, Boolean(rowDialog.editing));
 });
 
 /** Isian biasa (kartu Informasi) dan isian berkas (kartu Dokumen Pendukung) pada dialog. */
@@ -271,7 +288,7 @@ function fromIso(val) {
 
 /** Sel tabel menurut jenis kolom (tanggal, rupiah, teks). */
 function cell(row, col) {
-  const v = col.fn ? col.fn(row) : row[col.field];
+  const v = col.field === 'vendor_dokumen_jenis' ? row.jenis_nama || row.vendor_dokumen_jenis : col.fn ? col.fn(row) : row[col.field];
   if (v == null || v === '') return '—';
   if (col.type === 'date') return formatDate(v, 'DMY');
   if (col.type === 'rupiah') return formatRupiah(Number(v));
@@ -332,7 +349,7 @@ async function uploadFile(key, purpose, file, onDone) {
   }
   uploadingKey.value = key;
   try {
-    const res = await moduleWithFiles(MODULE_ID, 'vendor', 'file_upload', { vendor_id: vendorId.value, purpose }, { file });
+    const res = await moduleWithFiles(MODULE_ID, writeOption('vendor'), 'file_upload', { vendor_id: vendorId.value, purpose }, { file });
     const out = res?.result?.result ?? res?.result ?? res;
     onDone(String(out?.url ?? ''), file);
     toast.success(res?.message || 'Berkas diunggah.');
@@ -446,9 +463,9 @@ async function persist() {
       formError.value = 'Data perusahaan belum ada. Hubungi pengelola pengadaan.';
       return false;
     }
-    await module(MODULE_ID, 'vendor', 'update', { ...identitasPayload(), vendor_id: vendorId.value });
+    await module(MODULE_ID, writeOption('vendor'), 'update', { ...identitasPayload(), vendor_id: vendorId.value });
     if (vendorId.value) {
-      await module(MODULE_ID, 'vendor_alamat', 'save', { vendor_id: vendorId.value, alamat: { kantor: alamat.kantor, gudang: alamat.gudang } });
+      await module(MODULE_ID, writeOption('vendor_alamat'), 'save', { vendor_id: vendorId.value, alamat: { kantor: alamat.kantor, gudang: alamat.gudang } });
       await reload();
     }
     notifySaved(false);
@@ -497,15 +514,21 @@ function buildDialogValues(def, row) {
 
 /** Penyedia Aktif yang mengubah datanya sendiri (kebijakan: data kritis → verifikasi ulang). */
 const activeOwnVendor = computed(() => Boolean(bundle.value?.is_own_data) && bundle.value?.vendor?.vendor_status === 'active');
-/** Tab data kritis (legalitas) — mengubahnya mengembalikan status ke Draft. */
-const CRITICAL_TABS = ['nib', 'izin', 'akta', 'manajerial', 'pajak', 'keuangan'];
 
 /** Buka dialog tambah/ubah baris; penyedia Aktif diminta konfirmasi dulu untuk tab data kritis. */
 async function openRowDialog(tabId, row = null) {
-  if (activeOwnVendor.value && CRITICAL_TABS.includes(tabId)) {
+  if (!staffLangsung.value && activeOwnVendor.value && tabId === 'manajerial') {
     const ok = await confirm(
       'Ubah data legalitas?',
-      'Mengubah data ini mengembalikan status penyedia ke Draft dan perlu diverifikasi ulang sebelum dapat mengikuti pengadaan.',
+      'Mengubah data pengurus mengembalikan status penyedia ke Draft dan perlu diverifikasi ulang sebelum dapat mengikuti pengadaan.',
+      'Ya, lanjutkan',
+    );
+    if (!ok) return;
+  }
+  if (!staffLangsung.value && activeOwnVendor.value && ['nib', 'izin', 'akta', 'pajak', 'keuangan'].includes(tabId)) {
+    const ok = await confirm(
+      'Simpan versi baru?',
+      'Penyedia tetap aktif. Versi baru menunggu tinjauan. Versi yang sudah disetujui tetap berlaku sampai versi baru disetujui.',
       'Ya, lanjutkan',
     );
     if (!ok) return;
@@ -543,11 +566,18 @@ async function saveRow() {
     else payload[f.key] = v;
   }
   if (def.kategori) payload.vendor_dokumen_kategori = def.kategori;
+  const picked = (bundle.value?.jenis_kelengkapan ?? []).find((t) => t.vendor_requirement_type_id === payload.requirement_type_id);
+  if (picked) {
+    payload.vendor_dokumen_jenis = picked.nama;
+    payload.vendor_dokumen_kategori = picked.kategori || def.kategori;
+  } else if (rowDialog.editing?.requirement_type_id) {
+    payload.requirement_type_id = rowDialog.editing.requirement_type_id;
+  }
   if (rowDialog.editing) payload[def.pk] = rowDialog.editing[def.pk];
   rowDialog.error = '';
   saving.value = true;
   try {
-    const res = await module(MODULE_ID, def.entity, rowDialog.editing ? 'update' : 'insert', payload);
+    const res = await module(MODULE_ID, writeOption(def.entity), rowDialog.editing ? 'update' : 'insert', payload);
     toast.success(res?.message || 'Tersimpan.');
     rowDialog.visible = false;
     await reload();
@@ -565,7 +595,7 @@ async function removeRow(tabId, row) {
   const ok = await confirmDelete('Hapus data ini?', 'Data yang dihapus tidak dapat dikembalikan.');
   if (!ok) return;
   try {
-    const res = await module(MODULE_ID, def.entity, 'delete', { vendor_id: vendorId.value, [def.pk]: row[def.pk] });
+    const res = await module(MODULE_ID, writeOption(def.entity), 'delete', { vendor_id: vendorId.value, [def.pk]: row[def.pk] });
     toast.success(res?.message || 'Dihapus.');
     await reload();
     notifySaved(false);
@@ -606,7 +636,7 @@ async function openKbli() {
 async function saveKbli(next) {
   saving.value = true;
   try {
-    await module(MODULE_ID, 'vendor', 'update', { vendor_id: vendorId.value, vendor_kbli: next });
+    await module(MODULE_ID, writeOption('vendor'), 'update', { vendor_id: vendorId.value, vendor_kbli: next });
     kbliList.value = next;
     showKbli.value = false;
     await reload();
@@ -665,9 +695,6 @@ watch(
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
       <div v-if="loading" class="re-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
       <Message v-if="formError" severity="error" :closable="false">{{ formError }}</Message>
-      <Message v-if="activeOwnVendor" severity="warn" :closable="false">
-        Penyedia Anda berstatus Aktif. Mengubah data legalitas (nama, NPWP, NIB/KBLI, izin, akta, manajerial, laporan pajak/keuangan, dan berkas dokumen) mengembalikan status ke Draft dan perlu diverifikasi ulang. Perubahan kontak, alamat, rekening, PIC, pengalaman, serta logo/KOP langsung tersimpan.
-      </Message>
       <Message v-if="!editable" severity="info" :closable="false">
         Data penyedia sedang diverifikasi atau tidak dapat diubah pada status ini.
       </Message>
@@ -830,7 +857,7 @@ watch(
             <section class="pld-card">
               <div class="ve-toolbar">
                 <h2 class="pld-card-title m-0"><i :class="activeRowTab.icon" aria-hidden="true"></i>{{ activeRowTab.title }}</h2>
-                <Button v-if="canMutate(activeRowTab, 'insert')" class="ml-auto" :label="activeRowTab.addLabel" icon="pi pi-plus" size="small" @click="openRowDialog(activeTab)" />
+                <Button v-if="canMutate(activeRowTab, 'insert') && (!activeRowTab.kategori || canAddCatalog(bundle?.jenis_kelengkapan, activeRowTab.kategori, bundle?.dokumen))" class="ml-auto" :label="activeRowTab.addLabel" icon="pi pi-plus" size="small" @click="openRowDialog(activeTab)" />
               </div>
               <div class="pl-table-scroll">
                 <DataTable :value="rowsOf(activeTab)" :data-key="activeRowTab.pk" size="small">
@@ -838,10 +865,16 @@ watch(
                   <Column v-for="col in activeRowTab.columns" :key="col.label" :header="col.label">
                     <template #body="{ data }">{{ cell(data, col) }}</template>
                   </Column>
+                  <Column v-if="activeRowTab.kategori" header="Status">
+                    <template #body="{ data }">
+                      <span class="pl-name">{{ reviewStatusLabel(data.review_status) }}</span>
+                    </template>
+                  </Column>
                   <Column header="Aksi" style="width: 8rem">
                     <template #body="{ data }">
                       <div class="ve-actions">
                         <a v-if="fileHref(rowFile(activeRowTab, data))" :href="fileHref(rowFile(activeRowTab, data))" target="_blank" rel="noopener noreferrer" class="p-button p-component p-button-icon-only p-button-text p-button-rounded p-button-sm" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
+                        <Button v-if="activeRowTab.kategori" icon="pi pi-history" text rounded size="small" :aria-label="`Riwayat ${cell(data, { field: 'vendor_dokumen_jenis' })}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id" />
                         <Button v-if="canMutate(activeRowTab, 'update')" icon="pi pi-pencil" text rounded size="small" aria-label="Ubah data" @click="openRowDialog(activeTab, data)" />
                         <Button v-if="canMutate(activeRowTab, 'delete')" icon="pi pi-trash" severity="danger" text rounded size="small" aria-label="Hapus data" @click="removeRow(activeTab, data)" />
                       </div>
@@ -849,6 +882,7 @@ watch(
                   </Column>
                 </DataTable>
               </div>
+              <VendorDokumenRiwayat v-if="activeRowTab.kategori && rowsOf(activeTab).some((d) => d.vendor_dokumen_id === riwayatId)" :reviews="bundle?.dokumen_review || []" :dokumen-id="riwayatId" />
             </section>
 
             <!-- KBLI (khusus tab NIB) -->

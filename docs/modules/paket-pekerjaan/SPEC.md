@@ -16,7 +16,7 @@ Antarmuka **penyedia** untuk melihat paket **tender terbuka yang sedang diumumka
 
 ### Apply (wizard)
 Aturan boleh-apply (`resolveApplyState`, dites): belum terdaftar, paket diumumkan, metode terbuka, KBLI cocok, vendor `active`, tidak ada `vendor_blacklist` aktif, dan — bila paket punya tahap Pengumuman — pengumuman `diterbitkan` dan `mulai ≤ sekarang ≤ batas akhir`.
-Langkah: Pengumuman → Persyaratan (tiap persyaratan terpilih: unggah berkas / pilih dokumen profil `vendor_dokumen` / pernyataan; yang wajib harus terpenuhi) → Pakta Integritas (teks berversi `PAKTA_VERSI`) → Konfirmasi.
+Langkah: Pengumuman → Persyaratan (tiap persyaratan terpilih: unggah berkas / pilih dokumen profil `vendor_dokumen` / pernyataan; yang wajib harus terpenuhi) → Pakta Integritas (teks berversi `PAKTA_VERSI`) → Konfirmasi. Dokumen profil berstatus menunggu tinjauan atau sudah disetujui boleh dilampirkan. Dokumen yang ditolak atau diminta revisi tidak bisa dipakai sampai diperbaiki.
 `apply.dokumen_upload` menyimpan berkas ke `vendor/{vendor_id}/` (`vendorFileStorage`). `apply.submit` memvalidasi ulang semuanya di server (berkas harus milik folder penyedia sendiri) lalu, dalam satu transaksi, menulis `tender_undangan` (sumber `apply`), `paket_apply`, `paket_apply_dokumen`, dan audit; notifikasi non-kritis ke PIC paket. Apply ganda ditolak (UNIQUE `(paket_id, vendor_id)`).
 
 ### Tab Paket Saya

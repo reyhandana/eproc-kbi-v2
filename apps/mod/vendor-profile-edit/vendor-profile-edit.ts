@@ -26,6 +26,17 @@ import {
     type Ctx,
 } from '../_shared/eprocVendorService.js';
 
+/** Mode simpan: action penyedia vs action tim pengadaan. */
+type SaveMode = 'workflow' | 'langsung';
+
+/** Salin payload dan kunci mode di server (bukan dari klien). */
+function withSaveMode(params: Record<string, unknown>, mode: SaveMode): Record<string, unknown> {
+    const next = { ...params };
+    delete next.save_mode;
+    next.save_mode = mode;
+    return next;
+}
+
 /** Handler form vendor-profile-edit. */
 export async function handle(
     knex: Knex,
@@ -37,51 +48,96 @@ export async function handle(
     const key = `${option}_${action}`;
     await ctx.authorize(ctx.moduleId, key);
 
+    const workflow = (area: Parameters<typeof withVendorEditPolicy>[2], fn: () => Promise<unknown>) =>
+        withVendorEditPolicy(knex, ctx, area, withSaveMode(params, 'workflow'), fn);
+    const pWorkflow = withSaveMode(params, 'workflow');
+    const pLangsung = withSaveMode(params, 'langsung');
+
     switch (key) {
         case 'data_list':
             return dataList(knex, ctx);
         case 'vendor_get':
             return vendorGet(knex, ctx, params);
-        case 'vendor_insert':
-            return vendorInsert(knex, ctx, params);
-        case 'vendor_update':
-            return vendorUpdate(knex, ctx, params);
-        case 'vendor_alamat_save':
-            return withVendorEditPolicy(knex, ctx, 'alamat', params, () => vendorAlamatSave(knex, ctx, params));
-        case 'vendor_pic_insert':
-            return withVendorEditPolicy(knex, ctx, 'pic', params, () => vendorPicInsert(knex, ctx, params));
-        case 'vendor_pic_update':
-            return withVendorEditPolicy(knex, ctx, 'pic', params, () => vendorPicUpdate(knex, ctx, params));
-        case 'vendor_pic_delete':
-            return withVendorEditPolicy(knex, ctx, 'pic', params, () => vendorPicDelete(knex, ctx, params));
-        case 'vendor_dokumen_insert':
-            return withVendorEditPolicy(knex, ctx, 'dokumen', params, () => vendorDokumenInsert(knex, ctx, params));
-        case 'vendor_dokumen_update':
-            return withVendorEditPolicy(knex, ctx, 'dokumen', params, () => vendorDokumenUpdate(knex, ctx, params));
-        case 'vendor_dokumen_delete':
-            return withVendorEditPolicy(knex, ctx, 'dokumen', params, () => vendorDokumenDelete(knex, ctx, params));
-        case 'vendor_pengurus_insert':
-            return withVendorEditPolicy(knex, ctx, 'pengurus', params, () => vendorPengurusInsert(knex, ctx, params));
-        case 'vendor_pengurus_update':
-            return withVendorEditPolicy(knex, ctx, 'pengurus', params, () => vendorPengurusUpdate(knex, ctx, params));
-        case 'vendor_pengurus_delete':
-            return withVendorEditPolicy(knex, ctx, 'pengurus', params, () => vendorPengurusDelete(knex, ctx, params));
-        case 'vendor_bank_insert':
-            return withVendorEditPolicy(knex, ctx, 'bank', params, () => vendorBankInsert(knex, ctx, params));
-        case 'vendor_bank_update':
-            return withVendorEditPolicy(knex, ctx, 'bank', params, () => vendorBankUpdate(knex, ctx, params));
-        case 'vendor_bank_delete':
-            return withVendorEditPolicy(knex, ctx, 'bank', params, () => vendorBankDelete(knex, ctx, params));
-        case 'vendor_pengalaman_insert':
-            return withVendorEditPolicy(knex, ctx, 'pengalaman', params, () => vendorPengalamanInsert(knex, ctx, params));
-        case 'vendor_pengalaman_update':
-            return withVendorEditPolicy(knex, ctx, 'pengalaman', params, () => vendorPengalamanUpdate(knex, ctx, params));
-        case 'vendor_pengalaman_delete':
-            return withVendorEditPolicy(knex, ctx, 'pengalaman', params, () => vendorPengalamanDelete(knex, ctx, params));
-        case 'vendor_file_upload':
-            return withVendorEditPolicy(knex, ctx, 'file', params, () => vendorFileUpload(knex, ctx, params));
         case 'vendor_kbli_picklist':
             return vendorKbliPicklist(knex, ctx, params);
+
+        case 'vendor_insert':
+            return vendorInsert(knex, ctx, pWorkflow);
+        case 'vendor_update':
+            return vendorUpdate(knex, ctx, pWorkflow);
+        case 'vendor_alamat_save':
+            return workflow('alamat', () => vendorAlamatSave(knex, ctx, pWorkflow));
+        case 'vendor_pic_insert':
+            return workflow('pic', () => vendorPicInsert(knex, ctx, pWorkflow));
+        case 'vendor_pic_update':
+            return workflow('pic', () => vendorPicUpdate(knex, ctx, pWorkflow));
+        case 'vendor_pic_delete':
+            return workflow('pic', () => vendorPicDelete(knex, ctx, pWorkflow));
+        case 'vendor_dokumen_insert':
+            return workflow('dokumen', () => vendorDokumenInsert(knex, ctx, pWorkflow));
+        case 'vendor_dokumen_update':
+            return workflow('dokumen', () => vendorDokumenUpdate(knex, ctx, pWorkflow));
+        case 'vendor_dokumen_delete':
+            return workflow('dokumen', () => vendorDokumenDelete(knex, ctx, pWorkflow));
+        case 'vendor_pengurus_insert':
+            return workflow('pengurus', () => vendorPengurusInsert(knex, ctx, pWorkflow));
+        case 'vendor_pengurus_update':
+            return workflow('pengurus', () => vendorPengurusUpdate(knex, ctx, pWorkflow));
+        case 'vendor_pengurus_delete':
+            return workflow('pengurus', () => vendorPengurusDelete(knex, ctx, pWorkflow));
+        case 'vendor_bank_insert':
+            return workflow('bank', () => vendorBankInsert(knex, ctx, pWorkflow));
+        case 'vendor_bank_update':
+            return workflow('bank', () => vendorBankUpdate(knex, ctx, pWorkflow));
+        case 'vendor_bank_delete':
+            return workflow('bank', () => vendorBankDelete(knex, ctx, pWorkflow));
+        case 'vendor_pengalaman_insert':
+            return workflow('pengalaman', () => vendorPengalamanInsert(knex, ctx, pWorkflow));
+        case 'vendor_pengalaman_update':
+            return workflow('pengalaman', () => vendorPengalamanUpdate(knex, ctx, pWorkflow));
+        case 'vendor_pengalaman_delete':
+            return workflow('pengalaman', () => vendorPengalamanDelete(knex, ctx, pWorkflow));
+        case 'vendor_file_upload':
+            return workflow('file', () => vendorFileUpload(knex, ctx, pWorkflow));
+
+        case 'staff_insert':
+            return vendorInsert(knex, ctx, pLangsung);
+        case 'staff_update':
+            return vendorUpdate(knex, ctx, pLangsung);
+        case 'staff_alamat_save':
+            return vendorAlamatSave(knex, ctx, pLangsung);
+        case 'staff_pic_insert':
+            return vendorPicInsert(knex, ctx, pLangsung);
+        case 'staff_pic_update':
+            return vendorPicUpdate(knex, ctx, pLangsung);
+        case 'staff_pic_delete':
+            return vendorPicDelete(knex, ctx, pLangsung);
+        case 'staff_dokumen_insert':
+            return vendorDokumenInsert(knex, ctx, pLangsung);
+        case 'staff_dokumen_update':
+            return vendorDokumenUpdate(knex, ctx, pLangsung);
+        case 'staff_dokumen_delete':
+            return vendorDokumenDelete(knex, ctx, pLangsung);
+        case 'staff_pengurus_insert':
+            return vendorPengurusInsert(knex, ctx, pLangsung);
+        case 'staff_pengurus_update':
+            return vendorPengurusUpdate(knex, ctx, pLangsung);
+        case 'staff_pengurus_delete':
+            return vendorPengurusDelete(knex, ctx, pLangsung);
+        case 'staff_bank_insert':
+            return vendorBankInsert(knex, ctx, pLangsung);
+        case 'staff_bank_update':
+            return vendorBankUpdate(knex, ctx, pLangsung);
+        case 'staff_bank_delete':
+            return vendorBankDelete(knex, ctx, pLangsung);
+        case 'staff_pengalaman_insert':
+            return vendorPengalamanInsert(knex, ctx, pLangsung);
+        case 'staff_pengalaman_update':
+            return vendorPengalamanUpdate(knex, ctx, pLangsung);
+        case 'staff_pengalaman_delete':
+            return vendorPengalamanDelete(knex, ctx, pLangsung);
+        case 'staff_file_upload':
+            return vendorFileUpload(knex, ctx, pLangsung);
         default:
             throw new Error(`ERR_ACTION_404: ${key}`);
     }

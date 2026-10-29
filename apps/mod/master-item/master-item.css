@@ -1,5 +1,60 @@
 /* Pohon master item — melengkapi chrome pl-* dari eprocMasterPage.css */
 
+/*
+ * Scroll vertikal di body TreeTable (scroll-height flex), bukan di .pl-page —
+ * header/filter tetap; kartu tabel mengisi sisa tinggi viewport.
+ */
+.module-master-item .eproc-master-page .pl-page {
+  overflow: hidden;
+}
+
+.module-master-item .pl-page > .pl-table-card {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-master-item .pl-table-card > .pl-table-scroll,
+.module-master-item .pl-table-card > .mi-table-scroll {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-master-item .mi-tree {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.module-master-item .mi-tree :deep(.p-treetable) {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.module-master-item .mi-tree :deep(.p-treetable-flex-scrollable),
+.module-master-item .mi-tree :deep(.p-treetable.p-treetable-flex-scrollable) {
+  height: 100%;
+}
+
+.module-master-item .mi-tree :deep(.p-treetable-table-container),
+.module-master-item .mi-tree :deep(.p-treetable-scrollable-body) {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.module-master-item .pl-table-card > .pl-pager {
+  flex: 0 0 auto;
+}
+
 .module-master-item .mi-filter-jenis {
   flex: 1 1 14rem;
   max-width: 18rem;

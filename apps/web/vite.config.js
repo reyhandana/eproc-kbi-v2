@@ -139,6 +139,11 @@ export default defineConfig(({ mode }) => {
         ],
         resolve: {
             alias: {
+                /**
+                 * Build Vue berisi compiler. Penampil berkas (`document-viewer`)
+                 * memakai template string, yang tidak jalan pada runtime-only.
+                 */
+                vue: path.resolve(repoRoot, 'node_modules/vue/dist/vue.esm-bundler.js'),
                 '@': path.resolve(__dirname, 'resources/js'),
                 '~modules': path.resolve(repoRoot, 'apps', 'mod'),
                 '@doc-teknis-content':
@@ -156,6 +161,7 @@ export default defineConfig(({ mode }) => {
                 path.resolve(__dirname, 'index.html'),
                 path.resolve(repoRoot, 'apps/mod/**/*.vue'),
             ],
+            exclude: ['dual-vue-document-viewer'],
             include: [
                 'quill',
                 'ckeditor5',

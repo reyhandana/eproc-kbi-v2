@@ -1,5 +1,11 @@
 # Changelog: penyedia-data
 
+## 2026-10-30
+
+### Changed
+
+- Tabel NIB, izin, dan akta menampilkan status versi dan riwayat tinjauan.
+
 ## 2026-10-25 — digantikan portal penyedia
 
 ### Changed

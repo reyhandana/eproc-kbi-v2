@@ -432,15 +432,9 @@ onMounted(() => {
               label="Tambah"
               icon="pi pi-plus"
               size="small"
+              class="pl-add"
               @click="openCreate"
             />
-            <Button severity="secondary" outlined size="small" :loading="exporting" aria-haspopup="true" @click="toggleExport">
-              <i class="pi pi-download" aria-hidden="true"></i>
-              <span>Export</span>
-              <i class="pi pi-angle-down" aria-hidden="true"></i>
-            </Button>
-            <Menu ref="exportMenuRef" :model="exportItems" popup />
-            <Button icon="pi pi-refresh" severity="secondary" outlined size="small" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
           </div>
         </header>
 
@@ -519,6 +513,11 @@ onMounted(() => {
               <i class="pi pi-times" aria-hidden="true"></i>
             </button>
           </div>
+          <Button icon="pi pi-refresh" severity="secondary" outlined size="small" aria-label="Muat ulang daftar" :loading="loading" @click="loadRows" />
+          <Button severity="secondary" outlined size="small" :loading="exporting" aria-haspopup="true" aria-label="Ekspor" @click="toggleExport">
+            <i class="pi pi-download" aria-hidden="true"></i>
+          </Button>
+          <Menu ref="exportMenuRef" :model="exportItems" popup />
         </section>
 
         <section class="pl-table-card">

@@ -332,11 +332,17 @@ export async function applySubmit(knex: Knex, ctx: Ctx, params: Record<string, u
                 }
                 dokRows.push({ ...base, dokumen_nama: it.nama, dokumen_url: it.url });
             } else if (it.jenis === 'profil') {
+                const cols = ['vendor_dokumen_id', 'vendor_dokumen_jenis', 'vendor_dokumen_nomor', 'vendor_dokumen_berlaku_sampai', 'vendor_dokumen_url'];
+                if (await trx.schema.hasColumn('vendor_dokumen', 'review_status')) cols.push('review_status');
                 const vd = (await trx('vendor_dokumen')
                     .where({ vendor_dokumen_id: it.vendor_dokumen_id, vendor_id: vendorId })
-                    .first('vendor_dokumen_id', 'vendor_dokumen_jenis', 'vendor_dokumen_nomor', 'vendor_dokumen_berlaku_sampai', 'vendor_dokumen_url')) as Record<string, unknown> | undefined;
+                    .first(...cols)) as Record<string, unknown> | undefined;
                 if (!vd) {
                     throw errValidate(PP_MSG.DOKUMEN_PROFIL);
+                }
+                const status = String(vd.review_status ?? '');
+                if (status === 'rejected' || status === 'revision_required') {
+                    throw errValidate(PP_MSG.DOKUMEN_BELUM_DAPAT);
                 }
                 dokRows.push({ ...base, dokumen_nama: vd.vendor_dokumen_jenis, dokumen_url: vd.vendor_dokumen_url ?? null, vendor_dokumen_id: vd.vendor_dokumen_id, dokumen_nomor: vd.vendor_dokumen_nomor ?? null, dokumen_berlaku_sampai: vd.vendor_dokumen_berlaku_sampai ?? null });
             } else if (it.pernyataan) {

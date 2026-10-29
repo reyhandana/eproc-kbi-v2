@@ -7,24 +7,26 @@
 
 ## Tujuan Modul
 
-Form tab penuh profil penyedia: identitas, dokumen kelengkapan (NIB/KBLI, izin, akta, manajerial), PIC, alamat, pembayaran, pengalaman. Kebijakan data kritis penyedia Aktif tetap di layanan bersama.
+Form tab penuh profil penyedia. Dokumen kelengkapan memilih jenis dari katalog aktif. Jenis yang tidak berulang hanya satu entri; mengubahnya menyimpan versi baru tanpa menurunkan penyedia yang sudah aktif. NPWP tetap di identitas.
 
 ## Flow
 
-1. Dibuka `mode=edit` dengan `vendor_id` sendiri; opsional `tab` awal (termasuk `nib` / `izin` / `akta` / `manajerial`).
-2. Simpan memakai aksi `vendor_*` (termasuk dokumen/pengurus/KBLI) dengan kebijakan own-data.
-3. Setelah simpan, event `fw:vendor-profile-saved` menyegarkan `vendor-profile`.
+1. Dibuka `mode=edit` dengan `vendor_id` (penyedia: data sendiri; staf: penyedia yang dipilih). Opsional `tab` awal.
+2. Penyedia menyimpan lewat aksi `vendor_*` → versi masuk alur tinjauan (`save_mode=workflow`), status aktif tidak diturunkan.
+3. Tim pengadaan / admin menyimpan lewat aksi `staff_*` → data langsung berlaku, versi dan riwayat tetap ditulis (`save_mode=langsung`). UI memilih jalur ini bila akun punya `staff_update`.
+4. Setelah simpan, event `fw:vendor-profile-saved` menyegarkan `vendor-profile`. Dibuka juga dari Manajemen Vendor (`useVendorEdit` → modul ini).
 
 ### Status / state
 
-Penyedia Aktif yang mengubah data kritis kembali ke Draft (aturan `eprocVendorService`, tidak diubah di modul ini).
+Penyedia aktif tetap aktif. Perubahan dokumen penyedia menunggu tinjauan. Suntingan `staff_*` langsung disetujui sebagai versi baru.
 
 ## Aktor
 
 | `group_id` | Peran |
 |------------|-------|
-| `developer` | Akses penuh |
-| `vendor` | Hanya data sendiri |
+| `developer` | Kedua jalur (`vendor_*` dan `staff_*`) |
+| `vendor` | Hanya `vendor_*` (data sendiri, lewat tinjauan) |
+| `tim-pengadaan`, `admin-master-data`, `admin-sistem` | `staff_*` + baca (`vendor_get`, `data_list`, picklist KBLI) |
 
 ## Requirement yang Dicakup
 
@@ -46,8 +48,8 @@ Tabel yang sama, plus `fw_users` untuk PIC, `md_kbli` untuk picklist.
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
+| `vendor` | dibuka dari Manajemen Vendor | `useVendorEdit` membuka modul ini |
 | `vendor-profile` | dibuka dari / kembali | event window |
-| `vendor-edit` | layanan sama | bukan impor kode; staf tetap di modul itu |
 
 ## Method Luar yang Tersedia (Action Proxy)
 
@@ -67,7 +69,16 @@ Tidak ada.
 | `vendor_bank_*` | `vendor_bank` | insert, update, delete | Rekening | `developer`, `vendor` | 1 |
 | `vendor_pengalaman_*` | `vendor_pengalaman` | insert, update, delete | Pengalaman | `developer`, `vendor` | 1 |
 | `vendor_kbli_picklist` | `vendor` | `kbli_picklist` | Cari KBLI | `developer`, `vendor` | 0 |
-| `vendor_file_upload` | `vendor` | `file_upload` | Unggah berkas | `developer`, `vendor` | 1 |
+| `vendor_file_upload` | `vendor` | `file_upload` | Unggah berkas (tinjauan) | `developer`, `vendor` | 1 |
+| `staff_insert` | `staff` | `insert` | Buat draft (langsung) | `developer`, `tim-pengadaan`, `admin-master-data`, `admin-sistem` | 1 |
+| `staff_update` | `staff` | `update` | Simpan identitas (langsung) | sama | 1 |
+| `staff_alamat_save` | `staff_alamat` | `save` | Alamat (langsung) | sama | 1 |
+| `staff_pic_*` | `staff_pic` | insert, update, delete | PIC (langsung) | sama | 1 |
+| `staff_dokumen_*` | `staff_dokumen` | insert, update, delete | Dokumen versi langsung disetujui | sama | 1 |
+| `staff_pengurus_*` | `staff_pengurus` | insert, update, delete | Manajerial (langsung) | sama | 1 |
+| `staff_bank_*` | `staff_bank` | insert, update, delete | Rekening (langsung) | sama | 1 |
+| `staff_pengalaman_*` | `staff_pengalaman` | insert, update, delete | Pengalaman (langsung) | sama | 1 |
+| `staff_file_upload` | `staff` | `file_upload` | Unggah berkas (langsung) | sama | 1 |
 
 ## Event / Notifikasi
 

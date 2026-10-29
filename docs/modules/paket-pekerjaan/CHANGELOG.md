@@ -1,5 +1,11 @@
 # Changelog: paket-pekerjaan
 
+## 2026-10-30
+
+### Changed
+
+- Apply menerima dokumen profil yang masih menunggu tinjauan. Dokumen yang ditolak atau perlu revisi tidak bisa dilampirkan.
+
 ## 2026-10-28 — drop `tenant_id` pada `paket*`
 
 ### Changed

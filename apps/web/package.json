@@ -26,6 +26,7 @@
         "chart.js": "^4.5.1",
         "ckeditor5": "^49.0.0",
         "codemirror": "^6.0.2",
+        "dual-vue-document-viewer": "git+https://git.integra.id/said/file-preview.git",
         "leaflet": "^1.9.4",
         "leaflet.heat": "^0.2.0",
         "leaflet.markercluster": "^1.5.3",

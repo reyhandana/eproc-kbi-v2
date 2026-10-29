@@ -7,7 +7,7 @@
 
 ## Tujuan Modul
 
-Profil penyedia yang login: identitas, **Legalitas** (NIB, Akta, Izin lainnya, Manajerial), **Laporan** (Pajak · Keuangan), PIC, alamat, pembayaran, pengalaman, dan ajukan verifikasi.
+Profil penyedia yang login: identitas, **Legalitas** (jenis dari katalog kelengkapan: NIB, Akta, Izin, dan seterusnya), **Laporan** (Pajak · Keuangan), PIC, alamat, pembayaran, pengalaman, dan ajukan verifikasi. Tiap versi dokumen menampilkan status tinjauan dan riwayat keputusan.
 
 ## Flow
 

@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onActivated, onMounted, onUnmounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
@@ -179,6 +179,10 @@ onMounted(() => {
   void loadProfil();
   window.addEventListener('fw:vendor-profile-saved', onVendorSaved);
 });
+/** Muat ulang saat tab modul diaktifkan lagi (keep-alive header tabs). */
+onActivated(() => {
+  void loadProfil();
+});
 onUnmounted(() => window.removeEventListener('fw:vendor-profile-saved', onVendorSaved));
 </script>
 
@@ -232,6 +236,7 @@ onUnmounted(() => window.removeEventListener('fw:vendor-profile-saved', onVendor
       :vendor-id="String(profil.vendor.vendor_id)"
       :nib="nibRow"
       :kbli="kbliCodes"
+      :jenis="profil.jenis_kelengkapan || []"
       @saved="loadProfil"
     />
   </div>

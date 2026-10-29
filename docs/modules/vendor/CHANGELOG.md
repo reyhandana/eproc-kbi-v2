@@ -1,10 +1,18 @@
 # Changelog: vendor
 
+## 2026-10-30 — identitas satu slot kelengkapan
+
+### Changed
+
+- Bagian Identitas pada persen profil dihitung **1** (bukan 6 field). Slot terisi hanya bila nama, NPWP valid, kategori, email, telepon, dan bidang usaha terisi.
+- Persen profil tetap jumlah slot terisi ÷ jumlah slot bagian yang berlaku.
+
 ## 2026-10-30 — kelengkapan berversi
 
 ### Changed
 
 - Simpan dokumen membuat versi baru bila versi lama sudah disetujui, ditinjau, atau dirujuk. Perubahan dokumen tidak menurunkan penyedia aktif.
+- Detail manajemen menampilkan status versi dan riwayat tinjauan tiap dokumen.
 - Ajukan dari penyedia aktif hanya mengirim versi draf ke tinjauan, tanpa mengubah status penyedia.
 - Tombol verifikasi kepatuhan membuka panel `vendor-compliance-edit`.
 - Aktivasi pertama memakai ambang kelengkapan terverifikasi.

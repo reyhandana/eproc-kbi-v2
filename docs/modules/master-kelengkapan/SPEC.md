@@ -6,7 +6,7 @@
 
 ## Tujuan Modul
 
-Katalog jenis kelengkapan penyedia: kelompok, wajib review, kritis, bobot, masa berlaku.
+Katalog jenis kelengkapan penyedia: kelompok, wajib review, kritis, bobot, masa berlaku. Bagian profil (Identitas, PIC, Alamat, Manajerial, Pembayaran, Pengalaman) masuk katalog sebagai jenis `form` berbobot 1. Identitas satu jenis; lengkap bila semua field wajib identitas valid.
 
 ## Flow
 

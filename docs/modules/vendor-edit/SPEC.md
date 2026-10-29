@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |-------|-------|
-| Status | Implemented |
+| Status | Diganti `vendor-profile-edit` (2026-10-30) |
 | Plan | `docs/plans/05-vendor.md` |
 | Requirement | Manajemen vendor — entry data penyedia (acuan: eproc-pid VendorEntry / PenyediaDataAdd) |
 

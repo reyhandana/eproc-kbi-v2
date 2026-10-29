@@ -30,6 +30,8 @@ const props = defineProps({
   importRincian: { type: Function, default: null },
   /** Fungsi unduh template Excel. */
   unduhTemplate: { type: Function, default: null },
+  /** Syarat profil-atau-unggah yang boleh disimpan ke kelengkapan ({ tender_requirement_type_id, nama }). */
+  kelengkapan: { type: Array, default: () => [] },
 });
 const emit = defineEmits(['update:visible', 'save']);
 
@@ -52,8 +54,8 @@ watch(() => props.visible, (v) => {
   form.harga = p?.harga != null ? Number(p.harga) : null;
   form.tkdn = p?.tkdn != null ? Number(p.tkdn) : null;
   rincian.value = (p?.rincian ?? []).map((r) => ({ paket_item_id: r.paket_item_id ?? null, nama: r.nama, spesifikasi: r.spesifikasi ?? '', wilayah: r.wilayah ?? '', qty: Number(r.qty ?? 0), satuan: r.satuan ?? '', harga_satuan: Number(r.harga_satuan ?? 0) }));
-  dokumen.value = (p?.dokumen ?? []).map((d) => ({ jenis: d.jenis, url: d.url, nama: 'Berkas terkirim', uploading: false }));
-  if (dokumen.value.length === 0) dokumen.value.push({ jenis: 'sph', url: '', nama: '', uploading: false });
+  dokumen.value = (p?.dokumen ?? []).map((d) => ({ jenis: d.jenis, url: d.url, nama: 'Berkas terkirim', tender_requirement_type_id: null, uploading: false }));
+  if (dokumen.value.length === 0) dokumen.value.push({ jenis: 'sph', url: '', nama: '', tender_requirement_type_id: null, uploading: false });
   localError.value = '';
 });
 
@@ -115,7 +117,7 @@ const summary = computed(() => [
 
 /** Tambah baris dokumen. */
 function tambah() {
-  dokumen.value.push({ jenis: 'lainnya', url: '', nama: '', uploading: false });
+  dokumen.value.push({ jenis: 'lainnya', url: '', nama: '', tender_requirement_type_id: null, uploading: false });
 }
 
 /** Hapus baris dokumen. */
@@ -145,7 +147,7 @@ function onSave() {
     harga: barisAktif.value.length > 0 ? undefined : (form.harga ?? undefined),
     rincian: barisAktif.value.map((r) => ({ paket_item_id: r.paket_item_id, nama: r.nama, spesifikasi: r.spesifikasi, wilayah: r.wilayah, qty: r.qty, satuan: r.satuan, harga_satuan: r.harga_satuan })),
     tkdn: form.tkdn ?? undefined,
-    dokumen: dokumen.value.filter((d) => d.url).map((d) => ({ jenis: d.jenis, url: d.url, nama: d.nama })),
+    dokumen: dokumen.value.filter((d) => d.url).map((d) => ({ jenis: d.jenis, url: d.url, nama: d.nama, tender_requirement_type_id: d.tender_requirement_type_id || undefined })),
   });
 }
 </script>
@@ -217,6 +219,18 @@ function onSave() {
           <Select v-model="d.jenis" :options="SPH_JENIS_OPTIONS" option-label="label" option-value="value" size="small" :aria-label="`Jenis dokumen ${i + 1}`" />
           <Button v-if="dokumen.length > 1" icon="pi pi-trash" text rounded size="small" severity="danger" :aria-label="`Hapus dokumen ${i + 1}`" @click="hapus(i)" />
         </div>
+        <Select
+          v-if="kelengkapan.length"
+          v-model="d.tender_requirement_type_id"
+          :options="kelengkapan"
+          option-label="nama"
+          option-value="tender_requirement_type_id"
+          placeholder="Tidak disimpan ke profil"
+          show-clear
+          size="small"
+          class="w-full"
+          :aria-label="`Simpan ke kelengkapan ${i + 1}`"
+        />
         <AppFileDropzone :url="d.url" :file-name="d.nama" :uploading="d.uploading" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx" hint="PDF, gambar, Word, atau Excel · Maks. 10 MB" @select="(f) => pilih(d, f)" @clear="d.url = ''; d.nama = ''" @invalid="(m) => (localError = m)" />
       </div>
       <Button label="Tambah dokumen" icon="pi pi-plus" size="small" severity="secondary" outlined @click="tambah" />

@@ -54,7 +54,7 @@ const emit = defineEmits(['add', 'view', 'edit', 'submit', 'delete', 'blast', 'v
 // Dispatcher API + RBAC modul ini & form entry + toast + formatter
 const { module } = useApi();
 const { can } = useRbac(props.moduleId);
-const { can: canEntry } = useRbac('vendor-edit');
+const { can: canEntry } = useRbac('vendor-profile-edit');
 const toast = useToast();
 const { formatUserFacingError } = useUtils();
 /** Toggle kartu ringkasan — default tersembunyi. */
@@ -98,8 +98,8 @@ const exporting = ref(false);
 // COMPUTED
 // ============================================================
 /** Izin tombol. */
-const canInsert = computed(() => canEntry('vendor_insert'));
-const canUpdate = computed(() => canEntry('vendor_update'));
+const canInsert = computed(() => canEntry('staff_insert'));
+const canUpdate = computed(() => canEntry('staff_update'));
 const canSubmit = computed(() => can('vendor_submit'));
 const canDelete = computed(() => can('vendor_delete'));
 const canBlast = computed(() => can('vendor_blast_send'));

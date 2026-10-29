@@ -17,7 +17,8 @@ import { useUtils } from '@/composables/useUtils';
 import ApprovalTimeline from './ApprovalTimeline.vue';
 import RefStatusTag from './RefStatusTag.vue';
 import UserAvatar from './UserAvatar.vue';
-import { statusLabel } from './vendorStatus.js';
+import VendorDokumenRiwayat from '../../_shared/VendorDokumenRiwayat.vue';
+import { reviewStatusLabel, reviewStatusTone } from '../../_shared/eprocVendorDokumenUi.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -98,6 +99,18 @@ const dokIzin = computed(() => dokumen.value.filter((x) => (x.vendor_dokumen_kat
 const dokAkta = computed(() => dokumen.value.filter((x) => x.vendor_dokumen_kategori === 'akta'));
 const dokPajak = computed(() => dokumen.value.filter((x) => x.vendor_dokumen_kategori === 'pajak'));
 const dokKeuangan = computed(() => dokumen.value.filter((x) => x.vendor_dokumen_kategori === 'keuangan'));
+/** Versi dokumen yang panel riwayatnya terbuka. */
+const riwayatId = ref('');
+/** Tutup riwayat saat pindah langkah agar panel tidak menempel di bagian lain. */
+watch(step, () => {
+  riwayatId.value = '';
+});
+/** Judul riwayat dari nama jenis versi yang dipilih. */
+const riwayatJudul = computed(() => {
+  const doc = dokumen.value.find((d) => d.vendor_dokumen_id === riwayatId.value);
+  const nama = doc?.jenis_nama || doc?.vendor_dokumen_jenis || 'dokumen';
+  return doc ? `Riwayat ${nama}` : '';
+});
 /** KBLI + nama dari master (fallback ke kode saja). */
 const kbliRows = computed(() => {
   const enriched = props.row.kbli_rows;
@@ -259,21 +272,6 @@ function fileName(val) {
   } catch {
     return 'Berkas';
   }
-}
-/** Label status verifikasi untuk panel NIB. */
-function nibVerifikasiLabel(st) {
-  if (st === 'active') return 'Terverifikasi Internal';
-  if (st === 'pending') return 'Menunggu Verifikasi';
-  if (st === 'rejected') return 'Ditolak';
-  if (st === 'draft') return 'Belum Diverifikasi';
-  return st ? statusLabel(st) : '—';
-}
-/** Nada badge status NIB. */
-function nibVerifikasiTone(st) {
-  if (st === 'active') return 'active';
-  if (st === 'pending') return 'warn';
-  if (st === 'rejected') return 'danger';
-  return 'inactive';
 }
 /** Buka editor pada langkah tertentu. */
 function edit(section) {
@@ -457,10 +455,10 @@ function edit(section) {
                         <dd>{{ nibRow.vendor_dokumen_tgl_terbit ? formatDate(nibRow.vendor_dokumen_tgl_terbit, 'DMY') : '—' }}</dd>
                       </div>
                       <div>
-                        <dt>Status Verifikasi</dt>
+                        <dt>Status dokumen</dt>
                         <dd>
-                          <span class="drc-status-tag" :class="`drc-status-tag--${nibVerifikasiTone(status)}`">
-                            {{ nibVerifikasiLabel(status) }}
+                          <span class="drc-status-tag" :class="`drc-status-tag--${reviewStatusTone(nibRow.review_status)}`">
+                            {{ reviewStatusLabel(nibRow.review_status) }}
                           </span>
                         </dd>
                       </div>
@@ -508,6 +506,7 @@ function edit(section) {
                         Tingkat risiko aktual ditentukan dari kegiatan dan parameter perizinan OSS.
                       </p>
                     </div>
+                    <VendorDokumenRiwayat :reviews="row.dokumen_review || []" :dokumen-id="nibRow.vendor_dokumen_id" judul="Riwayat NIB" />
                   </template>
                 </div>
               </TabPanel>
@@ -515,10 +514,12 @@ function edit(section) {
                 <div class="pl-table-scroll">
                   <DataTable :value="dokAkta" data-key="vendor_dokumen_id" size="small">
                     <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada akta.</p></div></template>
-                    <Column field="vendor_dokumen_jenis" header="Jenis" />
+                    <Column header="Jenis"><template #body="{ data }"><span>{{ data.jenis_nama || data.vendor_dokumen_jenis }}</span></template></Column>
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column field="vendor_dokumen_pemberi" header="Notaris" />
                     <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
+                    <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+                    <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
                 </div>
@@ -527,9 +528,11 @@ function edit(section) {
                 <div class="pl-table-scroll">
                   <DataTable :value="dokIzin" data-key="vendor_dokumen_id" size="small">
                     <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada izin.</p></div></template>
-                    <Column field="vendor_dokumen_jenis" header="Jenis" />
+                    <Column header="Jenis"><template #body="{ data }"><span>{{ data.jenis_nama || data.vendor_dokumen_jenis }}</span></template></Column>
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column header="Berlaku s.d."><template #body="{ data }">{{ tgl(data.vendor_dokumen_berlaku_sampai) }}</template></Column>
+                    <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+                    <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
                 </div>
@@ -548,6 +551,7 @@ function edit(section) {
               </TabPanel>
             </TabPanels>
           </Tabs>
+          <VendorDokumenRiwayat :reviews="row.dokumen_review || []" :dokumen-id="riwayatId" :judul="riwayatJudul" />
         </section>
 
         <!-- Laporan (tab: Pajak / Keuangan) -->
@@ -565,10 +569,12 @@ function edit(section) {
                 <div class="pl-table-scroll">
                   <DataTable :value="dokPajak" data-key="vendor_dokumen_id" size="small">
                     <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada laporan pajak.</p></div></template>
-                    <Column field="vendor_dokumen_jenis" header="Jenis" />
+                    <Column header="Jenis"><template #body="{ data }"><span>{{ data.jenis_nama || data.vendor_dokumen_jenis }}</span></template></Column>
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column header="Tahun / Periode"><template #body="{ data }">{{ dash(data.vendor_dokumen_keterangan) }}</template></Column>
                     <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
+                    <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+                    <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
                 </div>
@@ -577,16 +583,19 @@ function edit(section) {
                 <div class="pl-table-scroll">
                   <DataTable :value="dokKeuangan" data-key="vendor_dokumen_id" size="small">
                     <template #empty><div class="pl-empty"><span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span><p>Belum ada laporan keuangan.</p></div></template>
-                    <Column field="vendor_dokumen_jenis" header="Jenis" />
+                    <Column header="Jenis"><template #body="{ data }"><span>{{ data.jenis_nama || data.vendor_dokumen_jenis }}</span></template></Column>
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column header="Tahun / Periode"><template #body="{ data }">{{ dash(data.vendor_dokumen_keterangan) }}</template></Column>
                     <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
+                    <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+                    <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
                 </div>
               </TabPanel>
             </TabPanels>
           </Tabs>
+          <VendorDokumenRiwayat :reviews="row.dokumen_review || []" :dokumen-id="riwayatId" :judul="riwayatJudul" />
         </section>
 
         <!-- Pembayaran -->

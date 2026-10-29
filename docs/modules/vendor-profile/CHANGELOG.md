@@ -1,5 +1,12 @@
 # Changelog: vendor-profile
 
+## 2026-10-30
+
+### Changed
+
+- Status tiap dokumen mengikuti tinjauan versi. Panel riwayat menampilkan siapa memutuskan, kapan, dan catatannya.
+- Status NIB menampilkan status dokumen, bukan status penyedia.
+
 ## 2026-10-29 — Padding sidebar profil
 
 ### Changed

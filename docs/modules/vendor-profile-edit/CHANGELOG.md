@@ -1,5 +1,18 @@
 # Changelog: vendor-profile-edit
 
+## 2026-10-30 — ganti vendor-edit
+
+### Changed
+- Form staf dan penyedia satu modul. Aksi `vendor_*` masuk alur tinjauan. Aksi `staff_*` (grup `tim-pengadaan` dan admin) menyimpan langsung; versi serta riwayat tetap ada.
+- Pemanggil `vendor-edit` membuka modul ini. Registrasi `vendor-edit` dicabut skrip `464`.
+
+## 2026-10-30
+
+### Changed
+
+- Tambah dokumen memilih jenis dari katalog kelengkapan. Jenis yang sudah ada dan tidak berulang diubah lewat data yang ada, sehingga tersimpan sebagai versi baru.
+- Penyedia aktif yang mengubah dokumen tetap aktif. Versi baru menunggu tinjauan.
+
 ## 2026-10-29 — padding shell form
 
 ### Fixed

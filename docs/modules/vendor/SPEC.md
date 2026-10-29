@@ -68,7 +68,7 @@ Untuk user ber-group `vendor`: resolve `vendor_id` dari `vendor_user` berdasarka
 
 ### Entry bertab & daftar/detail standar
 
-Tambah/ubah penyedia dibuka sebagai tab penuh modul `vendor-edit` (rule 26; konsep VendorEntry/PenyediaDataAdd eproc-pid). Entry admin membuat vendor `draft` tanpa akun (kode `VND-{urut}` otomatis); akun PIC ditambah di tab PIC. **Ajukan verifikasi** (`vendor_submit`) mengubah status ke `pending` + baris `vendor_verifikasi`; keputusan tetap lewat `vendor_verify`. Berkas berupa tautan/path teks.
+Tambah/ubah penyedia dibuka sebagai tab penuh modul `vendor-profile-edit`. Penyedia memakai aksi `vendor_*` (masuk tinjauan). Tim pengadaan memakai aksi `staff_*` (langsung tersimpan, versi dan riwayat tetap ada).
 
 ### Update profil (`vendor_update`)
 

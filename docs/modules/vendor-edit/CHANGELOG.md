@@ -1,5 +1,16 @@
 # Changelog: vendor-edit
 
+## 2026-10-30
+
+### Removed
+- Modul diganti `vendor-profile-edit`. Kode folder dihapus. Registrasi DB dicabut skrip `464_vendor_profile_edit_staff_retire_vendor_edit.sql`.
+
+## 2026-10-30 — katalog kelengkapan
+
+### Changed
+
+- Form staf memilih jenis kelengkapan dari katalog yang sama dengan profil penyedia, dan dapat membuka riwayat tinjauan tiap versi.
+
 ## 2026-10-25 — tetap layar staf
 
 ### Changed

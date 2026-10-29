@@ -31,7 +31,7 @@ export function versionSource(ownData: boolean): 'profile' | 'pengadaan' {
 export async function stampNewDokumenVersion(
     knex: Knex,
     row: Record<string, unknown>,
-    input: { instansiId: string; vendorId: string; kategori: string; ownData: boolean },
+    input: { instansiId: string; vendorId: string; kategori: string; ownData: boolean; typeId?: string | null },
 ): Promise<void> {
     if (!(await knex.schema.hasColumn('vendor_dokumen', 'review_status'))) return;
     const status = initialReviewStatus(input.ownData);
@@ -39,21 +39,44 @@ export async function stampNewDokumenVersion(
     row.sumber = versionSource(input.ownData);
     row.versi = 1;
     if (!(await knex.schema.hasTable('vendor_requirement'))) return;
-    const kode = KATEGORI_KODE[input.kategori];
-    if (!kode) return;
-    const type = (await knex('vendor_requirement_type')
-        .where({ instansi_id: input.instansiId, kode })
-        .first()) as { vendor_requirement_type_id?: string } | undefined;
-    if (!type?.vendor_requirement_type_id) return;
+    let typeId = String(input.typeId ?? '').trim();
+    let repeatable = false;
+    if (typeId) {
+        const picked = (await knex('vendor_requirement_type')
+            .where({ vendor_requirement_type_id: typeId, instansi_id: input.instansiId })
+            .first('vendor_requirement_type_id', 'is_repeatable')) as
+            | { vendor_requirement_type_id?: string; is_repeatable?: boolean }
+            | undefined;
+        if (!picked?.vendor_requirement_type_id) return;
+        typeId = picked.vendor_requirement_type_id;
+        repeatable = Boolean(picked.is_repeatable);
+    } else {
+        const kode = KATEGORI_KODE[input.kategori];
+        if (!kode) return;
+        const type = (await knex('vendor_requirement_type')
+            .where({ instansi_id: input.instansiId, kode })
+            .first('vendor_requirement_type_id', 'is_repeatable')) as
+            | { vendor_requirement_type_id?: string; is_repeatable?: boolean }
+            | undefined;
+        if (!type?.vendor_requirement_type_id) return;
+        typeId = type.vendor_requirement_type_id;
+        repeatable = Boolean(type.is_repeatable);
+    }
+    const docId = String(row.vendor_dokumen_id ?? '');
     const reqId = await ensureRequirement(knex, {
         instansiId: input.instansiId,
         vendorId: input.vendorId,
-        typeId: type.vendor_requirement_type_id,
-        instanceKey: null,
+        typeId,
+        instanceKey: repeatable && docId ? docId : null,
         userId: String(row.created_by ?? ''),
     });
+    const maxRow = (await knex('vendor_dokumen').where({ vendor_requirement_id: reqId }).max({ v: 'versi' }).first()) as
+        | { v?: string | number | null }
+        | undefined;
+    const nextVersi = Number(maxRow?.v ?? 0) + 1;
+    row.versi = Number.isFinite(nextVersi) && nextVersi > 0 ? nextVersi : 1;
     row.vendor_requirement_id = reqId;
-    row.requirement_type_id = type.vendor_requirement_type_id;
+    row.requirement_type_id = typeId;
 }
 
 /** Setelah insert, arahkan latest/approved ke baris baru. */
@@ -95,6 +118,119 @@ async function ensureRequirement(
         updated_at: knex.fn.now(),
     });
     return id;
+}
+
+/** Kode jenis katalog ke kategori dokumen yang sudah ada. */
+const KODE_KATEGORI: Record<string, string> = {
+    NIB: 'nib',
+    AKTA_PENDIRIAN: 'akta',
+    AKTA_PERUBAHAN: 'akta',
+    IZIN: 'izin',
+    LAP_PAJAK: 'pajak',
+    LAP_KEUANGAN: 'keuangan',
+};
+
+/** Kategori berkas lama dari kode jenis katalog. */
+export function kategoriForTypeKode(kode: string): string | null {
+    return KODE_KATEGORI[kode] ?? null;
+}
+
+/** Mulai alur tinjauan bila belum ada yang berjalan. Kegagalan konfigurasi tidak menggagalkan unggahan. */
+async function ensureComplianceWorkflow(knex: Knex, ctx: EprocCtx, input: { instansiId: string; vendorId: string }): Promise<void> {
+    if (!(await knex.schema.hasTable(WF_TABLE.instances))) return;
+    const running = await knex(WF_TABLE.instances)
+        .where({
+            instansi_id: input.instansiId,
+            entity_type: 'VENDOR_COMPLIANCE',
+            entity_id: input.vendorId,
+            status: 'RUNNING',
+        })
+        .first();
+    if (running) return;
+    try {
+        await startApproval(knex, ctx, {
+            tipeDokumen: 'vendor_compliance',
+            dokumenId: input.vendorId,
+            snapshot: { vendor_id: input.vendorId },
+        });
+    } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const skip =
+            msg.includes(WF_MSG.NO_DEFINITION) ||
+            msg.includes(WF_MSG.NO_PUBLISHED) ||
+            msg.includes(WF_MSG.ACTIVE_EXISTS) ||
+            msg.includes(WF_MSG.ASSIGNEE_MISSING);
+        if (!skip) throw err;
+    }
+}
+
+/**
+ * Unggahan penawaran untuk syarat profil-atau-unggah menjadi versi pending_review di repository.
+ * Unggahan tender murni tidak masuk profil.
+ */
+export async function createPendingVersionFromBid(
+    knex: Knex,
+    ctx: EprocCtx,
+    input: { instansiId: string; vendorId: string; tenderRequirementTypeId: string; url: string; nama: string | null },
+): Promise<string | null> {
+    if (!(await knex.schema.hasTable('tender_requirement_type'))) return null;
+    if (!(await knex.schema.hasColumn('vendor_dokumen', 'review_status'))) return null;
+    const tender = (await knex('tender_requirement_type')
+        .where({ tender_requirement_type_id: input.tenderRequirementTypeId, instansi_id: input.instansiId })
+        .first()) as { source_mode?: string; nama?: string } | undefined;
+    if (!tender || tender.source_mode !== 'profile_or_upload') return null;
+    const map = (await knex('tender_requirement_vendor_map as m')
+        .join('vendor_requirement_type as v', 'v.vendor_requirement_type_id', 'm.vendor_requirement_type_id')
+        .where({ 'm.tender_requirement_type_id': input.tenderRequirementTypeId, 'm.instansi_id': input.instansiId })
+        .orderBy('m.match_operator', 'asc')
+        .first('v.vendor_requirement_type_id', 'v.kode', 'v.nama', 'v.is_repeatable')) as
+        | { vendor_requirement_type_id: string; kode: string; nama: string; is_repeatable: boolean }
+        | undefined;
+    if (!map) return null;
+    const docId = randomUUID();
+    const reqId = await ensureRequirement(knex, {
+        instansiId: input.instansiId,
+        vendorId: input.vendorId,
+        typeId: map.vendor_requirement_type_id,
+        instanceKey: map.is_repeatable ? docId : null,
+        userId: ctx.userId,
+    });
+    const maxRow = (await knex('vendor_dokumen').where({ vendor_requirement_id: reqId }).max({ v: 'versi' }).first()) as
+        | { v?: string | number | null }
+        | undefined;
+    const nextVersi = Number(maxRow?.v ?? 0) + 1;
+    await knex('vendor_dokumen').insert({
+        vendor_dokumen_id: docId,
+        instansi_id: input.instansiId,
+        vendor_id: input.vendorId,
+        vendor_dokumen_kategori: KODE_KATEGORI[map.kode] ?? 'izin',
+        vendor_dokumen_jenis: String(input.nama || map.nama || tender.nama || 'Dokumen').slice(0, 64),
+        vendor_dokumen_url: input.url,
+        vendor_requirement_id: reqId,
+        requirement_type_id: map.vendor_requirement_type_id,
+        versi: Number.isFinite(nextVersi) && nextVersi > 0 ? nextVersi : 1,
+        review_status: 'pending_review',
+        sumber: 'bidding',
+        created_by: ctx.userId,
+        updated_by: ctx.userId,
+        created_at: knex.fn.now(),
+        updated_at: knex.fn.now(),
+    });
+    await pointRequirementAtVersion(knex, {
+        vendor_requirement_id: reqId,
+        vendor_dokumen_id: docId,
+        review_status: 'pending_review',
+    });
+    await writeAudit(knex, {
+        tenantId: input.instansiId,
+        entity: 'vendor_dokumen',
+        id: docId,
+        action: 'versi_baru',
+        after: { sumber: 'bidding', review_status: 'pending_review', requirement: map.kode },
+        userId: ctx.userId,
+    });
+    await ensureComplianceWorkflow(knex, ctx, { instansiId: input.instansiId, vendorId: input.vendorId });
+    return docId;
 }
 
 /** Versi yang sudah dirujuk penawaran atau pengajuan tidak boleh ditimpa atau dihapus. */

@@ -43,16 +43,7 @@ Selain itu: **dialog** di modul list atau view (simpan → tutup → refresh lis
 
 ## 4. Preview dokumen (wajib bila ada lampiran)
 
-Jika entitas punya dokumen/lampiran di detail:
-
-1. Tab atau bagian **Dokumen**: **daftar kiri + panel preview kanan** (satu komposisi).
-2. **PDF** → tampil inline (`iframe` / `object` dari URL yang sah).
-3. **Gambar** (png/jpg/jpeg/webp) → `<img>`.
-4. Tipe lain → empty state + **Unduh** (dan opsional buka tab baru).
-5. Tombol Unduh selalu tersedia untuk berkas yang bisa di-preview.
-6. Lebih baik komponen reusable (`AppDocumentPreview` di shell web atau helper `_shared` netral) daripada copy-paste per modul.
-
-Jangan mengandalkan hanya tautan teks tanpa preview jika file PDF/gambar.
+Daftar berkas dan pratinjau langsung mengikuti **`35_addon_pratinjau-berkas-daftar.mdc`**: daftar di kiri, `AppFilePreview` di kanan. Jangan hanya tautan atau ikon yang membuka tab baru.
 
 ## 5. Backend & RBAC
 
@@ -66,7 +57,7 @@ Jangan mengandalkan hanya tautan teks tanpa preview jika file PDF/gambar.
 2. [ ] Detail kompleks → `{id}-view` + composable buka tab.
 3. [ ] Form kompleks → `{id}-edit` (rule 26) + `form-rules.ts` + tes.
 4. [ ] Sub-isian sederhana → dialog standar.
-5. [ ] Lampiran → preview PDF/gambar di view.
+5. [ ] Lampiran → daftar kiri + `AppFilePreview` kanan (rule 35).
 6. [ ] Visual selaras `request*` / rule 25–26 (bukan layout ad-hoc).
 7. [ ] SPEC menyebut batas vs modul list/view/edit tetangga.
 

@@ -437,12 +437,14 @@ onMounted(() => {
             <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
             <p>{{ emptyText }}</p>
           </div>
-          <div v-else class="pl-table-scroll">
+          <div v-else class="pl-table-scroll mi-table-scroll">
             <TreeTable
               v-model:expanded-keys="expandedKeys"
               :value="treeNodes"
               data-key="key"
               class="pl-table mi-tree"
+              scrollable
+              scroll-height="flex"
             >
               <Column field="item_nama" header="Nama" expander style="min-width: 16rem">
                 <template #body="{ node }">

@@ -79,6 +79,8 @@ import AppModalDialog from './components/ui/AppModalDialog.vue';
 import AppFormDialog from './components/ui/AppFormDialog.vue';
 import AppFileDropzone from './components/ui/AppFileDropzone.vue';
 import AppDocumentPreview from './components/ui/AppDocumentPreview.vue';
+import AppFilePreview from './components/ui/AppFilePreview.vue';
+import { installDocumentViewer } from './plugins/documentViewer.js';
 import AppStatusBadge from './components/ui/AppStatusBadge.vue';
 import AppFilterActions from './components/ui/AppFilterActions.vue';
 import Splitter from 'primevue/splitter';
@@ -180,6 +182,7 @@ app.component('AppModalDialog', AppModalDialog);
 app.component('AppFormDialog', AppFormDialog);
 app.component('AppFileDropzone', AppFileDropzone);
 app.component('AppDocumentPreview', AppDocumentPreview);
+app.component('AppFilePreview', AppFilePreview);
 app.component('AppStatusBadge', AppStatusBadge);
 app.component('AppFilterActions', AppFilterActions);
 app.component('FloatLabel', FloatLabel);
@@ -278,5 +281,11 @@ axios.interceptors.response.use(
     },
 );
 
-app.mount('#app');
+installDocumentViewer(app)
+    .catch((err) => {
+        console.error(err);
+    })
+    .finally(() => {
+        app.mount('#app');
+    });
 

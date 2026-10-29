@@ -13,6 +13,7 @@ import {
     type TahapCtx as AanwijzingCtx,
 } from './eprocTahapContext.js';
 import { optText, pickEnum } from './eprocAanwijzingHelpers.js';
+import { createPendingVersionFromBid, reviewFromTenderIfTaskHolder } from './eprocVendorRequirementService.js';
 import { isWithinRoundWindow, parseBool, parseOptionalHarga, parseOptionalTkdn } from './eprocBiddingRules.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import {
@@ -43,7 +44,6 @@ import {
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import type { EprocCtx } from './eprocTenant.js';
-import { reviewFromTenderIfTaskHolder } from './eprocVendorRequirementService.js';
 import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
 
 /** Context dispatcher modul (sama dengan modul tahap lain). */
@@ -238,7 +238,21 @@ async function assertIkut(knex: Knex, tenantId: string, paketId: string, vendorI
     }
 }
 
-/** Tampilan penyedia: ronde, penawaran saya (harga milik sendiri), status pemeriksaan + dokumen. Tanpa HPS. */
+/** Syarat tender yang boleh diunggah saat penawaran dan masuk repository profil. */
+async function loadKelengkapanUnggah(knex: Knex, instansiId: string): Promise<{ tender_requirement_type_id: string; nama: string }[]> {
+    if (!(await knex.schema.hasTable('tender_requirement_type')) || !(await knex.schema.hasTable('tender_requirement_vendor_map'))) {
+        return [];
+    }
+    return (await knex('tender_requirement_type as t')
+        .where({ 't.instansi_id': instansiId, 't.source_mode': 'profile_or_upload', 't.is_active': true })
+        .whereExists(
+            knex('tender_requirement_vendor_map as m').select(knex.raw('1')).whereRaw('m.tender_requirement_type_id = t.tender_requirement_type_id'),
+        )
+        .orderBy('t.nama', 'asc')
+        .select('t.tender_requirement_type_id', 't.nama')) as { tender_requirement_type_id: string; nama: string }[];
+}
+
+/** Tampilan penyedia: ronde, penawaran saya, syarat yang boleh masuk profil. Tanpa HPS. */
 async function tahapGetPenyedia(knex: Knex, ctx: PnwCtx, tenantId: string, tahap: Awaited<ReturnType<typeof loadTahap>>) {
     const own = await requireOwnVendor(knex, ctx);
     await assertIkut(knex, tenantId, tahap.paket_id, own);
@@ -292,9 +306,11 @@ async function tahapGetPenyedia(knex: Knex, ctx: PnwCtx, tenantId: string, tahap
     const itemPaket = (await knex.schema.hasTable('paket_item'))
         ? await knex('paket_item').where({ paket_id: tahap.paket_id }).orderBy('urutan', 'asc').select('paket_item_id', 'nama', 'spesifikasi', 'qty', 'satuan')
         : [];
+    const kelengkapanUnggah = await loadKelengkapanUnggah(knex, tenantId);
     return {
         peran: 'penyedia',
         item_paket: itemPaket,
+        kelengkapan_unggah: kelengkapanUnggah,
         tahap: { paket_tahap_id: tahap.paket_tahap_id, paket_id: tahap.paket_id },
         paket: { paket_kode: tahap.paket_kode, paket_judul: tahap.paket_judul, paket_status: tahap.paket_status },
         tahap_status: tahap.paket_tahap_status,
@@ -368,9 +384,9 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
             if (url !== null && !urlInVendorFolder(url, own)) {
                 throw errValidate(SPH_MSG.BERKAS_INVALID);
             }
-            return { jenis, url, nama: optText(d.nama, 255) };
+            return { jenis, url, nama: optText(d.nama, 255), tender_requirement_type_id: optText(d.tender_requirement_type_id, 64) };
         })
-        .filter((d) => d.url !== null) as { jenis: string; url: string; nama: string | null }[];
+        .filter((d) => d.url !== null) as { jenis: string; url: string; nama: string | null; tender_requirement_type_id: string | null }[];
 
     let submissionId = '';
     await knex.transaction(async (trx) => {
@@ -440,9 +456,31 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
             await trx('bidding_submission').insert({ bidding_submission_id: submissionId, instansi_id: tenantId, bidding_ronde_id: rondeId, vendor_id: own, bidding_submission_harga: harga, bidding_submission_tkdn: tkdn, bidding_submission_disegel: disegel, bidding_submission_dikirim_pada: now, created_by: ctx.userId, updated_by: ctx.userId, created_at: now, updated_at: now });
         }
         if (dokumen.length > 0) {
-            await trx('bidding_submission_dokumen').insert(
-                dokumen.map((d) => ({ bidding_submission_dokumen_id: randomUUID(), instansi_id: tenantId, bidding_submission_id: submissionId, bidding_submission_dokumen_jenis: d.jenis, bidding_submission_dokumen_url: d.url, created_by: ctx.userId, updated_by: ctx.userId })),
-            );
+            const hasLink = await trx.schema.hasColumn('bidding_submission_dokumen', 'vendor_dokumen_id');
+            const rows = [];
+            for (const d of dokumen) {
+                let vendorDokumenId: string | null = null;
+                if (hasLink && d.tender_requirement_type_id) {
+                    vendorDokumenId = await createPendingVersionFromBid(trx, ctx as unknown as EprocCtx, {
+                        instansiId: tenantId,
+                        vendorId: own,
+                        tenderRequirementTypeId: d.tender_requirement_type_id,
+                        url: d.url,
+                        nama: d.nama,
+                    });
+                }
+                rows.push({
+                    bidding_submission_dokumen_id: randomUUID(),
+                    instansi_id: tenantId,
+                    bidding_submission_id: submissionId,
+                    bidding_submission_dokumen_jenis: d.jenis,
+                    bidding_submission_dokumen_url: d.url,
+                    created_by: ctx.userId,
+                    updated_by: ctx.userId,
+                    ...(hasLink ? { vendor_dokumen_id: vendorDokumenId } : {}),
+                });
+            }
+            await trx('bidding_submission_dokumen').insert(rows);
         }
         // Rincian dikirim → ganti seluruh rincian lama dalam transaksi yang sama (harga sudah dihitung dari total rincian).
         if (kirimRincian) {

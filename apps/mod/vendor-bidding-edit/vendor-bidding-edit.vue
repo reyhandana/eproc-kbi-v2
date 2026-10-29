@@ -163,6 +163,7 @@ onMounted(() => load());
         :item-paket="data?.item_paket || []"
         :import-rincian="importRincian"
         :unduh-template="unduhTemplate"
+        :kelengkapan="data?.kelengkapan_unggah || []"
         @save="kirim"
       />
     </template>

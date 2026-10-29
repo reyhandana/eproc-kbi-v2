@@ -10,6 +10,7 @@
 ### Added
 
 - Katalog jenis kelengkapan penyedia.
+- Jenis form profil: Identitas (satu slot), PIC, Alamat, Manajerial, Pembayaran, Pengalaman. Skrip `463_seed_kelengkapan_profil.sql`.
 
 ### Changed
 

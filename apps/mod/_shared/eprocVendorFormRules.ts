@@ -34,7 +34,7 @@ export type VendorFormSection = {
     fields: { key: keyof VendorFormValues; label: string }[];
 };
 
-/** Bagian form per tab untuk penilaian kelengkapan. */
+/** Bagian form per tab untuk penilaian kelengkapan. Identitas = satu slot. */
 export const VENDOR_FORM_SECTIONS: readonly VendorFormSection[] = [
     {
         key: 'identitas',
@@ -100,6 +100,21 @@ export function visibleSections(perorangan: unknown): VendorFormSection[] {
     return VENDOR_FORM_SECTIONS.filter((s) => !(s.badanOnly && perorangan === true));
 }
 
+/** Identitas = 1 slot. Terisi hanya bila setiap field wajib terisi dan NPWP valid. */
+function identitySlot(values: VendorFormValues): { filled: number; missing: string[] } {
+    const section = VENDOR_FORM_SECTIONS.find((s) => s.key === 'identitas');
+    const missing: string[] = [];
+    for (const field of section?.fields ?? []) {
+        const value = values[field.key];
+        if (field.key === 'vendor_npwp') {
+            if (!isFilled(field.key, value) || !isValidNpwp(value)) missing.push(field.label);
+            continue;
+        }
+        if (!isFilled(field.key, value)) missing.push(field.label);
+    }
+    return { filled: missing.length === 0 ? 1 : 0, missing };
+}
+
 /** Evaluasi kelengkapan per tab + persen total. */
 export function evaluateForm(values: VendorFormValues): {
     sections: VendorSectionStatus[];
@@ -110,6 +125,19 @@ export function evaluateForm(values: VendorFormValues): {
     let filled = 0;
     let total = 0;
     const sections = visibleSections(values.perorangan).map((s) => {
+        if (s.key === 'identitas') {
+            const slot = identitySlot(values);
+            filled += slot.filled;
+            total += 1;
+            return {
+                key: s.key,
+                title: s.title,
+                filled: slot.filled,
+                total: 1,
+                complete: slot.missing.length === 0,
+                missing: slot.missing,
+            };
+        }
         const missing: string[] = [];
         let f = 0;
         for (const field of s.fields) {

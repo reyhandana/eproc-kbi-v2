@@ -25,6 +25,8 @@ const props = defineProps({
   nib: { type: Object, default: null },
   /** Daftar kode KBLI saat ini. */
   kbli: { type: Array, default: () => [] },
+  /** Jenis kelengkapan aktif dari katalog. */
+  jenis: { type: Array, default: () => [] },
 });
 const emit = defineEmits(['update:visible', 'saved']);
 
@@ -258,6 +260,11 @@ async function save() {
       vendor_dokumen_url: String(form.vendor_dokumen_url ?? '').trim() || null,
       vendor_dokumen_jenis: 'NIB',
     };
+    const nibType = (props.jenis ?? []).find((t) => t.kode === 'NIB');
+    if (nibType?.vendor_requirement_type_id) {
+      payload.requirement_type_id = nibType.vendor_requirement_type_id;
+      payload.vendor_dokumen_jenis = nibType.nama || 'NIB';
+    }
     if (editing.value) {
       payload.vendor_dokumen_id = props.nib.vendor_dokumen_id;
       await module(props.moduleId, 'vendor_dokumen', 'update', payload);
