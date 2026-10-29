@@ -125,19 +125,37 @@ const quickLinks = [
                 aria-label="Sapaan beranda pengadaan"
             >
                 <div
-                    class="dh-greet-atmosphere"
+                    class="dh-greet-gradient"
                     aria-hidden="true"
                 />
-                <div class="dh-greet-body">
-                    <div class="dh-greet-copy">
-                        <p class="dh-greet-eyebrow">Portal pengadaan</p>
-                        <h1 class="dh-greet-title">Selamat datang, {{ userNama }}</h1>
-                        <p class="dh-greet-desc">{{ unitNama }}</p>
-                    </div>
-                    <aside class="dh-greet-aside">
+                <div
+                    class="dh-greet-ripples"
+                    aria-hidden="true"
+                />
+                <img
+                    class="dh-greet-building"
+                    src="/assets/greeting/building.png"
+                    alt=""
+                    aria-hidden="true"
+                    decoding="async"
+                >
+                <aside class="dh-greet-date-card">
+                    <span class="dh-greet-date-icon" aria-hidden="true"><i class="pi pi-calendar" /></span>
+                    <div class="dh-greet-date-text">
                         <span class="dh-greet-aside-label">Hari ini</span>
                         <strong class="dh-greet-aside-value">{{ todayLabel }}</strong>
-                    </aside>
+                    </div>
+                </aside>
+                <div class="dh-greet-body">
+                    <div class="dh-greet-copy">
+                        <p class="dh-greet-eyebrow">
+                            <span class="dh-greet-eyebrow-mark" aria-hidden="true" />
+                            Portal pengadaan
+                        </p>
+                        <p class="dh-greet-welcome">Selamat datang,</p>
+                        <h1 class="dh-greet-name">{{ userNama }}</h1>
+                        <p class="dh-greet-desc">{{ unitNama }}</p>
+                    </div>
                 </div>
             </section>
 

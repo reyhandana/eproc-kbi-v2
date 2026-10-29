@@ -17,7 +17,7 @@ BEGIN
 
     -- Master kelengkapan
     v_mid := 'master-kelengkapan';
-    v_groups := ARRAY['developer', 'admin-master-data'];
+    v_groups := ARRAY['developer', 'admin-master-data', 'admin-sistem'];
     EXECUTE format($sql$
         INSERT INTO %I.fw_modules (
             module_id, module, name, description, menu, icon,
@@ -95,7 +95,7 @@ BEGIN
 
     -- Tinjauan kepatuhan (panel, tidak di menu)
     v_mid := 'vendor-compliance-edit';
-    v_groups := ARRAY['developer', 'tim-pengadaan', 'admin-master-data'];
+    v_groups := ARRAY['developer', 'tim-pengadaan', 'admin-master-data', 'admin-sistem'];
     EXECUTE format($sql$
         INSERT INTO %I.fw_modules (
             module_id, module, name, description, menu, icon,
