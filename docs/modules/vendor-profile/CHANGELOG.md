@@ -1,5 +1,39 @@
 # Changelog: vendor-profile
 
+## 2026-10-29 — Padding sidebar profil
+
+### Changed
+- Kartu navigasi kiri: padding horizontal disesuaikan (0,75rem, antara default kartu dan versi terlalu sempit).
+
+## 2026-10-29 — Tab pill profil
+
+### Changed
+- Tab Legalitas/Laporan memakai gaya pill; navigasi langkah kiri tetap gaya sebelumnya.
+
+## 2026-10-29 — Sidebar langkah sticky
+
+### Changed
+- Kartu navigasi langkah kiri (`pd-sidebar`) sticky saat scroll; non-sticky di layar sempit.
+
+## 2026-10-29 — Tab Identitas striped
+
+### Changed
+- Daftar identitas: jarak baris lebih longgar, baris bergaris (striped) tanpa border kartu, ikon kecil di label tanpa tile.
+
+## 2026-10-29 — Kotak kosong alamat/PIC
+
+### Changed
+- Alamat Kantor/Gudang dan daftar PIC kosong memakai slot berbingkai (`pd-empty-slot`) alih-alih teks tanpa kontainer.
+
+## 2026-10-29 — Ubah → tab form (NIB tetap dialog)
+
+### Changed
+- Tombol Ubah/Lengkapi membuka `vendor-profile-edit` pada tab yang sesuai.
+- **NIB** tetap dialog lokal `NibEditDialog` (AppFormDialog + pratinjau PDF/KBLI), bukan tab form penuh.
+- Tombol **Ubah Data** di hero dihapus; ubah per bagian lewat tombol di panel langkah.
+- Info status (sedang diverifikasi, draft, koreksi) masuk ke dalam card hero dengan lampu indikator dan font lebih kecil (tanpa kotak).
+- Ringkasan KPI di hero dihapus; badge status di samping nama penyedia.
+
 ## 2026-10-28 — padding halaman
 
 ### Changed

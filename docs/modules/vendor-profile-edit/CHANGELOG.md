@@ -1,5 +1,12 @@
 # Changelog: vendor-profile-edit
 
+## 2026-10-29 — padding shell form
+
+### Fixed
+- Header, badan, dan footer memakai padding horizontal `--fw-content-padding` lewat `eprocTransactionEditShell.css` (selaras `vendor-edit` / rule 31).
+- Footer form membungkus tombol bila lebar pane tidak cukup.
+- `initial_tab` dari payload dipantau dengan `watch` agar buka ulang dari profil pindah ke tab yang diminta.
+
 ## 2026-10-28 — perbaikan import CSS
 
 ### Fixed

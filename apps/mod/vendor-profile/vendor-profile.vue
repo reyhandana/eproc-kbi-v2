@@ -71,7 +71,7 @@ const saving = ref(false);
 /** Dialog tiket helpdesk. */
 const showTiket = ref(false);
 const tiketForm = reactive({ judul: '', deskripsi: '' });
-/** Dialog ubah/tambah NIB + pratinjau PDF. */
+/** Dialog ubah/tambah NIB (AppFormDialog + pratinjau PDF). */
 const showNibDialog = ref(false);
 
 // ============================================================
@@ -110,7 +110,10 @@ const kbliCodes = computed(() => {
   return Array.isArray(raw) ? raw.map((k) => String(k)) : [];
 });
 
-/** Buka editor: NIB = dialog lokal; bagian lain = tab vendor-profile-edit. */
+/**
+ * Buka editor: NIB = dialog lokal (UX AppFormDialog + pratinjau);
+ * bagian lain = tab `vendor-profile-edit` yang sesuai.
+ */
 function handleEdit(section) {
   if (!profil.value?.vendor) return;
   if (section === 'nib') {

@@ -7,6 +7,7 @@
 .module-procurement-request-edit .re-head,
 .module-paket-edit .re-head,
 .module-vendor-edit .re-head,
+.module-vendor-profile-edit .re-head,
 .module-contract-edit .re-head,
 .module-contract-vendor-eval-edit .re-head {
   padding-block: 0.875rem;
@@ -20,6 +21,7 @@
 .module-procurement-request-edit .re-body,
 .module-paket-edit .re-body,
 .module-vendor-edit .re-body,
+.module-vendor-profile-edit .re-body,
 .module-contract-edit .re-body,
 .module-contract-vendor-eval-edit .re-body {
   padding-inline: calc(var(--fw-content-padding, 1rem) + 0.5rem);
@@ -32,6 +34,7 @@
 .module-procurement-request-edit .re-footer,
 .module-paket-edit .re-footer,
 .module-vendor-edit .re-footer,
+.module-vendor-profile-edit .re-footer,
 .module-contract-edit .re-footer,
 .module-contract-vendor-eval-edit .re-footer {
   padding-inline: calc(var(--fw-content-padding, 1rem) + 0.5rem);

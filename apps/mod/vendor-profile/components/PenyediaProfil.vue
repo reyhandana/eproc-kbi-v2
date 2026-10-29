@@ -7,7 +7,6 @@ import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import Menu from 'primevue/menu';
-import Message from 'primevue/message';
 import Tab from 'primevue/tab';
 import TabList from 'primevue/tablist';
 import TabPanel from 'primevue/tabpanel';
@@ -166,12 +165,6 @@ function editSection(section) {
   if (section === 'laporan') return editLaporanTab();
   return section;
 }
-/** Langkah aktif (objek). */
-const current = computed(() => visibleSteps.value.find((s) => s.id === step.value) ?? visibleSteps.value[0]);
-
-/** Langkah pertama yang belum lengkap (tujuan tombol Ubah Data dari Ringkasan Profil). */
-const firstIncomplete = computed(() => visibleSteps.value.find((s) => s.section && sectionOf(s) && !sectionOf(s).complete)?.section ?? null);
-
 /** Aksi menu tambahan. */
 const menuItems = computed(() => (can('profil_tiket_create') ? [{ label: 'Buat tiket helpdesk', icon: 'pi pi-ticket', command: () => emit('tiket') }] : []));
 /** Tombol ajukan: Draft/Ditolak; label "Ajukan Kembali" bila perlu verifikasi ulang / ditolak. */
@@ -179,6 +172,60 @@ const showSubmit = computed(() => Boolean(props.row.boleh_ajukan) && can('profil
 const submitLabel = computed(() => (props.row.perlu_verifikasi_ulang || status.value === 'rejected' ? 'Ajukan Kembali' : 'Ajukan Verifikasi'));
 /** Penyedia Aktif/terkunci tidak bisa diubah (pending, blacklist). */
 const canEdit = computed(() => Boolean(props.row.boleh_ubah));
+
+/** Info status di card hero: lampu + teks kecil (warn/info). */
+const heroNotice = computed(() => {
+  if (props.row.alasan_koreksi) {
+    const head = status.value === 'rejected' ? 'Verifikasi ditolak.' : 'Dikembalikan untuk diperbaiki.';
+    return {
+      tone: 'warn',
+      text: `${head} Alasan: ${props.row.alasan_koreksi}. Perbaiki data lalu ajukan kembali.`,
+    };
+  }
+  if (props.row.perlu_verifikasi_ulang) {
+    return {
+      tone: 'warn',
+      text: 'Anda mengubah data legalitas sehingga status kembali ke Draft. Periksa kelengkapan lalu ajukan kembali agar diverifikasi ulang.',
+    };
+  }
+  if (status.value === 'pending') {
+    return {
+      tone: 'info',
+      text: 'Data Anda sedang diverifikasi dan tidak dapat diubah sampai ada keputusan.',
+    };
+  }
+  if (status.value === 'draft') {
+    return {
+      tone: 'info',
+      text: `Lengkapi data pada langkah di samping, lalu pilih ${submitLabel.value}.`,
+    };
+  }
+  return null;
+});
+
+/** Baris tab Identitas (ikon + label + nilai) untuk daftar bergaris. */
+const identitasRows = computed(() => {
+  const vendor = v.value;
+  const detail = d.value;
+  const pkp = vendor.vendor_pkp ? 'PKP' : 'Non-PKP';
+  const kategori = (vendor.vendor_kategori ?? []).join(', ') || '—';
+  const klasifikasi = (vendor.vendor_klasifikasi_usaha ?? []).join(', ') || '—';
+  return [
+    { icon: 'pi pi-building', label: 'Nama Penyedia', value: dash(vendor.vendor_nama) },
+    { icon: 'pi pi-sitemap', label: 'Tipe', value: perorangan.value ? 'Perorangan' : 'Badan usaha' },
+    { icon: 'pi pi-id-card', label: 'NPWP', value: dash(vendor.vendor_npwp) },
+    { icon: 'pi pi-user', label: 'Nama pada NPWP', value: dash(vendor.vendor_npwp_nama) },
+    { icon: 'pi pi-map-marker', label: 'Alamat NPWP', value: dash(vendor.vendor_npwp_alamat) },
+    { icon: 'pi pi-verified', label: 'Status PKP', value: pkp },
+    { icon: 'pi pi-tags', label: 'Kategori', value: kategori },
+    { icon: 'pi pi-objects-column', label: 'Klasifikasi Usaha', value: klasifikasi },
+    { icon: 'pi pi-briefcase', label: 'Bidang Usaha', value: dash(detail.vendor_bidang_usaha) },
+    { icon: 'pi pi-envelope', label: 'Email', value: dash(vendor.vendor_email) },
+    { icon: 'pi pi-phone', label: 'Telepon', value: dash(vendor.vendor_telp) },
+    { icon: 'pi pi-whatsapp', label: 'WhatsApp', value: dash(vendor.vendor_wa) },
+    { icon: 'pi pi-globe', label: 'Website', value: dash(vendor.vendor_web) },
+  ];
+});
 
 // ============================================================
 // HELPERS
@@ -245,62 +292,39 @@ function edit(section) {
 
     <!-- ── Hero ── -->
     <section class="pl-d-card pl-d-hero">
-      <div class="pl-d-hero-main">
-        <span class="pl-d-hero-icon"><i class="pi pi-building" aria-hidden="true"></i></span>
-        <div class="min-w-0">
-          <h1 class="pl-d-title">{{ v.vendor_nama }}</h1>
-          <p v-if="v.vendor_kode" class="pl-d-kode">{{ v.vendor_kode }}</p>
-          <p class="pl-d-sub">{{ perorangan ? 'Perorangan' : 'Badan usaha' }}<span aria-hidden="true"> • </span>NPWP {{ dash(v.vendor_npwp) }}</p>
-          <RefStatusTag :status="status" />
+      <div class="pl-d-hero-row">
+        <div class="pl-d-hero-main">
+          <span class="pl-d-hero-icon"><i class="pi pi-building" aria-hidden="true"></i></span>
+          <div class="min-w-0">
+            <div class="pl-d-title-row">
+              <h1 class="pl-d-title">{{ v.vendor_nama }}</h1>
+              <RefStatusTag :status="status" />
+            </div>
+            <p class="pl-d-sub">{{ perorangan ? 'Perorangan' : 'Badan usaha' }}<span aria-hidden="true"> • </span>NPWP {{ dash(v.vendor_npwp) }}</p>
+          </div>
+        </div>
+        <div v-if="showSubmit || menuItems.length" class="pl-d-hero-side">
+          <div class="pl-d-actions">
+            <Button v-if="showSubmit" :label="submitLabel" icon="pi pi-send" size="small" :loading="busy" @click="emit('submit')" />
+            <Button v-if="menuItems.length" icon="pi pi-ellipsis-v" severity="secondary" outlined size="small" aria-label="Aksi lainnya" aria-haspopup="true" @click="(e) => menuRef?.toggle(e)" />
+            <Menu ref="menuRef" :model="menuItems" popup />
+          </div>
         </div>
       </div>
-      <div class="pl-d-hero-side">
-        <div class="pl-d-actions">
-          <Button
-            v-if="canEdit"
-            label="Ubah Data"
-            icon="pi pi-pencil"
-            outlined
-            size="small"
-            @click="edit(editSection(current.section || firstIncomplete || 'identitas'))"
-          />
-          <Button v-if="showSubmit" :label="submitLabel" icon="pi pi-send" size="small" :loading="busy" @click="emit('submit')" />
-          <Button v-if="menuItems.length" icon="pi pi-ellipsis-v" severity="secondary" outlined size="small" aria-label="Aksi lainnya" aria-haspopup="true" @click="(e) => menuRef?.toggle(e)" />
-          <Menu ref="menuRef" :model="menuItems" popup />
-        </div>
-        <div class="pl-d-stats">
-          <div class="pl-d-stat">
-            <span class="pl-d-stat-icon pl-d-tone--green"><i class="pi pi-chart-pie" aria-hidden="true"></i></span>
-            <div><span class="pl-d-stat-label">Kelengkapan</span><strong>{{ kel.percent }}%</strong></div>
-          </div>
-          <div class="pl-d-stat">
-            <span class="pl-d-stat-icon pl-d-tone--blue"><i class="pi pi-file" aria-hidden="true"></i></span>
-            <div><span class="pl-d-stat-label">Dokumen</span><strong>{{ dokumen.length }}</strong></div>
-          </div>
-          <div class="pl-d-stat">
-            <span class="pl-d-stat-icon pl-d-tone--purple"><i class="pi pi-users" aria-hidden="true"></i></span>
-            <div><span class="pl-d-stat-label">PIC</span><strong>{{ users.length }}</strong></div>
-          </div>
-        </div>
+      <div
+        v-if="heroNotice"
+        class="pd-hero-notice"
+        :class="`pd-hero-notice--${heroNotice.tone}`"
+        role="status"
+      >
+        <span class="pd-hero-lamp" aria-hidden="true"></span>
+        <p class="pd-hero-notice-text">{{ heroNotice.text }}</p>
       </div>
     </section>
 
-    <Message v-if="row.alasan_koreksi" severity="warn" :closable="false">
-      {{ status === 'rejected' ? 'Verifikasi ditolak.' : 'Dikembalikan untuk diperbaiki.' }} Alasan: {{ row.alasan_koreksi }}. Perbaiki data lalu ajukan kembali.
-    </Message>
-    <Message v-else-if="row.perlu_verifikasi_ulang" severity="warn" :closable="false">
-      Anda mengubah data legalitas sehingga status kembali ke Draft. Periksa kelengkapan lalu <strong>ajukan kembali</strong> agar diverifikasi ulang.
-    </Message>
-    <Message v-else-if="status === 'pending'" severity="info" :closable="false">
-      Data Anda sedang diverifikasi dan tidak dapat diubah sampai ada keputusan.
-    </Message>
-    <Message v-else-if="status === 'draft'" severity="info" :closable="false">
-      Lengkapi data pada langkah di samping, lalu pilih <strong>{{ submitLabel }}</strong>.
-    </Message>
-
     <div class="pd-layout">
       <!-- ── Sidebar langkah ── -->
-      <nav class="pl-d-card" aria-label="Langkah profil">
+      <nav class="pl-d-card pd-sidebar" aria-label="Langkah profil">
         <ul class="pd-steps">
           <li v-for="(s, i) in visibleSteps" :key="s.id">
             <button type="button" class="pd-step" :class="{ 'pd-step--on': step === s.id }" :aria-current="step === s.id ? 'step' : undefined" @click="step = s.id">
@@ -345,25 +369,19 @@ function edit(section) {
         </section>
 
         <!-- Identitas -->
-        <section v-else-if="step === 'identitas'" class="pl-d-card">
+        <section v-else-if="step === 'identitas'" class="pl-d-card pl-d-card--identitas">
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-id-card" aria-hidden="true"></i>Identitas</h2>
             <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('identitas')" />
           </div>
-          <dl class="pl-d-dl">
-            <dt>Nama Penyedia</dt><dd>{{ dash(v.vendor_nama) }}</dd>
-            <dt>Tipe</dt><dd>{{ perorangan ? 'Perorangan' : 'Badan usaha' }}</dd>
-            <dt>NPWP</dt><dd>{{ dash(v.vendor_npwp) }}</dd>
-            <dt>Nama pada NPWP</dt><dd>{{ dash(v.vendor_npwp_nama) }}</dd>
-            <dt>Alamat NPWP</dt><dd>{{ dash(v.vendor_npwp_alamat) }}</dd>
-            <dt>Status PKP</dt><dd>{{ v.vendor_pkp ? 'PKP' : 'Non-PKP' }}</dd>
-            <dt>Kategori</dt><dd>{{ (v.vendor_kategori ?? []).join(', ') || '—' }}</dd>
-            <dt>Klasifikasi Usaha</dt><dd>{{ (v.vendor_klasifikasi_usaha ?? []).join(', ') || '—' }}</dd>
-            <dt>Bidang Usaha</dt><dd>{{ dash(d.vendor_bidang_usaha) }}</dd>
-            <dt>Email</dt><dd>{{ dash(v.vendor_email) }}</dd>
-            <dt>Telepon</dt><dd>{{ dash(v.vendor_telp) }}</dd>
-            <dt>WhatsApp</dt><dd>{{ dash(v.vendor_wa) }}</dd>
-            <dt>Website</dt><dd>{{ dash(v.vendor_web) }}</dd>
+          <dl class="pl-d-dl pl-d-dl--striped">
+            <div v-for="item in identitasRows" :key="item.label" class="pd-identitas-row">
+              <dt>
+                <i class="pd-identitas-ico" :class="item.icon" aria-hidden="true"></i>
+                {{ item.label }}
+              </dt>
+              <dd>{{ item.value }}</dd>
+            </div>
           </dl>
         </section>
 
@@ -375,8 +393,8 @@ function edit(section) {
           </div>
           <template v-for="(a, label) in { Kantor: kantor, Gudang: gudang }" :key="label">
             <h3 class="vd-sub">{{ label }}</h3>
-            <p v-if="!a" class="ap-timeline-empty">Belum diisi.</p>
-            <dl v-else class="pl-d-dl">
+            <div v-if="!a" class="pd-empty-slot" role="status">Belum diisi.</div>
+            <dl v-else class="pl-d-dl pl-d-dl--block">
               <dt>Jalan</dt><dd>{{ dash(a.jalan) }}</dd>
               <dt>Kota/Kabupaten</dt><dd>{{ dash(a.kabupaten || a.kota) }}</dd>
               <dt>Provinsi</dt><dd>{{ dash(a.provinsi) }}</dd>
@@ -392,7 +410,7 @@ function edit(section) {
             <Button
               v-if="canEdit && dokumenTab !== 'nib'"
               class="pd-edit"
-              label="Lengkapi"
+              label="Ubah"
               icon="pi pi-pencil"
               size="small"
               outlined
@@ -536,7 +554,7 @@ function edit(section) {
         <section v-else-if="step === 'laporan'" class="pl-d-card">
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-chart-bar" aria-hidden="true"></i>Laporan</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Lengkapi" icon="pi pi-pencil" size="small" outlined @click="edit(editLaporanTab())" />
+            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit(editLaporanTab())" />
           </div>
           <Tabs v-model:value="laporanTab" class="pd-dokumen-tabs">
             <TabList>
@@ -612,7 +630,7 @@ function edit(section) {
             <h2 class="pl-d-card-title"><i class="pi pi-users" aria-hidden="true"></i>PIC</h2>
             <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('pic')" />
           </div>
-          <p v-if="!users.length" class="ap-timeline-empty">Belum ada PIC.</p>
+          <div v-if="!users.length" class="pd-empty-slot" role="status">Belum ada PIC.</div>
           <ul v-else class="pl-d-activity">
             <li v-for="u in users" :key="u.vendor_user_id">
               <UserAvatar :name="u.nama || u.username || ''" size="md" />

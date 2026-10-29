@@ -13,7 +13,7 @@ Profil penyedia yang login: identitas, **Legalitas** (NIB, Akta, Izin lainnya, M
 
 1. `profil.get` memuat bundel own-data (`penyediaProfil`). Bila akun belum terhubung ke penyedia → `belum_terhubung`.
 2. Sidebar langkah: Ringkasan → Identitas → **Legalitas** (tab NIB · Akta · Izin lainnya · Manajerial) → **Laporan** (tab Pajak · Keuangan) → PIC → Alamat → Pembayaran → Pengalaman.
-3. Ubah **NIB** membuka dialog lokal (`NibEditDialog`) dengan pratinjau PDF di kanan. Bagian lain membuka `vendor-profile-edit` pada tab terkait.
+3. Tombol **Ubah** / **Lengkapi** membuka `vendor-profile-edit` pada tab yang sama (Identitas, Akta, Izin, Manajerial, Pajak, Keuangan, PIC, Alamat, Pembayaran, Pengalaman). **NIB** memakai dialog lokal `NibEditDialog` (AppFormDialog + pratinjau PDF/KBLI), pola UX sama dialog form vendor-edit.
 4. Ajukan verifikasi memakai `profil.submit`. Tiket bantuan memakai `profil.tiket_create`.
 
 ### Status / state

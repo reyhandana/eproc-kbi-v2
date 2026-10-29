@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
@@ -408,9 +408,8 @@ async function boot() {
     if (id) {
       vendorId.value = id;
       await reload();
-      // Tab awal dari pemanggil (mis. tombol Ubah per langkah di Data Penyedia).
-      const initial = String(props.payload?.initial_tab ?? '');
-      if (TAB_ORDER.some((t) => t.id === initial)) activeTab.value = initial;
+      // Tab awal dari pemanggil (mis. tombol Ubah per langkah di profil).
+      applyInitialTab();
     }
   } catch (e) {
     pageError.value = formatUserFacingError(e);
@@ -633,10 +632,21 @@ async function removeKbli(kode) {
   await saveKbli(kbliList.value.filter((k) => k !== kode));
 }
 
+/** Terapkan tab awal dari payload (buka dari profil / buka ulang tab yang sudah ada). */
+function applyInitialTab() {
+  const initial = String(props.payload?.initial_tab ?? '').trim();
+  if (TAB_ORDER.some((t) => t.id === initial)) activeTab.value = initial;
+}
+
 // ============================================================
 // LIFECYCLE
 // ============================================================
 onMounted(boot);
+/** Saat profil membuka lagi form yang sudah terbuka, pindah ke tab yang diminta. */
+watch(
+  () => String(props.payload?.initial_tab ?? ''),
+  () => applyInitialTab(),
+);
 </script>
 
 <template>

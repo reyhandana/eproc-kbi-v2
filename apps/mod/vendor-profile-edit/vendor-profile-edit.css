@@ -41,6 +41,7 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  min-width: 0;
   background: var(--drc-surface);
   border-bottom: 1px solid var(--drc-border);
 }
@@ -76,11 +77,13 @@
 
 .module-vendor-profile-edit .re-body > * { flex: 0 0 auto; }
 
-/* Footer aksi tetap di bawah */
+/* Footer aksi tetap di bawah; bungkus bila tombol tidak muat satu baris */
 .module-vendor-profile-edit .re-footer {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: center;
   gap: 0.5rem;
   padding-block: 0.6rem;
   background: var(--drc-surface);
@@ -379,8 +382,7 @@ html[data-theme='dark'] .pld-doc-warn span {
 /* ── Tambahan khas form penyedia ── */
 .module-vendor-profile-edit .pld-hint { display: block; margin-top: 0.3rem; color: var(--drc-text-muted); }
 .module-vendor-profile-edit .re-loading { display: flex; justify-content: center; padding: 2rem; }
-.module-vendor-profile-edit .re-footer-spacer { flex: 1; }
-.module-vendor-profile-edit .re-footer { align-items: center; }
+.module-vendor-profile-edit .re-footer-spacer { flex: 1 1 8rem; }
 .module-vendor-profile-edit .pl-table-scroll {
   min-width: 0;
   max-width: 100%;

@@ -113,10 +113,65 @@ html[data-theme='dark'] .module-vendor-profile .drc-hl-match {
 
 .module-vendor-profile .pl-d-hero {
   display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+}
+
+.module-vendor-profile .pl-d-hero-row {
+  display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 1rem 1.5rem;
-  padding: 1rem 1.25rem;
+}
+
+/* Info status di dalam card hero: lampu + teks kecil (tanpa kotak) */
+.module-vendor-profile .pd-hero-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.module-vendor-profile .pd-hero-lamp {
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.3rem;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, currentColor 22%, transparent),
+    0 0 7px color-mix(in srgb, currentColor 55%, transparent);
+}
+
+.module-vendor-profile .pd-hero-notice-text {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+.module-vendor-profile .pd-hero-notice--info {
+  color: #1d4ed8;
+}
+
+.module-vendor-profile .pd-hero-notice--warn {
+  color: #b45309;
+}
+
+html.p-dark .module-vendor-profile .pd-hero-notice--info,
+html[data-theme='dark'] .module-vendor-profile .pd-hero-notice--info {
+  color: #93c5fd;
+}
+
+html.p-dark .module-vendor-profile .pd-hero-notice--warn,
+html[data-theme='dark'] .module-vendor-profile .pd-hero-notice--warn {
+  color: #fbbf24;
 }
 
 .module-vendor-profile .pl-d-hero-main {
@@ -136,6 +191,14 @@ html[data-theme='dark'] .module-vendor-profile .drc-hl-match {
   background: var(--drc-info-soft);
   color: #2563eb;
   font-size: 1.4rem;
+}
+
+.module-vendor-profile .pl-d-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.65rem;
+  min-width: 0;
 }
 
 .module-vendor-profile .pl-d-title {
@@ -162,7 +225,7 @@ html[data-theme='dark'] .module-vendor-profile .drc-hl-match {
   flex-direction: column;
   align-items: flex-end;
   gap: 0.75rem;
-  flex: 1 1 26rem;
+  flex: 0 0 auto;
   min-width: 0;
 }
 
@@ -273,6 +336,50 @@ html[data-theme='dark'] .module-vendor-profile .drc-hl-match {
 
 .module-vendor-profile .pl-d-dl dd {
   margin: 0;
+}
+
+.module-vendor-profile .pl-d-card--identitas {
+  border: none;
+  box-shadow: none;
+}
+
+.module-vendor-profile .pl-d-dl.pl-d-dl--striped {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.35rem 0 0;
+}
+
+.module-vendor-profile .pd-identitas-row {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0.65rem 1.25rem;
+  align-items: start;
+  padding: 0.9rem 0.85rem;
+  border-radius: 0.45rem;
+}
+
+.module-vendor-profile .pl-d-dl--striped .pd-identitas-row:nth-child(even) {
+  background: color-mix(in srgb, var(--drc-border, #cbd5e1) 38%, var(--drc-surface, #fff));
+}
+
+html.p-dark .module-vendor-profile .pl-d-dl--striped .pd-identitas-row:nth-child(even),
+html[data-theme='dark'] .module-vendor-profile .pl-d-dl--striped .pd-identitas-row:nth-child(even) {
+  background: color-mix(in srgb, var(--drc-border, #475569) 28%, var(--drc-surface, #0f172a));
+}
+
+.module-vendor-profile .pl-d-dl--striped dt {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+
+.module-vendor-profile .pd-identitas-ico {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  line-height: 1;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
 }
 
 .module-vendor-profile .pl-d-person,
@@ -968,6 +1075,26 @@ html[data-theme='dark'] .module-vendor-profile .drc-hl-match {
   font-weight: 700;
 }
 
+/* Slot kosong berbingkai (alamat, PIC, dll.) */
+.module-vendor-profile .pd-empty-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4.25rem;
+  margin: 0 0 0.75rem;
+  padding: 1rem;
+  border: 1px dashed var(--drc-border, var(--p-content-border-color, #cbd5e1));
+  border-radius: 0.6rem;
+  background: var(--drc-surface-2, var(--p-surface-50, #f8fafc));
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.module-vendor-profile .pl-d-dl--block {
+  margin-bottom: 0.75rem;
+}
+
 .module-vendor-profile .pl-head-actions {
   display: flex;
   gap: 0.5rem;
@@ -1022,6 +1149,29 @@ html[data-theme='dark'] .module-vendor-profile .drc-hl-match {
 /* ── Data Penyedia: sidebar langkah + panel ── */
 .module-vendor-profile .pd-layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 0.75rem; align-items: start; }
 @media (max-width: 900px) { .module-vendor-profile .pd-layout { grid-template-columns: minmax(0, 1fr); } }
+
+.module-vendor-profile .pd-sidebar {
+  position: sticky;
+  top: 0.75rem;
+  align-self: start;
+  z-index: 2;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem 0.75rem;
+}
+
+.module-vendor-profile .pd-sidebar .pd-steps {
+  padding: 0.2rem 0;
+}
+
+@media (max-width: 900px) {
+  .module-vendor-profile .pd-sidebar {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
 .module-vendor-profile .pd-steps { list-style: none; margin: 0; padding: 0.4rem; display: flex; flex-direction: column; gap: 0.15rem; }
 .module-vendor-profile .pd-step {
   display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.55rem 0.6rem;
@@ -1053,8 +1203,52 @@ html[data-theme='dark'] .module-vendor-profile .drc-hl-match {
 .module-vendor-profile .pd-chips { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .module-vendor-profile .pd-chip { padding: 0.15rem 0.6rem; border-radius: 999px; background: var(--drc-primary-soft); color: var(--drc-primary); font-size: 0.78rem; font-weight: 600; }
 
-/* Langkah Legalitas — tab NIB / Akta / Izin lainnya / Manajerial */
+/* Langkah Legalitas / Laporan — tab pill (PrimeVue Tabs) */
 .module-vendor-profile .pd-dokumen-tabs { margin-top: 0.35rem; }
+
+.module-vendor-profile .pd-dokumen-tabs .p-tablist {
+  margin-bottom: 0.65rem;
+}
+
+.module-vendor-profile .pd-dokumen-tabs .p-tablist-tab-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  border: 0;
+  background: transparent;
+}
+
+.module-vendor-profile .pd-dokumen-tabs .p-tablist-active-bar,
+.module-vendor-profile .pd-dokumen-tabs .p-tablist-ink-bar {
+  display: none;
+}
+
+.module-vendor-profile .pd-dokumen-tabs .p-tab {
+  margin: 0;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 999px;
+  background: var(--drc-surface);
+  color: var(--drc-text);
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.25;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.module-vendor-profile .pd-dokumen-tabs .p-tab:not(.p-disabled):hover {
+  background: var(--drc-primary-soft);
+  border-color: color-mix(in srgb, var(--drc-primary) 35%, var(--drc-border));
+  color: var(--drc-text);
+}
+
+.module-vendor-profile .pd-dokumen-tabs .p-tab.p-tab-active {
+  border-color: var(--drc-primary);
+  background: color-mix(in srgb, var(--drc-primary) 10%, var(--drc-surface));
+  color: var(--drc-primary);
+  font-weight: 700;
+}
+
 .module-vendor-profile .pd-dokumen-tabs .p-tabpanels { padding: 0.75rem 0 0; }
 
 /* Panel NIB (tab Legalitas) — selaras mockup baca */
