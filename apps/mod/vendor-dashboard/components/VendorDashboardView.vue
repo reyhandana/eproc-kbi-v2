@@ -9,6 +9,7 @@ import Button from 'primevue/button';
 import ProgressBar from 'primevue/progressbar';
 import ProgressSpinner from 'primevue/progressspinner';
 import Tag from 'primevue/tag';
+import EprocGreetingHero from '../../_shared/EprocGreetingHero.vue';
 
 // ============================================================
 // PROPS & EMITS
@@ -99,33 +100,23 @@ const quickLinks = [
 
         <template v-else-if="s">
             <!-- Kartu sapaan (greeting) -->
-            <section
-                class="dv-greet"
+            <EprocGreetingHero
                 aria-label="Sapaan beranda penyedia"
+                eyebrow="Portal penyedia"
+                :user-nama="userNama"
+                :subtitle="vendorNama"
+                :today-label="todayLabel"
             >
-                <div
-                    class="dv-greet-atmosphere"
-                    aria-hidden="true"
-                />
-                <div class="dv-greet-body">
-                    <div class="dv-greet-copy">
-                        <p class="dv-greet-eyebrow">Portal penyedia</p>
-                        <h1 class="dv-greet-title">Selamat datang, {{ userNama }}</h1>
-                        <p class="dv-greet-desc">{{ vendorNama }}</p>
-                        <div class="dv-greet-meta">
-                            <Tag
-                                :value="s.vendor.status_label"
-                                :severity="vendorStatusSeverity"
-                                icon="pi pi-info-circle"
-                            />
-                        </div>
+                <template #extra>
+                    <div class="eproc-greet-extra">
+                        <Tag
+                            :value="s.vendor.status_label"
+                            :severity="vendorStatusSeverity"
+                            icon="pi pi-info-circle"
+                        />
                     </div>
-                    <aside class="dv-greet-aside">
-                        <span class="dv-greet-aside-label">Hari ini</span>
-                        <strong class="dv-greet-aside-value">{{ todayLabel }}</strong>
-                    </aside>
-                </div>
-            </section>
+                </template>
+            </EprocGreetingHero>
 
             <!-- KPI -->
             <div class="dv-kpi-grid">

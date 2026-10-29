@@ -9,6 +9,7 @@ import Button from 'primevue/button';
 import ProgressBar from 'primevue/progressbar';
 import ProgressSpinner from 'primevue/progressspinner';
 import Tag from 'primevue/tag';
+import EprocGreetingHero from '../../_shared/EprocGreetingHero.vue';
 
 // ============================================================
 // PROPS & EMITS
@@ -120,44 +121,13 @@ const quickLinks = [
 
         <template v-else-if="s">
             <!-- Kartu sapaan (greeting) -->
-            <section
-                class="dh-greet"
+            <EprocGreetingHero
                 aria-label="Sapaan beranda pengadaan"
-            >
-                <div
-                    class="dh-greet-gradient"
-                    aria-hidden="true"
-                />
-                <div
-                    class="dh-greet-ripples"
-                    aria-hidden="true"
-                />
-                <img
-                    class="dh-greet-building"
-                    src="/assets/greeting/building.png"
-                    alt=""
-                    aria-hidden="true"
-                    decoding="async"
-                >
-                <aside class="dh-greet-date-card">
-                    <span class="dh-greet-date-icon" aria-hidden="true"><i class="pi pi-calendar" /></span>
-                    <div class="dh-greet-date-text">
-                        <span class="dh-greet-aside-label">Hari ini</span>
-                        <strong class="dh-greet-aside-value">{{ todayLabel }}</strong>
-                    </div>
-                </aside>
-                <div class="dh-greet-body">
-                    <div class="dh-greet-copy">
-                        <p class="dh-greet-eyebrow">
-                            <span class="dh-greet-eyebrow-mark" aria-hidden="true" />
-                            Portal pengadaan
-                        </p>
-                        <p class="dh-greet-welcome">Selamat datang,</p>
-                        <h1 class="dh-greet-name">{{ userNama }}</h1>
-                        <p class="dh-greet-desc">{{ unitNama }}</p>
-                    </div>
-                </div>
-            </section>
+                eyebrow="Portal pengadaan"
+                :user-nama="userNama"
+                :subtitle="unitNama"
+                :today-label="todayLabel"
+            />
 
             <!-- KPI -->
             <div class="dh-kpi-grid">

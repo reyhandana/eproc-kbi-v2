@@ -8,6 +8,7 @@ import {
     decideVendorDokumenReview,
 } from '../_shared/eprocVendorRequirementService.js';
 import { verifiedCompletion } from '../_shared/eprocVendorRequirementRules.js';
+import { evaluateForm } from '../_shared/eprocVendorFormRules.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import { WF_TABLE } from '../_shared/eprocWorkflowTypes.js';
 
@@ -22,6 +23,13 @@ type Ctx = {
 /** Instansi actor. */
 async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>): Promise<string> {
     return resolveMasterDataInstansiId(knex, ctx.userId, params);
+}
+
+/** Jumlah baris anak; 0 bila tabel belum ada. */
+async function countRows(knex: Knex, table: string, vendorId: string): Promise<number> {
+    if (!(await knex.schema.hasTable(table))) return 0;
+    const row = await knex(table).where({ vendor_id: vendorId }).count<{ n: string }[]>({ n: '*' });
+    return Number(row[0]?.n ?? 0);
 }
 
 /** Muat penyedia, versi dokumen, riwayat, dan persen terverifikasi. */
@@ -40,21 +48,69 @@ async function complianceGet(knex: Knex, instansiId: string, vendorId: string) {
             ? await knex('vendor_dokumen_review').where({ instansi_id: instansiId }).whereIn('vendor_dokumen_id', ids).orderBy('decided_at', 'desc')
             : [];
     const flags = await loadFlags(knex, instansiId);
-    const types = await knex('vendor_requirement_type').where({ instansi_id: instansiId, is_active: true, is_counted: true });
-    const items = types.map((type) => {
+    const catalog = await knex('vendor_requirement_type as t')
+        .leftJoin('vendor_requirement_group as g', 'g.vendor_requirement_group_id', 't.vendor_requirement_group_id')
+        .where({ 't.instansi_id': instansiId, 't.is_active': true })
+        .orderBy('g.sort_order')
+        .orderBy('t.nama')
+        .select(
+            't.vendor_requirement_type_id',
+            't.kode',
+            't.nama',
+            't.is_critical',
+            't.is_counted',
+            't.default_weight',
+            'g.nama as group_nama',
+        );
+    const jenis = catalog.map((type) => {
+        const versions = dokumen.filter((d) => d.requirement_type_id === type.vendor_requirement_type_id);
+        return { ...type, current: versions[0] ?? null };
+    });
+    const items = catalog.map((type) => {
         const hit = dokumen.find(
             (d) => d.requirement_type_id === type.vendor_requirement_type_id && d.review_status === 'approved',
         );
         return {
             kode: String(type.kode),
             weight: Number(type.default_weight ?? 1),
-            counted: true,
+            counted: Boolean(type.is_counted),
             critical: Boolean(type.is_critical),
             applicable: true,
             approvedUsable: Boolean(hit),
         };
     });
     const completion = verifiedCompletion(items);
+    const detail = (await knex.schema.hasTable('vendor_detail'))
+        ? await knex('vendor_detail').where({ vendor_id: vendorId }).first()
+        : null;
+    const alamatRows = (await knex.schema.hasTable('vendor_alamat'))
+        ? await knex('vendor_alamat').where({ vendor_id: vendorId })
+        : [];
+    const kantor = alamatRows.find((a) => a.vendor_alamat_tipe === 'kantor');
+    const countKat = (kat: string) => dokumen.filter((d) => String(d.vendor_dokumen_kategori ?? 'izin') === kat).length;
+    const filled = evaluateForm({
+        vendor_nama: vendor.vendor_nama,
+        vendor_npwp: vendor.vendor_npwp,
+        vendor_kategori: vendor.vendor_kategori,
+        vendor_email: vendor.vendor_email,
+        vendor_telp: vendor.vendor_telp,
+        vendor_bidang_usaha: detail?.vendor_bidang_usaha,
+        perorangan: String(vendor.vendor_tipe ?? 'badan') === 'perorangan',
+        alamat_kantor: kantor?.jalan ?? vendor.vendor_alamat ?? null,
+        pic_count: await countRows(knex, 'vendor_user', vendorId),
+        nib_count: countKat('nib'),
+        kbli_count: Array.isArray(detail?.vendor_kbli) ? detail.vendor_kbli.length : 0,
+        izin_count: countKat('izin'),
+        akta_count: countKat('akta'),
+        pengurus_count: await countRows(knex, 'vendor_pengurus', vendorId),
+        pajak_count: countKat('pajak'),
+        keuangan_count: countKat('keuangan'),
+        bank_count: await countRows(knex, 'vendor_bank', vendorId),
+        pengalaman_count: await countRows(knex, 'vendor_pengalaman', vendorId),
+    });
+    const pic = (await knex.schema.hasTable('vendor_user'))
+        ? await knex('vendor_user').where({ vendor_id: vendorId }).orderBy('vendor_user_utama', 'desc').first()
+        : null;
     const task = (await knex.schema.hasTable(WF_TABLE.tasks))
         ? await knex(`${WF_TABLE.tasks} as t`)
               .join(`${WF_TABLE.instances} as i`, 'i.id', 't.instance_id')
@@ -69,10 +125,19 @@ async function complianceGet(knex: Knex, instansiId: string, vendorId: string) {
     return {
         vendor,
         dokumen,
+        jenis,
         reviews,
         percent: completion.percent,
+        percent_filled: filled.percent,
         critical_missing: completion.criticalMissing,
         activation_min: flags.vendor_activation_min_percent,
+        identity: {
+            npwp: vendor.vendor_npwp ?? '',
+            email: vendor.vendor_email ?? '',
+            telp: vendor.vendor_telp ?? '',
+            alamat: kantor?.jalan ?? vendor.vendor_alamat ?? '',
+            pic: pic?.nama ?? pic?.vendor_user_nama ?? '',
+        },
         task_id: task?.task_id ?? null,
         task_owner: task?.assigned_user_id === undefined ? null : String(task.assigned_user_id),
     };

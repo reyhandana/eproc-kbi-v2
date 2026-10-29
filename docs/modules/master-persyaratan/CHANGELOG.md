@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Dialog tambah dan ubah persyaratan, termasuk pemetaan ke kelengkapan penyedia.
 - Daftar memakai chrome yang sama dengan modul request: breadcrumb, filter, tabel, dan paginasi.
 
 ### Added

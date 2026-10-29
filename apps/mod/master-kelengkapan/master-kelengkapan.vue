@@ -2,10 +2,13 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
+import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
+import InputNumber from 'primevue/inputnumber';
+import InputText from 'primevue/inputtext';
 import Menu from 'primevue/menu';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
@@ -13,9 +16,11 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
+import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
+import { formatRequiredFieldsMessage } from '../_shared/eprocFormValidation.ts';
 import '../_shared/eprocMasterPage.css';
 
 // ============================================================
@@ -35,6 +40,7 @@ const INPUT_LABEL = {
 // COMPOSABLES
 // ============================================================
 const { module } = useApi();
+const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
@@ -101,6 +107,27 @@ const sortOrder = ref(1);
 const exportMenuRef = ref(null);
 /** Sedang mengekspor. */
 const exporting = ref(false);
+/** Kelompok untuk isian form. */
+const formGroups = ref([]);
+/** Dialog tambah atau ubah. */
+const form = reactive({
+  visible: false,
+  editing: false,
+  saving: false,
+  error: '',
+  id: '',
+  groupId: '',
+  kode: '',
+  nama: '',
+  inputType: 'form_file',
+  validityType: 'NONE',
+  weight: 1,
+  repeatable: false,
+  counted: true,
+  critical: false,
+  review: true,
+  active: true,
+});
 
 /** Opsi kelompok. */
 const groupOptions = computed(() => {
@@ -246,7 +273,129 @@ function exportCsv() {
   }
 }
 
-onMounted(loadRows);
+/** Opsi kelompok pada form. */
+const formGroupOptions = computed(() => formGroups.value.map((g) => ({ label: g.nama, value: g.vendor_requirement_group_id })));
+/** Opsi cara isi. */
+const inputOptions = [
+  { label: 'Isian', value: 'form' },
+  { label: 'Berkas', value: 'file' },
+  { label: 'Isian dan berkas', value: 'form_file' },
+];
+/** Opsi masa berlaku. */
+const validityOptions = [
+  { label: 'Tanpa masa berlaku', value: 'NONE' },
+  { label: 'Tanggal kedaluwarsa', value: 'EXPIRY_DATE' },
+  { label: 'Periode', value: 'PERIOD' },
+];
+/** Label kelompok yang sedang dipilih. */
+const formGroupLabel = computed(() => formGroupOptions.value.find((o) => o.value === form.groupId)?.label || '—');
+/** Label cara isi yang sedang dipilih. */
+const formInputLabel = computed(() => inputOptions.find((o) => o.value === form.inputType)?.label || '—');
+/** Isian wajib yang masih kosong. */
+const missingLabels = computed(() => {
+  const missing = [];
+  if (!form.groupId) missing.push('Kelompok');
+  if (!String(form.kode).trim()) missing.push('Kode');
+  if (!String(form.nama).trim()) missing.push('Nama');
+  return missing;
+});
+/** Persen kelengkapan isian wajib. */
+const formPercent = computed(() => Math.round(((3 - missingLabels.value.length) / 3) * 100));
+/** Semua isian wajib sudah terisi. */
+const formValid = computed(() => missingLabels.value.length === 0);
+/** Baris ringkasan dialog. */
+const formSummary = computed(() => [
+  { icon: 'pi pi-folder', label: 'Kelompok', value: formGroupLabel.value },
+  { icon: 'pi pi-tag', label: 'Kode', value: form.kode || '—' },
+  { icon: 'pi pi-file', label: 'Nama', value: form.nama || '—' },
+  { icon: 'pi pi-pencil', label: 'Cara isi', value: formInputLabel.value },
+]);
+
+/** Muat kelompok untuk pilihan form. */
+async function loadGroups() {
+  try {
+    const res = await module(MODULE_ID, 'group', 'list', {});
+    formGroups.value = Array.isArray(res.result) ? res.result : (res.result?.result ?? []);
+  } catch (e) {
+    pageError.value = formatUserFacingError(e);
+  }
+}
+
+/** Kosongkan lalu buka dialog baru. */
+function openCreate() {
+  form.editing = false;
+  form.error = '';
+  form.id = '';
+  form.groupId = formGroupOptions.value[0]?.value ?? '';
+  form.kode = '';
+  form.nama = '';
+  form.inputType = 'form_file';
+  form.validityType = 'NONE';
+  form.weight = 1;
+  form.repeatable = false;
+  form.counted = true;
+  form.critical = false;
+  form.review = true;
+  form.active = true;
+  form.visible = true;
+}
+
+/** Isi dialog dari baris daftar. */
+function openEdit(row) {
+  form.editing = true;
+  form.error = '';
+  form.id = row.vendor_requirement_type_id;
+  form.groupId = row.vendor_requirement_group_id;
+  form.kode = row.kode ?? '';
+  form.nama = row.nama ?? '';
+  form.inputType = row.input_type || 'form_file';
+  form.validityType = row.validity_type || 'NONE';
+  form.weight = Number(row.default_weight ?? 1);
+  form.repeatable = Boolean(row.is_repeatable);
+  form.counted = row.is_counted !== false;
+  form.critical = Boolean(row.is_critical);
+  form.review = row.perlu_review !== false;
+  form.active = row.is_active !== false;
+  form.visible = true;
+}
+
+/** Simpan jenis kelengkapan. */
+async function saveForm() {
+  if (!formValid.value) {
+    form.error = formatRequiredFieldsMessage(missingLabels.value);
+    return;
+  }
+  form.saving = true;
+  form.error = '';
+  try {
+    const res = await module(MODULE_ID, 'type', 'save', {
+      vendor_requirement_type_id: form.id || undefined,
+      vendor_requirement_group_id: form.groupId,
+      kode: form.kode,
+      nama: form.nama,
+      input_type: form.inputType,
+      validity_type: form.validityType,
+      default_weight: form.weight,
+      is_repeatable: form.repeatable,
+      is_counted: form.counted,
+      is_critical: form.critical,
+      perlu_review: form.review,
+      is_active: form.active,
+    });
+    toast.success(res.message || 'Jenis kelengkapan disimpan.');
+    form.visible = false;
+    await loadRows();
+  } catch (e) {
+    form.error = formatUserFacingError(e);
+  } finally {
+    form.saving = false;
+  }
+}
+
+onMounted(() => {
+  loadRows();
+  loadGroups();
+});
 </script>
 
 <template>
@@ -277,6 +426,13 @@ onMounted(loadRows);
               :aria-label="summaryToggleLabel"
               :aria-pressed="showSummary"
               @click="toggleSummary"
+            />
+            <Button
+              v-if="can('type_save')"
+              label="Tambah"
+              icon="pi pi-plus"
+              size="small"
+              @click="openCreate"
             />
             <Button severity="secondary" outlined size="small" :loading="exporting" aria-haspopup="true" @click="toggleExport">
               <i class="pi pi-download" aria-hidden="true"></i>
@@ -389,9 +545,9 @@ onMounted(loadRows);
               </Column>
               <Column field="nama" header="Jenis kelengkapan" sortable style="min-width: 14rem">
                 <template #body="{ data }">
-                  <strong>
+                  <span class="pl-name">
                     <AppHighlightText :text="data.nama" :keyword="appliedKeyword" />
-                  </strong>
+                  </span>
                   <span class="pl-sub"><AppHighlightText :text="data.kode" :keyword="appliedKeyword" /></span>
                 </template>
               </Column>
@@ -410,6 +566,11 @@ onMounted(loadRows);
               <Column field="default_weight" header="Bobot" sortable style="width: 5.5rem" />
               <Column header="Tinjauan" style="width: 7rem">
                 <template #body="{ data }">{{ data.perlu_review ? 'Perlu' : 'Tidak' }}</template>
+              </Column>
+              <Column v-if="can('type_save')" header="Aksi" style="width: 4.5rem">
+                <template #body="{ data }">
+                  <Button icon="pi pi-pencil" severity="secondary" text rounded size="small" aria-label="Ubah jenis kelengkapan" @click="openEdit(data)" />
+                </template>
               </Column>
             </DataTable>
           </div>
@@ -442,5 +603,72 @@ onMounted(loadRows);
         </section>
       </div>
     </div>
+
+    <AppFormDialog
+      v-model:visible="form.visible"
+      icon="pi pi-file"
+      :title="form.editing ? 'Ubah jenis kelengkapan' : 'Tambah jenis kelengkapan'"
+      :badge="form.editing ? 'Ubah Data' : 'Data Baru'"
+      subtitle="Aturan isi, bobot, dan tinjauan untuk jenis dokumen penyedia."
+      :save-label="form.editing ? 'Simpan Perubahan' : 'Simpan Jenis'"
+      :saving="form.saving"
+      :error="form.error"
+      :percent="formPercent"
+      :valid="formValid"
+      :summary-rows="formSummary"
+      info="Item kritis yang belum disetujui menahan aktivasi penyedia pertama kali."
+      @save="saveForm"
+    >
+      <section class="afd-section">
+        <div class="afd-section-head">
+          <span class="afd__tile afd__tile--sm" aria-hidden="true"><i class="pi pi-file"></i></span>
+          <div>
+            <h3 class="afd-section-title">Informasi jenis</h3>
+            <p class="afd-section-hint">Kode unik di instansi ini.</p>
+          </div>
+        </div>
+        <div class="afd-grid">
+          <div class="afd-field">
+            <label for="mk-kelompok">Kelompok <span class="afd-req">*</span></label>
+            <Select input-id="mk-kelompok" v-model="form.groupId" :options="formGroupOptions" option-label="label" option-value="value" placeholder="Pilih kelompok" size="small" class="w-full" />
+          </div>
+          <div class="afd-field">
+            <label for="mk-kode">Kode <span class="afd-req">*</span></label>
+            <InputText id="mk-kode" v-model="form.kode" size="small" class="w-full" />
+          </div>
+          <div class="afd-field afd-span-2">
+            <label for="mk-nama">Nama <span class="afd-req">*</span></label>
+            <InputText id="mk-nama" v-model="form.nama" size="small" class="w-full" />
+          </div>
+          <div class="afd-field">
+            <label for="mk-isi">Cara isi</label>
+            <Select input-id="mk-isi" v-model="form.inputType" :options="inputOptions" option-label="label" option-value="value" size="small" class="w-full" />
+          </div>
+          <div class="afd-field">
+            <label for="mk-berlaku">Masa berlaku</label>
+            <Select input-id="mk-berlaku" v-model="form.validityType" :options="validityOptions" option-label="label" option-value="value" size="small" class="w-full" />
+          </div>
+          <div class="afd-field">
+            <label for="mk-bobot">Bobot</label>
+            <InputNumber input-id="mk-bobot" v-model="form.weight" :min="0" :max-fraction-digits="2" size="small" class="w-full" />
+          </div>
+          <div class="afd-field">
+            <div class="afd-check"><Checkbox v-model="form.repeatable" binary input-id="mk-ulang" /><label for="mk-ulang">Boleh lebih dari satu</label></div>
+          </div>
+          <div class="afd-field">
+            <div class="afd-check"><Checkbox v-model="form.counted" binary input-id="mk-hitung" /><label for="mk-hitung">Masuk hitungan kelengkapan</label></div>
+          </div>
+          <div class="afd-field">
+            <div class="afd-check"><Checkbox v-model="form.critical" binary input-id="mk-kritis" /><label for="mk-kritis">Kritis</label></div>
+          </div>
+          <div class="afd-field">
+            <div class="afd-check"><Checkbox v-model="form.review" binary input-id="mk-tinjau" /><label for="mk-tinjau">Perlu tinjauan</label></div>
+          </div>
+          <div class="afd-field">
+            <div class="afd-check"><Checkbox v-model="form.active" binary input-id="mk-aktif" /><label for="mk-aktif">Aktif</label></div>
+          </div>
+        </div>
+      </section>
+    </AppFormDialog>
   </div>
 </template>

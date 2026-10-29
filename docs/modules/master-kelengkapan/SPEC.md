@@ -11,7 +11,7 @@ Katalog jenis kelengkapan penyedia: kelompok, wajib review, kritis, bobot, masa 
 ## Flow
 
 1. Daftar jenis per instansi.
-2. Simpan jenis pada kelompok yang sudah ada.
+2. Tambah atau ubah jenis pada kelompok yang sudah ada.
 
 ## Aktor
 

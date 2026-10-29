@@ -2,10 +2,12 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
+import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
+import InputText from 'primevue/inputtext';
 import Menu from 'primevue/menu';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
@@ -13,9 +15,11 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
+import { useRbac } from '@/composables/useRbac';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
+import { formatRequiredFieldsMessage } from '../_shared/eprocFormValidation.ts';
 import '../_shared/eprocMasterPage.css';
 
 // ============================================================
@@ -49,6 +53,7 @@ const ENVELOPE_LABEL = {
 // COMPOSABLES
 // ============================================================
 const { module } = useApi();
+const { can } = useRbac(MODULE_ID);
 const toast = useToast();
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
@@ -115,6 +120,26 @@ const sortOrder = ref(1);
 const exportMenuRef = ref(null);
 /** Sedang mengekspor. */
 const exporting = ref(false);
+/** Kelompok untuk isian form. */
+const formGroups = ref([]);
+/** Jenis kelengkapan yang boleh dipetakan. */
+const vendorTypes = ref([]);
+/** Dialog tambah atau ubah. */
+const form = reactive({
+  visible: false,
+  editing: false,
+  saving: false,
+  error: '',
+  id: '',
+  groupId: '',
+  kode: '',
+  nama: '',
+  sourceMode: 'profile_or_upload',
+  envelope: 'admin',
+  required: true,
+  active: true,
+  maps: [],
+});
 
 /** Label strategi sumber. */
 function sourceLabel(value) {
@@ -207,6 +232,8 @@ async function loadRows() {
   try {
     const res = await module(MODULE_ID, 'data', 'list', {});
     allRows.value = Array.isArray(res.result) ? res.result : (res.result?.result ?? []);
+    formGroups.value = Array.isArray(res.summary?.groups) ? res.summary.groups : [];
+    vendorTypes.value = Array.isArray(res.summary?.vendor_types) ? res.summary.vendor_types : [];
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   } finally {
@@ -281,6 +308,132 @@ function exportCsv() {
   }
 }
 
+/** Opsi kelompok pada form. */
+const formGroupOptions = computed(() => formGroups.value.map((g) => ({ label: g.nama, value: g.tender_requirement_group_id })));
+/** Opsi jenis kelengkapan pada peta. */
+const vendorTypeOptions = computed(() => vendorTypes.value.map((t) => ({ label: t.nama, value: t.vendor_requirement_type_id })));
+/** Opsi strategi pada form. */
+const formSourceOptions = [
+  { label: 'Dari profil', value: 'profile_only' },
+  { label: 'Profil atau unggah', value: 'profile_or_upload' },
+  { label: 'Unggah saat tender', value: 'tender_upload' },
+];
+/** Opsi sampul pada form. */
+const formEnvelopeOptions = [
+  { label: 'Administrasi', value: 'admin' },
+  { label: 'Teknis', value: 'technical' },
+  { label: 'Harga', value: 'financial' },
+];
+/** Opsi operator peta. */
+const formOperatorOptions = [
+  { label: 'Semua', value: 'all' },
+  { label: 'Salah satu', value: 'any' },
+  { label: 'Bersyarat', value: 'conditional' },
+];
+/** Label kelompok yang sedang dipilih. */
+const formGroupLabel = computed(() => formGroupOptions.value.find((o) => o.value === form.groupId)?.label || '—');
+/** Isian wajib yang masih kosong. */
+const missingLabels = computed(() => {
+  const missing = [];
+  if (!form.groupId) missing.push('Kelompok');
+  if (!String(form.kode).trim()) missing.push('Kode');
+  if (!String(form.nama).trim()) missing.push('Nama');
+  if (!form.sourceMode) missing.push('Strategi sumber');
+  return missing;
+});
+/** Persen kelengkapan isian wajib. */
+const formPercent = computed(() => Math.round(((4 - missingLabels.value.length) / 4) * 100));
+/** Semua isian wajib sudah terisi. */
+const formValid = computed(() => missingLabels.value.length === 0);
+/** Baris ringkasan dialog. */
+const formSummary = computed(() => [
+  { icon: 'pi pi-folder', label: 'Kelompok', value: formGroupLabel.value },
+  { icon: 'pi pi-tag', label: 'Kode', value: form.kode || '—' },
+  { icon: 'pi pi-file', label: 'Nama', value: form.nama || '—' },
+  { icon: 'pi pi-link', label: 'Strategi', value: sourceLabel(form.sourceMode) },
+]);
+
+/** Kosongkan lalu buka dialog baru. */
+function openCreate() {
+  form.editing = false;
+  form.error = '';
+  form.id = '';
+  form.groupId = formGroupOptions.value[0]?.value ?? '';
+  form.kode = '';
+  form.nama = '';
+  form.sourceMode = 'profile_or_upload';
+  form.envelope = 'admin';
+  form.required = true;
+  form.active = true;
+  form.maps = [];
+  form.visible = true;
+}
+
+/** Isi dialog dari baris daftar. */
+function openEdit(row) {
+  form.editing = true;
+  form.error = '';
+  form.id = row.tender_requirement_type_id;
+  form.groupId = row.tender_requirement_group_id;
+  form.kode = row.kode ?? '';
+  form.nama = row.nama ?? '';
+  form.sourceMode = row.source_mode || 'profile_or_upload';
+  form.envelope = row.submission_envelope || 'admin';
+  form.required = row.default_required !== false;
+  form.active = row.is_active !== false;
+  form.maps = (row.maps ?? []).map((m) => ({
+    vendor_requirement_type_id: m.vendor_requirement_type_id,
+    match_operator: m.match_operator || 'all',
+  }));
+  form.visible = true;
+}
+
+/** Tambah satu baris peta kelengkapan. */
+function addMap() {
+  form.maps.push({ vendor_requirement_type_id: '', match_operator: 'all' });
+}
+
+/** Hapus satu baris peta. */
+function removeMap(index) {
+  form.maps.splice(index, 1);
+}
+
+/** Simpan persyaratan lalu peta kelengkapannya. */
+async function saveForm() {
+  if (!formValid.value) {
+    form.error = formatRequiredFieldsMessage(missingLabels.value);
+    return;
+  }
+  form.saving = true;
+  form.error = '';
+  try {
+    const saved = await module(MODULE_ID, 'type', 'save', {
+      tender_requirement_type_id: form.id || undefined,
+      tender_requirement_group_id: form.groupId,
+      kode: form.kode,
+      nama: form.nama,
+      source_mode: form.sourceMode,
+      default_required: form.required,
+      submission_envelope: form.envelope,
+      is_active: form.active,
+    });
+    const typeId = saved.result?.tender_requirement_type_id || form.id;
+    if (form.sourceMode !== 'tender_upload' && typeId) {
+      await module(MODULE_ID, 'map', 'save', {
+        tender_requirement_type_id: typeId,
+        maps: form.maps.filter((m) => m.vendor_requirement_type_id),
+      });
+    }
+    toast.success(saved.message || 'Persyaratan disimpan.');
+    form.visible = false;
+    await loadRows();
+  } catch (e) {
+    form.error = formatUserFacingError(e);
+  } finally {
+    form.saving = false;
+  }
+}
+
 onMounted(loadRows);
 </script>
 
@@ -312,6 +465,13 @@ onMounted(loadRows);
               :aria-label="summaryToggleLabel"
               :aria-pressed="showSummary"
               @click="toggleSummary"
+            />
+            <Button
+              v-if="can('type_save')"
+              label="Tambah"
+              icon="pi pi-plus"
+              size="small"
+              @click="openCreate"
             />
             <Button severity="secondary" outlined size="small" :loading="exporting" aria-haspopup="true" @click="toggleExport">
               <i class="pi pi-download" aria-hidden="true"></i>
@@ -424,9 +584,9 @@ onMounted(loadRows);
               </Column>
               <Column field="nama" header="Persyaratan" sortable style="min-width: 14rem">
                 <template #body="{ data }">
-                  <strong>
+                  <span class="pl-name">
                     <AppHighlightText :text="data.nama" :keyword="appliedKeyword" />
-                  </strong>
+                  </span>
                   <span class="pl-sub"><AppHighlightText :text="data.kode" :keyword="appliedKeyword" /></span>
                 </template>
               </Column>
@@ -453,6 +613,11 @@ onMounted(loadRows);
                     />
                   </div>
                   <span v-else class="pl-sub">Tidak dipetakan ke profil</span>
+                </template>
+              </Column>
+              <Column v-if="can('type_save')" header="Aksi" style="width: 4.5rem">
+                <template #body="{ data }">
+                  <Button icon="pi pi-pencil" severity="secondary" text rounded size="small" aria-label="Ubah persyaratan" @click="openEdit(data)" />
                 </template>
               </Column>
             </DataTable>
@@ -486,5 +651,83 @@ onMounted(loadRows);
         </section>
       </div>
     </div>
+
+    <AppFormDialog
+      v-model:visible="form.visible"
+      icon="pi pi-list-check"
+      :title="form.editing ? 'Ubah persyaratan' : 'Tambah persyaratan'"
+      :badge="form.editing ? 'Ubah Data' : 'Data Baru'"
+      subtitle="Kelompok, strategi sumber, dan kelengkapan yang memenuhi."
+      :save-label="form.editing ? 'Simpan Perubahan' : 'Simpan Persyaratan'"
+      :saving="form.saving"
+      :error="form.error"
+      :percent="formPercent"
+      :valid="formValid"
+      :summary-rows="formSummary"
+      info="Unggahan saat tender tidak dipetakan ke profil penyedia."
+      @save="saveForm"
+    >
+      <section class="afd-section">
+        <div class="afd-section-head">
+          <span class="afd__tile afd__tile--sm" aria-hidden="true"><i class="pi pi-file"></i></span>
+          <div>
+            <h3 class="afd-section-title">Informasi persyaratan</h3>
+            <p class="afd-section-hint">Kode unik di instansi ini. Nama tampil pada daftar tender.</p>
+          </div>
+        </div>
+        <div class="afd-grid">
+          <div class="afd-field">
+            <label for="mp-kelompok">Kelompok <span class="afd-req">*</span></label>
+            <Select input-id="mp-kelompok" v-model="form.groupId" :options="formGroupOptions" option-label="label" option-value="value" placeholder="Pilih kelompok" size="small" class="w-full" />
+          </div>
+          <div class="afd-field">
+            <label for="mp-kode">Kode <span class="afd-req">*</span></label>
+            <InputText id="mp-kode" v-model="form.kode" size="small" class="w-full" />
+          </div>
+          <div class="afd-field afd-span-2">
+            <label for="mp-nama">Nama <span class="afd-req">*</span></label>
+            <InputText id="mp-nama" v-model="form.nama" size="small" class="w-full" />
+          </div>
+          <div class="afd-field">
+            <label for="mp-sumber">Strategi sumber <span class="afd-req">*</span></label>
+            <Select input-id="mp-sumber" v-model="form.sourceMode" :options="formSourceOptions" option-label="label" option-value="value" size="small" class="w-full" />
+          </div>
+          <div class="afd-field">
+            <label for="mp-sampul">Sampul</label>
+            <Select input-id="mp-sampul" v-model="form.envelope" :options="formEnvelopeOptions" option-label="label" option-value="value" size="small" class="w-full" />
+          </div>
+          <div class="afd-field">
+            <div class="afd-check"><Checkbox v-model="form.required" binary input-id="mp-wajib" /><label for="mp-wajib">Wajib dipenuhi</label></div>
+          </div>
+          <div class="afd-field">
+            <div class="afd-check"><Checkbox v-model="form.active" binary input-id="mp-aktif" /><label for="mp-aktif">Aktif</label></div>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="form.sourceMode !== 'tender_upload'" class="afd-section">
+        <div class="afd-section-head">
+          <span class="afd__tile afd__tile--sm" aria-hidden="true"><i class="pi pi-sitemap"></i></span>
+          <div>
+            <h3 class="afd-section-title">Kelengkapan yang memenuhi</h3>
+            <p class="afd-section-hint">Semua berarti tiap jenis harus terpenuhi. Salah satu cukup satu jenis. Bersyarat disimpan dan belum dinilai.</p>
+          </div>
+        </div>
+        <div v-for="(map, index) in form.maps" :key="index" class="afd-grid mb-2">
+          <div class="afd-field">
+            <label :for="`mp-jenis-${index}`">Jenis kelengkapan</label>
+            <Select :input-id="`mp-jenis-${index}`" v-model="map.vendor_requirement_type_id" :options="vendorTypeOptions" option-label="label" option-value="value" placeholder="Pilih jenis" filter size="small" class="w-full" />
+          </div>
+          <div class="afd-field">
+            <label :for="`mp-op-${index}`">Cara memenuhi</label>
+            <div class="flex align-items-center gap-2">
+              <Select :input-id="`mp-op-${index}`" v-model="map.match_operator" :options="formOperatorOptions" option-label="label" option-value="value" size="small" class="w-full" />
+              <Button icon="pi pi-trash" severity="danger" text rounded size="small" aria-label="Hapus pemetaan" @click="removeMap(index)" />
+            </div>
+          </div>
+        </div>
+        <Button label="Tambah pemetaan" icon="pi pi-plus" severity="secondary" outlined size="small" @click="addMap" />
+      </section>
+    </AppFormDialog>
   </div>
 </template>

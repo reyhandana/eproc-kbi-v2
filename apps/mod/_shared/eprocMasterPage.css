@@ -538,6 +538,11 @@ html[data-theme='dark'] .eproc-master-page .pl-bool--warn {
   gap: 0.15rem;
 }
 
+.eproc-master-page .pl-name {
+  display: block;
+  font-weight: 400;
+}
+
 .eproc-master-page .pl-sub {
   display: block;
   margin-top: 0.15rem;
@@ -589,6 +594,10 @@ html[data-theme='dark'] .eproc-master-page .pl-bool--warn {
   font-size: 1.3rem;
   line-height: 1.15;
   font-weight: 700;
+}
+
+.eproc-master-page .pl-tags .p-tag {
+  font-weight: 400;
 }
 
 .eproc-master-page .pl-tags {

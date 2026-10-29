@@ -1,19 +1,212 @@
-.module-vendor-compliance-edit.vce {
-  --vce-text: var(--fw-text, var(--p-text-color));
-  --vce-border: var(--fw-border, var(--p-content-border-color));
-  height: 100%;
+/* Tinjauan kelengkapan — halaman detail (pola request-view / contract-view). */
+
+.module-vendor-compliance-edit {
+  --drc-primary: var(--p-primary-color, var(--fw-accent, #2563eb));
+  --drc-primary-soft: color-mix(in srgb, var(--drc-primary) 12%, transparent);
+  --drc-surface: var(--fw-bg2, var(--p-content-background, #fff));
+  --drc-page-bg: var(--fw-bg, var(--p-surface-ground, #f4f7fa));
+  --drc-text: var(--fw-text, var(--p-text-color, #0f172a));
+  --drc-text-muted: var(--fw-text-muted, var(--p-text-muted-color, #64748b));
+  --drc-border: var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  --drc-success: var(--p-green-500, #22c55e);
+  --drc-success-soft: color-mix(in srgb, var(--drc-success) 16%, transparent);
+  --drc-warn: var(--p-orange-500, #f59e0b);
+  --drc-warn-soft: color-mix(in srgb, var(--drc-warn) 18%, transparent);
+  --drc-danger: var(--p-red-500, #ef4444);
+  --drc-danger-soft: color-mix(in srgb, var(--drc-danger) 14%, transparent);
+
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: var(--fw-font, inherit);
+  font-size: var(--fw-font-size-md, 0.875rem);
+  color: var(--drc-text);
+  background: var(--drc-page-bg);
+}
+
+.module-vendor-compliance-edit .pl-page {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
-  padding: 1rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  color: var(--vce-text);
+  padding: 0.75rem calc(var(--fw-content-padding, 1rem) + 0.5rem) 1.25rem;
 }
-.vce-card, .vce-foot, .vce-head {
-  flex: 0 0 auto;
-  border: 1px solid var(--vce-border);
+
+.module-vendor-compliance-edit .pl-page > * { flex: 0 0 auto; }
+
+.module-vendor-compliance-edit .pl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.module-vendor-compliance-edit .pl-title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.module-vendor-compliance-edit .pl-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+}
+
+.module-vendor-compliance-edit .pl-d-card {
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
   border-radius: 0.7rem;
-  padding: 0.75rem 1rem;
-  background: var(--fw-bg, var(--p-content-background));
+  padding: 0.9rem 1rem;
 }
-.vce-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+
+.module-vendor-compliance-edit .vce-ident {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.module-vendor-compliance-edit .vce-ident h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.module-vendor-compliance-edit .vce-ident p {
+  margin: 0.15rem 0 0;
+  color: var(--drc-text-muted);
+  font-size: 0.82rem;
+}
+
+.module-vendor-compliance-edit .vce-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.module-vendor-compliance-edit .vce-kpi {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--drc-surface);
+  border: 1px solid var(--drc-border);
+  border-radius: 0.7rem;
+}
+
+.module-vendor-compliance-edit .vce-kpi span { display: block; color: var(--drc-text-muted); font-size: 0.78rem; }
+.module-vendor-compliance-edit .vce-kpi strong { font-size: 1.15rem; }
+
+.module-vendor-compliance-edit .vce-split {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.module-vendor-compliance-edit .vce-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(70vh, 36rem);
+  overflow: auto;
+}
+
+.module-vendor-compliance-edit .vce-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-bottom-color: var(--drc-border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  padding: 0.55rem 0.45rem;
+  cursor: pointer;
+}
+
+.module-vendor-compliance-edit .vce-item--on {
+  background: var(--drc-primary-soft);
+  border-color: color-mix(in srgb, var(--drc-primary) 35%, transparent);
+  border-radius: 0.45rem;
+}
+
+.module-vendor-compliance-edit .vce-item small { color: var(--drc-text-muted); }
+
+.module-vendor-compliance-edit .vce-preview { min-width: 0; min-height: 18rem; }
+
+.module-vendor-compliance-edit .vce-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin: 0.75rem 0;
+  color: var(--drc-text-muted);
+  font-size: 0.82rem;
+}
+
+.module-vendor-compliance-edit .vce-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.module-vendor-compliance-edit .vce-history {
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--drc-border);
+  font-size: 0.82rem;
+}
+
+.module-vendor-compliance-edit .vce-history p { margin: 0.25rem 0 0; color: var(--drc-text-muted); }
+
+.module-vendor-compliance-edit .vce-dl {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+}
+
+.module-vendor-compliance-edit .vce-dl dt { color: var(--drc-text-muted); }
+.module-vendor-compliance-edit .vce-dl dd { margin: 0; }
+
+.module-vendor-compliance-edit .vce-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.module-vendor-compliance-edit .vce-foot-note { flex: 1 1 16rem; min-width: 0; }
+
+.module-vendor-compliance-edit .drc-status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.module-vendor-compliance-edit .drc-status-tag--ok { background: var(--drc-success-soft); color: #15803d; }
+.module-vendor-compliance-edit .drc-status-tag--wait { background: var(--drc-warn-soft); color: #b45309; }
+.module-vendor-compliance-edit .drc-status-tag--bad { background: var(--drc-danger-soft); color: #b91c1c; }
+.module-vendor-compliance-edit .drc-status-tag--mute { background: color-mix(in srgb, #64748b 14%, transparent); color: #475569; }
+
+.module-vendor-compliance-edit .pl-loading { display: grid; place-items: center; min-height: 12rem; }
+
+@media (max-width: 900px) {
+  .module-vendor-compliance-edit .vce-kpis,
+  .module-vendor-compliance-edit .vce-split { grid-template-columns: minmax(0, 1fr); }
+}

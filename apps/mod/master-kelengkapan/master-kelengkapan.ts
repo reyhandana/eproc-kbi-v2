@@ -52,9 +52,13 @@ async function saveType(knex: Knex, instansiId: string, params: Record<string, u
         vendor_requirement_group_id: groupId,
         kode,
         nama,
-        input_type: String(params.input_type ?? 'form_file'),
+        input_type: ['form', 'file', 'form_file'].includes(String(params.input_type ?? ''))
+            ? String(params.input_type)
+            : 'form_file',
         is_repeatable: Boolean(params.is_repeatable),
-        validity_type: String(params.validity_type ?? 'NONE'),
+        validity_type: ['NONE', 'EXPIRY_DATE', 'PERIOD'].includes(String(params.validity_type ?? ''))
+            ? String(params.validity_type)
+            : 'NONE',
         is_counted: params.is_counted !== false,
         default_weight: Number(params.default_weight ?? 1) || 1,
         is_critical: Boolean(params.is_critical),
@@ -63,10 +67,15 @@ async function saveType(knex: Knex, instansiId: string, params: Record<string, u
         updated_at: knex.fn.now(),
     };
     const exists = await knex('vendor_requirement_type').where({ vendor_requirement_type_id: id }).first();
-    if (exists) {
-        await knex('vendor_requirement_type').where({ vendor_requirement_type_id: id, instansi_id: instansiId }).update(row);
-    } else {
-        await knex('vendor_requirement_type').insert({ ...row, created_at: knex.fn.now() });
+    try {
+        if (exists) {
+            await knex('vendor_requirement_type').where({ vendor_requirement_type_id: id, instansi_id: instansiId }).update(row);
+        } else {
+            await knex('vendor_requirement_type').insert({ ...row, created_at: knex.fn.now() });
+        }
+    } catch (e) {
+        if ((e as { code?: string }).code === '23505') throw errValidate('Kode sudah dipakai.');
+        throw e;
     }
     return { result: { ok: true, vendor_requirement_type_id: id }, message: 'Jenis kelengkapan disimpan.' };
 }

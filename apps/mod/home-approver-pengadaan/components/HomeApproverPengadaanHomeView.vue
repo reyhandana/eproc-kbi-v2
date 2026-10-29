@@ -9,6 +9,7 @@ import Button from 'primevue/button';
 import ProgressBar from 'primevue/progressbar';
 import ProgressSpinner from 'primevue/progressspinner';
 import Tag from 'primevue/tag';
+import EprocGreetingHero from '../../_shared/EprocGreetingHero.vue';
 
 // ============================================================
 // PROPS & EMITS
@@ -114,26 +115,13 @@ const quickLinks = [
 
         <template v-else-if="s">
             <!-- Kartu sapaan (greeting) -->
-            <section
-                class="dh-greet"
+            <EprocGreetingHero
                 aria-label="Sapaan beranda approver pengadaan"
-            >
-                <div
-                    class="dh-greet-atmosphere"
-                    aria-hidden="true"
-                />
-                <div class="dh-greet-body">
-                    <div class="dh-greet-copy">
-                        <p class="dh-greet-eyebrow">Portal pengadaan</p>
-                        <h1 class="dh-greet-title">Selamat datang, {{ userNama }}</h1>
-                        <p class="dh-greet-desc">{{ unitNama }}</p>
-                    </div>
-                    <aside class="dh-greet-aside">
-                        <span class="dh-greet-aside-label">Hari ini</span>
-                        <strong class="dh-greet-aside-value">{{ todayLabel }}</strong>
-                    </aside>
-                </div>
-            </section>
+                eyebrow="Portal pengadaan"
+                :user-nama="userNama"
+                :subtitle="unitNama"
+                :today-label="todayLabel"
+            />
 
             <!-- KPI -->
             <div class="dh-kpi-grid">

@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import { resolveMasterDataInstansiId } from '../_shared/eprocRequestWorkContext.js';
+import { listResponse } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 
 /** Konteks dispatcher. */
@@ -24,6 +25,7 @@ async function listTypes(knex: Knex, instansiId: string) {
         .orderBy('t.nama')
         .select(
             't.tender_requirement_type_id',
+            't.tender_requirement_group_id',
             't.kode',
             't.nama',
             't.source_mode',
@@ -32,14 +34,26 @@ async function listTypes(knex: Knex, instansiId: string) {
             't.is_active',
             'g.nama as group_nama',
         );
+    const groups = await knex('tender_requirement_group')
+        .where({ instansi_id: instansiId, is_active: true })
+        .orderBy('sort_order')
+        .select('tender_requirement_group_id', 'kode', 'nama');
+    const vendorTypes = await knex('vendor_requirement_type')
+        .where({ instansi_id: instansiId, is_active: true })
+        .orderBy('nama')
+        .select('vendor_requirement_type_id', 'kode', 'nama');
     const maps = await knex('tender_requirement_vendor_map as m')
         .join('vendor_requirement_type as v', 'v.vendor_requirement_type_id', 'm.vendor_requirement_type_id')
         .where('m.instansi_id', instansiId)
         .select('m.tender_requirement_type_id', 'm.vendor_requirement_type_id', 'm.match_operator', 'v.kode as vendor_kode', 'v.nama as vendor_nama');
-    return types.map((row) => ({
+    const rows = types.map((row) => ({
         ...row,
         maps: maps.filter((m) => m.tender_requirement_type_id === row.tender_requirement_type_id),
     }));
+    return {
+        ...listResponse(rows, rows.length, 1, Math.max(rows.length, 1)),
+        summary: { groups, vendor_types: vendorTypes },
+    };
 }
 
 /** Simpan persyaratan. Unggahan tender tidak boleh punya peta. */
@@ -66,8 +80,13 @@ async function saveType(knex: Knex, instansiId: string, params: Record<string, u
         updated_at: knex.fn.now(),
     };
     const exists = await knex('tender_requirement_type').where({ tender_requirement_type_id: id }).first();
-    if (exists) await knex('tender_requirement_type').where({ tender_requirement_type_id: id, instansi_id: instansiId }).update(row);
-    else await knex('tender_requirement_type').insert({ ...row, created_at: knex.fn.now() });
+    try {
+        if (exists) await knex('tender_requirement_type').where({ tender_requirement_type_id: id, instansi_id: instansiId }).update(row);
+        else await knex('tender_requirement_type').insert({ ...row, created_at: knex.fn.now() });
+    } catch (e) {
+        if ((e as { code?: string }).code === '23505') throw errValidate('Kode sudah dipakai.');
+        throw e;
+    }
     if (source === 'tender_upload') {
         await knex('tender_requirement_vendor_map').where({ tender_requirement_type_id: id }).del();
     }
@@ -83,11 +102,13 @@ async function saveMap(knex: Knex, instansiId: string, params: Record<string, un
         throw errValidate('Persyaratan unggahan tender tidak dipetakan ke profil.');
     }
     const items = Array.isArray(params.maps) ? params.maps : [];
+    const seen = new Set<string>();
     await knex('tender_requirement_vendor_map').where({ tender_requirement_type_id: typeId }).del();
     for (const item of items as Array<Record<string, unknown>>) {
         const vendorTypeId = String(item.vendor_requirement_type_id ?? '').trim();
         const op = String(item.match_operator ?? 'all');
-        if (!vendorTypeId) continue;
+        if (!vendorTypeId || seen.has(vendorTypeId)) continue;
+        seen.add(vendorTypeId);
         if (!['all', 'any', 'conditional'].includes(op)) throw errValidate('Operator pemetaan tidak dikenal.');
         await knex('tender_requirement_vendor_map').insert({
             tender_requirement_vendor_map_id: randomUUID(),

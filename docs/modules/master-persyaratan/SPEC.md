@@ -11,8 +11,8 @@ Katalog persyaratan tender: strategi sumber `profile_only`, `profile_or_upload`,
 ## Flow
 
 1. Daftar persyaratan dan petanya.
-2. Simpan persyaratan. Mode unggahan tender menghapus peta.
-3. Simpan peta. `conditional` disimpan dan belum dievaluasi.
+2. Tambah atau ubah persyaratan lewat dialog. Mode unggahan tender menghapus peta.
+3. Simpan peta bersama persyaratan. `conditional` disimpan dan belum dievaluasi.
 
 ## Aktor
 
