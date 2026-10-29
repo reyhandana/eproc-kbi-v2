@@ -1,5 +1,11 @@
 # Changelog — fw-demo
 
+## 2026-10-29
+
+### Added
+
+- Skrip `451_insert_fw_demo_persona_admin.sql`: persona demo untuk user `admin` dan `admin_system` (urutan di atas persona jabatan).
+
 ## 2026-10-27
 
 ### Changed
