@@ -7,7 +7,8 @@
 --   PROCUREMENT_HEAD  → ANCESTOR Divisi (kepala Divisi Pengadaan)
 --   Ad-hoc review     → unit Hukum 1.00.01.02
 --
--- Schema: DB_PG_SCHEMA (eproc). Prasyarat: 371, struktur organisasi (354).
+-- Schema: DB_PG_SCHEMA (eproc). Prasyarat: 371, 444 (kolom workflow_* = instansi_id).
+-- Scope seed: instansi_id baris instansi (bukan instansi.tenant_id konfigurasi MD).
 -- Idempoten: jika versi terbit sudah berisi COMPLIANCE_CHECK + PROCUREMENT_CHECK
 --            + PROCUREMENT_HEAD, lewati.
 --   ./script/run-pg-sql.sh docs/database/script/380_seed_workflow_vendor_onboarding.sql
@@ -15,7 +16,6 @@
 
 DO $$
 DECLARE
-    v_instansi uuid := 'a19e0300-0000-4000-8000-000000000001';
     v_schema text := COALESCE(NULLIF(trim(current_setting('app.schema', true)), ''), 'eproc');
     v_instansi uuid;
     v_actor text;
@@ -48,9 +48,9 @@ BEGIN
         RAISE EXCEPTION 'Tidak ada pengguna.';
     END IF;
 
-    SELECT tenant_id INTO v_instansi FROM instansi WHERE instansi_kode = '1' LIMIT 1;
+    SELECT instansi_id INTO v_instansi FROM instansi WHERE instansi_kode = '1' LIMIT 1;
     IF v_instansi IS NULL THEN
-        SELECT tenant_id INTO v_instansi FROM organisasi LIMIT 1;
+        SELECT instansi_id INTO v_instansi FROM organisasi LIMIT 1;
     END IF;
     IF v_instansi IS NULL THEN
         RAISE EXCEPTION 'Struktur organisasi belum ada. Jalankan seed Grahatama (354) dulu.';
@@ -58,7 +58,7 @@ BEGIN
 
     SELECT ol.organisasi_level_id INTO v_lv_div
     FROM organisasi_level ol
-    WHERE ol.tenant_id = v_instansi AND ol.organisasi_level_nama = 'Divisi'
+    WHERE ol.instansi_id = v_instansi AND ol.organisasi_level_nama = 'Divisi'
     ORDER BY ol.organisasi_level_sort DESC LIMIT 1;
     IF v_lv_div IS NULL THEN
         RAISE EXCEPTION 'Level Divisi tidak ditemukan pada organisasi.';
@@ -75,12 +75,12 @@ BEGIN
     END IF;
 
     INSERT INTO workflow_definitions (
-        id, tenant_id, workflow_key, name, module_key, is_enabled, created_by, updated_by
+        id, instansi_id, workflow_key, name, module_key, is_enabled, created_by, updated_by
     ) VALUES (
         gen_random_uuid(), v_instansi, 'VENDOR_ONBOARDING_VERIFICATION',
         'Onboarding Penyedia', 'VENDOR_MANAGEMENT', 1, v_actor, v_actor
     )
-    ON CONFLICT (tenant_id, workflow_key) DO UPDATE
+    ON CONFLICT (instansi_id, workflow_key) DO UPDATE
     SET name = EXCLUDED.name,
         module_key = EXCLUDED.module_key,
         is_enabled = 1,
@@ -103,7 +103,7 @@ BEGIN
     WHERE definition_id = v_def AND status = 'published';
 
     INSERT INTO workflow_versions (
-        id, definition_id, tenant_id, version_no, status, published_at, checksum, created_by, updated_by
+        id, definition_id, instansi_id, version_no, status, published_at, checksum, created_by, updated_by
     ) VALUES (
         gen_random_uuid(), v_def, v_instansi,
         COALESCE((SELECT max(version_no) FROM workflow_versions WHERE definition_id = v_def), 0) + 1,
@@ -111,7 +111,7 @@ BEGIN
     )
     RETURNING id INTO v_ver;
 
-    INSERT INTO workflow_context_schemas (id, definition_id, tenant_id, schema_json, schema_version)
+    INSERT INTO workflow_context_schemas (id, definition_id, instansi_id, schema_json, schema_version)
     VALUES (
         gen_random_uuid(), v_def, v_instansi,
         '{
@@ -127,7 +127,7 @@ BEGIN
     ON CONFLICT (definition_id) DO UPDATE
     SET schema_json = EXCLUDED.schema_json, schema_version = EXCLUDED.schema_version;
 
-    INSERT INTO workflow_nodes (id, version_id, tenant_id, node_key, node_type, label, sort_order, is_mandatory, config_json)
+    INSERT INTO workflow_nodes (id, version_id, instansi_id, node_key, node_type, label, sort_order, is_mandatory, config_json)
     VALUES
         (gen_random_uuid(), v_ver, v_instansi, 'START', 'START', 'Mulai', 1, 1, '{}'::jsonb),
         (gen_random_uuid(), v_ver, v_instansi, 'COMPLIANCE_CHECK', 'VERIFICATION', 'Verifikasi kepatuhan', 2, 1, '{}'::jsonb),
@@ -141,7 +141,7 @@ BEGIN
     SELECT id INTO v_n_head FROM workflow_nodes WHERE version_id = v_ver AND node_key = 'PROCUREMENT_HEAD';
     SELECT id INTO v_n_end FROM workflow_nodes WHERE version_id = v_ver AND node_key = 'END';
 
-    INSERT INTO workflow_assignment_policies (id, node_id, tenant_id, resolver_type, target_config_json, fallback_policy)
+    INSERT INTO workflow_assignment_policies (id, node_id, instansi_id, resolver_type, target_config_json, fallback_policy)
     VALUES
         (gen_random_uuid(), v_n_comp, v_instansi, 'ORG_UNIT_ROLE',
             jsonb_build_object(
@@ -158,7 +158,7 @@ BEGIN
         (gen_random_uuid(), v_n_head, v_instansi, 'ANCESTOR_ORG_HEAD',
             jsonb_build_object('organisasi_level_id', v_lv_div, 'org_level_code', 'DIVISION'), 'BLOCK');
 
-    INSERT INTO workflow_routing_policies (id, node_id, tenant_id, mode, allow_override, reason_required, candidate_scope_json)
+    INSERT INTO workflow_routing_policies (id, node_id, instansi_id, mode, allow_override, reason_required, candidate_scope_json)
     VALUES
         (gen_random_uuid(), v_n_start, v_instansi, 'AUTO', 0, 0, '{}'::jsonb),
         (gen_random_uuid(), v_n_comp, v_instansi, 'AUTO', 0, 0, '{}'::jsonb),
@@ -166,7 +166,7 @@ BEGIN
         (gen_random_uuid(), v_n_head, v_instansi, 'AUTO', 0, 0, '{}'::jsonb);
 
     INSERT INTO workflow_adhoc_policies (
-        id, node_id, tenant_id, allowed_actions_json, candidate_scope_json, max_nodes, max_depth, resume_policy
+        id, node_id, instansi_id, allowed_actions_json, candidate_scope_json, max_nodes, max_depth, resume_policy
     ) VALUES (
         gen_random_uuid(), v_n_head, v_instansi,
         '["REQUEST_REVIEW","RETURN_FOR_REVISION"]'::jsonb,
@@ -178,7 +178,7 @@ BEGIN
         3, 2, 'RETURN_TO_REQUESTING_TASK'
     );
 
-    INSERT INTO workflow_edges (id, version_id, tenant_id, from_node_id, to_node_id, decision_code, priority, condition_json)
+    INSERT INTO workflow_edges (id, version_id, instansi_id, from_node_id, to_node_id, decision_code, priority, condition_json)
     VALUES
         (gen_random_uuid(), v_ver, v_instansi, v_n_start, v_n_comp, NULL, 10, NULL),
         (gen_random_uuid(), v_ver, v_instansi, v_n_comp, v_n_proc, 'VERIFY', 10, NULL),

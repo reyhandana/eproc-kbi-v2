@@ -17,6 +17,8 @@ import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 import RefHighlightText from './RefHighlightText.vue';
 import RefStatusTag from './RefStatusTag.vue';
+import KelengkapanRing from './KelengkapanRing.vue';
+import VendorAvatar from './VendorAvatar.vue';
 import { canDeleteStatus, canEditStatus, canSubmitStatus, STATUS_ORDER, statusLabel } from './vendorStatus.js';
 
 // ============================================================
@@ -80,6 +82,8 @@ const statusCounts = ref({});
 const kategoriList = ref([]);
 /** Model verifikasi aktif tenant (drt_simple | compliance_review | staged_onboarding). */
 const verificationModel = ref('drt_simple');
+/** Daftar manajemen menyertakan baris pending (bukan staged_onboarding). */
+const includesPendingReview = ref(false);
 /** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue (1 asc, -1 desc). */
 const sortField = ref(null);
 const sortOrder = ref(null);
@@ -103,10 +107,13 @@ const canVerify = computed(() => can('vendor_verify'));
 const canCompliance = computed(() => can('vendor_compliance_verify'));
 
 /** Opsi Select status dan kategori dengan pilihan "Semua". */
-const statusSelect = computed(() => [
-  { label: 'Semua status', value: '' },
-  ...STATUS_ORDER.map((s) => ({ label: statusLabel(s), value: s })),
-]);
+const statusSelect = computed(() => {
+  const order = includesPendingReview.value ? [...STATUS_ORDER, 'pending'] : STATUS_ORDER;
+  return [
+    { label: 'Semua status', value: '' },
+    ...order.map((s) => ({ label: statusLabel(s), value: s })),
+  ];
+});
 const kategoriSelect = computed(() => [
   { label: 'Semua Kategori', value: '' },
   ...kategoriList.value.map((k) => ({ label: k, value: k })),
@@ -118,6 +125,7 @@ const jumlahAktif = computed(() => Number(statusCounts.value.active ?? 0));
 const jumlahBlacklist = computed(() => Number(statusCounts.value.blacklisted ?? 0));
 /** Nonaktif = hanya deactivated (draft/pending tidak ada di manajemen). */
 const jumlahNonaktif = computed(() => Number(statusCounts.value.deactivated ?? 0));
+const jumlahMenunggu = computed(() => Number(statusCounts.value.pending ?? 0));
 
 /** Halaman aktif, jumlah halaman, dan jendela nomor halaman (maks. 5). */
 const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
@@ -176,6 +184,18 @@ function ratingText(v) {
   return v == null || v === '' ? '—' : Number(v).toLocaleString('id-ID', { maximumFractionDigits: 1 });
 }
 
+/** Persen kelengkapan profil (0–100) dari API. */
+function kelengkapanPersen(row) {
+  const n = Number(row?.kelengkapan_persen ?? 0);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 0;
+}
+
+/** Jumlah paket pengadaan aktif yang sedang diikuti penyedia. */
+function pengadaanDiikutiTotal(row) {
+  const n = Number(row?.pengadaan_diikuti ?? row?.pengadaan_berjalan ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
 /** Kategori vendor sebagai teks. */
 function kategoriText(row) {
   return Array.isArray(row.vendor_kategori) && row.vendor_kategori.length ? row.vendor_kategori.join(', ') : '—';
@@ -215,6 +235,7 @@ async function loadRows() {
     statusCounts.value = res.summary?.status_counts ?? {};
     kategoriList.value = res.summary?.kategori_options ?? [];
     verificationModel.value = res.summary?.verification_model ?? 'drt_simple';
+    includesPendingReview.value = Boolean(res.summary?.includes_pending_review);
     emit('error', '');
   } catch (e) {
     emit('error', formatUserFacingError(e));
@@ -279,13 +300,15 @@ async function exportCsv() {
     const res = await module(props.moduleId, 'vendor', 'list', props.withWorkContext({ page: 1, limit: 1000, ...filterParams() }));
     const data = unwrapList(res.result);
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['Kode', 'Nama', 'NPWP', 'Kategori', 'Email', 'Telepon', 'PIC', 'Rating', 'Status'];
+    const head = ['Kode', 'Nama', 'NPWP', 'Kategori', 'Kelengkapan %', 'Pengadaan diikuti', 'Email', 'Telepon', 'PIC', 'Rating', 'Status'];
     const lines = data.map((r) =>
       [
         r.vendor_kode,
         r.vendor_nama,
         r.vendor_npwp,
         kategoriText(r),
+        kelengkapanPersen(r),
+        pengadaanDiikutiTotal(r),
         r.vendor_email,
         r.vendor_telp,
         r.pic_nama,
@@ -435,6 +458,7 @@ defineExpose({ reload: loadRows });
           <i class="pi pi-times" aria-hidden="true"></i>
         </button>
       </div>
+      <Button icon="pi pi-search" label="Cari" size="small" aria-label="Cari penyedia" @click="applyFilters" />
     </section>
 
     <!-- ── Tabel ── -->
@@ -466,12 +490,17 @@ defineExpose({ reload: loadRows });
           </Column>
           <Column field="nama" header="Penyedia" sortable style="min-width: 15rem">
             <template #body="{ data }">
-              <button type="button" class="pl-link" @click="emit('view', data)">
-                <RefHighlightText :text="data.vendor_nama" :keyword="appliedKeyword" />
-              </button>
-              <span class="pl-sub">
-                <RefHighlightText :text="[data.vendor_kode, data.vendor_npwp].filter(Boolean).join(' • ') || '—'" :keyword="appliedKeyword" />
-              </span>
+              <div class="pl-vendor-cell">
+                <VendorAvatar :name="data.vendor_nama || ''" :logo-url="data.vendor_logo_url || ''" size="sm" />
+                <div class="pl-vendor-cell-body">
+                  <button type="button" class="pl-link" @click="emit('view', data)">
+                    <RefHighlightText :text="data.vendor_nama" :keyword="appliedKeyword" />
+                  </button>
+                  <span class="pl-sub">
+                    <RefHighlightText :text="[data.vendor_kode, data.vendor_npwp].filter(Boolean).join(' • ') || '—'" :keyword="appliedKeyword" />
+                  </span>
+                </div>
+              </div>
             </template>
           </Column>
           <Column header="Kategori" style="min-width: 10rem">
@@ -484,6 +513,16 @@ defineExpose({ reload: loadRows });
             <template #body="{ data }">
               {{ data.pic_nama || '—' }}
               <span class="pl-sub">{{ data.vendor_email || data.vendor_telp || '' }}</span>
+            </template>
+          </Column>
+          <Column header="Kelengkapan" style="width: 4rem" header-class="text-center" body-class="text-center">
+            <template #body="{ data }">
+              <KelengkapanRing :percent="kelengkapanPersen(data)" />
+            </template>
+          </Column>
+          <Column header="Pengadaan diikuti" style="min-width: 6rem" header-class="text-center" body-class="text-center">
+            <template #body="{ data }">
+              {{ pengadaanDiikutiTotal(data) }}
             </template>
           </Column>
           <Column field="rating" header="Rating" sortable style="min-width: 6rem">

@@ -1,5 +1,29 @@
 # Changelog: vendor
 
+## 2026-10-29 — pending di daftar (compliance / drt_simple)
+
+### Fixed
+
+- `vendor_list` menyertakan penyedia **`pending`** bila model verifikasi `drt_simple` atau `compliance_review` (mis. PT Integra registrasi/admin) — sebelumnya hanya `active`/`deactivated`/`blacklisted` sehingga tidak bisa diverifikasi dari Manajemen Vendor.
+
+### Changed
+
+- Badge/filter **Menunggu Verifikasi** di daftar; `staged_onboarding` tetap antrian modul Onboarding Vendor saja.
+
+## 2026-10-29 — kolom kelengkapan & pengadaan di daftar
+
+### Added
+- `vendor_list`: `kelengkapan_persen` (selaras `evaluateForm` profil), `pengadaan_diikuti` (total paket aktif yang sedang diikuti).
+- Kolom tabel: cincin kelengkapan; angka tunggal pengadaan diikuti + ekspor CSV.
+
+### Changed
+- Pengadaan diikuti hanya menghitung paket berstatus aktif (`published` … `evaluasi`), bukan pemisahan selesai/berjalan.
+
+## 2026-10-29 — avatar penyedia (logo / inisial)
+
+### Added
+- Komponen `VendorAvatar` di daftar dan hero detail: menampilkan `vendor_logo_url` bila ada, fallback inisial nama.
+
 ## 2026-10-28 — grup kepatuhan dihapus
 
 ### Changed

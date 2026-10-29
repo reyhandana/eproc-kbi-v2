@@ -129,6 +129,7 @@ BEGIN
         ('tim-pengadaan', 'vendor-blacklist'),
         ('tim-pengadaan', 'vendor-usulan'),
         ('tim-pengadaan', 'vendor-usulan-edit'),
+        ('tim-pengadaan', 'vendor-approval'),
         ('tim-pengadaan', 'stage-aanwijzing'),
         ('tim-pengadaan', 'stage-aanwijzing-ba'),
         ('tim-pengadaan', 'stage-aanwijzing-edit'),

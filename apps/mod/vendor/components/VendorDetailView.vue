@@ -13,6 +13,7 @@ import { useUtils } from '@/composables/useUtils';
 import ApprovalTimeline from './ApprovalTimeline.vue';
 import RefStatusTag from './RefStatusTag.vue';
 import UserAvatar from './UserAvatar.vue';
+import VendorAvatar from './VendorAvatar.vue';
 import { canDeleteStatus, canEditStatus, canSubmitStatus } from './vendorStatus.js';
 
 // ============================================================
@@ -194,7 +195,7 @@ const VERIFIKASI_LABEL = { pending: 'Menunggu', approved: 'Disetujui', rejected:
     <!-- ── Hero ── -->
     <section class="pl-d-card pl-d-hero">
       <div class="pl-d-hero-main">
-        <span class="pl-d-hero-icon"><i class="pi pi-building" aria-hidden="true"></i></span>
+        <VendorAvatar :name="v.vendor_nama || ''" :logo-url="v.vendor_logo_url || ''" size="lg" />
         <div class="min-w-0">
           <h1 class="pl-d-title">{{ v.vendor_nama }}</h1>
           <p v-if="v.vendor_kode" class="pl-d-kode">{{ v.vendor_kode }}</p>

@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from './eprocAudit.js';
 import { loadFlags } from './eprocFlags.js';
-import { loadVendorApprovalTimeline, startVendorOnboarding, syncVendorOnboarding } from './eprocVendorApproval.js';
+import {
+    ensureVendorOnboardingWorkflow,
+    loadVendorApprovalTimeline,
+    startVendorOnboarding,
+    syncVendorOnboarding,
+} from './eprocVendorApproval.js';
 import { eprocNotify } from './eprocNotify.js';
 import { getActorInstansiId } from './eprocStruktur.js';
 import { isVendorActor } from './eprocTahapContext.js';
@@ -11,6 +16,7 @@ import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpe
 import { generateUniqueFwUserId } from './fwUserId.js';
 import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
 import { evaluateForm } from './eprocVendorFormRules.js';
+import { enrichVendorListRows } from './eprocVendorListEnrichment.js';
 import { generateVendorPassword } from './vendorPassword.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import {
@@ -355,11 +361,16 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
     const hasKode = await knex.schema.hasColumn('vendor', 'vendor_kode');
     const hasEmail = await knex.schema.hasColumn('vendor', 'vendor_email');
 
-    // Manajemen Vendor: hanya penyedia yang sudah disetujui (bukan draft/pending/rejected).
-    const MANAGED_STATUSES = ['active', 'deactivated', 'blacklisted'] as const;
+    const flags = await loadFlags(knex, tenantId);
+    // Operasional + pending menunggu verifikasi (drt_simple / compliance_review); staged → antrian vendor-approval.
+    const includePendingInList =
+        flags.verification_model === 'drt_simple' || flags.verification_model === 'compliance_review';
+    const LIST_STATUSES = includePendingInList
+        ? (['active', 'deactivated', 'blacklisted', 'pending'] as const)
+        : (['active', 'deactivated', 'blacklisted'] as const);
     let q = knex('vendor as v')
         .where('v.instansi_id', instansiId)
-        .whereIn('v.vendor_status', [...MANAGED_STATUSES]);
+        .whereIn('v.vendor_status', [...LIST_STATUSES]);
     if (kategori !== '') {
         q = q.whereRaw('? = ANY(v.vendor_kategori)', [kategori]);
     }
@@ -380,6 +391,7 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
         active: 0,
         deactivated: 0,
         blacklisted: 0,
+        ...(includePendingInList ? { pending: 0 } : {}),
     };
     for (const r of countsRaw) {
         statusCounts[String(r.vendor_status)] = countNum(r);
@@ -389,10 +401,12 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
     if (status !== '') {
         if (status === 'active' || status === 'blacklisted' || status === 'deactivated') {
             q = q.andWhere('v.vendor_status', status);
+        } else if (status === 'pending' && includePendingInList) {
+            q = q.andWhere('v.vendor_status', 'pending');
         } else if (status === 'nonaktif') {
             q = q.andWhere('v.vendor_status', 'deactivated');
         }
-        // Status data (draft/pending/rejected) diabaikan — tidak ada di manajemen.
+        // draft/rejected tetap di usulan / profil penyedia.
     }
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
@@ -402,7 +416,7 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
     ordered = sort
         ? ordered.orderBy(sort.column, sort.dir).orderBy('v.vendor_id', 'asc')
         : ordered.orderBy('v.vendor_nama', 'asc');
-    const rows = await ordered
+    const rowsRaw = (await ordered
         .limit(limit)
         .offset(offset)
         .select(
@@ -411,7 +425,10 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
             knex.raw(`(SELECT u.nama FROM vendor_user vu JOIN fw_users u ON u.user_id = vu.user_id
                         WHERE vu.vendor_id = v.vendor_id
                         ORDER BY vu.vendor_user_utama DESC NULLS LAST, vu.created_at ASC LIMIT 1) AS pic_nama`),
-        );
+        )) as Record<string, unknown>[];
+
+    /** Kelengkapan profil (%) dan total pengadaan aktif diikuti per baris halaman ini. */
+    const rows = await enrichVendorListRows(knex, instansiId, rowsRaw);
 
     // Opsi kategori yang dipakai vendor tenant (untuk filter).
     const katRows = (await knex('vendor')
@@ -420,8 +437,6 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
         .select(knex.raw('DISTINCT unnest(vendor_kategori) AS kategori'))
         .orderBy('kategori', 'asc')) as Record<string, unknown>[];
 
-    const flags = await loadFlags(knex, tenantId);
-
     return {
         ...listResponse(rows, total, page, limit),
         summary: {
@@ -429,6 +444,7 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
             kategori_options: katRows.map((r) => String(r.kategori)),
             // Model verifikasi aktif tenant: menentukan tombol verifikasi di daftar/detail.
             verification_model: flags.verification_model,
+            includes_pending_review: includePendingInList,
         },
     };
 }
@@ -452,9 +468,12 @@ export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unk
     if (!vendor) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
-    // Onboarding bertahap: keputusan approval lewat jalur lain (tautan publik/delegasi) disinkronkan saat dibuka.
-    if (String((vendor as { vendor_status?: unknown }).vendor_status) === 'pending' && (await knex.schema.hasTable('approval_instance'))) {
-        vendor = (await syncVendorOnboarding(knex, ctx as unknown as EprocCtx, tenantId, vendor as Record<string, unknown>)) as typeof vendor;
+    // Onboarding bertahap: bentuk antrian WME bila belum ada; sinkron keputusan terminal saat dibuka.
+    if (String((vendor as { vendor_status?: unknown }).vendor_status) === 'pending') {
+        await ensureVendorOnboardingWorkflow(knex, ctx as unknown as EprocCtx, tenantId, vendor as Record<string, unknown>);
+        if (await knex.schema.hasTable('approval_instance')) {
+            vendor = (await syncVendorOnboarding(knex, ctx as unknown as EprocCtx, tenantId, vendor as Record<string, unknown>)) as typeof vendor;
+        }
     }
     const flagsNow = await loadFlags(knex, tenantId);
     const approval = (await knex.schema.hasTable('approval_instance'))

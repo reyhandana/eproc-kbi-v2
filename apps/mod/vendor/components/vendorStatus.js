@@ -16,6 +16,7 @@ export const STATUS_LABEL = {
   active: 'Aktif',
   deactivated: 'Nonaktif',
   blacklisted: 'Blacklist',
+  pending: 'Menunggu Verifikasi',
 };
 
 /** Nada warna badge per status operasional. */
@@ -23,6 +24,7 @@ export const STATUS_TONE = {
   active: 'active',
   deactivated: 'inactive',
   blacklisted: 'danger',
+  pending: 'warn',
 };
 
 /** Ikon PrimeIcons di dalam badge status operasional. */
@@ -30,6 +32,7 @@ export const STATUS_ICON = {
   active: 'pi pi-check-circle',
   deactivated: 'pi pi-minus-circle',
   blacklisted: 'pi pi-ban',
+  pending: 'pi pi-clock',
 };
 
 /** Urutan filter status (hanya operasional). */
@@ -43,6 +46,7 @@ export function toOperationalStatus(status) {
   const s = String(status ?? '').trim();
   if (s === 'active') return 'active';
   if (s === 'blacklisted') return 'blacklisted';
+  if (s === 'pending') return 'pending';
   return 'deactivated';
 }
 
@@ -73,6 +77,7 @@ export function expandOperationalFilter(filterValue) {
   if (v === '' || v === 'semua') return null;
   if (v === 'active') return ['active'];
   if (v === 'blacklisted') return ['blacklisted'];
+  if (v === 'pending') return ['pending'];
   if (v === 'deactivated' || v === 'nonaktif') {
     return ['deactivated'];
   }

@@ -1,5 +1,37 @@
 # Changelog: vendor-approval
 
+## 2026-10-29 — antrian kosong (pending tanpa WME)
+
+### Fixed
+
+- `ensureVendorOnboardingWorkflow`: pending + `staged_onboarding` tanpa instance → start WME saat profil/detail vendor dibuka (mis. PT Integra setelah model compliance).
+- Skrip `454_tenant_verification_model_staged_onboarding.sql` untuk tenant GTN.
+
+## 2026-10-29 — scope instansi_id (bukan tenant_id)
+
+### Changed
+
+- Handler memakai `resolveActorInstansiId` (selaras `request-approval` + WME); filter inbox/decide pada kolom `instansi_id`.
+- Skrip seed `380_seed_workflow_vendor_onboarding.sql` diselaraskan kolom `instansi_id` pasca migrasi `444`.
+
+## 2026-10-29 — Menu Onboarding Vendor
+
+### Changed
+
+- `fw_modules.name` → **Onboarding Vendor**; urutan menu di bawah Usulan Vendor (skrip `453`).
+
+## 2026-10-29 — resolve instansi actor
+
+### Fixed
+
+- Handler memakai `getActorInstansiId` (jabatan / `user_instansi`) seperti modul `vendor`, bukan hanya `fw_users.meta.instansi_id`.
+
+## 2026-10-29 — RBAC tim-pengadaan
+
+### Changed
+
+- Grant modul `vendor-approval` (semua action) ke grup `tim-pengadaan`: skrip `452`; matriks `351` diperbarui.
+
 ## 2026-10-28 — grup kepatuhan dihapus
 
 ### Changed

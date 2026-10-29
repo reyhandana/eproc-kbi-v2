@@ -316,12 +316,12 @@ watch(insertMode, (m) => {
     <template v-else>
       <div class="vu-field">
         <label>Penyedia</label>
-        <strong>{{ row?.vendor_nama }}</strong>
+        <span>{{ row?.vendor_nama }}</span>
         <span class="vu-sub">{{ row?.vendor_kode }}</span>
       </div>
       <div class="vu-field">
         <label>Pengguna</label>
-        <strong>{{ row?.nama || row?.username }}</strong>
+        <span>{{ row?.nama || row?.username }}</span>
         <span class="vu-sub">{{ row?.username }}</span>
       </div>
     </template>

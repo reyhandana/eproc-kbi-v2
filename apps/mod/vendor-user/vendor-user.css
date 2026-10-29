@@ -129,7 +129,7 @@
 
 .module-vendor-user .vu-user-name {
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: inherit;
   line-height: 1.25;
 }
 

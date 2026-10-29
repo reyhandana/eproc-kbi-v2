@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { startApproval } from './eprocApproval.js';
 import { loadApprovalTimeline } from './eprocApprovalView.js';
+import { loadFlags } from './eprocFlags.js';
 import type { EprocCtx } from './eprocTenant.js';
 import { mapOnboardingDecision } from './eprocVendorHelpers.js';
 
@@ -31,10 +32,55 @@ export async function startVendorOnboarding(
     });
 }
 
+/**
+ * Pending + model staged tanpa instance WME (mis. diajukan saat compliance_review) → mulai onboarding.
+ * Dipanggil saat profil/detail vendor dibuka agar antrian Onboarding Vendor terbentuk.
+ */
+export async function ensureVendorOnboardingWorkflow(
+    knex: Knex,
+    ctx: EprocCtx,
+    scopeInstansiId: string,
+    vendor: Record<string, unknown>,
+): Promise<void> {
+    const flags = await loadFlags(knex, scopeInstansiId);
+    if (flags.verification_model !== 'staged_onboarding') {
+        return;
+    }
+    if (String(vendor.vendor_status ?? '') !== 'pending') {
+        return;
+    }
+    const vendorId = String(vendor.vendor_id ?? '').trim();
+    if (!vendorId) {
+        return;
+    }
+    const existing = await latestInstance(knex, scopeInstansiId, vendorId);
+    if (existing && String(existing.approval_instance_status ?? '') !== 'dibatalkan') {
+        return;
+    }
+    const vendorInstansiId = String(vendor.instansi_id ?? scopeInstansiId).trim();
+    await knex.transaction(async (trx) => {
+        await startVendorOnboarding(trx, ctx, vendor);
+        if (await trx.schema.hasTable('vendor_verifikasi')) {
+            await trx('vendor_verifikasi').insert({
+                vendor_verifikasi_id: randomUUID(),
+                instansi_id: vendorInstansiId,
+                vendor_id: vendorId,
+                vendor_verifikasi_model: 'staged_onboarding',
+                vendor_verifikasi_status: 'in_review',
+                vendor_verifikasi_alasan: 'Antrian onboarding dibentuk otomatis',
+                created_by: ctx.userId,
+                updated_by: ctx.userId,
+                created_at: trx.fn.now(),
+                updated_at: trx.fn.now(),
+            });
+        }
+    });
+}
+
 /** Instance approval terbaru untuk satu penyedia. */
-async function latestInstance(knex: Knex, tenantId: string, vendorId: string): Promise<Record<string, unknown> | undefined> {
+async function latestInstance(knex: Knex, instansiId: string, vendorId: string): Promise<Record<string, unknown> | undefined> {
     return (await knex('approval_instance')
-        .where({ instansi_id: tenantId, approval_instance_tipe_dokumen: VENDOR_TIPE_DOKUMEN, approval_instance_dokumen_id: vendorId })
+        .where({ instansi_id: instansiId, approval_instance_tipe_dokumen: VENDOR_TIPE_DOKUMEN, approval_instance_dokumen_id: vendorId })
         .orderBy('created_at', 'desc')
         .first()) as Record<string, unknown> | undefined;
 }
@@ -46,7 +92,7 @@ async function latestInstance(knex: Knex, tenantId: string, vendorId: string): P
 export async function syncVendorOnboarding(
     knex: Knex,
     ctx: EprocCtx,
-    tenantId: string,
+    scopeInstansiId: string,
     vendor: Record<string, unknown>,
     actorUserId?: string | null,
 ): Promise<Record<string, unknown>> {
@@ -54,8 +100,8 @@ export async function syncVendorOnboarding(
         return vendor;
     }
     const vendorId = String(vendor.vendor_id);
-    const instansiId = String(vendor.instansi_id ?? '').trim();
-    const instance = await latestInstance(knex, tenantId, vendorId);
+    const vendorInstansiId = String(vendor.instansi_id ?? '').trim();
+    const instance = await latestInstance(knex, scopeInstansiId, vendorId);
     const mapped = instance ? mapOnboardingDecision(instance.approval_instance_status) : null;
     if (!instance || !mapped) {
         return vendor;
@@ -63,17 +109,17 @@ export async function syncVendorOnboarding(
 
     // Aktor + catatan = tugas terakhir yang sudah diputuskan (termasuk delegasi/tautan publik).
     const last = (await knex('approval_tugas')
-        .where({ instansi_id: tenantId, approval_instance_id: instance.approval_instance_id })
+        .where({ instansi_id: scopeInstansiId, approval_instance_id: instance.approval_instance_id })
         .whereIn('approval_tugas_status', [...TUGAS_DIPUTUSKAN])
         .orderBy('updated_at', 'desc')
         .first()) as Record<string, unknown> | undefined;
     const approver = String(actorUserId ?? '').trim() || String(last?.updated_by ?? last?.approval_tugas_user_id ?? ctx.userId);
     const catatan = mapped.verifikasiStatus === 'approved' ? null : String(last?.approval_tugas_catatan ?? '').trim() || null;
 
-    if (!instansiId) {
+    if (!vendorInstansiId) {
         return vendor;
     }
-    await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
+    await knex('vendor').where({ vendor_id: vendorId, instansi_id: vendorInstansiId }).update({
         vendor_status: mapped.vendorStatus,
         approved_by: mapped.vendorStatus === 'active' ? approver : null,
         updated_by: approver,
@@ -81,7 +127,7 @@ export async function syncVendorOnboarding(
     });
     await knex('vendor_verifikasi').insert({
         vendor_verifikasi_id: randomUUID(),
-        instansi_id: instansiId,
+        instansi_id: vendorInstansiId,
         vendor_id: vendorId,
         vendor_verifikasi_model: 'staged_onboarding',
         vendor_verifikasi_status: mapped.verifikasiStatus,
@@ -94,7 +140,7 @@ export async function syncVendorOnboarding(
     });
     await knex('vendor_riwayat').insert({
         vendor_riwayat_id: randomUUID(),
-        instansi_id: instansiId,
+        instansi_id: vendorInstansiId,
         vendor_id: vendorId,
         vendor_riwayat_kejadian: 'verifikasi',
         vendor_riwayat_catatan: `Onboarding bertahap: ${mapped.verifikasiStatus}${catatan ? ` — ${catatan}` : ''}`,
@@ -107,6 +153,6 @@ export async function syncVendorOnboarding(
 }
 
 /** Timeline approval onboarding penyedia (instance terbaru + langkah). */
-export async function loadVendorApprovalTimeline(knex: Knex, tenantId: string, vendorId: string) {
-    return loadApprovalTimeline(knex, tenantId, VENDOR_TIPE_DOKUMEN, vendorId);
+export async function loadVendorApprovalTimeline(knex: Knex, instansiId: string, vendorId: string) {
+    return loadApprovalTimeline(knex, instansiId, VENDOR_TIPE_DOKUMEN, vendorId);
 }

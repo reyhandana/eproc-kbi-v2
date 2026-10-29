@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Antrian **Onboarding Penyedia**: daftar tugas dan keputusan approver untuk kelengkapan data penyedia (model `staged_onboarding`), sebelum masuk **Manajemen Vendor**. Menu di grup Vendor Management (nama modul: Onboarding Penyedia).
+Antrian **Onboarding Vendor**: daftar tugas dan keputusan approver untuk kelengkapan data penyedia (model `staged_onboarding`), sebelum masuk **Manajemen Vendor**. Menu di grup Vendor Management, urutan di bawah **Usulan Vendor** (`fw_modules.name` = `Onboarding Vendor`).
 
 Sumber masuk antrian:
 
@@ -24,6 +24,8 @@ Sumber masuk antrian:
 ## Aktor
 
 Grup RBAC modul: `developer`, `tim-pengadaan`. Grup `approver` **tidak** diberi grant (skrip `399`). Penugasan langkah workflow mengikuti jabatan/instansi, bukan grup `approver` generik.
+
+Scope data memakai **`instansi_id` actor** dari penempatan jabatan (`resolveActorInstansiId`), selaras `workflow_*` / `vendor` — **bukan** `instansi.tenant_id` (config MD) dan bukan hanya `fw_users.meta`.
 
 ## option/action
 

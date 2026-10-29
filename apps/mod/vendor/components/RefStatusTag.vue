@@ -1,7 +1,7 @@
 <script setup>
 /**
- * Badge status vendor operasional (Aktif / Nonaktif / Blacklist).
- * Status data (draft/pending/rejected) tidak ditampilkan — dipetakan ke Nonaktif.
+ * Badge status vendor operasional (Aktif / Nonaktif / Blacklist / Menunggu Verifikasi).
+ * Draft/rejected tidak ada di daftar manajemen.
  */
 import { computed } from 'vue';
 import { STATUS_ICON, STATUS_TONE, statusLabel, toOperationalStatus } from './vendorStatus.js';

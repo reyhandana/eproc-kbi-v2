@@ -450,6 +450,89 @@ html[data-theme='dark'] .module-vendor .drc-hl-match {
   font-size: 0.75rem;
 }
 
+/* Avatar penyedia (logo atau inisial) */
+.module-vendor .pl-vendor-avatar {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  line-height: 1;
+  text-align: center;
+  border-radius: 50%;
+  font-weight: 700;
+  border: 1px solid var(--drc-border, var(--fw-border, #e5e7eb));
+}
+
+.module-vendor .pl-vendor-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.module-vendor .pl-vendor-avatar--sm {
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 0.7rem;
+}
+
+.module-vendor .pl-vendor-avatar--md {
+  width: 2.3rem;
+  height: 2.3rem;
+  font-size: 0.75rem;
+}
+
+.module-vendor .pl-vendor-avatar--lg {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: 1rem;
+}
+
+.module-vendor .pl-vendor-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.module-vendor .pl-vendor-cell-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.module-vendor .pl-kelengkapan-ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 2.65rem;
+  height: 2.65rem;
+  vertical-align: middle;
+  isolation: isolate;
+}
+
+.module-vendor .pl-kelengkapan-ring__track {
+  --pct: 0;
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--drc-success, #16a34a) calc(var(--pct) * 1%),
+    var(--drc-border, var(--fw-border, #e5e7eb)) 0
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 0.3rem), #000 calc(100% - 0.28rem));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 0.3rem), #000 calc(100% - 0.28rem));
+  transition: background 0.25s ease;
+}
+
+.module-vendor .pl-kelengkapan-ring__label {
+  position: relative;
+  font-size: 0.58rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--drc-text, var(--fw-text, #111827));
+  letter-spacing: -0.02em;
+}
+
 /* ── Timeline persetujuan ── */
 .module-vendor .ap-timeline-alur {
   margin: 0 0 0.6rem;
@@ -824,9 +907,20 @@ html[data-theme='dark'] .module-vendor .drc-hl-match {
   padding: 0.6rem 0.7rem;
 }
 
+/* Header sticky (scrollable): di atas isi sel — cegah teks cincin kelengkapan menimpa judul kolom. */
+.module-vendor .pl-table.p-datatable-scrollable .p-datatable-scrollable-table > .p-datatable-thead {
+  z-index: 4;
+}
+
+.module-vendor .pl-table.p-datatable-scrollable .p-datatable-thead > tr > th {
+  background: var(--drc-surface, var(--p-content-background, #fff));
+}
+
 .module-vendor .pl-table .p-datatable-tbody > tr > td {
   padding: 0.6rem 0.7rem;
   vertical-align: middle;
+  position: relative;
+  z-index: 0;
 }
 
 .module-vendor .pl-link {

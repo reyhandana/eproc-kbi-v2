@@ -14,7 +14,7 @@ Modul ini adalah SSOT data vendor yang dibaca modul undangan/paket/kontrak lewat
 
 ### Manajemen Vendor — cakupan daftar (2026-10-23)
 
-`vendor_list` hanya menampilkan status **`active` / `deactivated` / `blacklisted`**. Status pra-manajemen (`draft` / `pending` / `rejected`) tidak muncul di sini; mereka hidup di **Usulan Vendor** (`vendor-usulan`) dan **Onboarding Penyedia** (`vendor-approval`). KPI Nonaktif = hanya `deactivated`. Tombol entry baru diarahkan ke **`vendor-usulan-edit`** (satu pintu usulan). Kolom `vendor_sumber`: `usulan` | `registrasi` | `admin`.
+`vendor_list` menampilkan **`active` / `deactivated` / `blacklisted`**, plus **`pending`** bila `verification_model` = `drt_simple` atau `compliance_review` (registrasi/admin/usulan yang sudah diajukan — tempat **Verifikasi Kepatuhan**). Model **`staged_onboarding`**: `pending` hanya di **Onboarding Vendor** (`vendor-approval`). **`draft` / `rejected`** usulan tetap di **Usulan Vendor** (`vendor_sumber = usulan`). KPI Nonaktif = `deactivated`. Entry baru → **`vendor-usulan-edit`**. Kolom `vendor_sumber`: `usulan` | `registrasi` | `admin`.
 
 ## Model verifikasi (2026-10-05)
 
@@ -24,7 +24,7 @@ Tombol dan alur verifikasi di Manajemen Vendor mengikuti `verification_model` pa
 |-------|----------|
 | `drt_simple` | Penyedia Menunggu Verifikasi punya tombol **Verifikasi** (konfirmasi → Aktif) dan **Tolak** (alasan wajib → Ditolak) di detail dan menu daftar. Aksi `vendor_verify`. |
 | `compliance_review` | Tombol **Verifikasi Kepatuhan**: checklist 4 butir (dokumen, NPWP/NIB, bebas blacklist, pengurus/alamat); setuju wajib semua butir → Aktif (terverifikasi), tolak wajib alasan. Aksi `vendor_compliance_verify` (grup `tim-pengadaan`, `admin-master-data`, `developer`). |
-| `staged_onboarding` | `vendor_submit` (dan `usulan_submit` dari unit) memulai approval (tipe `vendor_onboarding`); keputusan di modul `vendor-approval` (**Onboarding Penyedia**). Setuju → Aktif (masuk Manajemen Vendor), tolak → Ditolak, kembalikan → Draft. |
+| `staged_onboarding` | `vendor_submit` (dan `usulan_submit` dari unit) memulai approval (tipe `vendor_onboarding`); keputusan di modul **Onboarding Vendor** (`vendor-approval`). Setuju → Aktif, tolak → Ditolak, kembalikan → Draft. Bila pending tanpa instance (mis. diajukan saat model lain), `ensureVendorOnboardingWorkflow` saat buka profil/detail. |
 
 Aksi lintas model ditolak server dengan pesan ramah (`assertVerificationModelIs`). Skrip: `148_insert_vendor_approval_module_dan_alur.sql`.
 

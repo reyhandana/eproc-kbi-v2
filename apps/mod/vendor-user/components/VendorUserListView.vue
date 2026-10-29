@@ -333,9 +333,7 @@ defineExpose({ reload: loadRows });
             </Column>
             <Column field="vendor_nama" header="Penyedia" sortable sort-field="vendor_nama">
               <template #body="{ data }">
-                <strong>
-                  <RefHighlightText :text="data.vendor_nama" :keyword="appliedKeyword" />
-                </strong>
+                <RefHighlightText :text="data.vendor_nama" :keyword="appliedKeyword" />
                 <span class="vu-sub">
                   <RefHighlightText :text="data.vendor_kode" :keyword="appliedKeyword" />
                 </span>
@@ -348,9 +346,9 @@ defineExpose({ reload: loadRows });
                     <UserAvatar :name="u.nama || u.username" size="sm" />
                     <div class="vu-user-main">
                       <div class="vu-user-line">
-                        <strong class="vu-user-name">
+                        <span class="vu-user-name">
                           <RefHighlightText :text="u.nama || u.username" :keyword="appliedKeyword" />
-                        </strong>
+                        </span>
                         <span
                           class="vu-pill"
                           :class="u.vendor_user_peran === 'staff' ? 'vu-pill--staff' : 'vu-pill--pic'"
