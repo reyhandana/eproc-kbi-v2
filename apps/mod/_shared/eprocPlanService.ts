@@ -59,6 +59,9 @@ export type Ctx = {
     authorize: (moduleId: string, actionId: string) => Promise<void>;
 };
 
+/** Scope visibilitas paket RUP: unit actor vs seluruh instansi (monitoring). */
+export type PlanListScope = 'organisasi' | 'instansi';
+
 /** Konteks jabatan aktif + tenant konfigurasi (bukan meta user). */
 async function workOf(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}): Promise<RequestWorkContext> {
     return resolveRequestWorkContext(knex, { userId: ctx.userId }, params);
@@ -417,7 +420,12 @@ async function hasKodeColumn(knex: Knex | Knex.Transaction): Promise<boolean> {
 }
 
 /** Daftar paket paginasi (filter tahun). */
-export async function planList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+export async function planList(
+    knex: Knex,
+    ctx: Ctx,
+    params: Record<string, unknown>,
+    scope: PlanListScope = 'organisasi',
+) {
     await assertPaketSchema(knex);
     const work = await workOf(knex, ctx, params);
     const configTenantId = work.config_tenant_id;
@@ -426,9 +434,10 @@ export async function planList(knex: Knex, ctx: Ctx, params: Record<string, unkn
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const tahunRaw = params.plan_tahun ?? params.tahun;
+    const visibilityWork = scope === 'organisasi' ? work : null;
 
     const join = await paketJoinFlags(knex);
-    let q = paketSelect(knex, instansiId, join, work);
+    let q = paketSelect(knex, instansiId, join, visibilityWork);
     if (tahunRaw !== undefined && tahunRaw !== null && String(tahunRaw).trim() !== '') {
         q = q.andWhere({ 'r.plan_tahun': requireTahun(tahunRaw) });
     }
@@ -520,13 +529,19 @@ export async function planList(knex: Knex, ctx: Ctx, params: Record<string, unkn
 }
 
 /** Detail satu paket. */
-export async function planGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+export async function planGet(
+    knex: Knex,
+    ctx: Ctx,
+    params: Record<string, unknown>,
+    scope: PlanListScope = 'organisasi',
+) {
     await assertPaketSchema(knex);
     const work = await workOf(knex, ctx, params);
     const configTenantId = work.config_tenant_id;
     const instansiId = instansiIdOf(work);
     const itemId = requireUuid(params.plan_item_id);
-    const fetched = await fetchPaket(knex, instansiId, itemId, work);
+    const visibilityWork = scope === 'organisasi' ? work : null;
+    const fetched = await fetchPaket(knex, instansiId, itemId, visibilityWork);
     const row = await syncPlanItemApproval(knex, ctx as unknown as EprocCtx, configTenantId, fetched);
     const flags = await loadFlags(knex, configTenantId);
     return {
@@ -939,4 +954,67 @@ export async function planImport(_knex: Knex, ctx: Ctx, _params: Record<string, 
     const flags = await loadFlags(_knex, tenantId);
     assertPlanMutateAllowed(flags);
     assertImportStub();
+}
+
+/** Daftar paket RUP seluruh instansi (tim pengadaan / monitoring) — hanya status dikirim. */
+export async function planMonitoringList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const { status: _s, plan_item_status: _pis, ...rest } = params;
+    return planList(knex, ctx, { ...rest, status: PLAN_ITEM_STATUS_DIKIRIM }, 'instansi');
+}
+
+/** Detail paket RUP lintas unit instansi (hanya paket sudah dikirim). */
+export async function planMonitoringGet(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    const row = (await planGet(knex, ctx, params, 'instansi')) as Record<string, unknown>;
+    if (String(row.plan_item_status ?? '') !== PLAN_ITEM_STATUS_DIKIRIM) {
+        throw errValidate(PLAN_MSG.NOT_FOUND);
+    }
+    return row;
+}
+
+/** Ringkasan buka modul monitoring (total paket instansi). */
+export async function planMonitoringDataList(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    const work = await workOf(knex, ctx, params);
+    const configTenantId = work.config_tenant_id;
+    const instansiId = instansiIdOf(work);
+    const flags = await loadFlags(knex, configTenantId);
+    const planBinding = await loadPlanBinding(knex, configTenantId);
+
+    let total = 0;
+    if (await knex.schema.hasTable('plan_item')) {
+        const countRow = await paketSelect(knex, instansiId, await paketJoinFlags(knex), null)
+            .andWhere({ 'ri.plan_item_status': PLAN_ITEM_STATUS_DIKIRIM })
+            .clearSelect()
+            .count({ c: '*' })
+            .first();
+        total = countNum(countRow as Record<string, unknown> | undefined);
+    }
+
+    return {
+        plan_type: flags.plan_type,
+        plan_binding: planBinding,
+        total_plan: total,
+        plan_enabled: flags.plan_type !== 'none',
+    };
+}
+
+/** Picklist unit pengusul dari semua paket instansi (filter monitoring). */
+export async function planMonitoringUnitPicklist(knex: Knex, ctx: Ctx, params: Record<string, unknown> = {}) {
+    await assertTable(knex, 'plan_item');
+    const work = await workOf(knex, ctx, params);
+    const instansiId = instansiIdOf(work);
+    const keyword = String(params.keyword ?? '').trim();
+    let q = knex('plan_item')
+        .where({ instansi_id: instansiId, plan_item_status: PLAN_ITEM_STATUS_DIKIRIM })
+        .whereNotNull('plan_item_unit')
+        .whereRaw(`trim(plan_item_unit) <> ''`)
+        .distinct('plan_item_unit');
+    if (keyword !== '') {
+        q = applyKeywordIlike(q, keyword, ['plan_item_unit']);
+    }
+    const rows = (await q.orderBy('plan_item_unit', 'asc').limit(200)) as { plan_item_unit: string }[];
+    return rows.map((r) => ({
+        organisasi_id: null,
+        organisasi_kode: null,
+        organisasi_nama: String(r.plan_item_unit ?? '').trim(),
+    }));
 }

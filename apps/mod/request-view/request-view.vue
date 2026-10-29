@@ -14,6 +14,7 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
 import { useContractView } from '@/composables/useContractView';
+import { usePlanView } from '@/composables/usePlanView';
 import { useProcReqEdit } from '@/composables/useProcReqEdit';
 import { useProcReqView } from '@/composables/useProcReqView';
 import { useRequestEdit } from '@/composables/useRequestEdit';
@@ -69,6 +70,7 @@ const { openRequestEdit } = useRequestEdit(MODULE_ID);
 const { openProcReqCreate } = useProcReqEdit(MODULE_ID);
 const { openProcReqView } = useProcReqView(MODULE_ID);
 const { openContractView } = useContractView(MODULE_ID);
+const { openPlanView } = usePlanView(MODULE_ID);
 const { can: canProcReq } = useRbac('procurement-request-edit');
 const auth = useAuthStore();
 const modulesStore = useModulesStore();
@@ -492,12 +494,10 @@ function openMilestoneView(target) {
   if (!target?.type) return;
   switch (target.type) {
     case 'plan':
-      void modulesStore.openModule(
-        { module_id: 'plan', name: 'Rencana Umum Pengadaan', icon: 'ti ti-clipboard-list' },
-        false,
-        { plan_item_id: target.plan_item_id, from_module_id: MODULE_ID },
-        true,
-      );
+      openPlanView({
+        plan_item_id: target.plan_item_id,
+        plan_item_nama: target.plan_item_nama || target.label,
+      });
       return;
     case 'paket':
       openProcReqView(target);

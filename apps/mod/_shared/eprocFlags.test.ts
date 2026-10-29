@@ -27,6 +27,7 @@ const EXPECTED_DEFAULTS: EprocFlags = {
     tte_enabled: false,
     blast_vendor_enabled: false,
     katalog_enabled: true,
+    vendor_activation_min_percent: 90,
 };
 
 /** Mock Knex yang mengembalikan baris tenant_config (atau undefined). */
@@ -75,6 +76,7 @@ describe('parseFlagsFromJson', () => {
             tte_enabled: false,
             blast_vendor_enabled: false,
             katalog_enabled: true,
+            vendor_activation_min_percent: 90,
         });
     });
 
@@ -156,6 +158,7 @@ describe('loadFlags', () => {
             tte_enabled: false,
             blast_vendor_enabled: false,
             katalog_enabled: true,
+            vendor_activation_min_percent: 90,
         };
         const knex = mockKnexForTenantConfig({
             tenant_config_json: { ...stored, plan_binding: 'loose' },

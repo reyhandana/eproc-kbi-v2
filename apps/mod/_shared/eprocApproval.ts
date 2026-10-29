@@ -95,6 +95,7 @@ export function workflowKeyForTipeDokumen(tipeDokumen: string): string {
         plan: 'PLAN_ITEM_APPROVAL',
         procurement_request: 'PROCUREMENT_REQUEST_APPROVAL',
         vendor_onboarding: 'VENDOR_ONBOARDING_VERIFICATION',
+        vendor_compliance: 'VENDOR_COMPLIANCE_REVIEW',
         prinsip: 'PRINSIP_APPROVAL',
         anggaran: 'ANGGARAN_APPROVAL',
         bast: 'BAST_APPROVAL',
@@ -121,6 +122,9 @@ function businessRefFor(tipeDokumen: string, dokumenId: string): {
     }
     if (t === 'vendor_onboarding') {
         return { module_key: 'VENDOR_MANAGEMENT', entity_type: 'VENDOR_ONBOARDING', entity_id: dokumenId };
+    }
+    if (t === 'vendor_compliance') {
+        return { module_key: 'VENDOR_MANAGEMENT', entity_type: 'VENDOR_COMPLIANCE', entity_id: dokumenId };
     }
     return { module_key: 'PROCUREMENT', entity_type: t.toUpperCase(), entity_id: dokumenId };
 }

@@ -1,5 +1,14 @@
 # Changelog: vendor
 
+## 2026-10-30 — kelengkapan berversi
+
+### Changed
+
+- Simpan dokumen membuat versi baru bila versi lama sudah disetujui, ditinjau, atau dirujuk. Perubahan dokumen tidak menurunkan penyedia aktif.
+- Ajukan dari penyedia aktif hanya mengirim versi draf ke tinjauan, tanpa mengubah status penyedia.
+- Tombol verifikasi kepatuhan membuka panel `vendor-compliance-edit`.
+- Aktivasi pertama memakai ambang kelengkapan terverifikasi.
+
 ## 2026-10-29 — pending di daftar (compliance / drt_simple)
 
 ### Fixed

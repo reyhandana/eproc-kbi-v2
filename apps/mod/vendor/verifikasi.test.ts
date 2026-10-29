@@ -55,14 +55,14 @@ describe('mapOnboardingDecision', () => {
 describe('kebijakan edit penyedia Aktif', () => {
     it('classifyActiveEdit: non-kritis langsung, kritis verifikasi ulang', () => {
         for (const a of ['alamat', 'pic', 'bank', 'pengalaman'] as const) assert.equal(classifyActiveEdit(a), 'langsung');
-        assert.equal(classifyActiveEdit('dokumen'), 'verifikasi_ulang');
+        assert.equal(classifyActiveEdit('dokumen'), 'langsung');
         assert.equal(classifyActiveEdit('pengurus'), 'verifikasi_ulang');
         assert.equal(classifyActiveEdit('identitas'), 'langsung');
         assert.equal(classifyActiveEdit('identitas', { changedCritical: true }), 'verifikasi_ulang');
         assert.equal(classifyActiveEdit('file', { purpose: 'logo' }), 'langsung');
         assert.equal(classifyActiveEdit('file', { purpose: 'kop' }), 'langsung');
-        assert.equal(classifyActiveEdit('file', { purpose: 'dokumen' }), 'verifikasi_ulang');
-        assert.equal(classifyActiveEdit('file', { purpose: 'lampiran' }), 'verifikasi_ulang');
+        assert.equal(classifyActiveEdit('file', { purpose: 'dokumen' }), 'langsung');
+        assert.equal(classifyActiveEdit('file', { purpose: 'lampiran' }), 'langsung');
     });
     it('hasCriticalIdentitasChange: hanya bila kunci kritis dikirim dan berubah', () => {
         const ada = { vendor_nama: 'PT A', vendor_npwp: '12.345.678.9-012.345', vendor_telp: '021', vendor_pkp: false };

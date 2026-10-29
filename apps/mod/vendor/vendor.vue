@@ -5,11 +5,10 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
+import { useVendorComplianceEdit } from '@/composables/useVendorComplianceEdit';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import ProgressSpinner from 'primevue/progressspinner';
-import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
@@ -69,6 +68,7 @@ const { openVendorEdit } = useVendorEdit(MODULE_ID);
 const { openUsulanCreate } = useVendorUsulanEdit(MODULE_ID);
 /** Daftar hitam (jenis, bukti, cabut) dibuka sebagai modul sendiri. */
 const { openVendorBlacklist } = useVendorBlacklist(MODULE_ID);
+const { openVendorComplianceEdit } = useVendorComplianceEdit(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -126,7 +126,6 @@ const jabatanBootDone = ref(false);
 
 /** Dialog aksi detail + blast. */
 const showReject = ref(false);
-const showCompliance = ref(false);
 const showSkor = ref(false);
 const showTiket = ref(false);
 const showBlast = ref(false);
@@ -135,27 +134,9 @@ const showBlast = ref(false);
 /** Penyedia yang sedang diverifikasi (dari daftar atau detail). */
 const verifyRow = ref(null);
 const rejectForm = reactive({ alasan: '' });
-const complianceForm = reactive({ decision: 'approved', alasan: '', checks: {} });
 const skorForm = reactive({ predikat: 'Baik', kualitas: 80, ketepatan: 80, pelayanan: 80 });
 const tiketForm = reactive({ judul: '', deskripsi: '' });
 const blastForm = reactive({ judul: '', pesan: '' });
-
-/** Butir pemeriksaan kepatuhan (selaras COMPLIANCE_CHECKS di server). */
-const COMPLIANCE_CHECKS = [
-  { key: 'dokumen_lengkap', label: 'Dokumen legalitas lengkap dan masih berlaku' },
-  { key: 'npwp_nib_sesuai', label: 'NPWP dan NIB sesuai dengan data penyedia' },
-  { key: 'bebas_blacklist', label: 'Tidak terdaftar dalam daftar hitam' },
-  { key: 'pengurus_valid', label: 'Data pengurus dan alamat dapat dipertanggungjawabkan' },
-];
-
-/** Opsi keputusan review kepatuhan. */
-const complianceDecisionOptions = [
-  { label: 'Setujui (terverifikasi)', value: 'approved' },
-  { label: 'Tolak', value: 'rejected' },
-];
-
-/** Semua butir kepatuhan tercentang. */
-const allChecked = computed(() => COMPLIANCE_CHECKS.every((c) => complianceForm.checks[c.key] === true));
 
 /** Vendor aktif dari detail. */
 const currentVendorId = computed(() => detail.value?.vendor?.vendor_id ?? null);
@@ -282,36 +263,9 @@ async function submitReject() {
   if (ok) showReject.value = false;
 }
 
-/** Buka dialog verifikasi kepatuhan. */
+/** Buka panel tinjauan kelengkapan. */
 function openCompliance(row) {
-  verifyRow.value = row;
-  complianceForm.decision = 'approved';
-  complianceForm.alasan = '';
-  complianceForm.checks = {};
-  showCompliance.value = true;
-}
-
-/** Kirim keputusan review kepatuhan. */
-async function submitCompliance() {
-  if (complianceForm.decision === 'approved' && !allChecked.value) {
-    toast.warning('Centang semua butir pemeriksaan untuk menyetujui.');
-    return;
-  }
-  if (complianceForm.decision === 'rejected' && complianceForm.alasan.trim() === '') {
-    toast.warning('Alasan penolakan wajib diisi.');
-    return;
-  }
-  const ok = await runAction(
-    () =>
-      api('vendor', 'compliance_verify', {
-        vendor_id: verifyRow.value.vendor_id,
-        decision: complianceForm.decision,
-        checklist: { ...complianceForm.checks },
-        alasan: complianceForm.alasan,
-      }),
-    complianceForm.decision === 'approved' ? 'Penyedia terverifikasi.' : 'Verifikasi kepatuhan ditolak.',
-  );
-  if (ok) showCompliance.value = false;
+  openVendorComplianceEdit(row);
 }
 
 /** Buka modul daftar hitam dengan penyedia ini sudah terpilih. */
@@ -529,25 +483,6 @@ onUnmounted(() => {
       <template #footer>
         <Button label="Batal" severity="secondary" outlined @click="showReject = false" />
         <Button label="Tolak" severity="danger" :loading="saving" @click="submitReject" />
-      </template>
-    </AppModalDialog>
-
-    <!-- ── Dialog verifikasi kepatuhan ── -->
-    <AppModalDialog v-model:visible="showCompliance" variant="primary" icon="pi pi-shield" title="Verifikasi kepatuhan" :subtitle="verifyRow?.vendor_nama" size="md">
-      <div class="vd-form">
-        <label>Butir pemeriksaan</label>
-        <div v-for="c in COMPLIANCE_CHECKS" :key="c.key" class="vd-check">
-          <Checkbox v-model="complianceForm.checks[c.key]" binary :input-id="`vd-chk-${c.key}`" :disabled="complianceForm.decision === 'rejected'" />
-          <label :for="`vd-chk-${c.key}`">{{ c.label }}</label>
-        </div>
-        <label for="vd-comp-decision">Keputusan</label>
-        <Select id="vd-comp-decision" v-model="complianceForm.decision" :options="complianceDecisionOptions" option-label="label" option-value="value" class="w-full" />
-        <label for="vd-comp-alasan">Catatan {{ complianceForm.decision === 'rejected' ? '(wajib)' : '(opsional)' }}</label>
-        <Textarea id="vd-comp-alasan" v-model="complianceForm.alasan" rows="3" class="w-full" />
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showCompliance = false" />
-        <Button label="Simpan keputusan" :loading="saving" :disabled="complianceForm.decision === 'approved' && !allChecked" @click="submitCompliance" />
       </template>
     </AppModalDialog>
 

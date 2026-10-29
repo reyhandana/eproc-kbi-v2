@@ -6,7 +6,10 @@ import {
     REQUEST_APPROVAL_MSG,
 } from '../_shared/eprocRequestApprovalInbox.js';
 import { REQUEST_TIPE_DOKUMEN } from '../_shared/eprocRequestApproval.js';
-import { resolveActorInstansiId } from '../_shared/eprocRequestWorkContext.js';
+import {
+    listUserJabatanForRequest,
+    resolveActorInstansiId,
+} from '../_shared/eprocRequestWorkContext.js';
 import { WF_TABLE } from '../_shared/eprocWorkflowTypes.js';
 import { STR_TABLE } from '../_shared/eprocStruktur.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
@@ -37,11 +40,7 @@ let nomorColumnCache: boolean | null = null;
 
 /** `instansi_id` penempatan jabatan — selaras kolom `workflow_*` (bukan `config_tenant_id`). */
 async function instansiOf(knex: Knex, ctx: Ctx, params: Params): Promise<string> {
-    try {
-        return await resolveActorInstansiId(knex, ctx.userId, params ?? {});
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+    return resolveActorInstansiId(knex, ctx.userId, params ?? {});
 }
 
 /** Ambil angka count/sum Knex. */
@@ -270,6 +269,8 @@ const requestApprovalModule = {
         switch (key) {
             case 'data.list':
                 return { ok: true };
+            case 'user_jabatan.list':
+                return listUserJabatanForRequest(knex, { userId: ctx.userId }, params);
             case 'approval.list':
                 return approvalList(knex, ctx, params);
             case 'approval.get':

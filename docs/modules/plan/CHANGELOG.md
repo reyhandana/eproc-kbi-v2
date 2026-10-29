@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-30 — detail dipindah ke plan-view
+
+### Changed
+- Orkestrator hanya daftar; klik judul/mata → tab `plan-view` (`usePlanView`).
+
+### Removed
+- `components/PlanDetailView.vue` (inline detail).
+
 ## 2026-10-28 — organisasi_kode + unit pengusul hierarki (skrip 442)
 
 ### Added

@@ -691,18 +691,16 @@ export const VENDOR_CRITICAL_IDENTITAS_KEYS = [
 
 /**
  * Kebijakan hibrid edit penyedia Aktif: `langsung` (tetap Aktif) atau `verifikasi_ulang` (status kembali Draft).
- * Kritis: dokumen legalitas (NIB/izin/akta), KBLI, pengurus, berkas dokumen/lampiran, dan identitas kritis yang berubah.
+ * Kritis: pengurus dan identitas kritis yang berubah. Dokumen kelengkapan berversi tidak menurunkan status penyedia.
  */
 export function classifyActiveEdit(
     area: VendorEditArea,
     detail: { changedCritical?: boolean; purpose?: string } = {},
 ): 'langsung' | 'verifikasi_ulang' {
-    if (area === 'dokumen' || area === 'pengurus') return 'verifikasi_ulang';
+    if (area === 'pengurus') return 'verifikasi_ulang';
     if (area === 'identitas') return detail.changedCritical ? 'verifikasi_ulang' : 'langsung';
-    if (area === 'file') {
-        const p = String(detail.purpose ?? 'dokumen').trim().toLowerCase();
-        return p === 'logo' || p === 'kop' ? 'langsung' : 'verifikasi_ulang';
-    }
+    // Dokumen kelengkapan berversi: penyedia tetap aktif; versi baru yang menunggu review.
+    if (area === 'dokumen' || area === 'file') return 'langsung';
     return 'langsung';
 }
 

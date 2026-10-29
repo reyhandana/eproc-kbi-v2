@@ -16,6 +16,16 @@ import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpe
 import { generateUniqueFwUserId } from './fwUserId.js';
 import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
 import { evaluateForm } from './eprocVendorFormRules.js';
+import {
+    assertDokumenDeletable,
+    dokumenIsReferenced,
+    forkDokumenVersion,
+    pointRequirementAtVersion,
+    promoteDokumenAndStartReview,
+    shouldForkVersion,
+    stampNewDokumenVersion,
+    assertFirstActivationAllowed,
+} from './eprocVendorRequirementService.js';
 import { enrichVendorListRows } from './eprocVendorListEnrichment.js';
 import { generateVendorPassword } from './vendorPassword.js';
 import { errValidate } from './fwUserFacingErrors.js';
@@ -1204,6 +1214,13 @@ export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, 
     if (!existing) {
         throw errValidate(VENDOR_MSG.NOT_FOUND);
     }
+    if (mapped.vendorStatus === 'active' && String((existing as { vendor_status?: unknown }).vendor_status) !== 'active') {
+        await assertFirstActivationAllowed(knex, {
+            instansiId,
+            vendorId,
+            minimum: flags.vendor_activation_min_percent,
+        });
+    }
 
     const verifikasiId = randomUUID();
     try {
@@ -1286,6 +1303,13 @@ export async function vendorComplianceVerify(knex: Knex, ctx: Ctx, params: Recor
     }
     if (String((existing as { vendor_status?: unknown }).vendor_status) !== 'pending') {
         throw errValidate('Hanya penyedia berstatus Menunggu Verifikasi yang dapat direview.');
+    }
+    if (result.vendorStatus === 'active') {
+        await assertFirstActivationAllowed(knex, {
+            instansiId,
+            vendorId,
+            minimum: flags.vendor_activation_min_percent,
+        });
     }
     try {
         await knex.transaction(async (trx) => {
@@ -2023,7 +2047,7 @@ function dokumenData(params: Record<string, unknown>, partial: boolean): Record<
 /** Tambah dokumen (NIB / izin / akta); jenis atau nomor wajib ada salah satu. */
 export async function vendorDokumenInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_dokumen');
-    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId, ownData } = await loadEditableVendor(knex, ctx, params);
     const kategori = requireDokumenKategori(params.vendor_dokumen_kategori);
     const data = dokumenData(params, false);
     if (!data.vendor_dokumen_jenis && !data.vendor_dokumen_nomor) {
@@ -2032,9 +2056,9 @@ export async function vendorDokumenInsert(knex: Knex, ctx: Ctx, params: Record<s
     // Kolom jenis wajib di DDL: untuk NIB/akta bila kosong pakai nama kategori.
     data.vendor_dokumen_jenis = data.vendor_dokumen_jenis ?? kategori.toUpperCase();
     const id = randomUUID();
-    await knex('vendor_dokumen').insert({
+    const row: Record<string, unknown> = {
         vendor_dokumen_id: id,
-                    instansi_id: instansiId,
+        instansi_id: instansiId,
         vendor_id: vendorId,
         vendor_dokumen_kategori: kategori,
         ...data,
@@ -2042,21 +2066,33 @@ export async function vendorDokumenInsert(knex: Knex, ctx: Ctx, params: Record<s
         updated_by: ctx.userId,
         created_at: knex.fn.now(),
         updated_at: knex.fn.now(),
-    });
-    await audit(knex, ctx, tenantId, 'vendor_dokumen', id, 'insert', null, { kategori, ...data });
+    };
+    await stampNewDokumenVersion(knex, row, { instansiId, vendorId, kategori, ownData });
+    await knex('vendor_dokumen').insert(row);
+    await pointRequirementAtVersion(knex, row);
+    await audit(knex, ctx, tenantId, 'vendor_dokumen', id, ownData ? 'insert' : 'versi_baru', null, { kategori, ...data, review_status: row.review_status });
     return { result: { ok: true, vendor_dokumen_id: id }, message: 'Dokumen ditambahkan.' };
 }
 
 /** Ubah dokumen milik vendor target. */
 export async function vendorDokumenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_dokumen');
-    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, vendorId, ownData } = await loadEditableVendor(knex, ctx, params);
     const id = requireUuid(params.vendor_dokumen_id);
-    const before = await knex('vendor_dokumen').where({ vendor_dokumen_id: id, vendor_id: vendorId }).first();
+    const before = (await knex('vendor_dokumen').where({ vendor_dokumen_id: id, vendor_id: vendorId }).first()) as
+        | Record<string, unknown>
+        | undefined;
     if (!before) {
         throw errValidate(VENDOR_MSG.ROW_NOT_FOUND);
     }
     const data = dokumenData(params, true);
+    const versioned = await knex.schema.hasColumn('vendor_dokumen', 'review_status');
+    const referenced = versioned && (await dokumenIsReferenced(knex, id));
+    if (versioned && shouldForkVersion(before.review_status, referenced)) {
+        const nextId = await forkDokumenVersion(knex, before, data, ownData, ctx.userId);
+        await audit(knex, ctx, tenantId, 'vendor_dokumen', nextId, 'versi_baru', before, data);
+        return { result: { ok: true, vendor_dokumen_id: nextId }, message: 'Versi dokumen baru disimpan.' };
+    }
     await knex('vendor_dokumen')
         .where({ vendor_dokumen_id: id, vendor_id: vendorId })
         .update({ ...data, updated_by: ctx.userId, updated_at: knex.fn.now() });
@@ -2069,9 +2105,14 @@ export async function vendorDokumenDelete(knex: Knex, ctx: Ctx, params: Record<s
     await assertTable(knex, 'vendor_dokumen');
     const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
     const id = requireUuid(params.vendor_dokumen_id);
-    const before = await knex('vendor_dokumen').where({ vendor_dokumen_id: id, vendor_id: vendorId }).first();
+    const before = (await knex('vendor_dokumen').where({ vendor_dokumen_id: id, vendor_id: vendorId }).first()) as
+        | Record<string, unknown>
+        | undefined;
     if (!before) {
         throw errValidate(VENDOR_MSG.ROW_NOT_FOUND);
+    }
+    if (await knex.schema.hasColumn('vendor_dokumen', 'review_status')) {
+        await assertDokumenDeletable(knex, before);
     }
     await knex('vendor_dokumen').where({ vendor_dokumen_id: id, vendor_id: vendorId }).del();
     await audit(knex, ctx, tenantId, 'vendor_dokumen', id, 'delete', before, null);
@@ -2215,7 +2256,8 @@ export async function vendorKbliPicklist(knex: Knex, ctx: Omit<Ctx, 'hashPasswor
 /** Ajukan verifikasi: cek kelengkapan minimum → status pending + baris verifikasi pending. */
 export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const { tenantId, instansiId, vendorId, vendor } = await loadEditableVendor(knex, ctx, params);
-    assertVendorSubmittable(vendor.vendor_status);
+    const alreadyActive = String(vendor.vendor_status ?? '') === 'active';
+    if (!alreadyActive) assertVendorSubmittable(vendor.vendor_status);
     const countOf = async (table: string, where: Record<string, unknown>): Promise<number> =>
         (await knex.schema.hasTable(table))
             ? countNum((await knex(table).where(where).count({ c: '*' }).first()) as Record<string, unknown> | undefined)
@@ -2227,43 +2269,51 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
         jumlahNib: await countOf('vendor_dokumen', { vendor_id: vendorId, vendor_dokumen_kategori: 'nib' }),
         perorangan: String(vendor.vendor_tipe ?? 'badan') === 'perorangan',
     });
-    if (missing.length > 0) {
+    if (missing.length > 0 && !alreadyActive) {
         throw errValidate(`${VENDOR_MSG.SUBMIT_INCOMPLETE}: ${missing.join(', ')}.`);
     }
     const model = (await loadFlags(knex, tenantId)).verification_model;
     await knex.transaction(async (trx) => {
-        await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
-            vendor_status: 'pending',
-            updated_by: ctx.userId,
-            updated_at: trx.fn.now(),
-        });
-        if (await trx.schema.hasTable('vendor_verifikasi')) {
-            await trx('vendor_verifikasi').insert({
-                vendor_verifikasi_id: randomUUID(),
-                instansi_id: instansiId,
-                vendor_id: vendorId,
-                vendor_verifikasi_model: model,
-                vendor_verifikasi_status: model === 'staged_onboarding' ? 'in_review' : 'pending',
-                created_by: ctx.userId,
+        if (!alreadyActive) {
+            await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
+                vendor_status: 'pending',
                 updated_by: ctx.userId,
-                created_at: trx.fn.now(),
                 updated_at: trx.fn.now(),
             });
+            if (await trx.schema.hasTable('vendor_verifikasi')) {
+                await trx('vendor_verifikasi').insert({
+                    vendor_verifikasi_id: randomUUID(),
+                    instansi_id: instansiId,
+                    vendor_id: vendorId,
+                    vendor_verifikasi_model: model,
+                    vendor_verifikasi_status: model === 'staged_onboarding' ? 'in_review' : 'pending',
+                    created_by: ctx.userId,
+                    updated_by: ctx.userId,
+                    created_at: trx.fn.now(),
+                    updated_at: trx.fn.now(),
+                });
+            }
+            // Onboarding bertahap: bentuk tugas approval dari alur master (flag vendor_onboarding).
+            if (model === 'staged_onboarding') {
+                await startVendorOnboarding(trx, ctx as unknown as EprocCtx, vendor as Record<string, unknown>);
+            }
         }
-        // Onboarding bertahap: bentuk tugas approval dari alur master (flag vendor_onboarding).
-        if (model === 'staged_onboarding') {
-            await startVendorOnboarding(trx, ctx as unknown as EprocCtx, vendor as Record<string, unknown>);
-        }
+        await promoteDokumenAndStartReview(trx, ctx as unknown as EprocCtx, { instansiId, vendorId });
         await writeRiwayat(trx, {
             tenantId,
             vendorId,
             kejadian: 'ajukan_verifikasi',
-            catatan: model === 'staged_onboarding' ? 'Diajukan untuk persetujuan bertahap' : 'Diajukan untuk verifikasi',
+            catatan: alreadyActive ? 'Kelengkapan diajukan tanpa mengubah status penyedia' : model === 'staged_onboarding' ? 'Diajukan untuk persetujuan bertahap' : 'Diajukan untuk verifikasi',
             userId: ctx.userId,
         });
     });
-    await audit(knex, ctx, tenantId, 'vendor', vendorId, 'submit', vendor, { vendor_status: 'pending' });
-    return { result: { ok: true, vendor_id: vendorId, vendor_status: 'pending' }, message: 'Penyedia diajukan untuk verifikasi.' };
+    await audit(knex, ctx, tenantId, 'vendor', vendorId, 'submit', vendor, {
+        vendor_status: alreadyActive ? 'active' : 'pending',
+    });
+    return {
+        result: { ok: true, vendor_id: vendorId, vendor_status: alreadyActive ? 'active' : 'pending' },
+        message: alreadyActive ? 'Kelengkapan diajukan untuk ditinjau.' : 'Penyedia diajukan untuk verifikasi.',
+    };
 }
 
 /** Hapus vendor draft; ditolak bila sudah dipakai data lain (relasi RESTRICT). */

@@ -42,6 +42,8 @@ import {
 } from './eprocPenawaranHelpers.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
+import type { EprocCtx } from './eprocTenant.js';
+import { reviewFromTenderIfTaskHolder } from './eprocVendorRequirementService.js';
 import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
 
 /** Context dispatcher modul (sama dengan modul tahap lain). */
@@ -702,18 +704,33 @@ export async function dokumenVerifikasi(knex: Knex, ctx: PnwCtx, params: Record<
     const status = pickEnum(params.status, DOKUMEN_STATUS, 'terverifikasi', PNW_MSG.STATUS_INVALID);
     const alasan = String(params.alasan ?? '').trim();
     requireAlasanDokumen(status, alasan);
-    const doc = await knex('bidding_submission_dokumen').where({ bidding_submission_dokumen_id: id, bidding_submission_id: sub!.bidding_submission_id }).first('bidding_submission_dokumen_id');
+    const doc = (await knex('bidding_submission_dokumen')
+        .where({ bidding_submission_dokumen_id: id, bidding_submission_id: sub!.bidding_submission_id })
+        .first()) as Record<string, unknown> | undefined;
     if (!doc) {
         throw errValidate(PNW_MSG.DOKUMEN_NOT_FOUND);
     }
-    await knex('bidding_submission_dokumen').where({ bidding_submission_dokumen_id: id }).update({
+    const patch: Record<string, unknown> = {
         verifikasi_status: status,
         verifikasi_alasan: status === 'ditolak' ? alasan : null,
         verifikasi_oleh: status === 'menunggu' ? null : ctx.userId,
         verifikasi_pada: status === 'menunggu' ? null : knex.fn.now(),
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
-    });
+    };
+    if (await knex.schema.hasColumn('bidding_submission_dokumen', 'verifikasi_status_snapshot')) {
+        patch.verifikasi_status_snapshot = status;
+    }
+    await knex('bidding_submission_dokumen').where({ bidding_submission_dokumen_id: id }).update(patch);
+    const linked = String(doc.vendor_dokumen_id ?? '');
+    if (linked) {
+        await reviewFromTenderIfTaskHolder(knex, ctx as unknown as EprocCtx, {
+            instansiId: tenantId,
+            vendorDokumenId: linked,
+            status,
+            notes: alasan,
+        });
+    }
     await audit(knex, ctx, tenantId, 'bidding_submission_dokumen', id, 'verifikasi', null, { status, alasan });
     return { result: { ok: true, status }, message: 'Verifikasi dokumen disimpan.' };
 }

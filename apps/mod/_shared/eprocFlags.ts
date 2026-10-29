@@ -16,6 +16,8 @@ export type EprocFlags = {
     blast_vendor_enabled: boolean;
     /** Modul cluster e-katalog (marketplace / RFQ / kontrak katalog). */
     katalog_enabled: boolean;
+    /** Ambang persen kelengkapan terverifikasi untuk aktivasi pertama penyedia. */
+    vendor_activation_min_percent: number;
 };
 
 /** Enum plan_type yang diizinkan. */
@@ -45,6 +47,7 @@ export const EPROC_FLAG_KEYS = [
     'tte_enabled',
     'blast_vendor_enabled',
     'katalog_enabled',
+    'vendor_activation_min_percent',
 ] as const;
 
 /** Nilai default feature flag tenant. */
@@ -63,6 +66,7 @@ export function defaultFlags(): EprocFlags {
         blast_vendor_enabled: false,
         /** Default on agar cluster e-katalog MVP tetap jalan tanpa ubah config. */
         katalog_enabled: true,
+        vendor_activation_min_percent: 90,
     };
 }
 
@@ -113,6 +117,7 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
         src.blast_vendor_enabled === undefined ? base.blast_vendor_enabled : src.blast_vendor_enabled;
     const katalogEnabled =
         src.katalog_enabled === undefined ? base.katalog_enabled : src.katalog_enabled;
+    const activationMin = parseActivationMin(src.vendor_activation_min_percent, base.vendor_activation_min_percent);
 
     if (!isOneOf(planType, PLAN_TYPES)) {
         return null;
@@ -164,7 +169,16 @@ export function parseFlagsFromJson(raw: unknown): EprocFlags | null {
         tte_enabled: tteEnabled,
         blast_vendor_enabled: blastEnabled,
         katalog_enabled: katalogEnabled,
+        vendor_activation_min_percent: activationMin,
     };
+}
+
+/** Ambang 0–100. Nilai kosong atau rusak memakai default agar flag lain tidak gagal. */
+function parseActivationMin(value: unknown, fallback: number): number {
+    if (value === undefined || value === null || value === '') return fallback;
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0 || n > 100) return fallback;
+    return Math.round(n);
 }
 
 /** Ambil kunci di luar EprocFlags dari object JSON. */

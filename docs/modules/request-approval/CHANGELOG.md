@@ -1,5 +1,12 @@
 # Changelog: request-approval
 
+## 2026-10-30 — pesan tenant & jabatan aktif
+
+### Fixed
+- Daftar inbox memakai `useActorWorkContext` + `user_jabatan_id` (storage selaras `request-view`: `fw:request:user_jabatan_id`).
+- Handler `user_jabatan_list`; skrip RBAC `456_request-approval_user_jabatan_list_rbac.sql`.
+- `instansiOf` tidak lagi menutupi error asli dengan teks «Organisasi tenant belum terpasang…» (`request-approval.ts`, `eprocRequestApprovalInbox.ts`).
+
 ## 2026-10-29 — daftar tanpa subteks Langkah N
 
 ### Changed

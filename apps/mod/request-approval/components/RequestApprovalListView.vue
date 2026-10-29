@@ -8,6 +8,7 @@ import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import Menu from 'primevue/menu';
 import Select from 'primevue/select';
+import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import { useApi } from '@/composables/useApi';
 import { useFwTablePagination } from '@/composables/useFwTablePagination';
 import { useToast } from '@/composables/useToast';
@@ -43,6 +44,17 @@ const toast = useToast();
 const { formatUserFacingError, formatRupiah, formatDate } = useUtils();
 /** Toggle kartu ringkasan — default tersembunyi. */
 const { showSummary, summaryToggleLabel, summaryToggleIcon, toggleSummary } = useListSummaryToggle();
+/** Konteks jabatan aktif (instansi workflow + multi-jabatan). */
+const {
+  jabatanOptions,
+  activeUserJabatanId,
+  workContextReady,
+  workContextError,
+  needsJabatanPicker,
+  withWorkContext,
+  loadJabatanOptions,
+  setActiveUserJabatanId,
+} = useActorWorkContext(props.moduleId, { storageKey: 'fw:request:user_jabatan_id' });
 /** Paginasi server-side dengan default dari Konfigurasi Tampilan. */
 const { first, limit, rowsPerPageOptions } = useFwTablePagination();
 
@@ -113,6 +125,23 @@ const statusSelect = [
   { label: 'Ditolak', value: 'ditolak' },
   { label: 'Revisi', value: 'dikembalikan' },
 ];
+/** Opsi Select jabatan aktif (multi penempatan). */
+const jabatanSelect = computed(() =>
+  jabatanOptions.value.map((j) => ({
+    label: String(j.label ?? j.jabatan_nama ?? 'Jabatan'),
+    value: String(j.user_jabatan_id),
+  })),
+);
+/** v-model jabatan + reload list saat ganti penempatan. */
+const jabatanFilter = computed({
+  get: () => activeUserJabatanId.value,
+  set: (v) => {
+    setActiveUserJabatanId(v);
+    filterUnit.value = '';
+    first.value = 0;
+    void loadRows();
+  },
+});
 
 /** Halaman aktif (1-based). */
 const currentPage = computed(() => Math.floor(first.value / limit.value) + 1);
@@ -149,14 +178,14 @@ function money(v) {
   return v == null || v === '' ? '—' : formatRupiah(Number(v));
 }
 
-/** Parameter filter yang dikirim ke server (organisasi_id, bukan string unit). */
+/** Parameter filter yang dikirim ke server (+ user_jabatan_id). */
 function filterParams() {
-  return {
+  return withWorkContext({
     status: filterStatus.value,
     tahun: filterTahun.value || undefined,
     organisasi_id: filterUnit.value || undefined,
     keyword: appliedKeyword.value || undefined,
-  };
+  });
 }
 
 /** Nilai anggaran baris (pagu / request_anggaran / fallback HPS). */
@@ -172,6 +201,12 @@ function anggaranOf(row) {
 /** Muat daftar tugas sesuai filter, urutan, dan paginasi. */
 async function loadRows() {
   appliedKeyword.value = keyword.value.trim();
+  if (!workContextReady.value) {
+    rows.value = [];
+    total.value = 0;
+    if (workContextError.value) emit('error', workContextError.value);
+    return;
+  }
   loading.value = true;
   try {
     const res = await module(props.moduleId, 'approval', 'list', {
@@ -278,14 +313,17 @@ async function exportCsv() {
 // ============================================================
 // LIFECYCLE
 // ============================================================
-onMounted(loadRows);
+onMounted(async () => {
+  await loadJabatanOptions();
+  await loadRows();
+});
 
 /** Muat ulang saat tab modul diaktifkan lagi (keep-alive) — hilangkan baris yang sudah diputuskan. */
 onActivated(() => {
   void loadRows();
 });
 
-defineExpose({ reload: loadRows });
+defineExpose({ reload: loadRows, withWorkContext, workContextReady });
 </script>
 
 <template>
@@ -363,6 +401,20 @@ defineExpose({ reload: loadRows });
 
     <!-- ── Filter ── -->
     <section class="pl-filters">
+      <div v-if="needsJabatanPicker" class="pl-filter pl-filter--jabatan">
+        <label for="ra-f-jabatan">Jabatan aktif</label>
+        <Select
+          id="ra-f-jabatan"
+          v-model="jabatanFilter"
+          :options="jabatanSelect"
+          option-label="label"
+          option-value="value"
+          filter
+          size="small"
+          placeholder="Pilih jabatan aktif"
+          class="w-full"
+        />
+      </div>
       <div class="pl-filter">
         <label for="ra-f-tahun">Tahun</label>
         <Select id="ra-f-tahun" v-model="filterTahun" :options="tahunSelect" option-label="label" option-value="value" size="small" placeholder="Semua Tahun" class="w-full" @change="applyFilters" />

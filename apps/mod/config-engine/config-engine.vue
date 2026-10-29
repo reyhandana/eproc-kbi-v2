@@ -6,6 +6,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
+import InputNumber from 'primevue/inputnumber';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import ToggleSwitch from 'primevue/toggleswitch';
@@ -57,6 +58,7 @@ const form = reactive({
   tte_enabled: false,
   blast_vendor_enabled: false,
   katalog_enabled: true,
+  vendor_activation_min_percent: 90,
 });
 
 /** Opsi jenis rencana. */
@@ -116,6 +118,7 @@ function applyConfig(payload) {
   form.tte_enabled = Boolean(flags?.tte_enabled);
   form.blast_vendor_enabled = Boolean(flags?.blast_vendor_enabled);
   form.katalog_enabled = flags?.katalog_enabled !== false;
+  form.vendor_activation_min_percent = Number(flags?.vendor_activation_min_percent ?? 90);
   isDefault.value = Boolean(row?.is_default);
   tenantConfigId.value = row?.tenant_config_id ?? null;
 }
@@ -155,6 +158,7 @@ async function saveConfig() {
       tte_enabled: form.tte_enabled,
       blast_vendor_enabled: form.blast_vendor_enabled,
       katalog_enabled: form.katalog_enabled,
+      vendor_activation_min_percent: form.vendor_activation_min_percent,
       extensions: { plan_binding: form.plan_binding },
     });
     applyConfig(res);
@@ -267,6 +271,18 @@ onMounted(() => {
                   option-label="label"
                   option-value="value"
                   :disabled="!canUpdate"
+                  fluid
+                />
+              </div>
+              <div class="ece-field">
+                <label for="ece-activation-min">Ambang kelengkapan terverifikasi (%)</label>
+                <InputNumber
+                  id="ece-activation-min"
+                  v-model="form.vendor_activation_min_percent"
+                  :min="0"
+                  :max="100"
+                  :disabled="!canUpdate"
+                  suffix="%"
                   fluid
                 />
               </div>

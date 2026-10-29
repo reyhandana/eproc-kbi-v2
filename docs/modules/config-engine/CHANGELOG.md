@@ -1,5 +1,11 @@
 # Changelog: config-engine
 
+## 2026-10-30
+
+### Added
+
+- Ambang kelengkapan terverifikasi (`vendor_activation_min_percent`, default 90) di bagian Vendor.
+
 ## 2026-10-29
 
 ### Changed

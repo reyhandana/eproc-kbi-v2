@@ -114,11 +114,7 @@ async function instansiOf(
     ctx: RequestApprovalInboxCtx,
     params: Params,
 ): Promise<string> {
-    try {
-        return await resolveActorInstansiId(knex, ctx.userId, params ?? {});
-    } catch {
-        throw errValidate('Organisasi tenant belum terpasang pada akun Anda. Hubungi administrator.');
-    }
+    return resolveActorInstansiId(knex, ctx.userId, params ?? {});
 }
 
 /** Ekspresi tahun; tanpa kolom tanggal pakai tahun created_at. */
