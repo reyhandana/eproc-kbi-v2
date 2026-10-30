@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onActivated, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
@@ -17,6 +17,7 @@ import ProgressSpinner from 'primevue/progressspinner';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
+import FileUpload from 'primevue/fileupload';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
@@ -26,10 +27,10 @@ import { useUtils } from '@/composables/useUtils';
 import { useModulesStore } from '@/stores/modules';
 import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import VendorDokumenRiwayat from '../_shared/VendorDokumenRiwayat.vue';
-import { canAddCatalog, jenisOptionsFor, reviewStatusLabel, withJenisField } from '../_shared/eprocVendorDokumenUi.js';
+import { canShowAddRowTab, jenisOptionsFor, reviewStatusLabel, reviewStatusTone, withJenisField } from '../_shared/eprocVendorDokumenUi.js';
 import RefStatusTag from './components/RefStatusTag.vue';
 import { CURRENCY_OPTIONS, KATEGORI_OPTIONS, KLASIFIKASI_OPTIONS, ROW_TABS, TAB_ORDER } from './components/rowTabs.js';
-import { evaluateForm, validateForSave, visibleSections } from './form-rules.ts';
+import { evaluateForm, validateForSave, validateTabStep, buildTypeCounts } from './form-rules.ts';
 import './vendor-profile-edit.css';
 
 // ============================================================
@@ -110,7 +111,6 @@ const form = reactive({
   vendor_kantor_pusat: false,
   vendor_npwp: '',
   vendor_npwp_nama: '',
-  vendor_npwp_alamat: '',
   vendor_pkp: false,
   vendor_currency: ['IDR'],
   vendor_logo_url: '',
@@ -127,6 +127,36 @@ const alamat = reactive({
 
 /** Kode KBLI terpilih vendor. */
 const kbliList = ref([]);
+/** Baris tabel KBLI: kode + nama dari bundel, diselaraskan dengan daftar yang sedang diedit. */
+const kbliTableRows = computed(() => {
+  const named = new Map((bundle.value?.kbli_rows ?? []).map((r) => [String(r.kbli_kode), String(r.kbli_nama ?? '')]));
+  return kbliList.value.map((kode) => ({ kbli_kode: kode, kbli_nama: named.get(String(kode)) || '—' }));
+});
+/** PK dokumen NIB tersimpan (null = belum ada di server). */
+const nibDocId = ref(null);
+/** Galat validasi/simpan pada form NIB inline. */
+const nibFormError = ref('');
+/** Sedang mengunggah berkas NIB. */
+const nibUploading = ref(false);
+/** Widget unggah berkas NIB (PrimeVue FileUpload). */
+const nibUploadRef = ref(null);
+/** Isian NIB langsung di tab (bukan dialog). */
+const nibForm = reactive({
+  vendor_dokumen_nomor: '',
+  vendor_dokumen_pemberi: '',
+  vendor_dokumen_tgl_terbit: null,
+  vendor_dokumen_tgl_dibuat: null,
+  vendor_dokumen_url: '',
+  vendor_dokumen_keterangan: '',
+});
+/** Nomor NIB valid (13 digit). */
+const nibNomorOk = computed(() => /^\d{13}$/.test(String(nibForm.vendor_dokumen_nomor ?? '').trim()));
+/** Boleh simpan NIB (insert atau update). */
+const canSaveNib = computed(() => {
+  const def = ROW_TABS.nib;
+  if (!editable.value) return false;
+  return nibDocId.value ? canMutate(def, 'update') : canMutate(def, 'insert');
+});
 
 /** Dialog baris generik: tab aktif, mode, isian, dan baris yang diubah. */
 const rowDialog = reactive({ visible: false, tab: null, editing: null, values: {}, error: '', fileSize: {} });
@@ -159,6 +189,12 @@ const perorangan = computed(() => form.vendor_tipe === 'perorangan');
 /** Tab yang tampil. */
 const PROFILE_TABS = new Set(['identitas', 'nib', 'izin', 'akta', 'manajerial', 'pajak', 'keuangan', 'pic', 'alamat', 'pembayaran', 'pengalaman']);
 const tabs = computed(() => TAB_ORDER.filter((t) => PROFILE_TABS.has(t.id) && !(t.badanOnly && perorangan.value)));
+/** Indeks tab aktif untuk wizard footer. */
+const activeTabIndex = computed(() => tabs.value.findIndex((t) => t.id === activeTab.value));
+/** Tab terakhir = selesai form (tutup + buka profil). */
+const isLastTab = computed(() => activeTabIndex.value >= tabs.value.length - 1);
+/** Label tombol maju: simpan per langkah vs selesai. */
+const lanjutLabel = computed(() => (isLastTab.value ? 'Selesai' : 'Simpan & Lanjutkan'));
 
 /** Daftar baris per tab (dari bundel). */
 function rowsOf(tabId) {
@@ -168,26 +204,38 @@ function rowsOf(tabId) {
   return all;
 }
 
-/** Nilai untuk aturan kelengkapan/validasi (form-rules.ts). */
-const ruleValues = computed(() => ({
-  ...form,
-  perorangan: perorangan.value,
-  alamat_kantor: alamat.kantor.jalan,
-  pic_count: rowsOf('pic').length,
-  nib_count: rowsOf('nib').length,
-  kbli_count: kbliList.value.length,
-  izin_count: rowsOf('izin').length,
-  akta_count: rowsOf('akta').length,
-  pengurus_count: rowsOf('manajerial').length,
-  pajak_count: rowsOf('pajak').length,
-  keuangan_count: rowsOf('keuangan').length,
-  bank_count: rowsOf('pembayaran').length,
-  pengalaman_count: rowsOf('pengalaman').length,
+/** Opsi katalog untuk penilaian tab Akta (jenis wajib onboarding). */
+const evaluateOptions = computed(() => ({
+  jenisKelengkapan: bundle.value?.jenis_kelengkapan ?? [],
 }));
+/** Nilai untuk aturan kelengkapan/validasi (form-rules.ts). */
+const ruleValues = computed(() => {
+  const jenis = bundle.value?.jenis_kelengkapan ?? [];
+  const docs = bundle.value?.dokumen ?? [];
+  return {
+    ...form,
+    perorangan: perorangan.value,
+    alamat_kantor: alamat.kantor.jalan,
+    pic_count: rowsOf('pic').length,
+    nib_count: rowsOf('nib').length,
+    kbli_count: kbliList.value.length,
+    izin_count: rowsOf('izin').length,
+    akta_count: rowsOf('akta').length,
+    type_counts: buildTypeCounts(docs, jenis),
+    pengurus_count: rowsOf('manajerial').length,
+    pajak_count: rowsOf('pajak').length,
+    keuangan_count: rowsOf('keuangan').length,
+    bank_count: rowsOf('pembayaran').length,
+    pengalaman_count: rowsOf('pengalaman').length,
+  };
+});
 /** Kelengkapan per tab + persen. */
-const completeness = computed(() => evaluateForm(ruleValues.value));
-/** Tab yang berlaku menurut aturan (untuk sinkron dengan sidebar). */
-const sectionKeys = computed(() => visibleSections(perorangan.value).map((s) => s.key));
+const completeness = computed(() => evaluateForm(ruleValues.value, evaluateOptions.value));
+/** Checklist kelengkapan: urutan sama strip tab (bukan urutan internal sections saja). */
+const completenessSections = computed(() => {
+  const byKey = new Map(completeness.value.sections.map((s) => [s.key, s]));
+  return tabs.value.map((t) => byKey.get(t.id)).filter(Boolean);
+});
 
 /** Baris panel Ringkasan live. */
 const summaryRows = computed(() => [
@@ -407,6 +455,21 @@ function applyBundle(b) {
     const row = (b.alamat ?? []).find((a) => a.vendor_alamat_tipe === tipe);
     for (const k of Object.keys(alamat[tipe])) alamat[tipe][k] = row?.[k] ?? (k === 'negara' ? 'ID' : '');
   }
+  syncNibForm();
+}
+
+/** Muat isian form NIB dari baris dokumen pertama (satu NIB per penyedia). */
+function syncNibForm() {
+  const docs = bundle.value?.dokumen ?? [];
+  const row = docs.find((d) => (d.vendor_dokumen_kategori ?? 'izin') === 'nib') ?? null;
+  nibDocId.value = row?.vendor_dokumen_id ?? null;
+  nibForm.vendor_dokumen_nomor = String(row?.vendor_dokumen_nomor ?? '');
+  nibForm.vendor_dokumen_pemberi = String(row?.vendor_dokumen_pemberi ?? '');
+  nibForm.vendor_dokumen_tgl_terbit = fromIso(row?.vendor_dokumen_tgl_terbit);
+  nibForm.vendor_dokumen_tgl_dibuat = fromIso(row?.vendor_dokumen_tgl_dibuat);
+  nibForm.vendor_dokumen_url = String(row?.vendor_dokumen_url ?? '');
+  nibForm.vendor_dokumen_keterangan = String(row?.vendor_dokumen_keterangan ?? '');
+  nibFormError.value = '';
 }
 
 /** Muat ulang bundel dari server. */
@@ -416,17 +479,31 @@ async function reload() {
   applyBundle(res?.result?.result ?? res?.result ?? res);
 }
 
+/** Ambil vendor_id dari payload, atau milik akun penyedia lewat data_list. */
+async function resolveBootVendorId() {
+  const fromPayload = String(props.payload?.vendor_id ?? '').trim();
+  if (fromPayload) return fromPayload;
+  try {
+    const res = await module(MODULE_ID, 'data', 'list', {});
+    const meta = res?.result?.result ?? res?.result ?? res;
+    return String(meta?.own_vendor_id ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
 /** Boot: muat vendor bila mode ubah. */
 async function boot() {
   loading.value = true;
   pageError.value = '';
   try {
-    const id = String(props.payload?.vendor_id ?? '').trim();
+    const id = await resolveBootVendorId();
     if (id) {
       vendorId.value = id;
       await reload();
-      // Tab awal dari pemanggil (mis. tombol Ubah per langkah di profil).
       applyInitialTab();
+    } else if (String(props.payload?.mode ?? '') === 'create') {
+      activeTab.value = 'identitas';
     }
   } catch (e) {
     pageError.value = formatUserFacingError(e);
@@ -460,10 +537,22 @@ async function persist() {
   saving.value = true;
   try {
     if (!vendorId.value) {
-      formError.value = 'Data perusahaan belum ada. Hubungi pengelola pengadaan.';
-      return false;
+      const canInsert = staffLangsung.value || String(props.payload?.mode ?? '') === 'create';
+      if (!canInsert) {
+        formError.value = 'Data perusahaan belum ada. Hubungi pengelola pengadaan.';
+        return false;
+      }
+      const res = await module(MODULE_ID, writeOption('vendor'), 'insert', identitasPayload());
+      const out = res?.result?.result ?? res?.result ?? res;
+      const newId = String(out?.vendor_id ?? '').trim();
+      if (!newId) {
+        formError.value = 'Draft penyedia gagal dibuat. Coba lagi.';
+        return false;
+      }
+      vendorId.value = newId;
+    } else {
+      await module(MODULE_ID, writeOption('vendor'), 'update', { ...identitasPayload(), vendor_id: vendorId.value });
     }
-    await module(MODULE_ID, writeOption('vendor'), 'update', { ...identitasPayload(), vendor_id: vendorId.value });
     if (vendorId.value) {
       await module(MODULE_ID, writeOption('vendor_alamat'), 'save', { vendor_id: vendorId.value, alamat: { kantor: alamat.kantor, gudang: alamat.gudang } });
       await reload();
@@ -478,22 +567,50 @@ async function persist() {
   }
 }
 
-/** Simpan dari footer: draf (tetap di form) atau lanjutkan (tutup form, buka detail). */
+/** Tab yang isiannya disimpan lewat vendor_update + vendor_alamat.save. */
+function tabNeedsPersist(tabId) {
+  return tabId === 'identitas' || tabId === 'alamat';
+}
+
+/** Simpan dari footer: draf (tetap di form) atau lanjutkan (wizard tab / selesai). */
 async function handleSave(mode) {
   formError.value = '';
-  const err = validateForSave(ruleValues.value, mode);
+  const tabId = activeTab.value;
+  if (mode === 'draft') {
+    const err = validateForSave(ruleValues.value, 'draft');
+    if (err) {
+      formError.value = err;
+      return;
+    }
+    if (tabId === 'identitas' || tabId === 'alamat') {
+      if (!(await persist())) return;
+    } else if (tabId === 'nib') {
+      if (!(await saveNib({ fromFooter: true }))) return;
+    }
+    toast.success('Data penyedia disimpan.');
+    return;
+  }
+  if (tabId === 'nib') {
+    if (!(await saveNib({ fromFooter: true }))) return;
+  }
+  const phase = isLastTab.value ? 'finish' : 'step';
+  const err = validateTabStep(tabId, ruleValues.value, phase, evaluateOptions.value);
   if (err) {
     formError.value = err;
     return;
   }
-  const ok = await persist();
-  if (!ok) return;
-  toast.success('Data penyedia disimpan.');
-  if (mode === 'lanjut') {
+  if (tabNeedsPersist(tabId) || isLastTab.value) {
+    if (!(await persist())) return;
+  }
+  if (isLastTab.value) {
+    toast.success('Profil penyedia disimpan.');
     notifySaved(true);
     closeForm();
     await modulesStore.openModule('vendor-profile');
+    return;
   }
+  toast.success('Disimpan. Lanjut ke tab berikutnya.');
+  stepTab(1);
 }
 
 // ============================================================
@@ -526,12 +643,7 @@ async function openRowDialog(tabId, row = null) {
     if (!ok) return;
   }
   if (!staffLangsung.value && activeOwnVendor.value && ['nib', 'izin', 'akta', 'pajak', 'keuangan'].includes(tabId)) {
-    const ok = await confirm(
-      'Simpan versi baru?',
-      'Penyedia tetap aktif. Versi baru menunggu tinjauan. Versi yang sudah disetujui tetap berlaku sampai versi baru disetujui.',
-      'Ya, lanjutkan',
-    );
-    if (!ok) return;
+    if (!(await confirmDocMutation(tabId))) return;
   }
   openRowDialogNow(tabId, row);
 }
@@ -604,10 +716,30 @@ async function removeRow(tabId, row) {
   }
 }
 
+/** Action RBAC selaras `writeOption` (penyedia `vendor_*`, pengadaan `staff_*`). */
+function permissionAction(def, action) {
+  const raw = `${def.entity}_${action}`;
+  if (staffLangsung.value && raw.startsWith('vendor_')) {
+    return `staff_${raw.slice('vendor_'.length)}`;
+  }
+  return raw;
+}
+
 /** Boleh tambah/ubah/hapus pada entitas tab (hak akses + status). */
 function canMutate(def, action) {
-  return editable.value && can(`${def.entity}_${action}`);
+  if (!def || !editable.value) return false;
+  return can(permissionAction(def, action));
 }
+
+/** Tombol tambah baris: RBAC staff/vendor + aturan katalog/jenis manual (semua tab berkas). */
+function canShowAddRow(def) {
+  if (!def || !canMutate(def, 'insert')) return false;
+  const nibCount = def.kategori === 'nib' ? rowsOf('nib').length : 0;
+  return canShowAddRowTab(def, bundle.value?.jenis_kelengkapan, bundle.value?.dokumen, nibCount);
+}
+
+/** Boleh ubah identitas / KBLI (penyedia atau pengadaan). */
+const canUpdateVendor = computed(() => editable.value && (can('vendor_update') || can('staff_update')));
 
 // ============================================================
 // KBLI
@@ -662,6 +794,113 @@ async function removeKbli(kode) {
   await saveKbli(kbliList.value.filter((k) => k !== kode));
 }
 
+/** Konfirmasi penyedia aktif sebelum mutasi dokumen legalitas. */
+async function confirmDocMutation(tabId) {
+  if (staffLangsung.value || !activeOwnVendor.value) return true;
+  if (!['nib', 'izin', 'akta', 'pajak', 'keuangan'].includes(tabId)) return true;
+  return confirm(
+    'Simpan versi baru?',
+    'Penyedia tetap aktif. Versi baru menunggu tinjauan. Versi yang sudah disetujui tetap berlaku sampai versi baru disetujui.',
+    'Ya, lanjutkan',
+  );
+}
+
+/** Unggah berkas NIB ke storage (satu berkas). */
+async function onNibUpload(file) {
+  if (!vendorId.value) {
+    toast.info('Simpan tab Identitas terlebih dahulu.');
+    return false;
+  }
+  nibUploading.value = true;
+  nibFormError.value = '';
+  try {
+    const res = await moduleWithFiles(MODULE_ID, writeOption('vendor'), 'file_upload', { vendor_id: vendorId.value, purpose: 'dokumen' }, { file });
+    const out = res?.result?.result ?? res?.result ?? res;
+    nibForm.vendor_dokumen_url = String(out?.url ?? '');
+    toast.success(res?.message || 'Berkas diunggah.');
+    return true;
+  } catch (e) {
+    nibFormError.value = formatUserFacingError(e);
+    return false;
+  } finally {
+    nibUploading.value = false;
+  }
+}
+
+/** Event uploader PrimeVue FileUpload (custom-upload). */
+async function onNibFileUploader(event) {
+  const file = event.files?.[0];
+  if (!file) return;
+  await onNibUpload(file);
+  event.files?.splice(0, event.files.length);
+  nibUploadRef.value?.clear?.();
+}
+
+/** Blokir pilih berkas bila draft identitas belum punya vendor_id. */
+function onNibFileSelect(event) {
+  if (vendorId.value) return;
+  event.files?.splice(0, event.files.length);
+  nibUploadRef.value?.clear?.();
+  toast.info('Simpan tab Identitas terlebih dahulu.');
+}
+
+/** Hapus referensi berkas NIB dari form (belum ke server sampai Simpan). */
+function onNibFileRemove() {
+  nibForm.vendor_dokumen_url = '';
+}
+
+/** Simpan NIB dari form inline tab; dipanggil footer wizard atau legacy. */
+async function saveNib(options = {}) {
+  const fromFooter = Boolean(options.fromFooter);
+  nibFormError.value = '';
+  if (!canSaveNib.value) return true;
+  if (!vendorId.value) {
+    nibFormError.value = 'Simpan tab Identitas terlebih dahulu sebelum mengisi NIB.';
+    return false;
+  }
+  if (!nibNomorOk.value) {
+    nibFormError.value = 'Nomor NIB wajib 13 digit angka.';
+    return false;
+  }
+  if (!(await confirmDocMutation('nib'))) return false;
+  const def = ROW_TABS.nib;
+  const payload = {
+    vendor_id: vendorId.value,
+    vendor_dokumen_kategori: 'nib',
+    vendor_dokumen_nomor: String(nibForm.vendor_dokumen_nomor).trim(),
+    vendor_dokumen_pemberi: String(nibForm.vendor_dokumen_pemberi ?? '').trim() || null,
+    vendor_dokumen_tgl_terbit: toIso(nibForm.vendor_dokumen_tgl_terbit),
+    vendor_dokumen_tgl_dibuat: toIso(nibForm.vendor_dokumen_tgl_dibuat),
+    vendor_dokumen_url: String(nibForm.vendor_dokumen_url ?? '').trim() || null,
+    vendor_dokumen_keterangan: String(nibForm.vendor_dokumen_keterangan ?? '').trim() || null,
+    vendor_dokumen_jenis: 'NIB',
+  };
+  const nibType = (bundle.value?.jenis_kelengkapan ?? []).find((t) => t.kategori === 'nib' && String(t.kode ?? '').toUpperCase() === 'NIB')
+    ?? (bundle.value?.jenis_kelengkapan ?? []).find((t) => t.kategori === 'nib');
+  if (nibType?.vendor_requirement_type_id) {
+    payload.requirement_type_id = nibType.vendor_requirement_type_id;
+    payload.vendor_dokumen_jenis = nibType.nama || 'NIB';
+  } else if (nibDocId.value) {
+    const existing = rowsOf('nib').find((r) => r.vendor_dokumen_id === nibDocId.value);
+    if (existing?.requirement_type_id) payload.requirement_type_id = existing.requirement_type_id;
+  }
+  if (nibDocId.value) payload.vendor_dokumen_id = nibDocId.value;
+  saving.value = true;
+  try {
+    const action = nibDocId.value ? 'update' : 'insert';
+    const res = await module(MODULE_ID, writeOption(def.entity), action, payload);
+    if (!fromFooter) toast.success(res?.message || 'NIB disimpan.');
+    await reload();
+    notifySaved(false);
+    return true;
+  } catch (e) {
+    nibFormError.value = formatUserFacingError(e);
+    return false;
+  } finally {
+    saving.value = false;
+  }
+}
+
 /** Terapkan tab awal dari payload (buka dari profil / buka ulang tab yang sudah ada). */
 function applyInitialTab() {
   const initial = String(props.payload?.initial_tab ?? '').trim();
@@ -672,10 +911,37 @@ function applyInitialTab() {
 // LIFECYCLE
 // ============================================================
 onMounted(boot);
+/** Keep-alive: muat vendor bila tab sudah terbuka sebelumnya tanpa id. */
+onActivated(async () => {
+  if (vendorId.value || loading.value) return;
+  const id = await resolveBootVendorId();
+  if (!id) return;
+  loading.value = true;
+  try {
+    vendorId.value = id;
+    await reload();
+    applyInitialTab();
+  } catch (e) {
+    pageError.value = formatUserFacingError(e);
+  } finally {
+    loading.value = false;
+  }
+});
 /** Saat profil membuka lagi form yang sudah terbuka, pindah ke tab yang diminta. */
 watch(
   () => String(props.payload?.initial_tab ?? ''),
   () => applyInitialTab(),
+);
+/** Tab keep-alive: muat ulang bila vendor_id payload berubah tanpa remount. */
+watch(
+  () => String(props.payload?.vendor_id ?? ''),
+  async (next, prev) => {
+    const id = String(next ?? '').trim();
+    if (!id || id === String(prev ?? '').trim() || id === String(vendorId.value ?? '')) return;
+    vendorId.value = id;
+    await reload();
+    applyInitialTab();
+  },
 );
 </script>
 
@@ -781,15 +1047,11 @@ watch(
                 <div class="pld-field">
                   <label for="ve-npwp">NPWP <span class="pld-req">*</span></label>
                   <InputText id="ve-npwp" v-model="form.vendor_npwp" maxlength="32" size="small" class="w-full" :disabled="!editable" />
-                  <small class="pld-hint">15 atau 16 digit angka.</small>
+                  <small class="pld-hint">Minimal 14 digit angka.</small>
                 </div>
                 <div class="pld-field">
                   <label for="ve-npwp-nama">Nama pada NPWP</label>
                   <InputText id="ve-npwp-nama" v-model="form.vendor_npwp_nama" size="small" class="w-full" :disabled="!editable" />
-                </div>
-                <div class="pld-field pld-span-2">
-                  <label for="ve-npwp-alamat">Alamat pada NPWP</label>
-                  <Textarea id="ve-npwp-alamat" v-model="form.vendor_npwp_alamat" rows="2" size="small" class="w-full" :disabled="!editable" />
                 </div>
                 <div class="pld-field">
                   <label>Status PKP</label>
@@ -799,26 +1061,18 @@ watch(
             </section>
 
             <section class="pld-card">
-              <h2 class="pld-card-title"><i class="pi pi-image" aria-hidden="true"></i>Logo &amp; KOP</h2>
-              <div class="pld-fields pld-fields--2">
+              <h2 class="pld-card-title"><i class="pi pi-image" aria-hidden="true"></i>Logo</h2>
+              <div class="pld-fields">
                 <div class="pld-field">
                   <label for="ve-logo">Logo</label>
                   <InputGroup>
                     <InputText id="ve-logo" v-model="form.vendor_logo_url" placeholder="Unggah logo atau isi tautan" size="small" class="w-full" :disabled="!editable" />
                     <Button icon="pi pi-upload" label="Unggah" severity="secondary" size="small" :disabled="!editable" :loading="uploadingKey === 'logo'" aria-label="Unggah logo" @click="pickAndUpload('logo', 'logo', (url) => (form.vendor_logo_url = url))" />
+                    <Button v-if="fileHref(form.vendor_logo_url)" icon="pi pi-trash" label="Hapus" severity="danger" outlined size="small" :disabled="!editable" aria-label="Hapus logo" @click="form.vendor_logo_url = ''" />
                   </InputGroup>
                   <img v-if="fileHref(form.vendor_logo_url)" :src="fileHref(form.vendor_logo_url)" alt="Pratinjau logo" class="ve-preview" />
                   <a v-if="fileHref(form.vendor_logo_url)" :href="fileHref(form.vendor_logo_url)" target="_blank" rel="noopener noreferrer" class="ve-view-link"><i class="pi pi-eye" aria-hidden="true"></i> Lihat berkas</a>
                   <small v-if="!hasId" class="pld-hint">Simpan draft terlebih dahulu untuk mengunggah berkas.</small>
-                </div>
-                <div class="pld-field">
-                  <label for="ve-kop">KOP surat</label>
-                  <InputGroup>
-                    <InputText id="ve-kop" v-model="form.vendor_kop_url" placeholder="Unggah KOP surat atau isi tautan" size="small" class="w-full" :disabled="!editable" />
-                    <Button icon="pi pi-upload" label="Unggah" severity="secondary" size="small" :disabled="!editable" :loading="uploadingKey === 'kop'" aria-label="Unggah KOP surat" @click="pickAndUpload('kop', 'kop', (url) => (form.vendor_kop_url = url))" />
-                  </InputGroup>
-                  <img v-if="fileHref(form.vendor_kop_url)" :src="fileHref(form.vendor_kop_url)" alt="Pratinjau KOP surat" class="ve-preview" />
-                  <a v-if="fileHref(form.vendor_kop_url)" :href="fileHref(form.vendor_kop_url)" target="_blank" rel="noopener noreferrer" class="ve-view-link"><i class="pi pi-eye" aria-hidden="true"></i> Lihat berkas</a>
                 </div>
               </div>
             </section>
@@ -852,12 +1106,97 @@ watch(
             </section>
           </template>
 
-          <!-- Tab berbaris (PIC, NIB, Izin, Akta, Manajerial, Pembayaran, Pengalaman) -->
+          <!-- NIB: form inline + tabel KBLI -->
+          <template v-else-if="activeTab === 'nib'">
+            <section class="pld-card ve-nib-form">
+              <div class="ve-toolbar">
+                <h2 class="pld-card-title m-0"><i class="pi pi-id-card" aria-hidden="true"></i>Nomor Induk Berusaha</h2>
+                <span v-if="nibDocId && rowsOf('nib')[0]?.review_status" class="drc-status-tag" :class="`drc-status-tag--${reviewStatusTone(rowsOf('nib')[0].review_status)}`">{{ reviewStatusLabel(rowsOf('nib')[0].review_status) }}</span>
+              </div>
+              <Message v-if="nibFormError" severity="error" :closable="false" class="ve-nib-form-msg">{{ nibFormError }}</Message>
+              <div class="pld-fields pld-fields--2">
+                <div class="pld-field">
+                  <label for="ve-nib-nomor">Nomor NIB <span class="pld-req">*</span></label>
+                  <InputText id="ve-nib-nomor" v-model="nibForm.vendor_dokumen_nomor" size="small" class="w-full ve-nib-mono-input" maxlength="13" inputmode="numeric" :disabled="!editable" />
+                  <small class="pld-hint" :class="{ 've-hint-ok': nibNomorOk }">NIB terdiri dari 13 digit angka.</small>
+                </div>
+                <div class="pld-field">
+                  <label for="ve-nib-terbit">Tanggal Terbit</label>
+                  <DatePicker id="ve-nib-terbit" v-model="nibForm.vendor_dokumen_tgl_terbit" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" />
+                </div>
+                <div class="pld-field">
+                  <label for="ve-nib-dibuat">Tanggal Dibuat</label>
+                  <DatePicker id="ve-nib-dibuat" v-model="nibForm.vendor_dokumen_tgl_dibuat" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" />
+                </div>
+                <div class="pld-field">
+                  <label for="ve-nib-pemberi">Pemberi Izin</label>
+                  <InputText id="ve-nib-pemberi" v-model="nibForm.vendor_dokumen_pemberi" size="small" class="w-full" placeholder="OSS / lembaga penerbit" :disabled="!editable" />
+                </div>
+                <div class="pld-field pld-span-2">
+                  <label for="ve-nib-ket">Keterangan</label>
+                  <Textarea id="ve-nib-ket" v-model="nibForm.vendor_dokumen_keterangan" rows="2" size="small" class="w-full" :disabled="!editable" />
+                </div>
+              </div>
+
+              <h3 class="ve-nib-subtitle"><i class="pi pi-cloud-upload" aria-hidden="true"></i>Dokumen NIB</h3>
+              <FileUpload
+                ref="nibUploadRef"
+                class="ve-nib-upload"
+                mode="advanced"
+                name="nib_file"
+                custom-upload
+                :auto="Boolean(vendorId) && editable"
+                :show-upload-button="false"
+                :show-cancel-button="false"
+                :disabled="!editable || !vendorId || nibUploading"
+                :max-file-size="10 * 1024 * 1024"
+                invalid-file-size-message="{0}: ukuran berkas maksimal {1}."
+                choose-label="Pilih berkas"
+                accept=".pdf,.png,.jpg,.jpeg,.webp"
+                @select="onNibFileSelect"
+                @uploader="onNibFileUploader"
+                @remove="onNibFileRemove"
+              >
+                <template #empty>
+                  <div class="ve-nib-upload-empty">
+                    <i class="pi pi-cloud-upload" aria-hidden="true"></i>
+                    <p>Seret berkas ke sini untuk mengunggah</p>
+                    <small>PDF, JPG, atau PNG · Maks. 10 MB</small>
+                  </div>
+                </template>
+              </FileUpload>
+              <p v-if="fileHref(nibForm.vendor_dokumen_url)" class="ve-nib-file-link">
+                <a :href="fileHref(nibForm.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer">Berkas NIB terunggah</a>
+              </p>
+              <VendorDokumenRiwayat v-if="nibDocId" :reviews="bundle?.dokumen_review || []" :dokumen-id="nibDocId" judul="Riwayat NIB" />
+            </section>
+
+            <section class="pld-card">
+              <div class="ve-toolbar">
+                <h2 class="pld-card-title m-0"><i class="pi pi-list" aria-hidden="true"></i>KBLI</h2>
+                <Button v-if="canUpdateVendor" class="ml-auto" label="Tambah KBLI" icon="pi pi-plus" size="small" severity="secondary" outlined @click="openKbli" />
+              </div>
+              <div class="pl-table-scroll">
+                <DataTable :value="kbliTableRows" data-key="kbli_kode" size="small">
+                  <template #empty><div class="ve-empty">Belum ada KBLI.</div></template>
+                  <Column field="kbli_kode" header="Kode" style="width: 8rem" />
+                  <Column field="kbli_nama" header="Nama KBLI" />
+                  <Column v-if="editable" header="" style="width: 4rem">
+                    <template #body="{ data }">
+                      <Button icon="pi pi-trash" severity="danger" text rounded size="small" :aria-label="`Hapus KBLI ${data.kbli_kode}`" @click="removeKbli(data.kbli_kode)" />
+                    </template>
+                  </Column>
+                </DataTable>
+              </div>
+            </section>
+          </template>
+
+          <!-- Tab berbaris (PIC, Izin, Akta, Manajerial, Pembayaran, Pengalaman) -->
           <template v-else-if="activeRowTab">
             <section class="pld-card">
               <div class="ve-toolbar">
                 <h2 class="pld-card-title m-0"><i :class="activeRowTab.icon" aria-hidden="true"></i>{{ activeRowTab.title }}</h2>
-                <Button v-if="canMutate(activeRowTab, 'insert') && (!activeRowTab.kategori || canAddCatalog(bundle?.jenis_kelengkapan, activeRowTab.kategori, bundle?.dokumen))" class="ml-auto" :label="activeRowTab.addLabel" icon="pi pi-plus" size="small" @click="openRowDialog(activeTab)" />
+                <Button v-if="canShowAddRow(activeRowTab)" class="ml-auto" :label="activeRowTab.addLabel" icon="pi pi-plus" size="small" @click="openRowDialog(activeTab)" />
               </div>
               <div class="pl-table-scroll">
                 <DataTable :value="rowsOf(activeTab)" :data-key="activeRowTab.pk" size="small">
@@ -883,21 +1222,6 @@ watch(
                 </DataTable>
               </div>
               <VendorDokumenRiwayat v-if="activeRowTab.kategori && rowsOf(activeTab).some((d) => d.vendor_dokumen_id === riwayatId)" :reviews="bundle?.dokumen_review || []" :dokumen-id="riwayatId" />
-            </section>
-
-            <!-- KBLI (khusus tab NIB) -->
-            <section v-if="activeTab === 'nib'" class="pld-card">
-              <div class="ve-toolbar">
-                <h2 class="pld-card-title m-0"><i class="pi pi-list" aria-hidden="true"></i>KBLI</h2>
-                <Button v-if="editable && can('vendor_update')" class="ml-auto" label="Tambah KBLI" icon="pi pi-plus" size="small" severity="secondary" outlined @click="openKbli" />
-              </div>
-              <p v-if="!kbliList.length" class="ve-empty">Belum ada KBLI.</p>
-              <ul v-else class="ve-chips">
-                <li v-for="k in kbliList" :key="k" class="ve-chip">
-                  {{ k }}
-                  <button v-if="editable" type="button" class="ve-chip-x" :aria-label="`Hapus KBLI ${k}`" @click="removeKbli(k)"><i class="pi pi-times" aria-hidden="true"></i></button>
-                </li>
-              </ul>
             </section>
           </template>
         </div>
@@ -929,7 +1253,7 @@ watch(
               <span :style="{ width: `${completeness.percent}%` }"></span>
             </div>
             <ul class="pld-checks">
-              <li v-for="s in completeness.sections" :key="s.key">
+              <li v-for="s in completenessSections" :key="s.key">
                 <button type="button" class="pld-check-row" :aria-expanded="Boolean(openSection[s.key])" @click="toggleSection(s.key)">
                   <span class="pld-check-dot" :class="{ 'pld-check-dot--ok': s.complete }">
                     <i :class="s.complete ? 'pi pi-check' : 'pi pi-minus'" aria-hidden="true"></i>
@@ -962,7 +1286,7 @@ watch(
       <Button v-if="tabs.findIndex((t) => t.id === activeTab) < tabs.length - 1" label="Berikutnya" icon="pi pi-arrow-right" icon-pos="right" severity="secondary" text size="small" @click="stepTab(1)" />
       <span class="re-footer-spacer"></span>
       <Button v-if="editable" label="Simpan Draft" icon="pi pi-file" outlined size="small" :loading="saving" :disabled="loading" @click="handleSave('draft')" />
-      <Button v-if="editable" label="Simpan & Lanjutkan" icon="pi pi-arrow-right" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
+      <Button v-if="editable" :label="lanjutLabel" icon="pi pi-arrow-right" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
     </footer>
 
     <!-- ── Dialog baris (tambah / ubah) — standar AppFormDialog ── -->

@@ -323,11 +323,12 @@ describe('entry vendor: status, NPWP, kode, urutan', () => {
         assert.doesNotThrow(() => assertVendorDeletable('draft'));
         assert.throws(() => assertVendorDeletable('rejected'));
     });
-    it('NPWP 15/16 digit; format titik/strip diterima; huruf ditolak', () => {
+    it('NPWP minimal 14 digit; format titik/strip diterima; huruf ditolak', () => {
         assert.equal(isValidNpwp(''), true);
+        assert.equal(isValidNpwp('12345678901234'), true);
         assert.equal(isValidNpwp('1234567890123456'), true);
         assert.equal(isValidNpwp('12.345.678.9-012.345'), true);
-        assert.equal(isValidNpwp('12345678901234'), false);
+        assert.equal(isValidNpwp('1234567890123'), false);
         assert.equal(isValidNpwp('ABC123456789012'), false);
     });
     it('kode vendor', () => {

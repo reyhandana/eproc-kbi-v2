@@ -1,10 +1,20 @@
 # Changelog: master-kelengkapan
 
-## 2026-10-30
+## 2026-10-30 — laporan keuangan audited
+
+### Added
+- Jenis kelengkapan `LAP_KEUANGAN_AUDIT` dan `LAP_KEUANGAN_NONAUDIT` (skrip `466_vendor_keuangan_audited.sql`).
+- Persyaratan tender `REQ_LK_AUDIT` dipetakan hanya ke laporan audited. `REQ_LK` menerima audited atau non-audited.
+
+## 2026-10-30 — AHU & wajib onboarding
+
+### Added
+- Kolom dan isian **Wajib onboarding (profil penyedia)** (`is_onboarding_required`) pada daftar dan dialog jenis kelengkapan.
 
 ### Changed
+- API `type_save` menyimpan `is_onboarding_required`.
 
-- Dialog tambah dan ubah jenis kelengkapan.
+## 2026-10-30
 - Daftar memakai chrome yang sama dengan modul request: breadcrumb, filter, tabel, dan paginasi.
 
 ### Added

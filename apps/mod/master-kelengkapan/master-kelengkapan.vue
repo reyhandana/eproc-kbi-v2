@@ -126,6 +126,7 @@ const form = reactive({
   counted: true,
   critical: false,
   review: true,
+  onboarding: false,
   active: true,
 });
 
@@ -336,6 +337,7 @@ function openCreate() {
   form.counted = true;
   form.critical = false;
   form.review = true;
+  form.onboarding = false;
   form.active = true;
   form.visible = true;
 }
@@ -355,6 +357,7 @@ function openEdit(row) {
   form.counted = row.is_counted !== false;
   form.critical = Boolean(row.is_critical);
   form.review = row.perlu_review !== false;
+  form.onboarding = Boolean(row.is_onboarding_required);
   form.active = row.is_active !== false;
   form.visible = true;
 }
@@ -380,6 +383,7 @@ async function saveForm() {
       is_counted: form.counted,
       is_critical: form.critical,
       perlu_review: form.review,
+      is_onboarding_required: form.onboarding,
       is_active: form.active,
     });
     toast.success(res.message || 'Jenis kelengkapan disimpan.');
@@ -554,6 +558,9 @@ onMounted(() => {
               <Column field="input_type" header="Cara isi" sortable style="min-width: 9rem">
                 <template #body="{ data }">{{ INPUT_LABEL[data.input_type] || '—' }}</template>
               </Column>
+              <Column header="Wajib onboarding" style="width: 8rem">
+                <template #body="{ data }">{{ data.is_onboarding_required ? 'Ya' : 'Tidak' }}</template>
+              </Column>
               <Column header="Kritis" style="width: 6rem">
                 <template #body="{ data }">
                   <Tag :value="data.is_critical ? 'Kritis' : 'Biasa'" :severity="data.is_critical ? 'danger' : 'secondary'" />
@@ -656,6 +663,9 @@ onMounted(() => {
           </div>
           <div class="afd-field">
             <div class="afd-check"><Checkbox v-model="form.counted" binary input-id="mk-hitung" /><label for="mk-hitung">Masuk hitungan kelengkapan</label></div>
+          </div>
+          <div class="afd-field">
+            <div class="afd-check"><Checkbox v-model="form.onboarding" binary input-id="mk-wajib" /><label for="mk-wajib">Wajib onboarding (profil penyedia)</label></div>
           </div>
           <div class="afd-field">
             <div class="afd-check"><Checkbox v-model="form.critical" binary input-id="mk-kritis" /><label for="mk-kritis">Kritis</label></div>

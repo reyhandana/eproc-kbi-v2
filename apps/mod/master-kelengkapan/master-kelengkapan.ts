@@ -29,6 +29,7 @@ async function listTypes(knex: Knex, instansiId: string) {
             't.input_type',
             't.is_repeatable',
             't.validity_type',
+            't.is_onboarding_required',
             't.is_counted',
             't.default_weight',
             't.is_critical',
@@ -59,6 +60,7 @@ async function saveType(knex: Knex, instansiId: string, params: Record<string, u
         validity_type: ['NONE', 'EXPIRY_DATE', 'PERIOD'].includes(String(params.validity_type ?? ''))
             ? String(params.validity_type)
             : 'NONE',
+        is_onboarding_required: Boolean(params.is_onboarding_required),
         is_counted: params.is_counted !== false,
         default_weight: Number(params.default_weight ?? 1) || 1,
         is_critical: Boolean(params.is_critical),

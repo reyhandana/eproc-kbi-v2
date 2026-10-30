@@ -1,5 +1,10 @@
 # Changelog: master-persyaratan
 
+## 2026-10-30 — laporan keuangan audited
+
+### Added
+- Persyaratan `REQ_LK_AUDIT` (Laporan Keuangan Audited), sumber profil atau unggah, hanya terpenuhi oleh kelengkapan audited. Skrip `466_vendor_keuangan_audited.sql`.
+
 ## 2026-10-30
 
 ### Changed

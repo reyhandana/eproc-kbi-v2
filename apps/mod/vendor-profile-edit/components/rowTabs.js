@@ -73,7 +73,7 @@ export const ROW_TABS = {
     title: 'Laporan Pajak',
     icon: 'pi pi-percentage',
     addLabel: 'Tambah Laporan Pajak',
-    empty: 'Belum ada laporan pajak.',
+    empty: 'Belum ada laporan pajak. Lengkapi minimal 3 laporan.',
     columns: [
       { label: 'Jenis', field: 'vendor_dokumen_jenis' },
       { label: 'Nomor', field: 'vendor_dokumen_nomor' },
@@ -96,7 +96,7 @@ export const ROW_TABS = {
     title: 'Laporan Keuangan',
     icon: 'pi pi-wallet',
     addLabel: 'Tambah Laporan Keuangan',
-    empty: 'Belum ada laporan keuangan.',
+    empty: 'Belum ada laporan keuangan. Lengkapi minimal 3 laporan.',
     columns: [
       { label: 'Jenis', field: 'vendor_dokumen_jenis' },
       { label: 'Nomor', field: 'vendor_dokumen_nomor' },

@@ -38,6 +38,20 @@ export function canAddCatalog(jenis, kategori, dokumen) {
     return jenisOptionsFor(jenis, kategori, dokumen).length > 0;
 }
 
+/**
+ * Tombol tambah tab berkas: katalog, isian jenis manual, atau slot NIB pertama.
+ * @param {{ kategori?: string, fields?: { key: string }[] } | null | undefined} def
+ * @param {number} [nibRowCount] jumlah baris NIB saat ini (hanya untuk kategori nib)
+ */
+export function canShowAddRowTab(def, jenis, dokumen, nibRowCount = 0) {
+    if (!def) return false;
+    if (!def.kategori) return true;
+    if (canAddCatalog(jenis, def.kategori, dokumen)) return true;
+    if (def.fields?.some((f) => f.key === 'vendor_dokumen_jenis')) return true;
+    if (def.kategori === 'nib' && nibRowCount === 0) return true;
+    return false;
+}
+
 /** Sisipkan pilihan jenis katalog di depan isian berkas. */
 export function withJenisField(fields, options, editing) {
     if (editing || !options.length) return fields;

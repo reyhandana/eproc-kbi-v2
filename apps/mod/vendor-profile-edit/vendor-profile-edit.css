@@ -449,6 +449,76 @@ html[data-theme='dark'] .pld-doc-warn span {
 
 .module-vendor-profile-edit .ve-chip-x { border: 0; background: transparent; cursor: pointer; color: var(--drc-text-muted); }
 
+/* Kartu NIB — pola kartu identitas (pita atas + nomor besar). */
+.module-vendor-profile-edit .ve-nib-form .ve-nib-form-msg { margin-bottom: 0.75rem; }
+.module-vendor-profile-edit .ve-nib-subtitle {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.module-vendor-profile-edit .ve-nib-mono-input { font-family: ui-monospace, monospace; letter-spacing: 0.04em; }
+.module-vendor-profile-edit .ve-hint-ok { color: var(--drc-success, var(--p-green-600)); }
+.module-vendor-profile-edit .ve-nib-upload-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.75rem 0.5rem;
+  color: var(--drc-text-muted);
+  text-align: center;
+}
+.module-vendor-profile-edit .ve-nib-upload-empty .pi { font-size: 1.6rem; }
+.module-vendor-profile-edit .ve-nib-upload-empty p { margin: 0; font-weight: 600; font-size: 0.85rem; }
+.module-vendor-profile-edit .ve-nib-upload-empty small { font-size: 0.75rem; }
+.module-vendor-profile-edit .ve-nib-file-link { margin: 0.5rem 0 0; font-size: 0.85rem; }
+.module-vendor-profile-edit .ve-nib-list { display: flex; flex-direction: column; gap: 0.75rem; }
+.module-vendor-profile-edit .ve-nib-card {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--drc-primary) 28%, var(--drc-border));
+  border-radius: 0.85rem;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--drc-primary) 8%, var(--drc-surface)) 0, var(--drc-surface) 3.4rem);
+}
+.module-vendor-profile-edit .ve-nib-band {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 0.35rem;
+}
+.module-vendor-profile-edit .ve-nib-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--drc-primary);
+}
+.module-vendor-profile-edit .ve-nib-issuer { margin: 0.15rem 0 0; font-size: 0.8rem; color: var(--drc-text-muted); }
+.module-vendor-profile-edit .ve-nib-body { padding: 0.15rem 1rem 0.85rem; }
+.module-vendor-profile-edit .ve-nib-number {
+  margin: 0 0 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--drc-text);
+}
+.module-vendor-profile-edit .ve-nib-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem 1rem;
+  margin: 0 0 0.65rem;
+}
+.module-vendor-profile-edit .ve-nib-meta dt { margin: 0; font-size: 0.75rem; color: var(--drc-text-muted); }
+.module-vendor-profile-edit .ve-nib-meta dd { margin: 0.15rem 0 0; font-weight: 600; }
+@media (max-width: 720px) {
+  .module-vendor-profile-edit .ve-nib-meta { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Isi dialog baris (di-teleport keluar root modul → gaya global .ve-dialog) */
 .ve-dialog .ve-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; }
 .ve-dialog .ve-field label { display: block; margin-bottom: 0.3rem; font-size: 0.8rem; font-weight: 600; }

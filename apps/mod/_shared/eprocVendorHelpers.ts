@@ -33,7 +33,7 @@ export const VENDOR_MSG = {
     CHECK_FAILED: 'Nilai yang diisi tidak sesuai aturan.',
     BLAST_DISABLED: 'Pemberitahuan massal vendor nonaktif untuk organisasi ini.',
     BLAST_REQUIRED: 'Judul dan isi pemberitahuan wajib diisi.',
-    NPWP_INVALID: 'NPWP tidak valid. Isi 15 atau 16 digit angka.',
+    NPWP_INVALID: 'NPWP minimal 14 digit angka.',
     DUPLICATE_KODE: 'Kode penyedia sudah dipakai penyedia lain di organisasi ini.',
     STATUS_EDIT: 'Data penyedia sedang diverifikasi atau tidak dapat diubah pada status ini.',
     STATUS_SUBMIT: 'Hanya penyedia berstatus draft atau ditolak yang dapat diajukan verifikasi.',
@@ -390,7 +390,7 @@ export function assertVendorDeletable(status: unknown): void {
     }
 }
 
-/** NPWP valid: 15 atau 16 digit angka (titik/strip/spasi diabaikan); kosong dianggap valid. */
+/** NPWP valid: minimal 14 digit angka (titik/strip/spasi diabaikan); kosong dianggap valid. */
 export function isValidNpwp(value: unknown): boolean {
     const text = String(value ?? '').trim();
     if (text === '') {
@@ -400,7 +400,7 @@ export function isValidNpwp(value: unknown): boolean {
         return false;
     }
     const digits = text.replace(/\D/g, '');
-    return digits.length === 15 || digits.length === 16;
+    return digits.length >= 14;
 }
 
 /** Kode vendor: VND-{urut 4 digit}, mis. VND-0012. */

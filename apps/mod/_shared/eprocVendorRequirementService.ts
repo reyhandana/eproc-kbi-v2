@@ -125,9 +125,12 @@ const KODE_KATEGORI: Record<string, string> = {
     NIB: 'nib',
     AKTA_PENDIRIAN: 'akta',
     AKTA_PERUBAHAN: 'akta',
+    AKTA_AHU: 'akta',
     IZIN: 'izin',
     LAP_PAJAK: 'pajak',
     LAP_KEUANGAN: 'keuangan',
+    LAP_KEUANGAN_AUDIT: 'keuangan',
+    LAP_KEUANGAN_NONAUDIT: 'keuangan',
 };
 
 /** Kategori berkas lama dari kode jenis katalog. */

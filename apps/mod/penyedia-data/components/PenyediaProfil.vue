@@ -243,7 +243,6 @@ function edit(section) {
             <dt>Tipe</dt><dd>{{ perorangan ? 'Perorangan' : 'Badan usaha' }}</dd>
             <dt>NPWP</dt><dd>{{ dash(v.vendor_npwp) }}</dd>
             <dt>Nama pada NPWP</dt><dd>{{ dash(v.vendor_npwp_nama) }}</dd>
-            <dt>Alamat NPWP</dt><dd>{{ dash(v.vendor_npwp_alamat) }}</dd>
             <dt>Status PKP</dt><dd>{{ v.vendor_pkp ? 'PKP' : 'Non-PKP' }}</dd>
             <dt>Kategori</dt><dd>{{ (v.vendor_kategori ?? []).join(', ') || '—' }}</dd>
             <dt>Klasifikasi Usaha</dt><dd>{{ (v.vendor_klasifikasi_usaha ?? []).join(', ') || '—' }}</dd>

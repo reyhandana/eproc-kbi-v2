@@ -228,7 +228,6 @@ const identitasRows = computed(() => {
     { icon: 'pi pi-sitemap', label: 'Tipe', value: perorangan.value ? 'Perorangan' : 'Badan usaha' },
     { icon: 'pi pi-id-card', label: 'NPWP', value: dash(vendor.vendor_npwp) },
     { icon: 'pi pi-user', label: 'Nama pada NPWP', value: dash(vendor.vendor_npwp_nama) },
-    { icon: 'pi pi-map-marker', label: 'Alamat NPWP', value: dash(vendor.vendor_npwp_alamat) },
     { icon: 'pi pi-verified', label: 'Status PKP', value: pkp },
     { icon: 'pi pi-tags', label: 'Kategori', value: kategori },
     { icon: 'pi pi-objects-column', label: 'Klasifikasi Usaha', value: klasifikasi },

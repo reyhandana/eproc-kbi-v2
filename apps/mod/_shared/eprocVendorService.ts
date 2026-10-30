@@ -15,7 +15,7 @@ import { type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { generateUniqueFwUserId } from './fwUserId.js';
 import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
-import { evaluateForm } from './eprocVendorFormRules.js';
+import { buildTypeCounts, evaluateForm } from './eprocVendorFormRules.js';
 import {
     assertDokumenDeletable,
     dokumenIsReferenced,
@@ -484,12 +484,21 @@ async function loadJenisKelengkapan(knex: Knex, instansiId: string): Promise<Rec
         .whereNot('t.input_type', 'form')
         .orderBy('g.sort_order', 'asc')
         .orderBy('t.nama', 'asc')
-        .select('t.vendor_requirement_type_id', 't.kode', 't.nama', 't.is_repeatable', 't.input_type', 'g.nama as group_nama')) as {
+        .select(
+            't.vendor_requirement_type_id',
+            't.kode',
+            't.nama',
+            't.is_repeatable',
+            't.input_type',
+            't.is_onboarding_required',
+            'g.nama as group_nama',
+        )) as {
         kode: string;
         vendor_requirement_type_id: string;
         nama: string;
         is_repeatable: boolean;
         input_type: string;
+        is_onboarding_required: boolean;
         group_nama: string | null;
     }[];
     return rows
@@ -609,6 +618,7 @@ export async function vendorGet(knex: Knex, ctx: Ctx, params: Record<string, unk
         pengalaman,
         detail: detail ?? null,
         dokumen,
+        kbli_rows: await resolveKbliRows(knex, tenantId, (detail as { vendor_kbli?: unknown } | null)?.vendor_kbli),
         jenis_kelengkapan: jenisKelengkapan,
         dokumen_review: dokumenReview,
         verifikasi,
@@ -674,28 +684,33 @@ export async function penyediaProfil(knex: Knex, ctx: Ctx, params: Record<string
     const v = (bundle.vendor ?? {}) as Record<string, any>;
     const d = (bundle.detail ?? {}) as Record<string, any>;
     const dokumen = (bundle.dokumen ?? []) as Record<string, any>[];
+    const jenisKelengkapan = (bundle.jenis_kelengkapan ?? []) as Record<string, any>[];
     const countKat = (kat: string): number => dokumen.filter((x) => (x.vendor_dokumen_kategori ?? 'izin') === kat).length;
     const kantor = ((bundle.alamat ?? []) as Record<string, any>[]).find((a) => a.vendor_alamat_tipe === 'kantor');
-    const kelengkapan = evaluateForm({
-        vendor_nama: v.vendor_nama,
-        vendor_npwp: v.vendor_npwp,
-        vendor_kategori: v.vendor_kategori,
-        vendor_email: v.vendor_email,
-        vendor_telp: v.vendor_telp,
-        vendor_bidang_usaha: d.vendor_bidang_usaha,
-        perorangan: String(v.vendor_tipe ?? 'badan') === 'perorangan',
-        alamat_kantor: kantor?.jalan ?? null,
-        pic_count: (bundle.users ?? []).length,
-        nib_count: countKat('nib'),
-        kbli_count: Array.isArray(d.vendor_kbli) ? d.vendor_kbli.length : 0,
-        izin_count: countKat('izin'),
-        akta_count: countKat('akta'),
-        pengurus_count: (bundle.pengurus ?? []).length,
-        pajak_count: countKat('pajak'),
-        keuangan_count: countKat('keuangan'),
-        bank_count: (bundle.bank ?? []).length,
-        pengalaman_count: (bundle.pengalaman ?? []).length,
-    });
+    const kelengkapan = evaluateForm(
+        {
+            vendor_nama: v.vendor_nama,
+            vendor_npwp: v.vendor_npwp,
+            vendor_kategori: v.vendor_kategori,
+            vendor_email: v.vendor_email,
+            vendor_telp: v.vendor_telp,
+            vendor_bidang_usaha: d.vendor_bidang_usaha,
+            perorangan: String(v.vendor_tipe ?? 'badan') === 'perorangan',
+            alamat_kantor: kantor?.jalan ?? null,
+            pic_count: (bundle.users ?? []).length,
+            nib_count: countKat('nib'),
+            kbli_count: Array.isArray(d.vendor_kbli) ? d.vendor_kbli.length : 0,
+            izin_count: countKat('izin'),
+            akta_count: countKat('akta'),
+            type_counts: buildTypeCounts(dokumen, jenisKelengkapan),
+            pengurus_count: (bundle.pengurus ?? []).length,
+            pajak_count: countKat('pajak'),
+            keuangan_count: countKat('keuangan'),
+            bank_count: (bundle.bank ?? []).length,
+            pengalaman_count: (bundle.pengalaman ?? []).length,
+        },
+        { jenisKelengkapan },
+    );
     const verifikasi = (bundle.verifikasi ?? []) as Record<string, any>[];
     const terakhir = verifikasi[0] ?? null;
     const status = String(v.vendor_status ?? '');
