@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import { resolveActorInstansiId } from './eprocRequestWorkContext.js';
+import { resolveActorInstansiId, resolveMasterDataInstansiId } from './eprocRequestWorkContext.js';
 import { type EprocCtx } from './eprocTenant.js';
+import { resolveVendorActor } from './eprocVendorHelpers.js';
 import { errValidate } from './fwUserFacingErrors.js';
 import {
     evaluateCondition,
@@ -56,13 +57,33 @@ function applyRoutingOptionSelectedFilter(q: Knex.QueryBuilder, selected: string
     });
 }
 
-/** `instansi_id` actor dari `user_jabatan_id`. */
+/** Modul profil penyedia: akun vendor tidak punya penempatan jabatan internal. */
+const VENDOR_PROFILE_MODULES = new Set(['vendor-profile', 'vendor-profile-edit', 'vendor']);
+
+/**
+ * Instansi instance workflow.
+ * `instansi_id` yang sudah diketahui (data penyedia) tidak menuntut penempatan jabatan.
+ * Akun yang tertaut ke penyedia memakai instansi penyedia itu, bukan jabatan.
+ */
 async function instansiOf(
     knex: Db,
     ctx: EprocCtx,
     userJabatanId?: string | null,
+    explicitInstansiId?: string | null,
 ): Promise<string> {
-    return resolveActorInstansiId(knex as Knex, ctx.userId, {
+    const given = String(explicitInstansiId ?? '').trim();
+    if (given !== '') {
+        return given;
+    }
+    const db = knex as Knex;
+    if (VENDOR_PROFILE_MODULES.has(String(ctx.moduleId ?? ''))) {
+        const vendorLink = await resolveVendorActor(db, ctx.userId);
+        if (vendorLink?.instansi_id) {
+            return vendorLink.instansi_id;
+        }
+        return resolveMasterDataInstansiId(db, ctx.userId, {});
+    }
+    return resolveActorInstansiId(db, ctx.userId, {
         user_jabatan_id: userJabatanId ?? ctx.userJabatanId,
     });
 }
@@ -321,7 +342,7 @@ export async function startWorkflow(
     ctx: EprocCtx,
     params: WorkflowStartParams,
 ): Promise<{ instance_id: string; status: string; current_nodes: Array<{ instance_node_id: string; label: string }> }> {
-    const tenantId = await instansiOf(knex, ctx, params.user_jabatan_id);
+    const tenantId = await instansiOf(knex, ctx, params.user_jabatan_id, params.instansi_id);
     return withTrx(knex, async (trx) => {
         if (params.idempotency_key) {
             const existing = (await trx(WF_TABLE.instances)

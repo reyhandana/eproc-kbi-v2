@@ -6,9 +6,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useActorWorkContext } from '@/composables/useActorWorkContext';
 import Button from 'primevue/button';
 import { useVendorComplianceEdit } from '@/composables/useVendorComplianceEdit';
-import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
-import ProgressSpinner from 'primevue/progressspinner';
 import Textarea from 'primevue/textarea';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
@@ -16,11 +14,10 @@ import { useRbac } from '@/composables/useRbac';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import { useVendorBlacklist } from '@/composables/useVendorBlacklist';
 import { useVendorEdit } from '@/composables/useVendorEdit';
+import { useVendorProfileView } from '@/composables/useVendorProfileView';
 import { useVendorUsulanEdit } from '@/composables/useVendorUsulanEdit';
 import { useAuthStore } from '@/stores/auth';
-import VendorDetailView from './components/VendorDetailView.vue';
 import VendorListView from './components/VendorListView.vue';
 import './vendor.css';
 
@@ -30,7 +27,7 @@ import './vendor.css';
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'vendor';
 
-// Dispatcher API + RBAC + toast + konfirmasi + formatter + pembuka tab form entry
+// Dispatcher API + RBAC + toast + konfirmasi + formatter + pembuka tab
 const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 /** Konteks jabatan untuk staf internal (manajemen daftar). */
@@ -52,7 +49,7 @@ const jabatanSelect = computed(() =>
     value: String(j.user_jabatan_id),
   })),
 );
-/** Akun internal punya daftar; akun vendor langsung ke detail data sendiri. */
+/** Akun internal punya daftar; akun vendor langsung ke profil sendiri. */
 const canList = computed(() => can('vendor_list'));
 /** Payload API internal menyertakan user_jabatan_id bila punya hak daftar. */
 function api(option, action, data = {}) {
@@ -66,9 +63,9 @@ const auth = useAuthStore();
 const { openVendorEdit } = useVendorEdit(MODULE_ID);
 /** Entry baru lewat usulan unit (satu pintu; draft tidak tampil di manajemen sampai disetujui). */
 const { openUsulanCreate } = useVendorUsulanEdit(MODULE_ID);
-/** Daftar hitam (jenis, bukti, cabut) dibuka sebagai modul sendiri. */
-const { openVendorBlacklist } = useVendorBlacklist(MODULE_ID);
 const { openVendorComplianceEdit } = useVendorComplianceEdit(MODULE_ID);
+/** Detail penyedia dibuka sebagai tab modul sendiri. */
+const { openVendorProfileView } = useVendorProfileView(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -107,98 +104,39 @@ const breadcrumbCurrent = computed(() => {
 // ============================================================
 // STATE
 // ============================================================
-/** Layar aktif: list | detail. */
-const currentView = ref('list');
-/** Bundel vendor_get aktif. */
-const detail = ref(null);
 /** Error muat halaman (AppPageAlert). */
 const pageError = ref('');
-/** Spinner muat detail. */
-const bootLoading = ref(false);
 /** Ref list agar bisa reload tanpa remount. */
 const listRef = ref(null);
-/** Sedang menjalankan aksi. */
+/** Sedang menjalankan aksi dari daftar. */
 const saving = ref(false);
-/** Vendor milik akun (group vendor) dari data_list. */
-const ownVendorId = ref(null);
 /** Muat opsi jabatan selesai (sukses atau gagal). */
 const jabatanBootDone = ref(false);
 
-/** Dialog aksi detail + blast. */
+/** Dialog tolak verifikasi dari daftar + pemberitahuan massal. */
 const showReject = ref(false);
-const showSkor = ref(false);
-const showTiket = ref(false);
 const showBlast = ref(false);
-
-/** Form dialog. */
-/** Penyedia yang sedang diverifikasi (dari daftar atau detail). */
+/** Penyedia yang sedang ditolak dari daftar. */
 const verifyRow = ref(null);
+/** Alasan penolakan. */
 const rejectForm = reactive({ alasan: '' });
-const skorForm = reactive({ predikat: 'Baik', kualitas: 80, ketepatan: 80, pelayanan: 80 });
-const tiketForm = reactive({ judul: '', deskripsi: '' });
+/** Isi pemberitahuan massal. */
 const blastForm = reactive({ judul: '', pesan: '' });
 
-/** Vendor aktif dari detail. */
-const currentVendorId = computed(() => detail.value?.vendor?.vendor_id ?? null);
-
 // ============================================================
-// NAVIGASI
+// AKSI DAFTAR
 // ============================================================
-/** Muat detail vendor (termasuk anak-anak tab). */
-async function loadDetail(id) {
-  const res = await api('vendor', 'get', { vendor_id: id });
-  detail.value = res?.result?.result ?? res?.result ?? res;
+/** Muat ulang daftar setelah data penyedia berubah. */
+function reloadList() {
+  void listRef.value?.reload?.();
 }
 
-/** Tampilkan list; muat ulang bila diminta. */
-async function goList(opts = {}) {
-  currentView.value = 'list';
-  detail.value = null;
-  pageError.value = '';
-  if (opts.refresh) await listRef.value?.reload?.();
+/** Beri tahu tab profil yang terbuka agar memuat ulang, dan segarkan daftar. */
+function notifySaved(id) {
+  window.dispatchEvent(new CustomEvent('fw:vendor-saved', { detail: { vendor_id: id } }));
 }
 
-/** Buka detail satu vendor. */
-async function goDetail(row) {
-  bootLoading.value = true;
-  pageError.value = '';
-  try {
-    await loadDetail(row.vendor_id);
-    currentView.value = 'detail';
-  } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    bootLoading.value = false;
-  }
-}
-
-// ============================================================
-// AKSI
-// ============================================================
-/** Muat ulang bundel detail yang sedang dibuka (setelah aksi). */
-async function refreshDetail() {
-  if (currentVendorId.value) await loadDetail(currentVendorId.value);
-}
-
-/** Jalankan aksi dengan spinner, toast hasil, lalu muat ulang layar aktif. */
-async function runAction(fn, okMsg) {
-  saving.value = true;
-  try {
-    const res = await fn();
-    toast.success(res?.message || okMsg);
-    // Aksi dari daftar memuat ulang daftar; dari detail memuat ulang detail.
-    if (currentView.value === 'detail') await refreshDetail();
-    else await listRef.value?.reload?.();
-    return true;
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-    return false;
-  } finally {
-    saving.value = false;
-  }
-}
-
-/** Ajukan verifikasi setelah konfirmasi (dari daftar atau detail). */
+/** Ajukan verifikasi setelah konfirmasi (dari daftar). */
 async function handleSubmit(row) {
   const ok = await confirm(
     'Ajukan verifikasi?',
@@ -210,8 +148,7 @@ async function handleSubmit(row) {
   try {
     const res = await api('vendor', 'submit', { vendor_id: row.vendor_id });
     toast.success(res.message || 'Penyedia diajukan.');
-    if (currentView.value === 'detail') await refreshDetail();
-    else await listRef.value?.reload?.();
+    notifySaved(row.vendor_id);
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -226,7 +163,7 @@ async function handleDelete(row) {
   try {
     const res = await api('vendor', 'delete', { vendor_id: row.vendor_id });
     toast.success(res.message || 'Penyedia dihapus.');
-    await goList({ refresh: true });
+    notifySaved(row.vendor_id);
   } catch (e) {
     toast.error(formatUserFacingError(e));
   }
@@ -236,11 +173,16 @@ async function handleDelete(row) {
 async function handleVerifyApprove(row) {
   const ok = await confirm('Verifikasi penyedia?', `"${row.vendor_nama}" akan diverifikasi dan berstatus Aktif.`, 'Ya, verifikasi');
   if (!ok) return;
-  const done = await runAction(
-    () => api('vendor', 'verify', { vendor_id: row.vendor_id, decision: 'approved' }),
-    'Penyedia berhasil diverifikasi.',
-  );
-  return done;
+  saving.value = true;
+  try {
+    const res = await api('vendor', 'verify', { vendor_id: row.vendor_id, decision: 'approved' });
+    toast.success(res?.message || 'Penyedia berhasil diverifikasi.');
+    notifySaved(row.vendor_id);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
 }
 
 /** Buka dialog tolak (alasan wajib). */
@@ -256,89 +198,26 @@ async function submitReject() {
     toast.warning('Alasan penolakan wajib diisi.');
     return;
   }
-  const ok = await runAction(
-    () => api('vendor', 'verify', { vendor_id: verifyRow.value.vendor_id, decision: 'rejected', vendor_verifikasi_alasan: rejectForm.alasan }),
-    'Penyedia ditolak.',
-  );
-  if (ok) showReject.value = false;
+  saving.value = true;
+  try {
+    const res = await api('vendor', 'verify', {
+      vendor_id: verifyRow.value.vendor_id,
+      decision: 'rejected',
+      vendor_verifikasi_alasan: rejectForm.alasan,
+    });
+    toast.success(res?.message || 'Penyedia ditolak.');
+    showReject.value = false;
+    notifySaved(verifyRow.value.vendor_id);
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    saving.value = false;
+  }
 }
 
 /** Buka panel tinjauan kelengkapan. */
 function openCompliance(row) {
   openVendorComplianceEdit(row);
-}
-
-/** Buka modul daftar hitam dengan penyedia ini sudah terpilih. */
-function openBlacklist() {
-  const id = currentVendorId.value;
-  if (!id) return;
-  openVendorBlacklist({
-    vendor_id: id,
-    vendor_nama: detail.value?.vendor?.vendor_nama ?? '',
-    open_form: true,
-  });
-}
-
-/** Muat ulang daftar/detail setelah sanksi dicatat atau dicabut. */
-function onBlacklistSaved(ev) {
-  const id = ev?.detail?.vendor_id;
-  if (currentView.value === 'detail' && id && id === currentVendorId.value) {
-    void loadDetail(id);
-  }
-  void listRef.value?.reload?.();
-}
-
-/** Buka dialog penilaian kinerja. */
-function openSkor() {
-  Object.assign(skorForm, { predikat: 'Baik', kualitas: 80, ketepatan: 80, pelayanan: 80 });
-  showSkor.value = true;
-}
-
-/** Kirim penilaian kinerja. */
-async function submitSkor() {
-  const ok = await runAction(
-    () =>
-      api('vendor_skor', 'submit', {
-        vendor_id: currentVendorId.value,
-        vendor_skor_predikat: skorForm.predikat,
-        vendor_skor_indikator: {
-          kualitas: skorForm.kualitas,
-          ketepatan: skorForm.ketepatan,
-          pelayanan: skorForm.pelayanan,
-        },
-      }),
-    'Penilaian tersimpan.',
-  );
-  if (ok) showSkor.value = false;
-}
-
-/** Buka dialog tiket helpdesk. */
-function openTiket() {
-  tiketForm.judul = '';
-  tiketForm.deskripsi = '';
-  showTiket.value = true;
-}
-
-/** Kirim tiket baru. */
-async function submitTiket() {
-  const ok = await runAction(
-    () =>
-      api('vendor_tiket', 'create', {
-        vendor_id: currentVendorId.value,
-        vendor_tiket_judul: tiketForm.judul,
-        vendor_tiket_deskripsi: tiketForm.deskripsi,
-      }),
-    'Tiket dibuat.',
-  );
-  if (ok) showTiket.value = false;
-}
-
-/** Ubah status tiket. */
-async function resolveTiket(row, status) {
-  await runAction(
-    () => api('vendor_tiket', 'resolve', { vendor_tiket_id: row.vendor_tiket_id, vendor_tiket_status: status }),
-    'Tiket diperbarui.',
-  );
 }
 
 /** Kirim pemberitahuan massal ke penyedia aktif. */
@@ -360,27 +239,34 @@ async function sendBlast() {
   }
 }
 
-/** Muat ulang setelah form entry menyimpan; buka detail bila diminta ("Simpan & Lanjutkan"). */
-async function onVendorSaved(ev) {
-  const id = ev?.detail?.vendor_id;
-  if (ev?.detail?.open_detail && id) {
-    await goDetail({ vendor_id: id });
-    await listRef.value?.reload?.();
-  } else if (currentView.value === 'detail' && id) {
-    await loadDetail(id);
-  } else {
-    await listRef.value?.reload?.();
+/** Muat ulang daftar; buka tab profil bila form meminta lanjut ke detail. */
+function onVendorSaved(ev) {
+  if (ev?.detail?.open_detail && ev?.detail?.vendor_id) {
+    openVendorProfileView({
+      vendor_id: ev.detail.vendor_id,
+      vendor_nama: ev.detail.vendor_nama,
+    });
   }
+  reloadList();
 }
 
-/** Akun vendor (tanpa hak daftar): langsung buka data miliknya sendiri. */
+/** Muat ulang daftar setelah sanksi dicatat atau dicabut. */
+function onBlacklistSaved() {
+  reloadList();
+}
+
+/** Akun vendor (tanpa hak daftar): buka profil sendiri di tab terpisah. */
 async function bootOwn() {
   if (canList.value) return;
   try {
     const res = await api('data', 'list', {});
     const meta = res?.result?.result ?? res?.result ?? {};
-    ownVendorId.value = meta.own_vendor_id ?? null;
-    if (ownVendorId.value) await goDetail({ vendor_id: ownVendorId.value });
+    const ownId = meta.own_vendor_id ?? null;
+    if (ownId) {
+      openVendorProfileView({ vendor_id: ownId, vendor_nama: 'Profil penyedia', can_back: false });
+    } else {
+      pageError.value = 'Akun ini belum terhubung ke data penyedia.';
+    }
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   }
@@ -392,7 +278,7 @@ async function bootOwn() {
 /** Ganti jabatan → muat ulang daftar. */
 function onJabatanChange(id) {
   setActiveUserJabatanId(id);
-  void listRef.value?.reload?.();
+  reloadList();
 }
 
 onMounted(async () => {
@@ -424,13 +310,11 @@ onUnmounted(() => {
 <template>
   <div class="module-vendor">
     <AppPageAlert v-if="pageError" class="mb-2">{{ pageError }}</AppPageAlert>
-    <div v-if="bootLoading" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 
     <VendorListView
       v-if="canList && jabatanBootDone && (workContextReady || needsJabatanPicker)"
-      v-show="currentView === 'list'"
-      :fetch-enabled="workContextReady"
       ref="listRef"
+      :fetch-enabled="workContextReady"
       :module-id="MODULE_ID"
       :module-title="moduleTitle"
       :module-subtitle="moduleSubtitle"
@@ -442,7 +326,7 @@ onUnmounted(() => {
       :active-user-jabatan-id="activeUserJabatanId"
       @add="openUsulanCreate({ title: 'Usulan Vendor', user_jabatan_id: activeUserJabatanId })"
       @jabatan-change="onJabatanChange"
-      @view="goDetail"
+      @view="openVendorProfileView"
       @edit="openVendorEdit"
       @submit="handleSubmit"
       @delete="handleDelete"
@@ -452,28 +336,7 @@ onUnmounted(() => {
       @blast="showBlast = true"
       @error="(msg) => (pageError = msg)"
     />
-    <VendorDetailView
-      v-if="currentView === 'detail' && detail && !bootLoading"
-      :module-id="MODULE_ID"
-      :breadcrumb-group="breadcrumbGroup"
-      :breadcrumb-current="breadcrumbCurrent"
-      :row="detail"
-      :busy="saving"
-      :can-back="canList"
-      @back="goList({ refresh: true })"
-      @edit="openVendorEdit(detail.vendor)"
-      @submit="handleSubmit(detail.vendor)"
-      @delete="handleDelete(detail.vendor)"
-      @verify-approve="handleVerifyApprove(detail.vendor)"
-      @verify-reject="openReject(detail.vendor)"
-      @compliance="openCompliance(detail.vendor)"
-      @blacklist="openBlacklist"
-      @skor="openSkor"
-      @tiket="openTiket"
-      @resolve-tiket="resolveTiket"
-    />
 
-    <!-- ── Dialog tolak verifikasi (DRT sederhana) ── -->
     <AppModalDialog v-model:visible="showReject" variant="danger" icon="pi pi-times-circle" title="Tolak penyedia" :subtitle="verifyRow?.vendor_nama" size="md">
       <div class="vd-form">
         <label for="vd-reject-alasan">Alasan penolakan <span class="pld-req">*</span></label>
@@ -486,39 +349,6 @@ onUnmounted(() => {
       </template>
     </AppModalDialog>
 
-    <!-- ── Dialog kinerja ── -->
-    <AppModalDialog v-model:visible="showSkor" variant="primary" icon="pi pi-star" title="Nilai kinerja" subtitle="Skor 0–100 per indikator" size="md">
-      <div class="vd-form">
-        <label for="vd-predikat">Predikat</label>
-        <InputText id="vd-predikat" v-model="skorForm.predikat" class="w-full" />
-        <label for="vd-kualitas">Kualitas</label>
-        <InputNumber id="vd-kualitas" v-model="skorForm.kualitas" :min="0" :max="100" class="w-full" />
-        <label for="vd-ketepatan">Ketepatan waktu</label>
-        <InputNumber id="vd-ketepatan" v-model="skorForm.ketepatan" :min="0" :max="100" class="w-full" />
-        <label for="vd-pelayanan">Pelayanan</label>
-        <InputNumber id="vd-pelayanan" v-model="skorForm.pelayanan" :min="0" :max="100" class="w-full" />
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showSkor = false" />
-        <Button label="Simpan penilaian" :loading="saving" @click="submitSkor" />
-      </template>
-    </AppModalDialog>
-
-    <!-- ── Dialog tiket ── -->
-    <AppModalDialog v-model:visible="showTiket" variant="info" icon="pi pi-ticket" title="Tiket helpdesk" subtitle="Sampaikan kendala atau pertanyaan" size="md">
-      <div class="vd-form">
-        <label for="vd-tk-judul">Judul</label>
-        <InputText id="vd-tk-judul" v-model="tiketForm.judul" class="w-full" />
-        <label for="vd-tk-desk">Deskripsi</label>
-        <Textarea id="vd-tk-desk" v-model="tiketForm.deskripsi" rows="4" class="w-full" />
-      </div>
-      <template #footer>
-        <Button label="Batal" severity="secondary" outlined @click="showTiket = false" />
-        <Button label="Kirim tiket" :loading="saving" @click="submitTiket" />
-      </template>
-    </AppModalDialog>
-
-    <!-- ── Dialog pemberitahuan massal ── -->
     <AppModalDialog v-model:visible="showBlast" variant="primary" icon="pi pi-megaphone" title="Pemberitahuan ke penyedia" subtitle="Dikirim ke semua penyedia aktif" size="md">
       <div class="vd-form">
         <label for="vd-bl-judul">Judul</label>

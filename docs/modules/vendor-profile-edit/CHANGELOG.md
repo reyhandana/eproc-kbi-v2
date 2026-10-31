@@ -1,5 +1,47 @@
 # Changelog: vendor-profile-edit
 
+## 2026-10-31 — foto dan logo
+
+### Changed
+- Kartu Foto/Logo tidak lagi menampilkan isian tautan, tombol Unggah, atau tombol Hapus. Zona seret hanya muncul bila gambar masih kosong; gambar yang ada ditampilkan sebagai thumbnail dengan tanda silang untuk menghapus.
+- Gambar dipotong persegi (rasio 1:1) lewat cropperjs sebelum diunggah. PNG tetap PNG; jenis lain disimpan sebagai JPEG.
+
+## 2026-10-31 — form perorangan
+
+### Changed
+- Tipe perorangan menyembunyikan centang kantor pusat, alamat gudang, dan isian gedung. Kartu alamat menjadi satu domisili.
+- Unggahan `vendor_logo_url` berlabel Foto (potret) bila tipe perorangan, dan Logo bila badan usaha.
+- Tab KTP menyimpan satu formulir (nomor 16 digit dan berkas), bukan tombol Tambah KTP.
+- Tab PIC dan slot kelengkapan PIC hanya untuk badan usaha. Perorangan tidak memilikinya.
+- Galat validasi simpan (misalnya email wajib) tampil sebagai toast, bukan banner di atas tab.
+- Keterangan tabel kosong memakai ikon kotak.
+- Tombol Selesai hanya muncul bila kelengkapan informasi sudah lengkap. Dari akun vendor, selesai langsung mengajukan peninjauan.
+- Simpan draf tidak lagi langsung mengirim berkas ke peninjauan. Status **Dalam Peninjauan** baru setelah pengajuan.
+
+## 2026-10-31 — mesin kelengkapan bersama
+
+### Changed
+- Panel kelengkapan memakai rumus onboarding yang sama dengan pengajuan dan aktivasi: persen data dan persen terverifikasi.
+- Draf hanya menuntut nama. NPWP yang diisi harus 15 digit. Pindah tab tidak ditahan oleh unit yang belum lengkap.
+- Pajak dan keuangan badan dihitung per bulan `YYYY-MM` (maksimal 3), bukan per berkas.
+- Tab KTP untuk penyedia perorangan.
+
+## 2026-10-31 — kontak wajib
+
+### Changed
+- Email dan telepon wajib diisi (validasi form, simpan identitas di API, dan pengajuan verifikasi).
+
+## 2026-10-30 — tanpa cek jabatan
+
+### Fixed
+- Akun penyedia tidak lagi ditolak karena belum punya penempatan jabatan. Instansi form memakai data penyedia (`vendor.instansi_id`), bukan `user_jabatan_id`.
+
+## 2026-10-30 — tab dari profil
+
+### Changed
+- `initial_tab` diterapkan lagi bila profil mengirim `nav_at` baru, sehingga form yang sudah terbuka pindah ke tab yang diminta (misalnya Akta).
+- Tab Akta tidak lagi meminta konfirmasi saat menambah atau mengubah baris. Konfirmasi ada di tombol **Ubah Data** pada profil.
+
 ## 2026-10-30 — ganti vendor-edit
 
 ### Changed
@@ -10,7 +52,8 @@
 - Tab NIB: form isian langsung; unggah berkas lewat **FileUpload** PrimeVue; simpan lewat **Simpan Draft** / **Simpan & Lanjutkan** (tanpa tombol Simpan NIB terpisah). Tabel KBLI di bawahnya.
 - Tab **Akta**: jenis katalog **Pengesahan/Penerimaan AHU** (`AKTA_AHU`, skrip `465_…`); kelengkapan tab Akta mengecek per jenis yang **wajib onboarding** di master-kelengkapan (AHU default opsional).
 - Tab **Keuangan**: jenis **Laporan Keuangan Audited** dan **Non-Audited** (skrip `466_…`). Persyaratan `REQ_LK` terpenuhi oleh salah satu; `REQ_LK_AUDIT` hanya oleh audited.
-- Tab **Pajak** dan **Keuangan** dianggap lengkap bila masing-masing punya minimal 3 laporan. Kemutakhiran periode tidak dinilai di sini; itu bagian verifikasi.
+- Tab **Pajak** dan **Keuangan** dihitung per laporan (0/3 … 3/3). Lengkap pada minimal 3. Kemutakhiran periode tidak dinilai di sini.
+- Tab **Akta** tetap 1 selama pengesahan tidak diwajibkan. Bila pengesahan/AHU wajib onboarding, hitungannya 2: satu akta dan satu pengesahan.
 - Pemanggil `vendor-edit` membuka modul ini. Registrasi `vendor-edit` dicabut skrip `464`.
 - Kartu logo tanpa isian KOP surat. Logo yang sudah ada bisa dihapus lewat tombol Hapus, lalu disimpan.
 - Isian alamat NPWP dihapus dari form dan tampilan profil. Simpan tab Identitas tidak lagi menolak karena alamat kantor belum diisi; alamat tetap di tab Alamat.

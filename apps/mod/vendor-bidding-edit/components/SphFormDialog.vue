@@ -147,7 +147,17 @@ function onSave() {
     harga: barisAktif.value.length > 0 ? undefined : (form.harga ?? undefined),
     rincian: barisAktif.value.map((r) => ({ paket_item_id: r.paket_item_id, nama: r.nama, spesifikasi: r.spesifikasi, wilayah: r.wilayah, qty: r.qty, satuan: r.satuan, harga_satuan: r.harga_satuan })),
     tkdn: form.tkdn ?? undefined,
-    dokumen: dokumen.value.filter((d) => d.url).map((d) => ({ jenis: d.jenis, url: d.url, nama: d.nama, tender_requirement_type_id: d.tender_requirement_type_id || undefined })),
+    dokumen: dokumen.value.filter((d) => d.url).map((d) => {
+      const picked = props.kelengkapan.find((k) => k.tender_requirement_type_id === d.tender_requirement_type_id);
+      const pakaiProfil = Boolean(picked?.terpenuhi && picked?.vendor_dokumen_id);
+      return {
+        jenis: d.jenis,
+        url: d.url,
+        nama: d.nama,
+        tender_requirement_type_id: pakaiProfil ? undefined : d.tender_requirement_type_id || undefined,
+        profil_vendor_dokumen_id: pakaiProfil ? picked.vendor_dokumen_id : undefined,
+      };
+    }),
   });
 }
 </script>

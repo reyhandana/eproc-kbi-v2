@@ -16,7 +16,7 @@ export const STATUS_LABEL = {
   active: 'Aktif',
   deactivated: 'Nonaktif',
   blacklisted: 'Blacklist',
-  pending: 'Menunggu Verifikasi',
+  pending: 'Proses Verifikasi',
 };
 
 /** Nada warna badge per status operasional. */

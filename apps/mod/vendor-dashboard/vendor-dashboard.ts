@@ -28,7 +28,10 @@ const vendorDashboardModule = {
 
         try {
             const link = await requireVendorActor(knex, ctx.userId);
-            return await getVendorHomeSummary(knex, link.instansi_id, link.vendor_id, params ?? {});
+            return await getVendorHomeSummary(knex, link.instansi_id, link.vendor_id, params ?? {}, {
+                userId: ctx.userId,
+                moduleId: ctx.moduleId,
+            });
         } catch (caught) {
             const error = caught as Error & { code?: string };
             if (error.code === 'ERR_VALIDATE_422' || String(error.message || '').includes('dummy')) {

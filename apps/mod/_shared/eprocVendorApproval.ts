@@ -22,6 +22,7 @@ export async function startVendorOnboarding(
         tipeDokumen: VENDOR_TIPE_DOKUMEN,
         dokumenId: String(vendor.vendor_id),
         nilai: null,
+        instansi_id: String(vendor.instansi_id ?? '').trim() || null,
         snapshot: {
             vendor_id: vendor.vendor_id,
             vendor_kode: vendor.vendor_kode ?? null,
@@ -59,7 +60,7 @@ export async function ensureVendorOnboardingWorkflow(
     }
     const vendorInstansiId = String(vendor.instansi_id ?? scopeInstansiId).trim();
     await knex.transaction(async (trx) => {
-        await startVendorOnboarding(trx, ctx, vendor);
+        await startVendorOnboarding(trx, ctx, { ...vendor, instansi_id: vendorInstansiId });
         if (await trx.schema.hasTable('vendor_verifikasi')) {
             await trx('vendor_verifikasi').insert({
                 vendor_verifikasi_id: randomUUID(),
@@ -119,12 +120,16 @@ export async function syncVendorOnboarding(
     if (!vendorInstansiId) {
         return vendor;
     }
-    await knex('vendor').where({ vendor_id: vendorId, instansi_id: vendorInstansiId }).update({
+    const statusPatch: Record<string, unknown> = {
         vendor_status: mapped.vendorStatus,
         approved_by: mapped.vendorStatus === 'active' ? approver : null,
         updated_by: approver,
         updated_at: knex.fn.now(),
-    });
+    };
+    if (await knex.schema.hasColumn('vendor', 'vendor_pengajuan_status')) {
+        statusPatch.vendor_pengajuan_status = mapped.pengajuan;
+    }
+    await knex('vendor').where({ vendor_id: vendorId, instansi_id: vendorInstansiId }).update(statusPatch);
     await knex('vendor_verifikasi').insert({
         vendor_verifikasi_id: randomUUID(),
         instansi_id: vendorInstansiId,

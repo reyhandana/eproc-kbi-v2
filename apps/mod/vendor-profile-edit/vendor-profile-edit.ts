@@ -21,6 +21,7 @@ import {
     vendorPicDelete,
     vendorPicInsert,
     vendorPicUpdate,
+    vendorSubmit,
     vendorUpdate,
     withVendorEditPolicy,
     type Ctx,
@@ -99,6 +100,8 @@ export async function handle(
             return workflow('pengalaman', () => vendorPengalamanDelete(knex, ctx, pWorkflow));
         case 'vendor_file_upload':
             return workflow('file', () => vendorFileUpload(knex, ctx, pWorkflow));
+        case 'vendor_submit':
+            return vendorSubmit(knex, ctx, params);
 
         case 'staff_insert':
             return vendorInsert(knex, ctx, pLangsung);

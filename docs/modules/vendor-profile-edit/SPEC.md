@@ -7,18 +7,19 @@
 
 ## Tujuan Modul
 
-Form tab penuh profil penyedia. Dokumen kelengkapan memilih jenis dari katalog aktif. Jenis yang tidak berulang hanya satu entri; mengubahnya menyimpan versi baru tanpa menurunkan penyedia yang sudah aktif. NPWP tetap di identitas.
+Form tab penuh profil penyedia. Untuk perorangan, tanda kantor pusat, alamat gudang, dan PIC disembunyikan, unggahan wajah berlabel Foto, dan tab KTP adalah satu formulir (bukan daftar tambah). Foto dan logo tidak menampilkan isian tautan: zona seret hanya muncul bila gambar kosong, gambar dipotong persegi (1:1) sebelum diunggah, dan dihapus lewat tanda silang pada thumbnail. Dokumen kelengkapan memilih jenis dari katalog aktif. Jenis yang tidak berulang hanya satu entri; mengubahnya menyimpan versi baru tanpa menurunkan penyedia yang sudah aktif. NPWP tetap di identitas dan tidak menambah slot kedua. Panel, pengajuan, dan aktivasi memakai `evaluateOnboarding`: penyebut mengikuti `berlaku_tipe` dan `is_onboarding_required`. Pajak dan keuangan badan berbagi kolam 3 bulan `YYYY-MM`. Draf menuntut nama. Pindah tab tidak ditahan unit yang belum lengkap.
 
 ## Flow
 
-1. Dibuka `mode=edit` dengan `vendor_id` (penyedia: data sendiri; staf: penyedia yang dipilih). Opsional `tab` awal.
-2. Penyedia menyimpan lewat aksi `vendor_*` → versi masuk alur tinjauan (`save_mode=workflow`), status aktif tidak diturunkan.
+1. Dibuka `mode=edit` dengan `vendor_id` (penyedia: data sendiri; staf: penyedia yang dipilih). Opsional `initial_tab` (dan `nav_at`) memindahkan strip tab, termasuk bila form penyedia yang sama sudah terbuka.
+2. Penyedia menyimpan lewat aksi `vendor_*` (`save_mode=workflow`). Nilai tetap draf sampai `vendor_submit`. Status aktif tidak diturunkan.
 3. Tim pengadaan / admin menyimpan lewat aksi `staff_*` → data langsung berlaku, versi dan riwayat tetap ditulis (`save_mode=langsung`). UI memilih jalur ini bila akun punya `staff_update`.
 4. Setelah simpan, event `fw:vendor-profile-saved` menyegarkan `vendor-profile`. Dibuka juga dari Manajemen Vendor (`useVendorEdit` → modul ini).
+5. Modul ini tidak menuntut penempatan jabatan. Akun penyedia tidak punya `user_jabatan_id`; instansi diambil dari data penyedia.
 
 ### Status / state
 
-Penyedia aktif tetap aktif. Perubahan dokumen penyedia menunggu tinjauan. Suntingan `staff_*` langsung disetujui sebagai versi baru.
+Penyedia aktif tetap aktif. Simpan draf penyedia belum masuk peninjauan. `vendor_submit` menaikkan versi dokumen ke peninjauan. Suntingan `staff_*` langsung disetujui sebagai versi baru.
 
 ## Aktor
 
@@ -70,6 +71,7 @@ Tidak ada.
 | `vendor_pengalaman_*` | `vendor_pengalaman` | insert, update, delete | Pengalaman | `developer`, `vendor` | 1 |
 | `vendor_kbli_picklist` | `vendor` | `kbli_picklist` | Cari KBLI | `developer`, `vendor` | 0 |
 | `vendor_file_upload` | `vendor` | `file_upload` | Unggah berkas (tinjauan) | `developer`, `vendor` | 1 |
+| `vendor_submit` | `vendor` | `submit` | Ajukan peninjauan setelah kelengkapan data lengkap | `developer`, `vendor` | 1 |
 | `staff_insert` | `staff` | `insert` | Buat draft (langsung) | `developer`, `tim-pengadaan`, `admin-master-data`, `admin-sistem` | 1 |
 | `staff_update` | `staff` | `update` | Simpan identitas (langsung) | sama | 1 |
 | `staff_alamat_save` | `staff_alamat` | `save` | Alamat (langsung) | sama | 1 |

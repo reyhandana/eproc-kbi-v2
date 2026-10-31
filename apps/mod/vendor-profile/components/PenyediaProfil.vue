@@ -17,6 +17,7 @@ import { useUtils } from '@/composables/useUtils';
 import ApprovalTimeline from './ApprovalTimeline.vue';
 import RefStatusTag from './RefStatusTag.vue';
 import UserAvatar from './UserAvatar.vue';
+import VendorAvatar from './VendorAvatar.vue';
 import VendorDokumenRiwayat from '../../_shared/VendorDokumenRiwayat.vue';
 import { reviewStatusLabel, reviewStatusTone } from '../../_shared/eprocVendorDokumenUi.js';
 
@@ -52,7 +53,7 @@ const STEPS = [
   { id: 'identitas', label: 'Identitas', icon: 'pi pi-id-card', section: 'identitas' },
   { id: 'dokumen', label: 'Legalitas', icon: 'pi pi-folder', section: 'dokumen' },
   { id: 'laporan', label: 'Laporan', icon: 'pi pi-chart-bar', section: 'laporan' },
-  { id: 'pic', label: 'PIC', icon: 'pi pi-users', section: 'pic' },
+  { id: 'pic', label: 'PIC', icon: 'pi pi-users', section: 'pic', badanOnly: true },
   { id: 'alamat', label: 'Alamat', icon: 'pi pi-map-marker', section: 'alamat' },
   { id: 'pembayaran', label: 'Pembayaran', icon: 'pi pi-credit-card', section: 'pembayaran' },
   { id: 'pengalaman', label: 'Pengalaman', icon: 'pi pi-briefcase', section: 'pengalaman' },
@@ -90,6 +91,8 @@ const menuRef = ref(null);
 const v = computed(() => props.row.vendor ?? {});
 const d = computed(() => props.row.detail ?? {});
 const status = computed(() => String(v.value.vendor_status ?? ''));
+/** Kolom identitas yang berubah: diubah | peninjauan. */
+const ubah = computed(() => props.row.ubah ?? {});
 const perorangan = computed(() => v.value.vendor_tipe === 'perorangan');
 const dokumen = computed(() => props.row.dokumen ?? []);
 const dokNib = computed(() => dokumen.value.filter((x) => x.vendor_dokumen_kategori === 'nib'));
@@ -104,6 +107,10 @@ const riwayatId = ref('');
 /** Tutup riwayat saat pindah langkah agar panel tidak menempel di bagian lain. */
 watch(step, () => {
   riwayatId.value = '';
+});
+/** Perorangan tidak punya langkah PIC. */
+watch(perorangan, (ya) => {
+  if (ya && step.value === 'pic') step.value = 'ringkasan';
 });
 /** Judul riwayat dari nama jenis versi yang dipilih. */
 const riwayatJudul = computed(() => {
@@ -122,6 +129,9 @@ const users = computed(() => props.row.users ?? []);
 const kantor = computed(() => (props.row.alamat ?? []).find((a) => a.vendor_alamat_tipe === 'kantor') ?? null);
 const gudang = computed(() => (props.row.alamat ?? []).find((a) => a.vendor_alamat_tipe === 'gudang') ?? null);
 const kel = computed(() => props.row.kelengkapan ?? { sections: [], percent: 0 });
+/** Rekening dan pengalaman untuk penanda checklist opsional (selaras kelengkapan server). */
+const bankRows = computed(() => props.row.bank ?? []);
+const pengalamanRows = computed(() => props.row.pengalaman ?? []);
 
 /** Langkah yang berlaku. */
 const visibleSteps = computed(() => STEPS.filter((s) => !(s.badanOnly && perorangan.value)));
@@ -147,12 +157,26 @@ function mergeSections(keys) {
   const missing = parts.flatMap((p) => (Array.isArray(p.missing) ? p.missing : []));
   return { filled, total, complete: total > 0 && missing.length === 0, missing };
 }
+/** Status bagian profil opsional (pembayaran/pengalaman) bila belum ada di payload kelengkapan. */
+function optionalProfileSection(key) {
+  if (key === 'pembayaran') {
+    const ok = bankRows.value.length > 0;
+    return { filled: ok ? 1 : 0, total: 1, complete: ok, missing: ok ? [] : ['Rekening bank'] };
+  }
+  if (key === 'pengalaman') {
+    const ok = pengalamanRows.value.length > 0;
+    return { filled: ok ? 1 : 0, total: 1, complete: ok, missing: ok ? [] : ['Pengalaman kerja'] };
+  }
+  return null;
+}
 /** Status kelengkapan per langkah; `dokumen` / `laporan` digabung dari sub-bagian. */
 function sectionOf(s) {
   if (!s.section) return null;
   if (s.section === 'dokumen') return mergeSections(dokumenBagian.value.map((b) => b.id));
   if (s.section === 'laporan') return mergeSections(laporanBagian.value.map((b) => b.id));
-  return (kel.value.sections ?? []).find((x) => x.key === s.section) ?? null;
+  const fromKel = (kel.value.sections ?? []).find((x) => x.key === s.section);
+  if (fromKel) return fromKel;
+  return optionalProfileSection(s.section);
 }
 /** Tab form dari langkah Legalitas (tab aktif, atau bagian belum lengkap). */
 function editDokumenTab() {
@@ -178,6 +202,12 @@ function editSection(section) {
   if (section === 'laporan') return editLaporanTab();
   return section;
 }
+/** Bagian editor untuk langkah sidebar dan tab dalam yang sedang terbuka. Kosong di Ringkasan. */
+const activeEditSection = computed(() => {
+  const current = visibleSteps.value.find((s) => s.id === step.value);
+  if (!current?.section) return '';
+  return editSection(current.section);
+});
 /** Aksi menu tambahan. */
 const menuItems = computed(() => (can('profil_tiket_create') ? [{ label: 'Buat tiket helpdesk', icon: 'pi pi-ticket', command: () => emit('tiket') }] : []));
 /** Tombol ajukan: Draft/Ditolak; label "Ajukan Kembali" bila perlu verifikasi ulang / ditolak. */
@@ -224,18 +254,18 @@ const identitasRows = computed(() => {
   const kategori = (vendor.vendor_kategori ?? []).join(', ') || '—';
   const klasifikasi = (vendor.vendor_klasifikasi_usaha ?? []).join(', ') || '—';
   return [
-    { icon: 'pi pi-building', label: 'Nama Penyedia', value: dash(vendor.vendor_nama) },
-    { icon: 'pi pi-sitemap', label: 'Tipe', value: perorangan.value ? 'Perorangan' : 'Badan usaha' },
-    { icon: 'pi pi-id-card', label: 'NPWP', value: dash(vendor.vendor_npwp) },
-    { icon: 'pi pi-user', label: 'Nama pada NPWP', value: dash(vendor.vendor_npwp_nama) },
-    { icon: 'pi pi-verified', label: 'Status PKP', value: pkp },
-    { icon: 'pi pi-tags', label: 'Kategori', value: kategori },
-    { icon: 'pi pi-objects-column', label: 'Klasifikasi Usaha', value: klasifikasi },
-    { icon: 'pi pi-briefcase', label: 'Bidang Usaha', value: dash(detail.vendor_bidang_usaha) },
-    { icon: 'pi pi-envelope', label: 'Email', value: dash(vendor.vendor_email) },
-    { icon: 'pi pi-phone', label: 'Telepon', value: dash(vendor.vendor_telp) },
-    { icon: 'pi pi-whatsapp', label: 'WhatsApp', value: dash(vendor.vendor_wa) },
-    { icon: 'pi pi-globe', label: 'Website', value: dash(vendor.vendor_web) },
+    { key: 'vendor_nama', icon: 'pi pi-building', label: 'Nama Penyedia', value: dash(vendor.vendor_nama) },
+    { key: 'vendor_tipe', icon: 'pi pi-sitemap', label: 'Tipe', value: perorangan.value ? 'Perorangan' : 'Badan usaha' },
+    { key: 'vendor_npwp', icon: 'pi pi-id-card', label: 'NPWP', value: dash(vendor.vendor_npwp) },
+    { key: 'vendor_npwp_nama', icon: 'pi pi-user', label: 'Nama pada NPWP', value: dash(vendor.vendor_npwp_nama) },
+    { key: 'vendor_pkp', icon: 'pi pi-verified', label: 'Status PKP', value: pkp },
+    { key: 'vendor_kategori', icon: 'pi pi-tags', label: 'Kategori', value: kategori },
+    { key: 'vendor_klasifikasi_usaha', icon: 'pi pi-objects-column', label: 'Klasifikasi Usaha', value: klasifikasi },
+    { key: '', icon: 'pi pi-briefcase', label: 'Bidang Usaha', value: dash(detail.vendor_bidang_usaha) },
+    { key: 'vendor_email', icon: 'pi pi-envelope', label: 'Email', value: dash(vendor.vendor_email) },
+    { key: 'vendor_telp', icon: 'pi pi-phone', label: 'Telepon', value: dash(vendor.vendor_telp) },
+    { key: 'vendor_wa', icon: 'pi pi-whatsapp', label: 'WhatsApp', value: dash(vendor.vendor_wa) },
+    { key: 'vendor_web', icon: 'pi pi-globe', label: 'Website', value: dash(vendor.vendor_web) },
   ];
 });
 
@@ -246,6 +276,30 @@ const identitasRows = computed(() => {
 function dash(val) {
   const s = val == null ? '' : String(val).trim();
   return s || '—';
+}
+
+/** Teks kecil di samping nilai yang berubah: draf atau sudah diajukan. */
+function ubahText(key) {
+  const mark = ubah.value[key];
+  if (mark === 'peninjauan') return 'Dalam Peninjauan';
+  if (mark === 'diubah') return 'Diubah';
+  return '';
+}
+
+/** Keterangan versi dokumen: draf tetap "Diubah", yang diajukan "Dalam Peninjauan". */
+function docUbahText(status) {
+  const s = String(status ?? '');
+  if (s === 'pending_review') return 'Dalam Peninjauan';
+  if (s === 'draft' || s === 'revision_required') return 'Diubah';
+  return reviewStatusLabel(s);
+}
+
+/** Kelas teks kecil untuk status draf atau peninjauan. */
+function docMarkClass(status) {
+  const text = docUbahText(status);
+  if (text === 'Dalam Peninjauan') return 'pd-ubah pd-ubah--review';
+  if (text === 'Diubah') return 'pd-ubah';
+  return '';
 }
 /** Tanggal singkat atau strip. */
 function tgl(val) {
@@ -291,17 +345,26 @@ function edit(section) {
     <section class="pl-d-card pl-d-hero">
       <div class="pl-d-hero-row">
         <div class="pl-d-hero-main">
-          <span class="pl-d-hero-icon"><i class="pi pi-building" aria-hidden="true"></i></span>
+          <VendorAvatar :name="v.vendor_nama || ''" :logo-url="v.vendor_logo_url || ''" size="lg" />
           <div class="min-w-0">
             <div class="pl-d-title-row">
               <h1 class="pl-d-title">{{ v.vendor_nama }}</h1>
+              <span v-if="ubahText('vendor_nama')" class="pd-ubah" :class="{ 'pd-ubah--review': ubahText('vendor_nama') === 'Dalam Peninjauan' }">{{ ubahText('vendor_nama') }}</span>
               <RefStatusTag :status="status" />
             </div>
             <p class="pl-d-sub">{{ perorangan ? 'Perorangan' : 'Badan usaha' }}<span aria-hidden="true"> • </span>NPWP {{ dash(v.vendor_npwp) }}</p>
           </div>
         </div>
-        <div v-if="showSubmit || menuItems.length" class="pl-d-hero-side">
+        <div v-if="(canEdit && activeEditSection) || showSubmit || menuItems.length" class="pl-d-hero-side">
           <div class="pl-d-actions">
+            <Button
+              v-if="canEdit && activeEditSection"
+              label="Ubah Data"
+              icon="pi pi-pencil"
+              size="small"
+              outlined
+              @click="edit(activeEditSection)"
+            />
             <Button v-if="showSubmit" :label="submitLabel" icon="pi pi-send" size="small" :loading="busy" @click="emit('submit')" />
             <Button v-if="menuItems.length" icon="pi pi-ellipsis-v" severity="secondary" outlined size="small" aria-label="Aksi lainnya" aria-haspopup="true" @click="(e) => menuRef?.toggle(e)" />
             <Menu ref="menuRef" :model="menuItems" popup />
@@ -328,7 +391,7 @@ function edit(section) {
               <span class="pd-step-num">{{ i + 1 }}</span>
               <span>{{ s.label }}</span>
               <span v-if="sectionOf(s)" class="pd-step-state" :class="{ 'pd-step-state--ok': sectionOf(s).complete }">
-                <i v-if="sectionOf(s).complete" class="pi pi-check-circle" aria-hidden="true"></i>
+                <i v-if="sectionOf(s).complete" class="pi pi-check-circle" :aria-label="`${s.label} lengkap`" aria-hidden="false"></i>
                 <template v-else>{{ sectionOf(s).filled }}/{{ sectionOf(s).total }}</template>
               </span>
             </button>
@@ -344,7 +407,12 @@ function edit(section) {
           <span class="pd-percent">{{ kel.percent }}%</span> <span class="pl-sub" style="display: inline">kelengkapan data</span>
           <div class="pd-bar" role="progressbar" :aria-valuenow="kel.percent" aria-valuemin="0" aria-valuemax="100"><span :style="{ width: `${kel.percent}%` }"></span></div>
           <div v-for="s in visibleSteps.filter((x) => x.section)" :key="s.id" class="pd-check-row">
-            <i :class="sectionOf(s)?.complete ? 'pi pi-check-circle' : 'pi pi-circle'" :style="{ color: sectionOf(s)?.complete ? 'var(--drc-success)' : 'var(--drc-text-muted)' }" aria-hidden="true"></i>
+            <i
+              :class="sectionOf(s)?.complete ? 'pi pi-check-circle' : 'pi pi-circle'"
+              :style="{ color: sectionOf(s)?.complete ? 'var(--drc-success)' : 'var(--drc-text-muted)' }"
+              :aria-label="sectionOf(s)?.complete ? `${s.label} lengkap` : `${s.label} belum lengkap`"
+              aria-hidden="false"
+            ></i>
             <div class="min-w-0">
               <div class="pd-check-name">{{ s.label }}</div>
               <div v-if="sectionOf(s) && !sectionOf(s).complete" class="pd-check-miss">Belum lengkap: {{ sectionOf(s).missing.join(', ') }}</div>
@@ -360,7 +428,7 @@ function edit(section) {
           </div>
           <h3 class="vd-sub">Perubahan data setelah terverifikasi</h3>
           <ul class="pd-policy">
-            <li>Kontak, alamat, rekening, PIC, pengalaman, serta logo/KOP langsung tersimpan.</li>
+            <li>{{ perorangan ? 'Kontak, alamat, rekening, pengalaman, serta foto langsung tersimpan.' : 'Kontak, alamat, rekening, PIC, pengalaman, serta logo langsung tersimpan.' }}</li>
             <li>Nama, NPWP, NIB/KBLI, izin, akta, manajerial, laporan pajak/keuangan, dan berkas dokumen yang diubah mengembalikan status ke Draft dan perlu diverifikasi ulang.</li>
           </ul>
         </section>
@@ -369,7 +437,6 @@ function edit(section) {
         <section v-else-if="step === 'identitas'" class="pl-d-card pl-d-card--identitas">
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-id-card" aria-hidden="true"></i>Identitas</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('identitas')" />
           </div>
           <dl class="pl-d-dl pl-d-dl--striped">
             <div v-for="item in identitasRows" :key="item.label" class="pd-identitas-row">
@@ -377,7 +444,10 @@ function edit(section) {
                 <i class="pd-identitas-ico" :class="item.icon" aria-hidden="true"></i>
                 {{ item.label }}
               </dt>
-              <dd>{{ item.value }}</dd>
+              <dd>
+                <span>{{ item.value }}</span>
+                <span v-if="ubahText(item.key)" class="pd-ubah" :class="{ 'pd-ubah--review': ubahText(item.key) === 'Dalam Peninjauan' }">{{ ubahText(item.key) }}</span>
+              </dd>
             </div>
           </dl>
         </section>
@@ -386,7 +456,6 @@ function edit(section) {
         <section v-else-if="step === 'alamat'" class="pl-d-card">
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-map-marker" aria-hidden="true"></i>Alamat</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('alamat')" />
           </div>
           <template v-for="(a, label) in { Kantor: kantor, Gudang: gudang }" :key="label">
             <h3 class="vd-sub">{{ label }}</h3>
@@ -404,15 +473,6 @@ function edit(section) {
         <section v-else-if="step === 'dokumen'" class="pl-d-card">
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-folder" aria-hidden="true"></i>Legalitas</h2>
-            <Button
-              v-if="canEdit && dokumenTab !== 'nib'"
-              class="pd-edit"
-              label="Ubah"
-              icon="pi pi-pencil"
-              size="small"
-              outlined
-              @click="edit(editDokumenTab())"
-            />
           </div>
           <Tabs v-model:value="dokumenTab" class="pd-dokumen-tabs">
             <TabList>
@@ -426,15 +486,6 @@ function edit(section) {
                       <h3 class="pd-nib-title">Nomor Induk Berusaha</h3>
                       <p class="pd-nib-sub">Identitas usaha yang diterbitkan OSS</p>
                     </div>
-                    <Button
-                      v-if="canEdit"
-                      label="Edit NIB"
-                      icon="pi pi-pencil"
-                      size="small"
-                      rounded
-                      outlined
-                      @click="edit('nib')"
-                    />
                   </div>
 
                   <div v-if="!nibRow" class="pl-empty">
@@ -456,8 +507,13 @@ function edit(section) {
                       <div>
                         <dt>Status dokumen</dt>
                         <dd>
-                          <span class="drc-status-tag" :class="`drc-status-tag--${reviewStatusTone(nibRow.review_status)}`">
-                            {{ reviewStatusLabel(nibRow.review_status) }}
+                          <span
+                            v-if="docUbahText(nibRow.review_status) === 'Diubah' || docUbahText(nibRow.review_status) === 'Dalam Peninjauan'"
+                            class="pd-ubah"
+                            :class="{ 'pd-ubah--review': docUbahText(nibRow.review_status) === 'Dalam Peninjauan' }"
+                          >{{ docUbahText(nibRow.review_status) }}</span>
+                          <span v-else class="drc-status-tag" :class="`drc-status-tag--${reviewStatusTone(nibRow.review_status)}`">
+                            {{ docUbahText(nibRow.review_status) }}
                           </span>
                         </dd>
                       </div>
@@ -517,7 +573,7 @@ function edit(section) {
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column field="vendor_dokumen_pemberi" header="Notaris" />
                     <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-                    <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span></template></Column>
                     <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
@@ -530,7 +586,7 @@ function edit(section) {
                     <Column header="Jenis"><template #body="{ data }"><span>{{ data.jenis_nama || data.vendor_dokumen_jenis }}</span></template></Column>
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column header="Berlaku s.d."><template #body="{ data }">{{ tgl(data.vendor_dokumen_berlaku_sampai) }}</template></Column>
-                    <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span></template></Column>
                     <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
@@ -557,7 +613,6 @@ function edit(section) {
         <section v-else-if="step === 'laporan'" class="pl-d-card">
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-chart-bar" aria-hidden="true"></i>Laporan</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit(editLaporanTab())" />
           </div>
           <Tabs v-model:value="laporanTab" class="pd-dokumen-tabs">
             <TabList>
@@ -572,7 +627,7 @@ function edit(section) {
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column header="Tahun / Periode"><template #body="{ data }">{{ dash(data.vendor_dokumen_keterangan) }}</template></Column>
                     <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-                    <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span></template></Column>
                     <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
@@ -586,7 +641,7 @@ function edit(section) {
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column header="Tahun / Periode"><template #body="{ data }">{{ dash(data.vendor_dokumen_keterangan) }}</template></Column>
                     <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-                    <Column header="Status"><template #body="{ data }"><span>{{ reviewStatusLabel(data.review_status) }}</span></template></Column>
+                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span></template></Column>
                     <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
@@ -601,7 +656,6 @@ function edit(section) {
         <section v-else-if="step === 'pembayaran'" class="pl-d-card">
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-credit-card" aria-hidden="true"></i>Pembayaran</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('pembayaran')" />
           </div>
           <div class="pl-table-scroll">
             <DataTable :value="row.bank ?? []" data-key="vendor_bank_id" size="small">
@@ -618,7 +672,6 @@ function edit(section) {
         <section v-else-if="step === 'pengalaman'" class="pl-d-card">
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-briefcase" aria-hidden="true"></i>Pengalaman</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('pengalaman')" />
           </div>
           <div class="pl-table-scroll">
             <DataTable :value="row.pengalaman ?? []" data-key="vendor_pengalaman_id" size="small">
@@ -633,10 +686,9 @@ function edit(section) {
         </section>
 
         <!-- PIC -->
-        <section v-else-if="step === 'pic'" class="pl-d-card">
+        <section v-else-if="step === 'pic' && !perorangan" class="pl-d-card">
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-users" aria-hidden="true"></i>PIC</h2>
-            <Button v-if="canEdit" class="pd-edit" label="Ubah" icon="pi pi-pencil" size="small" outlined @click="edit('pic')" />
           </div>
           <div v-if="!users.length" class="pd-empty-slot" role="status">Belum ada PIC.</div>
           <ul v-else class="pl-d-activity">

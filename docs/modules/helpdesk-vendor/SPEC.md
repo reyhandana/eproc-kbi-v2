@@ -8,7 +8,7 @@
 
 ## Tujuan Modul
 
-Daftar tiket milik penyedia yang sedang login, di menu Portal Vendor. Dari sini penyedia mengajukan tiket baru dan membuka tiket yang masih boleh diubah.
+Daftar tiket milik penyedia yang sedang login, di section menu **Komunikasi** (di bawah Portal Vendor). Dari sini penyedia mengajukan tiket baru dan membuka tiket yang masih boleh diubah.
 
 ## Flow
 

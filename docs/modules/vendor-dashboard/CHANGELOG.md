@@ -1,5 +1,13 @@
 # Changelog: vendor-dashboard
 
+## 2026-10-31
+
+### Changed
+
+- Ringkasan live memakai `vendorGet` + `evaluateKelengkapanFromVendorBundle` (katalog kelengkapan, perorangan/badan, email/telepon wajib).
+- Status vendor (`draft` / `pending` / `active` / …) dan "Perlu Tindakan" selaras verifikasi profil.
+- Tender aktif memakai status paket `PAKET_PENGADAAN_BERJALAN`; kode penyedia dari `vendor_kode`.
+
 ## 2026-10-28 — section BERANDA
 
 ### Changed

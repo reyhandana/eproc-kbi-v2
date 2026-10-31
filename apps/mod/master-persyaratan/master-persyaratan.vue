@@ -124,6 +124,8 @@ const exporting = ref(false);
 const formGroups = ref([]);
 /** Jenis kelengkapan yang boleh dipetakan. */
 const vendorTypes = ref([]);
+/** Katalog jenis dokumen untuk persyaratan yang diunggah. */
+const jenisDokumenRows = ref([]);
 /** Dialog tambah atau ubah. */
 const form = reactive({
   visible: false,
@@ -139,6 +141,7 @@ const form = reactive({
   required: true,
   active: true,
   maps: [],
+  jenisDokumenKode: '',
 });
 
 /** Label strategi sumber. */
@@ -183,7 +186,7 @@ const filteredRows = computed(() => {
     if (filterGroup.value && row.group_nama !== filterGroup.value) return false;
     if (filterSource.value && row.source_mode !== filterSource.value) return false;
     if (!q) return true;
-    const blob = [row.nama, row.kode, row.group_nama, sourceLabel(row.source_mode), mapText(row)].join(' ').toLowerCase();
+    const blob = [row.nama, row.kode, row.group_nama, row.jenis_dokumen_nama, sourceLabel(row.source_mode), mapText(row)].join(' ').toLowerCase();
     return blob.includes(q);
   });
   const field = sortField.value || 'nama';
@@ -289,9 +292,9 @@ function exportCsv() {
   exporting.value = true;
   try {
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['Kode', 'Nama', 'Kelompok', 'Strategi', 'Wajib', 'Sampul', 'Pemetaan'];
+    const head = ['Kode', 'Nama', 'Kelompok', 'Strategi', 'Jenis dokumen', 'Wajib', 'Sampul', 'Pemetaan'];
     const lines = filteredRows.value.map((r) =>
-      [r.kode, r.nama, r.group_nama, sourceLabel(r.source_mode), r.default_required ? 'Ya' : 'Tidak', ENVELOPE_LABEL[r.submission_envelope] || '', mapText(r)]
+      [r.kode, r.nama, r.group_nama, sourceLabel(r.source_mode), r.jenis_dokumen_nama, r.default_required ? 'Ya' : 'Tidak', ENVELOPE_LABEL[r.submission_envelope] || '', mapText(r)]
         .map(esc)
         .join(','),
     );
@@ -312,6 +315,16 @@ function exportCsv() {
 const formGroupOptions = computed(() => formGroups.value.map((g) => ({ label: g.nama, value: g.tender_requirement_group_id })));
 /** Opsi jenis kelengkapan pada peta. */
 const vendorTypeOptions = computed(() => vendorTypes.value.map((t) => ({ label: t.nama, value: t.vendor_requirement_type_id })));
+/** Strategi ini memakai berkas, sehingga boleh ditautkan ke jenis dokumen. */
+const butuhJenisDokumen = computed(() => form.sourceMode === 'profile_or_upload' || form.sourceMode === 'tender_upload');
+/** Pilihan jenis dokumen: nama tampil, kode yang disimpan. */
+const jenisDokumenPilihan = computed(() =>
+  jenisDokumenRows.value.map((row) => ({ label: row.jenis_dokumen_nama, value: row.jenis_dokumen_kode })),
+);
+/** Nama jenis dokumen yang sedang dipilih. */
+const jenisDokumenLabel = computed(
+  () => jenisDokumenPilihan.value.find((o) => o.value === form.jenisDokumenKode)?.label || '—',
+);
 /** Opsi strategi pada form. */
 const formSourceOptions = [
   { label: 'Dari profil', value: 'profile_only' },
@@ -351,6 +364,7 @@ const formSummary = computed(() => [
   { icon: 'pi pi-tag', label: 'Kode', value: form.kode || '—' },
   { icon: 'pi pi-file', label: 'Nama', value: form.nama || '—' },
   { icon: 'pi pi-link', label: 'Strategi', value: sourceLabel(form.sourceMode) },
+  { icon: 'pi pi-file', label: 'Jenis dokumen', value: butuhJenisDokumen.value ? jenisDokumenLabel.value : '—' },
 ]);
 
 /** Kosongkan lalu buka dialog baru. */
@@ -366,6 +380,7 @@ function openCreate() {
   form.required = true;
   form.active = true;
   form.maps = [];
+  form.jenisDokumenKode = '';
   form.visible = true;
 }
 
@@ -385,6 +400,7 @@ function openEdit(row) {
     vendor_requirement_type_id: m.vendor_requirement_type_id,
     match_operator: m.match_operator || 'all',
   }));
+  form.jenisDokumenKode = row.jenis_dokumen_kode || '';
   form.visible = true;
 }
 
@@ -416,6 +432,7 @@ async function saveForm() {
       default_required: form.required,
       submission_envelope: form.envelope,
       is_active: form.active,
+      jenis_dokumen_kode: butuhJenisDokumen.value ? form.jenisDokumenKode || null : null,
     });
     const typeId = saved.result?.tender_requirement_type_id || form.id;
     if (form.sourceMode !== 'tender_upload' && typeId) {
@@ -434,7 +451,20 @@ async function saveForm() {
   }
 }
 
-onMounted(loadRows);
+/** Muat jenis dokumen yang boleh dipakai persyaratan unggah. */
+async function loadJenisDokumen() {
+  try {
+    const res = await module(MODULE_ID, 'jenis_dokumen', 'list', {});
+    jenisDokumenRows.value = Array.isArray(res.result) ? res.result : (res.result?.result ?? []);
+  } catch {
+    jenisDokumenRows.value = [];
+  }
+}
+
+onMounted(() => {
+  loadRows();
+  loadJenisDokumen();
+});
 </script>
 
 <template>
@@ -595,6 +625,9 @@ onMounted(loadRows);
                   <Tag :value="sourceLabel(data.source_mode)" :severity="sourceSeverity(data.source_mode)" />
                 </template>
               </Column>
+              <Column field="jenis_dokumen_nama" header="Jenis dokumen" sortable style="min-width: 11rem">
+                <template #body="{ data }">{{ data.jenis_dokumen_nama || '—' }}</template>
+              </Column>
               <Column header="Wajib" style="width: 6rem">
                 <template #body="{ data }">{{ data.default_required ? 'Ya' : 'Tidak' }}</template>
               </Column>
@@ -690,6 +723,21 @@ onMounted(loadRows);
           <div class="afd-field">
             <label for="mp-sumber">Strategi sumber <span class="afd-req">*</span></label>
             <Select input-id="mp-sumber" v-model="form.sourceMode" :options="formSourceOptions" option-label="label" option-value="value" size="small" class="w-full" />
+          </div>
+          <div v-if="butuhJenisDokumen" class="afd-field">
+            <label for="mp-jenis-dokumen">Jenis dokumen</label>
+            <Select
+              input-id="mp-jenis-dokumen"
+              v-model="form.jenisDokumenKode"
+              :options="jenisDokumenPilihan"
+              option-label="label"
+              option-value="value"
+              placeholder="Pilih jenis dokumen"
+              filter
+              show-clear
+              size="small"
+              class="w-full"
+            />
           </div>
           <div class="afd-field">
             <label for="mp-sampul">Sampul</label>

@@ -2,6 +2,17 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-10-31 — kode pengikat kelengkapan dan persyaratan
+
+### Added
+
+- Kolom `jenis_dokumen_kode` dan seed katalog dari dokumen vendor (NIB, KTP perseorangan) sampai dokumen penawaran dan dokumen proses. Skrip `471_md_jenis_dokumen_kode_dan_seed.sql`.
+- Form menampilkan kode. Flag baku: `kelengkapan-vendor`, `persyaratan-tender`, `dokumen-pengadaan`.
+
+### Changed
+
+- Hapus jenis atau ganti kode ditolak bila kode masih dipakai kelengkapan atau persyaratan.
+
 ## 2026-10-23 — layout list seperti stage-pengumuman
 
 ### Changed

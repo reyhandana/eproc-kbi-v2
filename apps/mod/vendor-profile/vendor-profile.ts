@@ -13,7 +13,7 @@ import {
     type Ctx,
 } from '../_shared/eprocVendorService.js';
 
-/** Handler profil perusahaan penyedia — data milik akun + dialog NIB. */
+/** Handler profil perusahaan penyedia — data milik akun. */
 export async function handle(
     knex: Knex,
     ctx: Ctx,

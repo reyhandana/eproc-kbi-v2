@@ -4,8 +4,8 @@
 -- Schema target: DB_PG_SCHEMA di apps/api/.env (v_schema_default: eproc)
 -- Prasyarat: schema + fw_users
 --
--- md_jenis_dokumen       : kriteria/nama + keterangan
--- md_jenis_dokumen_flag  : one-to-many; kode flag (nanti ke modul/tahap)
+-- md_jenis_dokumen       : kode + nama + keterangan, diisolasi instansi_id
+-- md_jenis_dokumen_flag  : one-to-many; kode flag (kelengkapan / persyaratan / proses)
 --                          + jenis_dokumen_required mengikuti flag
 --
 -- Idempoten: CREATE IF NOT EXISTS / cek pg_constraint
@@ -32,7 +32,7 @@ BEGIN
         $sql$
         CREATE TABLE IF NOT EXISTS %I.md_jenis_dokumen (
             jenis_dokumen_id          UUID NOT NULL DEFAULT gen_random_uuid(),
-            tenant_id                 UUID NOT NULL,
+            instansi_id               UUID NOT NULL,
             jenis_dokumen_nama        VARCHAR(255) NOT NULL,
             jenis_dokumen_keterangan  VARCHAR(512) NULL,
             created_by                VARCHAR(50) NULL,
@@ -48,7 +48,7 @@ BEGIN
         $sql$
         CREATE TABLE IF NOT EXISTS %I.md_jenis_dokumen_flag (
             jenis_dokumen_flag_id     UUID NOT NULL DEFAULT gen_random_uuid(),
-            tenant_id                 UUID NOT NULL,
+            instansi_id               UUID NOT NULL,
             jenis_dokumen_id          UUID NOT NULL,
             jenis_dokumen_flag        VARCHAR(64) NOT NULL,
             jenis_dokumen_required    BOOLEAN NOT NULL DEFAULT false,
@@ -86,7 +86,7 @@ BEGIN
         SELECT 1 FROM pg_constraint WHERE conname = 'uk_md_jenis_dokumen_tenant_nama' AND conrelid = v_rel
     ) THEN
         EXECUTE format(
-            'ALTER TABLE %I.md_jenis_dokumen ADD CONSTRAINT uk_md_jenis_dokumen_tenant_nama UNIQUE (tenant_id, jenis_dokumen_nama)',
+            'ALTER TABLE %I.md_jenis_dokumen ADD CONSTRAINT uk_md_jenis_dokumen_tenant_nama UNIQUE (instansi_id, jenis_dokumen_nama)',
             v_schema
         );
     END IF;
@@ -154,12 +154,12 @@ BEGIN
 
     EXECUTE format(
         $sql$ CREATE INDEX IF NOT EXISTS idx_md_jenis_dokumen_tenant
-            ON %I.md_jenis_dokumen (tenant_id, jenis_dokumen_nama) $sql$,
+            ON %I.md_jenis_dokumen (instansi_id, jenis_dokumen_nama) $sql$,
         v_schema
     );
     EXECUTE format(
         $sql$ CREATE INDEX IF NOT EXISTS idx_md_jenis_dokumen_flag_lookup
-            ON %I.md_jenis_dokumen_flag (tenant_id, jenis_dokumen_flag) $sql$,
+            ON %I.md_jenis_dokumen_flag (instansi_id, jenis_dokumen_flag) $sql$,
         v_schema
     );
 

@@ -6,7 +6,20 @@ import { errValidate } from './fwUserFacingErrors.js';
 import type { EprocCtx } from './eprocTenant.js';
 import { completeTask } from './eprocWorkflowEngine.js';
 import { WF_TABLE, WF_MSG } from './eprocWorkflowTypes.js';
-import { assertReviewDecision, activationBlocked, reviewStatusFor, verifiedCompletion } from './eprocVendorRequirementRules.js';
+import {
+    assertReviewDecision,
+    activationBlocked,
+    aktivasiDitahanWajib,
+    evaluateOnboarding,
+    parsePeriodKey,
+    requirementInstanceKey,
+    resolveBerlakuTipe,
+    reviewStatusFor,
+    type KelengkapanCatalogRow,
+    type KelengkapanDoc,
+    type KelengkapanFacts,
+    type OnboardingEvaluation,
+} from './eprocVendorRequirementRules.js';
 
 /** Kategori dokumen lama ke kode jenis katalog. */
 const KATEGORI_KODE: Record<string, string> = {
@@ -15,6 +28,7 @@ const KATEGORI_KODE: Record<string, string> = {
     izin: 'IZIN',
     pajak: 'LAP_PAJAK',
     keuangan: 'LAP_KEUANGAN',
+    ktp: 'KTP',
 };
 
 /** Status versi saat penyedia menyimpan (draft) atau pengadaan mengisi (langsung disetujui). */
@@ -41,33 +55,37 @@ export async function stampNewDokumenVersion(
     if (!(await knex.schema.hasTable('vendor_requirement'))) return;
     let typeId = String(input.typeId ?? '').trim();
     let repeatable = false;
+    let validityType = 'NONE';
     if (typeId) {
         const picked = (await knex('vendor_requirement_type')
             .where({ vendor_requirement_type_id: typeId, instansi_id: input.instansiId })
-            .first('vendor_requirement_type_id', 'is_repeatable')) as
-            | { vendor_requirement_type_id?: string; is_repeatable?: boolean }
+            .first('vendor_requirement_type_id', 'is_repeatable', 'validity_type')) as
+            | { vendor_requirement_type_id?: string; is_repeatable?: boolean; validity_type?: string }
             | undefined;
         if (!picked?.vendor_requirement_type_id) return;
         typeId = picked.vendor_requirement_type_id;
         repeatable = Boolean(picked.is_repeatable);
+        validityType = String(picked.validity_type ?? 'NONE');
     } else {
         const kode = KATEGORI_KODE[input.kategori];
         if (!kode) return;
         const type = (await knex('vendor_requirement_type')
             .where({ instansi_id: input.instansiId, kode })
-            .first('vendor_requirement_type_id', 'is_repeatable')) as
-            | { vendor_requirement_type_id?: string; is_repeatable?: boolean }
+            .first('vendor_requirement_type_id', 'is_repeatable', 'validity_type')) as
+            | { vendor_requirement_type_id?: string; is_repeatable?: boolean; validity_type?: string }
             | undefined;
         if (!type?.vendor_requirement_type_id) return;
         typeId = type.vendor_requirement_type_id;
         repeatable = Boolean(type.is_repeatable);
+        validityType = String(type.validity_type ?? 'NONE');
     }
     const docId = String(row.vendor_dokumen_id ?? '');
+    const periodKey = parsePeriodKey(row.period_key) ?? parsePeriodKey(row.vendor_dokumen_keterangan);
     const reqId = await ensureRequirement(knex, {
         instansiId: input.instansiId,
         vendorId: input.vendorId,
         typeId,
-        instanceKey: repeatable && docId ? docId : null,
+        instanceKey: requirementInstanceKey(validityType, repeatable, docId, periodKey),
         userId: String(row.created_by ?? ''),
     });
     const maxRow = (await knex('vendor_dokumen').where({ vendor_requirement_id: reqId }).max({ v: 'versi' }).first()) as
@@ -123,6 +141,7 @@ async function ensureRequirement(
 /** Kode jenis katalog ke kategori dokumen yang sudah ada. */
 const KODE_KATEGORI: Record<string, string> = {
     NIB: 'nib',
+    KTP: 'ktp',
     AKTA_PENDIRIAN: 'akta',
     AKTA_PERUBAHAN: 'akta',
     AKTA_AHU: 'akta',
@@ -154,15 +173,18 @@ async function ensureComplianceWorkflow(knex: Knex, ctx: EprocCtx, input: { inst
         await startApproval(knex, ctx, {
             tipeDokumen: 'vendor_compliance',
             dokumenId: input.vendorId,
+            instansi_id: input.instansiId,
             snapshot: { vendor_id: input.vendorId },
         });
     } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        // Akun penyedia tidak punya jabatan internal; pengajuan tetap jalan bila alur tidak bisa dibuka.
         const skip =
             msg.includes(WF_MSG.NO_DEFINITION) ||
             msg.includes(WF_MSG.NO_PUBLISHED) ||
             msg.includes(WF_MSG.ACTIVE_EXISTS) ||
-            msg.includes(WF_MSG.ASSIGNEE_MISSING);
+            msg.includes(WF_MSG.ASSIGNEE_MISSING) ||
+            msg.includes('penempatan jabatan aktif');
         if (!skip) throw err;
     }
 }
@@ -174,7 +196,7 @@ async function ensureComplianceWorkflow(knex: Knex, ctx: EprocCtx, input: { inst
 export async function createPendingVersionFromBid(
     knex: Knex,
     ctx: EprocCtx,
-    input: { instansiId: string; vendorId: string; tenderRequirementTypeId: string; url: string; nama: string | null },
+    input: { instansiId: string; vendorId: string; tenderRequirementTypeId: string; url: string; nama: string | null; periodKey?: string | null },
 ): Promise<string | null> {
     if (!(await knex.schema.hasTable('tender_requirement_type'))) return null;
     if (!(await knex.schema.hasColumn('vendor_dokumen', 'review_status'))) return null;
@@ -186,8 +208,8 @@ export async function createPendingVersionFromBid(
         .join('vendor_requirement_type as v', 'v.vendor_requirement_type_id', 'm.vendor_requirement_type_id')
         .where({ 'm.tender_requirement_type_id': input.tenderRequirementTypeId, 'm.instansi_id': input.instansiId })
         .orderBy('m.match_operator', 'asc')
-        .first('v.vendor_requirement_type_id', 'v.kode', 'v.nama', 'v.is_repeatable')) as
-        | { vendor_requirement_type_id: string; kode: string; nama: string; is_repeatable: boolean }
+        .first('v.vendor_requirement_type_id', 'v.kode', 'v.nama', 'v.is_repeatable', 'v.validity_type')) as
+        | { vendor_requirement_type_id: string; kode: string; nama: string; is_repeatable: boolean; validity_type?: string }
         | undefined;
     if (!map) return null;
     const docId = randomUUID();
@@ -195,14 +217,14 @@ export async function createPendingVersionFromBid(
         instansiId: input.instansiId,
         vendorId: input.vendorId,
         typeId: map.vendor_requirement_type_id,
-        instanceKey: map.is_repeatable ? docId : null,
+        instanceKey: requirementInstanceKey(String(map.validity_type ?? 'NONE'), Boolean(map.is_repeatable), docId, input.periodKey ?? null),
         userId: ctx.userId,
     });
     const maxRow = (await knex('vendor_dokumen').where({ vendor_requirement_id: reqId }).max({ v: 'versi' }).first()) as
         | { v?: string | number | null }
         | undefined;
     const nextVersi = Number(maxRow?.v ?? 0) + 1;
-    await knex('vendor_dokumen').insert({
+    const bidRow: Record<string, unknown> = {
         vendor_dokumen_id: docId,
         instansi_id: input.instansiId,
         vendor_id: input.vendorId,
@@ -218,7 +240,10 @@ export async function createPendingVersionFromBid(
         updated_by: ctx.userId,
         created_at: knex.fn.now(),
         updated_at: knex.fn.now(),
-    });
+    };
+    const periodKey = parsePeriodKey(input.periodKey);
+    if (periodKey && (await knex.schema.hasColumn('vendor_dokumen', 'period_key'))) bidRow.period_key = periodKey;
+    await knex('vendor_dokumen').insert(bidRow);
     await pointRequirementAtVersion(knex, {
         vendor_requirement_id: reqId,
         vendor_dokumen_id: docId,
@@ -326,15 +351,18 @@ export async function promoteDokumenAndStartReview(
         await startApproval(knex, ctx, {
             tipeDokumen: 'vendor_compliance',
             dokumenId: input.vendorId,
+            instansi_id: input.instansiId,
             snapshot: { vendor_id: input.vendorId },
         });
     } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        // Akun penyedia tidak punya jabatan internal; pengajuan tetap jalan bila alur tidak bisa dibuka.
         const skip =
             msg.includes(WF_MSG.NO_DEFINITION) ||
             msg.includes(WF_MSG.NO_PUBLISHED) ||
             msg.includes(WF_MSG.ACTIVE_EXISTS) ||
-            msg.includes(WF_MSG.ASSIGNEE_MISSING);
+            msg.includes(WF_MSG.ASSIGNEE_MISSING) ||
+            msg.includes('penempatan jabatan aktif');
         if (!skip) throw err;
     }
 }
@@ -385,51 +413,173 @@ export async function decideVendorDokumenReview(
     });
 }
 
+/** Satu baris katalog database menjadi baris mesin. */
+function catalogFromDb(row: Record<string, unknown>): KelengkapanCatalogRow {
+    const kode = String(row.kode ?? '');
+    return {
+        kode,
+        nama: String(row.nama ?? kode),
+        groupKode: String(row.group_kode ?? 'LEGAL'),
+        inputType: String(row.input_type ?? 'form'),
+        validityType: String(row.validity_type ?? 'NONE'),
+        berlakuTipe: resolveBerlakuTipe(kode, row.berlaku_tipe),
+        onboarding: Boolean(row.is_onboarding_required),
+        counted: row.is_counted !== false,
+        critical: Boolean(row.is_critical),
+        perluReview: row.perlu_review !== false && String(row.input_type ?? '') !== 'form',
+        active: row.is_active !== false,
+        profileMinCount: Number(row.profile_min_count ?? 0) || 0,
+    };
+}
+
+/** Evaluasi onboarding satu penyedia dari katalog dan data yang tersimpan. */
+export async function loadOnboardingEvaluation(
+    knex: Knex,
+    input: { instansiId: string; vendorId: string },
+): Promise<OnboardingEvaluation> {
+    const emptyFacts: KelengkapanFacts = {
+        vendorTipe: 'badan',
+        nama: '',
+        npwp: '',
+        hasKategori: false,
+        email: '',
+        telp: '',
+        hasBidang: false,
+        picOk: false,
+        alamatOk: false,
+        pengurusOk: false,
+        kbliCount: 0,
+        hasNib: false,
+        bankCount: 0,
+        pengalamanCount: 0,
+    };
+    if (!(await knex.schema.hasTable('vendor_requirement_type'))) {
+        return evaluateOnboarding([], emptyFacts, []);
+    }
+    const vendor = (await knex('vendor').where({ vendor_id: input.vendorId }).first()) as Record<string, unknown> | undefined;
+    const detail = (await knex.schema.hasTable('vendor_detail'))
+        ? ((await knex('vendor_detail').where({ vendor_id: input.vendorId }).first()) as Record<string, unknown> | undefined)
+        : undefined;
+    const hasBerlaku = await knex.schema.hasColumn('vendor_requirement_type', 'berlaku_tipe');
+    const typeCols = [
+        't.kode',
+        't.nama',
+        't.input_type',
+        't.validity_type',
+        't.is_onboarding_required',
+        't.is_counted',
+        't.is_critical',
+        't.perlu_review',
+        't.is_active',
+        'g.kode as group_kode',
+    ];
+    if (hasBerlaku) typeCols.push('t.berlaku_tipe');
+    if (await knex.schema.hasColumn('vendor_requirement_type', 'profile_min_count')) {
+        typeCols.push('t.profile_min_count');
+    }
+    const types = (await knex('vendor_requirement_type as t')
+        .leftJoin('vendor_requirement_group as g', 'g.vendor_requirement_group_id', 't.vendor_requirement_group_id')
+        .where({ 't.instansi_id': input.instansiId, 't.is_active': true })
+        .select(typeCols)) as Record<string, unknown>[];
+    const hasPeriod = await knex.schema.hasColumn('vendor_dokumen', 'period_key');
+    const canJoinType = await knex.schema.hasColumn('vendor_dokumen', 'requirement_type_id');
+    const docQuery = knex('vendor_dokumen as d').where('d.vendor_id', input.vendorId);
+    const docRows = (
+        canJoinType
+            ? await docQuery
+                  .leftJoin('vendor_requirement_type as t', 't.vendor_requirement_type_id', 'd.requirement_type_id')
+                  .select('d.*', 't.kode as jenis_kode')
+            : await docQuery.select('d.*')
+    ) as Record<string, unknown>[];
+    const docs: KelengkapanDoc[] = docRows.map((row) => ({
+        kode: String(row.jenis_kode ?? ''),
+        kategori: String(row.vendor_dokumen_kategori ?? ''),
+        periodKey: hasPeriod ? parsePeriodKey(row.period_key) ?? parsePeriodKey(row.vendor_dokumen_keterangan) : parsePeriodKey(row.vendor_dokumen_keterangan),
+        nomor: String(row.vendor_dokumen_nomor ?? '') || null,
+        hasFile: String(row.vendor_dokumen_url ?? '').trim() !== '',
+        reviewStatus: String(row.review_status ?? 'draft'),
+        berlakuSampai: row.vendor_dokumen_berlaku_sampai ? String(row.vendor_dokumen_berlaku_sampai).slice(0, 10) : null,
+        approvedVersion: String(row.review_status ?? '') === 'approved',
+        hasRequirementType: Boolean(row.requirement_type_id),
+    }));
+    const users = (await knex.schema.hasTable('vendor_user'))
+        ? ((await knex('vendor_user as vu')
+              .join('fw_users as u', 'u.user_id', 'vu.user_id')
+              .where('vu.vendor_id', input.vendorId)
+              .select('u.nama', 'u.email', 'u.no_hp')) as Record<string, unknown>[])
+        : [];
+    const alamat = (await knex.schema.hasTable('vendor_alamat'))
+        ? ((await knex('vendor_alamat').where({ vendor_id: input.vendorId })) as Record<string, unknown>[])
+        : [];
+    const pengurus = (await knex.schema.hasTable('vendor_pengurus'))
+        ? ((await knex('vendor_pengurus').where({ vendor_id: input.vendorId }).select('nama')) as Record<string, unknown>[])
+        : [];
+    const bankCount = (await knex.schema.hasTable('vendor_bank'))
+        ? Number(
+              (
+                  (await knex('vendor_bank').where({ vendor_id: input.vendorId }).count({ c: '*' }).first()) as
+                      | { c?: unknown }
+                      | undefined
+              )?.c ?? 0,
+          )
+        : 0;
+    const pengalamanCount = (await knex.schema.hasTable('vendor_pengalaman'))
+        ? Number(
+              (
+                  (await knex('vendor_pengalaman').where({ vendor_id: input.vendorId }).count({ c: '*' }).first()) as
+                      | { c?: unknown }
+                      | undefined
+              )?.c ?? 0,
+          )
+        : 0;
+    const kantor = alamat.find((row) => ['kantor', 'utama'].includes(String(row.vendor_alamat_tipe ?? ''))) ?? alamat[0];
+    const kbli = detail?.vendor_kbli;
+    const kbliCount = Array.isArray(kbli) ? kbli.filter((item) => String(item ?? '').trim() !== '').length : 0;
+    const kategori = vendor?.vendor_kategori;
+    const facts: KelengkapanFacts = {
+        vendorTipe: String(vendor?.vendor_tipe ?? 'badan') === 'perorangan' ? 'perorangan' : 'badan',
+        nama: String(vendor?.vendor_nama ?? ''),
+        npwp: String(vendor?.vendor_npwp ?? ''),
+        hasKategori: Array.isArray(kategori) ? kategori.length > 0 : String(kategori ?? '').trim() !== '',
+        email: String(vendor?.vendor_email ?? ''),
+        telp: String(vendor?.vendor_telp ?? ''),
+        hasBidang: String(detail?.vendor_bidang_usaha ?? '').trim() !== '',
+        picOk: users.some((row) => String(row.nama ?? '').trim() && (String(row.email ?? '').trim() || String(row.no_hp ?? '').trim())),
+        alamatOk: Boolean(
+            kantor &&
+                String(kantor.jalan ?? '').trim() &&
+                String(kantor.provinsi ?? '').trim() &&
+                (String(kantor.kabupaten ?? '').trim() || String(kantor.kota ?? '').trim()),
+        ),
+        pengurusOk: pengurus.some((row) => String(row.nama ?? '').trim()),
+        kbliCount,
+        hasNib: docs.some((doc) => (doc.kode === 'NIB' || doc.kategori === 'nib') && /^\d{13}$/.test(String(doc.nomor ?? '')) && doc.hasFile),
+        bankCount,
+        pengalamanCount,
+    };
+    return evaluateOnboarding(types.map(catalogFromDb), facts, docs);
+}
+
+/** Aktivasi ditolak bila masih ada kelengkapan wajib yang belum disetujui. */
+export async function assertSemuaWajibDisetujui(
+    knex: Knex,
+    input: { instansiId: string; vendorId: string },
+): Promise<void> {
+    if (!(await knex.schema.hasTable('vendor_requirement_type'))) return;
+    const result = await loadOnboardingEvaluation(knex, input);
+    const reason = aktivasiDitahanWajib(result);
+    if (reason) throw errValidate(reason);
+}
+
 /** Aktivasi pertama ditolak bila persen terverifikasi atau item kritis belum cukup. */
 export async function assertFirstActivationAllowed(
     knex: Knex,
     input: { instansiId: string; vendorId: string; minimum: number },
 ): Promise<void> {
     if (!(await knex.schema.hasTable('vendor_requirement_type'))) return;
-    const vendor = (await knex('vendor').where({ vendor_id: input.vendorId }).first()) as
-        | { vendor_npwp?: string }
-        | undefined;
-    const npwpOk = String(vendor?.vendor_npwp ?? '').replace(/\D/g, '').length >= 15;
-    const types = (await knex('vendor_requirement_type').where({
-        instansi_id: input.instansiId,
-        is_active: true,
-    })) as Array<Record<string, unknown>>;
-    const reqs = (await knex.schema.hasTable('vendor_requirement'))
-        ? ((await knex('vendor_requirement').where({ vendor_id: input.vendorId })) as Array<Record<string, unknown>>)
-        : [];
-    const items = [];
-    for (const type of types) {
-        const typeId = String(type.vendor_requirement_type_id);
-        const mine = reqs.filter((r) => String(r.vendor_requirement_type_id) === typeId);
-        let approved = false;
-        for (const req of mine) {
-            const vid = String(req.approved_version_id ?? '');
-            if (!vid) continue;
-            const doc = (await knex('vendor_dokumen').where({ vendor_dokumen_id: vid }).first()) as
-                | { vendor_dokumen_berlaku_sampai?: string | null; review_status?: string }
-                | undefined;
-            if (!doc || doc.review_status !== 'approved') continue;
-            const until = doc.vendor_dokumen_berlaku_sampai ? new Date(doc.vendor_dokumen_berlaku_sampai) : null;
-            if (until && !Number.isNaN(until.getTime()) && until.getTime() < Date.now()) continue;
-            approved = true;
-        }
-        if (!approved && String(type.kode) === 'NPWP' && String(type.input_type) === 'form') approved = npwpOk;
-        items.push({
-            kode: String(type.kode),
-            weight: Number(type.default_weight ?? 1),
-            counted: Boolean(type.is_counted),
-            critical: Boolean(type.is_critical),
-            applicable: true,
-            approvedUsable: approved,
-        });
-    }
-    const result = verifiedCompletion(items);
-    const reason = activationBlocked(result.percent, input.minimum, result.criticalMissing);
+    const result = await loadOnboardingEvaluation(knex, input);
+    const percent = result.verifiedPercent ?? 0;
+    const reason = activationBlocked(percent, input.minimum, result.criticalMissing);
     if (reason) throw errValidate(reason);
 }
 
@@ -465,10 +615,9 @@ export async function completeVendorComplianceStep(
     });
     let next = String(vendor.vendor_status ?? 'pending');
     if (!wasActive && (result.outcome === 'APPROVED' || result.outcome === 'VERIFIED')) {
-        await assertFirstActivationAllowed(knex, {
+        await assertSemuaWajibDisetujui(knex, {
             instansiId: input.instansiId,
             vendorId: input.vendorId,
-            minimum: input.minimum,
         });
         next = 'active';
     } else if (!wasActive && (result.instance_status === 'REJECTED' || result.outcome === 'REJECTED')) {

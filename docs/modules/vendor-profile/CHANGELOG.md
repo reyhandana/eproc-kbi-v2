@@ -1,9 +1,29 @@
 # Changelog: vendor-profile
 
+## 2026-10-31
+
+### Fixed
+
+- Ajukan verifikasi tidak lagi ditolak karena akun penyedia tidak memiliki penempatan jabatan.
+
+### Changed
+
+- Nilai yang berubah (misalnya nama) menampilkan teks kecil **Diubah** setelah simpan draf, dan **Dalam Peninjauan** setelah diajukan. Perubahan lewat akun staf ikut ditandai sampai ada persetujuan baru.
+- Versi dokumen yang masih draf memakai keterangan yang sama; peninjauan baru dimulai saat pengajuan, bukan saat simpan draf.
+- Perbaikan: tanda **Dalam Peninjauan** identitas hilang setelah persetujuan kepatuhan (`audit finalize` aktif), termasuk jejak audit lama yang hanya menyimpan status.
+- Persen **kelengkapan data** di ringkasan profil memuat **Pembayaran** dan **Pengalaman** (katalog `vendor_requirement_type.profile_min_count`, skrip `479`); syarat ajuan verifikasi dan ambang kepatuhan tetap tanpa keduanya. Checklist sidebar dan ringkasan menampilkan centang hijau bila rekening atau pengalaman sudah terisi.
+- Minimum **pajak** dan **keuangan** (3 bulan berbeda) juga dari `profile_min_count` (skrip `480`), bukan angka tetap di kode. Dua berkas pada bulan yang sama tetap satu slot.
+- Langkah PIC tidak tampil untuk penyedia perorangan.
+- Keterangan tabel kosong memakai ikon kotak.
+
 ## 2026-10-30
 
 ### Changed
 
+- **Ubah Data** selalu membuka `vendor-profile-edit` dengan `initial_tab` bagian yang sedang terbuka, termasuk NIB. Dialog `NibEditDialog` dihapus.
+- Dari Legalitas → Akta, **Ubah Data** meminta konfirmasi lalu membuka (atau memindahkan) form pada tab Akta. Di dalam form, ubah baris Akta tidak menampilkan konfirmasi lagi.
+- Ikon gedung di kartu nama diganti avatar (logo penyedia, atau inisial bila logo belum ada).
+- Tombol Ubah per bagian digabung menjadi satu **Ubah Data** di kartu nama. Target mengikuti langkah sidebar dan tab Legalitas/Laporan yang sedang terbuka. Di Ringkasan tombol disembunyikan.
 - Status tiap dokumen mengikuti tinjauan versi. Panel riwayat menampilkan siapa memutuskan, kapan, dan catatannya.
 - Status NIB menampilkan status dokumen, bukan status penyedia.
 

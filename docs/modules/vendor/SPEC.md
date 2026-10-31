@@ -14,7 +14,7 @@ Modul ini adalah SSOT data vendor yang dibaca modul undangan/paket/kontrak lewat
 
 ### Manajemen Vendor — cakupan daftar (2026-10-23)
 
-`vendor_list` menampilkan **`active` / `deactivated` / `blacklisted`**, plus **`pending`** bila `verification_model` = `drt_simple` atau `compliance_review` (registrasi/admin/usulan yang sudah diajukan — tempat **Verifikasi Kepatuhan**). Model **`staged_onboarding`**: `pending` hanya di **Onboarding Vendor** (`vendor-approval`). **`draft` / `rejected`** usulan tetap di **Usulan Vendor** (`vendor_sumber = usulan`). KPI Nonaktif = `deactivated`. Entry baru → **`vendor-usulan-edit`**. Kolom `vendor_sumber`: `usulan` | `registrasi` | `admin`.
+`vendor_list` menampilkan **`active` / `deactivated` / `blacklisted`**, plus **`pending`** bila `verification_model` = `drt_simple` atau `compliance_review` (registrasi/admin/usulan yang sudah diajukan — tempat **Verifikasi Kepatuhan**). Kolom kelengkapan (`kelengkapan_persen`) dihitung dari mesin onboarding yang sama dengan profil, termasuk berkas periode pajak dan keuangan. Model **`staged_onboarding`**: `pending` hanya di **Onboarding Vendor** (`vendor-approval`). **`draft` / `rejected`** usulan tetap di **Usulan Vendor** (`vendor_sumber = usulan`). KPI Nonaktif = `deactivated`. Entry baru → **`vendor-usulan-edit`**. Kolom `vendor_sumber`: `usulan` | `registrasi` | `admin`.
 
 ## Model verifikasi (2026-10-05)
 
@@ -68,7 +68,7 @@ Untuk user ber-group `vendor`: resolve `vendor_id` dari `vendor_user` berdasarka
 
 ### Entry bertab & daftar/detail standar
 
-Tambah/ubah penyedia dibuka sebagai tab penuh modul `vendor-profile-edit`. Penyedia memakai aksi `vendor_*` (masuk tinjauan). Tim pengadaan memakai aksi `staff_*` (langsung tersimpan, versi dan riwayat tetap ada).
+Daftar tetap di modul ini. Detail satu penyedia dibuka sebagai tab `vendor-profile-view` (`useVendorProfileView`). Tambah/ubah dibuka sebagai tab penuh modul `vendor-profile-edit`. Penyedia memakai aksi `vendor_*` (masuk tinjauan). Tim pengadaan memakai aksi `staff_*` (langsung tersimpan, versi dan riwayat tetap ada).
 
 ### Update profil (`vendor_update`)
 
@@ -170,7 +170,8 @@ Kolom kunci: Tech Spec §6.1; audit `created_by` / `updated_by` / `approved_by` 
 | `fw-notifikasi` | tulis peristiwa | Status verifikasi, tiket (Task 2+) |
 | `_shared` | baca | `eprocFlags`, `eprocTenant`, error user-facing |
 | `vendor-user` | tulis silang | Admin pairing lintas vendor lewat modul `vendor-user` (tabel `vendor_user` yang sama); tab PIC di `vendor-edit` tetap untuk entry per vendor |
-| `vendor-blacklist` | tulis silang | Layar daftar hitam menulis `vendor_blacklist` + status penyedia; modul ini hanya membuka tab itu |
+| `vendor-blacklist` | tulis silang | Layar daftar hitam menulis `vendor_blacklist` + status penyedia; profil membuka tab itu |
+| `vendor-profile-view` | baca / aksi profil | Tab detail; event `fw:vendor-saved` memuat ulang daftar |
 
 Tidak boleh: impor handler modul lain; `module('modul-lain', …)` dari Vue.
 
@@ -228,4 +229,5 @@ Task 2: notifikasi opsional lewat `eprocNotify` pada verifikasi, blacklist, dan 
 - Dashboard portal beranda vendor penuh (FSD-9.7) — ringkas di UI modul / fase dashboard
 - Membuat tabel `paket` / `usulan`
 - Layar daftar hitam (jenis, bukti, cabut) — modul `vendor-blacklist`. Aksi `vendor_blacklist` di modul ini tetap ada.
+- Layar detail satu penyedia — modul `vendor-profile-view`. Aksi `vendor_get` di modul ini tetap ada untuk kompatibilitas.
 - Mode blacklist ber-approval + assign group `approver` (fase berikutnya)

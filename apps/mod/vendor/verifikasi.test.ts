@@ -8,6 +8,7 @@ import {
     evaluateComplianceDecision,
     hasCriticalIdentitasChange,
     mapOnboardingDecision,
+    vendorUbahMarks,
 } from '../_shared/eprocVendorHelpers.js';
 
 /** Semua butir kepatuhan tercentang. */
@@ -79,5 +80,72 @@ describe('kebijakan edit penyedia Aktif', () => {
         assert.doesNotThrow(() => assertVendorEditable('active', true));
         assert.throws(() => assertVendorEditable('pending', false, true));
         assert.throws(() => assertVendorEditable('blacklisted', true, true));
+    });
+});
+
+describe('vendorUbahMarks', () => {
+    const dasar = { aksi: 'insert', waktu: '2026-01-01T00:00:00.000Z', sebelum: null, sesudah: { vendor_nama: 'PT A', vendor_email: 'a@x.id' } };
+
+    it('nama yang disimpan draf bertanda Diubah; isian yang sama tidak', () => {
+        const marks = vendorUbahMarks(
+            [dasar, { aksi: 'update', waktu: '2026-02-01T00:00:00.000Z', sebelum: { vendor_nama: 'PT A', vendor_email: 'a@x.id' }, sesudah: { vendor_nama: 'PT B', vendor_email: 'a@x.id', save_mode: 'workflow' } }],
+            { vendor_nama: 'PT B', vendor_email: 'a@x.id' },
+        );
+        assert.equal(marks.vendor_nama, 'diubah');
+        assert.equal(marks.vendor_email, undefined);
+    });
+
+    it('setelah diajukan menjadi peninjauan, lalu hilang bila disetujui', () => {
+        const ubah = { aksi: 'update', waktu: '2026-02-01T00:00:00.000Z', sebelum: { vendor_nama: 'PT A' }, sesudah: { vendor_nama: 'PT B', save_mode: 'workflow' } };
+        const ajukan = { aksi: 'submit', waktu: '2026-02-02T00:00:00.000Z', sebelum: { vendor_nama: 'PT B' }, sesudah: { vendor_status: 'pending' } };
+        assert.equal(vendorUbahMarks([dasar, ubah, ajukan], { vendor_nama: 'PT B' }).vendor_nama, 'peninjauan');
+        const setuju = { aksi: 'verify', waktu: '2026-02-03T00:00:00.000Z', sebelum: { vendor_nama: 'PT B' }, sesudah: { status: 'active' } };
+        assert.deepEqual(vendorUbahMarks([dasar, ubah, ajukan, setuju], { vendor_nama: 'PT B' }), {});
+    });
+
+    it('justifikasi kepatuhan (finalize) aktif membersihkan peninjauan identitas', () => {
+        const ubah = {
+            aksi: 'update',
+            waktu: '2026-02-01T00:00:00.000Z',
+            sebelum: { vendor_nama: 'PT A', vendor_email: 'a@x.id' },
+            sesudah: { vendor_nama: 'PT B', vendor_email: 'b@x.id', save_mode: 'workflow' },
+        };
+        const ajukan = { aksi: 'submit', waktu: '2026-02-02T00:00:00.000Z', sebelum: null, sesudah: { vendor_status: 'pending' } };
+        const finalize = {
+            aksi: 'finalize',
+            waktu: '2026-02-03T00:00:00.000Z',
+            sebelum: { vendor_nama: 'PT B', vendor_email: 'b@x.id', vendor_status: 'pending' },
+            sesudah: { vendor_status: 'active', keterangan: 'Lolos' },
+        };
+        const current = { vendor_nama: 'PT B', vendor_email: 'b@x.id', vendor_status: 'active' };
+        assert.equal(vendorUbahMarks([dasar, ubah, ajukan], current).vendor_nama, 'peninjauan');
+        assert.deepEqual(vendorUbahMarks([dasar, ubah, ajukan, finalize], current), {});
+    });
+
+    it('finalize aktif dengan jejak audit lama (hanya status) tetap membersihkan peninjauan', () => {
+        const ubah = { aksi: 'update', waktu: '2026-02-01T00:00:00.000Z', sebelum: { vendor_nama: 'PT A' }, sesudah: { vendor_nama: 'PT B' } };
+        const ajukan = { aksi: 'submit', waktu: '2026-02-02T00:00:00.000Z', sebelum: null, sesudah: { vendor_status: 'pending' } };
+        const finalizeLegacy = {
+            aksi: 'finalize',
+            waktu: '2026-02-03T00:00:00.000Z',
+            sebelum: { vendor_status: 'pending' },
+            sesudah: { vendor_status: 'active' },
+        };
+        assert.deepEqual(
+            vendorUbahMarks([dasar, ubah, ajukan, finalizeLegacy], { vendor_nama: 'PT B', vendor_status: 'active' }),
+            {},
+        );
+    });
+
+    it('perubahan lewat akun staf tetap Diubah sampai disetujui ulang', () => {
+        const marks = vendorUbahMarks(
+            [
+                dasar,
+                { aksi: 'verify', waktu: '2026-01-15T00:00:00.000Z', sebelum: { vendor_nama: 'PT A' }, sesudah: { status: 'active' } },
+                { aksi: 'update', waktu: '2026-02-01T00:00:00.000Z', sebelum: { vendor_nama: 'PT A' }, sesudah: { vendor_nama: 'PT C', save_mode: 'langsung' } },
+            ],
+            { vendor_nama: 'PT C' },
+        );
+        assert.equal(marks.vendor_nama, 'diubah');
     });
 });

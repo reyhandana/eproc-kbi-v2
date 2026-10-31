@@ -7,14 +7,14 @@
 
 ## Tujuan Modul
 
-Profil penyedia yang login: identitas, **Legalitas** (jenis dari katalog kelengkapan: NIB, Akta, Izin, dan seterusnya), **Laporan** (Pajak · Keuangan), PIC, alamat, pembayaran, pengalaman, dan ajukan verifikasi. Tiap versi dokumen menampilkan status tinjauan dan riwayat keputusan.
+Profil penyedia yang login: identitas, **Legalitas** (jenis dari katalog kelengkapan: NIB, Akta, Izin, dan seterusnya), **Laporan** (Pajak · Keuangan), PIC, alamat, pembayaran, pengalaman, dan ajukan verifikasi. Nilai identitas yang berubah menampilkan teks kecil **Diubah** (masih draf) atau **Dalam Peninjauan** (sudah diajukan). Tiap versi dokumen menampilkan status tinjauan dan riwayat keputusan.
 
 ## Flow
 
 1. `profil.get` memuat bundel own-data (`penyediaProfil`). Bila akun belum terhubung ke penyedia → `belum_terhubung`.
 2. Sidebar langkah: Ringkasan → Identitas → **Legalitas** (tab NIB · Akta · Izin lainnya · Manajerial) → **Laporan** (tab Pajak · Keuangan) → PIC → Alamat → Pembayaran → Pengalaman.
-3. Tombol **Ubah** / **Lengkapi** membuka `vendor-profile-edit` pada tab yang sama (Identitas, Akta, Izin, Manajerial, Pajak, Keuangan, PIC, Alamat, Pembayaran, Pengalaman). **NIB** memakai dialog lokal `NibEditDialog` (AppFormDialog + pratinjau PDF/KBLI), pola UX sama dialog form vendor-edit.
-4. Ajukan verifikasi memakai `profil.submit`. Tiket bantuan memakai `profil.tiket_create`.
+3. Satu tombol **Ubah Data** membuka `vendor-profile-edit` dengan `initial_tab` sesuai langkah sidebar dan tab dalam yang sedang terbuka, termasuk **NIB** dan **Akta**. Tab Legalitas **Akta** menampilkan konfirmasi saat tombol itu diklik, sebelum form dibuka pada tab Akta. Di dalam form, tambah atau ubah baris Akta tidak meminta konfirmasi lagi. Form yang sudah terbuka dipindah ke tab itu, bukan tab baru. Di Ringkasan tombol itu tidak tampil; pintasan **Lengkapi** tetap ada pada bagian yang belum lengkap.
+4. Ajukan verifikasi memakai `profil.submit`. Akun penyedia tidak perlu penempatan jabatan. Tiket bantuan memakai `profil.tiket_create`.
 
 ### Status / state
 
@@ -63,10 +63,10 @@ Tidak ada.
 | `profil_get` | `profil` | `get` | Muat profil sendiri | `developer`, `vendor` | 0 |
 | `profil_submit` | `profil` | `submit` | Ajukan verifikasi | `developer`, `vendor` | 1 |
 | `profil_tiket_create` | `profil` | `tiket_create` | Tiket bantuan | `developer`, `vendor` | 1 |
-| `vendor_update` | `vendor` | `update` | Simpan KBLI (dialog NIB) | `developer`, `vendor` | 1 |
-| `vendor_dokumen_insert` / `update` | `vendor_dokumen` | insert, update | NIB di dialog | `developer`, `vendor` | 1 |
-| `vendor_file_upload` | `vendor` | `file_upload` | Unggah berkas NIB | `developer`, `vendor` | 1 |
-| `vendor_kbli_picklist` | `vendor` | `kbli_picklist` | Cari KBLI | `developer`, `vendor` | 0 |
+| `vendor_update` | `vendor` | `update` | Simpan data vendor (sisa endpoint; UI memakai `vendor-profile-edit`) | `developer`, `vendor` | 1 |
+| `vendor_dokumen_insert` / `update` | `vendor_dokumen` | insert, update | Simpan dokumen (sisa endpoint; UI memakai `vendor-profile-edit`) | `developer`, `vendor` | 1 |
+| `vendor_file_upload` | `vendor` | `file_upload` | Unggah berkas (sisa endpoint; UI memakai `vendor-profile-edit`) | `developer`, `vendor` | 1 |
+| `vendor_kbli_picklist` | `vendor` | `kbli_picklist` | Cari KBLI (sisa endpoint; UI memakai `vendor-profile-edit`) | `developer`, `vendor` | 0 |
 
 ## Event / Notifikasi
 

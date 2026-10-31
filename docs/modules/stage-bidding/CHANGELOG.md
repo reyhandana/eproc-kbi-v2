@@ -1,5 +1,10 @@
 # Changelog: stage-bidding
 
+## 2026-10-31 — pemenuhan syarat profil
+
+### Added
+- Pemeriksaan penawaran menampilkan syarat yang sudah ada di profil dan yang masih perlu diunggah. Keputusan kualifikasi tidak mengubah status tinjauan berkas profil.
+
 ## 2026-10-23 — UI panitia only
 
 ### Changed

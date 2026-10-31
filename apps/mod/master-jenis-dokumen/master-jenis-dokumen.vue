@@ -12,6 +12,7 @@ const MODULE_ID = 'master-jenis-dokumen';
 
 /** Kolom tabel jenis dokumen. */
 const jenisColumns = [
+  { field: 'jenis_dokumen_kode', header: 'Kode', highlight: true },
   { field: 'jenis_dokumen_nama', header: 'Dokumen', highlight: true },
   { field: 'jenis_dokumen_keterangan', header: 'Keterangan', highlight: true },
   { field: 'jenis_dokumen_flag_ringkas', header: 'Flag' },
@@ -19,6 +20,13 @@ const jenisColumns = [
 
 /** Field form jenis dokumen + flag dalam satu dialog (full width, label inline). */
 const jenisFields = [
+  {
+    key: 'jenis_dokumen_kode',
+    label: 'Kode',
+    required: true,
+    full: true,
+    placeholder: 'Huruf besar, angka, garis bawah. Contoh NIB',
+  },
   { key: 'jenis_dokumen_nama', label: 'Dokumen', required: true, full: true },
   { key: 'jenis_dokumen_keterangan', label: 'Keterangan', type: 'textarea', full: true },
   {
@@ -36,6 +44,7 @@ const jenisFields = [
         required: true,
         slug: true,
         placeholder: 'huruf kecil, tanpa spasi, hanya -',
+        options: ['dokumen-pengadaan', 'kelengkapan-vendor', 'persyaratan-tender'],
         loadOption: 'jenis_dokumen_flag',
         loadExtra: { picklist: true, distinct: true },
         loadLimit: 500,
@@ -55,7 +64,7 @@ const jenisFields = [
       icon="ti ti-file-text"
       option="jenis_dokumen"
       pk="jenis_dokumen_id"
-      search-placeholder="Cari kriteria atau keterangan…"
+      search-placeholder="Cari kode, nama, atau keterangan…"
       record-label="jenis dokumen"
       add-label="Tambah jenis dokumen"
       form-inline

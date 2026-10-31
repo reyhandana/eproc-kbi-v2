@@ -1,15 +1,33 @@
 import { formatRequiredFieldsMessage } from './eprocFormValidation.js';
 import { isValidNpwp } from './eprocVendorHelpers.js';
+import {
+    evaluateOnboarding,
+    parsePeriodKey,
+    resolveBerlakuTipe,
+    targetKelengkapanCatalog,
+    type KelengkapanCatalogRow,
+    type KelengkapanDoc,
+    type KelengkapanFacts,
+} from './eprocVendorRequirementRules.js';
 
 /** Mode simpan form penyedia: draf (isian minimal) atau lanjutkan (siap diajukan di detail). */
 export type VendorSaveMode = 'draft' | 'lanjut';
 
-/** Baris katalog jenis kelengkapan berkas (untuk penilaian tab Akta per jenis). */
+/** Baris katalog jenis kelengkapan (berkas dan isian). */
 export type VendorJenisKelengkapanRow = {
     kode: string;
     nama: string;
     kategori?: string | null;
+    group_kode?: string | null;
+    input_type?: string | null;
+    validity_type?: string | null;
+    berlaku_tipe?: string | null;
     is_onboarding_required?: boolean;
+    is_counted?: boolean;
+    is_critical?: boolean;
+    perlu_review?: boolean;
+    is_active?: boolean;
+    profile_min_count?: number;
     vendor_requirement_type_id?: string;
 };
 
@@ -41,6 +59,14 @@ export type VendorFormValues = {
     keuangan_count?: unknown;
     bank_count?: unknown;
     pengalaman_count?: unknown;
+    /** Berkas profil. Bila ada, periode dan nomor dibaca dari sini. */
+    dokumen?: Array<Record<string, unknown>>;
+    alamat_provinsi?: unknown;
+    alamat_kabupaten?: unknown;
+    alamat_kota?: unknown;
+    /** PIC punya nama dan email atau telepon. Bila tidak diisi, hitungan PIC yang dipakai. */
+    pic_ok?: unknown;
+    pengurus_ok?: unknown;
 };
 
 /** Satu bagian (tab) penilaian: kunci, judul, field wajibnya, dan berlaku bila bukan perorangan. */
@@ -142,133 +168,173 @@ export function buildTypeCounts(
     return out;
 }
 
-type AktaCheckField = { kind: 'count'; label: string } | { kind: 'type'; kode: string; label: string };
+/** Kode isian profil yang tetap dipakai bila katalog berkas belum memuatnya. */
+const FORM_CODES = new Set(['IDENTITAS', 'PIC', 'ALAMAT', 'MANAJERIAL', 'PEMBAYARAN', 'PENGALAMAN', 'NPWP']);
 
-/** Field penilaian tab Akta: per jenis wajib onboarding, atau fallback hitungan akta. */
-function aktaCheckFields(jenis?: VendorJenisKelengkapanRow[]): AktaCheckField[] {
-    const required = (jenis ?? []).filter((t) => t.kategori === 'akta' && t.is_onboarding_required);
-    if (!required.length) return [{ kind: 'count', label: 'Akta' }];
-    return required.map((t) => ({ kind: 'type', kode: String(t.kode), label: String(t.nama || t.kode) }));
+/** Susun katalog dari jenis server. Form yang belum dikirim tetap memakai target. */
+function catalogFromJenis(jenis?: VendorJenisKelengkapanRow[]): KelengkapanCatalogRow[] {
+    const target = targetKelengkapanCatalog();
+    if (!jenis?.length) return target;
+    const byKode = new Map(target.map((row) => [row.kode, row]));
+    const mapped = jenis.map((row) => {
+        const kode = String(row.kode ?? '').trim().toUpperCase();
+        const base = byKode.get(kode);
+        const kategori = String(row.kategori ?? '');
+        const groupKode =
+            String(row.group_kode ?? '').trim() ||
+            base?.groupKode ||
+            (kategori === 'pajak' ? 'PAJAK' : kategori === 'keuangan' ? 'KEUANGAN' : 'LEGAL');
+        return {
+            kode,
+            nama: String(row.nama || base?.nama || kode),
+            groupKode,
+            inputType: String(row.input_type || base?.inputType || 'form_file'),
+            validityType: String(row.validity_type || base?.validityType || (kategori === 'pajak' || kategori === 'keuangan' ? 'PERIOD' : 'NONE')),
+            berlakuTipe: resolveBerlakuTipe(kode, row.berlaku_tipe ?? base?.berlakuTipe),
+            onboarding: row.is_onboarding_required ?? base?.onboarding ?? false,
+            counted: row.is_counted ?? base?.counted ?? true,
+            critical: row.is_critical ?? base?.critical ?? false,
+            perluReview: row.perlu_review ?? base?.perluReview ?? true,
+            active: row.is_active !== false,
+            profileMinCount: Number(row.profile_min_count ?? base?.profileMinCount ?? 0) || 0,
+        } satisfies KelengkapanCatalogRow;
+    });
+    const codes = new Set(mapped.map((row) => row.kode));
+    const forms = target.filter((row) => FORM_CODES.has(row.kode) && row.inputType === 'form' && !codes.has(row.kode));
+    return [...forms, ...mapped.filter((row) => row.kode)];
 }
 
-/** Apakah satu slot penilaian akta terpenuhi. */
-function aktaFieldFilled(field: AktaCheckField, values: VendorFormValues): boolean {
-    if (field.kind === 'count') return isFilled('akta_count', values.akta_count);
-    return Number(values.type_counts?.[field.kode] ?? 0) > 0;
+/** Teks terisi. */
+function textOf(value: unknown): string {
+    return String(value ?? '').trim();
 }
 
-/** Identitas = 1 slot. Terisi hanya bila setiap field wajib terisi dan NPWP valid. */
-function identitySlot(values: VendorFormValues): { filled: number; missing: string[] } {
-    const section = VENDOR_FORM_SECTIONS.find((s) => s.key === 'identitas');
-    const missing: string[] = [];
-    for (const field of section?.fields ?? []) {
-        const value = values[field.key];
-        if (field.key === 'vendor_npwp') {
-            if (!isFilled(field.key, value) || !isValidNpwp(value)) missing.push(field.label);
-            continue;
-        }
-        if (!isFilled(field.key, value)) missing.push(field.label);
+/** Kategori penyedia terisi (satu nilai atau daftar). */
+function hasKategori(value: unknown): boolean {
+    if (Array.isArray(value)) return value.some((item) => textOf(item) !== '');
+    return textOf(value) !== '';
+}
+
+/** Satu berkas dari payload form. */
+function docFromRow(row: Record<string, unknown>): KelengkapanDoc {
+    const keterangan = row.vendor_dokumen_keterangan ?? row.keterangan;
+    return {
+        kode: textOf(row.jenis_kode ?? row.kode).toUpperCase(),
+        kategori: textOf(row.vendor_dokumen_kategori ?? row.kategori).toLowerCase(),
+        periodKey: parsePeriodKey(row.period_key) ?? parsePeriodKey(keterangan),
+        nomor: textOf(row.vendor_dokumen_nomor ?? row.nomor) || null,
+        hasFile: textOf(row.vendor_dokumen_url ?? row.url) !== '',
+        reviewStatus: textOf(row.review_status) || 'draft',
+        berlakuSampai: textOf(row.vendor_dokumen_berlaku_sampai) || null,
+        approvedVersion: row.review_status === 'approved' || row.approved_version === true,
+        hasRequirementType: textOf(row.requirement_type_id) !== '',
+    };
+}
+
+/** Berkas sintetis dari hitungan jenis bila daftar berkas tidak dikirim. */
+function docsFromCounts(values: VendorFormValues): KelengkapanDoc[] {
+    const out: KelengkapanDoc[] = [];
+    for (const [kode, raw] of Object.entries(values.type_counts ?? {})) {
+        if (Number(raw) <= 0) continue;
+        const upper = kode.toUpperCase();
+        out.push({
+            kode: upper,
+            kategori: upper === 'NIB' ? 'nib' : upper.startsWith('AKTA') ? 'akta' : upper === 'KTP' ? 'ktp' : '',
+            periodKey: null,
+            nomor: upper === 'NIB' ? '1234567890123' : '1',
+            hasFile: true,
+            reviewStatus: 'draft',
+            berlakuSampai: null,
+            approvedVersion: false,
+            hasRequirementType: true,
+        });
     }
-    return { filled: missing.length === 0 ? 1 : 0, missing };
+    return out;
 }
 
-/** Evaluasi kelengkapan per tab + persen total. */
-export function evaluateForm(values: VendorFormValues, options?: EvaluateFormOptions): {
+/** Fakta isian untuk mesin kelengkapan. */
+function factsFromValues(values: VendorFormValues, docs: KelengkapanDoc[]): KelengkapanFacts {
+    const jalan = textOf(values.alamat_kantor);
+    const provinsi = textOf(values.alamat_provinsi);
+    const wilayah = textOf(values.alamat_kabupaten) || textOf(values.alamat_kota);
+    const hasNib = docs.some((doc) => (doc.kode === 'NIB' || doc.kategori === 'nib') && /^\d{13}$/.test(String(doc.nomor ?? '')) && doc.hasFile);
+    return {
+        vendorTipe: values.perorangan === true ? 'perorangan' : 'badan',
+        nama: textOf(values.vendor_nama),
+        npwp: textOf(values.vendor_npwp),
+        hasKategori: hasKategori(values.vendor_kategori),
+        email: textOf(values.vendor_email),
+        telp: textOf(values.vendor_telp),
+        hasBidang: textOf(values.vendor_bidang_usaha) !== '',
+        picOk: values.pic_ok === undefined ? Number(values.pic_count ?? 0) > 0 : values.pic_ok === true,
+        alamatOk: Boolean(jalan && provinsi && wilayah),
+        pengurusOk: values.pengurus_ok === undefined ? Number(values.pengurus_count ?? 0) > 0 : values.pengurus_ok === true,
+        kbliCount: Math.max(0, Number(values.kbli_count ?? 0) || 0),
+        hasNib: hasNib || Number(values.nib_count ?? 0) > 0,
+        bankCount: Math.max(0, Number(values.bank_count ?? 0) || 0),
+        pengalamanCount: Math.max(0, Number(values.pengalaman_count ?? 0) || 0),
+        today: new Date().toISOString().slice(0, 10),
+    };
+}
+
+/** Hasil evaluasi form, termasuk persen data dan persen terverifikasi. */
+export type VendorFormEvaluation = {
     sections: VendorSectionStatus[];
     filled: number;
     total: number;
-    percent: number;
-} {
-    let filled = 0;
-    let total = 0;
-    const sections = visibleSections(values.perorangan).map((s) => {
-        if (s.key === 'identitas') {
-            const slot = identitySlot(values);
-            filled += slot.filled;
-            total += 1;
-            return {
-                key: s.key,
-                title: s.title,
-                filled: slot.filled,
-                total: 1,
-                complete: slot.missing.length === 0,
-                missing: slot.missing,
-            };
-        }
-        if (s.key === 'akta') {
-            const checks = aktaCheckFields(options?.jenisKelengkapan);
-            const missing: string[] = [];
-            let f = 0;
-            for (const field of checks) {
-                if (aktaFieldFilled(field, values)) f += 1;
-                else missing.push(field.label);
-            }
-            filled += f;
-            total += checks.length;
-            return { key: s.key, title: s.title, filled: f, total: checks.length, complete: missing.length === 0, missing };
-        }
-        const missing: string[] = [];
-        let f = 0;
-        for (const field of s.fields) {
-            if (isFilled(field.key, values[field.key])) {
-                f += 1;
-            } else {
-                missing.push(field.label);
-            }
-        }
-        filled += f;
-        total += s.fields.length;
-        return { key: s.key, title: s.title, filled: f, total: s.fields.length, complete: missing.length === 0, missing };
-    });
-    return { sections, filled, total, percent: total === 0 ? 0 : Math.round((filled / total) * 100) };
+    percent: number | null;
+    verifiedPercent: number | null;
+    configured: boolean;
+    canSubmit: boolean;
+};
+
+/** Evaluasi kelengkapan memakai mesin onboarding yang sama dengan aktivasi. */
+export function evaluateForm(values: VendorFormValues, options?: EvaluateFormOptions): VendorFormEvaluation {
+    const docs = Array.isArray(values.dokumen) ? values.dokumen.map((row) => docFromRow(row)) : docsFromCounts(values);
+    const result = evaluateOnboarding(catalogFromJenis(options?.jenisKelengkapan), factsFromValues(values, docs), docs);
+    return {
+        sections: result.sections.map((section) => ({
+            key: section.key,
+            title: section.title,
+            filled: section.filled,
+            total: section.total,
+            complete: section.complete,
+            missing: section.missing,
+        })),
+        filled: result.filled,
+        total: result.total,
+        percent: result.dataPercent,
+        verifiedPercent: result.verifiedPercent,
+        configured: result.configured,
+        canSubmit: result.canSubmit,
+    };
 }
 
-/** Validasi sebelum simpan; pesan untuk pengguna atau null bila lolos. */
+/** Validasi sebelum simpan. Nama wajib. Isian yang terisi dicek formatnya. Tab lain tidak menghalangi pindah. */
 export function validateForSave(values: VendorFormValues, mode: VendorSaveMode): string | null {
+    void mode;
     if (!isFilled('vendor_nama', values.vendor_nama)) {
         return 'Nama penyedia wajib diisi.';
     }
-    if (!isValidNpwp(values.vendor_npwp)) {
-        return 'NPWP minimal 14 digit angka.';
+    if (textOf(values.vendor_npwp) !== '' && !isValidNpwp(values.vendor_npwp)) {
+        return 'NPWP minimal 15 digit angka.';
     }
-    if (mode === 'draft') {
-        return null;
-    }
-    if (!isFilled('vendor_npwp', values.vendor_npwp)) {
-        return 'NPWP wajib diisi.';
-    }
-    if (!isFilled('vendor_kategori', values.vendor_kategori)) {
-        return 'Pilih minimal satu kategori penyedia.';
+    const email = textOf(values.vendor_email);
+    if (email !== '' && !email.includes('@')) {
+        return formatRequiredFieldsMessage(['Email']);
     }
     return null;
 }
 
-/** Validasi satu langkah wizard profil penyedia sebelum maju tab atau selesai. */
+/** Pindah tab dan selesai tidak menahan kelengkapan unit. Simpan tetap menuntut nama. */
 export function validateTabStep(
     tabId: string,
     values: VendorFormValues,
     phase: 'step' | 'finish',
     options?: EvaluateFormOptions,
 ): string | null {
-    if (phase === 'finish') {
-        const base = validateForSave(values, 'lanjut');
-        if (base) return base;
-        const { sections } = evaluateForm(values, options);
-        const incomplete = sections.filter((s) => !s.complete);
-        if (!incomplete.length) return null;
-        const missing = incomplete.flatMap((s) => s.missing);
-        return formatRequiredFieldsMessage(missing);
-    }
-    if (tabId === 'identitas') {
-        return validateForSave(values, 'lanjut');
-    }
-    if (tabId === 'alamat') {
-        if (!isFilled('alamat_kantor', values.alamat_kantor)) {
-            return formatRequiredFieldsMessage(['Alamat Kantor']);
-        }
-        return null;
-    }
-    const section = evaluateForm(values, options).sections.find((s) => s.key === tabId);
-    if (!section || section.complete) return null;
-    return formatRequiredFieldsMessage(section.missing);
+    void tabId;
+    void phase;
+    void options;
+    return validateForSave(values, 'draft');
 }

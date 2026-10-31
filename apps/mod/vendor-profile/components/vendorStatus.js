@@ -1,7 +1,7 @@
 /** Label status vendor untuk pengguna. */
 export const STATUS_LABEL = {
   draft: 'Draft',
-  pending: 'Menunggu Verifikasi',
+  pending: 'Proses Verifikasi',
   active: 'Aktif',
   rejected: 'Ditolak',
   blacklisted: 'Blacklist',

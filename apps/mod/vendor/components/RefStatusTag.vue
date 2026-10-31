@@ -1,6 +1,6 @@
 <script setup>
 /**
- * Badge status vendor operasional (Aktif / Nonaktif / Blacklist / Menunggu Verifikasi).
+ * Badge status vendor operasional (Aktif / Nonaktif / Blacklist / Proses Verifikasi).
  * Draft/rejected tidak ada di daftar manajemen.
  */
 import { computed } from 'vue';

@@ -40,6 +40,8 @@ export type StartApprovalParams = {
     nilai?: number | null;
     /** Penempatan jabatan actor — tenant WME diisi dari organisasi/instansi jabatan. */
     user_jabatan_id?: string | null;
+    /** Instansi instance yang sudah diketahui; mengalahkan resolusi jabatan. */
+    instansi_id?: string | null;
 };
 
 /** Parameter keputusan approver pada satu tugas. */
@@ -159,6 +161,7 @@ export async function startApproval(
         context,
         actor_id: ctx.userId,
         user_jabatan_id: params.user_jabatan_id,
+        instansi_id: params.instansi_id,
         idempotency_key: `${tipeDokumen}:${dokumenId}:submit`,
         correlation_id: `${tipeDokumen}-${dokumenId}`,
     });

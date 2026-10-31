@@ -74,7 +74,9 @@ Tidak mengirim notifikasi.
 
 ## Dependensi Helper `_shared`
 
-- `eprocTenant`, `eprocVendorHelpers.resolveVendorId`, `eprocVendorFormRules.evaluateForm`, `fwUserFacingErrors`
+- `eprocVendorService.vendorGet`, `evaluateKelengkapanFromVendorBundle` (mesin kelengkapan + katalog jenis, selaras `vendor-profile-edit`)
+- `eprocVendorHelpers.resolveVendorId`, `requireVendorActor`, `fwUserFacingErrors`
+- `eprocVendorListEnrichment.PAKET_PENGADAAN_BERJALAN` (hitungan tender aktif)
 
 ## Bukan Tanggung Jawab Modul Ini
 

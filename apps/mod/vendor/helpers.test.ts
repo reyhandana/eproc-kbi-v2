@@ -323,9 +323,10 @@ describe('entry vendor: status, NPWP, kode, urutan', () => {
         assert.doesNotThrow(() => assertVendorDeletable('draft'));
         assert.throws(() => assertVendorDeletable('rejected'));
     });
-    it('NPWP minimal 14 digit; format titik/strip diterima; huruf ditolak', () => {
+    it('NPWP minimal 15 digit; format titik/strip diterima; huruf ditolak', () => {
         assert.equal(isValidNpwp(''), true);
-        assert.equal(isValidNpwp('12345678901234'), true);
+        assert.equal(isValidNpwp('12345678901234'), false);
+        assert.equal(isValidNpwp('123456789012345'), true);
         assert.equal(isValidNpwp('1234567890123456'), true);
         assert.equal(isValidNpwp('12.345.678.9-012.345'), true);
         assert.equal(isValidNpwp('1234567890123'), false);
@@ -346,11 +347,21 @@ describe('entry vendor: status, NPWP, kode, urutan', () => {
         assert.equal(requireDokumenKategori('NIB'), 'nib');
         assert.throws(() => requireDokumenKategori('lain'));
     });
-    it('kelengkapan minimum ajuan', () => {
-        const ok = { nama: 'PT A', npwp: '1234567890123456', jumlahPic: 1, jumlahNib: 1, perorangan: false };
-        assert.deepEqual(missingForSubmit(ok), []);
-        assert.deepEqual(missingForSubmit({ ...ok, jumlahNib: 0 }), ['dokumen NIB']);
-        assert.deepEqual(missingForSubmit({ ...ok, jumlahNib: 0, perorangan: true }), []);
-        assert.deepEqual(missingForSubmit({ ...ok, npwp: '', jumlahPic: 0 }), ['NPWP yang valid', 'minimal satu PIC']);
+    it('kelengkapan minimum ajuan mengikuti mesin onboarding', () => {
+        const ok = {
+            nama: 'PT A',
+            npwp: '1234567890123456',
+            email: 'a@b.co',
+            telp: '081',
+            jumlahPic: 1,
+            jumlahNib: 1,
+            perorangan: false,
+        };
+        const badan = missingForSubmit(ok);
+        assert.ok(badan.some((item) => item.includes('Akta') || item.includes('KBLI') || item.includes('Pajak')));
+        const orang = missingForSubmit({ ...ok, jumlahNib: 0, perorangan: true });
+        assert.ok(orang.some((item) => item === 'KTP'));
+        assert.equal(orang.some((item) => item === 'NIB'), false);
+        assert.equal(orang.some((item) => item.includes('PIC')), false);
     });
 });

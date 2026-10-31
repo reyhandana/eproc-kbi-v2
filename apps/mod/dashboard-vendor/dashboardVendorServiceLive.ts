@@ -550,7 +550,7 @@ export async function opsiFilter(knex: Knex, tenantId: string): Promise<{ provin
 function labelStatus(status: string): string {
     const map: Record<string, string> = {
         draft: 'Draf',
-        pending: 'Menunggu',
+        pending: 'Proses Verifikasi',
         active: 'Terverifikasi',
         rejected: 'Ditolak',
         blacklisted: 'Daftar hitam',

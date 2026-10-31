@@ -64,8 +64,13 @@ export type WorkflowStartParams = {
     idempotency_key?: string;
     correlation_id?: string;
     source_revision?: number;
-    /** Penempatan jabatan actor — tenant WME di-resolve dari sini. */
+    /** Penempatan jabatan actor — tenant WME di-resolve dari sini bila `instansi_id` kosong. */
     user_jabatan_id?: string | null;
+    /**
+     * Instansi instance yang sudah pasti (mis. `vendor.instansi_id`).
+     * Bila diisi, WME tidak menuntut penempatan jabatan actor.
+     */
+    instansi_id?: string | null;
 };
 
 /** Parameter complete task. */

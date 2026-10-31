@@ -490,7 +490,7 @@ html[data-theme='dark'] .module-vendor .drc-hl-match {
 
 .module-vendor .pl-vendor-cell {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.65rem;
   min-width: 0;
 }

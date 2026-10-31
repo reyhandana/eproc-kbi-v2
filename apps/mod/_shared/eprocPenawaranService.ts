@@ -13,7 +13,8 @@ import {
     type TahapCtx as AanwijzingCtx,
 } from './eprocTahapContext.js';
 import { optText, pickEnum } from './eprocAanwijzingHelpers.js';
-import { createPendingVersionFromBid, reviewFromTenderIfTaskHolder } from './eprocVendorRequirementService.js';
+import { createPendingVersionFromBid } from './eprocVendorRequirementService.js';
+import { evaluateTenderRequirements, type TenderEvidence, type TenderNeed } from './eprocVendorRequirementRules.js';
 import { isWithinRoundWindow, parseBool, parseOptionalHarga, parseOptionalTkdn } from './eprocBiddingRules.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import {
@@ -238,18 +239,111 @@ async function assertIkut(knex: Knex, tenantId: string, paketId: string, vendorI
     }
 }
 
-/** Syarat tender yang boleh diunggah saat penawaran dan masuk repository profil. */
-async function loadKelengkapanUnggah(knex: Knex, instansiId: string): Promise<{ tender_requirement_type_id: string; nama: string }[]> {
+/** Satu syarat penawaran beserta apakah profil sudah memenuhinya. */
+type KelengkapanUnggah = {
+    tender_requirement_type_id: string;
+    kode: string;
+    nama: string;
+    terpenuhi: boolean;
+    via: 'profile' | 'upload' | null;
+    vendor_dokumen_id: string | null;
+};
+
+/** Syarat paket yang boleh diunggah ke profil, atau yang sudah terpenuhi dari profil. */
+async function loadKelengkapanUnggah(knex: Knex, instansiId: string, vendorId: string, paketId: string): Promise<KelengkapanUnggah[]> {
     if (!(await knex.schema.hasTable('tender_requirement_type')) || !(await knex.schema.hasTable('tender_requirement_vendor_map'))) {
         return [];
     }
-    return (await knex('tender_requirement_type as t')
-        .where({ 't.instansi_id': instansiId, 't.source_mode': 'profile_or_upload', 't.is_active': true })
-        .whereExists(
-            knex('tender_requirement_vendor_map as m').select(knex.raw('1')).whereRaw('m.tender_requirement_type_id = t.tender_requirement_type_id'),
+    let typeIds: string[] = [];
+    if (paketId && (await knex.schema.hasTable('paket_persyaratan')) && (await knex.schema.hasColumn('paket_persyaratan', 'requirement_type_id'))) {
+        typeIds = (await knex('paket_persyaratan')
+            .where({ paket_id: paketId, dipilih: true })
+            .whereNotNull('requirement_type_id')
+            .pluck('requirement_type_id')) as string[];
+    }
+    const q = knex('tender_requirement_type as t')
+        .where({ 't.instansi_id': instansiId, 't.is_active': true })
+        .whereIn('t.source_mode', ['profile_or_upload', 'profile_only'])
+        .orderBy('t.nama', 'asc');
+    if (typeIds.length) q.whereIn('t.tender_requirement_type_id', typeIds);
+    const hasJenisTender = await knex.schema.hasColumn('tender_requirement_type', 'jenis_dokumen_kode');
+    const types = (await q.select(
+        't.tender_requirement_type_id',
+        't.kode',
+        't.nama',
+        't.source_mode',
+        ...(hasJenisTender ? ['t.jenis_dokumen_kode'] : []),
+    )) as Array<{
+        tender_requirement_type_id: string;
+        kode: string;
+        nama: string;
+        source_mode: string;
+        jenis_dokumen_kode: string | null;
+    }>;
+    if (!types.length) return [];
+    const maps = (await knex('tender_requirement_vendor_map as m')
+        .join('vendor_requirement_type as v', 'v.vendor_requirement_type_id', 'm.vendor_requirement_type_id')
+        .whereIn(
+            'm.tender_requirement_type_id',
+            types.map((row) => row.tender_requirement_type_id),
         )
-        .orderBy('t.nama', 'asc')
-        .select('t.tender_requirement_type_id', 't.nama')) as { tender_requirement_type_id: string; nama: string }[];
+        .select('m.tender_requirement_type_id', 'm.match_operator', 'v.kode as kelengkapan_kode')) as Array<{
+        tender_requirement_type_id: string;
+        match_operator: 'all' | 'any' | 'conditional';
+        kelengkapan_kode: string;
+    }>;
+    const evidence: TenderEvidence[] = [];
+    if (vendorId && (await knex.schema.hasColumn('vendor_dokumen', 'requirement_type_id'))) {
+        const hasJenisVendor = await knex.schema.hasColumn('vendor_requirement_type', 'jenis_dokumen_kode');
+        const hasReview = await knex.schema.hasColumn('vendor_dokumen', 'review_status');
+        const docQuery = knex('vendor_dokumen as d')
+            .leftJoin('vendor_requirement_type as v', 'v.vendor_requirement_type_id', 'd.requirement_type_id')
+            .where({ 'd.vendor_id': vendorId });
+        if (hasReview) docQuery.whereNot('d.review_status', 'rejected');
+        const docs = (await docQuery.select(
+            'd.vendor_dokumen_id',
+            'd.vendor_dokumen_url',
+            'd.vendor_dokumen_berlaku_sampai',
+            'v.kode',
+            ...(hasJenisVendor ? ['v.jenis_dokumen_kode'] : []),
+        )) as Array<Record<string, unknown>>;
+        const today = new Date().toISOString().slice(0, 10);
+        for (const doc of docs) {
+            const until = String(doc.vendor_dokumen_berlaku_sampai ?? '').slice(0, 10);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(until) && until < today) continue;
+            if (!String(doc.vendor_dokumen_url ?? '').trim() || !doc.kode) continue;
+            evidence.push({
+                kelengkapanKode: String(doc.kode),
+                jenisDokumenKode: doc.jenis_dokumen_kode ? String(doc.jenis_dokumen_kode) : null,
+                vendorDokumenId: String(doc.vendor_dokumen_id),
+                usable: true,
+                origin: 'profile',
+            });
+        }
+    }
+    const needs: TenderNeed[] = types.map((row) => ({
+        kode: row.kode,
+        sourceMode: row.source_mode,
+        jenisDokumenKode: row.jenis_dokumen_kode,
+        maps: maps
+            .filter((map) => map.tender_requirement_type_id === row.tender_requirement_type_id)
+            .map((map) => ({ kelengkapanKode: map.kelengkapan_kode, operator: map.match_operator })),
+    }));
+    const fulfilled = evaluateTenderRequirements(needs, evidence);
+    return types
+        .filter((row) => row.source_mode === 'profile_or_upload')
+        .map((row) => {
+            const hit = fulfilled.find((item) => item.kode === row.kode);
+            const nama = hit?.satisfied ? `${row.nama} (sudah ada di profil)` : row.nama;
+            return {
+                tender_requirement_type_id: row.tender_requirement_type_id,
+                kode: row.kode,
+                nama,
+                terpenuhi: Boolean(hit?.satisfied),
+                via: hit?.via ?? null,
+                vendor_dokumen_id: hit?.vendorDokumenId ?? null,
+            };
+        });
 }
 
 /** Tampilan penyedia: ronde, penawaran saya, syarat yang boleh masuk profil. Tanpa HPS. */
@@ -306,7 +400,7 @@ async function tahapGetPenyedia(knex: Knex, ctx: PnwCtx, tenantId: string, tahap
     const itemPaket = (await knex.schema.hasTable('paket_item'))
         ? await knex('paket_item').where({ paket_id: tahap.paket_id }).orderBy('urutan', 'asc').select('paket_item_id', 'nama', 'spesifikasi', 'qty', 'satuan')
         : [];
-    const kelengkapanUnggah = await loadKelengkapanUnggah(knex, tenantId);
+    const kelengkapanUnggah = await loadKelengkapanUnggah(knex, tenantId, own, tahap.paket_id);
     return {
         peran: 'penyedia',
         item_paket: itemPaket,
@@ -384,9 +478,21 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
             if (url !== null && !urlInVendorFolder(url, own)) {
                 throw errValidate(SPH_MSG.BERKAS_INVALID);
             }
-            return { jenis, url, nama: optText(d.nama, 255), tender_requirement_type_id: optText(d.tender_requirement_type_id, 64) };
+            return {
+                jenis,
+                url,
+                nama: optText(d.nama, 255),
+                tender_requirement_type_id: optText(d.tender_requirement_type_id, 64),
+                profil_vendor_dokumen_id: optText(d.profil_vendor_dokumen_id, 64),
+            };
         })
-        .filter((d) => d.url !== null) as { jenis: string; url: string; nama: string | null; tender_requirement_type_id: string | null }[];
+        .filter((d) => d.url !== null) as {
+        jenis: string;
+        url: string;
+        nama: string | null;
+        tender_requirement_type_id: string | null;
+        profil_vendor_dokumen_id: string | null;
+    }[];
 
     let submissionId = '';
     await knex.transaction(async (trx) => {
@@ -460,7 +566,9 @@ export async function penawaranSubmit(knex: Knex, ctx: PnwCtx, params: Record<st
             const rows = [];
             for (const d of dokumen) {
                 let vendorDokumenId: string | null = null;
-                if (hasLink && d.tender_requirement_type_id) {
+                if (hasLink && d.profil_vendor_dokumen_id) {
+                    vendorDokumenId = d.profil_vendor_dokumen_id;
+                } else if (hasLink && d.tender_requirement_type_id) {
                     vendorDokumenId = await createPendingVersionFromBid(trx, ctx as unknown as EprocCtx, {
                         instansiId: tenantId,
                         vendorId: own,
@@ -711,7 +819,8 @@ export async function periksaGet(knex: Knex, ctx: PnwCtx, params: Record<string,
         total_sebelum: totalRincian(sebelum as { subtotal: number }[]),
     };
     if (!sub) {
-        return { ...base, penawaran: null, dokumen: [], sesudah: [], total_sesudah: 0, selisih: null };
+        const kelengkapanSyarat = await loadKelengkapanUnggah(knex, tenantId, vendorId, tahap.paket_id);
+        return { ...base, penawaran: null, dokumen: [], sesudah: [], total_sesudah: 0, selisih: null, kelengkapan_syarat: kelengkapanSyarat };
     }
     const disegel = sub.bidding_submission_disegel !== false;
     const harga = sub.bidding_submission_harga === null ? null : Number(sub.bidding_submission_harga);
@@ -731,7 +840,16 @@ export async function periksaGet(knex: Knex, ctx: PnwCtx, params: Record<string,
               .orderBy('rincian_urutan', 'asc')
               .select('paket_item_id', 'rincian_nama as nama', 'rincian_spesifikasi as spesifikasi', 'rincian_wilayah as wilayah', 'rincian_qty as qty', 'rincian_satuan as satuan', 'rincian_harga_satuan as harga_satuan', 'rincian_subtotal as subtotal')) as Record<string, unknown>[]);
     const totalSesudah = totalRincian(sesudah as { subtotal: number }[]);
-    return { ...base, penawaran, dokumen, sesudah, total_sesudah: totalSesudah, selisih: disegel ? null : cekSelisih(totalSesudah, harga).selisih };
+    const kelengkapanSyarat = await loadKelengkapanUnggah(knex, tenantId, vendorId, tahap.paket_id);
+    return {
+        ...base,
+        penawaran,
+        dokumen,
+        sesudah,
+        total_sesudah: totalSesudah,
+        selisih: disegel ? null : cekSelisih(totalSesudah, harga).selisih,
+        kelengkapan_syarat: kelengkapanSyarat,
+    };
 }
 
 /** Verifikasi satu dokumen penawaran: terverifikasi / ditolak (+ alasan) / menunggu (batal). */
@@ -760,15 +878,6 @@ export async function dokumenVerifikasi(knex: Knex, ctx: PnwCtx, params: Record<
         patch.verifikasi_status_snapshot = status;
     }
     await knex('bidding_submission_dokumen').where({ bidding_submission_dokumen_id: id }).update(patch);
-    const linked = String(doc.vendor_dokumen_id ?? '');
-    if (linked) {
-        await reviewFromTenderIfTaskHolder(knex, ctx as unknown as EprocCtx, {
-            instansiId: tenantId,
-            vendorDokumenId: linked,
-            status,
-            notes: alasan,
-        });
-    }
     await audit(knex, ctx, tenantId, 'bidding_submission_dokumen', id, 'verifikasi', null, { status, alasan });
     return { result: { ok: true, status }, message: 'Verifikasi dokumen disimpan.' };
 }

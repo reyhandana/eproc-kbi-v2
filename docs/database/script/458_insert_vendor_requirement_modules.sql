@@ -54,7 +54,7 @@ BEGIN
         ) VALUES (
             'master-persyaratan', 'MasterPersyaratan', 'Persyaratan Tender',
             'Persyaratan tender, strategi sumber, dan pemetaan ke kelengkapan penyedia.',
-            'Master Data', 'ti ti-list-check', 1, 1, 'tabpanel', 131, NULL, NOW(), NOW()
+            'Master Data', 'ti ti-file-check', 1, 1, 'tabpanel', 131, NULL, NOW(), NOW()
         )
         ON CONFLICT (module_id) DO UPDATE SET
             name = EXCLUDED.name,

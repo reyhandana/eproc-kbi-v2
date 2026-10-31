@@ -8,7 +8,6 @@ import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
-import InputGroup from 'primevue/inputgroup';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
@@ -29,6 +28,7 @@ import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import VendorDokumenRiwayat from '../_shared/VendorDokumenRiwayat.vue';
 import { canShowAddRowTab, jenisOptionsFor, reviewStatusLabel, reviewStatusTone, withJenisField } from '../_shared/eprocVendorDokumenUi.js';
 import RefStatusTag from './components/RefStatusTag.vue';
+import VendorLogoField from './components/VendorLogoField.vue';
 import { CURRENCY_OPTIONS, KATEGORI_OPTIONS, KLASIFIKASI_OPTIONS, ROW_TABS, TAB_ORDER } from './components/rowTabs.js';
 import { evaluateForm, validateForSave, validateTabStep, buildTypeCounts } from './form-rules.ts';
 import './vendor-profile-edit.css';
@@ -77,9 +77,8 @@ const activeTab = ref('identitas');
 /** Sedang memuat / menyimpan. */
 const loading = ref(false);
 const saving = ref(false);
-/** Error muat halaman + galat simpan di atas form. */
+/** Galat muat halaman (bukan validasi simpan). */
 const pageError = ref('');
-const formError = ref('');
 /** Bagian kelengkapan yang dibuka. */
 const openSection = ref({});
 /** Opsi KBLI hasil pencarian server + sedang mencari. */
@@ -157,6 +156,28 @@ const canSaveNib = computed(() => {
   if (!editable.value) return false;
   return nibDocId.value ? canMutate(def, 'update') : canMutate(def, 'insert');
 });
+/** PK dokumen KTP tersimpan (null = belum ada; satu KTP per penyedia perorangan). */
+const ktpDocId = ref(null);
+/** Galat validasi/simpan pada form KTP inline. */
+const ktpFormError = ref('');
+/** Sedang mengunggah berkas KTP. */
+const ktpUploading = ref(false);
+/** Widget unggah berkas KTP (PrimeVue FileUpload). */
+const ktpUploadRef = ref(null);
+/** Isian KTP langsung di tab (bukan dialog tambah). */
+const ktpForm = reactive({
+  vendor_dokumen_nomor: '',
+  vendor_dokumen_url: '',
+  vendor_dokumen_keterangan: '',
+});
+/** Nomor KTP valid (16 digit NIK, pemisah diabaikan). */
+const ktpNomorOk = computed(() => String(ktpForm.vendor_dokumen_nomor ?? '').replace(/\D/g, '').length === 16);
+/** Boleh simpan KTP (insert atau update). */
+const canSaveKtp = computed(() => {
+  const def = ROW_TABS.ktp;
+  if (!editable.value) return false;
+  return ktpDocId.value ? canMutate(def, 'update') : canMutate(def, 'insert');
+});
 
 /** Dialog baris generik: tab aktif, mode, isian, dan baris yang diubah. */
 const rowDialog = reactive({ visible: false, tab: null, editing: null, values: {}, error: '', fileSize: {} });
@@ -184,17 +205,26 @@ const headerStatus = computed(() => bundle.value?.vendor?.vendor_status || 'draf
 const editable = computed(() => !hasId.value || bundle.value?.editable !== false);
 /** Judul form. */
 const formTitle = computed(() => (hasId.value ? 'Ubah Penyedia' : 'Tambah Penyedia'));
-/** Perorangan menyembunyikan tab NIB, Akta, Manajerial. */
+/** Perorangan menyembunyikan tab NIB, Akta, Manajerial, dan PIC. */
 const perorangan = computed(() => form.vendor_tipe === 'perorangan');
+/** Label unggahan: Foto untuk perorangan, Logo untuk badan. */
+const fotoLabel = computed(() => (perorangan.value ? 'Foto' : 'Logo'));
+/** Blok alamat yang tampil: perorangan hanya domisili, badan kantor dan gudang. */
+const alamatBloks = computed(() => (perorangan.value ? ['kantor'] : ['kantor', 'gudang']));
+/** Judul kartu alamat menurut tipe penyedia. */
+function alamatJudul(blok) {
+  if (perorangan.value) return 'Alamat';
+  return blok === 'kantor' ? 'Alamat Kantor' : 'Alamat Gudang';
+}
 /** Tab yang tampil. */
-const PROFILE_TABS = new Set(['identitas', 'nib', 'izin', 'akta', 'manajerial', 'pajak', 'keuangan', 'pic', 'alamat', 'pembayaran', 'pengalaman']);
-const tabs = computed(() => TAB_ORDER.filter((t) => PROFILE_TABS.has(t.id) && !(t.badanOnly && perorangan.value)));
+const PROFILE_TABS = new Set(['identitas', 'ktp', 'nib', 'izin', 'akta', 'manajerial', 'pajak', 'keuangan', 'pic', 'alamat', 'pembayaran', 'pengalaman']);
+const tabs = computed(() =>
+  TAB_ORDER.filter((t) => PROFILE_TABS.has(t.id) && !(t.badanOnly && perorangan.value) && !(t.orangOnly && !perorangan.value)),
+);
 /** Indeks tab aktif untuk wizard footer. */
 const activeTabIndex = computed(() => tabs.value.findIndex((t) => t.id === activeTab.value));
 /** Tab terakhir = selesai form (tutup + buka profil). */
 const isLastTab = computed(() => activeTabIndex.value >= tabs.value.length - 1);
-/** Label tombol maju: simpan per langkah vs selesai. */
-const lanjutLabel = computed(() => (isLastTab.value ? 'Selesai' : 'Simpan & Lanjutkan'));
 
 /** Daftar baris per tab (dari bundel). */
 function rowsOf(tabId) {
@@ -216,6 +246,12 @@ const ruleValues = computed(() => {
     ...form,
     perorangan: perorangan.value,
     alamat_kantor: alamat.kantor.jalan,
+    alamat_provinsi: alamat.kantor.provinsi || form.vendor_provinsi,
+    alamat_kabupaten: alamat.kantor.kabupaten || form.vendor_kabupaten,
+    alamat_kota: alamat.kantor.kota,
+    pic_ok: rowsOf('pic').some((r) => String(r.nama ?? '').trim() && (String(r.email ?? '').trim() || String(r.no_hp ?? '').trim())),
+    pengurus_ok: rowsOf('manajerial').some((r) => String(r.nama ?? '').trim()),
+    dokumen: docs,
     pic_count: rowsOf('pic').length,
     nib_count: rowsOf('nib').length,
     kbli_count: kbliList.value.length,
@@ -231,25 +267,30 @@ const ruleValues = computed(() => {
 });
 /** Kelengkapan per tab + persen. */
 const completeness = computed(() => evaluateForm(ruleValues.value, evaluateOptions.value));
-/** Checklist kelengkapan: urutan sama strip tab (bukan urutan internal sections saja). */
-const completenessSections = computed(() => {
-  const byKey = new Map(completeness.value.sections.map((s) => [s.key, s]));
-  return tabs.value.map((t) => byKey.get(t.id)).filter(Boolean);
-});
+/** Checklist kelengkapan mengikuti unit mesin, termasuk yang tidak punya tab sendiri. */
+const completenessSections = computed(() => completeness.value.sections);
+/** Selesai hanya bila setiap unit kelengkapan data sudah terisi. */
+const kelengkapanSiap = computed(() => completeness.value.configured !== false && completeness.value.canSubmit === true);
+/** Selesai vendor mengajukan peninjauan; selesai staf hanya menyimpan. */
+const selesaiLabel = computed(() => (staffLangsung.value ? 'Selesai' : 'Ajukan Verifikasi'));
 
 /** Baris panel Ringkasan live. */
 const summaryRows = computed(() => [
-  { icon: 'pi pi-building', label: 'Nama Penyedia', value: form.vendor_nama },
+  { icon: perorangan.value ? 'pi pi-user' : 'pi pi-building', label: 'Nama Penyedia', value: form.vendor_nama },
   { icon: 'pi pi-tag', label: 'Kategori', value: form.vendor_kategori.join(', ') },
   { icon: 'pi pi-id-card', label: 'NPWP', value: form.vendor_npwp },
   { icon: 'pi pi-envelope', label: 'Email', value: form.vendor_email },
-  { icon: 'pi pi-users', label: 'PIC', value: hasId.value ? `${rowsOf('pic').length} orang` : '' },
+  ...(perorangan.value ? [] : [{ icon: 'pi pi-users', label: 'PIC', value: hasId.value ? `${rowsOf('pic').length} orang` : '' }]),
   { icon: 'pi pi-file', label: 'Dokumen', value: hasId.value ? `${(bundle.value?.dokumen ?? []).length} berkas` : '' },
   { icon: 'pi pi-briefcase', label: 'Pengalaman', value: hasId.value ? `${rowsOf('pengalaman').length} kontrak` : '' },
 ]);
 
-/** Definisi tab berbaris yang sedang aktif (null bila Identitas/Alamat). */
-const activeRowTab = computed(() => ROW_TABS[activeTab.value] ?? null);
+/** Definisi tab berbaris yang sedang aktif (null bila form langsung: Identitas, Alamat, NIB, KTP). */
+const activeRowTab = computed(() => {
+  const def = ROW_TABS[activeTab.value];
+  if (!def || def.inline) return null;
+  return def;
+});
 /** Judul dialog baris. */
 const dialogTitle = computed(() => {
   const def = ROW_TABS[rowDialog.tab];
@@ -383,8 +424,6 @@ const uploadingKey = ref('');
 
 /** Ekstensi yang diterima pemilih berkas per tujuan. */
 const ACCEPT = {
-  logo: '.png,.jpg,.jpeg,.webp',
-  kop: '.png,.jpg,.jpeg,.webp',
   dokumen: '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx',
   lampiran: '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx',
 };
@@ -406,18 +445,6 @@ async function uploadFile(key, purpose, file, onDone) {
   } finally {
     uploadingKey.value = '';
   }
-}
-
-/** Buka pemilih berkas (field di luar dialog: logo, KOP) lalu unggah. */
-function pickAndUpload(key, purpose, onDone) {
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = ACCEPT[purpose] ?? ACCEPT.dokumen;
-  input.onchange = () => {
-    const file = input.files?.[0];
-    if (file) void uploadFile(key, purpose, file, onDone);
-  };
-  input.click();
 }
 
 /** Nilai URL berkas pada baris tab (isian bertipe file), '' bila tab tidak punya berkas. */
@@ -456,6 +483,7 @@ function applyBundle(b) {
     for (const k of Object.keys(alamat[tipe])) alamat[tipe][k] = row?.[k] ?? (k === 'negara' ? 'ID' : '');
   }
   syncNibForm();
+  syncKtpForm();
 }
 
 /** Muat isian form NIB dari baris dokumen pertama (satu NIB per penyedia). */
@@ -470,6 +498,17 @@ function syncNibForm() {
   nibForm.vendor_dokumen_url = String(row?.vendor_dokumen_url ?? '');
   nibForm.vendor_dokumen_keterangan = String(row?.vendor_dokumen_keterangan ?? '');
   nibFormError.value = '';
+}
+
+/** Muat isian form KTP dari baris dokumen pertama (satu KTP per penyedia). */
+function syncKtpForm() {
+  const docs = bundle.value?.dokumen ?? [];
+  const row = docs.find((d) => (d.vendor_dokumen_kategori ?? 'izin') === 'ktp') ?? null;
+  ktpDocId.value = row?.vendor_dokumen_id ?? null;
+  ktpForm.vendor_dokumen_nomor = String(row?.vendor_dokumen_nomor ?? '');
+  ktpForm.vendor_dokumen_url = String(row?.vendor_dokumen_url ?? '');
+  ktpForm.vendor_dokumen_keterangan = String(row?.vendor_dokumen_keterangan ?? '');
+  ktpFormError.value = '';
 }
 
 /** Muat ulang bundel dari server. */
@@ -525,13 +564,20 @@ function identitasPayload() {
     vendor_latitude: alamat.vendor_latitude,
     vendor_longitude: alamat.vendor_longitude,
     vendor_alamat: alamat.kantor.jalan || undefined,
+    vendor_kantor_pusat: perorangan.value ? false : Boolean(form.vendor_kantor_pusat),
   };
+}
+
+/** Galat validasi atau simpan lewat toast. Banner di atas tab tidak terbaca. */
+function showFormError(message) {
+  const text = String(message ?? '').trim();
+  if (text) toast.error(text);
 }
 
 /** Simpan Identitas (insert/update) lalu Alamat; true bila berhasil. */
 async function persist() {
   if (!editable.value) {
-    formError.value = 'Data penyedia sedang diverifikasi atau tidak dapat diubah pada status ini.';
+    showFormError('Data penyedia sedang diverifikasi atau tidak dapat diubah pada status ini.');
     return false;
   }
   saving.value = true;
@@ -539,14 +585,14 @@ async function persist() {
     if (!vendorId.value) {
       const canInsert = staffLangsung.value || String(props.payload?.mode ?? '') === 'create';
       if (!canInsert) {
-        formError.value = 'Data perusahaan belum ada. Hubungi pengelola pengadaan.';
+        showFormError('Data perusahaan belum ada. Hubungi pengelola pengadaan.');
         return false;
       }
       const res = await module(MODULE_ID, writeOption('vendor'), 'insert', identitasPayload());
       const out = res?.result?.result ?? res?.result ?? res;
       const newId = String(out?.vendor_id ?? '').trim();
       if (!newId) {
-        formError.value = 'Draft penyedia gagal dibuat. Coba lagi.';
+        showFormError('Draft penyedia gagal dibuat. Coba lagi.');
         return false;
       }
       vendorId.value = newId;
@@ -560,7 +606,7 @@ async function persist() {
     notifySaved(false);
     return true;
   } catch (e) {
-    formError.value = formatUserFacingError(e);
+    showFormError(formatUserFacingError(e));
     return false;
   } finally {
     saving.value = false;
@@ -572,38 +618,69 @@ function tabNeedsPersist(tabId) {
   return tabId === 'identitas' || tabId === 'alamat';
 }
 
+/** Daftar isian kelengkapan yang masih kosong. */
+function pesanKelengkapanBelum() {
+  if (completeness.value.configured === false) return 'Kelengkapan belum dikonfigurasi.';
+  const missing = completeness.value.sections.filter((s) => !s.complete).flatMap((s) => s.missing);
+  if (!missing.length) return 'Kelengkapan informasi belum lengkap.';
+  return `Lengkapi dulu: ${missing.join(', ')}.`;
+}
+
+/** Ajukan peninjauan setelah data wajib lengkap. */
+async function ajukanPeninjauan() {
+  saving.value = true;
+  try {
+    const res = await module(MODULE_ID, 'vendor', 'submit', { vendor_id: vendorId.value });
+    toast.success(res?.message || 'Data diajukan untuk peninjauan.');
+    return true;
+  } catch (e) {
+    showFormError(formatUserFacingError(e));
+    return false;
+  } finally {
+    saving.value = false;
+  }
+}
+
 /** Simpan dari footer: draf (tetap di form) atau lanjutkan (wizard tab / selesai). */
 async function handleSave(mode) {
-  formError.value = '';
   const tabId = activeTab.value;
   if (mode === 'draft') {
     const err = validateForSave(ruleValues.value, 'draft');
     if (err) {
-      formError.value = err;
+      showFormError(err);
       return;
     }
     if (tabId === 'identitas' || tabId === 'alamat') {
       if (!(await persist())) return;
     } else if (tabId === 'nib') {
       if (!(await saveNib({ fromFooter: true }))) return;
+    } else if (tabId === 'ktp') {
+      if (!(await saveKtp({ fromFooter: true }))) return;
     }
     toast.success('Data penyedia disimpan.');
     return;
   }
   if (tabId === 'nib') {
     if (!(await saveNib({ fromFooter: true }))) return;
+  } else if (tabId === 'ktp') {
+    if (!(await saveKtp({ fromFooter: true }))) return;
   }
   const phase = isLastTab.value ? 'finish' : 'step';
   const err = validateTabStep(tabId, ruleValues.value, phase, evaluateOptions.value);
   if (err) {
-    formError.value = err;
+    showFormError(err);
     return;
   }
   if (tabNeedsPersist(tabId) || isLastTab.value) {
     if (!(await persist())) return;
   }
   if (isLastTab.value) {
-    toast.success('Profil penyedia disimpan.');
+    if (!kelengkapanSiap.value) {
+      showFormError(pesanKelengkapanBelum());
+      return;
+    }
+    if (!staffLangsung.value && !(await ajukanPeninjauan())) return;
+    if (staffLangsung.value) toast.success('Profil penyedia disimpan.');
     notifySaved(true);
     closeForm();
     await modulesStore.openModule('vendor-profile');
@@ -642,7 +719,7 @@ async function openRowDialog(tabId, row = null) {
     );
     if (!ok) return;
   }
-  if (!staffLangsung.value && activeOwnVendor.value && ['nib', 'izin', 'akta', 'pajak', 'keuangan'].includes(tabId)) {
+  if (!staffLangsung.value && activeOwnVendor.value && ['nib', 'ktp', 'izin', 'pajak', 'keuangan'].includes(tabId)) {
     if (!(await confirmDocMutation(tabId))) return;
   }
   openRowDialogNow(tabId, row);
@@ -797,7 +874,7 @@ async function removeKbli(kode) {
 /** Konfirmasi penyedia aktif sebelum mutasi dokumen legalitas. */
 async function confirmDocMutation(tabId) {
   if (staffLangsung.value || !activeOwnVendor.value) return true;
-  if (!['nib', 'izin', 'akta', 'pajak', 'keuangan'].includes(tabId)) return true;
+  if (!['nib', 'ktp', 'izin', 'pajak', 'keuangan'].includes(tabId)) return true;
   return confirm(
     'Simpan versi baru?',
     'Penyedia tetap aktif. Versi baru menunggu tinjauan. Versi yang sudah disetujui tetap berlaku sampai versi baru disetujui.',
@@ -901,6 +978,105 @@ async function saveNib(options = {}) {
   }
 }
 
+/** Unggah berkas KTP ke storage (satu berkas). */
+async function onKtpUpload(file) {
+  if (!vendorId.value) {
+    toast.info('Simpan tab Identitas terlebih dahulu.');
+    return false;
+  }
+  ktpUploading.value = true;
+  ktpFormError.value = '';
+  try {
+    const res = await moduleWithFiles(MODULE_ID, writeOption('vendor'), 'file_upload', { vendor_id: vendorId.value, purpose: 'dokumen' }, { file });
+    const out = res?.result?.result ?? res?.result ?? res;
+    ktpForm.vendor_dokumen_url = String(out?.url ?? '');
+    toast.success(res?.message || 'Berkas diunggah.');
+    return true;
+  } catch (e) {
+    ktpFormError.value = formatUserFacingError(e);
+    return false;
+  } finally {
+    ktpUploading.value = false;
+  }
+}
+
+/** Event uploader PrimeVue FileUpload untuk berkas KTP. */
+async function onKtpFileUploader(event) {
+  const file = event.files?.[0];
+  if (!file) return;
+  await onKtpUpload(file);
+  event.files?.splice(0, event.files.length);
+  ktpUploadRef.value?.clear?.();
+}
+
+/** Blokir pilih berkas KTP bila draft identitas belum punya vendor_id. */
+function onKtpFileSelect(event) {
+  if (vendorId.value) return;
+  event.files?.splice(0, event.files.length);
+  ktpUploadRef.value?.clear?.();
+  toast.info('Simpan tab Identitas terlebih dahulu.');
+}
+
+/** Hapus referensi berkas KTP dari form (belum ke server sampai Simpan). */
+function onKtpFileRemove() {
+  ktpForm.vendor_dokumen_url = '';
+}
+
+/** Simpan satu KTP dari form inline tab. */
+async function saveKtp(options = {}) {
+  const fromFooter = Boolean(options.fromFooter);
+  ktpFormError.value = '';
+  if (!canSaveKtp.value) return true;
+  if (!vendorId.value) {
+    ktpFormError.value = 'Simpan tab Identitas terlebih dahulu sebelum mengisi KTP.';
+    return false;
+  }
+  const nomor = String(ktpForm.vendor_dokumen_nomor ?? '').replace(/\D/g, '');
+  if (nomor.length !== 16) {
+    ktpFormError.value = 'Nomor KTP wajib 16 digit angka.';
+    return false;
+  }
+  if (!String(ktpForm.vendor_dokumen_url ?? '').trim()) {
+    ktpFormError.value = 'Unggah berkas KTP.';
+    return false;
+  }
+  if (!(await confirmDocMutation('ktp'))) return false;
+  const def = ROW_TABS.ktp;
+  const payload = {
+    vendor_id: vendorId.value,
+    vendor_dokumen_kategori: 'ktp',
+    vendor_dokumen_nomor: nomor,
+    vendor_dokumen_url: String(ktpForm.vendor_dokumen_url).trim(),
+    vendor_dokumen_keterangan: String(ktpForm.vendor_dokumen_keterangan ?? '').trim() || null,
+    vendor_dokumen_jenis: 'KTP',
+  };
+  const jenis = bundle.value?.jenis_kelengkapan ?? [];
+  const ktpType = jenis.find((t) => String(t.kode ?? '').toUpperCase() === 'KTP')
+    ?? jenis.find((t) => t.kategori === 'ktp');
+  if (ktpType?.vendor_requirement_type_id) {
+    payload.requirement_type_id = ktpType.vendor_requirement_type_id;
+    payload.vendor_dokumen_jenis = ktpType.nama || 'KTP';
+  } else if (ktpDocId.value) {
+    const existing = rowsOf('ktp').find((r) => r.vendor_dokumen_id === ktpDocId.value);
+    if (existing?.requirement_type_id) payload.requirement_type_id = existing.requirement_type_id;
+  }
+  if (ktpDocId.value) payload.vendor_dokumen_id = ktpDocId.value;
+  saving.value = true;
+  try {
+    const action = ktpDocId.value ? 'update' : 'insert';
+    const res = await module(MODULE_ID, writeOption(def.entity), action, payload);
+    if (!fromFooter) toast.success(res?.message || 'KTP disimpan.');
+    await reload();
+    notifySaved(false);
+    return true;
+  } catch (e) {
+    ktpFormError.value = formatUserFacingError(e);
+    return false;
+  } finally {
+    saving.value = false;
+  }
+}
+
 /** Terapkan tab awal dari payload (buka dari profil / buka ulang tab yang sudah ada). */
 function applyInitialTab() {
   const initial = String(props.payload?.initial_tab ?? '').trim();
@@ -929,9 +1105,14 @@ onActivated(async () => {
 });
 /** Saat profil membuka lagi form yang sudah terbuka, pindah ke tab yang diminta. */
 watch(
-  () => String(props.payload?.initial_tab ?? ''),
+  () => [String(props.payload?.initial_tab ?? ''), String(props.payload?.nav_at ?? '')],
   () => applyInitialTab(),
 );
+/** Ganti tipe melepas isian kantor yang tidak berlaku, dan pindah dari tab yang tersembunyi. */
+watch(perorangan, (ya) => {
+  if (ya) form.vendor_kantor_pusat = false;
+  if (!tabs.value.some((t) => t.id === activeTab.value)) activeTab.value = 'identitas';
+});
 /** Tab keep-alive: muat ulang bila vendor_id payload berubah tanpa remount. */
 watch(
   () => String(props.payload?.vendor_id ?? ''),
@@ -960,7 +1141,6 @@ watch(
     <div class="re-body">
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
       <div v-if="loading" class="re-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
-      <Message v-if="formError" severity="error" :closable="false">{{ formError }}</Message>
       <Message v-if="!editable" severity="info" :closable="false">
         Data penyedia sedang diverifikasi atau tidak dapat diubah pada status ini.
       </Message>
@@ -1023,7 +1203,7 @@ watch(
                   <label for="ve-currency">Mata Uang</label>
                   <MultiSelect id="ve-currency" v-model="form.vendor_currency" :options="CURRENCY_OPTIONS" size="small" class="w-full" display="chip" :disabled="!editable" />
                 </div>
-                <div class="pld-field ve-check">
+                <div v-if="!perorangan" class="pld-field ve-check">
                   <Checkbox v-model="form.vendor_kantor_pusat" input-id="ve-pusat" binary :disabled="!editable" />
                   <label for="ve-pusat">Kantor pusat</label>
                 </div>
@@ -1033,8 +1213,8 @@ watch(
             <section class="pld-card">
               <h2 class="pld-card-title"><i class="pi pi-phone" aria-hidden="true"></i>Kontak</h2>
               <div class="pld-fields pld-fields--3">
-                <div class="pld-field"><label for="ve-email">Email</label><InputText id="ve-email" v-model="form.vendor_email" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="ve-telp">Telepon</label><InputText id="ve-telp" v-model="form.vendor_telp" size="small" class="w-full" :disabled="!editable" /></div>
+                <div class="pld-field"><label for="ve-email">Email <span class="pld-req">*</span></label><InputText id="ve-email" v-model="form.vendor_email" size="small" class="w-full" :disabled="!editable" /></div>
+                <div class="pld-field"><label for="ve-telp">Telepon <span class="pld-req">*</span></label><InputText id="ve-telp" v-model="form.vendor_telp" size="small" class="w-full" :disabled="!editable" /></div>
                 <div class="pld-field"><label for="ve-fax">Faksimile</label><InputText id="ve-fax" v-model="form.vendor_fax" size="small" class="w-full" :disabled="!editable" /></div>
                 <div class="pld-field"><label for="ve-wa">WhatsApp</label><InputText id="ve-wa" v-model="form.vendor_wa" size="small" class="w-full" :disabled="!editable" /></div>
                 <div class="pld-field pld-span-2"><label for="ve-web">Website</label><InputText id="ve-web" v-model="form.vendor_web" size="small" class="w-full" :disabled="!editable" /></div>
@@ -1061,31 +1241,28 @@ watch(
             </section>
 
             <section class="pld-card">
-              <h2 class="pld-card-title"><i class="pi pi-image" aria-hidden="true"></i>Logo</h2>
-              <div class="pld-fields">
-                <div class="pld-field">
-                  <label for="ve-logo">Logo</label>
-                  <InputGroup>
-                    <InputText id="ve-logo" v-model="form.vendor_logo_url" placeholder="Unggah logo atau isi tautan" size="small" class="w-full" :disabled="!editable" />
-                    <Button icon="pi pi-upload" label="Unggah" severity="secondary" size="small" :disabled="!editable" :loading="uploadingKey === 'logo'" aria-label="Unggah logo" @click="pickAndUpload('logo', 'logo', (url) => (form.vendor_logo_url = url))" />
-                    <Button v-if="fileHref(form.vendor_logo_url)" icon="pi pi-trash" label="Hapus" severity="danger" outlined size="small" :disabled="!editable" aria-label="Hapus logo" @click="form.vendor_logo_url = ''" />
-                  </InputGroup>
-                  <img v-if="fileHref(form.vendor_logo_url)" :src="fileHref(form.vendor_logo_url)" alt="Pratinjau logo" class="ve-preview" />
-                  <a v-if="fileHref(form.vendor_logo_url)" :href="fileHref(form.vendor_logo_url)" target="_blank" rel="noopener noreferrer" class="ve-view-link"><i class="pi pi-eye" aria-hidden="true"></i> Lihat berkas</a>
-                  <small v-if="!hasId" class="pld-hint">Simpan draft terlebih dahulu untuk mengunggah berkas.</small>
-                </div>
-              </div>
+              <h2 class="pld-card-title"><i :class="perorangan ? 'pi pi-user' : 'pi pi-image'" aria-hidden="true"></i>{{ fotoLabel }}</h2>
+              <VendorLogoField
+                :url="fileHref(form.vendor_logo_url) || ''"
+                :label="fotoLabel"
+                :disabled="!editable"
+                :needs-draft="!hasId"
+                :uploading="uploadingKey === 'logo'"
+                @file="(file) => uploadFile('logo', 'logo', file, (url) => { form.vendor_logo_url = url; })"
+                @clear="form.vendor_logo_url = ''"
+              />
+              <small v-if="!hasId" class="pld-hint">Simpan draft terlebih dahulu untuk mengunggah berkas.</small>
             </section>
           </template>
 
           <!-- Alamat -->
           <template v-else-if="activeTab === 'alamat'">
-            <section v-for="blok in ['kantor', 'gudang']" :key="blok" class="pld-card">
-              <h2 class="pld-card-title"><i :class="blok === 'kantor' ? 'pi pi-building' : 'pi pi-warehouse'" aria-hidden="true"></i>Alamat {{ blok === 'kantor' ? 'Kantor' : 'Gudang' }}</h2>
+            <section v-for="blok in alamatBloks" :key="blok" class="pld-card">
+              <h2 class="pld-card-title"><i :class="blok === 'gudang' ? 'pi pi-warehouse' : (perorangan ? 'pi pi-home' : 'pi pi-building')" aria-hidden="true"></i>{{ alamatJudul(blok) }}</h2>
               <div class="pld-fields pld-fields--2">
                 <div class="pld-field pld-span-2"><label :for="`ve-${blok}-jalan`">Jalan {{ blok === 'kantor' ? '*' : '' }}</label><InputText :id="`ve-${blok}-jalan`" v-model="alamat[blok].jalan" size="small" class="w-full" :disabled="!editable" /></div>
                 <div class="pld-field"><label>Blok</label><InputText v-model="alamat[blok].blok" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label>Gedung / Lantai / Ruang</label><InputText v-model="alamat[blok].gedung_lantai_ruang" size="small" class="w-full" :disabled="!editable" /></div>
+                <div v-if="!perorangan" class="pld-field"><label>Gedung / Lantai / Ruang</label><InputText v-model="alamat[blok].gedung_lantai_ruang" size="small" class="w-full" :disabled="!editable" /></div>
                 <div class="pld-field"><label>Kota</label><InputText v-model="alamat[blok].kota" size="small" class="w-full" :disabled="!editable" /></div>
                 <div class="pld-field"><label>Kabupaten</label><InputText v-model="alamat[blok].kabupaten" size="small" class="w-full" :disabled="!editable" /></div>
                 <div class="pld-field"><label>Provinsi</label><InputText v-model="alamat[blok].provinsi" size="small" class="w-full" :disabled="!editable" /></div>
@@ -1178,7 +1355,12 @@ watch(
               </div>
               <div class="pl-table-scroll">
                 <DataTable :value="kbliTableRows" data-key="kbli_kode" size="small">
-                  <template #empty><div class="ve-empty">Belum ada KBLI.</div></template>
+                  <template #empty>
+                    <div class="ve-empty">
+                      <span class="ve-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                      <p>Belum ada KBLI.</p>
+                    </div>
+                  </template>
                   <Column field="kbli_kode" header="Kode" style="width: 8rem" />
                   <Column field="kbli_nama" header="Nama KBLI" />
                   <Column v-if="editable" header="" style="width: 4rem">
@@ -1191,6 +1373,60 @@ watch(
             </section>
           </template>
 
+          <!-- KTP: satu form, bukan daftar tambah -->
+          <template v-else-if="activeTab === 'ktp'">
+            <section class="pld-card ve-nib-form">
+              <div class="ve-toolbar">
+                <h2 class="pld-card-title m-0"><i class="pi pi-id-card" aria-hidden="true"></i>Kartu Tanda Penduduk</h2>
+                <span v-if="ktpDocId && rowsOf('ktp')[0]?.review_status" class="drc-status-tag" :class="`drc-status-tag--${reviewStatusTone(rowsOf('ktp')[0].review_status)}`">{{ reviewStatusLabel(rowsOf('ktp')[0].review_status) }}</span>
+              </div>
+              <Message v-if="ktpFormError" severity="error" :closable="false" class="ve-nib-form-msg">{{ ktpFormError }}</Message>
+              <div class="pld-fields pld-fields--2">
+                <div class="pld-field pld-span-2">
+                  <label for="ve-ktp-nomor">Nomor KTP <span class="pld-req">*</span></label>
+                  <InputText id="ve-ktp-nomor" v-model="ktpForm.vendor_dokumen_nomor" size="small" class="w-full ve-nib-mono-input" maxlength="24" inputmode="numeric" :disabled="!editable" />
+                  <small class="pld-hint" :class="{ 've-hint-ok': ktpNomorOk }">NIK terdiri dari 16 digit angka.</small>
+                </div>
+                <div class="pld-field pld-span-2">
+                  <label for="ve-ktp-ket">Keterangan</label>
+                  <Textarea id="ve-ktp-ket" v-model="ktpForm.vendor_dokumen_keterangan" rows="2" size="small" class="w-full" :disabled="!editable" />
+                </div>
+              </div>
+              <h3 class="ve-nib-subtitle"><i class="pi pi-cloud-upload" aria-hidden="true"></i>Berkas KTP <span class="pld-req">*</span></h3>
+              <FileUpload
+                ref="ktpUploadRef"
+                class="ve-nib-upload"
+                mode="advanced"
+                name="ktp_file"
+                custom-upload
+                :auto="Boolean(vendorId) && editable"
+                :show-upload-button="false"
+                :show-cancel-button="false"
+                :disabled="!editable || !vendorId || ktpUploading"
+                :max-file-size="10 * 1024 * 1024"
+                invalid-file-size-message="{0}: ukuran berkas maksimal {1}."
+                choose-label="Pilih berkas"
+                accept=".pdf,.png,.jpg,.jpeg,.webp"
+                @select="onKtpFileSelect"
+                @uploader="onKtpFileUploader"
+                @remove="onKtpFileRemove"
+              >
+                <template #empty>
+                  <div class="ve-nib-upload-empty">
+                    <i class="pi pi-id-card" aria-hidden="true"></i>
+                    <p>Seret foto atau pindaian KTP ke sini</p>
+                    <small>PDF, JPG, atau PNG · Maks. 10 MB</small>
+                  </div>
+                </template>
+              </FileUpload>
+              <p v-if="fileHref(ktpForm.vendor_dokumen_url)" class="ve-nib-file-link">
+                <a :href="fileHref(ktpForm.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer">Berkas KTP terunggah</a>
+              </p>
+              <small v-if="!hasId" class="pld-hint">Simpan tab Identitas terlebih dahulu untuk mengunggah berkas.</small>
+              <VendorDokumenRiwayat v-if="ktpDocId" :reviews="bundle?.dokumen_review || []" :dokumen-id="ktpDocId" judul="Riwayat KTP" />
+            </section>
+          </template>
+
           <!-- Tab berbaris (PIC, Izin, Akta, Manajerial, Pembayaran, Pengalaman) -->
           <template v-else-if="activeRowTab">
             <section class="pld-card">
@@ -1200,7 +1436,12 @@ watch(
               </div>
               <div class="pl-table-scroll">
                 <DataTable :value="rowsOf(activeTab)" :data-key="activeRowTab.pk" size="small">
-                  <template #empty><div class="ve-empty">{{ activeRowTab.empty }}</div></template>
+                  <template #empty>
+                    <div class="ve-empty">
+                      <span class="ve-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
+                      <p>{{ activeRowTab.empty }}</p>
+                    </div>
+                  </template>
                   <Column v-for="col in activeRowTab.columns" :key="col.label" :header="col.label">
                     <template #body="{ data }">{{ cell(data, col) }}</template>
                   </Column>
@@ -1247,10 +1488,12 @@ watch(
           <section class="pld-card pld-progress">
             <div class="pld-progress-head">
               <h3>Kelengkapan Informasi</h3>
-              <strong>{{ completeness.percent }}%</strong>
+              <strong v-if="completeness.configured === false">Belum dikonfigurasi</strong>
+              <strong v-else>{{ completeness.percent ?? 0 }}%</strong>
             </div>
-            <div class="pld-bar" role="progressbar" :aria-valuenow="completeness.percent" aria-valuemin="0" aria-valuemax="100">
-              <span :style="{ width: `${completeness.percent}%` }"></span>
+            <p v-if="completeness.configured !== false" class="pld-summary-sub">Terverifikasi {{ completeness.verifiedPercent ?? 0 }}%</p>
+            <div class="pld-bar" role="progressbar" :aria-valuenow="completeness.percent ?? 0" aria-valuemin="0" aria-valuemax="100">
+              <span :style="{ width: `${completeness.percent ?? 0}%` }"></span>
             </div>
             <ul class="pld-checks">
               <li v-for="s in completenessSections" :key="s.key">
@@ -1271,7 +1514,7 @@ watch(
               <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
               <div>
                 <strong>Draft belum tersimpan.</strong>
-                <span>Simpan draft agar PIC, dokumen, dan tab lain dapat diisi.</span>
+                <span>{{ perorangan ? 'Simpan draft agar dokumen dan tab lain dapat diisi.' : 'Simpan draft agar PIC, dokumen, dan tab lain dapat diisi.' }}</span>
               </div>
             </div>
           </section>
@@ -1286,7 +1529,8 @@ watch(
       <Button v-if="tabs.findIndex((t) => t.id === activeTab) < tabs.length - 1" label="Berikutnya" icon="pi pi-arrow-right" icon-pos="right" severity="secondary" text size="small" @click="stepTab(1)" />
       <span class="re-footer-spacer"></span>
       <Button v-if="editable" label="Simpan Draft" icon="pi pi-file" outlined size="small" :loading="saving" :disabled="loading" @click="handleSave('draft')" />
-      <Button v-if="editable" :label="lanjutLabel" icon="pi pi-arrow-right" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
+      <Button v-if="editable && !isLastTab" label="Simpan & Lanjutkan" icon="pi pi-arrow-right" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
+      <Button v-if="editable && isLastTab && kelengkapanSiap" :label="selesaiLabel" icon="pi pi-check" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
     </footer>
 
     <!-- ── Dialog baris (tambah / ubah) — standar AppFormDialog ── -->

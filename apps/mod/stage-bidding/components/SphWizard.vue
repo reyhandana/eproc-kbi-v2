@@ -263,6 +263,11 @@ watch(() => props.visible, (v) => {
           <dt>Bidang usaha</dt><dd>{{ dash(data.vendor.vendor_bidang_usaha) }}</dd>
           <dt>Wilayah layanan</dt><dd>{{ dash(data.vendor.vendor_wilayah_layanan) }}</dd>
         </dl>
+        <ul v-if="data.kelengkapan_syarat?.length" class="pl-d-dl">
+          <li v-for="s in data.kelengkapan_syarat" :key="s.tender_requirement_type_id">
+            {{ s.nama }} — {{ s.terpenuhi ? 'sudah ada di profil' : 'perlu unggah pada penawaran' }}
+          </li>
+        </ul>
       </div>
 
       <!-- ── Verifikasi dokumen ── -->

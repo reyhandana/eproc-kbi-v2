@@ -1,5 +1,10 @@
 # Changelog: vendor-bidding-edit
 
+## 2026-10-31 — syarat profil pada penawaran
+
+### Changed
+- Pilihan "simpan ke kelengkapan" menandai syarat yang sudah terpenuhi dari profil. Memilih yang sudah terpenuhi menautkan berkas profil, tanpa membuat versi baru.
+
 ## 2026-10-30
 
 ### Added

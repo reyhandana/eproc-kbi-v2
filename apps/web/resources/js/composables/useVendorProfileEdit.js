@@ -24,9 +24,11 @@ export function useVendorProfileEdit(fromModuleId) {
                 vendor_id: vendorId,
                 title: 'Ubah Profil',
                 ...(opts.tab ? { initial_tab: String(opts.tab) } : {}),
+                /** Paksa pindah tab meski form penyedia yang sama sudah terbuka. */
+                nav_at: Date.now(),
                 ...(sourceModuleId ? { from_module_id: sourceModuleId } : {}),
             },
-            true,
+            false,
         );
     }
 

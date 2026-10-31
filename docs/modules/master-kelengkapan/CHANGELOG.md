@@ -1,5 +1,16 @@
 # Changelog: master-kelengkapan
 
+## 2026-10-31 — berlaku per tipe penyedia
+
+### Added
+- Kolom `berlaku_tipe` (`perorangan`, `badan`, `semua`) pada jenis kelengkapan dan pilihan yang sama di dialog. Skrip `474_vendor_kelengkapan_berlaku_tipe_period.sql`.
+
+## 2026-10-31 — tautan jenis dokumen
+
+### Added
+
+- Pilihan jenis dokumen pada jenis kelengkapan yang berbentuk berkas. Nilai yang disimpan adalah `jenis_dokumen_kode`.
+
 ## 2026-10-30 — laporan keuangan audited
 
 ### Added

@@ -176,21 +176,34 @@ html[data-theme='dark'] .module-vendor-profile .pd-hero-notice--warn {
 
 .module-vendor-profile .pl-d-hero-main {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 1rem;
   min-width: 0;
 }
 
-.module-vendor-profile .pl-d-hero-icon {
+.module-vendor-profile .pl-vendor-avatar {
   flex: 0 0 auto;
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  line-height: 1;
+  text-align: center;
+  border-radius: 50%;
+  font-weight: 700;
+  border: 1px solid var(--drc-border, var(--fw-border, #e5e7eb));
+}
+
+.module-vendor-profile .pl-vendor-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.module-vendor-profile .pl-vendor-avatar--lg {
   width: 3.5rem;
   height: 3.5rem;
-  border-radius: 50%;
-  background: var(--drc-info-soft);
-  color: #2563eb;
-  font-size: 1.4rem;
+  font-size: 1rem;
 }
 
 .module-vendor-profile .pl-d-title-row {
@@ -208,6 +221,17 @@ html[data-theme='dark'] .module-vendor-profile .pd-hero-notice--warn {
   font-weight: 700;
 }
 
+.module-vendor-profile .pd-ubah {
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--drc-text-muted, var(--p-text-muted-color, #64748b));
+}
+
+.module-vendor-profile .pd-ubah--review {
+  color: var(--p-orange-600, #c2410c);
+}
+
 .module-vendor-profile .pl-d-kode {
   margin: 0.15rem 0 0;
   color: var(--drc-text-muted);
@@ -215,7 +239,7 @@ html[data-theme='dark'] .module-vendor-profile .pd-hero-notice--warn {
 }
 
 .module-vendor-profile .pl-d-sub {
-  margin: 0.2rem 0 0.5rem;
+  margin: 0.15rem 0 0;
   color: var(--drc-text-muted);
   font-size: 0.85rem;
 }
@@ -336,6 +360,14 @@ html[data-theme='dark'] .module-vendor-profile .pd-hero-notice--warn {
 
 .module-vendor-profile .pl-d-dl dd {
   margin: 0;
+}
+
+.module-vendor-profile .pd-identitas-row dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.65rem;
+  row-gap: 0.2rem;
 }
 
 .module-vendor-profile .pl-d-card--identitas {
@@ -1338,79 +1370,6 @@ html[data-theme='dark'] .module-vendor-profile .pl-d-dl--striped .pd-identitas-r
   color: var(--drc-text-muted);
 }
 .module-vendor-profile .pd-nib .pl-empty { padding: 1.5rem 0.5rem; }
-
-/* Dialog NIB — panel kanan lebih lebar untuk pratinjau PDF (dialog di-teleport) */
-.p-dialog.afd.pd-nib-afd .afd__body {
-  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
-}
-.p-dialog.afd.pd-nib-afd .pd-nib-dlg-preview {
-  margin-top: 0.65rem;
-  padding-top: 0.65rem;
-  border-top: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
-}
-/* Tinggi tetap agar penampil PDF di dalam dialog tidak collapse */
-.p-dialog.afd.pd-nib-afd .pd-nib-dlg-preview .app-doc-preview__frame,
-.p-dialog.afd.pd-nib-afd .pd-nib-dlg-preview .app-doc-preview__img {
-  height: min(50vh, 26rem);
-  min-height: 20rem;
-}
-.p-dialog.afd.pd-nib-afd .pd-nib-dlg-preview-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  min-height: 14rem;
-  padding: 1rem;
-  text-align: center;
-  border: 1px dashed var(--fw-border, var(--p-content-border-color, #e2e8f0));
-  border-radius: 0.5rem;
-  color: var(--fw-text-muted, #64748b);
-  font-size: 0.85rem;
-}
-.p-dialog.afd.pd-nib-afd .pd-nib-dlg-preview-empty .pi { font-size: 1.6rem; opacity: 0.7; }
-.p-dialog.afd.pd-nib-afd .pd-nib-dlg-preview-empty p { margin: 0; }
-.p-dialog.afd.pd-nib-afd .pd-nib-dlg-chips {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-.p-dialog.afd.pd-nib-afd .pd-nib-dlg-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.2rem 0.35rem 0.2rem 0.65rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--p-primary-color, #2563eb) 12%, transparent);
-  color: var(--p-primary-color, #2563eb);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-.p-dialog.afd.pd-nib-afd .pd-nib-dlg-chip-x {
-  display: inline-grid;
-  place-items: center;
-  width: 1.35rem;
-  height: 1.35rem;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-.p-dialog.afd.pd-nib-afd .pd-nib-dlg-chip-x:hover {
-  background: color-mix(in srgb, var(--p-primary-color, #2563eb) 18%, transparent);
-}
-.p-dialog.afd.pd-nib-afd .afd-section-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
-}
-@media (max-width: 900px) {
-  .p-dialog.afd.pd-nib-afd .afd__body { grid-template-columns: minmax(0, 1fr); }
-}
 
 /* Empty state daftar — ikon lingkaran abu + teks tengah */
 .module-vendor-profile .pl-empty {

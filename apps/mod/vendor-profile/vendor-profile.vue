@@ -15,7 +15,6 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useVendorProfileEdit } from '@/composables/useVendorProfileEdit';
 import { useAuthStore } from '@/stores/auth';
-import NibEditDialog from './components/NibEditDialog.vue';
 import PenyediaProfil from './components/PenyediaProfil.vue';
 import './vendor-profile.css';
 
@@ -71,8 +70,6 @@ const saving = ref(false);
 /** Dialog tiket helpdesk. */
 const showTiket = ref(false);
 const tiketForm = reactive({ judul: '', deskripsi: '' });
-/** Dialog ubah/tambah NIB (AppFormDialog + pratinjau PDF). */
-const showNibDialog = ref(false);
 
 // ============================================================
 // MUAT DATA
@@ -99,26 +96,16 @@ function onVendorSaved() {
 // ============================================================
 // AKSI
 // ============================================================
-/** Baris NIB pertama (untuk dialog). */
-const nibRow = computed(() => {
-  const docs = profil.value?.dokumen ?? [];
-  return docs.find((x) => x.vendor_dokumen_kategori === 'nib') ?? null;
-});
-/** Kode KBLI dari detail. */
-const kbliCodes = computed(() => {
-  const raw = profil.value?.detail?.vendor_kbli;
-  return Array.isArray(raw) ? raw.map((k) => String(k)) : [];
-});
-
-/**
- * Buka editor: NIB = dialog lokal (UX AppFormDialog + pratinjau);
- * bagian lain = tab `vendor-profile-edit` yang sesuai.
- */
-function handleEdit(section) {
+/** Buka `vendor-profile-edit` pada tab yang sedang terbuka di profil. Akta minta konfirmasi dulu. */
+async function handleEdit(section) {
   if (!profil.value?.vendor) return;
-  if (section === 'nib') {
-    showNibDialog.value = true;
-    return;
+  if (section === 'akta') {
+    const ok = await confirm(
+      'Ubah data Akta?',
+      'Form profil akan terbuka pada bagian Akta.',
+      'Ya, ubah',
+    );
+    if (!ok) return;
   }
   openVendorProfileEdit(profil.value.vendor, { tab: section });
 }
@@ -228,16 +215,5 @@ onUnmounted(() => window.removeEventListener('fw:vendor-profile-saved', onVendor
         <Button label="Kirim" :loading="saving" @click="submitTiket" />
       </template>
     </AppModalDialog>
-
-    <NibEditDialog
-      v-if="profil?.vendor"
-      v-model:visible="showNibDialog"
-      :module-id="MODULE_ID"
-      :vendor-id="String(profil.vendor.vendor_id)"
-      :nib="nibRow"
-      :kbli="kbliCodes"
-      :jenis="profil.jenis_kelengkapan || []"
-      @saved="loadProfil"
-    />
   </div>
 </template>

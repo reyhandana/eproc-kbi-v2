@@ -7,17 +7,20 @@
 
 ## Tujuan Modul
 
-Panel tinjauan kelengkapan. Tim pengadaan memutuskan setiap versi dokumen (setuju, revisi, tolak). Untuk **pendaftaran atau usulan awal** saja: kartu identitas + langkah aktivasi penyedia. Untuk **perbaikan data** (penyedia pernah terverifikasi / verifikasi ulang): hanya putusan per kelengkapan.
+Panel tinjauan kelengkapan. Tim pengadaan memutuskan setiap versi dokumen (setuju, revisi, tolak). Aktivasi penyedia hanya lewat tombol **Aktifkan vendor**, setelah semua kelengkapan wajib disetujui.
 
 ## Flow
 
 1. Dibuka dari Manajemen Vendor dengan `vendor_id`.
 2. `compliance_get` mengembalikan `review_mode`:
-   - **`onboarding`** — belum pernah terverifikasi/disahkan (registrasi, usulan, pending pertama). Tampil kartu identitas (satu kolom, diff bila ada, **Tandai lengkap**) dan footer langkah aktivasi (`vendor_status_set`).
-   - **`kelengkapan`** — perbaikan data: penyedia pernah disetujui, status aktif/nonaktif/daftar hitam, riwayat `verifikasi_ulang`, atau jejak audit `reverify`. **Tanpa** kartu identitas dan **tanpa** footer langkah; reviewer hanya `dokumen_decide` per jenis.
-3. `identity_mark` hanya untuk `review_mode = onboarding`.
-4. `dokumen_decide` menulis status versi dan jejak review. Revisi dan tolak wajib catatan.
-5. `vendor_status_set` hanya untuk `review_mode = onboarding` — menyelesaikan tugas `VENDOR_COMPLIANCE_REVIEW` / aktivasi pertama (ambang + item kritis).
+   - **`onboarding`** — belum pernah terverifikasi/disahkan (registrasi, usulan, pending pertama).
+   - **`kelengkapan`** — perbaikan data: penyedia pernah disetujui, status aktif/nonaktif/daftar hitam, riwayat `verifikasi_ulang`, atau jejak audit `reverify`.
+3. Kartu **Identitas penyedia** tampil di kedua mode. Nilai yang berbeda dari data resmi terakhir (audit `update` terbaru, atau baseline persetujuan terakhir) ditampilkan `lama → baru` dengan tanda **Diubah**. Bila ada perubahan yang belum disetujui, tombol **Setujui** tetap ada (pendaftaran maupun perbaikan data) dan meminta konfirmasi.
+4. `identity_mark` menyimpan jejak persetujuan identitas untuk nilai yang sedang ditinjau. Berlaku di kedua mode.
+5. **Ringkasan** menampilkan dua angka. **Verifikasi wajib** = butir `is_onboarding_required` yang sudah disetujui ÷ seluruh butir wajib untuk tipe penyedia. **Kelengkapan vendor** = seluruh bagian yang terisi, termasuk yang tidak wajib. Jenis periodik (Pajak, Keuangan) dihitung sebagai kolam periode. Hanya jenis yang berlaku untuk `vendor_tipe` yang ditampilkan — PT tidak menampilkan KTP, perorangan tidak menampilkan NIB. Laporan keuangan audited dan non-audited tidak menjadi baris jenis sendiri; perbedaannya penanda **Audited** atau **Non-Audited** pada jenis Laporan Keuangan.
+6. `dokumen_decide` menulis status versi dan jejak review. Laporan pajak dan keuangan menampilkan paling banyak tiga tab periode; satu keputusan Setuju, Revisi, atau Tolak berlaku untuk ketiga berkas sekaligus. Setuju dan tolak berkas meminta konfirmasi di layar. Revisi dan tolak wajib catatan.
+7. **Aktivasi penyedia** (`vendor_finalize` dengan status aktif) adalah satu-satunya perubahan status di layar ini. Keterangan opsional. Tombol **Aktifkan vendor** hanya lolos bila setiap butir wajib sudah disetujui. Tidak ada ambang persen dan tidak ada pilihan status lain (menunggu, draf, tolak). Keputusan aktif menulis `vendor_verifikasi`, `vendor_riwayat`, dan audit.
+8. `vendor_status_set` keputusan setuju memakai gerbang yang sama (semua wajib disetujui). Layar tidak lagi menampilkan Kembalikan, Tolak penyedia, atau Setujui langkah.
 
 ## Aktor
 
@@ -36,10 +39,11 @@ Dibaca dan ditulis: `vendor`, `vendor_dokumen`, `vendor_dokumen_review`, `vendor
 | action_id | Fungsi |
 |-----------|--------|
 | `data_list` | Wajib framework |
-| `compliance_get` | Muat tinjauan (+ `review_mode`) |
-| `identity_mark` | Tandai identitas lengkap (onboarding saja) |
+| `compliance_get` | Muat tinjauan (+ `review_mode`, `identity`, `pemeriksaan`) |
+| `identity_mark` | Setujui identitas (nilai yang sedang ditinjau) |
 | `dokumen_decide` | Putusan per versi |
 | `vendor_status_set` | Langkah aktivasi (onboarding saja) |
+| `vendor_finalize` | Aktifkan penyedia bila semua kelengkapan wajib sudah disetujui |
 
 ## Batas
 

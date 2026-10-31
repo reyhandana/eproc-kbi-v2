@@ -3,6 +3,7 @@
  */
 
 import type { Knex } from 'knex';
+import type { Ctx } from '../_shared/eprocVendorService.js';
 import { getVendorHomeSummaryDummy, type VendorHomeSummary } from './vendorDashboardDummy.js';
 import { getVendorHomeSummaryLive } from './vendorDashboardServiceLive.js';
 import { resolveVendorDashboardDataSource } from './vendorDashboardSource.js';
@@ -13,10 +14,11 @@ export async function getVendorHomeSummary(
     tenantId: string,
     vendorId: string | null,
     params: Record<string, unknown>,
+    ctx: Pick<Ctx, 'userId' | 'moduleId'>,
 ): Promise<VendorHomeSummary> {
     const source = resolveVendorDashboardDataSource(params);
     if (source === 'dummy') {
         return getVendorHomeSummaryDummy(params);
     }
-    return getVendorHomeSummaryLive(knex, tenantId, vendorId);
+    return getVendorHomeSummaryLive(knex, tenantId, vendorId, ctx);
 }

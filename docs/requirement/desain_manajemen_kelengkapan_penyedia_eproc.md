@@ -2,6 +2,7 @@
 
 > **Proyek:** e-Procurement  
 > **Status:** Draft rancangan fungsional dan teknis (v1.0)  
+> **Penyelarasan 31 Oktober 2026:** nama tabel di dokumen ini konseptual. Implementasi memakai `vendor_requirement_type`, `vendor_requirement`, `vendor_dokumen`, dan `tender_requirement_type`. Rumus kelengkapan hidup di `evaluateOnboarding` (`apps/mod/_shared/eprocVendorRequirementRules.ts`) dan dipakai profil serta penawaran. Ambang aktivasi tetap `vendor_activation_min_percent`. Angka 90% pada dokumen ini hanya contoh, bukan konstanta kode.  
 > **Ruang lingkup:** Profil Vendor, Onboarding, Verifikasi Kelengkapan, Persyaratan Tender, E-Bidding, dan Evaluasi Tender.
 
 ## 1. Latar Belakang

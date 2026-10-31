@@ -14,7 +14,12 @@ type VendorAgg = {
     bank_count: number;
     pengalaman_count: number;
     dokumen: DokumenCounts;
+    /** Berkas asli (periode, nomor, jenis) supaya pajak dan keuangan terhitung. */
+    dokumen_rows?: Array<Record<string, unknown>>;
     alamat_kantor: string | null;
+    alamat_provinsi?: string | null;
+    alamat_kabupaten?: string | null;
+    alamat_kota?: string | null;
     vendor_bidang_usaha: unknown;
     vendor_kbli_len: number;
 };
@@ -27,7 +32,11 @@ function emptyAgg(): VendorAgg {
         bank_count: 0,
         pengalaman_count: 0,
         dokumen: { nib: 0, izin: 0, akta: 0, pajak: 0, keuangan: 0 },
+        dokumen_rows: [],
         alamat_kantor: null,
+        alamat_provinsi: null,
+        alamat_kabupaten: null,
+        alamat_kota: null,
         vendor_bidang_usaha: null,
         vendor_kbli_len: 0,
     };
@@ -55,7 +64,11 @@ export function kelengkapanPercentForVendor(v: Record<string, unknown>, agg: Ven
         keuangan_count: agg.dokumen.keuangan,
         bank_count: agg.bank_count,
         pengalaman_count: agg.pengalaman_count,
-    }).percent;
+        dokumen: agg.dokumen_rows,
+        alamat_provinsi: agg.alamat_provinsi,
+        alamat_kabupaten: agg.alamat_kabupaten,
+        alamat_kota: agg.alamat_kota,
+    }).percent ?? 0;
 }
 
 /** Tambah kategori dokumen ke map agregat vendor. */
@@ -83,23 +96,54 @@ async function loadKelengkapanAggregates(knex: Knex, vendorIds: string[]): Promi
     }
 
     if (await knex.schema.hasTable('vendor_dokumen')) {
-        const docRows = (await knex('vendor_dokumen')
-            .whereIn('vendor_id', vendorIds)
-            .select('vendor_id', 'vendor_dokumen_kategori')) as Record<string, unknown>[];
+        const docCols = [
+            'd.vendor_id',
+            'd.vendor_dokumen_kategori',
+            'd.vendor_dokumen_nomor',
+            'd.vendor_dokumen_url',
+            'd.vendor_dokumen_keterangan',
+            'd.review_status',
+            'd.requirement_type_id',
+        ];
+        if (await knex.schema.hasColumn('vendor_dokumen', 'period_key')) docCols.push('d.period_key');
+        if (await knex.schema.hasColumn('vendor_dokumen', 'vendor_dokumen_berlaku_sampai')) {
+            docCols.push('d.vendor_dokumen_berlaku_sampai');
+        }
+        const canJoinType =
+            (await knex.schema.hasColumn('vendor_dokumen', 'requirement_type_id')) &&
+            (await knex.schema.hasTable('vendor_requirement_type'));
+        const docQuery = knex('vendor_dokumen as d').whereIn('d.vendor_id', vendorIds);
+        const docRows = (
+            canJoinType
+                ? await docQuery
+                      .leftJoin('vendor_requirement_type as t', 't.vendor_requirement_type_id', 'd.requirement_type_id')
+                      .select([...docCols, 't.kode as jenis_kode'])
+                : await docQuery.select(docCols)
+        ) as Record<string, unknown>[];
         for (const r of docRows) {
             const a = map.get(String(r.vendor_id));
-            if (a) bumpDokumen(a, String(r.vendor_dokumen_kategori ?? 'izin').toLowerCase());
+            if (!a) continue;
+            bumpDokumen(a, String(r.vendor_dokumen_kategori ?? 'izin').toLowerCase());
+            a.dokumen_rows?.push(r);
         }
     }
 
     if (await knex.schema.hasTable('vendor_alamat')) {
+        const alamatCols = ['vendor_id', 'jalan'];
+        for (const col of ['provinsi', 'kabupaten', 'kota'] as const) {
+            if (await knex.schema.hasColumn('vendor_alamat', col)) alamatCols.push(col);
+        }
         const alamatRows = (await knex('vendor_alamat')
             .whereIn('vendor_id', vendorIds)
             .where({ vendor_alamat_tipe: 'kantor' })
-            .select('vendor_id', 'jalan')) as Record<string, unknown>[];
+            .select(alamatCols)) as Record<string, unknown>[];
         for (const r of alamatRows) {
             const a = map.get(String(r.vendor_id));
-            if (a) a.alamat_kantor = String(r.jalan ?? '').trim() || null;
+            if (!a) continue;
+            a.alamat_kantor = String(r.jalan ?? '').trim() || null;
+            a.alamat_provinsi = String(r.provinsi ?? '').trim() || null;
+            a.alamat_kabupaten = String(r.kabupaten ?? '').trim() || null;
+            a.alamat_kota = String(r.kota ?? '').trim() || null;
         }
     }
 

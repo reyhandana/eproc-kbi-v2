@@ -1,5 +1,25 @@
 # Changelog: vendor
 
+## 2026-10-31 — kelengkapan daftar membaca berkas
+
+### Fixed
+- Cincin kelengkapan di daftar penyedia memakai berkas yang tersimpan, termasuk tiga periode pajak dan keuangan. Sebelumnya persen hanya melihat isian profil sehingga laporan tidak menaikkan angka.
+
+## 2026-10-31 — ajuan memakai mesin kelengkapan
+
+### Changed
+- Pengajuan verifikasi menolak bila unit onboarding yang berlaku belum terisi. Ambang persen aktivasi tidak dipakai pada ajuan.
+
+## 2026-10-30 — detail pindah ke tab sendiri
+
+### Changed
+
+- Klik detail di Manajemen Vendor membuka modul `vendor-profile-view`, bukan layar di dalam modul yang sama.
+
+### Removed
+
+- Tampilan detail (`VendorDetailView`) di modul ini.
+
 ## 2026-10-30 — identitas satu slot kelengkapan
 
 ### Changed

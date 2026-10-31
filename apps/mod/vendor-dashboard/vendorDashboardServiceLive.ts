@@ -3,7 +3,9 @@
  */
 
 import type { Knex } from 'knex';
-import { evaluateForm, type VendorFormValues } from '../_shared/eprocVendorFormRules.js';
+import { PAKET_PENGADAAN_BERJALAN } from '../_shared/eprocVendorListEnrichment.js';
+import { evaluateKelengkapanFromVendorBundle, vendorGet, type Ctx } from '../_shared/eprocVendorService.js';
+import type { VendorFormEvaluation } from '../_shared/eprocVendorFormRules.js';
 import type { VendorHomeSummary } from './vendorDashboardDummy.js';
 
 /** Baris numerik tunggal (count/sum) dari Knex `.first()`. */
@@ -27,6 +29,73 @@ function formatDateShort(value: unknown): string | null {
     const d = value instanceof Date ? value : new Date(String(value));
     if (Number.isNaN(d.getTime())) return null;
     return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+/** Label & severity status vendor untuk kartu sapaan (selaras `vendor-profile`). */
+function vendorStatusUi(status: string): { label: string; severity: VendorHomeSummary['vendor']['status_severity'] } {
+    const map: Record<string, { label: string; severity: VendorHomeSummary['vendor']['status_severity'] }> = {
+        draft: { label: 'Draft', severity: 'info' },
+        pending: { label: 'Proses Verifikasi', severity: 'warn' },
+        active: { label: 'Aktif', severity: 'success' },
+        rejected: { label: 'Ditolak', severity: 'danger' },
+        blacklisted: { label: 'Blacklist', severity: 'danger' },
+        deactivated: { label: 'Nonaktif', severity: 'info' },
+    };
+    return map[status] ?? { label: status || '—', severity: 'info' };
+}
+
+/** Persen bagian kelengkapan untuk tile dashboard. */
+function sectionPercent(section: { filled: number; total: number }): number {
+    if (section.total <= 0) return 0;
+    return Math.round((section.filled / section.total) * 100);
+}
+
+/** Daftar "Perlu Tindakan" dari status verifikasi + bagian kelengkapan (maks. 4). */
+function buildPerluTindakan(
+    evaluated: VendorFormEvaluation,
+    vendorStatus: string,
+    alasanKoreksi: string,
+): VendorHomeSummary['perlu_tindakan'] {
+    const items: VendorHomeSummary['perlu_tindakan'] = [];
+
+    if (vendorStatus === 'rejected') {
+        items.push({
+            key: 'verifikasi-ditolak',
+            title: 'Profil ditolak — perbaiki dan ajukan ulang',
+            desc: alasanKoreksi ? `Catatan: ${alasanKoreksi}` : 'Perbaiki data sesuai catatan verifikasi lalu ajukan ulang.',
+            badge: 'Ditolak',
+            severity: 'danger',
+        });
+    } else if (vendorStatus === 'pending') {
+        items.push({
+            key: 'verifikasi-pending',
+            title: 'Profil dalam proses verifikasi',
+            desc: 'Tim pengadaan sedang meninjau data Anda. Anda masih dapat melengkapi profil bila perlu.',
+            badge: 'Proses Verifikasi',
+            severity: 'info',
+        });
+    } else if (vendorStatus === 'draft' && evaluated.canSubmit) {
+        items.push({
+            key: 'ajukan-verifikasi',
+            title: 'Profil siap diajukan untuk verifikasi',
+            desc: 'Kelengkapan data sudah memenuhi syarat onboarding. Ajukan verifikasi dari halaman profil.',
+            badge: 'Siap ajukan',
+            severity: 'warn',
+        });
+    }
+
+    for (const s of evaluated.sections.filter((sec) => !sec.complete)) {
+        if (items.length >= 4) break;
+        items.push({
+            key: s.key,
+            title: `Lengkapi bagian ${s.title}`,
+            desc: s.missing.length > 0 ? `Belum lengkap: ${s.missing.join(', ')}.` : 'Bagian ini belum lengkap.',
+            badge: 'Belum lengkap',
+            severity: 'warn',
+        });
+    }
+
+    return items.slice(0, 4);
 }
 
 /** Ringkasan "profil belum terdaftar" — user grup vendor tanpa baris `vendor`. */
@@ -72,77 +141,43 @@ export async function getVendorHomeSummaryLive(
     knex: Knex,
     tenantId: string,
     vendorId: string | null,
+    ctx: Pick<Ctx, 'userId' | 'moduleId'>,
 ): Promise<VendorHomeSummary> {
     if (!vendorId || !(await knex.schema.hasTable('vendor'))) {
         return emptyVendorSummary();
     }
 
-    const vendorRow = (await knex('vendor')
-        .where({ instansi_id: tenantId, vendor_id: vendorId })
-        .first()) as
-        | { vendor_nama?: string; vendor_npwp?: string; vendor_status?: string }
-        | undefined;
-    if (!vendorRow) {
+    let bundle: Record<string, unknown>;
+    try {
+        bundle = (await vendorGet(knex, ctx as Ctx, { vendor_id: vendorId, instansi_id: tenantId })) as Record<
+            string,
+            unknown
+        >;
+    } catch {
         return emptyVendorSummary();
     }
 
-    const detailRow = (await knex('vendor_detail').where({ vendor_id: vendorId }).first()) as
-        | {
-              vendor_nib?: string | null;
-              vendor_akta_url?: string | null;
-              vendor_pengurus?: unknown;
-              vendor_rekening_bank?: string | null;
-              vendor_kbli?: string[] | null;
-          }
-        | undefined;
+    const vendorRow = (bundle.vendor ?? {}) as Record<string, unknown>;
+    const vendorStatus = String(vendorRow.vendor_status ?? '');
+    const statusUi = vendorStatusUi(vendorStatus);
+    const evaluated = evaluateKelengkapanFromVendorBundle(bundle);
 
-    const picCountRow = (await knex('vendor_user')
-        .where({ vendor_id: vendorId })
-        .count('* as c')
-        .first()) as Record<string, unknown> | undefined;
-    const dokumenRows = (await knex('vendor_dokumen')
-        .where({ vendor_id: vendorId })
-        .select('vendor_dokumen_jenis', 'vendor_dokumen_berlaku_sampai')
-        .orderBy('created_at', 'desc')) as {
-        vendor_dokumen_jenis: string;
-        vendor_dokumen_berlaku_sampai: string | null;
+    const verifikasi = (bundle.verifikasi ?? []) as Record<string, unknown>[];
+    const terakhir = verifikasi[0] ?? null;
+    const alasanKoreksi =
+        terakhir &&
+        ((vendorStatus === 'rejected' && terakhir.vendor_verifikasi_status === 'rejected') ||
+            (vendorStatus === 'draft' && terakhir.vendor_verifikasi_status === 'correction'))
+            ? String(terakhir.vendor_verifikasi_alasan ?? '')
+            : '';
+
+    const perluTindakan = buildPerluTindakan(evaluated, vendorStatus, alasanKoreksi);
+
+    const dokumenRows = (bundle.dokumen ?? []) as {
+        vendor_dokumen_jenis?: string;
+        vendor_dokumen_berlaku_sampai?: string | null;
     }[];
 
-    const pengurusCount = Array.isArray(detailRow?.vendor_pengurus) ? detailRow.vendor_pengurus.length : 0;
-
-    // Kelengkapan profil — SSOT sama dengan form vendor-edit (eprocVendorFormRules).
-    const formValues: VendorFormValues = {
-        vendor_nama: vendorRow.vendor_nama,
-        vendor_npwp: vendorRow.vendor_npwp,
-        vendor_kategori: (vendorRow as Record<string, unknown>).vendor_kategori,
-        vendor_email: (vendorRow as Record<string, unknown>).vendor_email,
-        vendor_telp: (vendorRow as Record<string, unknown>).vendor_telp,
-        vendor_bidang_usaha: (vendorRow as Record<string, unknown>).vendor_bidang_usaha,
-        perorangan: (vendorRow as Record<string, unknown>).perorangan,
-        alamat_kantor: (vendorRow as Record<string, unknown>).vendor_alamat,
-        pic_count: num(picCountRow),
-        nib_count: detailRow?.vendor_nib ? 1 : 0,
-        kbli_count: Array.isArray(detailRow?.vendor_kbli) ? detailRow.vendor_kbli.length : 0,
-        izin_count: dokumenRows.length,
-        akta_count: detailRow?.vendor_akta_url ? 1 : 0,
-        pengurus_count: pengurusCount,
-        bank_count: detailRow?.vendor_rekening_bank ? 1 : 0,
-    };
-    const evaluated = evaluateForm(formValues);
-
-    // Perlu tindakan — bagian belum lengkap (maks. 4 agar ringkas).
-    const perluTindakan = evaluated.sections
-        .filter((s) => !s.complete)
-        .slice(0, 4)
-        .map((s) => ({
-            key: s.key,
-            title: `Lengkapi bagian ${s.title}`,
-            desc: s.missing.length > 0 ? `Belum lengkap: ${s.missing.join(', ')}.` : 'Bagian ini belum lengkap.',
-            badge: 'Belum lengkap',
-            severity: 'warn' as const,
-        }));
-
-    // Undangan tender minggu ini vs total (own-data).
     let undanganMingguIni = 0;
     let undanganTotal = 0;
     if (await knex.schema.hasTable('tender_undangan')) {
@@ -159,7 +194,7 @@ export async function getVendorHomeSummaryLive(
         undanganMingguIni = num(weekRow);
     }
 
-    // Tender aktif (paket berjalan) tempat vendor diundang.
+    const berjalanSet = new Set<string>(PAKET_PENGADAAN_BERJALAN as readonly string[]);
     let tenderAktif = 0;
     let tenderAktifSegera = 0;
     let tenderTerbaru: VendorHomeSummary['tender_terbaru'] = [];
@@ -189,18 +224,22 @@ export async function getVendorHomeSummaryLive(
             paket_tanggal_selesai: string | null;
         }[];
 
-        tenderAktif = rows.filter((r) => r.paket_status === 'berjalan' || r.paket_status === 'published').length;
+        tenderAktif = rows.filter((r) => berjalanSet.has(String(r.paket_status ?? '').trim())).length;
         const soon = Date.now() + 7 * 24 * 60 * 60 * 1000;
         tenderAktifSegera = rows.filter(
             (r) =>
-                (r.paket_status === 'berjalan' || r.paket_status === 'published') &&
+                berjalanSet.has(String(r.paket_status ?? '').trim()) &&
                 r.paket_tanggal_selesai &&
                 new Date(r.paket_tanggal_selesai).getTime() <= soon,
         ).length;
 
-        const statusMap: Record<string, { label: string; severity: VendorHomeSummary['tender_terbaru'][number]['status_severity'] }> = {
+        const statusMap: Record<
+            string,
+            { label: string; severity: VendorHomeSummary['tender_terbaru'][number]['status_severity'] }
+        > = {
             draft: { label: 'Draf', severity: 'secondary' },
             published: { label: 'Diundang', severity: 'secondary' },
+            disetujui: { label: 'Disetujui', severity: 'info' },
             berjalan: { label: 'Aktif', severity: 'success' },
             evaluasi: { label: 'Dalam Evaluasi', severity: 'warn' },
             selesai: { label: 'Selesai', severity: 'info' },
@@ -208,7 +247,8 @@ export async function getVendorHomeSummaryLive(
             tender_ulang: { label: 'Tender Ulang', severity: 'warn' },
         };
         tenderTerbaru = rows.map((r) => {
-            const mapped = statusMap[r.paket_status] ?? { label: r.paket_status, severity: 'secondary' as const };
+            const st = String(r.paket_status ?? '');
+            const mapped = statusMap[st] ?? { label: st || '—', severity: 'secondary' as const };
             return {
                 paket_id: r.paket_id,
                 kode: r.paket_kode ?? '—',
@@ -222,7 +262,6 @@ export async function getVendorHomeSummaryLive(
         });
     }
 
-    // Dokumen kedaluwarsa dalam 30 hari.
     let dokumenKedaluwarsa = 0;
     const dokumenList: VendorHomeSummary['dokumen'] = [];
     const in30Days = Date.now() + 30 * 24 * 60 * 60 * 1000;
@@ -242,17 +281,16 @@ export async function getVendorHomeSummaryLive(
             }
         }
         dokumenList.push({
-            jenis: d.vendor_dokumen_jenis,
+            jenis: String(d.vendor_dokumen_jenis ?? 'Dokumen'),
             status,
             status_severity: severity,
             berlaku_sampai: formatDateShort(d.vendor_dokumen_berlaku_sampai),
         });
     }
-    if (!vendorRow.vendor_npwp) {
+    if (!String(vendorRow.vendor_npwp ?? '').trim()) {
         dokumenList.unshift({ jenis: 'NPWP', status: 'Belum Diunggah', status_severity: 'secondary', berlaku_sampai: null });
     }
 
-    // Kontrak berjalan + total nilai.
     let kontrakBerjalan = 0;
     let kontrakNilai = 0;
     if (await knex.schema.hasTable('contract')) {
@@ -265,9 +303,20 @@ export async function getVendorHomeSummaryLive(
         kontrakNilai = num(row, 'nilai');
     }
 
-    // Aktivitas terakhir (vendor_riwayat).
     let aktivitas: VendorHomeSummary['aktivitas'] = [];
-    if (await knex.schema.hasTable('vendor_riwayat')) {
+    const riwayat = (bundle.riwayat ?? []) as {
+        vendor_riwayat_kejadian?: string;
+        vendor_riwayat_catatan?: string | null;
+        created_at?: string;
+    }[];
+    if (riwayat.length > 0) {
+        aktivitas = riwayat.slice(0, 5).map((r) => ({
+            title: String(r.vendor_riwayat_kejadian ?? 'Aktivitas'),
+            desc: String(r.vendor_riwayat_catatan ?? ''),
+            waktu: formatDateShort(r.created_at) ?? '',
+            severity: 'info' as const,
+        }));
+    } else if (await knex.schema.hasTable('vendor_riwayat')) {
         const rows = (await knex('vendor_riwayat')
             .where({ instansi_id: tenantId, vendor_id: vendorId })
             .orderBy('created_at', 'desc')
@@ -285,15 +334,19 @@ export async function getVendorHomeSummaryLive(
         }));
     }
 
+    const kode =
+        String(vendorRow.vendor_kode ?? '').trim() ||
+        (vendorId.length >= 8 ? vendorId.slice(0, 8).toUpperCase() : vendorId);
+
     return {
         data_source: 'live',
         is_dummy: false,
         vendor: {
             vendor_id: vendorId,
-            nama: vendorRow.vendor_nama ?? '—',
-            kode: vendorId.slice(0, 8).toUpperCase(),
-            status_label: vendorRow.vendor_status === 'aktif' ? 'Aktif' : 'Perlu Dilengkapi',
-            status_severity: vendorRow.vendor_status === 'aktif' ? 'success' : 'warn',
+            nama: String(vendorRow.vendor_nama ?? '—'),
+            kode,
+            status_label: statusUi.label,
+            status_severity: statusUi.severity,
         },
         stats: {
             undangan_minggu_ini: undanganMingguIni,
@@ -306,11 +359,11 @@ export async function getVendorHomeSummaryLive(
             kontrak_nilai_label: formatCurrencyShort(kontrakNilai),
         },
         completeness: {
-            percent: evaluated.percent,
+            percent: evaluated.percent ?? 0,
             sections: evaluated.sections.map((s) => ({
                 key: s.key,
                 title: s.title,
-                percent: s.total === 0 ? 0 : Math.round((s.filled / s.total) * 100),
+                percent: sectionPercent(s),
                 complete: s.complete,
             })),
         },

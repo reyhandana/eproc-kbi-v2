@@ -2,9 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     activationBlocked,
+    aktivasiDitahanWajib,
     assertReviewDecision,
+    evaluateOnboarding,
+    evaluateTenderRequirements,
     profileSourcesSatisfied,
+    requirementInstanceKey,
+    targetKelengkapanCatalog,
     verifiedCompletion,
+    type KelengkapanDoc,
+    type KelengkapanFacts,
 } from './eprocVendorRequirementRules.js';
 
 describe('verifiedCompletion', () => {
@@ -62,5 +69,214 @@ describe('assertReviewDecision', () => {
     it('revisi dan tolak wajib catatan', () => {
         assert.throws(() => assertReviewDecision('revision', '  '), /Catatan/);
         assert.equal(assertReviewDecision('approve', ''), 'approve');
+    });
+});
+
+/** Fakta kosong untuk satu tipe penyedia. */
+function factsKosong(vendorTipe: 'perorangan' | 'badan'): KelengkapanFacts {
+    return {
+        vendorTipe,
+        nama: '',
+        npwp: '',
+        hasKategori: false,
+        email: '',
+        telp: '',
+        hasBidang: false,
+        picOk: false,
+        alamatOk: false,
+        pengurusOk: false,
+        kbliCount: 0,
+        hasNib: false,
+        bankCount: 0,
+        pengalamanCount: 0,
+        today: '2026-10-31',
+    };
+}
+
+/** Berkas draf yang punya nomor dan tautan. */
+function berkas(kode: string, extra: Partial<KelengkapanDoc> = {}): KelengkapanDoc {
+    return {
+        kode,
+        kategori: '',
+        periodKey: null,
+        nomor: '1',
+        hasFile: true,
+        reviewStatus: 'draft',
+        berlakuSampai: null,
+        approvedVersion: false,
+        hasRequirementType: true,
+        ...extra,
+    };
+}
+
+describe('evaluateOnboarding', () => {
+    const catalog = targetKelengkapanCatalog();
+
+    it('perorangan punya 3 unit dan badan 13, NPWP dan PIC tidak menambah slot orang', () => {
+        const orang = evaluateOnboarding(catalog, factsKosong('perorangan'), []);
+        const badan = evaluateOnboarding(catalog, factsKosong('badan'), []);
+        assert.equal(orang.total, 5);
+        assert.deepEqual(orang.sections.map((s) => s.key), ['identitas', 'ktp', 'alamat', 'pembayaran', 'pengalaman']);
+        assert.equal(orang.sections.some((s) => s.key === 'pic'), false);
+        assert.equal(badan.total, 15);
+        assert.equal(badan.sections.some((s) => s.key === 'npwp'), false);
+        assert.equal(orang.dataPercent, 0);
+    });
+
+    it('penyebut kosong bukan 100 persen', () => {
+        const out = evaluateOnboarding([], factsKosong('badan'), []);
+        assert.equal(out.configured, false);
+        assert.equal(out.dataPercent, null);
+        assert.equal(out.verifiedPercent, null);
+        assert.equal(out.canSubmit, false);
+    });
+
+    it('dua berkas pajak pada bulan yang sama mengisi satu slot', () => {
+        const docs = [
+            berkas('LAP_PAJAK', { periodKey: '2026-01', kategori: 'pajak' }),
+            berkas('LAP_PAJAK', { periodKey: '2026-01', kategori: 'pajak' }),
+            berkas('LAP_KEUANGAN', { periodKey: '2026-07', kategori: 'keuangan' }),
+            berkas('LAP_KEUANGAN_AUDIT', { periodKey: '2026-07', kategori: 'keuangan' }),
+        ];
+        const out = evaluateOnboarding(catalog, factsKosong('badan'), docs);
+        assert.deepEqual(
+            [out.sections.find((s) => s.key === 'pajak')?.filled, out.sections.find((s) => s.key === 'pajak')?.total],
+            [1, 3],
+        );
+        assert.equal(out.sections.find((s) => s.key === 'keuangan')?.filled, 1);
+    });
+
+    it('akta perubahan tidak mengisi akta pendirian', () => {
+        const out = evaluateOnboarding(catalog, factsKosong('badan'), [berkas('AKTA_PERUBAHAN', { kategori: 'akta' })]);
+        assert.equal(out.sections.find((s) => s.key === 'akta')?.complete, false);
+    });
+
+    it('draf mengisi data, versi disetujui yang lama tetap terverifikasi', () => {
+        const docs = [
+            berkas('NIB', { nomor: '1234567890123', reviewStatus: 'approved', approvedVersion: true, berlakuSampai: '2027-01-01' }),
+            berkas('NIB', { nomor: '1234567890123', reviewStatus: 'draft', approvedVersion: false }),
+        ];
+        const out = evaluateOnboarding(catalog, factsKosong('badan'), docs);
+        const nib = out.sections.find((s) => s.key === 'nib');
+        assert.equal(nib?.complete, true);
+        assert.equal(nib?.verified, true);
+    });
+
+    it('persen data memuat pembayaran dan pengalaman; canSubmit tidak menuntut keduanya', () => {
+        const facts: KelengkapanFacts = {
+            ...factsKosong('badan'),
+            nama: 'PT A',
+            npwp: '123456789012345',
+            hasKategori: true,
+            email: 'a@x.id',
+            telp: '021',
+            hasBidang: true,
+            picOk: true,
+            alamatOk: true,
+            pengurusOk: true,
+            kbliCount: 1,
+            hasNib: true,
+            bankCount: 0,
+            pengalamanCount: 0,
+        };
+        const docs = [
+            berkas('NIB', { nomor: '1234567890123', kategori: 'nib' }),
+            berkas('AKTA_PENDIRIAN', { kategori: 'akta' }),
+            berkas('LAP_PAJAK', { periodKey: '2026-01', kategori: 'pajak' }),
+            berkas('LAP_PAJAK', { periodKey: '2026-02', kategori: 'pajak' }),
+            berkas('LAP_PAJAK', { periodKey: '2026-03', kategori: 'pajak' }),
+            berkas('LAP_KEUANGAN', { periodKey: '2026-01', kategori: 'keuangan' }),
+            berkas('LAP_KEUANGAN', { periodKey: '2026-02', kategori: 'keuangan' }),
+            berkas('LAP_KEUANGAN', { periodKey: '2026-03', kategori: 'keuangan' }),
+        ];
+        const out = evaluateOnboarding(catalog, facts, docs);
+        assert.equal(out.sections.find((s) => s.key === 'pembayaran')?.complete, false);
+        assert.equal(out.sections.find((s) => s.key === 'pengalaman')?.complete, false);
+        assert.equal(out.canSubmit, true);
+        assert.ok(out.dataPercent !== null && out.dataPercent < 100);
+        assert.ok((out.verifiedPercent ?? 0) < 100);
+        assert.match(aktivasiDitahanWajib(out) ?? '', /belum disetujui/);
+    });
+
+    it('semua wajib disetujui mengizinkan aktivasi meski pembayaran dan pengalaman kosong', () => {
+        const facts: KelengkapanFacts = {
+            ...factsKosong('badan'),
+            nama: 'PT A',
+            npwp: '123456789012345',
+            hasKategori: true,
+            email: 'a@x.id',
+            telp: '021',
+            hasBidang: true,
+            picOk: true,
+            alamatOk: true,
+            pengurusOk: true,
+            kbliCount: 1,
+            hasNib: true,
+            bankCount: 0,
+            pengalamanCount: 0,
+        };
+        const setuju = { reviewStatus: 'approved' as const, approvedVersion: true };
+        const docs = [
+            berkas('NIB', { nomor: '1234567890123', kategori: 'nib', berlakuSampai: '2027-01-01', ...setuju }),
+            berkas('AKTA_PENDIRIAN', { kategori: 'akta', ...setuju }),
+            berkas('LAP_PAJAK', { periodKey: '2026-01', kategori: 'pajak', ...setuju }),
+            berkas('LAP_PAJAK', { periodKey: '2026-02', kategori: 'pajak', ...setuju }),
+            berkas('LAP_PAJAK', { periodKey: '2026-03', kategori: 'pajak', ...setuju }),
+            berkas('LAP_KEUANGAN', { periodKey: '2026-01', kategori: 'keuangan', ...setuju }),
+            berkas('LAP_KEUANGAN', { periodKey: '2026-02', kategori: 'keuangan', ...setuju }),
+            berkas('LAP_KEUANGAN', { periodKey: '2026-03', kategori: 'keuangan', ...setuju }),
+        ];
+        const out = evaluateOnboarding(catalog, facts, docs);
+        assert.equal(out.verifiedPercent, 100);
+        assert.ok(out.dataPercent !== null && out.dataPercent < 100);
+        assert.equal(aktivasiDitahanWajib(out), null);
+        assert.equal(out.sections.some((s) => s.key === 'pembayaran' && s.profileOnly), true);
+    });
+});
+
+describe('evaluateTenderRequirements', () => {
+    it('conditional tidak menghalangi dan satu berkas keuangan cukup', () => {
+        const akta = evaluateTenderRequirements(
+            [
+                {
+                    kode: 'REQ_AKTA',
+                    sourceMode: 'profile_or_upload',
+                    jenisDokumenKode: 'AKTA_PENDIRIAN',
+                    maps: [
+                        { kelengkapanKode: 'AKTA_PENDIRIAN', operator: 'all' },
+                        { kelengkapanKode: 'AKTA_PERUBAHAN', operator: 'conditional' },
+                        { kelengkapanKode: 'AKTA_AHU', operator: 'conditional' },
+                    ],
+                },
+            ],
+            [{ kelengkapanKode: 'AKTA_PENDIRIAN', jenisDokumenKode: 'AKTA_PENDIRIAN', vendorDokumenId: 'd1', usable: true, origin: 'profile' }],
+        );
+        assert.equal(akta[0]?.satisfied, true);
+        assert.equal(akta[0]?.via, 'profile');
+        const lk = evaluateTenderRequirements(
+            [
+                {
+                    kode: 'REQ_LK',
+                    sourceMode: 'profile_or_upload',
+                    jenisDokumenKode: 'LAP_KEUANGAN',
+                    maps: [
+                        { kelengkapanKode: 'LAP_KEUANGAN', operator: 'any' },
+                        { kelengkapanKode: 'LAP_KEUANGAN_AUDIT', operator: 'any' },
+                        { kelengkapanKode: 'LAP_KEUANGAN_NONAUDIT', operator: 'any' },
+                    ],
+                },
+            ],
+            [{ kelengkapanKode: 'LAP_KEUANGAN_AUDIT', jenisDokumenKode: 'LAP_KEUANGAN_AUDIT', vendorDokumenId: 'd2', usable: true, origin: 'profile' }],
+        );
+        assert.equal(lk[0]?.satisfied, true);
+    });
+});
+
+describe('requirementInstanceKey', () => {
+    it('periode memakai kunci bulan, bukan id dokumen baru', () => {
+        assert.equal(requirementInstanceKey('PERIOD', true, 'doc-1', '2026-03'), '2026-03');
+        assert.equal(requirementInstanceKey('PERIOD', true, 'doc-1', 'Maret 2026'), null);
+        assert.equal(requirementInstanceKey('NONE', true, 'doc-1', null), 'doc-1');
+        assert.equal(requirementInstanceKey('NONE', false, 'doc-1', null), null);
     });
 });

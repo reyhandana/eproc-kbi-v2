@@ -8,9 +8,9 @@
 
 ## Tujuan Modul
 
-Modul ini mengelola **katalog jenis dokumen** per tenant (kriteria/nama + keterangan) dan **flag pemakaian** one-to-many. Flag adalah kode pengait yang nanti dipakai modul/tahap (mis. `registrasi`, `kualifikasi`) tanpa FK ke `md_tahap` / `fw_modules` pada versi ini.
+Modul ini mengelola **katalog jenis dokumen** per instansi (kode, nama, keterangan) dan **flag pemakaian** one-to-many. Kode (`jenis_dokumen_kode`) adalah pengikat ke kelengkapan vendor dan persyaratan tender yang berbentuk berkas. Flag menandai pemakaian: `kelengkapan-vendor`, `persyaratan-tender`, `dokumen-pengadaan`.
 
-**Required mengikuti flag**, bukan jenis dokumen. Contoh: KTP wajib pada flag `registrasi`, opsional pada flag tahap lain.
+**Required mengikuti flag**, bukan jenis dokumen. Contoh: NIB wajib pada flag `persyaratan-tender`.
 
 ## Flow
 
@@ -43,8 +43,8 @@ Bukan alur berjenjang. Baris aktif selama ada; tidak ada draft/publish.
 
 | Tabel | Fungsi | Isolasi |
 |-------|--------|---------|
-| `md_jenis_dokumen` | Katalog jenis (nama, keterangan) | `tenant_id` |
-| `md_jenis_dokumen_flag` | Flag pemakaian + `required` per flag | `tenant_id` + FK jenis |
+| `md_jenis_dokumen` | Katalog jenis (kode, nama, keterangan) | `instansi_id` |
+| `md_jenis_dokumen_flag` | Flag pemakaian + `required` per flag | `instansi_id` + FK jenis |
 
 ### Dibaca (milik modul lain / fw)
 
@@ -53,13 +53,14 @@ Bukan alur berjenjang. Baris aktif selama ada; tidak ada draft/publish.
 | `audit_log` | framework | Jejak audit opsional |
 | `fw_users` | framework | Audit `created_by` / `updated_by` |
 
-Belum ada FK dari `vendor_dokumen` / `paket_dokumen` / tahap — sambungan itu menyusul lewat kode `jenis_dokumen_flag`.
+Belum ada FK uuid. Kelengkapan dan persyaratan menyimpan `jenis_dokumen_kode` yang sama di instansi yang sama. Seed: `docs/database/script/471_md_jenis_dokumen_kode_dan_seed.sql`.
 
 ## Hubungan dengan Modul Lain
 
 | Modul | Arah | Mekanisme |
 |-------|------|-----------|
-| `master-tahap` / modul proses (nanti) | baca `md_jenis_dokumen_flag` | Handler mereka query tabel ini (filter `jenis_dokumen_flag`) — **bukan** `module('master-jenis-dokumen')` dari Vue mereka |
+| `master-kelengkapan` | menulis `vendor_requirement_type.jenis_dokumen_kode` | Picklist flag `kelengkapan-vendor` lewat action modul itu |
+| `master-persyaratan` | menulis `tender_requirement_type.jenis_dokumen_kode` | Picklist flag `persyaratan-tender` lewat action modul itu |
 
 Tidak boleh: impor handler modul lain, `module('modul-lain', …)` dari Vue.
 

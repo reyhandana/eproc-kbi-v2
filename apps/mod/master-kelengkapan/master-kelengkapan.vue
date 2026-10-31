@@ -109,6 +109,8 @@ const exportMenuRef = ref(null);
 const exporting = ref(false);
 /** Kelompok untuk isian form. */
 const formGroups = ref([]);
+/** Katalog jenis dokumen berkas kelengkapan. */
+const jenisDokumenRows = ref([]);
 /** Dialog tambah atau ubah. */
 const form = reactive({
   visible: false,
@@ -127,7 +129,9 @@ const form = reactive({
   critical: false,
   review: true,
   onboarding: false,
+  berlakuTipe: 'semua',
   active: true,
+  jenisDokumenKode: '',
 });
 
 /** Opsi kelompok. */
@@ -151,7 +155,7 @@ const filteredRows = computed(() => {
     if (filterCritical.value === 'ya' && !row.is_critical) return false;
     if (filterCritical.value === 'tidak' && row.is_critical) return false;
     if (!q) return true;
-    const blob = [row.nama, row.kode, row.group_nama, INPUT_LABEL[row.input_type]].join(' ').toLowerCase();
+    const blob = [row.nama, row.kode, row.group_nama, row.jenis_dokumen_nama, INPUT_LABEL[row.input_type]].join(' ').toLowerCase();
     return blob.includes(q);
   });
   const field = sortField.value || 'nama';
@@ -255,9 +259,9 @@ function exportCsv() {
   exporting.value = true;
   try {
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['Kode', 'Nama', 'Kelompok', 'Isian', 'Kritis', 'Dihitung', 'Bobot'];
+    const head = ['Kode', 'Nama', 'Kelompok', 'Isian', 'Jenis dokumen', 'Kritis', 'Dihitung', 'Bobot'];
     const lines = filteredRows.value.map((r) =>
-      [r.kode, r.nama, r.group_nama, INPUT_LABEL[r.input_type] || r.input_type, r.is_critical ? 'Ya' : 'Tidak', r.is_counted ? 'Ya' : 'Tidak', r.default_weight]
+      [r.kode, r.nama, r.group_nama, INPUT_LABEL[r.input_type] || r.input_type, r.jenis_dokumen_nama, r.is_critical ? 'Ya' : 'Tidak', r.is_counted ? 'Ya' : 'Tidak', r.default_weight]
         .map(esc)
         .join(','),
     );
@@ -288,10 +292,26 @@ const validityOptions = [
   { label: 'Tanggal kedaluwarsa', value: 'EXPIRY_DATE' },
   { label: 'Periode', value: 'PERIOD' },
 ];
+/** Untuk tipe penyedia mana jenis ini masuk penyebut. */
+const berlakuOptions = [
+  { label: 'Semua tipe', value: 'semua' },
+  { label: 'Badan usaha', value: 'badan' },
+  { label: 'Perorangan', value: 'perorangan' },
+];
 /** Label kelompok yang sedang dipilih. */
 const formGroupLabel = computed(() => formGroupOptions.value.find((o) => o.value === form.groupId)?.label || '—');
 /** Label cara isi yang sedang dipilih. */
 const formInputLabel = computed(() => inputOptions.find((o) => o.value === form.inputType)?.label || '—');
+/** Cara isi menyertakan berkas, sehingga boleh ditautkan ke jenis dokumen. */
+const dokumenBerkas = computed(() => form.inputType === 'file' || form.inputType === 'form_file');
+/** Pilihan jenis dokumen: nama tampil, kode yang disimpan. */
+const jenisDokumenPilihan = computed(() =>
+  jenisDokumenRows.value.map((row) => ({ label: row.jenis_dokumen_nama, value: row.jenis_dokumen_kode })),
+);
+/** Nama jenis dokumen yang sedang dipilih. */
+const jenisDokumenLabel = computed(
+  () => jenisDokumenPilihan.value.find((o) => o.value === form.jenisDokumenKode)?.label || '—',
+);
 /** Isian wajib yang masih kosong. */
 const missingLabels = computed(() => {
   const missing = [];
@@ -310,7 +330,18 @@ const formSummary = computed(() => [
   { icon: 'pi pi-tag', label: 'Kode', value: form.kode || '—' },
   { icon: 'pi pi-file', label: 'Nama', value: form.nama || '—' },
   { icon: 'pi pi-pencil', label: 'Cara isi', value: formInputLabel.value },
+  { icon: 'pi pi-file', label: 'Jenis dokumen', value: dokumenBerkas.value ? jenisDokumenLabel.value : '—' },
 ]);
+
+/** Muat jenis dokumen yang boleh dipakai kelengkapan berkas. */
+async function loadJenisDokumen() {
+  try {
+    const res = await module(MODULE_ID, 'jenis_dokumen', 'list', {});
+    jenisDokumenRows.value = Array.isArray(res.result) ? res.result : (res.result?.result ?? []);
+  } catch {
+    jenisDokumenRows.value = [];
+  }
+}
 
 /** Muat kelompok untuk pilihan form. */
 async function loadGroups() {
@@ -338,7 +369,9 @@ function openCreate() {
   form.critical = false;
   form.review = true;
   form.onboarding = false;
+  form.berlakuTipe = 'semua';
   form.active = true;
+  form.jenisDokumenKode = '';
   form.visible = true;
 }
 
@@ -358,7 +391,9 @@ function openEdit(row) {
   form.critical = Boolean(row.is_critical);
   form.review = row.perlu_review !== false;
   form.onboarding = Boolean(row.is_onboarding_required);
+  form.berlakuTipe = ['perorangan', 'badan', 'semua'].includes(row.berlaku_tipe) ? row.berlaku_tipe : 'semua';
   form.active = row.is_active !== false;
+  form.jenisDokumenKode = row.jenis_dokumen_kode || '';
   form.visible = true;
 }
 
@@ -384,7 +419,9 @@ async function saveForm() {
       is_critical: form.critical,
       perlu_review: form.review,
       is_onboarding_required: form.onboarding,
+      berlaku_tipe: form.berlakuTipe,
       is_active: form.active,
+      jenis_dokumen_kode: dokumenBerkas.value ? form.jenisDokumenKode || null : null,
     });
     toast.success(res.message || 'Jenis kelengkapan disimpan.');
     form.visible = false;
@@ -399,6 +436,7 @@ async function saveForm() {
 onMounted(() => {
   loadRows();
   loadGroups();
+  loadJenisDokumen();
 });
 </script>
 
@@ -558,6 +596,9 @@ onMounted(() => {
               <Column field="input_type" header="Cara isi" sortable style="min-width: 9rem">
                 <template #body="{ data }">{{ INPUT_LABEL[data.input_type] || '—' }}</template>
               </Column>
+              <Column field="jenis_dokumen_nama" header="Jenis dokumen" sortable style="min-width: 11rem">
+                <template #body="{ data }">{{ data.jenis_dokumen_nama || '—' }}</template>
+              </Column>
               <Column header="Wajib onboarding" style="width: 8rem">
                 <template #body="{ data }">{{ data.is_onboarding_required ? 'Ya' : 'Tidak' }}</template>
               </Column>
@@ -650,6 +691,21 @@ onMounted(() => {
             <label for="mk-isi">Cara isi</label>
             <Select input-id="mk-isi" v-model="form.inputType" :options="inputOptions" option-label="label" option-value="value" size="small" class="w-full" />
           </div>
+          <div v-if="dokumenBerkas" class="afd-field">
+            <label for="mk-jenis-dokumen">Jenis dokumen</label>
+            <Select
+              input-id="mk-jenis-dokumen"
+              v-model="form.jenisDokumenKode"
+              :options="jenisDokumenPilihan"
+              option-label="label"
+              option-value="value"
+              placeholder="Pilih jenis dokumen"
+              filter
+              show-clear
+              size="small"
+              class="w-full"
+            />
+          </div>
           <div class="afd-field">
             <label for="mk-berlaku">Masa berlaku</label>
             <Select input-id="mk-berlaku" v-model="form.validityType" :options="validityOptions" option-label="label" option-value="value" size="small" class="w-full" />
@@ -666,6 +722,10 @@ onMounted(() => {
           </div>
           <div class="afd-field">
             <div class="afd-check"><Checkbox v-model="form.onboarding" binary input-id="mk-wajib" /><label for="mk-wajib">Wajib onboarding (profil penyedia)</label></div>
+            <div class="pld-field">
+              <label for="mk-berlaku">Berlaku untuk</label>
+              <Select id="mk-berlaku" v-model="form.berlakuTipe" :options="berlakuOptions" option-label="label" option-value="value" size="small" class="w-full" />
+            </div>
           </div>
           <div class="afd-field">
             <div class="afd-check"><Checkbox v-model="form.critical" binary input-id="mk-kritis" /><label for="mk-kritis">Kritis</label></div>

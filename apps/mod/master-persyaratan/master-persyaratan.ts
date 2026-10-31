@@ -16,24 +16,71 @@ async function instansiOf(knex: Knex, ctx: Ctx, params: Record<string, unknown>)
     return resolveMasterDataInstansiId(knex, ctx.userId, params);
 }
 
+/** Kode jenis dokumen milik instansi dengan flag pemakaian tertentu. Kosong bila tidak diisi. */
+async function resolveJenisKode(
+    knex: Knex,
+    instansiId: string,
+    raw: unknown,
+    flag: string,
+    aktif: boolean,
+): Promise<string | null> {
+    if (!aktif) return null;
+    const kode = String(raw ?? '').trim().toUpperCase();
+    if (kode === '') return null;
+    const row = await knex('md_jenis_dokumen as j')
+        .where({ 'j.instansi_id': instansiId, 'j.jenis_dokumen_kode': kode })
+        .whereIn(
+            'j.jenis_dokumen_id',
+            knex('md_jenis_dokumen_flag')
+                .where({ instansi_id: instansiId, jenis_dokumen_flag: flag })
+                .select('jenis_dokumen_id'),
+        )
+        .first();
+    if (!row) throw errValidate('Jenis dokumen tidak ditemukan untuk pemakaian ini.');
+    return kode;
+}
+
+/** Daftar jenis dokumen untuk persyaratan yang diunggah. */
+async function listJenisDokumen(knex: Knex, instansiId: string) {
+    if (!(await knex.schema.hasColumn('md_jenis_dokumen', 'jenis_dokumen_kode'))) return [];
+    return knex('md_jenis_dokumen as j')
+        .where({ 'j.instansi_id': instansiId })
+        .whereNotNull('j.jenis_dokumen_kode')
+        .whereIn(
+            'j.jenis_dokumen_id',
+            knex('md_jenis_dokumen_flag')
+                .where({ instansi_id: instansiId, jenis_dokumen_flag: 'persyaratan-tender' })
+                .select('jenis_dokumen_id'),
+        )
+        .orderBy('j.jenis_dokumen_nama')
+        .select('j.jenis_dokumen_kode', 'j.jenis_dokumen_nama');
+}
+
 /** Daftar persyaratan beserta sumber kelengkapan yang dipetakan. */
 async function listTypes(knex: Knex, instansiId: string) {
-    const types = await knex('tender_requirement_type as t')
+    const q = knex('tender_requirement_type as t')
         .join('tender_requirement_group as g', 'g.tender_requirement_group_id', 't.tender_requirement_group_id')
         .where('t.instansi_id', instansiId)
         .orderBy('g.sort_order')
-        .orderBy('t.nama')
-        .select(
-            't.tender_requirement_type_id',
-            't.tender_requirement_group_id',
-            't.kode',
-            't.nama',
-            't.source_mode',
-            't.default_required',
-            't.submission_envelope',
-            't.is_active',
-            'g.nama as group_nama',
-        );
+        .orderBy('t.nama');
+    const cols = [
+        't.tender_requirement_type_id',
+        't.tender_requirement_group_id',
+        't.kode',
+        't.nama',
+        't.source_mode',
+        't.default_required',
+        't.submission_envelope',
+        't.is_active',
+        'g.nama as group_nama',
+    ];
+    if (await knex.schema.hasColumn('tender_requirement_type', 'jenis_dokumen_kode')) {
+        void q.leftJoin('md_jenis_dokumen as jd', function joinJenis() {
+            this.on('jd.instansi_id', '=', 't.instansi_id').andOn('jd.jenis_dokumen_kode', '=', 't.jenis_dokumen_kode');
+        });
+        cols.push('t.jenis_dokumen_kode', 'jd.jenis_dokumen_nama');
+    }
+    const types = await q.select(cols);
     const groups = await knex('tender_requirement_group')
         .where({ instansi_id: instansiId, is_active: true })
         .orderBy('sort_order')
@@ -79,6 +126,13 @@ async function saveType(knex: Knex, instansiId: string, params: Record<string, u
         is_active: params.is_active !== false,
         updated_at: knex.fn.now(),
     };
+    const unggah = source === 'profile_or_upload' || source === 'tender_upload';
+    const jenisKode = await resolveJenisKode(knex, instansiId, params.jenis_dokumen_kode, 'persyaratan-tender', unggah);
+    if (await knex.schema.hasColumn('tender_requirement_type', 'jenis_dokumen_kode')) {
+        Object.assign(row, { jenis_dokumen_kode: jenisKode });
+    } else if (jenisKode) {
+        throw errValidate('Tautan jenis dokumen belum tersedia. Hubungi administrator.');
+    }
     const exists = await knex('tender_requirement_type').where({ tender_requirement_type_id: id }).first();
     try {
         if (exists) await knex('tender_requirement_type').where({ tender_requirement_type_id: id, instansi_id: instansiId }).update(row);
@@ -136,6 +190,8 @@ export async function handle(
     switch (key) {
         case 'data_list':
             return listTypes(knex, instansiId);
+        case 'jenis_dokumen_list':
+            return listJenisDokumen(knex, instansiId);
         case 'type_save':
             return saveType(knex, instansiId, params);
         case 'map_save':

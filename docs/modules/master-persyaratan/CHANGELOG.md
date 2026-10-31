@@ -1,5 +1,17 @@
 # Changelog: master-persyaratan
 
+## 2026-10-31 — ikon menu
+
+### Fixed
+
+- Ikon sidebar `fw_modules.icon` dari `ti ti-list-check` (glyph tidak ada di subset Tabler) ke `ti ti-file-check`. Skrip `471_fix_master_persyaratan_menu_icon.sql`.
+
+## 2026-10-31 — tautan jenis dokumen
+
+### Added
+
+- Pilihan jenis dokumen pada persyaratan profil-atau-unggah dan unggah saat tender. Nilai yang disimpan adalah `jenis_dokumen_kode`, bukan kode persyaratan.
+
 ## 2026-10-30 — laporan keuangan audited
 
 ### Added

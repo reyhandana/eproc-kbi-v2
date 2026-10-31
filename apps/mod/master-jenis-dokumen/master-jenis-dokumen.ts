@@ -123,6 +123,30 @@ async function getTenantRow(
     return row as Record<string, unknown>;
 }
 
+/** Flag pemakaian baku: kelengkapan, persyaratan tender, dokumen proses. */
+const FLAG_BAKU = ['dokumen-pengadaan', 'kelengkapan-vendor', 'persyaratan-tender'] as const;
+
+/** Kode jenis dokumen: huruf besar, angka, garis bawah. */
+function requireKode(value: unknown): string {
+    const raw = requireText(value, 'Kode wajib diisi.');
+    const kode = raw.toUpperCase().trim().replace(/\s+/g, '_').replace(/-+/g, '_').replace(/_+/g, '_');
+    if (!/^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(kode) || kode.length > 64) {
+        throw errValidate('Kode harus huruf besar, angka, dan garis bawah.');
+    }
+    return kode;
+}
+
+/** Jenis dokumen masih dirujuk kelengkapan atau persyaratan. */
+async function assertKodeBebas(knex: Knex, instansiId: string, kode: string): Promise<void> {
+    for (const table of ['vendor_requirement_type', 'tender_requirement_type']) {
+        if (!(await knex.schema.hasColumn(table, 'jenis_dokumen_kode'))) continue;
+        const hit = await knex(table).where({ instansi_id: instansiId, jenis_dokumen_kode: kode }).first();
+        if (hit) {
+            throw errValidate('Jenis dokumen ini masih dipakai kelengkapan atau persyaratan. Lepas tautannya terlebih dahulu.');
+        }
+    }
+}
+
 /** Normalisasi kode flag: huruf kecil, tanpa spasi, hanya a-z 0-9 dan minus. */
 function requireFlag(value: unknown): string {
     const raw = requireText(value, 'Flag wajib diisi.');
@@ -259,7 +283,7 @@ async function jenisList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) 
     const q = knex(`${MD_TABLE.jenisDokumen} as j`).where('j.instansi_id', tenantId);
     const kw = keywordOf(params);
     if (kw !== '') {
-        applyKeywordIlike(q, kw, ['j.jenis_dokumen_nama', 'j.jenis_dokumen_keterangan']);
+        applyKeywordIlike(q, kw, ['j.jenis_dokumen_kode', 'j.jenis_dokumen_nama', 'j.jenis_dokumen_keterangan']);
     }
     const countRow = await q.clone().clearSelect().clearOrder().countDistinct({ c: 'j.jenis_dokumen_id' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
@@ -304,6 +328,7 @@ async function jenisInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     const flags = parseFlags(params.flags);
     const row = {
         instansi_id: tenantId,
+        jenis_dokumen_kode: requireKode(params.jenis_dokumen_kode),
         jenis_dokumen_nama: requireText(params.jenis_dokumen_nama, 'Dokumen wajib diisi.'),
         jenis_dokumen_keterangan: String(params.jenis_dokumen_keterangan ?? '').trim() || null,
         created_by: ctx.userId,
@@ -329,7 +354,13 @@ async function jenisUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     const id = requireUuid(params.jenis_dokumen_id, 'Jenis dokumen belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.jenisDokumen, 'jenis_dokumen_id', id, tenantId);
     const flags = parseFlags(params.flags);
+    const kodeBaru = requireKode(params.jenis_dokumen_kode);
+    const kodeLama = String(before.jenis_dokumen_kode ?? '').trim();
+    if (kodeLama !== '' && kodeLama !== kodeBaru) {
+        await assertKodeBebas(knex, tenantId, kodeLama);
+    }
     const patch = {
+        jenis_dokumen_kode: kodeBaru,
         jenis_dokumen_nama: requireText(params.jenis_dokumen_nama, 'Dokumen wajib diisi.'),
         jenis_dokumen_keterangan: String(params.jenis_dokumen_keterangan ?? '').trim() || null,
         updated_by: ctx.userId,
@@ -354,6 +385,10 @@ async function jenisDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>
     const tenantId = await instansiOf(knex, ctx, params);
     const id = requireUuid(params.jenis_dokumen_id, 'Jenis dokumen belum dipilih.');
     const before = await getTenantRow(knex, MD_TABLE.jenisDokumen, 'jenis_dokumen_id', id, tenantId);
+    const kode = String(before.jenis_dokumen_kode ?? '').trim();
+    if (kode !== '') {
+        await assertKodeBebas(knex, tenantId, kode);
+    }
     try {
         await knex.transaction(async (trx) => {
             await trx(MD_TABLE.jenisDokumenFlag).where({ jenis_dokumen_id: id, instansi_id: tenantId }).delete();
@@ -389,7 +424,8 @@ async function flagList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
             .where({ instansi_id: tenantId })
             .distinct('jenis_dokumen_flag')
             .orderBy('jenis_dokumen_flag', 'asc');
-        return rows.map((row) => String((row as { jenis_dokumen_flag: string }).jenis_dokumen_flag));
+        const ada = rows.map((row) => String((row as { jenis_dokumen_flag: string }).jenis_dokumen_flag));
+        return [...new Set<string>([...FLAG_BAKU, ...ada])].sort((a, b) => a.localeCompare(b));
     }
     const { page, limit, offset } = parsePageLimit(params);
     const q = knex(`${MD_TABLE.jenisDokumenFlag} as f`)

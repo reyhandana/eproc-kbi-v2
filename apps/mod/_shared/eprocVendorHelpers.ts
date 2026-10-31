@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import { errValidate } from './fwUserFacingErrors.js';
+import { evaluateOnboarding, targetKelengkapanCatalog, type KelengkapanDoc, type KelengkapanFacts } from './eprocVendorRequirementRules.js';
 
 /** Pesan validasi domain vendor untuk pengguna. */
 export const VENDOR_MSG = {
@@ -36,8 +37,8 @@ export const VENDOR_MSG = {
     NPWP_INVALID: 'NPWP minimal 14 digit angka.',
     DUPLICATE_KODE: 'Kode penyedia sudah dipakai penyedia lain di organisasi ini.',
     STATUS_EDIT: 'Data penyedia sedang diverifikasi atau tidak dapat diubah pada status ini.',
-    STATUS_SUBMIT: 'Hanya penyedia berstatus draft atau ditolak yang dapat diajukan verifikasi.',
-    STATUS_HAPUS: 'Hanya penyedia berstatus draft yang dapat dihapus.',
+    STATUS_SUBMIT: 'Hanya penyedia yang belum lengkap atau yang pengajuannya ditolak yang dapat diajukan verifikasi.',
+    STATUS_HAPUS: 'Hanya penyedia yang masih onboarding yang dapat dihapus.',
     HAS_REFERENCE: 'Penyedia tidak dapat dihapus karena sudah dipakai pada data lain.',
     SUBMIT_INCOMPLETE: 'Lengkapi data sebelum mengajukan verifikasi',
     ROW_NOT_FOUND: 'Data yang dipilih tidak ditemukan.',
@@ -46,14 +47,10 @@ export const VENDOR_MSG = {
 } as const;
 
 /** Status vendor yang diizinkan DDL. */
-export const VENDOR_STATUS = [
-    'draft',
-    'pending',
-    'active',
-    'rejected',
-    'blacklisted',
-    'deactivated',
-] as const;
+export const VENDOR_STATUS = ['onboarding', 'pending', 'active', 'deactivated', 'blacklisted'] as const;
+
+/** Posisi pengajuan, terpisah dari status vendor. */
+export const VENDOR_PENGAJUAN_STATUS = ['belum_diajukan', 'diajukan', 'ditolak', 'dikembalikan', 'disetujui'] as const;
 
 /** Status paket yang dianggap "berjalan" untuk kunci vendor_update (FSD-9.1). */
 export const PAKET_STATUS_BERJALAN = ['berjalan', 'evaluasi'] as const;
@@ -360,37 +357,48 @@ export function averageSkorIndikator(indikator: Record<string, unknown>): number
     return Math.round((sum / nums.length) * 100) / 100;
 }
 
-/** Status vendor yang boleh diubah lewat form entry (pending terkunci saat diverifikasi). */
-export const VENDOR_EDITABLE_STATUS: readonly string[] = ['draft', 'rejected', 'active'];
+/** Status vendor yang boleh diubah lewat form entry (pending terkunci saat sedang diajukan). */
+export const VENDOR_EDITABLE_STATUS: readonly string[] = ['onboarding', 'draft', 'rejected', 'active'];
 
-/** Status vendor yang boleh diajukan (ulang) untuk verifikasi. */
-export const VENDOR_SUBMITTABLE_STATUS: readonly string[] = ['draft', 'rejected'];
+/** Status vendor yang boleh diajukan untuk verifikasi. */
+export const VENDOR_SUBMITTABLE_STATUS: readonly string[] = ['onboarding', 'draft', 'rejected'];
+
+/** Penyedia masih mengisi data, belum masuk proses verifikasi. */
+export function isOnboardingStatus(status: unknown): boolean {
+    const s = String(status ?? '');
+    return s === 'onboarding' || s === 'draft';
+}
 
 /** Pastikan status boleh diubah; `internal` = role internal (boleh ubah vendor aktif). */
-export function assertVendorEditable(status: unknown, internal: boolean, allowActiveOwn = false): void {
+export function assertVendorEditable(status: unknown, internal: boolean, allowActiveOwn = false, pengajuan?: unknown): void {
     const s = String(status ?? '');
+    const p = String(pengajuan ?? '');
+    const ditolakUlang = s === 'pending' && (p === 'ditolak' || p === 'dikembalikan');
     // Penyedia Aktif boleh mengubah datanya sendiri (kebijakan hibrid: kritis → verifikasi ulang, lihat classifyActiveEdit).
-    const ok = s === 'draft' || s === 'rejected' || (s === 'active' && (internal || allowActiveOwn));
+    const ok = isOnboardingStatus(s) || s === 'rejected' || ditolakUlang || (s === 'active' && (internal || allowActiveOwn));
     if (!ok) {
         throw errValidate(VENDOR_MSG.STATUS_EDIT);
     }
 }
 
 /** Pastikan status boleh diajukan verifikasi. */
-export function assertVendorSubmittable(status: unknown): void {
-    if (!VENDOR_SUBMITTABLE_STATUS.includes(String(status ?? ''))) {
+export function assertVendorSubmittable(status: unknown, pengajuan?: unknown): void {
+    const s = String(status ?? '');
+    const p = String(pengajuan ?? '');
+    const ulang = s === 'pending' && (p === 'ditolak' || p === 'dikembalikan');
+    if (!VENDOR_SUBMITTABLE_STATUS.includes(s) && !ulang) {
         throw errValidate(VENDOR_MSG.STATUS_SUBMIT);
     }
 }
 
-/** Pastikan status boleh dihapus (hanya draft). */
+/** Pastikan status boleh dihapus (hanya onboarding / draf lama). */
 export function assertVendorDeletable(status: unknown): void {
-    if (String(status ?? '') !== 'draft') {
+    if (!isOnboardingStatus(status)) {
         throw errValidate(VENDOR_MSG.STATUS_HAPUS);
     }
 }
 
-/** NPWP valid: minimal 14 digit angka (titik/strip/spasi diabaikan); kosong dianggap valid. */
+/** NPWP valid: minimal 15 digit angka (titik/strip/spasi diabaikan); kosong dianggap valid. */
 export function isValidNpwp(value: unknown): boolean {
     const text = String(value ?? '').trim();
     if (text === '') {
@@ -400,7 +408,7 @@ export function isValidNpwp(value: unknown): boolean {
         return false;
     }
     const digits = text.replace(/\D/g, '');
-    return digits.length >= 14;
+    return digits.length >= 15;
 }
 
 /** Kode vendor: VND-{urut 4 digit}, mis. VND-0012. */
@@ -476,7 +484,7 @@ export function parseOptionalNumber(value: unknown): number | null {
 }
 
 /** Kategori dokumen vendor yang dikenal (termasuk laporan pajak/keuangan). */
-export const VENDOR_DOKUMEN_KATEGORI = ['nib', 'izin', 'akta', 'pajak', 'keuangan'] as const;
+export const VENDOR_DOKUMEN_KATEGORI = ['nib', 'izin', 'akta', 'pajak', 'keuangan', 'ktp'] as const;
 
 /** Kategori dokumen valid atau error. */
 export function requireDokumenKategori(value: unknown): (typeof VENDOR_DOKUMEN_KATEGORI)[number] {
@@ -487,20 +495,49 @@ export function requireDokumenKategori(value: unknown): (typeof VENDOR_DOKUMEN_K
     return k as (typeof VENDOR_DOKUMEN_KATEGORI)[number];
 }
 
-/** Kelengkapan minimum sebelum diajukan verifikasi; daftar bagian yang belum terpenuhi. */
+/** Kelengkapan minimum sebelum diajukan, memakai mesin onboarding yang sama dengan panel. */
 export function missingForSubmit(input: {
     nama: unknown;
     npwp: unknown;
+    email?: unknown;
+    telp?: unknown;
     jumlahPic: number;
     jumlahNib: number;
     perorangan: boolean;
 }): string[] {
-    const missing: string[] = [];
-    if (String(input.nama ?? '').trim() === '') missing.push('nama penyedia');
-    if (String(input.npwp ?? '').trim() === '' || !isValidNpwp(input.npwp)) missing.push('NPWP yang valid');
-    if (input.jumlahPic < 1) missing.push('minimal satu PIC');
-    if (!input.perorangan && input.jumlahNib < 1) missing.push('dokumen NIB');
-    return missing;
+    const docs: KelengkapanDoc[] = [];
+    if (input.jumlahNib >= 1) {
+        docs.push({
+            kode: 'NIB',
+            kategori: 'nib',
+            periodKey: null,
+            nomor: '1234567890123',
+            hasFile: true,
+            reviewStatus: 'draft',
+            berlakuSampai: null,
+            approvedVersion: false,
+            hasRequirementType: true,
+        });
+    }
+    const facts: KelengkapanFacts = {
+        vendorTipe: input.perorangan ? 'perorangan' : 'badan',
+        nama: String(input.nama ?? ''),
+        npwp: String(input.npwp ?? ''),
+        hasKategori: false,
+        email: String(input.email ?? ''),
+        telp: String(input.telp ?? ''),
+        hasBidang: false,
+        picOk: input.jumlahPic >= 1,
+        alamatOk: false,
+        pengurusOk: false,
+        kbliCount: 0,
+        hasNib: input.jumlahNib >= 1,
+        bankCount: 0,
+        pengalamanCount: 0,
+    };
+    const result = evaluateOnboarding(targetKelengkapanCatalog(), facts, docs);
+    if (!result.configured) return ['kelengkapan belum dikonfigurasi'];
+    return result.missingData;
 }
 
 /** Pastikan model verifikasi aktif tenant sama dengan model yang dibutuhkan aksi ini. */
@@ -550,13 +587,14 @@ export function evaluateComplianceDecision(
 
 /** Petakan hasil approval bertahap ke status vendor + status baris verifikasi (null bila belum terminal). */
 export function mapOnboardingDecision(instanceStatus: unknown): {
-    vendorStatus: 'active' | 'rejected' | 'draft';
+    vendorStatus: 'active' | 'pending';
     verifikasiStatus: 'approved' | 'rejected' | 'correction';
+    pengajuan: 'disetujui' | 'ditolak' | 'dikembalikan';
 } | null {
     const s = String(instanceStatus ?? '').trim().toLowerCase();
-    if (s === 'disetujui') return { vendorStatus: 'active', verifikasiStatus: 'approved' };
-    if (s === 'ditolak') return { vendorStatus: 'rejected', verifikasiStatus: 'rejected' };
-    if (s === 'dikembalikan') return { vendorStatus: 'draft', verifikasiStatus: 'correction' };
+    if (s === 'disetujui') return { vendorStatus: 'active', verifikasiStatus: 'approved', pengajuan: 'disetujui' };
+    if (s === 'ditolak') return { vendorStatus: 'pending', verifikasiStatus: 'rejected', pengajuan: 'ditolak' };
+    if (s === 'dikembalikan') return { vendorStatus: 'pending', verifikasiStatus: 'correction', pengajuan: 'dikembalikan' };
     return null;
 }
 
@@ -663,7 +701,7 @@ export function resendEligibility(input: {
     updatedAt: Date | string | null;
     now?: Date;
 }): 'ok' | 'cooldown' | 'tolak' {
-    if (!input.usernameIsEmail || input.lastLogin !== null && input.lastLogin !== undefined || input.vendorStatus !== 'draft') {
+    if (!input.usernameIsEmail || input.lastLogin !== null && input.lastLogin !== undefined || !isOnboardingStatus(input.vendorStatus)) {
         return 'tolak';
     }
     const now = input.now ?? new Date();
@@ -717,4 +755,115 @@ export function hasCriticalIdentitasChange(existing: Record<string, unknown>, in
     return VENDOR_CRITICAL_IDENTITAS_KEYS.some(
         (k) => incoming[k] !== undefined && normIdentitas(k, incoming[k]) !== normIdentitas(k, existing[k]),
     );
+}
+
+/** Kolom identitas yang keterangannya tampil di profil bila nilainya berubah. */
+export const VENDOR_UBAH_FIELDS = [
+    'vendor_nama',
+    'vendor_tipe',
+    'vendor_npwp',
+    'vendor_npwp_nama',
+    'vendor_pkp',
+    'vendor_kategori',
+    'vendor_klasifikasi_usaha',
+    'vendor_email',
+    'vendor_telp',
+    'vendor_wa',
+    'vendor_web',
+    'vendor_logo_url',
+] as const;
+
+/** Keterangan perubahan di profil: masih draf, atau sudah diajukan. */
+export type VendorUbahMark = 'diubah' | 'peninjauan';
+
+/** Jejak audit penyedia yang dipakai membedakan draf dan peninjauan. */
+export type VendorUbahAudit = {
+    aksi: string;
+    waktu: string;
+    sebelum: unknown;
+    sesudah: unknown;
+};
+
+/** Objek JSON audit; string JSON diurai, selain objek diabaikan. */
+function asAuditRecord(value: unknown): Record<string, unknown> | null {
+    if (typeof value === 'string') {
+        try {
+            return asAuditRecord(JSON.parse(value) as unknown);
+        } catch {
+            return null;
+        }
+    }
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+        return value as Record<string, unknown>;
+    }
+    return null;
+}
+
+/** Keputusan verifikasi yang mengesahkan nilai saat ini sebagai dasar pembanding. */
+function verifyActivates(sesudah: Record<string, unknown> | null): boolean {
+    if (!sesudah) return false;
+    return String(sesudah.status ?? sesudah.vendor_status ?? '') === 'active';
+}
+
+/**
+ * Kolom identitas yang nilainya berbeda dari data terakhir yang sah.
+ * Simpan draf → `diubah`. Ajukan setelah perubahan itu → `peninjauan`.
+ */
+export function vendorUbahMarks(audits: VendorUbahAudit[], current: Record<string, unknown>): Record<string, VendorUbahMark> {
+    const rows = [...audits].sort((a, b) => String(a.waktu).localeCompare(String(b.waktu)));
+    const official: Record<string, string> = {};
+    const dirtyAt: Record<string, string> = {};
+    let submittedAt = '';
+
+    const applyOfficial = (rec: Record<string, unknown> | null): void => {
+        if (!rec) return;
+        for (const key of VENDOR_UBAH_FIELDS) {
+            if (rec[key] !== undefined) official[key] = normIdentitas(key, rec[key]);
+        }
+    };
+
+    /** Setelah penyedia disetujui aktif: baseline resmi + hapus jejak draf/peninjauan identitas. */
+    const resetMarksAfterActivation = (baseline: Record<string, unknown> | null): void => {
+        applyOfficial(baseline);
+        for (const key of VENDOR_UBAH_FIELDS) delete dirtyAt[key];
+        submittedAt = '';
+    };
+
+    for (const row of rows) {
+        const sebelum = asAuditRecord(row.sebelum);
+        const sesudah = asAuditRecord(row.sesudah);
+        if (row.aksi === 'insert') {
+            applyOfficial(sesudah);
+            continue;
+        }
+        if (row.aksi === 'verify' || row.aksi === 'finalize') {
+            if (verifyActivates(sesudah)) {
+                resetMarksAfterActivation(sebelum);
+            } else {
+                submittedAt = '';
+            }
+            continue;
+        }
+        if (row.aksi === 'submit') {
+            submittedAt = row.waktu;
+            continue;
+        }
+        if (row.aksi !== 'update' || !sesudah) continue;
+        for (const key of VENDOR_UBAH_FIELDS) {
+            if (sesudah[key] === undefined) continue;
+            const next = normIdentitas(key, sesudah[key]);
+            const prev = sebelum && sebelum[key] !== undefined ? normIdentitas(key, sebelum[key]) : (official[key] ?? '');
+            if (next === prev) continue;
+            // Nilai yang beda dari data terakhir disetujui tetap ditandai, termasuk simpan lewat akun staf.
+            dirtyAt[key] = row.waktu;
+        }
+    }
+
+    const marks: Record<string, VendorUbahMark> = {};
+    for (const key of VENDOR_UBAH_FIELDS) {
+        if (!dirtyAt[key]) continue;
+        if (official[key] !== undefined && normIdentitas(key, current[key]) === official[key]) continue;
+        marks[key] = submittedAt !== '' && submittedAt >= dirtyAt[key] ? 'peninjauan' : 'diubah';
+    }
+    return marks;
 }

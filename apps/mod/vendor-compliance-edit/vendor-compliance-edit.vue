@@ -4,12 +4,15 @@
 // ============================================================
 import { computed, nextTick, ref, watch } from 'vue';
 import Button from 'primevue/button';
-import Message from 'primevue/message';
 import ProgressSpinner from 'primevue/progressspinner';
+import Tab from 'primevue/tab';
+import TabList from 'primevue/tablist';
+import Tabs from 'primevue/tabs';
 import Textarea from 'primevue/textarea';
 import AppFilePreview from '@/components/ui/AppFilePreview.vue';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
+import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
@@ -34,7 +37,7 @@ const REVIEW_LABEL = {
 /** Label status penyedia. */
 const VENDOR_LABEL = {
   draft: 'Draf',
-  pending: 'Menunggu verifikasi',
+  pending: 'Proses Verifikasi',
   active: 'Aktif',
   rejected: 'Ditolak',
   deactivated: 'Nonaktif',
@@ -58,6 +61,7 @@ const props = defineProps({
 // ============================================================
 const { module } = useApi();
 const toast = useToast();
+const { confirm } = useSwal();
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const modulesStore = useModulesStore();
@@ -89,14 +93,10 @@ const pageError = ref('');
 const loading = ref(true);
 /** Sedang menyimpan keputusan versi. */
 const decidingId = ref('');
-/** Sedang menyimpan status penyedia. */
-const savingStatus = ref(false);
 /** Payload tinjauan. */
 const detail = ref(null);
 /** Catatan keputusan per dokumen. */
 const notes = ref({});
-/** Catatan langkah status penyedia. */
-const statusNote = ref('');
 /** Jenis yang sedang dipilih di daftar kiri. */
 const selectedId = ref('');
 
@@ -123,6 +123,55 @@ const jenisList = computed(() => detail.value?.jenis ?? []);
 const selected = computed(() => jenisList.value.find((j) => j.vendor_requirement_type_id === selectedId.value) ?? jenisList.value[0] ?? null);
 /** Versi yang sedang ditinjau. */
 const currentDoc = computed(() => selected.value?.current ?? null);
+/** Tiga periode pajak atau keuangan yang ditinjau bersama. */
+const periodDocs = computed(() => (Array.isArray(selected.value?.periode) ? selected.value.periode : []));
+/** Tab periode yang sedang dibuka. */
+const periodTab = ref('');
+/** Nama bulan singkat untuk label tab. */
+const BULAN_PENDEK = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+/** Berkas yang sedang dipratinjau: tab periode, atau versi tunggal. */
+const previewDoc = computed(() => {
+  if (periodDocs.value.length > 1) {
+    return periodDocs.value.find((d) => d.vendor_dokumen_id === periodTab.value) ?? periodDocs.value[0] ?? null;
+  }
+  return currentDoc.value;
+});
+/** Tombol keputusan tampil bila periode belum seluruhnya disetujui, atau versi tunggal masih menunggu. */
+const showDecide = computed(() => {
+  if (periodDocs.value.length > 1) return periodDocs.value.some((d) => String(d.review_status ?? '') !== 'approved');
+  return String(previewDoc.value?.review_status ?? '') === 'pending_review';
+});
+/** Kunci catatan: satu untuk seluruh periode, atau per berkas. */
+const noteKey = computed(() => (
+  periodDocs.value.length > 1
+    ? `periode:${selected.value?.vendor_requirement_type_id ?? ''}`
+    : String(previewDoc.value?.vendor_dokumen_id ?? '')
+));
+
+/** Label tab, misalnya Okt 2025. */
+function periodLabel(doc) {
+  const key = String(doc?.period_key ?? '');
+  const match = key.match(/^(\d{4})-(\d{2})$/);
+  if (match) {
+    const nama = BULAN_PENDEK[Number(match[2]) - 1];
+    if (nama) return `${nama} ${match[1]}`;
+  }
+  return String(doc?.vendor_dokumen_nomor || doc?.vendor_dokumen_jenis || 'Periode');
+}
+
+/** Penanda audited pada berkas keuangan yang sedang dibuka. */
+function docPenanda(doc) {
+  const kode = String(doc?.type_kode ?? '');
+  if (kode === 'LAP_KEUANGAN_AUDIT') return 'Audited';
+  if (kode === 'LAP_KEUANGAN_NONAUDIT') return 'Non-Audited';
+  return '';
+}
+
+watch(periodDocs, (rows) => {
+  if (!rows.some((d) => d.vendor_dokumen_id === periodTab.value)) {
+    periodTab.value = rows[0]?.vendor_dokumen_id ?? '';
+  }
+});
 /** Kelas pil status penyedia. */
 const vendorTone = computed(() => {
   const s = String(vendor.value.vendor_status ?? '');
@@ -130,15 +179,6 @@ const vendorTone = computed(() => {
   if (s === 'rejected' || s === 'blacklisted') return 'bad';
   if (s === 'pending') return 'wait';
   return 'mute';
-});
-/** Jumlah versi menurut status. */
-const counts = computed(() => {
-  const rows = (detail.value?.dokumen ?? []);
-  return {
-    approved: rows.filter((r) => r.review_status === 'approved').length,
-    pending: rows.filter((r) => r.review_status === 'pending_review').length,
-    revision: rows.filter((r) => r.review_status === 'revision_required' || r.review_status === 'rejected').length,
-  };
 });
 /** Nada pil status versi. */
 function reviewTone(status) {
@@ -160,7 +200,7 @@ function reviewsFor(id) {
 
 watch(jenisList, (rows) => {
   if (!rows.some((r) => r.vendor_requirement_type_id === selectedId.value)) {
-    const pending = rows.find((r) => r.current?.review_status === 'pending_review');
+    const pending = rows.find((r) => (r.list_status || r.current?.review_status) === 'pending_review');
     selectedId.value = (pending ?? rows[0])?.vendor_requirement_type_id ?? '';
   }
 });
@@ -174,17 +214,68 @@ const identityFields = computed(() => {
 });
 /** Identitas sudah ditandai lengkap untuk nilai yang sedang tampil. */
 const identityComplete = computed(() => Boolean(detail.value?.identity?.complete));
+/** Ada nilai identitas yang berbeda dari data resmi terakhir. */
+const identityChanged = computed(() => Boolean(detail.value?.identity?.changed));
 /** Tinjauan pendaftaran/usulan awal (bukan perbaikan data). */
 const isOnboardingReview = computed(() => detail.value?.review_mode !== 'kelengkapan');
+/** Persen butir wajib yang sudah disetujui. */
+const verifikasi = computed(() => {
+  const row = detail.value?.verifikasi;
+  return {
+    percent: Number(row?.percent ?? 0),
+    belum: Array.isArray(row?.belum) ? row.belum : [],
+    bolehAktifkan: Boolean(row?.boleh_aktifkan),
+  };
+});
+/** Persen seluruh bagian profil yang sudah terisi. */
+const kelengkapan = computed(() => Number(detail.value?.kelengkapan?.percent ?? 0));
+/** Penyedia sudah berstatus aktif. */
+const sudahAktif = computed(() => String(vendor.value.vendor_status ?? '') === 'active');
+
+/** Keterangan aktivasi yang diisi reviewer. */
+const finalNote = ref('');
+/** Sedang mengaktifkan penyedia. */
+const savingFinal = ref(false);
+
+/** Aktifkan penyedia setelah semua kelengkapan wajib disetujui. */
+async function aktifkanVendor() {
+  if (!verifikasi.value.bolehAktifkan || sudahAktif.value) return;
+  const ok = await confirm('Aktifkan vendor?', 'Penyedia akan berstatus Aktif setelah semua kelengkapan wajib disetujui.', 'Ya, aktifkan');
+  if (!ok) return;
+  savingFinal.value = true;
+  try {
+    const res = await module(MODULE_ID, 'vendor', 'finalize', {
+      vendor_id: vendorId.value,
+      vendor_status: 'active',
+      catatan: finalNote.value.trim(),
+    });
+    toast.success(res.message || 'Penyedia diaktifkan.');
+    await load();
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+  } finally {
+    savingFinal.value = false;
+  }
+}
+
+/** Konfirmasi setuju atau tolak sebelum keputusan dikirim. */
+async function confirmDecision(kind, subject) {
+  if (kind === 'tolak') {
+    return confirm(`Tolak ${subject}?`, 'Keputusan ini tercatat pada riwayat tinjauan.', 'Ya, tolak');
+  }
+  return confirm(`Setujui ${subject}?`, 'Keputusan ini tercatat pada riwayat tinjauan.', 'Ya, setujui');
+}
 
 /** Tandai section identitas lengkap untuk nilai yang sedang ditinjau. */
 async function markIdentity() {
+  const ok = await confirmDecision('setuju', 'perubahan identitas');
+  if (!ok) return;
   markingIdentity.value = true;
   try {
     const res = await module(MODULE_ID, 'identity', 'mark', {
       vendor_id: vendorId.value,
     });
-    toast.success(res.message || 'Identitas ditandai lengkap.');
+    toast.success(res.message || 'Perubahan identitas disetujui.');
     await load();
   } catch (e) {
     toast.error(formatUserFacingError(e));
@@ -208,6 +299,8 @@ async function load() {
   try {
     const res = await module(MODULE_ID, 'compliance', 'get', { vendor_id: id });
     detail.value = res.result?.vendor ? res.result : res.result?.result ?? res.result;
+    // Isi awal keterangan dari justifikasi yang tersimpan agar reviewer tinggal menyesuaikan.
+    finalNote.value = String(detail.value?.identity?.justifikasi ?? '');
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   } finally {
@@ -215,14 +308,25 @@ async function load() {
   }
 }
 
-/** Simpan setuju, revisi, atau tolak pada satu versi. */
+/** Simpan setuju, revisi, atau tolak. Periode pajak/keuangan diputuskan sekaligus. */
 async function decide(row, decision) {
-  const catatan = String(notes.value[row.vendor_dokumen_id] ?? '');
-  decidingId.value = row.vendor_dokumen_id;
+  const batch = periodDocs.value.length > 1 ? periodDocs.value : [];
+  const ids = batch.length ? batch.map((d) => d.vendor_dokumen_id) : [row?.vendor_dokumen_id].filter(Boolean);
+  if (!ids.length) return;
+  if (decision === 'approve' || decision === 'reject') {
+    const nama = batch.length
+      ? `${batch.length} ${selected.value?.nama || 'laporan'}`
+      : String(selected.value?.nama || 'berkas ini');
+    const ok = await confirmDecision(decision === 'reject' ? 'tolak' : 'setuju', nama);
+    if (!ok) return;
+  }
+  const catatan = String(notes.value[noteKey.value] ?? '');
+  decidingId.value = noteKey.value;
   try {
     const res = await module(MODULE_ID, 'dokumen', 'decide', {
       vendor_id: vendorId.value,
-      vendor_dokumen_id: row.vendor_dokumen_id,
+      vendor_dokumen_id: ids[0],
+      vendor_dokumen_ids: ids,
       decision,
       catatan,
     });
@@ -232,25 +336,6 @@ async function decide(row, decision) {
     toast.error(formatUserFacingError(e));
   } finally {
     decidingId.value = '';
-  }
-}
-
-/** Lanjutkan, tolak, atau kembalikan status penyedia. */
-async function setStatus(decision) {
-  savingStatus.value = true;
-  try {
-    const res = await module(MODULE_ID, 'vendor', 'status_set', {
-      vendor_id: vendorId.value,
-      task_id: detail.value?.task_id,
-      decision,
-      catatan: statusNote.value,
-    });
-    toast.success(res.message || 'Status diperbarui.');
-    await load();
-  } catch (e) {
-    toast.error(formatUserFacingError(e));
-  } finally {
-    savingStatus.value = false;
   }
 }
 
@@ -285,44 +370,62 @@ watch(vendorId, () => {
           </div>
         </header>
 
-        <section class="vce-kpis" aria-label="Ringkasan">
-          <article class="vce-kpi"><div><span>Terisi</span><strong>{{ detail.percent_filled ?? 0 }}%</strong></div></article>
-          <article class="vce-kpi"><div><span>Terverifikasi</span><strong>{{ detail.percent ?? 0 }}%</strong></div></article>
-          <article class="vce-kpi"><div><span>Ambang</span><strong>{{ detail.activation_min ?? 90 }}%</strong></div></article>
-          <article class="vce-kpi"><div><span>Menunggu</span><strong>{{ counts.pending }}</strong></div></article>
-        </section>
+        <div class="vce-split">
+          <section class="vce-card vce-identity-card" aria-labelledby="vce-identity-title">
+            <div class="vce-identity-head">
+              <h2 id="vce-identity-title" class="vce-card-title">Identitas penyedia</h2>
+              <span v-if="identityChanged && !identityComplete" class="drc-status-tag drc-status-tag--wait">Ada perubahan</span>
+              <span v-if="identityComplete && (identityChanged || isOnboardingReview)" class="drc-status-tag drc-status-tag--ok">Disetujui</span>
+              <Button
+                v-else-if="identityChanged || isOnboardingReview"
+                label="Setujui"
+                icon="pi pi-check"
+                size="small"
+                :loading="markingIdentity"
+                @click="markIdentity"
+              />
+            </div>
+            <dl class="vce-dl vce-dl--stack">
+              <template v-for="row in identityFields" :key="row.label">
+                <dt>{{ row.label }}</dt>
+                <dd>
+                  <span v-if="row.previous" class="vce-diff">
+                    <span class="vce-diff-old">{{ row.previous }}</span>
+                    <span class="vce-diff-arrow" aria-hidden="true"> → </span>
+                    <span class="vce-diff-new">{{ row.value || '—' }}</span>
+                    <span class="vce-diff-tag">Diubah</span>
+                  </span>
+                  <span v-else>{{ row.value || '—' }}</span>
+                </dd>
+              </template>
+            </dl>
+          </section>
 
-        <Message v-if="!isOnboardingReview" severity="info" :closable="false">
-          Perbaikan data — tinjau dan setujui setiap kelengkapan yang menunggu. Tidak perlu form identitas atau langkah aktivasi penyedia di sini.
-        </Message>
-
-        <section v-if="isOnboardingReview" class="vce-card vce-identity-card" aria-labelledby="vce-identity-title">
-          <div class="vce-identity-head">
-            <h2 id="vce-identity-title" class="vce-card-title">Identitas penyedia</h2>
-            <span v-if="identityComplete" class="drc-status-tag drc-status-tag--ok">Lengkap</span>
-            <Button
-              v-else
-              label="Tandai lengkap"
-              icon="pi pi-check"
-              size="small"
-              :loading="markingIdentity"
-              @click="markIdentity"
-            />
-          </div>
-          <dl class="vce-dl vce-dl--stack">
-            <template v-for="row in identityFields" :key="row.label">
-              <dt>{{ row.label }}</dt>
-              <dd>
-                <span v-if="row.previous" class="vce-diff">
-                  <span class="vce-diff-old">{{ row.previous }}</span>
-                  <span class="vce-diff-arrow" aria-hidden="true"> → </span>
-                  <span class="vce-diff-new">{{ row.value || '—' }}</span>
-                </span>
-                <span v-else>{{ row.value || '—' }}</span>
-              </dd>
-            </template>
-          </dl>
-        </section>
+          <section class="vce-card vce-progress" aria-labelledby="vce-progress-title">
+            <h2 id="vce-progress-title" class="vce-card-title">Ringkasan</h2>
+            <div class="vce-meter-block">
+              <div class="vce-progress-head">
+                <span>Verifikasi wajib</span>
+                <span class="vce-progress-num">{{ verifikasi.percent }}%</span>
+              </div>
+              <div class="vce-meter" role="img" :aria-label="`Verifikasi wajib ${verifikasi.percent} persen`">
+                <span :style="{ width: `${verifikasi.percent}%` }" :class="{ 'is-done': verifikasi.percent >= 100 }"></span>
+              </div>
+              <p v-if="verifikasi.belum.length" class="vce-final-hint">Belum disetujui: {{ verifikasi.belum.join(', ') }}.</p>
+              <p v-else class="vce-empty-note">Semua kelengkapan wajib sudah disetujui.</p>
+            </div>
+            <div class="vce-meter-block">
+              <div class="vce-progress-head">
+                <span>Kelengkapan vendor</span>
+                <span class="vce-progress-num">{{ kelengkapan }}%</span>
+              </div>
+              <div class="vce-meter" role="img" :aria-label="`Kelengkapan vendor ${kelengkapan} persen`">
+                <span :style="{ width: `${kelengkapan}%` }" :class="{ 'is-done': kelengkapan >= 100 }"></span>
+              </div>
+              <p class="vce-empty-note">Mencakup seluruh bagian, termasuk yang tidak wajib.</p>
+            </div>
+          </section>
+        </div>
 
         <section class="vce-card vce-workspace">
           <aside class="vce-side">
@@ -335,47 +438,59 @@ watch(vendorId, () => {
                   :class="{ 'vce-item--on': item.vendor_requirement_type_id === selected?.vendor_requirement_type_id }"
                   @click="selectedId = item.vendor_requirement_type_id"
                 >
-                  <span>{{ item.nama }}</span>
-                  <small>{{ item.group_nama || item.kode }} · {{ reviewLabel(item.current?.review_status) }}</small>
+                  <span class="vce-item-line">
+                    <span>{{ item.nama }}</span>
+                    <span v-if="item.penanda" class="vce-penanda">{{ item.penanda }}</span>
+                  </span>
+                  <small>{{ item.group_nama || item.kode }} · {{ reviewLabel(item.list_status || item.current?.review_status) }}</small>
                 </button>
               </li>
             </ul>
           </aside>
           <div class="vce-main">
+            <Tabs v-if="periodDocs.length > 1" v-model:value="periodTab" class="vce-period-tabs">
+              <TabList>
+                <Tab v-for="doc in periodDocs" :key="doc.vendor_dokumen_id" :value="doc.vendor_dokumen_id">
+                  {{ periodLabel(doc) }}
+                </Tab>
+              </TabList>
+            </Tabs>
             <div class="vce-preview">
               <AppFilePreview
-                v-if="currentDoc"
-                :url="currentDoc.vendor_dokumen_url || ''"
-                :file-name="selected?.nama || currentDoc.vendor_dokumen_jenis || ''"
+                v-if="previewDoc"
+                :url="previewDoc.vendor_dokumen_url || ''"
+                :file-name="selected?.nama || previewDoc.vendor_dokumen_jenis || ''"
                 height="100%"
               />
               <p v-else class="vce-empty">Jenis ini belum punya berkas.</p>
             </div>
-            <div v-if="currentDoc" class="vce-decide">
+            <div v-if="previewDoc" class="vce-decide">
               <p class="vce-meta">
-                <span>Versi {{ currentDoc.versi || 1 }}</span>
-                <span v-if="currentDoc.vendor_dokumen_nomor">Nomor {{ currentDoc.vendor_dokumen_nomor }}</span>
-                <span class="drc-status-tag" :class="`drc-status-tag--${reviewTone(currentDoc.review_status)}`">{{ reviewLabel(currentDoc.review_status) }}</span>
+                <span v-if="periodDocs.length <= 1">Versi {{ previewDoc.versi || 1 }}</span>
+                <span v-if="docPenanda(previewDoc)" class="vce-penanda">{{ docPenanda(previewDoc) }}</span>
+                <span v-if="previewDoc.vendor_dokumen_nomor">Nomor {{ previewDoc.vendor_dokumen_nomor }}</span>
+                <span class="drc-status-tag" :class="`drc-status-tag--${reviewTone(previewDoc.review_status)}`">{{ reviewLabel(previewDoc.review_status) }}</span>
               </p>
-              <template v-if="currentDoc.review_status === 'pending_review'">
-                <label :for="`cat-${currentDoc.vendor_dokumen_id}`">Catatan tinjauan</label>
+              <p v-if="periodDocs.length > 1" class="vce-period-note">Satu keputusan berlaku untuk {{ periodDocs.length }} laporan sekaligus.</p>
+              <template v-if="showDecide">
+                <label :for="`cat-${noteKey}`">Catatan tinjauan</label>
                 <Textarea
-                  :id="`cat-${currentDoc.vendor_dokumen_id}`"
-                  v-model="notes[currentDoc.vendor_dokumen_id]"
+                  :id="`cat-${noteKey}`"
+                  v-model="notes[noteKey]"
                   rows="2"
                   class="w-full"
                   size="small"
                   placeholder="Wajib diisi bila meminta revisi atau menolak"
                 />
                 <div class="vce-actions">
-                  <Button label="Setuju" icon="pi pi-check" size="small" :loading="decidingId === currentDoc.vendor_dokumen_id" @click="decide(currentDoc, 'approve')" />
-                  <Button label="Revisi" icon="pi pi-pencil" size="small" severity="warn" outlined :loading="decidingId === currentDoc.vendor_dokumen_id" @click="decide(currentDoc, 'revision')" />
-                  <Button label="Tolak" icon="pi pi-times" size="small" severity="danger" outlined :loading="decidingId === currentDoc.vendor_dokumen_id" @click="decide(currentDoc, 'reject')" />
+                  <Button label="Setuju" icon="pi pi-check" size="small" :loading="decidingId === noteKey" @click="decide(previewDoc, 'approve')" />
+                  <Button label="Revisi" icon="pi pi-pencil" size="small" severity="warn" outlined :loading="decidingId === noteKey" @click="decide(previewDoc, 'revision')" />
+                  <Button label="Tolak" icon="pi pi-times" size="small" severity="danger" outlined :loading="decidingId === noteKey" @click="decide(previewDoc, 'reject')" />
                 </div>
               </template>
-              <div v-if="reviewsFor(currentDoc.vendor_dokumen_id).length" class="vce-history">
+              <div v-if="reviewsFor(previewDoc.vendor_dokumen_id).length" class="vce-history">
                 <span>Riwayat</span>
-                <p v-for="rev in reviewsFor(currentDoc.vendor_dokumen_id)" :key="rev.vendor_dokumen_review_id">
+                <p v-for="rev in reviewsFor(previewDoc.vendor_dokumen_id)" :key="rev.vendor_dokumen_review_id">
                   {{ KEPUTUSAN_LABEL[rev.keputusan] || rev.keputusan }}<template v-if="rev.catatan"> — {{ rev.catatan }}</template>
                 </p>
               </div>
@@ -383,14 +498,41 @@ watch(vendorId, () => {
           </div>
         </section>
 
-        <section v-if="isOnboardingReview" class="vce-card vce-foot">
-          <div class="vce-foot-note">
-            <label for="vce-status-note">Catatan langkah</label>
-            <Textarea id="vce-status-note" v-model="statusNote" rows="2" class="w-full" size="small" placeholder="Wajib bila mengembalikan atau menolak penyedia" />
+        <section class="vce-card vce-final" aria-labelledby="vce-final-title">
+          <div class="vce-final-head">
+            <h2 id="vce-final-title" class="vce-card-title">Aktivasi penyedia</h2>
+            <span class="drc-status-tag" :class="`drc-status-tag--${vendorTone}`">
+              {{ VENDOR_LABEL[vendor.vendor_status] || vendor.vendor_status || '—' }}
+            </span>
           </div>
-          <Button label="Kembalikan" severity="secondary" outlined size="small" :loading="savingStatus" @click="setStatus('kembali')" />
-          <Button label="Tolak penyedia" severity="danger" outlined size="small" :loading="savingStatus" @click="setStatus('tolak')" />
-          <Button label="Setujui langkah" icon="pi pi-check" size="small" :loading="savingStatus" @click="setStatus('setuju')" />
+          <p v-if="sudahAktif" class="vce-empty-note">Penyedia sudah aktif.</p>
+          <p v-else-if="verifikasi.belum.length" class="vce-final-hint">
+            Aktifkan vendor tersedia setelah {{ verifikasi.belum.join(', ') }} disetujui.
+          </p>
+          <div class="vce-field">
+            <label for="vce-final-note">Keterangan</label>
+            <Textarea
+              id="vce-final-note"
+              v-model="finalNote"
+              rows="3"
+              class="w-full"
+              size="small"
+              auto-resize
+              maxlength="2000"
+              placeholder="Ringkas hasil pemeriksaan, bila perlu."
+            />
+            <p class="vce-final-count">{{ String(finalNote || '').length }}/2000</p>
+          </div>
+          <div class="vce-final-actions">
+            <Button
+              label="Aktifkan vendor"
+              icon="pi pi-check"
+              size="small"
+              :loading="savingFinal"
+              :disabled="!verifikasi.bolehAktifkan || sudahAktif"
+              @click="aktifkanVendor"
+            />
+          </div>
         </section>
       </template>
     </div>
