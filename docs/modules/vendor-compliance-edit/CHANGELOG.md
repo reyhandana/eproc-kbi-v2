@@ -1,5 +1,20 @@
 # Changelog: vendor-compliance-edit
 
+## 2026-10-31 — catatan aktivasi per sesi
+
+### Fixed
+- Keterangan aktivasi tidak lagi memakai catatan yang dipakai saat penyedia diaktifkan sebelumnya. Sesi baru (pengajuan atau perubahan data kritis) mulai dengan keterangan kosong. Catatan tersimpan pada keputusan sesi itu.
+
+## 2026-10-31 — daftar jenis hanya yang menunggu
+
+### Changed
+- Panel jenis kelengkapan hanya menampilkan berkas yang menunggu persetujuan, plus yang baru disetujui pada sesi yang sama. Panel disembunyikan bila tidak ada.
+
+## 2026-10-31 — aktivasi menunggu persetujuan identitas
+
+### Fixed
+- Tombol **Aktifkan vendor** tidak dapat dipakai selama identitas masih bertanda perubahan atau belum disetujui. Server menolak aktivasi yang sama.
+
 ## 2026-10-31 — aktivasi setelah semua wajib disetujui
 
 ### Changed

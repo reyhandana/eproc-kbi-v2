@@ -17,8 +17,8 @@ Sumber masuk antrian:
 
 ## Flow
 
-1. Penyedia/usulan diajukan → status Menunggu Verifikasi (`pending`), instance approval tipe `vendor_onboarding` dari alur master berflag `vendor_onboarding`.
-2. Approver membuka daftar (default "Menunggu Anda"), meninjau profil/dokumen/PIC bila sudah dilengkapi, lalu **Setujui / Tolak / Kembalikan**.
+1. Penyedia yang statusnya `onboarding` (sudah daftar, dokumen belum lengkap) atau `pending` (Proses Verifikasi) tampil di daftar ini. Penyedia operasional tetap di Manajemen Vendor.
+2. Approver membuka daftar, melihat **PIC** dan **persen kelengkapan profil** (selaras Manajemen Vendor), membuka **profil penyedia** (`vendor-profile-view`) untuk tinjau — **bukan** tinjau kepatuhan (`vendor-compliance-edit`). Keputusan approval lewat workflow bila tugas ditugaskan; antrean daftar fokus onboarding/verifikasi status.
 3. Sinkron (`syncVendorOnboarding`): setuju → `active` (tampil di Manajemen Vendor); tolak → `rejected`; kembalikan → `draft`.
 
 ## Aktor
@@ -42,6 +42,7 @@ Scope data memakai **`instansi_id` actor** dari penempatan jabatan (`resolveActo
 | `vendor-usulan` | Submit usulan → pending + start onboarding |
 | `vendor` / `penyedia-data` | `vendor_submit` registrasi/lengkapi |
 | `vendor` (Manajemen) | Hanya menampilkan `active` / `deactivated` / `blacklisted` |
+| `vendor-profile-view` | Tinjau profil dari antrean onboarding (bukan `vendor-compliance-edit`) |
 
 ## Konfigurasi
 

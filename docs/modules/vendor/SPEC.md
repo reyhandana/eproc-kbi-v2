@@ -14,7 +14,7 @@ Modul ini adalah SSOT data vendor yang dibaca modul undangan/paket/kontrak lewat
 
 ### Manajemen Vendor — cakupan daftar (2026-10-23)
 
-`vendor_list` menampilkan **`active` / `deactivated` / `blacklisted`**, plus **`pending`** bila `verification_model` = `drt_simple` atau `compliance_review` (registrasi/admin/usulan yang sudah diajukan — tempat **Verifikasi Kepatuhan**). Kolom kelengkapan (`kelengkapan_persen`) dihitung dari mesin onboarding yang sama dengan profil, termasuk berkas periode pajak dan keuangan. Model **`staged_onboarding`**: `pending` hanya di **Onboarding Vendor** (`vendor-approval`). **`draft` / `rejected`** usulan tetap di **Usulan Vendor** (`vendor_sumber = usulan`). KPI Nonaktif = `deactivated`. Entry baru → **`vendor-usulan-edit`**. Kolom `vendor_sumber`: `usulan` | `registrasi` | `admin`.
+`vendor_list` menampilkan hanya **`active` / `deactivated` / `blacklisted`**. Penyedia **`onboarding`** (sudah daftar, dokumen belum lengkap) dan **`pending`** (Proses Verifikasi, termasuk pengajuan ditolak atau dikembalikan) hanya di **Onboarding Vendor** (`vendor-approval`). Usulan yang belum diajukan tetap di **Usulan Vendor**. Kolom kelengkapan (`kelengkapan_persen`) dihitung dari mesin onboarding yang sama dengan profil. KPI Nonaktif = `deactivated`. Entry baru → **`vendor-usulan-edit`**. Kolom `vendor_sumber`: `usulan` | `registrasi` | `admin`. Status pengajuan terpisah di `vendor_pengajuan_status`.
 
 ## Model verifikasi (2026-10-05)
 
@@ -102,11 +102,13 @@ Tim Pengadaan mengisi skor per indikator (JSONB, **nilai numerik 0–100**) + pr
 
 ### Status / state (`vendor_status`)
 
-`draft` → `pending` → `active` \| `rejected`
+`onboarding` → `pending` (Proses Verifikasi) → `active`
 
-Cabang samping: `blacklisted` \| `deactivated`
+Cabang samping: `deactivated` \| `blacklisted`
 
-Nilai CHECK: `draft` \| `pending` \| `active` \| `rejected` \| `blacklisted` \| `deactivated`.
+Pengajuan ditolak atau dikembalikan tetap `pending` (`vendor_pengajuan_status` `ditolak` / `dikembalikan`). Revisi dari penyedia aktif juga menjadi `pending`. Hanya `active` yang boleh ikut tender.
+
+Nilai CHECK: `onboarding` \| `pending` \| `active` \| `deactivated` \| `blacklisted`.
 
 ## Aktor
 

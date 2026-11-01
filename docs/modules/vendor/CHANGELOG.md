@@ -1,5 +1,11 @@
 # Changelog: vendor
 
+## 2026-10-31 — status onboarding terpisah dari proses verifikasi
+
+### Changed
+- Penyedia baru berstatus onboarding. Ajuan, revisi, dan penolakan memakai status pending (Proses Verifikasi) plus status pengajuan.
+- Daftar Manajemen Vendor hanya menampilkan aktif, nonaktif, dan blacklist.
+
 ## 2026-10-31 — kelengkapan daftar membaca berkas
 
 ### Fixed

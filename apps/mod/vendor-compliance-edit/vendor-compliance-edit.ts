@@ -477,6 +477,8 @@ async function complianceGet(knex: Knex, instansiId: string, vendorId: string) {
         changed: identityFields.some((f) => f.previous !== null),
         justifikasi: String(vendor.vendor_usulan_justifikasi ?? '').trim(),
     };
+    /** Identitas masih punya tombol Setujui: perubahan belum disahkan, atau pendaftaran awal belum ditandai. */
+    const identitasMenunggu = (identityPayload.changed || reviewMode === 'onboarding') && !identityPayload.complete;
     // Butir pemeriksaan per jenis kelengkapan: dipakai UI untuk progres dan checklist.
     // Jenis periodik (pajak/keuangan) dihitung satu butir per kelompok, bukan per jenis.
     const checked: {
@@ -533,8 +535,20 @@ async function complianceGet(knex: Knex, instansiId: string, vendorId: string) {
     const totalChecked = checked.length;
     const doneChecked = checked.filter((c) => c.status === 'approved').length;
     const progressPercent = totalChecked === 0 ? 0 : Math.round((doneChecked / totalChecked) * 100);
+    const sesiBuka = (await knex.schema.hasTable('vendor_riwayat'))
+        ? await knex('vendor_riwayat')
+              .where({ vendor_id: vendorId })
+              .whereIn('vendor_riwayat_kejadian', ['ajukan_verifikasi', 'verifikasi_ulang', 'registrasi'])
+              .orderBy('created_at', 'desc')
+              .first('created_at')
+        : null;
+    /** Sesi tinjauan saat ini: berubah bila penyedia diajukan atau mengubah data kritis lagi. */
+    const aktivasiSesi = String(sesiBuka?.created_at ?? vendor.created_at ?? vendorId);
     const evaluasi = await loadOnboardingEvaluation(knex, { instansiId, vendorId });
-    const belumWajib = evaluasi.sections.filter((section) => !section.profileOnly && !section.verified).map((section) => section.title);
+    const belumWajib = [
+        ...(identitasMenunggu ? ['Identitas penyedia'] : []),
+        ...evaluasi.sections.filter((section) => !section.profileOnly && !section.verified).map((section) => section.title),
+    ];
     const task = (await knex.schema.hasTable(WF_TABLE.tasks))
         ? await knex(`${WF_TABLE.tasks} as t`)
               .join(`${WF_TABLE.instances} as i`, 'i.id', 't.instance_id')
@@ -557,11 +571,12 @@ async function complianceGet(knex: Knex, instansiId: string, vendorId: string) {
         verifikasi: {
             percent: evaluasi.verifiedPercent ?? 0,
             belum: belumWajib,
-            boleh_aktifkan: aktivasiDitahanWajib(evaluasi) == null,
+            boleh_aktifkan: !identitasMenunggu && aktivasiDitahanWajib(evaluasi) == null,
         },
         kelengkapan: {
             percent: evaluasi.dataPercent ?? 0,
         },
+        aktivasi_sesi: aktivasiSesi,
         review_mode: reviewMode,
         identity: identityPayload,
         pemeriksaan: {
@@ -593,17 +608,17 @@ async function finalizeCompliance(
     if (target !== 'active') {
         throw errValidate('Penyedia hanya dapat diaktifkan dari layar ini.');
     }
+    const tinjauan = await complianceGet(knex, instansiId, vendorId);
+    if (tinjauan.identity?.changed && !tinjauan.identity?.complete) {
+        throw errValidate('Perubahan identitas belum disetujui.');
+    }
+    if (tinjauan.review_mode === 'onboarding' && !tinjauan.identity?.complete) {
+        throw errValidate('Identitas penyedia belum disetujui.');
+    }
     const flags = await loadFlags(knex, instansiId);
     await assertSemuaWajibDisetujui(knex, { instansiId, vendorId });
     const before = String(vendor.vendor_status ?? '');
     const beforeSnapshot = { ...vendor };
-    if (keterangan !== '') {
-        await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
-            vendor_usulan_justifikasi: keterangan,
-            updated_by: ctx.userId,
-            updated_at: knex.fn.now(),
-        });
-    }
     if (target !== before) {
         await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
             vendor_status: target,

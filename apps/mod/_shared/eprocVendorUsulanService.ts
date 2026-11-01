@@ -174,11 +174,11 @@ export async function usulanList(knex: Knex, ctx: Ctx, params: Record<string, un
         q = q.andWhere('v.vendor_sumber', 'usulan');
     }
     // Usulan: tampilkan siklus pra-manajemen (+ pending di antrian).
-    q = q.whereIn('v.vendor_status', ['draft', 'pending', 'rejected']);
+    q = q.whereIn('v.vendor_status', ['onboarding', 'draft']);
     if (ownOnly) {
         q = q.andWhere('v.created_by', ctx.userId);
     }
-    if (status && ['draft', 'pending', 'rejected'].includes(status)) {
+    if (status && ['onboarding', 'draft'].includes(status)) {
         q = q.andWhere('v.vendor_status', status);
     }
     const kwCols = ['v.vendor_nama', 'v.vendor_kode', 'v.vendor_npwp', 'v.vendor_email', 'v.vendor_pic_nama'];
@@ -189,7 +189,7 @@ export async function usulanList(knex: Knex, ctx: Ctx, params: Record<string, un
 
     let countBase = knex('vendor as v')
         .where('v.instansi_id', instansiId)
-        .whereIn('v.vendor_status', ['draft', 'pending', 'rejected']);
+        .whereIn('v.vendor_status', ['onboarding', 'draft']);
     if (await knex.schema.hasColumn('vendor', 'vendor_sumber')) {
         countBase = countBase.andWhere('v.vendor_sumber', 'usulan');
     }
@@ -199,7 +199,7 @@ export async function usulanList(knex: Knex, ctx: Ctx, params: Record<string, un
         .groupBy('v.vendor_status')
         .select('v.vendor_status')
         .count({ c: '*' })) as Record<string, unknown>[];
-    const status_counts: Record<string, number> = { draft: 0, pending: 0, rejected: 0 };
+    const status_counts: Record<string, number> = { onboarding: 0, draft: 0 };
     for (const r of countsGrouped) {
         status_counts[String(r.vendor_status)] = countNum(r);
     }
@@ -268,18 +268,22 @@ export async function usulanInsert(knex: Knex, ctx: Ctx, params: Record<string, 
     const now = knex.fn.now();
     try {
         await knex.transaction(async (trx) => {
-            await trx('vendor').insert({
+            const row: Record<string, unknown> = {
                 ...patch,
                 vendor_id: vendorId,
                 instansi_id: instansiId,
                 vendor_kode: await nextVendorKode(trx, instansiId),
-                vendor_status: 'draft',
+                vendor_status: 'onboarding',
                 vendor_sumber: 'usulan',
                 created_by: ctx.userId,
                 updated_by: ctx.userId,
                 created_at: now,
                 updated_at: now,
-            });
+            };
+            if (await trx.schema.hasColumn('vendor', 'vendor_pengajuan_status')) {
+                row.vendor_pengajuan_status = 'belum_diajukan';
+            }
+            await trx('vendor').insert(row);
         });
     } catch (err) {
         if (isPgUniqueViolation(err)) {
@@ -304,7 +308,7 @@ export async function usulanUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
         }
     }
     const st = String(existing.vendor_status ?? '');
-    if (st !== 'draft' && st !== 'rejected') {
+    if (st !== 'onboarding' && st !== 'draft' && st !== 'rejected') {
         throw errValidate(VENDOR_MSG.STATUS_EDIT);
     }
     const patch = await stripMissingVendorCols(knex, usulanPatch(params));
@@ -342,6 +346,7 @@ export async function usulanSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
             vendor_status: 'pending',
             updated_by: ctx.userId,
             updated_at: trx.fn.now(),
+            ...(await trx.schema.hasColumn('vendor', 'vendor_pengajuan_status') ? { vendor_pengajuan_status: 'diajukan' } : {}),
         });
         if (await trx.schema.hasTable('vendor_verifikasi')) {
             await trx('vendor_verifikasi').insert({

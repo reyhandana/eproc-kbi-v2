@@ -1,5 +1,24 @@
 # Changelog: vendor-profile-edit
 
+## 2026-11-01 — draf, lanjutkan, dan ajukan
+
+### Changed
+- Simpan Draft menyimpan tanpa validasi kelengkapan. Nomor NIB yang terisi tetapi bukan 13 digit tetap ditolak, begitu juga KTP yang bukan 16 digit.
+- Simpan & Lanjutkan memvalidasi tab aktif, menyimpan, lalu pindah tab. Pengajuan tidak terkirim.
+- Ajukan Verifikasi baru dapat diklik setelah ada perubahan yang sudah disimpan, dan nonaktif lagi bila masih ada isian yang belum disimpan.
+
+## 2026-10-31 — pengajuan hanya dari tombol selesai
+
+### Changed
+- Simpan & Lanjutkan tidak mengirim pengajuan. Pengajuan hanya lewat Ajukan Verifikasi, dan tombol itu muncul di tab mana pun begitu kelengkapan lengkap.
+- Penyedia yang sudah masuk proses melihat Simpan, bukan Ajukan Verifikasi.
+
+## 2026-10-31 — identitas wajib menurunkan status
+
+### Fixed
+- Perubahan nama (dan identitas wajib lain) oleh akun penyedia pada data yang masih aktif mengubah status menjadi Proses Verifikasi.
+- Akun penyedia yang juga punya hak simpan staf tetap menurunkan status. Sebelumnya form memakai jalur staf sehingga status tetap aktif.
+
 ## 2026-10-31 — foto dan logo
 
 ### Changed

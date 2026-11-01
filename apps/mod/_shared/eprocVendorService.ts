@@ -49,6 +49,7 @@ import {
     resolveVendorSort,
     averageSkorIndikator,
     VENDOR_MSG,
+    isOnboardingStatus,
     isPgCheckViolation,
     isPgUniqueViolation,
     isVendorOwnDataActor,
@@ -405,7 +406,6 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
         active: 0,
         deactivated: 0,
         blacklisted: 0,
-        ...(includePendingInList ? { pending: 0 } : {}),
     };
     for (const r of countsRaw) {
         statusCounts[String(r.vendor_status)] = countNum(r);
@@ -415,8 +415,6 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
     if (status !== '') {
         if (status === 'active' || status === 'blacklisted' || status === 'deactivated') {
             q = q.andWhere('v.vendor_status', status);
-        } else if (status === 'pending' && includePendingInList) {
-            q = q.andWhere('v.vendor_status', 'pending');
         } else if (status === 'nonaktif') {
             q = q.andWhere('v.vendor_status', 'deactivated');
         }
@@ -458,7 +456,7 @@ export async function vendorList(knex: Knex, ctx: Ctx, params: Record<string, un
             kategori_options: katRows.map((r) => String(r.kategori)),
             // Model verifikasi aktif tenant: menentukan tombol verifikasi di daftar/detail.
             verification_model: flags.verification_model,
-            includes_pending_review: includePendingInList,
+            includes_pending_review: false,
         },
     };
 }
@@ -763,7 +761,7 @@ export async function penyediaProfil(knex: Knex, ctx: Ctx, params: Record<string
     const terakhir = verifikasi[0] ?? null;
     const status = String(v.vendor_status ?? '');
     const alasanKoreksi =
-        terakhir && ((status === 'rejected' && terakhir.vendor_verifikasi_status === 'rejected') || (status === 'draft' && terakhir.vendor_verifikasi_status === 'correction'))
+        terakhir && ((String(v.vendor_pengajuan_status ?? '') === 'ditolak' && terakhir.vendor_verifikasi_status === 'rejected') || (isOnboardingStatus(status) && terakhir.vendor_verifikasi_status === 'correction'))
             ? String(terakhir.vendor_verifikasi_alasan ?? '')
             : '';
     const kbliRows = await resolveKbliRows(knex, await instansiOf(knex, ctx, params), d.vendor_kbli);
@@ -778,9 +776,9 @@ export async function penyediaProfil(knex: Knex, ctx: Ctx, params: Record<string
         verifikasi_terakhir: terakhir,
         alasan_koreksi: alasanKoreksi,
         // Pernah terverifikasi lalu kembali Draft karena data kritis berubah.
-        perlu_verifikasi_ulang: status === 'draft' && verifikasi.some((x) => x.vendor_verifikasi_status === 'approved'),
+        perlu_verifikasi_ulang: isOnboardingStatus(status) && verifikasi.some((x) => x.vendor_verifikasi_status === 'approved'),
         boleh_ubah: Boolean(bundle.editable),
-        boleh_ajukan: status === 'draft' || status === 'rejected',
+        boleh_ajukan: isOnboardingStatus(status) || status === 'rejected' || (status === 'pending' && ['ditolak', 'dikembalikan'].includes(String(v.vendor_pengajuan_status ?? ''))),
     };
 }
 
@@ -794,19 +792,20 @@ async function demoteForReverification(
     alasan: string,
 ): Promise<void> {
     await knex('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
-        vendor_status: 'draft',
+        vendor_status: 'pending',
         approved_by: null,
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
+        ...(await knex.schema.hasColumn('vendor', 'vendor_pengajuan_status') ? { vendor_pengajuan_status: 'diajukan' } : {}),
     });
     await writeRiwayat(knex, {
         tenantId,
         vendorId,
         kejadian: 'verifikasi_ulang',
-        catatan: `Perubahan data kritis (${alasan}) — status kembali ke Draft, perlu diverifikasi ulang`,
+        catatan: `Perubahan data kritis (${alasan}) — masuk proses verifikasi`,
         userId: ctx.userId,
     });
-    await audit(knex, ctx, tenantId, 'vendor', vendorId, 'reverify', { vendor_status: 'active' }, { vendor_status: 'draft', alasan });
+    await audit(knex, ctx, tenantId, 'vendor', vendorId, 'reverify', { vendor_status: 'active' }, { vendor_status: 'pending', alasan });
     await notifyTimPengadaan(knex, vendorId, alasan);
 }
 
@@ -830,7 +829,7 @@ async function notifyTimPengadaan(knex: Knex, vendorId: string, alasan: string):
 
 /**
  * Jalankan mutasi data penyedia dengan kebijakan hibrid: bila yang mengubah adalah penyedia sendiri yang Aktif dan
- * area/berkas termasuk kritis, status kembali ke Draft SETELAH mutasi sukses. Pesan hasil ditambah penjelasan.
+ * area termasuk kritis, status menjadi Proses Verifikasi setelah mutasi sukses.
  */
 /** Mode simpan dari action: penyedia = workflow, pengadaan = langsung. */
 function saveModeOf(params: Record<string, unknown>): 'workflow' | 'langsung' | null {
@@ -854,8 +853,8 @@ export async function withVendorEditPolicy<T>(
 ): Promise<T> {
     const mode = saveModeOf(params);
     const ownData = await isVendorOwnDataActor(knex, ctx.userId);
-    // Action menentukan jalur: workflow / langsung tidak menurunkan status Aktif.
-    if (!ownData || mode === 'workflow' || mode === 'langsung') {
+    // Akun lain (tim pengadaan) tidak menurunkan status. Akun penyedia sendiri tetap masuk proses verifikasi bila areanya kritis.
+    if (!ownData) {
         return fn();
     }
     const tenantId = await instansiOf(knex, ctx, params);
@@ -869,9 +868,9 @@ export async function withVendorEditPolicy<T>(
         await demoteForReverification(knex, ctx, tenantId, instansiId, vendorId, area);
         if (result !== null && typeof result === 'object') {
             const out = result as Record<string, unknown>;
-            out.message = `${String(out.message ?? 'Tersimpan.')} Karena data kritis berubah, status penyedia kembali ke Draft dan perlu diverifikasi ulang.`;
+            out.message = `${String(out.message ?? 'Tersimpan.')} Karena data kritis berubah, penyedia masuk proses verifikasi.`;
             if (out.result !== null && typeof out.result === 'object') {
-                (out.result as Record<string, unknown>).vendor_status = 'draft';
+                (out.result as Record<string, unknown>).vendor_status = 'pending';
             }
         }
     }
@@ -958,19 +957,23 @@ export async function vendorInsert(knex: Knex, ctx: Ctx, params: Record<string, 
                 updated_at: now,
             });
 
-            await trx('vendor').insert({
+            const row: Record<string, unknown> = {
                 vendor_id: vendorId,
                 instansi_id: instansiId,
                 vendor_nama: vendorNama,
                 vendor_npwp: npwp,
                 vendor_alamat: alamat,
                 vendor_kategori: kategori,
-                vendor_status: 'pending',
+                vendor_status: 'onboarding',
                 created_by: ctx.userId,
                 updated_by: ctx.userId,
                 created_at: now,
                 updated_at: now,
-            });
+            };
+            if (await trx.schema.hasColumn('vendor', 'vendor_pengajuan_status')) {
+                row.vendor_pengajuan_status = 'belum_diajukan';
+            }
+            await trx('vendor').insert(row);
 
             if (await trx.schema.hasTable('vendor_detail')) {
                 const nib = String(params.vendor_nib ?? '').trim() || null;
@@ -1137,7 +1140,7 @@ export async function vendorSelfRegister(
                 vendor_alamat: input.perusahaanAlamat,
                 vendor_telp: input.tipe === 'badan' ? input.perusahaanTelp : input.pjTelp,
                 vendor_email: input.email,
-                vendor_status: 'draft',
+                vendor_status: 'onboarding',
                 created_by: userId,
                 updated_by: userId,
                 created_at: now,
@@ -1145,6 +1148,9 @@ export async function vendorSelfRegister(
             };
             if (await trx.schema.hasColumn('vendor', 'vendor_sumber')) {
                 regVendor.vendor_sumber = 'registrasi';
+            }
+            if (await trx.schema.hasColumn('vendor', 'vendor_pengajuan_status')) {
+                regVendor.vendor_pengajuan_status = 'belum_diajukan';
             }
             await trx('vendor').insert(regVendor);
             await trx('vendor_user').insert({
@@ -1206,10 +1212,10 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
         updated_at: knex.fn.now(),
         ...identitasPatch(params),
     };
-    // Simpan draf penyedia tidak menaikkan status. Peninjauan hanya lewat vendorSubmit.
+    // Akun penyedia sendiri yang mengubah identitas wajib masuk proses verifikasi, meski action-nya staff.
     const saveMode = saveModeOf(params);
     let demoteAlasan: string | null = null;
-    if (saveMode !== 'workflow' && saveMode !== 'langsung' && ownData && String(existing.vendor_status) === 'active') {
+    if (ownData && String(existing.vendor_status) === 'active') {
         const det = (await knex.schema.hasTable('vendor_detail'))
             ? ((await knex('vendor_detail').where({ vendor_id: vendorId }).first()) as Record<string, unknown> | undefined)
             : undefined;
@@ -1218,7 +1224,10 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
         const identitasChanged = hasCriticalIdentitasChange({ ...(det ?? {}), ...(existing as Record<string, unknown>) }, params);
         if (classifyActiveEdit('identitas', { changedCritical: identitasChanged || kbliChanged || params.vendor_pengurus !== undefined }) === 'verifikasi_ulang') {
             demoteAlasan = kbliChanged ? 'KBLI' : 'identitas/legalitas';
-            patch.vendor_status = 'draft';
+            patch.vendor_status = 'pending';
+            if (await knex.schema.hasColumn('vendor', 'vendor_pengajuan_status')) {
+                patch.vendor_pengajuan_status = 'diajukan';
+            }
             patch.approved_by = null;
         }
     }
@@ -1311,13 +1320,13 @@ export async function vendorUpdate(knex: Knex, ctx: Ctx, params: Record<string, 
             tenantId,
             vendorId,
             kejadian: 'verifikasi_ulang',
-            catatan: `Perubahan data kritis (${demoteAlasan}) — status kembali ke Draft, perlu diverifikasi ulang`,
+            catatan: `Perubahan data kritis (${demoteAlasan}) — masuk proses verifikasi`,
             userId: ctx.userId,
         });
         await notifyTimPengadaan(knex, vendorId, demoteAlasan);
         return {
-            result: { ok: true, vendor_id: vendorId, vendor_status: 'draft' },
-            message: 'Profil diperbarui. Karena data kritis berubah, status penyedia kembali ke Draft dan perlu diverifikasi ulang.',
+            result: { ok: true, vendor_id: vendorId, vendor_status: 'pending' },
+            message: 'Profil diperbarui. Karena data kritis berubah, penyedia masuk proses verifikasi.',
         };
     }
 
@@ -1357,11 +1366,15 @@ export async function vendorVerify(knex: Knex, ctx: Ctx, params: Record<string, 
     const verifikasiId = randomUUID();
     try {
         await knex.transaction(async (trx) => {
+            const nextStatus = mapped.vendorStatus === 'active' ? 'active' : 'pending';
             await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
-                vendor_status: mapped.vendorStatus,
-                approved_by: mapped.vendorStatus === 'active' ? ctx.userId : null,
+                vendor_status: nextStatus,
+                approved_by: nextStatus === 'active' ? ctx.userId : null,
                 updated_by: ctx.userId,
-                updated_at: knex.fn.now(),
+                updated_at: trx.fn.now(),
+                ...(await trx.schema.hasColumn('vendor', 'vendor_pengajuan_status')
+                    ? { vendor_pengajuan_status: nextStatus === 'active' ? 'disetujui' : 'ditolak' }
+                    : {}),
             });
             await trx('vendor_verifikasi').insert({
                 vendor_verifikasi_id: verifikasiId,
@@ -1863,7 +1876,7 @@ async function vendorEntryInsert(
         await knex.transaction(async (trx) => {
             const kode = (patch.vendor_kode as string | null | undefined) ?? (await nextVendorKode(trx, instansiId));
             const row: Record<string, unknown> = {
-                vendor_status: 'draft',
+                vendor_status: 'onboarding',
                 ...patch,
                 vendor_id: vendorId,
                 instansi_id: instansiId,
@@ -1875,6 +1888,9 @@ async function vendorEntryInsert(
             };
             if (await trx.schema.hasColumn('vendor', 'vendor_sumber')) {
                 row.vendor_sumber = 'admin';
+            }
+            if (await trx.schema.hasColumn('vendor', 'vendor_pengajuan_status')) {
+                row.vendor_pengajuan_status = 'belum_diajukan';
             }
             await trx('vendor').insert(row);
             if (await trx.schema.hasTable('vendor_detail')) {
@@ -2385,7 +2401,7 @@ export async function vendorPicDelete(knex: Knex, ctx: Ctx, params: Record<strin
     if (!link) {
         throw errValidate(VENDOR_MSG.ROW_NOT_FOUND);
     }
-    if (links.length <= 1 && String(vendor.vendor_status) !== 'draft') {
+    if (links.length <= 1 && !isOnboardingStatus(vendor.vendor_status)) {
         throw errValidate('Penyedia harus memiliki minimal satu PIC.');
     }
     await knex.transaction(async (trx) => {
@@ -2426,7 +2442,7 @@ export async function vendorKbliPicklist(knex: Knex, ctx: Omit<Ctx, 'hashPasswor
 export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     const { tenantId, instansiId, vendorId, vendor } = await loadEditableVendor(knex, ctx, params);
     const alreadyActive = String(vendor.vendor_status ?? '') === 'active';
-    if (!alreadyActive) assertVendorSubmittable(vendor.vendor_status);
+    if (!alreadyActive) assertVendorSubmittable(vendor.vendor_status, vendor.vendor_pengajuan_status);
     const kelengkapan = await loadOnboardingEvaluation(knex, { instansiId, vendorId });
     if (!kelengkapan.canSubmit && !alreadyActive) {
         const detail = kelengkapan.configured ? kelengkapan.missingData.join(', ') : 'kelengkapan belum dikonfigurasi';
@@ -2434,12 +2450,14 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
     }
     const model = (await loadFlags(knex, tenantId)).verification_model;
     await knex.transaction(async (trx) => {
+        const pengajuanAda = await trx.schema.hasColumn('vendor', 'vendor_pengajuan_status');
+        await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
+            vendor_status: 'pending',
+            updated_by: ctx.userId,
+            updated_at: trx.fn.now(),
+            ...(pengajuanAda ? { vendor_pengajuan_status: 'diajukan' } : {}),
+        });
         if (!alreadyActive) {
-            await trx('vendor').where({ vendor_id: vendorId, instansi_id: instansiId }).update({
-                vendor_status: 'pending',
-                updated_by: ctx.userId,
-                updated_at: trx.fn.now(),
-            });
             if (await trx.schema.hasTable('vendor_verifikasi')) {
                 await trx('vendor_verifikasi').insert({
                     vendor_verifikasi_id: randomUUID(),
@@ -2463,15 +2481,15 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
             tenantId,
             vendorId,
             kejadian: 'ajukan_verifikasi',
-            catatan: alreadyActive ? 'Kelengkapan diajukan tanpa mengubah status penyedia' : model === 'staged_onboarding' ? 'Diajukan untuk persetujuan bertahap' : 'Diajukan untuk verifikasi',
+            catatan: alreadyActive ? 'Revisi kelengkapan diajukan untuk verifikasi' : model === 'staged_onboarding' ? 'Diajukan untuk persetujuan bertahap' : 'Diajukan untuk verifikasi',
             userId: ctx.userId,
         });
     });
     await audit(knex, ctx, tenantId, 'vendor', vendorId, 'submit', vendor, {
-        vendor_status: alreadyActive ? 'active' : 'pending',
+        vendor_status: 'pending',
     });
     return {
-        result: { ok: true, vendor_id: vendorId, vendor_status: alreadyActive ? 'active' : 'pending' },
+        result: { ok: true, vendor_id: vendorId, vendor_status: 'pending' },
         message: alreadyActive ? 'Kelengkapan diajukan untuk ditinjau.' : 'Penyedia diajukan untuk verifikasi.',
     };
 }

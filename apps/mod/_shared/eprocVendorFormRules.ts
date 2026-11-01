@@ -10,7 +10,7 @@ import {
     type KelengkapanFacts,
 } from './eprocVendorRequirementRules.js';
 
-/** Mode simpan form penyedia: draf (isian minimal) atau lanjutkan (siap diajukan di detail). */
+/** Mode simpan form penyedia: draf tanpa validasi, atau lanjutkan dengan validasi. */
 export type VendorSaveMode = 'draft' | 'lanjut';
 
 /** Baris katalog jenis kelengkapan (berkas dan isian). */
@@ -310,9 +310,9 @@ export function evaluateForm(values: VendorFormValues, options?: EvaluateFormOpt
     };
 }
 
-/** Validasi sebelum simpan. Nama wajib. Isian yang terisi dicek formatnya. Tab lain tidak menghalangi pindah. */
+/** Validasi sebelum simpan. Draf tidak dicek. Lanjutkan menuntut nama dan format isian yang terisi. */
 export function validateForSave(values: VendorFormValues, mode: VendorSaveMode): string | null {
-    void mode;
+    if (mode === 'draft') return null;
     if (!isFilled('vendor_nama', values.vendor_nama)) {
         return 'Nama penyedia wajib diisi.';
     }
@@ -326,7 +326,7 @@ export function validateForSave(values: VendorFormValues, mode: VendorSaveMode):
     return null;
 }
 
-/** Pindah tab dan selesai tidak menahan kelengkapan unit. Simpan tetap menuntut nama. */
+/** Pindah tab memakai validasi lanjutkan. Kelengkapan unit lain tidak menahan. */
 export function validateTabStep(
     tabId: string,
     values: VendorFormValues,
@@ -336,5 +336,5 @@ export function validateTabStep(
     void tabId;
     void phase;
     void options;
-    return validateForSave(values, 'draft');
+    return validateForSave(values, 'lanjut');
 }

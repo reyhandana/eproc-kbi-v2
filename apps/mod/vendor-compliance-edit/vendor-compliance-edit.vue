@@ -119,8 +119,30 @@ const vendorId = computed(() => String(resolvePayload().vendor_id ?? '').trim())
 const vendor = computed(() => detail.value?.vendor ?? {});
 /** Daftar jenis katalog beserta versi terkini. */
 const jenisList = computed(() => detail.value?.jenis ?? []);
+/** Jenis yang masuk antrean sesi ini, supaya yang baru disetujui tetap terlihat. */
+const reviewQueueIds = ref([]);
+
+/** Status yang tampil di daftar jenis. */
+function listStatusOf(item) {
+  return String(item?.list_status || item?.current?.review_status || '');
+}
+
+watch(jenisList, (rows) => {
+  const ids = new Set(reviewQueueIds.value);
+  for (const row of rows) {
+    if (listStatusOf(row) === 'pending_review') ids.add(row.vendor_requirement_type_id);
+  }
+  reviewQueueIds.value = [...ids];
+}, { immediate: true });
+
+/** Hanya jenis yang menunggu persetujuan, plus yang disetujui pada sesi ini. */
+const visibleJenis = computed(() => jenisList.value.filter((item) => {
+  const status = listStatusOf(item);
+  if (status === 'pending_review') return true;
+  return status === 'approved' && reviewQueueIds.value.includes(item.vendor_requirement_type_id);
+}));
 /** Jenis yang sedang dibuka. */
-const selected = computed(() => jenisList.value.find((j) => j.vendor_requirement_type_id === selectedId.value) ?? jenisList.value[0] ?? null);
+const selected = computed(() => visibleJenis.value.find((j) => j.vendor_requirement_type_id === selectedId.value) ?? visibleJenis.value[0] ?? null);
 /** Versi yang sedang ditinjau. */
 const currentDoc = computed(() => selected.value?.current ?? null);
 /** Tiga periode pajak atau keuangan yang ditinjau bersama. */
@@ -198,9 +220,9 @@ function reviewsFor(id) {
   return (detail.value?.reviews ?? []).filter((r) => r.vendor_dokumen_id === id);
 }
 
-watch(jenisList, (rows) => {
+watch(visibleJenis, (rows) => {
   if (!rows.some((r) => r.vendor_requirement_type_id === selectedId.value)) {
-    const pending = rows.find((r) => (r.list_status || r.current?.review_status) === 'pending_review');
+    const pending = rows.find((r) => listStatusOf(r) === 'pending_review');
     selectedId.value = (pending ?? rows[0])?.vendor_requirement_type_id ?? '';
   }
 });
@@ -232,8 +254,10 @@ const kelengkapan = computed(() => Number(detail.value?.kelengkapan?.percent ?? 
 /** Penyedia sudah berstatus aktif. */
 const sudahAktif = computed(() => String(vendor.value.vendor_status ?? '') === 'active');
 
-/** Keterangan aktivasi yang diisi reviewer. */
+/** Keterangan aktivasi yang diisi reviewer pada sesi ini. */
 const finalNote = ref('');
+/** Sesi tinjauan yang catatan di atas mengikutinya. */
+const catatanSesi = ref('');
 /** Sedang mengaktifkan penyedia. */
 const savingFinal = ref(false);
 
@@ -299,8 +323,11 @@ async function load() {
   try {
     const res = await module(MODULE_ID, 'compliance', 'get', { vendor_id: id });
     detail.value = res.result?.vendor ? res.result : res.result?.result ?? res.result;
-    // Isi awal keterangan dari justifikasi yang tersimpan agar reviewer tinggal menyesuaikan.
-    finalNote.value = String(detail.value?.identity?.justifikasi ?? '');
+    const sesi = `${id}:${String(detail.value?.aktivasi_sesi ?? '')}`;
+    if (sesi !== catatanSesi.value) {
+      catatanSesi.value = sesi;
+      finalNote.value = '';
+    }
   } catch (e) {
     pageError.value = formatUserFacingError(e);
   } finally {
@@ -427,11 +454,11 @@ watch(vendorId, () => {
           </section>
         </div>
 
-        <section class="vce-card vce-workspace">
+        <section v-if="visibleJenis.length" class="vce-card vce-workspace">
           <aside class="vce-side">
             <h2 class="vce-side-title">Jenis kelengkapan</h2>
             <ul class="vce-list">
-              <li v-for="item in jenisList" :key="item.vendor_requirement_type_id">
+              <li v-for="item in visibleJenis" :key="item.vendor_requirement_type_id">
                 <button
                   type="button"
                   class="vce-item"

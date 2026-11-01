@@ -614,23 +614,30 @@ export async function completeVendorComplianceStep(
         user_jabatan_id: input.userJabatanId ?? null,
     });
     let next = String(vendor.vendor_status ?? 'pending');
+    let pengajuan: string | null = null;
     if (!wasActive && (result.outcome === 'APPROVED' || result.outcome === 'VERIFIED')) {
         await assertSemuaWajibDisetujui(knex, {
             instansiId: input.instansiId,
             vendorId: input.vendorId,
         });
         next = 'active';
+        pengajuan = 'disetujui';
     } else if (!wasActive && (result.instance_status === 'REJECTED' || result.outcome === 'REJECTED')) {
-        next = 'rejected';
+        next = 'pending';
+        pengajuan = 'ditolak';
     } else if (!wasActive && result.instance_status === 'WAITING_REVISION') {
-        next = 'draft';
+        next = 'pending';
+        pengajuan = 'dikembalikan';
     }
-    if (next !== String(vendor.vendor_status)) {
+    if (pengajuan) {
         await knex('vendor').where({ vendor_id: input.vendorId }).update({
             vendor_status: next,
             approved_by: next === 'active' ? ctx.userId : null,
             updated_by: ctx.userId,
             updated_at: knex.fn.now(),
+            ...(await knex.schema.hasColumn('vendor', 'vendor_pengajuan_status')
+                ? { vendor_pengajuan_status: pengajuan }
+                : {}),
         });
     }
     return { vendor_status: next };

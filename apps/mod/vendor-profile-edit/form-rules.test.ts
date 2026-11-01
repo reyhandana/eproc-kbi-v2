@@ -18,10 +18,10 @@ describe('form profil penyedia', () => {
         assert.equal(msg, null);
     });
 
-    it('draf boleh tanpa email, NPWP terisi harus 15 digit', () => {
-        const base = { vendor_nama: 'PT A', vendor_npwp: '' };
-        assert.equal(validateForSave({ ...base, vendor_email: '', vendor_telp: '' }, 'draft'), null);
-        assert.match(validateForSave({ ...base, vendor_npwp: '12345' }, 'lanjut') ?? '', /15 digit/);
+    it('draf tidak divalidasi; lanjut menolak NPWP yang bukan 15 digit', () => {
+        const base = { vendor_nama: '', vendor_npwp: '12345' };
+        assert.equal(validateForSave({ ...base, vendor_email: 'bukan-email', vendor_telp: '' }, 'draft'), null);
+        assert.match(validateForSave({ ...base, vendor_nama: 'PT A' }, 'lanjut') ?? '', /15 digit/);
     });
 
     it('menghitung kelengkapan 0 bila kosong', () => {

@@ -45,9 +45,9 @@ describe('evaluateComplianceDecision', () => {
 
 describe('mapOnboardingDecision', () => {
     it('memetakan hasil approval dan mengabaikan yang belum selesai', () => {
-        assert.deepEqual(mapOnboardingDecision('disetujui'), { vendorStatus: 'active', verifikasiStatus: 'approved' });
-        assert.deepEqual(mapOnboardingDecision('ditolak'), { vendorStatus: 'rejected', verifikasiStatus: 'rejected' });
-        assert.deepEqual(mapOnboardingDecision('dikembalikan'), { vendorStatus: 'draft', verifikasiStatus: 'correction' });
+        assert.deepEqual(mapOnboardingDecision('disetujui'), { vendorStatus: 'active', verifikasiStatus: 'approved', pengajuan: 'disetujui' });
+        assert.deepEqual(mapOnboardingDecision('ditolak'), { vendorStatus: 'pending', verifikasiStatus: 'rejected', pengajuan: 'ditolak' });
+        assert.deepEqual(mapOnboardingDecision('dikembalikan'), { vendorStatus: 'pending', verifikasiStatus: 'correction', pengajuan: 'dikembalikan' });
         assert.equal(mapOnboardingDecision('berjalan'), null);
         assert.equal(mapOnboardingDecision(undefined), null);
     });
@@ -73,6 +73,7 @@ describe('kebijakan edit penyedia Aktif', () => {
         assert.equal(hasCriticalIdentitasChange(ada, { vendor_nama: 'PT B' }), true);
         assert.equal(hasCriticalIdentitasChange(ada, { vendor_npwp: '999999999999999' }), true);
         assert.equal(hasCriticalIdentitasChange(ada, { vendor_pkp: true }), true);
+        assert.equal(hasCriticalIdentitasChange({ vendor_pkp: null }, { vendor_pkp: false }), false);
     });
     it('assertVendorEditable: Aktif hanya untuk internal atau penyedia sendiri', () => {
         assert.throws(() => assertVendorEditable('active', false), /diubah/);

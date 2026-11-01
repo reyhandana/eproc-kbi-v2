@@ -1,5 +1,10 @@
 # Changelog: vendor-usulan
 
+## 2026-10-31 — usulan mulai dari onboarding
+
+### Changed
+- Usulan baru berstatus onboarding. Setelah diajukan menjadi Proses Verifikasi dan keluar dari daftar usulan.
+
 ## 2026-10-28 — actor work context
 
 ### Changed

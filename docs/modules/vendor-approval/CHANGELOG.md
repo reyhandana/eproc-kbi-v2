@@ -1,5 +1,14 @@
 # Changelog: vendor-approval
 
+## 2026-10-31
+
+### Changed
+- Daftar Onboarding Vendor menampilkan penyedia berstatus onboarding dan Proses Verifikasi, bukan hanya tugas approval pribadi.
+- Kolom **PIC** dan **Kelengkapan** (% profil, `enrichVendorListRows`); ekspor CSV ikut kolom tersebut.
+- Membuka baris / ikon mata membuka **vendor-profile-view**, bukan tinjau kepatuhan compliance; tombol **Tinjau** dihapus dari daftar.
+
+
+
 ## 2026-10-29 — antrian kosong (pending tanpa WME)
 
 ### Fixed

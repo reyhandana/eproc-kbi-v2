@@ -12,14 +12,14 @@ Form tab penuh profil penyedia. Untuk perorangan, tanda kantor pusat, alamat gud
 ## Flow
 
 1. Dibuka `mode=edit` dengan `vendor_id` (penyedia: data sendiri; staf: penyedia yang dipilih). Opsional `initial_tab` (dan `nav_at`) memindahkan strip tab, termasuk bila form penyedia yang sama sudah terbuka.
-2. Penyedia menyimpan lewat aksi `vendor_*` (`save_mode=workflow`). Nilai tetap draf sampai `vendor_submit`. Status aktif tidak diturunkan.
+2. Akun penyedia menyimpan lewat aksi `vendor_*`. Bila akun itu juga punya `staff_update`, form tetap memakai jalur penyedia. **Simpan Draft** menulis tab aktif tanpa validasi kelengkapan, tetapi nomor yang terisi tetap harus benar (NIB 13 digit, KTP 16 digit). **Simpan & Lanjutkan** menolak isian yang salah, menyimpan, lalu pindah tab; status tetap draf dan pengajuan tidak terkirim. **Ajukan Verifikasi** muncul di tab mana pun bila kelengkapan sudah lengkap, dan baru aktif setelah ada perubahan yang sudah disimpan. Penyedia yang sudah masuk proses hanya melihat **Simpan** (tanpa pengajuan). Staf memakai **Selesai** untuk menutup tanpa pengajuan. Perubahan identitas wajib (nama, NPWP, tipe, PKP, NIB, akta) atau pengurus pada penyedia aktif langsung menjadi `pending` (Proses Verifikasi).
 3. Tim pengadaan / admin menyimpan lewat aksi `staff_*` → data langsung berlaku, versi dan riwayat tetap ditulis (`save_mode=langsung`). UI memilih jalur ini bila akun punya `staff_update`.
 4. Setelah simpan, event `fw:vendor-profile-saved` menyegarkan `vendor-profile`. Dibuka juga dari Manajemen Vendor (`useVendorEdit` → modul ini).
 5. Modul ini tidak menuntut penempatan jabatan. Akun penyedia tidak punya `user_jabatan_id`; instansi diambil dari data penyedia.
 
 ### Status / state
 
-Penyedia aktif tetap aktif. Simpan draf penyedia belum masuk peninjauan. `vendor_submit` menaikkan versi dokumen ke peninjauan. Suntingan `staff_*` langsung disetujui sebagai versi baru.
+Perubahan identitas wajib oleh akun penyedia mengubah status aktif menjadi Proses Verifikasi. Isian non-kritis tetap aktif sampai diajukan. Suntingan `staff_*` tidak menurunkan status. `vendor_submit` menaikkan versi dokumen ke peninjauan.
 
 ## Aktor
 

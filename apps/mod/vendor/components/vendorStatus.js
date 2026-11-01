@@ -16,6 +16,8 @@ export const STATUS_LABEL = {
   active: 'Aktif',
   deactivated: 'Nonaktif',
   blacklisted: 'Blacklist',
+  onboarding: 'Onboarding',
+  draft: 'Onboarding',
   pending: 'Proses Verifikasi',
 };
 

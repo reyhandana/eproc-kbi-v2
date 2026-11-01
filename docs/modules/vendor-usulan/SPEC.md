@@ -8,14 +8,14 @@
 
 ## Tujuan Modul
 
-Daftar dan aksi **usulan penyedia dari unit**. Data ditulis ke tabel `vendor` dengan `vendor_sumber = 'usulan'` dan status awal `draft`. Form ringkas di modul `vendor-usulan-edit`. Setelah diajukan (`usulan_submit`) status menjadi `pending` dan masuk antrian **Onboarding Penyedia** (`vendor-approval`). Penyedia yang disetujui (`active`) baru tampil di **Manajemen Vendor**.
+Daftar dan aksi **usulan penyedia dari unit**. Data ditulis ke tabel `vendor` dengan `vendor_sumber = 'usulan'` dan status awal `onboarding`. Form ringkas di modul `vendor-usulan-edit`. Setelah diajukan (`usulan_submit`) status menjadi `pending` (Proses Verifikasi) dan pindah ke **Onboarding Vendor** (`vendor-approval`). Penyedia yang disetujui (`active`) baru tampil di **Manajemen Vendor**.
 
 ## Flow
 
 1. Unit membuka daftar → **Usulkan penyedia** → form `vendor-usulan-edit` (identitas + PIC tanpa akun).
-2. Simpan draft; boleh ubah selama `draft` / `rejected`.
-3. **Ajukan** → `pending` + instance approval `vendor_onboarding`.
-4. Keputusan di `vendor-approval`: setuju → `active` (muncul di manajemen); tolak → `rejected`; kembalikan → `draft`.
+2. Simpan selama `onboarding` (atau pengajuan ditolak/dikembalikan).
+3. **Ajukan** → `pending` + pengajuan `diajukan`.
+4. Keputusan: setuju → `active` (muncul di manajemen); tolak atau kembalikan tetap `pending` dengan pengajuan `ditolak` / `dikembalikan`.
 
 ## Aktor
 

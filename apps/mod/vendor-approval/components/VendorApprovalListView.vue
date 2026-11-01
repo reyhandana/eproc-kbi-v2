@@ -14,8 +14,9 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useListSummaryToggle } from '@/composables/useListSummaryToggle';
 import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
+import KelengkapanRing from './KelengkapanRing.vue';
 import RefHighlightText from './RefHighlightText.vue';
-import { TUGAS_ICON, TUGAS_LABEL, TUGAS_TONE } from './vendorStatus.js';
+import { STATUS_ICON, STATUS_LABEL, STATUS_TONE } from './vendorStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -62,7 +63,7 @@ const appliedKeyword = ref('');
 /** Filter kategori penyedia ('' = semua). */
 const filterKategori = ref('');
 /** Filter status tugas (default menunggu). */
-const filterStatus = ref('menunggu');
+const filterStatus = ref('semua');
 /** Ringkasan personal server: hitungan per status tugas, opsi kategori. */
 const summary = ref({ status_counts: {}, kategori_options: [] });
 /** Urutan kolom (lazy): kunci whitelist server. */
@@ -79,12 +80,10 @@ const exporting = ref(false);
 // ============================================================
 /** Hitungan status tugas dari summary. */
 const counts = computed(() => summary.value.status_counts ?? {});
-/** Jumlah tugas menunggu keputusan user. */
-const jumlahMenunggu = computed(() => Number(counts.value.menunggu ?? 0));
-/** Jumlah tugas yang sudah disetujui. */
-const jumlahDisetujui = computed(() => Number(counts.value.disetujui ?? 0));
-/** Jumlah tugas ditolak ditambah dikembalikan. */
-const jumlahDitolakRevisi = computed(() => Number(counts.value.ditolak ?? 0) + Number(counts.value.dikembalikan ?? 0));
+/** Jumlah penyedia yang masih melengkapi dokumen. */
+const jumlahOnboarding = computed(() => Number(counts.value.onboarding ?? 0));
+/** Jumlah penyedia dalam proses verifikasi. */
+const jumlahPending = computed(() => Number(counts.value.pending ?? 0));
 
 /** Opsi Select kategori penyedia. */
 const kategoriSelect = computed(() => [
@@ -93,13 +92,11 @@ const kategoriSelect = computed(() => [
 ]);
 /** Jumlah semua tugas (seluruh status). */
 const jumlahSemua = computed(() => Object.values(counts.value).reduce((a, b) => a + Number(b), 0));
-/** Opsi status tugas (bukan status penyedia). */
+/** Opsi status antrean onboarding. */
 const statusSelect = [
-  { label: 'Menunggu Anda', value: 'menunggu' },
-  { label: 'Disetujui', value: 'disetujui' },
-  { label: 'Ditolak', value: 'ditolak' },
-  { label: 'Revisi', value: 'dikembalikan' },
-  { label: 'Semua Status', value: 'semua' },
+  { label: 'Semua', value: 'semua' },
+  { label: 'Onboarding', value: 'onboarding' },
+  { label: 'Proses Verifikasi', value: 'pending' },
 ];
 
 /** Halaman aktif (1-based). */
@@ -124,6 +121,13 @@ const rowsOptions = computed(() => [5, 10, ...rowsPerPageOptions.filter((n) => n
 /** Nomor urut baris (lintas halaman). */
 function rowNo(index) {
   return first.value + index + 1;
+}
+
+/** Persen kelengkapan profil (0–100) dari API. */
+function kelengkapanPersen(row) {
+  const n = Number(row?.kelengkapan_persen ?? 0);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(100, Math.max(0, Math.round(n)));
 }
 
 /** Item menu ekspor. */
@@ -218,16 +222,18 @@ async function exportCsv() {
     const data = unwrapList(res.result);
     /** Kutip field CSV. */
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['Kode', 'Nama Penyedia', 'NPWP', 'Kategori', 'Diajukan oleh', 'Diajukan', 'Status'];
+    const head = ['Kode', 'Nama Penyedia', 'NPWP', 'Kategori', 'PIC', 'Kelengkapan %', 'Diajukan oleh', 'Diajukan', 'Status'];
     const lines = data.map((r) =>
       [
         r.vendor_kode,
         r.vendor_nama,
         r.vendor_npwp,
         (r.vendor_kategori ?? []).join('; '),
+        r.pic_nama,
+        kelengkapanPersen(r),
         r.pemohon_nama,
         r.diajukan_pada ? String(r.diajukan_pada).slice(0, 10) : '',
-        TUGAS_LABEL[r.approval_tugas_status] || r.approval_tugas_status,
+        STATUS_LABEL[r.vendor_status] || r.vendor_status,
       ]
         .map(esc)
         .join(','),
@@ -303,29 +309,22 @@ defineExpose({ reload: loadRows });
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-clock" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Menunggu Anda</span>
-          <strong class="pl-kpi-value">{{ jumlahMenunggu }}</strong>
+          <span class="pl-kpi-label">Onboarding</span>
+          <strong class="pl-kpi-value">{{ jumlahOnboarding }}</strong>
         </div>
       </article>
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-building" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Total Tugas</span>
-          <strong class="pl-kpi-value">{{ jumlahSemua }}</strong>
+          <span class="pl-kpi-label">Proses Verifikasi</span>
+          <strong class="pl-kpi-value">{{ jumlahPending }}</strong>
         </div>
       </article>
       <article class="pl-kpi">
         <span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-check-circle" aria-hidden="true"></i></span>
         <div>
-          <span class="pl-kpi-label">Disetujui</span>
-          <strong class="pl-kpi-value">{{ jumlahDisetujui }}</strong>
-        </div>
-      </article>
-      <article class="pl-kpi">
-        <span class="pl-kpi-icon pl-kpi-icon--red"><i class="pi pi-replay" aria-hidden="true"></i></span>
-        <div>
-          <span class="pl-kpi-label">Ditolak &amp; Revisi</span>
-          <strong class="pl-kpi-value">{{ jumlahDitolakRevisi }}</strong>
+          <span class="pl-kpi-label">Semua antrean</span>
+          <strong class="pl-kpi-value">{{ jumlahSemua }}</strong>
         </div>
       </article>
     </section>
@@ -337,7 +336,7 @@ defineExpose({ reload: loadRows });
         <Select id="ra-f-kategori" v-model="filterKategori" :options="kategoriSelect" option-label="label" option-value="value" filter size="small" placeholder="Semua Kategori" class="w-full" @change="applyFilters" />
       </div>
       <div class="pl-filter">
-        <label for="ra-f-status">Status tugas</label>
+        <label for="ra-f-status">Status</label>
         <Select id="ra-f-status" v-model="filterStatus" :options="statusSelect" option-label="label" option-value="value" size="small" class="w-full" @change="applyFilters" />
       </div>
       <div class="pl-search">
@@ -361,7 +360,7 @@ defineExpose({ reload: loadRows });
         <DataTable
           :value="rows"
           :loading="loading"
-          data-key="approval_tugas_id"
+          data-key="vendor_id"
           lazy
           removable-sort
           :sort-field="sortField"
@@ -374,7 +373,7 @@ defineExpose({ reload: loadRows });
           <template #empty>
             <div class="pl-empty">
               <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-              <p>{{ filterStatus === 'menunggu' ? 'Tidak ada penyedia yang menunggu persetujuan Anda.' : 'Tidak ada data untuk filter ini.' }}</p>
+              <p>Tidak ada penyedia di antrean ini.</p>
             </div>
           </template>
           <Column header="No" style="width: 3.25rem" header-class="text-center" body-class="text-center">
@@ -396,6 +395,16 @@ defineExpose({ reload: loadRows });
               <span class="pl-sub">{{ (data.vendor_kategori ?? []).join(', ') || '—' }}</span>
             </template>
           </Column>
+          <Column header="PIC" style="min-width: 9rem">
+            <template #body="{ data }">
+              {{ data.pic_nama || '—' }}
+            </template>
+          </Column>
+          <Column header="Kelengkapan" style="width: 4.5rem" header-class="text-center" body-class="text-center">
+            <template #body="{ data }">
+              <KelengkapanRing :percent="kelengkapanPersen(data)" />
+            </template>
+          </Column>
           <Column field="diajukan" header="Diajukan" sortable style="min-width: 10rem">
             <template #body="{ data }">
               {{ formatDate(data.diajukan_pada, 'DM3Y') }}
@@ -404,26 +413,18 @@ defineExpose({ reload: loadRows });
           </Column>
           <Column field="status" header="Status" sortable style="min-width: 10rem">
             <template #body="{ data }">
-              <span class="drc-status-tag" :class="`drc-status-tag--${TUGAS_TONE[data.approval_tugas_status] || 'inactive'}`">
-                <i :class="TUGAS_ICON[data.approval_tugas_status] || 'pi pi-circle'" aria-hidden="true"></i>
-                {{ TUGAS_LABEL[data.approval_tugas_status] || data.approval_tugas_status }}
+              <span class="drc-status-tag" :class="`drc-status-tag--${STATUS_TONE[data.vendor_status] || 'inactive'}`">
+                <i :class="STATUS_ICON[data.vendor_status] || 'pi pi-circle'" aria-hidden="true"></i>
+                {{ STATUS_LABEL[data.vendor_status] || data.vendor_status }}
               </span>
-              <span class="pl-sub">Langkah {{ data.approval_tugas_urutan }}</span>
             </template>
           </Column>
-          <Column header="Aksi" style="width: 9.5rem">
+          <Column header="Aksi" style="width: 4rem">
             <template #body="{ data }">
               <div class="pl-actions">
-                <button type="button" class="pl-icon-btn" aria-label="Lihat detail" @click="emit('view', data)">
+                <button type="button" class="pl-icon-btn" aria-label="Lihat profil penyedia" @click="emit('view', data)">
                   <i class="pi pi-eye" aria-hidden="true"></i>
                 </button>
-                <Button
-                  v-if="data.approval_tugas_status === 'menunggu'"
-                  label="Tinjau"
-                  icon="pi pi-check-square"
-                  size="small"
-                  @click="emit('view', data)"
-                />
               </div>
             </template>
           </Column>
@@ -435,7 +436,7 @@ defineExpose({ reload: loadRows });
         <div class="pl-pager-left">
           <span>Baris per halaman</span>
           <Select v-model="limit" :options="rowsOptions" size="small" class="pl-pager-select" aria-label="Baris per halaman" @change="onRowsChange" />
-          <span>{{ rangeText }} dari <strong>{{ total }}</strong> tugas</span>
+          <span>{{ rangeText }} dari <strong>{{ total }}</strong> penyedia</span>
         </div>
         <nav class="pl-pager-right" aria-label="Navigasi halaman">
           <button type="button" class="pl-page-btn" :disabled="currentPage <= 1" aria-label="Halaman sebelumnya" @click="goPage(currentPage - 1)">

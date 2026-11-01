@@ -1,15 +1,17 @@
 /** Label status vendor untuk pengguna. */
 export const STATUS_LABEL = {
-  draft: 'Draft',
+  onboarding: 'Onboarding',
+  draft: 'Onboarding',
   pending: 'Proses Verifikasi',
+  rejected: 'Proses Verifikasi',
   active: 'Aktif',
-  rejected: 'Ditolak',
   blacklisted: 'Blacklist',
   deactivated: 'Nonaktif',
 };
 
 /** Nada warna badge per status. */
 export const STATUS_TONE = {
+  onboarding: 'inactive',
   draft: 'inactive',
   pending: 'warn',
   active: 'active',
@@ -20,6 +22,7 @@ export const STATUS_TONE = {
 
 /** Ikon PrimeIcons di dalam badge status. */
 export const STATUS_ICON = {
+  onboarding: 'pi pi-file',
   draft: 'pi pi-file',
   pending: 'pi pi-clock',
   active: 'pi pi-check-circle',

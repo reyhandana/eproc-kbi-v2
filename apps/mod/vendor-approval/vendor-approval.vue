@@ -9,6 +9,7 @@ import { useApi } from '@/composables/useApi';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
+import { useVendorProfileView } from '@/composables/useVendorProfileView';
 import VendorApprovalDetailView from './components/VendorApprovalDetailView.vue';
 import VendorApprovalListView from './components/VendorApprovalListView.vue';
 import './vendor-approval.css';
@@ -24,6 +25,7 @@ const { module } = useApi();
 const toast = useToast();
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
+const { openVendorProfileView } = useVendorProfileView(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -98,20 +100,9 @@ async function goList() {
   await listRef.value?.reload?.();
 }
 
-/** Buka detail tugas terpilih. */
-async function goDetail(row) {
-  bootLoading.value = true;
-  pageError.value = '';
-  decideError.value = '';
-  try {
-    currentTugasId.value = row.approval_tugas_id;
-    await loadDetail(row.approval_tugas_id);
-    currentView.value = 'detail';
-  } catch (e) {
-    pageError.value = formatUserFacingError(e);
-  } finally {
-    bootLoading.value = false;
-  }
+/** Buka profil penyedia (bukan tinjau kepatuhan compliance). */
+function goDetail(row) {
+  openVendorProfileView(row);
 }
 
 // ============================================================

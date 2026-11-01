@@ -728,7 +728,7 @@ export const VENDOR_CRITICAL_IDENTITAS_KEYS = [
 ] as const;
 
 /**
- * Kebijakan hibrid edit penyedia Aktif: `langsung` (tetap Aktif) atau `verifikasi_ulang` (status kembali Draft).
+ * Kebijakan hibrid edit penyedia Aktif: `langsung` (tetap Aktif) atau `verifikasi_ulang` (masuk Proses Verifikasi).
  * Kritis: pengurus dan identitas kritis yang berubah. Dokumen kelengkapan berversi tidak menurunkan status penyedia.
  */
 export function classifyActiveEdit(
@@ -744,6 +744,10 @@ export function classifyActiveEdit(
 
 /** Normalisasi nilai untuk membandingkan identitas (null/kosong sama; NPWP hanya digit; boolean/angka jadi teks). */
 function normIdentitas(key: string, v: unknown): string {
+    if (key === 'vendor_pkp') {
+        if (v === true || v === 1 || v === '1' || v === 'true') return '1';
+        return '0';
+    }
     if (v === null || v === undefined) return '';
     if (key === 'vendor_npwp') return String(v).replace(/\D/g, '');
     if (typeof v === 'boolean') return v ? '1' : '0';

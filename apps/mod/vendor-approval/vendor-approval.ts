@@ -5,15 +5,14 @@ import { requireUuid } from '../_shared/eprocMdHelpers.js';
 import { loadVendorApprovalTimeline, syncVendorOnboarding, VENDOR_TIPE_DOKUMEN } from '../_shared/eprocVendorApproval.js';
 import { resolveActorInstansiId } from '../_shared/eprocRequestWorkContext.js';
 import type { EprocCtx } from '../_shared/eprocTenant.js';
+import { enrichVendorListRows } from '../_shared/eprocVendorListEnrichment.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../_shared/fwModuleHelpers.js';
 import { errValidate } from '../_shared/fwUserFacingErrors.js';
 import {
     decisionMessage,
     mapDecideError,
-    parseApprovalStatus,
     parseCatatan,
     parseKeputusan,
-    resolveApprovalSort,
     VENDOR_APPROVAL_MSG,
 } from './vendor-approval-helpers.js';
 
@@ -116,39 +115,36 @@ async function pemohonNama(knex: Knex, userId: unknown): Promise<string | null> 
     return user?.nama ? String(user.nama) : null;
 }
 
-/** Daftar tugas approval onboarding penyedia milik user: filter, urut, paginasi + ringkasan personal. */
+/** Daftar penyedia onboarding dan proses verifikasi (bukan tugas approval pribadi). */
 async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     await assertSchema(knex);
     const instansiId = await instansiOf(knex, ctx, params);
     const { page, limit, offset } = parsePageLimit(params);
-    const status = parseApprovalStatus(params.status ?? params.filter);
+    const status = String(params.status ?? params.filter ?? 'semua').trim();
     const keyword = String(params.keyword ?? '').trim();
+    const antrian = ['onboarding', 'pending', 'draft', 'rejected'];
 
-    /** Query dasar: tugas milik user untuk instance tipe vendor_onboarding. */
+    /** Query dasar: penyedia yang belum operasional. */
     const base = () =>
-        knex('approval_tugas as t')
-            .join('approval_instance as i', 'i.approval_instance_id', 't.approval_instance_id')
-            .joinRaw('JOIN vendor p ON p.vendor_id::text = i.approval_instance_dokumen_id::text AND p.instansi_id = i.instansi_id')
-            .leftJoin('fw_users as u', 'u.user_id', 'i.created_by')
-            .where({
-                't.instansi_id': instansiId,
-                't.approval_tugas_user_id': ctx.userId,
-                'i.approval_instance_tipe_dokumen': VENDOR_TIPE_DOKUMEN,
-            });
+        knex('vendor as p')
+            .leftJoin('fw_users as u', 'u.user_id', 'p.created_by')
+            .where('p.instansi_id', instansiId)
+            .whereIn('p.vendor_status', antrian);
 
-    const countRows = (await base().groupBy('t.approval_tugas_status').select('t.approval_tugas_status').count({ c: '*' })) as Record<string, unknown>[];
-    const statusCounts: Record<string, number> = {};
+    const countRows = (await base().groupBy('p.vendor_status').select('p.vendor_status').count({ c: '*' })) as Record<string, unknown>[];
+    const statusCounts: Record<string, number> = { onboarding: 0, pending: 0 };
     for (const r of countRows) {
-        statusCounts[String(r.approval_tugas_status)] = countNum(r);
+        const key = String(r.vendor_status) === 'draft' ? 'onboarding' : String(r.vendor_status) === 'rejected' ? 'pending' : String(r.vendor_status);
+        statusCounts[key] = (statusCounts[key] ?? 0) + countNum(r);
     }
     const katRows = (await base().whereNotNull('p.vendor_kategori').select(knex.raw('DISTINCT unnest(p.vendor_kategori) AS kategori'))) as Record<string, unknown>[];
     const kategoriOptions = katRows.map((r) => String(r.kategori)).sort((a, b) => a.localeCompare(b));
 
     let q = base();
-    if (status === 'selesai') {
-        q = q.whereIn('t.approval_tugas_status', ['disetujui', 'ditolak', 'dikembalikan']);
-    } else if (status !== 'semua') {
-        q = q.andWhere('t.approval_tugas_status', status);
+    if (status === 'onboarding') {
+        q = q.whereIn('p.vendor_status', ['onboarding', 'draft']);
+    } else if (status === 'pending') {
+        q = q.whereIn('p.vendor_status', ['pending', 'rejected']);
     }
     const kategori = String(params.kategori ?? '').trim();
     if (kategori !== '') {
@@ -159,14 +155,10 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
     const countRow = await q.clone().clearSelect().clearOrder().count({ c: '*' }).first();
     const total = countNum(countRow as Record<string, unknown> | undefined);
 
-    const sort = resolveApprovalSort(params.sort_field, params.sort_order);
+    const hasPengajuan = await knex.schema.hasColumn('vendor', 'vendor_pengajuan_status');
+    const hasEmail = await knex.schema.hasColumn('vendor', 'vendor_email');
+    const hasTelp = await knex.schema.hasColumn('vendor', 'vendor_telp');
     let ordered = q.clone().select(
-        't.approval_tugas_id',
-        't.approval_tugas_urutan',
-        't.approval_tugas_status',
-        't.updated_at as diputuskan_pada',
-        'i.approval_instance_id',
-        'i.created_at as diajukan_pada',
         'p.vendor_id',
         'p.vendor_kode',
         'p.vendor_nama',
@@ -174,12 +166,18 @@ async function approvalList(knex: Knex, ctx: Ctx, params: Params) {
         'p.vendor_tipe',
         'p.vendor_kategori',
         'p.vendor_status',
+        'p.created_at as diajukan_pada',
         'u.nama as pemohon_nama',
+        ...(hasEmail ? ['p.vendor_email'] : []),
+        ...(hasTelp ? ['p.vendor_telp'] : []),
+        ...(hasPengajuan ? ['p.vendor_pengajuan_status'] : []),
+        knex.raw(`(SELECT u2.nama FROM vendor_user vu JOIN fw_users u2 ON u2.user_id = vu.user_id
+                    WHERE vu.vendor_id = p.vendor_id
+                    ORDER BY vu.vendor_user_utama DESC NULLS LAST, vu.created_at ASC LIMIT 1) AS pic_nama`),
     );
-    ordered = sort
-        ? ordered.orderBy(sort.column, sort.dir).orderBy('t.approval_tugas_id', 'asc')
-        : ordered.orderBy('i.created_at', 'desc');
-    const rows = await ordered.limit(limit).offset(offset);
+    ordered = ordered.orderBy('p.created_at', 'desc');
+    const rowsRaw = (await ordered.limit(limit).offset(offset)) as Record<string, unknown>[];
+    const rows = await enrichVendorListRows(knex, instansiId, rowsRaw);
 
     return {
         ...listResponse(rows, total, page, limit),
