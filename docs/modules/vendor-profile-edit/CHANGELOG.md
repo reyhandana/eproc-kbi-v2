@@ -1,5 +1,10 @@
 # Changelog: vendor-profile-edit
 
+## 2026-11-02 — perbaikan saat proses verifikasi
+
+### Added
+- Bila status Proses Verifikasi dan ada dokumen yang diminta revisi, form hanya membuka berkas itu. Tab dan daftar kelengkapan menandai bagian yang perlu revisi. Simpan tidak mengubah status. Ajukan Verifikasi mengirim perbaikan itu kembali untuk ditinjau.
+
 ## 2026-11-02 — catatan revisi di dokumen
 
 ### Changed

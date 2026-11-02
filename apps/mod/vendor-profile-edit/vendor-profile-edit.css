@@ -322,9 +322,29 @@
 }
 
 .module-vendor-profile-edit .pld-check-dot--ok {
-  background: #16a34a;
-  color: #fff;
+  background: var(--drc-success-soft);
+  color: #15803d;
 }
+.module-vendor-profile-edit .pld-check-dot--warn {
+  background: var(--drc-warn-soft);
+  color: var(--p-orange-600, #c2410c);
+}
+.module-vendor-profile-edit .ve-tab-warn {
+  color: var(--p-orange-600, #c2410c);
+  font-size: 0.8rem;
+}
+.module-vendor-profile-edit .ve-revisi-info {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  margin: 0 0 0.85rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.6rem;
+  background: var(--drc-warn-soft);
+}
+.module-vendor-profile-edit .ve-revisi-info > .pi { color: var(--p-orange-600, #c2410c); margin-top: 0.1rem; }
+.module-vendor-profile-edit .ve-revisi-title { margin: 0 0 0.25rem; font-size: 0.85rem; font-weight: 700; }
+.module-vendor-profile-edit .ve-revisi-info ul { margin: 0; padding-left: 1.05rem; font-size: 0.85rem; }
 
 .module-vendor-profile-edit .pld-check-name {
   flex: 1;

@@ -154,7 +154,7 @@ const nibNomorOk = computed(() => /^\d{13}$/.test(String(nibForm.vendor_dokumen_
 /** Boleh simpan NIB (insert atau update). */
 const canSaveNib = computed(() => {
   const def = ROW_TABS.nib;
-  if (!editable.value) return false;
+  if (!editable.value && !berkasRevisiBoleh('nib')) return false;
   return nibDocId.value ? canMutate(def, 'update') : canMutate(def, 'insert');
 });
 /** PK dokumen KTP tersimpan (null = belum ada; satu KTP per penyedia perorangan). */
@@ -176,7 +176,7 @@ const ktpNomorOk = computed(() => String(ktpForm.vendor_dokumen_nomor ?? '').rep
 /** Boleh simpan KTP (insert atau update). */
 const canSaveKtp = computed(() => {
   const def = ROW_TABS.ktp;
-  if (!editable.value) return false;
+  if (!editable.value && !berkasRevisiBoleh('ktp')) return false;
   return ktpDocId.value ? canMutate(def, 'update') : canMutate(def, 'insert');
 });
 
@@ -204,6 +204,12 @@ const hasId = computed(() => Boolean(vendorId.value));
 const headerStatus = computed(() => bundle.value?.vendor?.vendor_status || 'draft');
 /** Boleh diubah (baru = boleh; selain itu ikut status dari server). */
 const editable = computed(() => !hasId.value || bundle.value?.editable !== false);
+/** Proses Verifikasi dengan berkas yang dikembalikan petugas. */
+const revisiSaja = computed(() => !editable.value && ['nib', 'ktp', 'akta', 'izin', 'pajak', 'keuangan'].some((id) => berkasRevisiBoleh(id)));
+/** Isian tab aktif boleh diubah: form biasa, atau tab yang berisi revisi. */
+const bolehUbahIsian = computed(() => editable.value || berkasRevisiBoleh(activeTab.value));
+/** Daftar berkas yang diminta revisi, untuk kotak peringatan. */
+const daftarRevisi = computed(() => ['nib', 'ktp', 'akta', 'izin', 'pajak', 'keuangan'].flatMap((id) => revisiPada(id)));
 /** Judul form. */
 const formTitle = computed(() => (hasId.value ? 'Ubah Penyedia' : 'Tambah Penyedia'));
 /** Perorangan menyembunyikan tab NIB, Akta, Manajerial, dan PIC. */
@@ -233,6 +239,19 @@ function rowsOf(tabId) {
   const all = bundle.value?.[def.listKey] ?? [];
   if (def.kategori) return all.filter((r) => (r.vendor_dokumen_kategori ?? 'izin') === def.kategori);
   return all;
+}
+
+/** Proses Verifikasi: tab ini punya berkas yang diminta revisi. */
+function berkasRevisiBoleh(tabId) {
+  if (String(bundle.value?.vendor?.vendor_status ?? '') !== 'pending') return false;
+  if (!ROW_TABS[tabId]?.kategori) return false;
+  return rowsOf(tabId).some((doc) => String(doc?.review_status ?? '') === 'revision_required');
+}
+
+/** Berkas pada tab yang masih diminta revisi. */
+function revisiPada(tabId) {
+  if (!ROW_TABS[tabId]?.kategori) return [];
+  return rowsOf(tabId).filter((doc) => String(doc?.review_status ?? '') === 'revision_required');
 }
 
 /** Catatan petugas bila versi ini diminta direvisi. */
@@ -663,10 +682,11 @@ function applyBundle(b) {
   captureSesiBaselineIfNew();
 }
 
-/** Muat isian form NIB dari baris dokumen pertama (satu NIB per penyedia). */
+/** Muat isian form NIB dari versi yang diminta revisi, atau baris terbaru. */
 function syncNibForm() {
   const docs = bundle.value?.dokumen ?? [];
-  const row = docs.find((d) => (d.vendor_dokumen_kategori ?? 'izin') === 'nib') ?? null;
+  const nibs = docs.filter((d) => (d.vendor_dokumen_kategori ?? 'izin') === 'nib');
+  const row = nibs.find((d) => String(d.review_status ?? '') === 'revision_required') ?? nibs[0] ?? null;
   nibDocId.value = row?.vendor_dokumen_id ?? null;
   nibForm.vendor_dokumen_nomor = String(row?.vendor_dokumen_nomor ?? '');
   nibForm.vendor_dokumen_pemberi = String(row?.vendor_dokumen_pemberi ?? '');
@@ -680,7 +700,8 @@ function syncNibForm() {
 /** Muat isian form KTP dari baris dokumen pertama (satu KTP per penyedia). */
 function syncKtpForm() {
   const docs = bundle.value?.dokumen ?? [];
-  const row = docs.find((d) => (d.vendor_dokumen_kategori ?? 'izin') === 'ktp') ?? null;
+  const ktps = docs.filter((d) => (d.vendor_dokumen_kategori ?? 'izin') === 'ktp');
+  const row = ktps.find((d) => String(d.review_status ?? '') === 'revision_required') ?? ktps[0] ?? null;
   ktpDocId.value = row?.vendor_dokumen_id ?? null;
   ktpForm.vendor_dokumen_nomor = String(row?.vendor_dokumen_nomor ?? '');
   ktpForm.vendor_dokumen_url = String(row?.vendor_dokumen_url ?? '');
@@ -941,6 +962,8 @@ function buildDialogValues(def, row) {
 /** Buka dialog tambah/ubah baris pada tab. */
 function openRowDialog(tabId, row = null) {
   const def = ROW_TABS[tabId];
+  if (!def) return;
+  if (revisiSaja.value && String(row?.review_status ?? '') !== 'revision_required') return;
   rowDialog.tab = tabId;
   rowDialog.editing = row;
   rowDialog.values = buildDialogValues(def, row);
@@ -1024,8 +1047,17 @@ function permissionAction(def, action) {
 
 /** Boleh tambah/ubah/hapus pada entitas tab (hak akses + status). */
 function canMutate(def, action) {
-  if (!def || !editable.value) return false;
+  if (!def) return false;
+  const tabId = Object.keys(ROW_TABS).find((id) => ROW_TABS[id] === def) || '';
+  const revisiUpdate = action === 'update' && berkasRevisiBoleh(tabId);
+  if (!editable.value && !revisiUpdate) return false;
   return can(permissionAction(def, action));
+}
+
+/** Baris tabel boleh diubah: semua saat form terbuka, atau hanya yang diminta revisi. */
+function barisBolehUbah(row) {
+  if (editable.value) return true;
+  return String(row?.review_status ?? '') === 'revision_required';
 }
 
 /** Tombol tambah baris: RBAC staff/vendor + aturan katalog/jenis manual (semua tab berkas). */
@@ -1359,7 +1391,10 @@ watch(
     <div class="re-body">
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
       <div v-if="loading" class="re-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
-      <Message v-if="!editable" severity="info" :closable="false">
+      <Message v-if="revisiSaja" severity="warn" :closable="false">
+        Ada dokumen yang perlu direvisi. Hanya berkas itu yang dapat diubah. Perbaiki, simpan, lalu ajukan kembali.
+      </Message>
+      <Message v-else-if="!editable" severity="info" :closable="false">
         Data penyedia sedang diverifikasi atau tidak dapat diubah pada status ini.
       </Message>
 
@@ -1377,8 +1412,22 @@ watch(
           <span class="ve-tab-num">{{ i + 1 }}</span>
           <i :class="t.icon" aria-hidden="true"></i>
           <span>{{ t.label }}</span>
+          <i v-if="revisiPada(t.id).length" class="pi pi-exclamation-triangle ve-tab-warn" aria-label="Perlu revisi"></i>
         </button>
       </nav>
+
+      <div v-if="!loading && daftarRevisi.length" class="ve-revisi-info" role="status">
+        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+        <div>
+          <p class="ve-revisi-title">Dokumen yang perlu direvisi</p>
+          <ul>
+            <li v-for="doc in daftarRevisi" :key="doc.vendor_dokumen_id">
+              <strong>{{ doc.jenis_nama || doc.vendor_dokumen_jenis || 'Dokumen' }}<template v-if="doc.vendor_dokumen_nomor"> · {{ doc.vendor_dokumen_nomor }}</template></strong>
+              <span v-if="catatanDiminta(doc)"> — {{ catatanDiminta(doc) }}</span>
+            </li>
+          </ul>
+        </div>
+      </div>
 
       <div v-if="!loading" class="pld-grid">
         <!-- ── Kolom kiri: isi tab aktif ── -->
@@ -1390,39 +1439,39 @@ watch(
               <div class="pld-fields pld-fields--2">
                 <div class="pld-field">
                   <label for="ve-tipe">Tipe Penyedia</label>
-                  <Select id="ve-tipe" v-model="form.vendor_tipe" :options="TIPE_OPTIONS" option-label="label" option-value="value" size="small" class="w-full" :disabled="!editable" />
+                  <Select id="ve-tipe" v-model="form.vendor_tipe" :options="TIPE_OPTIONS" option-label="label" option-value="value" size="small" class="w-full" :disabled="!bolehUbahIsian" />
                 </div>
                 <div class="pld-field">
                   <label for="ve-kode">Kode Penyedia</label>
-                  <InputText id="ve-kode" v-model="form.vendor_kode" size="small" class="w-full" placeholder="Otomatis" :disabled="!editable" />
+                  <InputText id="ve-kode" v-model="form.vendor_kode" size="small" class="w-full" placeholder="Otomatis" :disabled="!bolehUbahIsian" />
                   <small class="pld-hint">Kosongkan agar kode dibuat otomatis (VND-urutan).</small>
                 </div>
                 <div class="pld-field pld-span-2">
                   <label for="ve-nama">Nama Penyedia <span class="pld-req">*</span></label>
-                  <InputText id="ve-nama" v-model="form.vendor_nama" maxlength="255" size="small" class="w-full" :disabled="!editable" />
+                  <InputText id="ve-nama" v-model="form.vendor_nama" maxlength="255" size="small" class="w-full" :disabled="!bolehUbahIsian" />
                 </div>
                 <div class="pld-field">
                   <label for="ve-kategori">Kategori</label>
-                  <MultiSelect id="ve-kategori" v-model="form.vendor_kategori" :options="KATEGORI_OPTIONS" placeholder="Pilih kategori" size="small" class="w-full" display="chip" :disabled="!editable" />
+                  <MultiSelect id="ve-kategori" v-model="form.vendor_kategori" :options="KATEGORI_OPTIONS" placeholder="Pilih kategori" size="small" class="w-full" display="chip" :disabled="!bolehUbahIsian" />
                 </div>
                 <div class="pld-field">
                   <label for="ve-klas">Klasifikasi Usaha</label>
-                  <MultiSelect id="ve-klas" v-model="form.vendor_klasifikasi_usaha" :options="KLASIFIKASI_OPTIONS" placeholder="Pilih klasifikasi" size="small" class="w-full" display="chip" :disabled="!editable" />
+                  <MultiSelect id="ve-klas" v-model="form.vendor_klasifikasi_usaha" :options="KLASIFIKASI_OPTIONS" placeholder="Pilih klasifikasi" size="small" class="w-full" display="chip" :disabled="!bolehUbahIsian" />
                 </div>
                 <div class="pld-field">
                   <label for="ve-bidang">Bidang Usaha</label>
-                  <InputText id="ve-bidang" v-model="form.vendor_bidang_usaha" size="small" class="w-full" :disabled="!editable" />
+                  <InputText id="ve-bidang" v-model="form.vendor_bidang_usaha" size="small" class="w-full" :disabled="!bolehUbahIsian" />
                 </div>
                 <div class="pld-field">
                   <label for="ve-wilayah">Wilayah Layanan</label>
-                  <InputText id="ve-wilayah" v-model="form.vendor_wilayah_layanan" size="small" class="w-full" :disabled="!editable" />
+                  <InputText id="ve-wilayah" v-model="form.vendor_wilayah_layanan" size="small" class="w-full" :disabled="!bolehUbahIsian" />
                 </div>
                 <div class="pld-field">
                   <label for="ve-currency">Mata Uang</label>
-                  <MultiSelect id="ve-currency" v-model="form.vendor_currency" :options="CURRENCY_OPTIONS" size="small" class="w-full" display="chip" :disabled="!editable" />
+                  <MultiSelect id="ve-currency" v-model="form.vendor_currency" :options="CURRENCY_OPTIONS" size="small" class="w-full" display="chip" :disabled="!bolehUbahIsian" />
                 </div>
                 <div v-if="!perorangan" class="pld-field ve-check">
-                  <Checkbox v-model="form.vendor_kantor_pusat" input-id="ve-pusat" binary :disabled="!editable" />
+                  <Checkbox v-model="form.vendor_kantor_pusat" input-id="ve-pusat" binary :disabled="!bolehUbahIsian" />
                   <label for="ve-pusat">Kantor pusat</label>
                 </div>
               </div>
@@ -1431,11 +1480,11 @@ watch(
             <section class="pld-card">
               <h2 class="pld-card-title"><i class="pi pi-phone" aria-hidden="true"></i>Kontak</h2>
               <div class="pld-fields pld-fields--3">
-                <div class="pld-field"><label for="ve-email">Email <span class="pld-req">*</span></label><InputText id="ve-email" v-model="form.vendor_email" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="ve-telp">Telepon <span class="pld-req">*</span></label><InputText id="ve-telp" v-model="form.vendor_telp" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="ve-fax">Faksimile</label><InputText id="ve-fax" v-model="form.vendor_fax" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="ve-wa">WhatsApp</label><InputText id="ve-wa" v-model="form.vendor_wa" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field pld-span-2"><label for="ve-web">Website</label><InputText id="ve-web" v-model="form.vendor_web" size="small" class="w-full" :disabled="!editable" /></div>
+                <div class="pld-field"><label for="ve-email">Email <span class="pld-req">*</span></label><InputText id="ve-email" v-model="form.vendor_email" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label for="ve-telp">Telepon <span class="pld-req">*</span></label><InputText id="ve-telp" v-model="form.vendor_telp" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label for="ve-fax">Faksimile</label><InputText id="ve-fax" v-model="form.vendor_fax" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label for="ve-wa">WhatsApp</label><InputText id="ve-wa" v-model="form.vendor_wa" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field pld-span-2"><label for="ve-web">Website</label><InputText id="ve-web" v-model="form.vendor_web" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
               </div>
             </section>
 
@@ -1444,16 +1493,16 @@ watch(
               <div class="pld-fields pld-fields--2">
                 <div class="pld-field">
                   <label for="ve-npwp">NPWP <span class="pld-req">*</span></label>
-                  <InputText id="ve-npwp" v-model="form.vendor_npwp" maxlength="32" size="small" class="w-full" :disabled="!editable" />
+                  <InputText id="ve-npwp" v-model="form.vendor_npwp" maxlength="32" size="small" class="w-full" :disabled="!bolehUbahIsian" />
                   <small class="pld-hint">Minimal 14 digit angka.</small>
                 </div>
                 <div class="pld-field">
                   <label for="ve-npwp-nama">Nama pada NPWP</label>
-                  <InputText id="ve-npwp-nama" v-model="form.vendor_npwp_nama" size="small" class="w-full" :disabled="!editable" />
+                  <InputText id="ve-npwp-nama" v-model="form.vendor_npwp_nama" size="small" class="w-full" :disabled="!bolehUbahIsian" />
                 </div>
                 <div class="pld-field">
                   <label>Status PKP</label>
-                  <SelectButton v-model="form.vendor_pkp" :options="PKP_OPTIONS" option-label="label" option-value="value" :allow-empty="false" :disabled="!editable" />
+                  <SelectButton v-model="form.vendor_pkp" :options="PKP_OPTIONS" option-label="label" option-value="value" :allow-empty="false" :disabled="!bolehUbahIsian" />
                 </div>
               </div>
             </section>
@@ -1463,7 +1512,7 @@ watch(
               <VendorLogoField
                 :url="fileHref(form.vendor_logo_url) || ''"
                 :label="fotoLabel"
-                :disabled="!editable"
+                :disabled="!bolehUbahIsian"
                 :needs-draft="!hasId"
                 :uploading="uploadingKey === 'logo'"
                 @file="(file) => uploadFile('logo', 'logo', file, (url) => { form.vendor_logo_url = url; })"
@@ -1478,25 +1527,25 @@ watch(
             <section v-for="blok in alamatBloks" :key="blok" class="pld-card">
               <h2 class="pld-card-title"><i :class="blok === 'gudang' ? 'pi pi-warehouse' : (perorangan ? 'pi pi-home' : 'pi pi-building')" aria-hidden="true"></i>{{ alamatJudul(blok) }}</h2>
               <div class="pld-fields pld-fields--2">
-                <div class="pld-field pld-span-2"><label :for="`ve-${blok}-jalan`">Jalan {{ blok === 'kantor' ? '*' : '' }}</label><InputText :id="`ve-${blok}-jalan`" v-model="alamat[blok].jalan" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label>Blok</label><InputText v-model="alamat[blok].blok" size="small" class="w-full" :disabled="!editable" /></div>
-                <div v-if="!perorangan" class="pld-field"><label>Gedung / Lantai / Ruang</label><InputText v-model="alamat[blok].gedung_lantai_ruang" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label>Kota</label><InputText v-model="alamat[blok].kota" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label>Kabupaten</label><InputText v-model="alamat[blok].kabupaten" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label>Provinsi</label><InputText v-model="alamat[blok].provinsi" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label>Kode Pos</label><InputText v-model="alamat[blok].kode_pos" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label>Negara</label><InputText v-model="alamat[blok].negara" size="small" class="w-full" :disabled="!editable" /></div>
+                <div class="pld-field pld-span-2"><label :for="`ve-${blok}-jalan`">Jalan {{ blok === 'kantor' ? '*' : '' }}</label><InputText :id="`ve-${blok}-jalan`" v-model="alamat[blok].jalan" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label>Blok</label><InputText v-model="alamat[blok].blok" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div v-if="!perorangan" class="pld-field"><label>Gedung / Lantai / Ruang</label><InputText v-model="alamat[blok].gedung_lantai_ruang" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label>Kota</label><InputText v-model="alamat[blok].kota" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label>Kabupaten</label><InputText v-model="alamat[blok].kabupaten" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label>Provinsi</label><InputText v-model="alamat[blok].provinsi" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label>Kode Pos</label><InputText v-model="alamat[blok].kode_pos" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label>Negara</label><InputText v-model="alamat[blok].negara" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
               </div>
             </section>
             <section class="pld-card">
               <h2 class="pld-card-title"><i class="pi pi-map" aria-hidden="true"></i>Wilayah &amp; Koordinat</h2>
               <div class="pld-fields pld-fields--3">
-                <div class="pld-field"><label for="ve-prov">Provinsi</label><InputText id="ve-prov" v-model="form.vendor_provinsi" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="ve-kab">Kabupaten / Kota</label><InputText id="ve-kab" v-model="form.vendor_kabupaten" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="ve-kec">Kecamatan</label><InputText id="ve-kec" v-model="form.vendor_kecamatan" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="ve-pos">Kode Pos</label><InputText id="ve-pos" v-model="form.vendor_kode_pos" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="ve-lat">Latitude</label><InputNumber id="ve-lat" v-model="alamat.vendor_latitude" :min-fraction-digits="0" :max-fraction-digits="7" size="small" class="w-full" :disabled="!editable" /></div>
-                <div class="pld-field"><label for="ve-lng">Longitude</label><InputNumber id="ve-lng" v-model="alamat.vendor_longitude" :min-fraction-digits="0" :max-fraction-digits="7" size="small" class="w-full" :disabled="!editable" /></div>
+                <div class="pld-field"><label for="ve-prov">Provinsi</label><InputText id="ve-prov" v-model="form.vendor_provinsi" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label for="ve-kab">Kabupaten / Kota</label><InputText id="ve-kab" v-model="form.vendor_kabupaten" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label for="ve-kec">Kecamatan</label><InputText id="ve-kec" v-model="form.vendor_kecamatan" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label for="ve-pos">Kode Pos</label><InputText id="ve-pos" v-model="form.vendor_kode_pos" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label for="ve-lat">Latitude</label><InputNumber id="ve-lat" v-model="alamat.vendor_latitude" :min-fraction-digits="0" :max-fraction-digits="7" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
+                <div class="pld-field"><label for="ve-lng">Longitude</label><InputNumber id="ve-lng" v-model="alamat.vendor_longitude" :min-fraction-digits="0" :max-fraction-digits="7" size="small" class="w-full" :disabled="!bolehUbahIsian" /></div>
               </div>
             </section>
           </template>
@@ -1513,24 +1562,24 @@ watch(
               <div class="pld-fields pld-fields--2">
                 <div class="pld-field">
                   <label for="ve-nib-nomor">Nomor NIB <span class="pld-req">*</span></label>
-                  <InputText id="ve-nib-nomor" v-model="nibForm.vendor_dokumen_nomor" size="small" class="w-full ve-nib-mono-input" maxlength="13" inputmode="numeric" :disabled="!editable" />
+                  <InputText id="ve-nib-nomor" v-model="nibForm.vendor_dokumen_nomor" size="small" class="w-full ve-nib-mono-input" maxlength="13" inputmode="numeric" :disabled="!bolehUbahIsian" />
                   <small class="pld-hint" :class="{ 've-hint-ok': nibNomorOk }">NIB terdiri dari 13 digit angka.</small>
                 </div>
                 <div class="pld-field">
                   <label for="ve-nib-terbit">Tanggal Terbit</label>
-                  <DatePicker id="ve-nib-terbit" v-model="nibForm.vendor_dokumen_tgl_terbit" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" />
+                  <DatePicker id="ve-nib-terbit" v-model="nibForm.vendor_dokumen_tgl_terbit" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!bolehUbahIsian" />
                 </div>
                 <div class="pld-field">
                   <label for="ve-nib-dibuat">Tanggal Dibuat</label>
-                  <DatePicker id="ve-nib-dibuat" v-model="nibForm.vendor_dokumen_tgl_dibuat" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!editable" />
+                  <DatePicker id="ve-nib-dibuat" v-model="nibForm.vendor_dokumen_tgl_dibuat" date-format="dd MM yy" show-icon size="small" class="w-full" :disabled="!bolehUbahIsian" />
                 </div>
                 <div class="pld-field">
                   <label for="ve-nib-pemberi">Pemberi Izin</label>
-                  <InputText id="ve-nib-pemberi" v-model="nibForm.vendor_dokumen_pemberi" size="small" class="w-full" placeholder="OSS / lembaga penerbit" :disabled="!editable" />
+                  <InputText id="ve-nib-pemberi" v-model="nibForm.vendor_dokumen_pemberi" size="small" class="w-full" placeholder="OSS / lembaga penerbit" :disabled="!bolehUbahIsian" />
                 </div>
                 <div class="pld-field pld-span-2">
                   <label for="ve-nib-ket">Keterangan</label>
-                  <Textarea id="ve-nib-ket" v-model="nibForm.vendor_dokumen_keterangan" rows="2" size="small" class="w-full" :disabled="!editable" />
+                  <Textarea id="ve-nib-ket" v-model="nibForm.vendor_dokumen_keterangan" rows="2" size="small" class="w-full" :disabled="!bolehUbahIsian" />
                 </div>
               </div>
 
@@ -1544,7 +1593,7 @@ watch(
                 :auto="Boolean(vendorId) && editable"
                 :show-upload-button="false"
                 :show-cancel-button="false"
-                :disabled="!editable || !vendorId || nibUploading"
+                :disabled="!bolehUbahIsian || !vendorId || nibUploading"
                 :max-file-size="10 * 1024 * 1024"
                 invalid-file-size-message="{0}: ukuran berkas maksimal {1}."
                 choose-label="Pilih berkas"
@@ -1604,12 +1653,12 @@ watch(
               <div class="pld-fields pld-fields--2">
                 <div class="pld-field pld-span-2">
                   <label for="ve-ktp-nomor">Nomor KTP <span class="pld-req">*</span></label>
-                  <InputText id="ve-ktp-nomor" v-model="ktpForm.vendor_dokumen_nomor" size="small" class="w-full ve-nib-mono-input" maxlength="24" inputmode="numeric" :disabled="!editable" />
+                  <InputText id="ve-ktp-nomor" v-model="ktpForm.vendor_dokumen_nomor" size="small" class="w-full ve-nib-mono-input" maxlength="24" inputmode="numeric" :disabled="!bolehUbahIsian" />
                   <small class="pld-hint" :class="{ 've-hint-ok': ktpNomorOk }">NIK terdiri dari 16 digit angka.</small>
                 </div>
                 <div class="pld-field pld-span-2">
                   <label for="ve-ktp-ket">Keterangan</label>
-                  <Textarea id="ve-ktp-ket" v-model="ktpForm.vendor_dokumen_keterangan" rows="2" size="small" class="w-full" :disabled="!editable" />
+                  <Textarea id="ve-ktp-ket" v-model="ktpForm.vendor_dokumen_keterangan" rows="2" size="small" class="w-full" :disabled="!bolehUbahIsian" />
                 </div>
               </div>
               <h3 class="ve-nib-subtitle"><i class="pi pi-cloud-upload" aria-hidden="true"></i>Berkas KTP <span class="pld-req">*</span></h3>
@@ -1622,7 +1671,7 @@ watch(
                 :auto="Boolean(vendorId) && editable"
                 :show-upload-button="false"
                 :show-cancel-button="false"
-                :disabled="!editable || !vendorId || ktpUploading"
+                :disabled="!bolehUbahIsian || !vendorId || ktpUploading"
                 :max-file-size="10 * 1024 * 1024"
                 invalid-file-size-message="{0}: ukuran berkas maksimal {1}."
                 choose-label="Pilih berkas"
@@ -1676,7 +1725,7 @@ watch(
                       <div class="ve-actions">
                         <a v-if="fileHref(rowFile(activeRowTab, data))" :href="fileHref(rowFile(activeRowTab, data))" target="_blank" rel="noopener noreferrer" class="p-button p-component p-button-icon-only p-button-text p-button-rounded p-button-sm" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
                         <Button v-if="activeRowTab.kategori" icon="pi pi-history" text rounded size="small" :aria-label="`Riwayat ${cell(data, { field: 'vendor_dokumen_jenis' })}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id" />
-                        <Button v-if="canMutate(activeRowTab, 'update')" icon="pi pi-pencil" text rounded size="small" aria-label="Ubah data" @click="openRowDialog(activeTab, data)" />
+                        <Button v-if="canMutate(activeRowTab, 'update') && barisBolehUbah(data)" icon="pi pi-pencil" text rounded size="small" aria-label="Ubah data" @click="openRowDialog(activeTab, data)" />
                         <Button v-if="canMutate(activeRowTab, 'delete')" icon="pi pi-trash" severity="danger" text rounded size="small" aria-label="Hapus data" @click="removeRow(activeTab, data)" />
                       </div>
                     </template>
@@ -1719,15 +1768,15 @@ watch(
             <ul class="pld-checks">
               <li v-for="s in completenessSections" :key="s.key">
                 <button type="button" class="pld-check-row" :aria-expanded="Boolean(openSection[s.key])" @click="toggleSection(s.key)">
-                  <span class="pld-check-dot" :class="{ 'pld-check-dot--ok': s.complete }">
-                    <i :class="s.complete ? 'pi pi-check' : 'pi pi-minus'" aria-hidden="true"></i>
+                  <span class="pld-check-dot" :class="{ 'pld-check-dot--ok': s.complete && !revisiPada(s.key).length, 'pld-check-dot--warn': revisiPada(s.key).length }">
+                    <i :class="revisiPada(s.key).length ? 'pi pi-exclamation-triangle' : (s.complete ? 'pi pi-check' : 'pi pi-minus')" aria-hidden="true"></i>
                   </span>
                   <span class="pld-check-name">{{ s.title }}</span>
                   <span class="pld-check-count">{{ s.filled }}/{{ s.total }}</span>
                   <i :class="openSection[s.key] ? 'pi pi-angle-up' : 'pi pi-angle-down'" aria-hidden="true"></i>
                 </button>
                 <p v-if="openSection[s.key]" class="pld-check-detail">
-                  {{ s.missing.length ? `Belum diisi: ${s.missing.join(', ')}` : 'Semua isian sudah lengkap.' }}
+                  {{ revisiPada(s.key).length ? 'Ada dokumen yang perlu direvisi.' : (s.missing.length ? `Belum diisi: ${s.missing.join(', ')}` : 'Semua isian sudah lengkap.') }}
                 </p>
               </li>
             </ul>
@@ -1750,10 +1799,10 @@ watch(
       <span class="re-footer-spacer"></span>
       <div class="re-footer-actions">
         <Button label="Batal" severity="secondary" outlined size="small" @click="mintaBatal" />
-        <Button v-if="editable" label="Simpan Draft" icon="pi pi-file" outlined size="small" :loading="saving" :disabled="loading" @click="handleSave('draft')" />
-        <Button v-if="editable && !isLastTab" label="Simpan & Lanjutkan" icon="pi pi-arrow-right" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
+        <Button v-if="bolehUbahIsian" label="Simpan Draft" icon="pi pi-file" outlined size="small" :loading="saving" :disabled="loading" @click="handleSave('draft')" />
+        <Button v-if="bolehUbahIsian && !isLastTab" label="Simpan & Lanjutkan" icon="pi pi-arrow-right" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
         <Button
-          v-if="editable && kelengkapanSiap"
+          v-if="(editable || revisiSaja) && kelengkapanSiap"
           :label="selesaiLabel"
           icon="pi pi-check"
           size="small"

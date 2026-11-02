@@ -21,6 +21,8 @@ Form tab penuh profil penyedia. Untuk perorangan, tanda kantor pusat, alamat gud
 
 Simpan Draft dan Simpan & Lanjutkan tidak mengubah status, termasuk saat identitas wajib atau pengurus diubah. Status Proses Verifikasi hanya lewat `vendor_submit` (tombol Ajukan Verifikasi). Suntingan `staff_*` juga tidak menurunkan status. `vendor_submit` menaikkan versi dokumen ke peninjauan.
 
+Pengecualian saat status sudah Proses Verifikasi dan ada dokumen `revision_required`: penyedia boleh mengubah hanya berkas itu (bukan identitas, alamat, PIC, KBLI, atau baris yang sudah disetujui). Simpan tetap tidak mengubah status. Ajukan Verifikasi mengembalikan berkas itu ke antrean tinjauan tanpa menambah baris verifikasi baru.
+
 ## Aktor
 
 | `group_id` | Peran |

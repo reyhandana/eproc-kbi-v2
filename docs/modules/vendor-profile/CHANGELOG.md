@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Saat Proses Verifikasi, tombol **Ubah Data** muncul bila ada dokumen yang diminta revisi. Tombol itu membuka tab berkas yang perlu diperbaiki. Data lain tetap terkunci. Pemberitahuan di hero menjelaskan bahwa berkas itu boleh diperbaiki lalu diajukan kembali.
 - Dokumen yang diminta revisi menampilkan lencana **Diminta Revisi** dan catatan petugas, pada NIB maupun tabel akta, izin, pajak, dan keuangan.
 - Di bawah judul kartu Legalitas dan Laporan tercantum daftar dokumen yang perlu direvisi. Centang langkah dan tab berubah menjadi tanda peringatan bila bagian itu masih punya berkas yang diminta revisi.
 

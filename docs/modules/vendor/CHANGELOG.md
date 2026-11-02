@@ -1,5 +1,10 @@
 # Changelog: vendor
 
+## 2026-11-02 — ajukan ulang saat diminta revisi
+
+### Changed
+- Penyedia yang sedang Proses Verifikasi dapat mengajukan kembali bila ada dokumen yang diminta revisi. Status tetap Proses Verifikasi. Berkas itu kembali menunggu tinjauan. Baris verifikasi baru tidak ditambahkan.
+
 ## 2026-11-02 — simpan tidak mengubah status
 
 ### Changed

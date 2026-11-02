@@ -1721,7 +1721,26 @@ type EditableVendor = {
     vendorId: string;
     vendor: Record<string, unknown>;
     ownData: boolean;
+    /** Proses Verifikasi: hanya berkas yang diminta revisi yang boleh diubah. */
+    revisionOnly: boolean;
 };
+
+/** Ada berkas yang dikembalikan petugas dan masih harus diperbaiki. */
+async function vendorHasRevisionRequired(knex: Knex, vendorId: string): Promise<boolean> {
+    if (!(await knex.schema.hasTable('vendor_dokumen'))) return false;
+    if (!(await knex.schema.hasColumn('vendor_dokumen', 'review_status'))) return false;
+    const row = await knex('vendor_dokumen')
+        .where({ vendor_id: vendorId, review_status: 'revision_required' })
+        .first('vendor_dokumen_id');
+    return Boolean(row);
+}
+
+/** Tolak mutasi profil saat mode revisi dokumen. */
+function rejectIfRevisionOnly(loaded: EditableVendor): void {
+    if (loaded.revisionOnly) {
+        throw errValidate('Selama proses verifikasi, hanya dokumen yang diminta revisi yang dapat diubah.');
+    }
+}
 
 /**
  * Muat vendor target untuk mutasi: vendor_id dari klien tidak dipercaya untuk group vendor,
@@ -1751,8 +1770,16 @@ async function loadEditableVendor(
     }
     await assertVendorUpdateAllowed(knex, vendorId);
     // Penyedia Aktif boleh mengubah datanya sendiri. Status tidak berubah sampai Ajukan Verifikasi.
-    assertVendorEditable(vendor.vendor_status, !ownData, ownData);
-    return { tenantId, instansiId, vendorId, vendor, ownData };
+    // Proses Verifikasi tetap terkunci, kecuali ada berkas yang diminta revisi.
+    let revisionOnly = false;
+    try {
+        assertVendorEditable(vendor.vendor_status, !ownData, ownData);
+    } catch (err) {
+        const pendingRevisi = ownData && String(vendor.vendor_status ?? '') === 'pending' && (await vendorHasRevisionRequired(knex, vendorId));
+        if (!pendingRevisi) throw err;
+        revisionOnly = true;
+    }
+    return { tenantId, instansiId, vendorId, vendor, ownData, revisionOnly };
 }
 
 /** Entry vendor oleh admin/tim pengadaan: draft tanpa akun; kode otomatis bila kosong. */
@@ -1821,7 +1848,9 @@ async function vendorEntryInsert(
 /** Simpan alamat kantor/gudang (upsert per tipe); blok tanpa jalan dihapus. */
 export async function vendorAlamatSave(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_alamat');
-    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    rejectIfRevisionOnly(loaded);
+    const { tenantId, instansiId, vendorId } = loaded;
     const input = (params.alamat ?? {}) as Record<string, Record<string, unknown> | undefined>;
     await knex.transaction(async (trx) => {
         for (const tipe of ['kantor', 'gudang'] as const) {
@@ -1982,7 +2011,9 @@ async function childInsert(
 ) {
     const spec = CHILD_SPECS[kind];
     await assertTable(knex, spec.table);
-    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    rejectIfRevisionOnly(loaded);
+    const { tenantId, instansiId, vendorId } = loaded;
     const data = buildChildData(spec, params, false);
     const id = randomUUID();
     await knex(spec.table).insert({
@@ -2009,7 +2040,9 @@ async function childUpdate(
 ) {
     const spec = CHILD_SPECS[kind];
     await assertTable(knex, spec.table);
-    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    rejectIfRevisionOnly(loaded);
+    const { tenantId, instansiId, vendorId } = loaded;
     const id = requireUuid(params[spec.pk]);
     const before = await knex(spec.table).where({ [spec.pk]: id, vendor_id: vendorId }).first();
     if (!before) {
@@ -2033,7 +2066,9 @@ async function childDelete(
 ) {
     const spec = CHILD_SPECS[kind];
     await assertTable(knex, spec.table);
-    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    rejectIfRevisionOnly(loaded);
+    const { tenantId, instansiId, vendorId } = loaded;
     const id = requireUuid(params[spec.pk]);
     const before = await knex(spec.table).where({ [spec.pk]: id, vendor_id: vendorId }).first();
     if (!before) {
@@ -2092,7 +2127,9 @@ function dokumenData(params: Record<string, unknown>, partial: boolean): Record<
 /** Tambah dokumen (NIB / izin / akta); jenis atau nomor wajib ada salah satu. */
 export async function vendorDokumenInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_dokumen');
-    const { tenantId, instansiId, vendorId, ownData } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    rejectIfRevisionOnly(loaded);
+    const { tenantId, instansiId, vendorId, ownData } = loaded;
     const asVendor = versionOwnedByVendor(ownData, params);
     const data = dokumenData(params, false);
     const periodKey = parsePeriodKey(params.period_key) ?? parsePeriodKey(data.vendor_dokumen_keterangan);
@@ -2151,7 +2188,8 @@ export async function vendorDokumenInsert(knex: Knex, ctx: Ctx, params: Record<s
 /** Ubah dokumen milik vendor target. */
 export async function vendorDokumenUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_dokumen');
-    const { tenantId, instansiId, vendorId, ownData } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId, ownData } = loaded;
     const asVendor = versionOwnedByVendor(ownData, params);
     const id = requireUuid(params.vendor_dokumen_id);
     const before = (await knex('vendor_dokumen').where({ vendor_dokumen_id: id, vendor_id: vendorId }).first()) as
@@ -2159,6 +2197,9 @@ export async function vendorDokumenUpdate(knex: Knex, ctx: Ctx, params: Record<s
         | undefined;
     if (!before) {
         throw errValidate(VENDOR_MSG.ROW_NOT_FOUND);
+    }
+    if (loaded.revisionOnly && String(before.review_status ?? '') !== 'revision_required') {
+        throw errValidate('Selama proses verifikasi, hanya dokumen yang diminta revisi yang dapat diubah.');
     }
     const data = dokumenData(params, true);
     const periodOnUpdate = parsePeriodKey(params.period_key);
@@ -2185,7 +2226,9 @@ export async function vendorDokumenUpdate(knex: Knex, ctx: Ctx, params: Record<s
 /** Hapus dokumen milik vendor target. */
 export async function vendorDokumenDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_dokumen');
-    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    rejectIfRevisionOnly(loaded);
+    const { tenantId, instansiId, vendorId } = loaded;
     const id = requireUuid(params.vendor_dokumen_id);
     const before = (await knex('vendor_dokumen').where({ vendor_dokumen_id: id, vendor_id: vendorId }).first()) as
         | Record<string, unknown>
@@ -2204,7 +2247,9 @@ export async function vendorDokumenDelete(knex: Knex, ctx: Ctx, params: Record<s
 /** Tambah akun PIC: fw_users + grup vendor + vendor_user (PIC pertama = utama). */
 export async function vendorPicInsert(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    rejectIfRevisionOnly(loaded);
+    const { tenantId, instansiId, vendorId } = loaded;
     const username = requireText(params.username ?? params.email, 'Nama pengguna atau email wajib diisi.');
     const password = String(params.password ?? '');
     if (password.length < 6) {
@@ -2265,7 +2310,9 @@ export async function vendorPicInsert(knex: Knex, ctx: Ctx, params: Record<strin
 /** Ubah PIC (nama, email, HP, aktif, kata sandi baru opsional); PIC harus milik vendor target. */
 export async function vendorPicUpdate(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const { tenantId, instansiId, vendorId } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    rejectIfRevisionOnly(loaded);
+    const { tenantId, instansiId, vendorId } = loaded;
     const userId = requireText(params.user_id, VENDOR_MSG.ROW_NOT_FOUND);
     const link = await knex('vendor_user').where({ vendor_id: vendorId, user_id: userId }).first();
     if (!link) {
@@ -2291,7 +2338,9 @@ export async function vendorPicUpdate(knex: Knex, ctx: Ctx, params: Record<strin
 /** Lepas PIC dari vendor dan nonaktifkan akunnya; PIC terakhir hanya boleh dilepas saat draft. */
 export async function vendorPicDelete(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTable(knex, 'vendor_user');
-    const { tenantId, instansiId, vendorId, vendor } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    rejectIfRevisionOnly(loaded);
+    const { tenantId, instansiId, vendorId, vendor } = loaded;
     const userId = requireText(params.user_id, VENDOR_MSG.ROW_NOT_FOUND);
     const links = await knex('vendor_user').where({ vendor_id: vendorId }).select('user_id', 'vendor_user_utama');
     const link = (links as { user_id: string; vendor_user_utama: boolean }[]).find((l) => l.user_id === userId);
@@ -2337,9 +2386,11 @@ export async function vendorKbliPicklist(knex: Knex, ctx: Omit<Ctx, 'hashPasswor
 
 /** Ajukan verifikasi: cek kelengkapan minimum → status pending + baris verifikasi pending. */
 export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
-    const { tenantId, instansiId, vendorId, vendor } = await loadEditableVendor(knex, ctx, params);
+    const loaded = await loadEditableVendor(knex, ctx, params);
+    const { tenantId, instansiId, vendorId, vendor } = loaded;
     const alreadyActive = String(vendor.vendor_status ?? '') === 'active';
-    if (!alreadyActive) assertVendorSubmittable(vendor.vendor_status, vendor.vendor_pengajuan_status);
+    const sudahProses = String(vendor.vendor_status ?? '') === 'pending';
+    if (!alreadyActive && !loaded.revisionOnly) assertVendorSubmittable(vendor.vendor_status, vendor.vendor_pengajuan_status);
     const kelengkapan = await loadOnboardingEvaluation(knex, { instansiId, vendorId });
     if (!kelengkapan.canSubmit && !alreadyActive) {
         const detail = kelengkapan.configured ? kelengkapan.missingData.join(', ') : 'kelengkapan belum dikonfigurasi';
@@ -2354,7 +2405,7 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
             updated_at: trx.fn.now(),
             ...(pengajuanAda ? { vendor_pengajuan_status: 'diajukan' } : {}),
         });
-        if (!alreadyActive) {
+        if (!alreadyActive && !sudahProses) {
             if (await trx.schema.hasTable('vendor_verifikasi')) {
                 await trx('vendor_verifikasi').insert({
                     vendor_verifikasi_id: randomUUID(),
@@ -2369,7 +2420,7 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
                 });
             }
             // Onboarding bertahap: bentuk tugas approval dari alur master (flag vendor_onboarding).
-            if (model === 'staged_onboarding') {
+            if (model === 'staged_onboarding' && !sudahProses) {
                 await startVendorOnboarding(trx, ctx as unknown as EprocCtx, vendor as Record<string, unknown>);
             }
         }
@@ -2378,7 +2429,7 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
             tenantId,
             vendorId,
             kejadian: 'ajukan_verifikasi',
-            catatan: alreadyActive ? 'Revisi kelengkapan diajukan untuk verifikasi' : model === 'staged_onboarding' ? 'Diajukan untuk persetujuan bertahap' : 'Diajukan untuk verifikasi',
+            catatan: alreadyActive || sudahProses ? 'Perbaikan dokumen diajukan kembali' : model === 'staged_onboarding' ? 'Diajukan untuk persetujuan bertahap' : 'Diajukan untuk verifikasi',
             userId: ctx.userId,
         });
     });
@@ -2387,7 +2438,7 @@ export async function vendorSubmit(knex: Knex, ctx: Ctx, params: Record<string, 
     });
     return {
         result: { ok: true, vendor_id: vendorId, vendor_status: 'pending' },
-        message: alreadyActive ? 'Kelengkapan diajukan untuk ditinjau.' : 'Penyedia diajukan untuk verifikasi.',
+        message: alreadyActive || sudahProses ? 'Kelengkapan diajukan untuk ditinjau.' : 'Penyedia diajukan untuk verifikasi.',
     };
 }
 

@@ -195,6 +195,15 @@ function stepPunyaRevisi(s) {
   return revisiLangkah(s.id).length > 0;
 }
 
+/** Ada berkas yang dikembalikan petugas. */
+const adaDokumenRevisi = computed(() => dokumen.value.some((doc) => String(doc.review_status ?? '') === 'revision_required'));
+/** Tab pertama yang berisi berkas perlu revisi. */
+function tabRevisiPertama() {
+  const urutan = ['nib', 'akta', 'izin', 'pajak', 'keuangan', 'ktp'];
+  const ketemu = urutan.find((id) => dokumenBagianId(id).some((doc) => String(doc.review_status ?? '') === 'revision_required'));
+  return ketemu || 'nib';
+}
+
 /** Nama tampilan berkas yang diminta revisi. */
 function namaRevisi(doc) {
   const nama = String(doc?.jenis_nama || doc?.vendor_dokumen_jenis || 'Dokumen').trim();
@@ -246,8 +255,10 @@ const menuItems = computed(() => (can('profil_tiket_create') ? [{ label: 'Buat t
 /** Tombol ajukan: Draft/Ditolak; label "Ajukan Kembali" bila perlu verifikasi ulang / ditolak. */
 const showSubmit = computed(() => Boolean(props.row.boleh_ajukan) && can('profil_submit'));
 const submitLabel = computed(() => (props.row.perlu_verifikasi_ulang || status.value === 'rejected' ? 'Ajukan Kembali' : 'Ajukan Verifikasi'));
-/** Penyedia Aktif/terkunci tidak bisa diubah (pending, blacklist). */
+/** Penyedia Aktif/terkunci tidak bisa diubah (pending, blacklist), kecuali ada berkas yang diminta revisi. */
 const canEdit = computed(() => Boolean(props.row.boleh_ubah));
+/** Tombol Ubah Data: form biasa, atau perbaikan berkas yang dikembalikan. */
+const tampilUbah = computed(() => (canEdit.value && Boolean(activeEditSection.value)) || adaDokumenRevisi.value);
 
 /** Info status di card hero: lampu + teks kecil (warn/info). */
 const heroNotice = computed(() => {
@@ -262,6 +273,12 @@ const heroNotice = computed(() => {
     return {
       tone: 'warn',
       text: 'Anda mengubah data legalitas sehingga status kembali ke Draft. Periksa kelengkapan lalu ajukan kembali agar diverifikasi ulang.',
+    };
+  }
+  if (status.value === 'pending' && adaDokumenRevisi.value) {
+    return {
+      tone: 'warn',
+      text: 'Ada dokumen yang perlu direvisi. Perbaiki berkas itu, lalu ajukan kembali. Data lain tetap tidak dapat diubah.',
     };
   }
   if (status.value === 'pending') {
@@ -399,15 +416,15 @@ function edit(section) {
             <p class="pl-d-sub">{{ perorangan ? 'Perorangan' : 'Badan usaha' }}<span aria-hidden="true"> • </span>NPWP {{ dash(v.vendor_npwp) }}</p>
           </div>
         </div>
-        <div v-if="(canEdit && activeEditSection) || showSubmit || menuItems.length" class="pl-d-hero-side">
+        <div v-if="tampilUbah || showSubmit || menuItems.length" class="pl-d-hero-side">
           <div class="pl-d-actions">
             <Button
-              v-if="canEdit && activeEditSection"
+              v-if="tampilUbah"
               label="Ubah Data"
               icon="pi pi-pencil"
               size="small"
               outlined
-              @click="edit(activeEditSection)"
+              @click="edit(canEdit && activeEditSection ? activeEditSection : tabRevisiPertama())"
             />
             <Button v-if="showSubmit" :label="submitLabel" icon="pi pi-send" size="small" :loading="busy" @click="emit('submit')" />
             <Button v-if="menuItems.length" icon="pi pi-ellipsis-v" severity="secondary" outlined size="small" aria-label="Aksi lainnya" aria-haspopup="true" @click="(e) => menuRef?.toggle(e)" />
