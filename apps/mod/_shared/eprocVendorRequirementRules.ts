@@ -191,7 +191,7 @@ export type OnboardingEvaluation = {
 const PERIOD_SLOTS_FALLBACK = 3;
 
 /** Urutan tampilan unit agar panel mengikuti tab profil. */
-const SECTION_ORDER = ['identitas', 'ktp', 'nib', 'kbli', 'akta', 'akta_ahu', 'akta_perubahan', 'manajerial', 'pajak', 'keuangan', 'pic', 'alamat', 'pembayaran', 'pengalaman'];
+const SECTION_ORDER = ['identitas', 'ktp', 'nib', 'kbli', 'akta', 'akta_ahu', 'akta_perubahan', 'izin', 'manajerial', 'pajak', 'keuangan', 'pic', 'alamat', 'pembayaran', 'pengalaman'];
 
 /** Digit angka NPWP, tanpa tanda baca. */
 export function npwpDigits(value: unknown): string {
@@ -268,7 +268,7 @@ export function targetKelengkapanCatalog(): KelengkapanCatalogRow[] {
         catalogRow('AKTA_PERUBAHAN', 'Akta Perubahan', 'LEGAL', 'form_file', 'NONE', 'badan', false, false, true),
         catalogRow('AKTA_AHU', 'Pengesahan/Penerimaan AHU', 'LEGAL', 'form_file', 'NONE', 'badan', false, false, true),
         catalogRow('MANAJERIAL', 'Manajerial', 'LEGAL', 'form', 'NONE', 'badan', true, false, false),
-        catalogRow('IZIN', 'Izin Usaha', 'LEGAL', 'form_file', 'EXPIRY_DATE', 'semua', false, false, true),
+        catalogRow('IZIN', 'Izin Usaha', 'LEGAL', 'form_file', 'EXPIRY_DATE', 'semua', true, false, true),
         catalogRow('LAP_PAJAK', 'Laporan Pajak', 'PAJAK', 'form_file', 'PERIOD', 'badan', true, false, true, 3),
         catalogRow('LAP_KEUANGAN', 'Laporan Keuangan', 'KEUANGAN', 'form_file', 'PERIOD', 'badan', true, false, true, 3),
         catalogRow('LAP_KEUANGAN_AUDIT', 'Laporan Keuangan Audited', 'KEUANGAN', 'form_file', 'PERIOD', 'badan', true, false, true, 3),
@@ -332,6 +332,38 @@ function formUnit(row: KelengkapanCatalogRow, key: string, ok: boolean, missingL
     };
 }
 
+/** Status yang masih harus ditinjau. Penolakan sudah selesai dicek. */
+const OPEN_REVIEW = new Set(['draft', 'pending_review', 'revision_required']);
+
+/**
+ * Kelengkapan berulang minimal satu.
+ * Satu berkas mengisi slot, tetapi setiap penambahan yang belum disetujui menahan verifikasi.
+ */
+function minOneReviewedUnit(
+    row: KelengkapanCatalogRow,
+    key: string,
+    docs: KelengkapanDoc[],
+    today: string,
+    ok: (doc: KelengkapanDoc) => boolean,
+): KelengkapanUnit {
+    const live = docsForKode(row.kode, docs).filter(ok).filter((doc) => doc.reviewStatus !== 'rejected');
+    const data = live.some((doc) => docDataOk(doc, today));
+    const approved = live.some((doc) => docVerifiedOk(doc, today, row.perluReview));
+    const open = live.some((doc) => OPEN_REVIEW.has(doc.reviewStatus));
+    const verified = approved && !open;
+    return {
+        key,
+        title: row.nama,
+        filled: data ? 1 : 0,
+        total: 1,
+        verifiedFilled: verified ? 1 : 0,
+        complete: data,
+        verified,
+        critical: row.critical,
+        missing: data ? [] : [row.nama],
+    };
+}
+
 /** Unit berkas satu slot. */
 function fileUnit(
     row: KelengkapanCatalogRow,
@@ -342,7 +374,9 @@ function fileUnit(
 ): KelengkapanUnit {
     const matched = docsForKode(row.kode, docs).filter(ok);
     const data = matched.some((doc) => docDataOk(doc, today));
-    const verified = matched.some((doc) => docVerifiedOk(doc, today, row.perluReview));
+    // Versi lama yang sudah disetujui tidak menutup draf, tinjauan, atau revisi yang masih terbuka.
+    const open = matched.some((doc) => OPEN_REVIEW.has(doc.reviewStatus));
+    const verified = !open && matched.some((doc) => docVerifiedOk(doc, today, row.perluReview));
     return {
         key,
         title: row.nama,
@@ -380,7 +414,10 @@ function periodPool(groupKode: string, title: string, rows: KelengkapanCatalogRo
         matched.filter((doc) => doc.periodKey && docVerifiedOk(doc, today, perluReview)).map((doc) => doc.periodKey as string),
     );
     const filled = Math.min(slots, dataKeys.size);
-    const verifiedFilled = Math.min(slots, verifiedKeys.size);
+    const verifiedFilledRaw = Math.min(slots, verifiedKeys.size);
+    // Satu berkas periode yang masih terbuka menahan seluruh kolam, meski bulan lain sudah disetujui.
+    const open = matched.some((doc) => OPEN_REVIEW.has(doc.reviewStatus));
+    const verifiedFilled = open ? Math.min(verifiedFilledRaw, Math.max(slots - 1, 0)) : verifiedFilledRaw;
     return {
         key: groupKode === 'PAJAK' ? 'pajak' : 'keuangan',
         title,
@@ -512,6 +549,12 @@ export function evaluateOnboarding(catalog: KelengkapanCatalogRow[], facts: Kele
         }
         if (row.kode === 'AKTA_PENDIRIAN') {
             sections.push(fileUnit(row, 'akta', docs, today, (doc) => doc.hasFile || String(doc.nomor ?? '').trim() !== ''));
+            continue;
+        }
+        if (row.kode === 'IZIN') {
+            sections.push(
+                minOneReviewedUnit(row, 'izin', docs, today, (doc) => doc.hasFile || String(doc.nomor ?? '').trim() !== ''),
+            );
             continue;
         }
         sections.push(

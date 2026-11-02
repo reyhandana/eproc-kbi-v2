@@ -31,6 +31,7 @@ import RefStatusTag from './components/RefStatusTag.vue';
 import VendorLogoField from './components/VendorLogoField.vue';
 import { CURRENCY_OPTIONS, KATEGORI_OPTIONS, KLASIFIKASI_OPTIONS, ROW_TABS, TAB_ORDER } from './components/rowTabs.js';
 import { evaluateForm, validateTabStep, buildTypeCounts } from './form-rules.ts';
+import { buildAjukanVerifikasiConfirmHtml, diffVendorProfileSesi, drafBelumDiajukanChanges, hasPerubahanPenting, perluKonfirmasiBatal } from './vendorProfileEditSesiDiff.ts';
 import './vendor-profile-edit.css';
 
 // ============================================================
@@ -61,7 +62,7 @@ function writeOption(option) {
   return option;
 }
 const toast = useToast();
-const { confirm, confirmDelete } = useSwal();
+const { confirm, confirmDelete, fire } = useSwal();
 const { formatUserFacingError, formatDate, formatRupiah } = useUtils();
 const modulesStore = useModulesStore();
 
@@ -234,6 +235,15 @@ function rowsOf(tabId) {
   return all;
 }
 
+/** Catatan petugas bila versi ini diminta direvisi. */
+function catatanDiminta(doc) {
+  if (String(doc?.review_status ?? '') !== 'revision_required') return '';
+  const rev = (bundle.value?.dokumen_review ?? []).find(
+    (r) => r.vendor_dokumen_id === doc.vendor_dokumen_id && r.keputusan === 'revision',
+  );
+  return String(rev?.catatan ?? '').trim();
+}
+
 /** Opsi katalog untuk penilaian tab Akta (jenis wajib onboarding). */
 const evaluateOptions = computed(() => ({
   jenisKelengkapan: bundle.value?.jenis_kelengkapan ?? [],
@@ -271,24 +281,22 @@ const completeness = computed(() => evaluateForm(ruleValues.value, evaluateOptio
 const completenessSections = computed(() => completeness.value.sections);
 /** Selesai hanya bila setiap unit kelengkapan data sudah terisi. */
 const kelengkapanSiap = computed(() => completeness.value.configured !== false && completeness.value.canSubmit === true);
-/** Status penyedia yang sedang diubah. */
-const statusVendor = computed(() => String(bundle.value?.vendor?.vendor_status ?? ''));
-/** Penyedia mengubah data yang sudah masuk proses, bukan pengajuan pertama. */
-const penyediaEdit = computed(() => Boolean(bundle.value?.is_own_data) && !['', 'onboarding', 'draft'].includes(statusVendor.value));
-/** Label tombol selesai: staf, pengajuan pertama, atau simpan penyedia. */
-const selesaiLabel = computed(() => {
-  if (staffLangsung.value) return 'Selesai';
-  if (penyediaEdit.value) return 'Simpan';
-  return 'Ajukan Verifikasi';
-});
+/** Label tombol selesai: staf menutup form; penyedia mengajukan verifikasi. */
+const selesaiLabel = computed(() => (staffLangsung.value ? 'Selesai' : 'Ajukan Verifikasi'));
 /** Pengajuan hanya dari Ajukan Verifikasi, bukan dari Simpan atau Simpan & Lanjutkan. */
-const selesaiMengajukan = computed(() => selesaiLabel.value === 'Ajukan Verifikasi');
+const selesaiMengajukan = computed(() => !staffLangsung.value);
+/** Vendor_id sesi untuk snapshot perubahan (baseline tidak di-reset tiap reload). */
+const sesiVendorKey = ref('');
+/** Snapshot isian saat formulir dibuka untuk ringkasan konfirmasi ajukan. */
+const sesiBaseline = ref(null);
 /** Jejak isian terakhir yang selaras dengan server. */
 const savedFp = ref('');
 /** Jejak baru dibandingkan setelah data termuat. */
 const jejakSiap = ref(false);
 /** Perubahan pada sesi ini sudah ditulis ke server. */
 const perubahanTersimpan = ref(false);
+/** Baris yang dibuat pada sesi ini. Batal yang dikonfirmasi menghapusnya. */
+const tandaSesi = ref({ baru: [] });
 /** Sidik isian yang belum tentu tersimpan (identitas, alamat, NIB, KTP, KBLI). */
 function formFingerprint() {
   return JSON.stringify({
@@ -324,8 +332,51 @@ function markClean() {
 }
 /** Ada isian di layar yang belum ditulis ke server. */
 const adaPerubahanBelumSimpan = computed(() => jejakSiap.value && formFingerprint() !== savedFp.value);
-/** Ajukan Verifikasi hanya setelah perubahan tersimpan dan tidak ada isian baru. */
-const ajukanAktif = computed(() => perubahanTersimpan.value && !adaPerubahanBelumSimpan.value);
+/** Data penting (nama, NPWP, NIB, izin, pengurus, dan sejenisnya) berubah sejak formulir dibuka. */
+const adaPerubahanPenting = computed(() => hasPerubahanPenting(sesiBaseline.value, buildSnapshotToken()));
+/** Berkas draf atau revisi yang belum dikirim, termasuk setelah form ditutup lalu dibuka lagi. */
+const drafMenunggu = computed(() => drafBelumDiajukanChanges(bundle.value?.dokumen));
+/** Ajukan Verifikasi aktif bila kelengkapan lengkap, isian sudah disimpan, dan ada perubahan atau draf yang belum diajukan. */
+const ajukanAktif = computed(() => kelengkapanSiap.value && !adaPerubahanBelumSimpan.value && (adaPerubahanPenting.value || drafMenunggu.value.length > 0));
+/** Alasan tombol Ajukan Verifikasi belum bisa diklik. */
+const ajukanTitle = computed(() => {
+  if (!selesaiMengajukan.value || ajukanAktif.value) return '';
+  if (adaPerubahanBelumSimpan.value) return 'Simpan perubahan terlebih dahulu.';
+  if (!adaPerubahanPenting.value && drafMenunggu.value.length === 0) return 'Ajukan Verifikasi aktif bila ada draf yang belum diajukan, atau data penting sudah diubah dan disimpan.';
+  return 'Lengkapi kelengkapan data terlebih dahulu.';
+});
+/** Token ringkas isian tersimpan untuk diff sesi. */
+function buildSnapshotToken() {
+  return {
+    vendor_nama: String(form.vendor_nama ?? '').trim(),
+    vendor_npwp: String(form.vendor_npwp ?? '').trim(),
+    vendor_email: String(form.vendor_email ?? '').trim(),
+    vendor_telp: String(form.vendor_telp ?? '').trim(),
+    vendor_tipe: form.vendor_tipe,
+    vendor_pkp: Boolean(form.vendor_pkp),
+    vendor_kategori: [...form.vendor_kategori].sort().join('|'),
+    alamat_kantor: String(alamat.kantor.jalan ?? '').trim(),
+    alamat_gudang: String(alamat.gudang.jalan ?? '').trim(),
+    kbli: [...kbliList.value].sort().join(','),
+    nib_nomor: String(nibForm.vendor_dokumen_nomor ?? '').trim(),
+    ktp_nomor: String(ktpForm.vendor_dokumen_nomor ?? '').replace(/\D/g, ''),
+    pic_jumlah: rowsOf('pic').length,
+    izin_jumlah: rowsOf('izin').length,
+    akta_jumlah: rowsOf('akta').length,
+    manajerial_jumlah: rowsOf('manajerial').length,
+    pajak_jumlah: rowsOf('pajak').length,
+    keuangan_jumlah: rowsOf('keuangan').length,
+    bank_jumlah: rowsOf('pembayaran').length,
+    pengalaman_jumlah: rowsOf('pengalaman').length,
+    dokumen_jumlah: (bundle.value?.dokumen ?? []).length,
+  };
+}
+/** Ambil baseline perubahan sesi sekali, saat formulir pertama kali siap. */
+function captureSesiBaselineIfNew() {
+  if (sesiBaseline.value) return;
+  sesiVendorKey.value = String(vendorId.value ?? '').trim() || 'baru';
+  sesiBaseline.value = buildSnapshotToken();
+}
 
 /** Baris panel Ringkasan live. */
 const summaryRows = computed(() => [
@@ -443,6 +494,77 @@ function closeForm() {
   if (tabId) modulesStore.closeTab(tabId);
 }
 
+/** Kosongkan penanda sesi tanpa menghapus data yang sudah disimpan. */
+function lepasTandaSesi() {
+  if (sesiBaseline.value) {
+    sesiBaseline.value = { ...sesiBaseline.value, kbli: [...kbliList.value].sort().join(',') };
+  }
+  tandaSesi.value = { baru: [] };
+}
+
+/** Catat baris baru agar Batal bisa mereset unggahan yang belum disimpan. */
+function catatBaruSesi(entity, pk, id) {
+  const key = String(id ?? '').trim();
+  if (!key) return;
+  if (tandaSesi.value.baru.some((item) => item.id === key)) return;
+  tandaSesi.value = { baru: [...tandaSesi.value.baru, { entity, pk, id: key }] };
+}
+
+/** Hapus baris baru sesi dan kembalikan KBLI bila belum dikunci lewat Simpan. */
+async function resetTandaSesi() {
+  const items = [...tandaSesi.value.baru];
+  for (const item of items) {
+    try {
+      await module(MODULE_ID, writeOption(item.entity), 'delete', {
+        vendor_id: vendorId.value,
+        [item.pk]: item.id,
+      });
+    } catch (e) {
+      toast.error(formatUserFacingError(e));
+    }
+  }
+  const awal = String(sesiBaseline.value?.kbli ?? '');
+  const kini = [...kbliList.value].sort().join(',');
+  if (sesiBaseline.value && awal !== kini) {
+    try {
+      await module(MODULE_ID, writeOption('vendor'), 'update', {
+        vendor_id: vendorId.value,
+        vendor_kbli: awal.split(',').filter(Boolean),
+      });
+    } catch (e) {
+      toast.error(formatUserFacingError(e));
+    }
+  }
+  lepasTandaSesi();
+}
+
+/** Batal: konfirmasi bila ada isian atau unggahan sesi yang belum disimpan. */
+async function mintaBatal() {
+  const kbliAwal = String(sesiBaseline.value?.kbli ?? '');
+  const kbliKini = [...kbliList.value].sort().join(',');
+  const perlu = perluKonfirmasiBatal({
+    formKotor: adaPerubahanBelumSimpan.value,
+    dialogTerbuka: rowDialog.visible,
+    kbliBerubah: Boolean(sesiBaseline.value) && kbliAwal !== kbliKini,
+    tanda: tandaSesi.value,
+  });
+  if (perlu) {
+    const ok = await confirm(
+      'Batalkan perubahan?',
+      'Data yang diubah atau diunggah dan belum disimpan akan direset.',
+      'Ya, reset',
+    );
+    if (!ok) return;
+    saving.value = true;
+    try {
+      await resetTandaSesi();
+    } finally {
+      saving.value = false;
+    }
+  }
+  closeForm();
+}
+
 /** Beritahu modul daftar agar memuat ulang (dan membuka detail bila diminta). */
 function notifySaved(openDetail) {
   window.dispatchEvent(new CustomEvent('fw:vendor-profile-saved', { detail: { vendor_id: vendorId.value, open_detail: openDetail } }));
@@ -538,6 +660,7 @@ function applyBundle(b) {
   syncNibForm();
   syncKtpForm();
   markClean();
+  captureSesiBaselineIfNew();
 }
 
 /** Muat isian form NIB dari baris dokumen pertama (satu NIB per penyedia). */
@@ -598,6 +721,7 @@ async function boot() {
     } else if (String(props.payload?.mode ?? '') === 'create') {
       activeTab.value = 'identitas';
       markClean();
+      captureSesiBaselineIfNew();
     }
   } catch (e) {
     pageError.value = formatUserFacingError(e);
@@ -637,7 +761,7 @@ async function persist() {
   }
   saving.value = true;
   try {
-    /** Pembaruan (bukan penyedia baru) yang boleh menurunkan status. */
+    /** Pembaruan profil yang sudah punya id, bukan penyedia baru. */
     const existed = Boolean(vendorId.value);
     if (!vendorId.value) {
       const canInsert = staffLangsung.value || String(props.payload?.mode ?? '') === 'create';
@@ -657,19 +781,12 @@ async function persist() {
     if (vendorId.value) {
       await module(MODULE_ID, writeOption('vendor_alamat'), 'save', { vendor_id: vendorId.value, alamat: { kantor: alamat.kantor, gudang: alamat.gudang } });
     }
-    /** Hasil simpan: status turun bila identitas wajib berubah. */
-    let demoted = false;
-    /** Pesan server bila status masuk proses verifikasi. */
-    let demoteMessage = '';
     if (vendorId.value && existed) {
-      const res = await module(MODULE_ID, writeOption('vendor'), 'update', { ...identitasPayload(), vendor_id: vendorId.value });
-      const out = res?.result?.result ?? res?.result ?? res;
-      demoted = String(out?.vendor_status ?? '') === 'pending';
-      demoteMessage = String(res?.message ?? '').trim();
+      await module(MODULE_ID, writeOption('vendor'), 'update', { ...identitasPayload(), vendor_id: vendorId.value });
     }
     if (vendorId.value) await reload();
     notifySaved(false);
-    return { demoted, message: demoteMessage };
+    return true;
   } catch (e) {
     showFormError(formatUserFacingError(e));
     return false;
@@ -691,8 +808,29 @@ function pesanKelengkapanBelum() {
   return `Lengkapi dulu: ${missing.join(', ')}.`;
 }
 
+/** Konfirmasi ajukan verifikasi dengan ringkasan perubahan sesi. */
+async function confirmAjukanVerifikasi() {
+  const changes = [
+    ...diffVendorProfileSesi(sesiBaseline.value, buildSnapshotToken()),
+    ...drafMenunggu.value,
+  ];
+  const html = buildAjukanVerifikasiConfirmHtml(changes);
+  const result = await fire({
+    title: 'Ajukan Verifikasi?',
+    html: `<p class="ve-ajukan-lead">Periksa data yang berubah sebelum mengirim peninjauan.</p>${html}`,
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'Ya, Ajukan',
+    cancelButtonText: 'Batal',
+    focusCancel: true,
+    customClass: { htmlContainer: 've-ajukan-swal' },
+  });
+  return Boolean(result.isConfirmed);
+}
+
 /** Ajukan peninjauan setelah data wajib lengkap. */
 async function ajukanPeninjauan() {
+  if (!(await confirmAjukanVerifikasi())) return false;
   saving.value = true;
   try {
     const res = await module(MODULE_ID, 'vendor', 'submit', { vendor_id: vendorId.value });
@@ -727,10 +865,6 @@ async function saveCurrentTab(tabId, validate) {
   if (tabNeedsPersist(tabId) || !vendorId.value) {
     const saved = await persist();
     if (!saved) return false;
-    if (saved.demoted) {
-      toast.success(saved.message || 'Profil diperbarui. Karena data kritis berubah, penyedia masuk proses verifikasi.');
-      return 'demoted';
-    }
   }
   return true;
 }
@@ -747,7 +881,7 @@ async function handleSave(mode) {
       return;
     }
     if (wasDirty) perubahanTersimpan.value = true;
-    if (saved === 'demoted') return;
+    lepasTandaSesi();
     toast.success('Data penyedia disimpan.');
     return;
   }
@@ -762,7 +896,7 @@ async function handleSave(mode) {
     const saved = await saveCurrentTab(tabId, true);
     if (!saved) return;
     if (wasDirty) perubahanTersimpan.value = true;
-    if (saved === 'demoted') return;
+    lepasTandaSesi();
     toast.success('Disimpan. Lanjut ke tab berikutnya.');
     stepTab(1);
     return;
@@ -773,22 +907,17 @@ async function handleSave(mode) {
   }
   if (selesaiMengajukan.value) {
     if (!ajukanAktif.value) {
-      showFormError(adaPerubahanBelumSimpan.value
-        ? 'Simpan perubahan terlebih dahulu.'
-        : 'Ubah data lalu simpan sebelum mengajukan.');
+      showFormError(ajukanTitle.value || pesanKelengkapanBelum());
       return;
     }
     if (!(await ajukanPeninjauan())) return;
   } else {
     const saved = await saveCurrentTab(tabId, true);
     if (!saved) return;
-    if (saved === 'demoted') {
-      notifySaved(false);
-      return;
-    }
     toast.success('Profil penyedia disimpan.');
   }
   notifySaved(true);
+  lepasTandaSesi();
   closeForm();
   await modulesStore.openModule('vendor-profile');
 }
@@ -809,27 +938,8 @@ function buildDialogValues(def, row) {
   return values;
 }
 
-/** Penyedia Aktif yang mengubah datanya sendiri (kebijakan: data kritis → verifikasi ulang). */
-const activeOwnVendor = computed(() => Boolean(bundle.value?.is_own_data) && bundle.value?.vendor?.vendor_status === 'active');
-
-/** Buka dialog tambah/ubah baris; penyedia Aktif diminta konfirmasi dulu untuk tab data kritis. */
-async function openRowDialog(tabId, row = null) {
-  if (!staffLangsung.value && activeOwnVendor.value && tabId === 'manajerial') {
-    const ok = await confirm(
-      'Ubah data legalitas?',
-      'Mengubah data pengurus mengubah status penyedia menjadi Proses Verifikasi. Penyedia belum dapat mengikuti pengadaan sampai diverifikasi ulang.',
-      'Ya, lanjutkan',
-    );
-    if (!ok) return;
-  }
-  if (!staffLangsung.value && activeOwnVendor.value && ['nib', 'ktp', 'izin', 'pajak', 'keuangan'].includes(tabId)) {
-    if (!(await confirmDocMutation(tabId))) return;
-  }
-  openRowDialogNow(tabId, row);
-}
-
 /** Buka dialog tambah/ubah baris pada tab. */
-function openRowDialogNow(tabId, row = null) {
+function openRowDialog(tabId, row = null) {
   const def = ROW_TABS[tabId];
   rowDialog.tab = tabId;
   rowDialog.editing = row;
@@ -870,6 +980,10 @@ async function saveRow() {
   saving.value = true;
   try {
     const res = await module(MODULE_ID, writeOption(def.entity), rowDialog.editing ? 'update' : 'insert', payload);
+    const hasil = res?.result?.result ?? res?.result ?? {};
+    const idBaru = String(hasil?.[def.pk] ?? '').trim();
+    const idLama = String(rowDialog.editing?.[def.pk] ?? '').trim();
+    if (idBaru && idBaru !== idLama) catatBaruSesi(def.entity, def.pk, idBaru);
     toast.success(res?.message || 'Tersimpan.');
     rowDialog.visible = false;
     perubahanTersimpan.value = true;
@@ -890,6 +1004,7 @@ async function removeRow(tabId, row) {
   try {
     const res = await module(MODULE_ID, writeOption(def.entity), 'delete', { vendor_id: vendorId.value, [def.pk]: row[def.pk] });
     toast.success(res?.message || 'Dihapus.');
+    tandaSesi.value = { baru: tandaSesi.value.baru.filter((item) => item.id !== String(row[def.pk] ?? '')) };
     perubahanTersimpan.value = true;
     await reload();
     notifySaved(false);
@@ -977,17 +1092,6 @@ async function removeKbli(kode) {
   await saveKbli(kbliList.value.filter((k) => k !== kode));
 }
 
-/** Konfirmasi penyedia aktif sebelum mutasi dokumen legalitas. */
-async function confirmDocMutation(tabId) {
-  if (staffLangsung.value || !activeOwnVendor.value) return true;
-  if (!['nib', 'ktp', 'izin', 'pajak', 'keuangan'].includes(tabId)) return true;
-  return confirm(
-    'Simpan versi baru?',
-    'Penyedia tetap aktif. Versi baru menunggu tinjauan. Versi yang sudah disetujui tetap berlaku sampai versi baru disetujui.',
-    'Ya, lanjutkan',
-  );
-}
-
 /** Unggah berkas NIB ke storage (satu berkas). */
 async function onNibUpload(file) {
   if (!vendorId.value) {
@@ -1048,7 +1152,6 @@ async function saveNib(options = {}) {
     return false;
   }
   if (!enforce && !nomor && !nibDocId.value && !String(nibForm.vendor_dokumen_url ?? '').trim()) return true;
-  if (!(await confirmDocMutation('nib'))) return false;
   const def = ROW_TABS.nib;
   const payload = {
     vendor_id: vendorId.value,
@@ -1152,7 +1255,6 @@ async function saveKtp(options = {}) {
     return false;
   }
   if (!enforce && !adaNomor && !ktpDocId.value && !String(ktpForm.vendor_dokumen_url ?? '').trim()) return true;
-  if (!(await confirmDocMutation('ktp'))) return false;
   const def = ROW_TABS.ktp;
   const payload = {
     vendor_id: vendorId.value,
@@ -1231,7 +1333,10 @@ watch(
   async (next, prev) => {
     const id = String(next ?? '').trim();
     if (!id || id === String(prev ?? '').trim() || id === String(vendorId.value ?? '')) return;
+    sesiVendorKey.value = '';
+    sesiBaseline.value = null;
     perubahanTersimpan.value = false;
+    lepasTandaSesi();
     vendorId.value = id;
     await reload();
     applyInitialTab();
@@ -1403,6 +1508,7 @@ watch(
                 <h2 class="pld-card-title m-0"><i class="pi pi-id-card" aria-hidden="true"></i>Nomor Induk Berusaha</h2>
                 <span v-if="nibDocId && rowsOf('nib')[0]?.review_status" class="drc-status-tag" :class="`drc-status-tag--${reviewStatusTone(rowsOf('nib')[0].review_status)}`">{{ reviewStatusLabel(rowsOf('nib')[0].review_status) }}</span>
               </div>
+              <p v-if="catatanDiminta(rowsOf('nib')[0])" class="pld-hint ve-revisi-note">Catatan petugas: {{ catatanDiminta(rowsOf('nib')[0]) }}</p>
               <Message v-if="nibFormError" severity="error" :closable="false" class="ve-nib-form-msg">{{ nibFormError }}</Message>
               <div class="pld-fields pld-fields--2">
                 <div class="pld-field">
@@ -1493,6 +1599,7 @@ watch(
                 <h2 class="pld-card-title m-0"><i class="pi pi-id-card" aria-hidden="true"></i>Kartu Tanda Penduduk</h2>
                 <span v-if="ktpDocId && rowsOf('ktp')[0]?.review_status" class="drc-status-tag" :class="`drc-status-tag--${reviewStatusTone(rowsOf('ktp')[0].review_status)}`">{{ reviewStatusLabel(rowsOf('ktp')[0].review_status) }}</span>
               </div>
+              <p v-if="catatanDiminta(rowsOf('ktp')[0])" class="pld-hint ve-revisi-note">Catatan petugas: {{ catatanDiminta(rowsOf('ktp')[0]) }}</p>
               <Message v-if="ktpFormError" severity="error" :closable="false" class="ve-nib-form-msg">{{ ktpFormError }}</Message>
               <div class="pld-fields pld-fields--2">
                 <div class="pld-field pld-span-2">
@@ -1561,6 +1668,7 @@ watch(
                   <Column v-if="activeRowTab.kategori" header="Status">
                     <template #body="{ data }">
                       <span class="pl-name">{{ reviewStatusLabel(data.review_status) }}</span>
+                      <small v-if="catatanDiminta(data)" class="pld-hint ve-revisi-note">Catatan petugas: {{ catatanDiminta(data) }}</small>
                     </template>
                   </Column>
                   <Column header="Aksi" style="width: 8rem">
@@ -1637,22 +1745,24 @@ watch(
 
     <!-- ── Footer aksi ── -->
     <footer class="re-footer">
-      <Button label="Batal" severity="secondary" outlined size="small" @click="closeForm" />
       <Button v-if="tabs.findIndex((t) => t.id === activeTab) > 0" label="Sebelumnya" icon="pi pi-arrow-left" severity="secondary" text size="small" @click="stepTab(-1)" />
       <Button v-if="tabs.findIndex((t) => t.id === activeTab) < tabs.length - 1" label="Berikutnya" icon="pi pi-arrow-right" icon-pos="right" severity="secondary" text size="small" @click="stepTab(1)" />
       <span class="re-footer-spacer"></span>
-      <Button v-if="editable" label="Simpan Draft" icon="pi pi-file" outlined size="small" :loading="saving" :disabled="loading" @click="handleSave('draft')" />
-      <Button v-if="editable && !isLastTab" label="Simpan & Lanjutkan" icon="pi pi-arrow-right" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
-      <Button
-        v-if="editable && kelengkapanSiap"
-        :label="selesaiLabel"
-        icon="pi pi-check"
-        size="small"
-        :loading="saving"
-        :disabled="loading || (selesaiMengajukan && !ajukanAktif)"
-        :title="selesaiMengajukan && !ajukanAktif ? 'Ubah data lalu simpan sebelum mengajukan.' : ''"
-        @click="handleSave('selesai')"
-      />
+      <div class="re-footer-actions">
+        <Button label="Batal" severity="secondary" outlined size="small" @click="mintaBatal" />
+        <Button v-if="editable" label="Simpan Draft" icon="pi pi-file" outlined size="small" :loading="saving" :disabled="loading" @click="handleSave('draft')" />
+        <Button v-if="editable && !isLastTab" label="Simpan & Lanjutkan" icon="pi pi-arrow-right" size="small" :loading="saving" :disabled="loading" @click="handleSave('lanjut')" />
+        <Button
+          v-if="editable && kelengkapanSiap"
+          :label="selesaiLabel"
+          icon="pi pi-check"
+          size="small"
+          :loading="saving"
+          :disabled="loading || (selesaiMengajukan && !ajukanAktif)"
+          :title="ajukanTitle"
+          @click="handleSave('selesai')"
+        />
+      </div>
     </footer>
 
     <!-- ── Dialog baris (tambah / ubah) — standar AppFormDialog ── -->

@@ -30,7 +30,7 @@ const REVIEW_LABEL = {
   draft: 'Draf',
   pending_review: 'Menunggu tinjauan',
   approved: 'Disetujui',
-  revision_required: 'Perlu revisi',
+  revision_required: 'Diminta Revisi',
   rejected: 'Ditolak',
 };
 
@@ -62,7 +62,7 @@ const props = defineProps({
 const { module } = useApi();
 const toast = useToast();
 const { confirm } = useSwal();
-const { formatUserFacingError } = useUtils();
+const { formatUserFacingError, formatDate } = useUtils();
 const auth = useAuthStore();
 const modulesStore = useModulesStore();
 
@@ -135,10 +135,10 @@ watch(jenisList, (rows) => {
   reviewQueueIds.value = [...ids];
 }, { immediate: true });
 
-/** Hanya jenis yang menunggu persetujuan, plus yang disetujui pada sesi ini. */
+/** Jenis yang menunggu, yang diminta revisi, plus yang disetujui pada sesi ini. */
 const visibleJenis = computed(() => jenisList.value.filter((item) => {
   const status = listStatusOf(item);
-  if (status === 'pending_review') return true;
+  if (status === 'pending_review' || status === 'revision_required') return true;
   return status === 'approved' && reviewQueueIds.value.includes(item.vendor_requirement_type_id);
 }));
 /** Jenis yang sedang dibuka. */
@@ -215,6 +215,18 @@ function reviewLabel(status) {
   return REVIEW_LABEL[status] || 'Belum ada berkas';
 }
 
+/** Baris keterangan unggah: nama pengunggah dan waktu berkas yang ditinjau. */
+function unggahLabel(item) {
+  const doc = item?.current;
+  if (!doc) return '';
+  const nama = String(doc.uploader_nama ?? '').trim();
+  const waktu = doc.created_at ? formatDate(doc.created_at, 'DM3Y_JAM') : '';
+  if (!nama && !waktu) return '';
+  if (!nama) return waktu;
+  if (!waktu) return `Diunggah oleh ${nama}`;
+  return `Diunggah oleh ${nama} · ${waktu}`;
+}
+
 /** Riwayat satu versi. */
 function reviewsFor(id) {
   return (detail.value?.reviews ?? []).filter((r) => r.vendor_dokumen_id === id);
@@ -253,6 +265,8 @@ const verifikasi = computed(() => {
 const kelengkapan = computed(() => Number(detail.value?.kelengkapan?.percent ?? 0));
 /** Penyedia sudah berstatus aktif. */
 const sudahAktif = computed(() => String(vendor.value.vendor_status ?? '') === 'active');
+/** Keterangan boleh diisi hanya saat tombol Aktifkan vendor aktif. */
+const bolehIsiAktivasi = computed(() => verifikasi.value.bolehAktifkan && !sudahAktif.value);
 
 /** Keterangan aktivasi yang diisi reviewer pada sesi ini. */
 const finalNote = ref('');
@@ -274,7 +288,10 @@ async function aktifkanVendor() {
       catatan: finalNote.value.trim(),
     });
     toast.success(res.message || 'Penyedia diaktifkan.');
-    await load();
+    const tabId = modulesStore.activeTab;
+    window.dispatchEvent(new CustomEvent('fw:vendor-activated', { detail: { vendor_id: vendorId.value } }));
+    await modulesStore.openModule('vendor-approval');
+    if (tabId) modulesStore.closeTab(tabId);
   } catch (e) {
     toast.error(formatUserFacingError(e));
   } finally {
@@ -402,15 +419,7 @@ watch(vendorId, () => {
             <div class="vce-identity-head">
               <h2 id="vce-identity-title" class="vce-card-title">Identitas penyedia</h2>
               <span v-if="identityChanged && !identityComplete" class="drc-status-tag drc-status-tag--wait">Ada perubahan</span>
-              <span v-if="identityComplete && (identityChanged || isOnboardingReview)" class="drc-status-tag drc-status-tag--ok">Disetujui</span>
-              <Button
-                v-else-if="identityChanged || isOnboardingReview"
-                label="Setujui"
-                icon="pi pi-check"
-                size="small"
-                :loading="markingIdentity"
-                @click="markIdentity"
-              />
+              <span v-else-if="identityComplete && (identityChanged || isOnboardingReview)" class="drc-status-tag drc-status-tag--ok">Disetujui</span>
             </div>
             <dl class="vce-dl vce-dl--stack">
               <template v-for="row in identityFields" :key="row.label">
@@ -426,6 +435,15 @@ watch(vendorId, () => {
                 </dd>
               </template>
             </dl>
+            <div v-if="!identityComplete && (identityChanged || isOnboardingReview)" class="vce-identity-foot">
+              <Button
+                label="Setujui"
+                icon="pi pi-check"
+                size="small"
+                :loading="markingIdentity"
+                @click="markIdentity"
+              />
+            </div>
           </section>
 
           <section class="vce-card vce-progress" aria-labelledby="vce-progress-title">
@@ -456,7 +474,7 @@ watch(vendorId, () => {
 
         <section v-if="visibleJenis.length" class="vce-card vce-workspace">
           <aside class="vce-side">
-            <h2 class="vce-side-title">Jenis kelengkapan</h2>
+            <h2 class="vce-side-title">Review dokumen</h2>
             <ul class="vce-list">
               <li v-for="item in visibleJenis" :key="item.vendor_requirement_type_id">
                 <button
@@ -466,10 +484,11 @@ watch(vendorId, () => {
                   @click="selectedId = item.vendor_requirement_type_id"
                 >
                   <span class="vce-item-line">
-                    <span>{{ item.nama }}</span>
+                    <span class="vce-item-title">{{ item.nama }}</span>
                     <span v-if="item.penanda" class="vce-penanda">{{ item.penanda }}</span>
+                    <span class="vce-item-badge drc-status-tag" :class="`drc-status-tag--${reviewTone(listStatusOf(item))}`">{{ reviewLabel(listStatusOf(item)) }}</span>
                   </span>
-                  <small>{{ item.group_nama || item.kode }} · {{ reviewLabel(item.list_status || item.current?.review_status) }}</small>
+                  <small v-if="unggahLabel(item)" class="vce-item-upload">{{ unggahLabel(item) }}</small>
                 </button>
               </li>
             </ul>
@@ -547,6 +566,7 @@ watch(vendorId, () => {
               auto-resize
               maxlength="2000"
               placeholder="Ringkas hasil pemeriksaan, bila perlu."
+              :disabled="!bolehIsiAktivasi"
             />
             <p class="vce-final-count">{{ String(finalNote || '').length }}/2000</p>
           </div>
@@ -556,7 +576,7 @@ watch(vendorId, () => {
               icon="pi pi-check"
               size="small"
               :loading="savingFinal"
-              :disabled="!verifikasi.bolehAktifkan || sudahAktif"
+              :disabled="!bolehIsiAktivasi"
               @click="aktifkanVendor"
             />
           </div>

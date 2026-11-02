@@ -1,5 +1,40 @@
 # Changelog: vendor-compliance-edit
 
+## 2026-11-02 — baris revisi tetap di daftar
+
+### Changed
+- Jenis yang diminta revisi tetap tampil di Review dokumen dengan lencana Diminta Revisi.
+- Aktifkan vendor tertahan bila masih ada berkas draf, menunggu tinjauan, atau diminta revisi, meskipun versi lama jenis itu sudah disetujui.
+
+## 2026-11-02 — keterangan unggah di daftar jenis
+
+### Changed
+- Status jenis kelengkapan tampil sebagai lencana di kanan judul.
+- Di bawah judul tertulis pengunggah dan waktu unggah.
+- Judul daftar diubah menjadi Review dokumen. Nama kelompok kelengkapan tidak ditampilkan.
+
+## 2026-11-02 — izin wajib dan penambahan ditinjau
+
+### Changed
+- Izin usaha masuk kelengkapan wajib, minimal satu.
+- Izin tambahan yang belum disetujui menahan persen terverifikasi dan tombol Aktifkan vendor.
+- Daftar jenis menampilkan izin yang menunggu tinjauan meskipun izin lain pada jenis yang sama sudah disetujui.
+
+## 2026-11-02 — kembali ke antrean setelah aktivasi
+
+### Changed
+- Setelah Aktifkan vendor berhasil, tab tinjauan ditutup dan kembali ke Onboarding Vendor. Daftar antrean dimuat ulang.
+
+## 2026-11-02 — letak setujui identitas
+
+### Changed
+- Lencana Ada perubahan berada di kanan atas kartu identitas. Tombol Setujui berada di kanan bawah.
+
+## 2026-11-02 — keterangan ikut tombol aktivasi
+
+### Changed
+- Isian Keterangan pada kartu Aktivasi penyedia nonaktif selama tombol Aktifkan vendor nonaktif.
+
 ## 2026-10-31 — catatan aktivasi per sesi
 
 ### Fixed

@@ -1,5 +1,11 @@
 # Changelog: penyedia-data
 
+## 2026-11-02
+
+### Changed
+
+- Simpan data penyedia tidak menurunkan status. Proses Verifikasi hanya setelah Ajukan Verifikasi.
+
 ## 2026-10-30
 
 ### Changed

@@ -1,5 +1,49 @@
 # Changelog: vendor-profile-edit
 
+## 2026-11-02 — catatan revisi di dokumen
+
+### Changed
+- Status berkas yang dikembalikan petugas berbunyi Diminta Revisi. Catatan petugas tampil di tab NIB, KTP, dan tabel dokumen.
+
+## 2026-11-02 — draf tetap mengaktifkan ajukan
+
+### Changed
+- Ajukan Verifikasi tetap aktif bila masih ada berkas draf atau revisi yang belum diajukan, termasuk setelah Batal lalu form dibuka lagi.
+- Batal menanyakan konfirmasi bila ada isian atau unggahan sesi yang belum disimpan. Data baru sesi itu dihapus bila pengguna memilih reset.
+
+## 2026-11-02 — izin wajib minimal satu
+
+### Changed
+- Izin usaha dihitung sebagai kelengkapan wajib. Satu izin mengisi slot, tetapi setiap penambahan yang belum disetujui menahan verifikasi.
+
+## 2026-11-02 — izin mengaktifkan ajukan
+
+### Changed
+- Penambahan atau pengurangan izin yang sudah tersimpan mengaktifkan Ajukan Verifikasi, sama seperti akta dan pengurus.
+
+## 2026-11-02 — tambah izin tanpa konfirmasi versi
+
+### Changed
+- Tambah atau ubah izin, NIB, KTP, pajak, keuangan, dan pengurus tidak lagi menampilkan konfirmasi sebelum formulir terbuka. Status tetap berubah hanya lewat Ajukan Verifikasi.
+
+## 2026-11-02 — ajukan hanya bila data penting berubah
+
+### Changed
+- Ajukan Verifikasi nonaktif bila nama, NPWP, tipe, PKP, KBLI, NIB, KTP, izin, akta, atau pengurus tidak berubah sejak formulir dibuka.
+- Tombol Batal berada satu grup dengan Simpan Draft, Simpan & Lanjutkan, dan Ajukan Verifikasi.
+
+## 2026-11-02 — status hanya lewat ajukan
+
+### Changed
+- Simpan Draft dan Simpan & Lanjutkan tidak lagi menurunkan penyedia aktif ke Proses Verifikasi, termasuk saat identitas wajib atau pengurus berubah.
+- Status Proses Verifikasi hanya berubah lewat tombol Ajukan Verifikasi.
+
+## 2026-11-01 — konfirmasi ajukan verifikasi
+
+### Changed
+- Tombol penyedia kembali **Ajukan Verifikasi** (bukan Simpan). Aktif bila kelengkapan lengkap dan tidak ada isian belum disimpan.
+- Sebelum mengirim pengajuan, dialog konfirmasi menampilkan daftar data yang berubah sejak formulir dibuka.
+
 ## 2026-11-01 — draf, lanjutkan, dan ajukan
 
 ### Changed

@@ -33,7 +33,7 @@ const props = defineProps({
   /** Label breadcrumb terakhir. */
   breadcrumbCurrent: { type: String, default: '' },
 });
-const emit = defineEmits(['view', 'error']);
+const emit = defineEmits(['view', 'review', 'error']);
 
 // ============================================================
 // COMPOSABLES
@@ -92,6 +92,11 @@ const kategoriSelect = computed(() => [
 ]);
 /** Jumlah semua tugas (seluruh status). */
 const jumlahSemua = computed(() => Object.values(counts.value).reduce((a, b) => a + Number(b), 0));
+/** Status yang tampil sebagai Proses Verifikasi. */
+function isProsesVerifikasi(status) {
+  const s = String(status ?? '');
+  return s === 'pending' || s === 'rejected';
+}
 /** Opsi status antrean onboarding. */
 const statusSelect = [
   { label: 'Semua', value: 'semua' },
@@ -419,11 +424,14 @@ defineExpose({ reload: loadRows });
               </span>
             </template>
           </Column>
-          <Column header="Aksi" style="width: 4rem">
+          <Column header="Aksi" style="width: 5.5rem">
             <template #body="{ data }">
               <div class="pl-actions">
-                <button type="button" class="pl-icon-btn" aria-label="Lihat profil penyedia" @click="emit('view', data)">
+                <button type="button" class="pl-icon-btn" aria-label="Lihat profil penyedia" title="Lihat profil" @click="emit('view', data)">
                   <i class="pi pi-eye" aria-hidden="true"></i>
+                </button>
+                <button v-if="isProsesVerifikasi(data.vendor_status)" type="button" class="pl-icon-btn" aria-label="Tinjau" title="Tinjau" @click="emit('review', data)">
+                  <i class="pi pi-check-square" aria-hidden="true"></i>
                 </button>
               </div>
             </template>

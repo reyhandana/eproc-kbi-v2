@@ -34,7 +34,7 @@ Tombol **Registrasi Vendor** di halaman login membuka dialog (standar `AppFormDi
 
 ## Pembaruan data oleh penyedia (2026-10-05)
 
-Penyedia memperbarui datanya lewat modul `penyedia-data` (lihat `docs/modules/penyedia-data/SPEC.md`). Penyedia **Aktif** boleh mengubah: kontak, alamat, PIC, rekening, pengalaman, logo/KOP langsung; perubahan **data kritis** (nama, NPWP, tipe, KBLI, NIB/izin/akta, manajerial, berkas dokumen) mengembalikan status ke Draft untuk diverifikasi ulang.
+Penyedia memperbarui datanya lewat modul `penyedia-data` (lihat `docs/modules/penyedia-data/SPEC.md`). Penyedia **Aktif** boleh mengubah data, termasuk identitas wajib dan pengurus. Simpan tidak mengubah status. Status **Proses Verifikasi** hanya setelah **Ajukan Verifikasi**.
 
 ## Flow
 

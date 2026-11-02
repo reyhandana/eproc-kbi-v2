@@ -383,6 +383,21 @@ html[data-theme='dark'] .pld-doc-warn span {
 .module-vendor-profile-edit .pld-hint { display: block; margin-top: 0.3rem; color: var(--drc-text-muted); }
 .module-vendor-profile-edit .re-loading { display: flex; justify-content: center; padding: 2rem; }
 .module-vendor-profile-edit .re-footer-spacer { flex: 1 1 8rem; }
+.module-vendor-profile-edit .re-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Dialog konfirmasi ajukan verifikasi (SweetAlert, di luar root modul) */
+.ve-ajukan-swal { text-align: left; font-size: var(--fw-font-size-md, 0.875rem); }
+.ve-ajukan-swal .ve-ajukan-lead { margin: 0 0 0.75rem; color: var(--fw-text-muted, #64748b); }
+.ve-ajukan-swal .ve-ajukan-list { margin: 0; padding-left: 1.1rem; max-height: min(18rem, 50vh); overflow-y: auto; }
+.ve-ajukan-swal .ve-ajukan-list li { margin-bottom: 0.65rem; }
+.ve-ajukan-swal .ve-ajukan-diff { display: block; margin-top: 0.2rem; color: var(--fw-text-muted, #64748b); font-size: 0.82rem; }
+.ve-ajukan-swal .ve-ajukan-empty { margin: 0; color: var(--fw-text-muted, #64748b); }
+
 .module-vendor-profile-edit .pl-table-scroll {
   min-width: 0;
   max-width: 100%;
@@ -432,6 +447,7 @@ html[data-theme='dark'] .pld-doc-warn span {
 
 .module-vendor-profile-edit .ve-tab--on .ve-tab-num { background: var(--drc-primary); color: #fff; }
 .module-vendor-profile-edit .ve-toolbar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+.module-vendor-profile-edit .ve-revisi-note { margin: -0.2rem 0 0.6rem; }
 .module-vendor-profile-edit .ve-actions { display: flex; gap: 0.1rem; }
 .module-vendor-profile-edit .ve-empty {
   display: flex;

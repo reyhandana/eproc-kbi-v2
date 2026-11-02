@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
@@ -10,6 +10,7 @@ import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { useAuthStore } from '@/stores/auth';
 import { useVendorProfileView } from '@/composables/useVendorProfileView';
+import { useVendorComplianceEdit } from '@/composables/useVendorComplianceEdit';
 import VendorApprovalDetailView from './components/VendorApprovalDetailView.vue';
 import VendorApprovalListView from './components/VendorApprovalListView.vue';
 import './vendor-approval.css';
@@ -26,6 +27,7 @@ const toast = useToast();
 const { formatUserFacingError } = useUtils();
 const auth = useAuthStore();
 const { openVendorProfileView } = useVendorProfileView(MODULE_ID);
+const { openVendorComplianceEdit } = useVendorComplianceEdit(MODULE_ID);
 
 // ============================================================
 // HEADER MODUL (metadata fw_modules dari boot)
@@ -100,9 +102,24 @@ async function goList() {
   await listRef.value?.reload?.();
 }
 
-/** Buka profil penyedia (bukan tinjau kepatuhan compliance). */
+/** Muat ulang antrean setelah penyedia diaktifkan dari tinjauan. */
+function onVendorActivated() {
+  currentView.value = 'list';
+  detail.value = null;
+  void listRef.value?.reload?.();
+}
+
+onMounted(() => window.addEventListener('fw:vendor-activated', onVendorActivated));
+onUnmounted(() => window.removeEventListener('fw:vendor-activated', onVendorActivated));
+
+/** Buka profil penyedia (bukan tinjau kepatuhan). */
 function goDetail(row) {
   openVendorProfileView(row);
+}
+
+/** Buka tinjauan kelengkapan untuk penyedia yang sedang diverifikasi. */
+function goTinjau(row) {
+  openVendorComplianceEdit(row);
 }
 
 // ============================================================
@@ -143,6 +160,7 @@ async function handleDecide({ keputusan, catatan }) {
       :breadcrumb-group="breadcrumbGroup"
       :breadcrumb-current="breadcrumbCurrent"
       @view="goDetail"
+      @review="goTinjau"
       @error="(msg) => (pageError = msg)"
     />
     <VendorApprovalDetailView

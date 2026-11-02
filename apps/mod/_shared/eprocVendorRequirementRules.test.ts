@@ -115,10 +115,10 @@ describe('evaluateOnboarding', () => {
     it('perorangan punya 3 unit dan badan 13, NPWP dan PIC tidak menambah slot orang', () => {
         const orang = evaluateOnboarding(catalog, factsKosong('perorangan'), []);
         const badan = evaluateOnboarding(catalog, factsKosong('badan'), []);
-        assert.equal(orang.total, 5);
-        assert.deepEqual(orang.sections.map((s) => s.key), ['identitas', 'ktp', 'alamat', 'pembayaran', 'pengalaman']);
+        assert.equal(orang.total, 6);
+        assert.deepEqual(orang.sections.map((s) => s.key), ['identitas', 'ktp', 'izin', 'alamat', 'pembayaran', 'pengalaman']);
         assert.equal(orang.sections.some((s) => s.key === 'pic'), false);
-        assert.equal(badan.total, 15);
+        assert.equal(badan.total, 16);
         assert.equal(badan.sections.some((s) => s.key === 'npwp'), false);
         assert.equal(orang.dataPercent, 0);
     });
@@ -151,15 +151,16 @@ describe('evaluateOnboarding', () => {
         assert.equal(out.sections.find((s) => s.key === 'akta')?.complete, false);
     });
 
-    it('draf mengisi data, versi disetujui yang lama tetap terverifikasi', () => {
+    it('draf atau revisi menahan verifikasi meski versi lama sudah disetujui', () => {
         const docs = [
             berkas('NIB', { nomor: '1234567890123', reviewStatus: 'approved', approvedVersion: true, berlakuSampai: '2027-01-01' }),
-            berkas('NIB', { nomor: '1234567890123', reviewStatus: 'draft', approvedVersion: false }),
+            berkas('NIB', { nomor: '1234567890123', reviewStatus: 'revision_required', approvedVersion: false }),
         ];
         const out = evaluateOnboarding(catalog, factsKosong('badan'), docs);
         const nib = out.sections.find((s) => s.key === 'nib');
         assert.equal(nib?.complete, true);
-        assert.equal(nib?.verified, true);
+        assert.equal(nib?.verified, false);
+        assert.match(aktivasiDitahanWajib(out) ?? '', /NIB/);
     });
 
     it('persen data memuat pembayaran dan pengalaman; canSubmit tidak menuntut keduanya', () => {
@@ -181,6 +182,7 @@ describe('evaluateOnboarding', () => {
         };
         const docs = [
             berkas('NIB', { nomor: '1234567890123', kategori: 'nib' }),
+            berkas('IZIN', { kategori: 'izin' }),
             berkas('AKTA_PENDIRIAN', { kategori: 'akta' }),
             berkas('LAP_PAJAK', { periodKey: '2026-01', kategori: 'pajak' }),
             berkas('LAP_PAJAK', { periodKey: '2026-02', kategori: 'pajak' }),
@@ -218,6 +220,7 @@ describe('evaluateOnboarding', () => {
         const setuju = { reviewStatus: 'approved' as const, approvedVersion: true };
         const docs = [
             berkas('NIB', { nomor: '1234567890123', kategori: 'nib', berlakuSampai: '2027-01-01', ...setuju }),
+            berkas('IZIN', { kategori: 'izin', berlakuSampai: '2027-12-31', ...setuju }),
             berkas('AKTA_PENDIRIAN', { kategori: 'akta', ...setuju }),
             berkas('LAP_PAJAK', { periodKey: '2026-01', kategori: 'pajak', ...setuju }),
             berkas('LAP_PAJAK', { periodKey: '2026-02', kategori: 'pajak', ...setuju }),
@@ -231,6 +234,23 @@ describe('evaluateOnboarding', () => {
         assert.ok(out.dataPercent !== null && out.dataPercent < 100);
         assert.equal(aktivasiDitahanWajib(out), null);
         assert.equal(out.sections.some((s) => s.key === 'pembayaran' && s.profileOnly), true);
+    });
+
+    it('izin wajib minimal satu, penambahan yang belum disetujui menahan verifikasi', () => {
+        const facts: KelengkapanFacts = { ...factsKosong('badan'), nama: 'PT A' };
+        const setuju = { reviewStatus: 'approved' as const, approvedVersion: true, berlakuSampai: '2027-12-31' };
+        const kosong = evaluateOnboarding(catalog, facts, []);
+        assert.equal(kosong.sections.find((s) => s.key === 'izin')?.complete, false);
+        const satu = evaluateOnboarding(catalog, facts, [berkas('IZIN', { kategori: 'izin', ...setuju })]);
+        assert.equal(satu.sections.find((s) => s.key === 'izin')?.verified, true);
+        const tambah = evaluateOnboarding(catalog, facts, [
+            berkas('IZIN', { kategori: 'izin', ...setuju }),
+            berkas('IZIN', { kategori: 'izin', nomor: 'BARU', reviewStatus: 'draft', approvedVersion: false }),
+        ]);
+        const izin = tambah.sections.find((s) => s.key === 'izin');
+        assert.equal(izin?.complete, true);
+        assert.equal(izin?.verified, false);
+        assert.match(aktivasiDitahanWajib(tambah) ?? '', /Izin Usaha/);
     });
 });
 

@@ -7,7 +7,7 @@
 
 ## Tujuan Modul
 
-Profil penyedia yang login: identitas, **Legalitas** (jenis dari katalog kelengkapan: NIB, Akta, Izin, dan seterusnya), **Laporan** (Pajak · Keuangan), PIC, alamat, pembayaran, pengalaman, dan ajukan verifikasi. Nilai identitas yang berubah menampilkan teks kecil **Diubah** (masih draf) atau **Dalam Peninjauan** (sudah diajukan). Tiap versi dokumen menampilkan status tinjauan dan riwayat keputusan.
+Profil penyedia yang login: identitas, **Legalitas** (jenis dari katalog kelengkapan: NIB, Akta, Izin, dan seterusnya), **Laporan** (Pajak · Keuangan), PIC, alamat, pembayaran, pengalaman, dan ajukan verifikasi. Nilai identitas yang berubah menampilkan teks kecil **Diubah** (masih draf) atau **Dalam Peninjauan** (sudah diajukan). Dokumen yang dikembalikan petugas menampilkan **Diminta Revisi** beserta catatannya. Di bawah judul kartu Legalitas dan Laporan tercantum daftar berkas yang perlu direvisi. Centang sidebar dan tab bagian itu menjadi tanda peringatan selama masih ada berkas yang diminta revisi. Tiap versi dokumen menampilkan status tinjauan dan riwayat keputusan.
 
 ## Flow
 

@@ -1,5 +1,10 @@
 # Changelog: vendor-approval
 
+## 2026-11-02
+
+### Added
+- Kolom aksi menampilkan tombol ikon Tinjau untuk penyedia berstatus Proses Verifikasi. Tombol itu membuka tinjauan kelengkapan. Ikon mata tetap membuka profil.
+
 ## 2026-10-31
 
 ### Changed

@@ -24,7 +24,7 @@ Satu-satunya pintu masuk **penyedia (grup `vendor`)** untuk melihat dan memperba
 | Nama, NPWP, tipe, nama/alamat NPWP, PKP, KBLI, dokumen NIB/izin/akta, manajerial, berkas dokumen/lampiran | Status kembali ke **Draft** (riwayat `verifikasi_ulang`, audit, notifikasi tim pengadaan); perlu **Ajukan Kembali** |
 | Pending / Blacklist / Nonaktif | Terkunci; paket berjalan tetap mengunci semua perubahan |
 
-Penegakan di server: `classifyActiveEdit`, `withVendorEditPolicy` (data anak) dan pemeriksaan nilai lama/baru di `vendorUpdate`. Staf internal tidak terpengaruh. `vendor-edit` menampilkan peringatan + konfirmasi sebelum mengubah data legalitas bagi penyedia Aktif.
+Penegakan di server: simpan profil dan data anak tidak mengubah `vendor_status`. Status Proses Verifikasi hanya lewat `vendorSubmit`. Staf internal tidak terpengaruh.
 
 ## Daftar option/action
 

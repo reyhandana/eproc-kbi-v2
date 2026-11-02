@@ -169,6 +169,39 @@ function optionalProfileSection(key) {
   }
   return null;
 }
+/** Berkas satu tab legalitas atau laporan. */
+function dokumenBagianId(id) {
+  if (id === 'nib') return dokNib.value;
+  if (id === 'akta') return dokAkta.value;
+  if (id === 'izin') return dokIzin.value;
+  if (id === 'pajak') return dokPajak.value;
+  if (id === 'keuangan') return dokKeuangan.value;
+  return [];
+}
+
+/** Versi pada tab ini yang diminta direvisi petugas. */
+function revisiPada(id) {
+  return dokumenBagianId(id).filter((doc) => String(doc.review_status ?? '') === 'revision_required');
+}
+
+/** Semua berkas perlu revisi pada langkah Legalitas atau Laporan. */
+function revisiLangkah(stepId) {
+  const bagian = stepId === 'dokumen' ? dokumenBagian.value : stepId === 'laporan' ? laporanBagian.value : [];
+  return bagian.flatMap((b) => revisiPada(b.id).map((doc) => ({ doc, bagian: b.label })));
+}
+
+/** Langkah sidebar punya berkas yang masih diminta revisi. */
+function stepPunyaRevisi(s) {
+  return revisiLangkah(s.id).length > 0;
+}
+
+/** Nama tampilan berkas yang diminta revisi. */
+function namaRevisi(doc) {
+  const nama = String(doc?.jenis_nama || doc?.vendor_dokumen_jenis || 'Dokumen').trim();
+  const nomor = String(doc?.vendor_dokumen_nomor ?? '').trim();
+  return nomor ? `${nama} · ${nomor}` : nama;
+}
+
 /** Status kelengkapan per langkah; `dokumen` / `laporan` digabung dari sub-bagian. */
 function sectionOf(s) {
   if (!s.section) return null;
@@ -286,19 +319,30 @@ function ubahText(key) {
   return '';
 }
 
-/** Keterangan versi dokumen: draf tetap "Diubah", yang diajukan "Dalam Peninjauan". */
+/** Keterangan versi dokumen: draf "Diubah", diajukan "Dalam Peninjauan", dikembalikan "Diminta Revisi". */
 function docUbahText(status) {
   const s = String(status ?? '');
   if (s === 'pending_review') return 'Dalam Peninjauan';
-  if (s === 'draft' || s === 'revision_required') return 'Diubah';
+  if (s === 'revision_required') return 'Diminta Revisi';
+  if (s === 'draft') return 'Diubah';
   return reviewStatusLabel(s);
 }
 
-/** Kelas teks kecil untuk status draf atau peninjauan. */
+/** Catatan petugas pada versi yang diminta direvisi. */
+function catatanDiminta(doc) {
+  if (String(doc?.review_status ?? '') !== 'revision_required') return '';
+  const rev = (props.row?.dokumen_review ?? []).find(
+    (r) => r.vendor_dokumen_id === doc.vendor_dokumen_id && r.keputusan === 'revision',
+  );
+  return String(rev?.catatan ?? '').trim();
+}
+
+/** Kelas teks kecil untuk status draf, peninjauan, atau permintaan revisi. */
 function docMarkClass(status) {
   const text = docUbahText(status);
   if (text === 'Dalam Peninjauan') return 'pd-ubah pd-ubah--review';
   if (text === 'Diubah') return 'pd-ubah';
+  if (text === 'Diminta Revisi') return 'drc-status-tag drc-status-tag--warn';
   return '';
 }
 /** Tanggal singkat atau strip. */
@@ -390,8 +434,13 @@ function edit(section) {
             <button type="button" class="pd-step" :class="{ 'pd-step--on': step === s.id }" :aria-current="step === s.id ? 'step' : undefined" @click="step = s.id">
               <span class="pd-step-num">{{ i + 1 }}</span>
               <span>{{ s.label }}</span>
-              <span v-if="sectionOf(s)" class="pd-step-state" :class="{ 'pd-step-state--ok': sectionOf(s).complete }">
-                <i v-if="sectionOf(s).complete" class="pi pi-check-circle" :aria-label="`${s.label} lengkap`" aria-hidden="false"></i>
+              <span
+                v-if="sectionOf(s)"
+                class="pd-step-state"
+                :class="{ 'pd-step-state--ok': sectionOf(s).complete && !stepPunyaRevisi(s), 'pd-step-state--warn': stepPunyaRevisi(s) }"
+              >
+                <i v-if="stepPunyaRevisi(s)" class="pi pi-exclamation-triangle" :aria-label="`${s.label} ada dokumen yang perlu direvisi`" aria-hidden="false"></i>
+                <i v-else-if="sectionOf(s).complete" class="pi pi-check-circle" :aria-label="`${s.label} lengkap`" aria-hidden="false"></i>
                 <template v-else>{{ sectionOf(s).filled }}/{{ sectionOf(s).total }}</template>
               </span>
             </button>
@@ -408,14 +457,15 @@ function edit(section) {
           <div class="pd-bar" role="progressbar" :aria-valuenow="kel.percent" aria-valuemin="0" aria-valuemax="100"><span :style="{ width: `${kel.percent}%` }"></span></div>
           <div v-for="s in visibleSteps.filter((x) => x.section)" :key="s.id" class="pd-check-row">
             <i
-              :class="sectionOf(s)?.complete ? 'pi pi-check-circle' : 'pi pi-circle'"
-              :style="{ color: sectionOf(s)?.complete ? 'var(--drc-success)' : 'var(--drc-text-muted)' }"
-              :aria-label="sectionOf(s)?.complete ? `${s.label} lengkap` : `${s.label} belum lengkap`"
+              :class="stepPunyaRevisi(s) ? 'pi pi-exclamation-triangle' : (sectionOf(s)?.complete ? 'pi pi-check-circle' : 'pi pi-circle')"
+              :style="{ color: stepPunyaRevisi(s) ? 'var(--p-orange-600, #c2410c)' : (sectionOf(s)?.complete ? 'var(--drc-success)' : 'var(--drc-text-muted)') }"
+              :aria-label="stepPunyaRevisi(s) ? `${s.label} ada dokumen yang perlu direvisi` : (sectionOf(s)?.complete ? `${s.label} lengkap` : `${s.label} belum lengkap`)"
               aria-hidden="false"
             ></i>
             <div class="min-w-0">
               <div class="pd-check-name">{{ s.label }}</div>
-              <div v-if="sectionOf(s) && !sectionOf(s).complete" class="pd-check-miss">Belum lengkap: {{ sectionOf(s).missing.join(', ') }}</div>
+              <div v-if="stepPunyaRevisi(s)" class="pd-check-miss">Perlu direvisi: {{ revisiLangkah(s.id).map((item) => namaRevisi(item.doc)).join(', ') }}</div>
+              <div v-else-if="sectionOf(s) && !sectionOf(s).complete" class="pd-check-miss">Belum lengkap: {{ sectionOf(s).missing.join(', ') }}</div>
             </div>
             <Button
               v-if="canEdit && sectionOf(s) && !sectionOf(s).complete"
@@ -474,9 +524,26 @@ function edit(section) {
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-folder" aria-hidden="true"></i>Legalitas</h2>
           </div>
+          <div v-if="revisiLangkah('dokumen').length" class="pd-revisi-info" role="status">
+            <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+            <div>
+              <p class="pd-revisi-title">Dokumen yang perlu direvisi</p>
+              <ul>
+                <li v-for="item in revisiLangkah('dokumen')" :key="item.doc.vendor_dokumen_id">
+                  <strong>{{ namaRevisi(item.doc) }}</strong>
+                  <span v-if="catatanDiminta(item.doc)"> — {{ catatanDiminta(item.doc) }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
           <Tabs v-model:value="dokumenTab" class="pd-dokumen-tabs">
             <TabList>
-              <Tab v-for="b in dokumenBagian" :key="b.id" :value="b.id">{{ b.label }}</Tab>
+              <Tab v-for="b in dokumenBagian" :key="b.id" :value="b.id">
+                <span class="pd-tab-label">
+                  {{ b.label }}
+                  <i v-if="revisiPada(b.id).length" class="pi pi-exclamation-triangle pd-tab-warn" aria-label="Perlu revisi"></i>
+                </span>
+              </Tab>
             </TabList>
             <TabPanels>
               <TabPanel v-if="!perorangan" value="nib">
@@ -515,6 +582,7 @@ function edit(section) {
                           <span v-else class="drc-status-tag" :class="`drc-status-tag--${reviewStatusTone(nibRow.review_status)}`">
                             {{ docUbahText(nibRow.review_status) }}
                           </span>
+                          <small v-if="catatanDiminta(nibRow)" class="pl-sub pd-revisi-note">{{ catatanDiminta(nibRow) }}</small>
                         </dd>
                       </div>
                       <div>
@@ -573,7 +641,7 @@ function edit(section) {
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column field="vendor_dokumen_pemberi" header="Notaris" />
                     <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span></template></Column>
+                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span><small v-if="catatanDiminta(data)" class="pl-sub pd-revisi-note">{{ catatanDiminta(data) }}</small></template></Column>
                     <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
@@ -586,7 +654,7 @@ function edit(section) {
                     <Column header="Jenis"><template #body="{ data }"><span>{{ data.jenis_nama || data.vendor_dokumen_jenis }}</span></template></Column>
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column header="Berlaku s.d."><template #body="{ data }">{{ tgl(data.vendor_dokumen_berlaku_sampai) }}</template></Column>
-                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span></template></Column>
+                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span><small v-if="catatanDiminta(data)" class="pl-sub pd-revisi-note">{{ catatanDiminta(data) }}</small></template></Column>
                     <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
@@ -614,9 +682,26 @@ function edit(section) {
           <div class="pd-panel-head">
             <h2 class="pl-d-card-title"><i class="pi pi-chart-bar" aria-hidden="true"></i>Laporan</h2>
           </div>
+          <div v-if="revisiLangkah('laporan').length" class="pd-revisi-info" role="status">
+            <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+            <div>
+              <p class="pd-revisi-title">Dokumen yang perlu direvisi</p>
+              <ul>
+                <li v-for="item in revisiLangkah('laporan')" :key="item.doc.vendor_dokumen_id">
+                  <strong>{{ namaRevisi(item.doc) }}</strong>
+                  <span v-if="catatanDiminta(item.doc)"> — {{ catatanDiminta(item.doc) }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
           <Tabs v-model:value="laporanTab" class="pd-dokumen-tabs">
             <TabList>
-              <Tab v-for="b in laporanBagian" :key="b.id" :value="b.id">{{ b.label }}</Tab>
+              <Tab v-for="b in laporanBagian" :key="b.id" :value="b.id">
+                <span class="pd-tab-label">
+                  {{ b.label }}
+                  <i v-if="revisiPada(b.id).length" class="pi pi-exclamation-triangle pd-tab-warn" aria-label="Perlu revisi"></i>
+                </span>
+              </Tab>
             </TabList>
             <TabPanels>
               <TabPanel value="pajak">
@@ -627,7 +712,7 @@ function edit(section) {
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column header="Tahun / Periode"><template #body="{ data }">{{ dash(data.vendor_dokumen_keterangan) }}</template></Column>
                     <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span></template></Column>
+                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span><small v-if="catatanDiminta(data)" class="pl-sub pd-revisi-note">{{ catatanDiminta(data) }}</small></template></Column>
                     <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>
@@ -641,7 +726,7 @@ function edit(section) {
                     <Column field="vendor_dokumen_nomor" header="Nomor" />
                     <Column header="Tahun / Periode"><template #body="{ data }">{{ dash(data.vendor_dokumen_keterangan) }}</template></Column>
                     <Column header="Terbit"><template #body="{ data }">{{ tgl(data.vendor_dokumen_tgl_terbit) }}</template></Column>
-                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span></template></Column>
+                    <Column header="Status"><template #body="{ data }"><span :class="docMarkClass(data.review_status)">{{ docUbahText(data.review_status) }}</span><small v-if="catatanDiminta(data)" class="pl-sub pd-revisi-note">{{ catatanDiminta(data) }}</small></template></Column>
                     <Column header="Riwayat" style="width: 5rem"><template #body="{ data }"><button type="button" class="pl-icon-btn" :aria-label="`Riwayat ${data.jenis_nama || data.vendor_dokumen_jenis || 'dokumen'}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id"><i class="pi pi-history" aria-hidden="true"></i></button></template></Column>
                     <Column header="Berkas" style="width: 5rem"><template #body="{ data }"><a v-if="fileHref(data.vendor_dokumen_url)" :href="fileHref(data.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer" class="pl-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a><span v-else class="pl-sub">—</span></template></Column>
                   </DataTable>

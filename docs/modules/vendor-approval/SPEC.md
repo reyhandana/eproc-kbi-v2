@@ -42,7 +42,8 @@ Scope data memakai **`instansi_id` actor** dari penempatan jabatan (`resolveActo
 | `vendor-usulan` | Submit usulan → pending + start onboarding |
 | `vendor` / `penyedia-data` | `vendor_submit` registrasi/lengkapi |
 | `vendor` (Manajemen) | Hanya menampilkan `active` / `deactivated` / `blacklisted` |
-| `vendor-profile-view` | Tinjau profil dari antrean onboarding (bukan `vendor-compliance-edit`) |
+| `vendor-profile-view` | Ikon mata: lihat profil dari antrean |
+| `vendor-compliance-edit` | Ikon Tinjau (hanya status Proses Verifikasi) |
 
 ## Konfigurasi
 

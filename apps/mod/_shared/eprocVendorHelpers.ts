@@ -374,7 +374,7 @@ export function assertVendorEditable(status: unknown, internal: boolean, allowAc
     const s = String(status ?? '');
     const p = String(pengajuan ?? '');
     const ditolakUlang = s === 'pending' && (p === 'ditolak' || p === 'dikembalikan');
-    // Penyedia Aktif boleh mengubah datanya sendiri (kebijakan hibrid: kritis → verifikasi ulang, lihat classifyActiveEdit).
+    // Penyedia Aktif boleh mengubah datanya sendiri. Status Proses Verifikasi hanya lewat ajukan.
     const ok = isOnboardingStatus(s) || s === 'rejected' || ditolakUlang || (s === 'active' && (internal || allowActiveOwn));
     if (!ok) {
         throw errValidate(VENDOR_MSG.STATUS_EDIT);

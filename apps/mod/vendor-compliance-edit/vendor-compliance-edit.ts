@@ -320,10 +320,11 @@ async function complianceGet(knex: Knex, instansiId: string, vendorId: string) {
     const vendorTipe = String(vendor.vendor_tipe ?? 'badan') === 'perorangan' ? 'perorangan' : 'badan';
     const dokumen = await knex('vendor_dokumen as d')
         .leftJoin('vendor_requirement_type as t', 't.vendor_requirement_type_id', 'd.requirement_type_id')
+        .leftJoin('fw_users as uploader', 'uploader.user_id', 'd.created_by')
         .where('d.vendor_id', vendorId)
         .orderBy('t.nama')
         .orderBy('d.versi', 'desc')
-        .select('d.*', 't.nama as type_nama', 't.kode as type_kode', 't.is_critical');
+        .select('d.*', 't.nama as type_nama', 't.kode as type_kode', 't.is_critical', 'uploader.nama as uploader_nama');
     const ids = dokumen.map((d) => d.vendor_dokumen_id).filter(Boolean);
     const reviews =
         ids.length > 0 && (await knex.schema.hasTable('vendor_dokumen_review'))
@@ -385,7 +386,16 @@ async function complianceGet(knex: Knex, instansiId: string, vendorId: string) {
                       })
                     : dokumen.filter((d) => d.requirement_type_id === type.vendor_requirement_type_id);
             const isPeriod = String(type.validity_type ?? '') === 'PERIOD';
-            if (!isPeriod) return { ...type, current: versions[0] ?? null, periode: [], penanda: '' };
+            if (!isPeriod) {
+                const pending = versions.find((d) => String(d.review_status ?? '') === 'pending_review');
+                const current = pending ?? versions[0] ?? null;
+                const listStatus = pending
+                    ? 'pending_review'
+                    : versions.some((d) => String(d.review_status ?? '') === 'revision_required')
+                      ? 'revision_required'
+                      : String(current?.review_status ?? '');
+                return { ...type, current, periode: [], list_status: listStatus, penanda: '' };
+            }
             const periode = periodTabs(versions as Array<Record<string, unknown>>);
             const current = periode.find((d) => String(d.review_status ?? '') === 'pending_review') ?? periode[0] ?? null;
             return {
@@ -522,13 +532,14 @@ async function complianceGet(knex: Knex, instansiId: string, vendorId: string) {
             continue;
         }
         const versions = dokumen.filter((d) => d.requirement_type_id === type.vendor_requirement_type_id);
-        const current = versions[0] ?? null;
+        const pending = versions.find((d) => String(d.review_status ?? '') === 'pending_review');
+        const current = pending ?? versions[0] ?? null;
         checked.push({
             jenis: String(type.nama ?? ''),
             kode: String(type.kode ?? ''),
             kelompok: String(type.group_nama ?? ''),
             kritis: Boolean(type.is_critical),
-            status: String(current?.review_status ?? ''),
+            status: pending ? 'pending_review' : String(current?.review_status ?? ''),
             ada: Boolean(current),
         });
     }

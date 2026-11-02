@@ -1,5 +1,10 @@
 # Changelog: vendor
 
+## 2026-11-02 — simpan tidak mengubah status
+
+### Changed
+- Perubahan identitas wajib, KBLI, atau pengurus oleh penyedia aktif tidak lagi langsung menjadi Proses Verifikasi. Status itu hanya berubah lewat Ajukan Verifikasi.
+
 ## 2026-10-31 — status onboarding terpisah dari proses verifikasi
 
 ### Changed

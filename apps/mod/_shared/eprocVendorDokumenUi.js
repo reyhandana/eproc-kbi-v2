@@ -5,7 +5,7 @@ export function reviewStatusLabel(status) {
             draft: 'Draf',
             pending_review: 'Menunggu tinjauan',
             approved: 'Disetujui',
-            revision_required: 'Perlu revisi',
+            revision_required: 'Diminta Revisi',
             rejected: 'Ditolak',
         }[String(status ?? '')] || '—'
     );

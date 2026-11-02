@@ -1,5 +1,12 @@
 # Changelog: vendor-profile
 
+## 2026-11-02
+
+### Changed
+
+- Dokumen yang diminta revisi menampilkan lencana **Diminta Revisi** dan catatan petugas, pada NIB maupun tabel akta, izin, pajak, dan keuangan.
+- Di bawah judul kartu Legalitas dan Laporan tercantum daftar dokumen yang perlu direvisi. Centang langkah dan tab berubah menjadi tanda peringatan bila bagian itu masih punya berkas yang diminta revisi.
+
 ## 2026-10-31
 
 ### Fixed

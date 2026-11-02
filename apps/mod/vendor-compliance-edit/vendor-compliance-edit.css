@@ -89,9 +89,15 @@
 
 .module-vendor-compliance-edit .vce-identity-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.module-vendor-compliance-edit .vce-identity-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.85rem;
 }
 
 .module-vendor-compliance-edit .vce-workspace {
@@ -147,9 +153,23 @@
 
 .module-vendor-compliance-edit .vce-item-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
+  width: 100%;
+}
+
+.module-vendor-compliance-edit .vce-item-title {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.module-vendor-compliance-edit .vce-item-badge {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.module-vendor-compliance-edit .vce-item-upload {
+  display: block;
 }
 
 .module-vendor-compliance-edit .vce-penanda {

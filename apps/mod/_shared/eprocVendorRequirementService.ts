@@ -423,7 +423,8 @@ function catalogFromDb(row: Record<string, unknown>): KelengkapanCatalogRow {
         inputType: String(row.input_type ?? 'form'),
         validityType: String(row.validity_type ?? 'NONE'),
         berlakuTipe: resolveBerlakuTipe(kode, row.berlaku_tipe),
-        onboarding: Boolean(row.is_onboarding_required),
+        // Izin wajib minimal satu. Flag katalog yang masih mati tetap dihitung wajib.
+        onboarding: kode === 'IZIN' || Boolean(row.is_onboarding_required),
         counted: row.is_counted !== false,
         critical: Boolean(row.is_critical),
         perluReview: row.perlu_review !== false && String(row.input_type ?? '') !== 'form',
