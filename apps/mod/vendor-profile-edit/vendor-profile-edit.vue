@@ -27,6 +27,7 @@ import { unwrapList } from '../_shared/eprocMdHelpers.ts';
 import VendorDokumenRiwayat from '../_shared/VendorDokumenRiwayat.vue';
 import { canShowAddRowTab, jenisOptionsFor, reviewStatusLabel, reviewStatusTone, withJenisField } from '../_shared/eprocVendorDokumenUi.js';
 import RefStatusTag from './components/RefStatusTag.vue';
+import VendorBerkasPreviewDialog from './components/VendorBerkasPreviewDialog.vue';
 import VendorLogoField from './components/VendorLogoField.vue';
 import { CURRENCY_OPTIONS, KATEGORI_OPTIONS, KLASIFIKASI_OPTIONS, ROW_TABS, TAB_ORDER } from './components/rowTabs.js';
 import { evaluateForm, validateTabStep, buildTypeCounts } from './form-rules.ts';
@@ -191,6 +192,8 @@ const canSaveKtp = computed(() => {
 const rowDialog = reactive({ visible: false, tab: null, editing: null, values: {}, error: '', fileSize: {} });
 /** Versi dokumen yang riwayat tinjauannya dibuka. */
 const riwayatId = ref('');
+/** Dialog pratinjau berkas (NIB, KTP, baris tabel, logo). */
+const berkasPreview = reactive({ visible: false, url: '', fileName: '', title: 'Pratinjau berkas' });
 
 /** Opsi Select kecil. */
 const TIPE_OPTIONS = [
@@ -698,6 +701,36 @@ function rowFile(def, row) {
 function fileHref(v) {
   const t = String(v ?? '').trim();
   return t !== '' ? t : null;
+}
+
+/** Nama berkas dari path URL untuk judul pratinjau. */
+function namaBerkasDariUrl(url, fallback = 'Berkas') {
+  const t = String(url ?? '').trim();
+  if (!t) return fallback;
+  try {
+    return decodeURIComponent(t.split('/').pop() ?? fallback);
+  } catch {
+    return t.split('/').pop() ?? fallback;
+  }
+}
+
+/** Buka dialog pratinjau berkas inline (tanpa tab baru). */
+function bukaPratinjauBerkas(url, fileName = '', title = 'Pratinjau berkas') {
+  const href = fileHref(url);
+  if (!href) return;
+  berkasPreview.url = href;
+  berkasPreview.fileName = String(fileName || '').trim() || namaBerkasDariUrl(href);
+  berkasPreview.title = title;
+  berkasPreview.visible = true;
+}
+
+/** Pratinjau berkas satu baris dokumen pada tab aktif. */
+function bukaPratinjauBaris(row) {
+  const def = activeRowTab.value;
+  if (!def) return;
+  const raw = rowFile(def, row);
+  const label = row.jenis_nama || row.vendor_dokumen_jenis || row.vendor_dokumen_nomor || def.title;
+  bukaPratinjauBerkas(raw, namaBerkasDariUrl(raw, label), `Pratinjau ${def.title}`);
 }
 
 /** Tutup tab form ini. */
@@ -1574,6 +1607,7 @@ watch(
                 :uploading="uploadingKey === 'logo'"
                 @file="(file) => uploadFile('logo', 'logo', file, (url) => { form.vendor_logo_url = url; })"
                 @clear="form.vendor_logo_url = ''"
+                @preview="(u) => bukaPratinjauBerkas(u, fotoLabel, `Pratinjau ${fotoLabel}`)"
               />
               <small v-if="!hasId" class="pld-hint">Simpan draft terlebih dahulu untuk mengunggah berkas.</small>
             </section>
@@ -1655,13 +1689,12 @@ watch(
                 <div class="ve-nib-file-main">
                   <strong :title="nibNamaBerkas">{{ nibNamaBerkas }}</strong>
                 </div>
-                <a
-                  :href="fileHref(nibForm.vendor_dokumen_url)"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
                   class="ve-nib-file-action"
                   aria-label="Lihat berkas NIB"
-                ><i class="pi pi-eye" aria-hidden="true"></i></a>
+                  @click="bukaPratinjauBerkas(nibForm.vendor_dokumen_url, nibNamaBerkas, 'Pratinjau NIB')"
+                ><i class="pi pi-eye" aria-hidden="true"></i></button>
                 <button
                   type="button"
                   class="ve-nib-file-action ve-nib-file-action--danger"
@@ -1752,13 +1785,12 @@ watch(
                 <div class="ve-nib-file-main">
                   <strong :title="ktpNamaBerkas">{{ ktpNamaBerkas }}</strong>
                 </div>
-                <a
-                  :href="fileHref(ktpForm.vendor_dokumen_url)"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
                   class="ve-nib-file-action"
                   aria-label="Lihat berkas KTP"
-                ><i class="pi pi-eye" aria-hidden="true"></i></a>
+                  @click="bukaPratinjauBerkas(ktpForm.vendor_dokumen_url, ktpNamaBerkas, 'Pratinjau KTP')"
+                ><i class="pi pi-eye" aria-hidden="true"></i></button>
                 <button
                   type="button"
                   class="ve-nib-file-action ve-nib-file-action--danger"
@@ -1817,7 +1849,7 @@ watch(
                   <Column header="Aksi" style="width: 8rem">
                     <template #body="{ data }">
                       <div class="ve-actions">
-                        <a v-if="fileHref(rowFile(activeRowTab, data))" :href="fileHref(rowFile(activeRowTab, data))" target="_blank" rel="noopener noreferrer" class="p-button p-component p-button-icon-only p-button-text p-button-rounded p-button-sm" aria-label="Lihat berkas" title="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
+                        <button v-if="fileHref(rowFile(activeRowTab, data))" type="button" class="p-button p-component p-button-icon-only p-button-text p-button-rounded p-button-sm" aria-label="Lihat berkas" title="Lihat berkas" @click="bukaPratinjauBaris(data)"><i class="pi pi-eye" aria-hidden="true"></i></button>
                         <Button v-if="activeRowTab.kategori" icon="pi pi-history" text rounded size="small" :aria-label="`Riwayat ${cell(data, { field: 'vendor_dokumen_jenis' })}`" @click="riwayatId = riwayatId === data.vendor_dokumen_id ? '' : data.vendor_dokumen_id" />
                         <Button v-if="canMutate(activeRowTab, 'update') && barisBolehUbah(data)" icon="pi pi-pencil" text rounded size="small" aria-label="Ubah data" @click="openRowDialog(activeTab, data)" />
                         <Button v-if="canMutate(activeRowTab, 'delete')" icon="pi pi-trash" severity="danger" text rounded size="small" aria-label="Hapus data" @click="removeRow(activeTab, data)" />
@@ -1958,6 +1990,7 @@ watch(
         </div>
         <div v-for="f in fileFields" :key="f.key" class="afd-field">
           <AppFileDropzone
+            preview-in-dialog
             :url="String(rowDialog.values[f.key] ?? '')"
             :size="rowDialog.fileSize[f.key] ?? 0"
             :uploading="uploadingKey === f.key"
@@ -1966,6 +1999,7 @@ watch(
             @select="(file) => uploadFile(f.key, f.purpose, file, (url, fl) => { rowDialog.values[f.key] = url; rowDialog.fileSize[f.key] = fl.size; })"
             @clear="rowDialog.values[f.key] = ''"
             @invalid="(msg) => (rowDialog.error = msg)"
+            @view="(url) => bukaPratinjauBerkas(url, namaBerkasDariUrl(url, f.label), `Pratinjau ${f.label}`)"
           />
         </div>
       </section>
@@ -1979,5 +2013,12 @@ watch(
         <Button label="Tambah" icon="pi pi-check" :disabled="!kbliPick" :loading="saving" @click="addKbli" />
       </template>
     </AppModalDialog>
+
+    <VendorBerkasPreviewDialog
+      v-model:visible="berkasPreview.visible"
+      :url="berkasPreview.url"
+      :file-name="berkasPreview.fileName"
+      :title="berkasPreview.title"
+    />
   </div>
 </template>

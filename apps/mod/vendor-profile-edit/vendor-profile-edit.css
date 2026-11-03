@@ -739,6 +739,12 @@ html[data-theme='dark'] .pld-doc-warn span {
   width: 100%;
   height: 100%;
 }
+.module-vendor-profile-edit .ve-logo-thumb__link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
 .module-vendor-profile-edit .ve-logo-thumb img {
   object-fit: contain;
 }
@@ -801,6 +807,25 @@ html[data-theme='dark'] .pld-doc-warn span {
 .ve-logo-crop-msg {
   margin-top: 0.5rem;
 }
+
+/* Dialog pratinjau berkas (teleport) */
+.ve-berkas-preview-dialog.p-dialog .p-dialog-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ve-berkas-preview-body {
+  flex: 1 1 auto;
+  min-height: min(70vh, 38rem);
+  height: min(70vh, 38rem);
+  display: flex;
+  flex-direction: column;
+}
+.ve-berkas-preview-dialog.p-dialog-maximized .ve-berkas-preview-body {
+  min-height: 0;
+  height: 100%;
+}
+
 @media (max-width: 640px) {
   .module-vendor-profile-edit .ve-logo-drop {
     flex-wrap: wrap;

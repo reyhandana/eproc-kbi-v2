@@ -24,9 +24,11 @@ const props = defineProps({
   uploading: { type: Boolean, default: false },
   /** Nonaktifkan interaksi. */
   disabled: { type: Boolean, default: false },
+  /** Pratinjau lewat emit `view` (dialog), bukan tab baru. */
+  previewInDialog: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['select', 'clear', 'invalid']);
+const emit = defineEmits(['select', 'clear', 'invalid', 'view']);
 
 /** Elemen input file tersembunyi + status seret. */
 const inputRef = ref(null);
@@ -99,7 +101,14 @@ function onDrop(e) {
         <span v-if="sizeText">{{ sizeText }}</span>
       </div>
       <span class="afd-chip afd-chip--ok"><i class="pi pi-check-circle" aria-hidden="true"></i>Terunggah</span>
-      <a :href="url" target="_blank" rel="noopener noreferrer" class="afd-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
+      <button
+        v-if="previewInDialog"
+        type="button"
+        class="afd-icon-btn"
+        aria-label="Lihat berkas"
+        @click="emit('view', url)"
+      ><i class="pi pi-eye" aria-hidden="true"></i></button>
+      <a v-else :href="url" target="_blank" rel="noopener noreferrer" class="afd-icon-btn" aria-label="Lihat berkas"><i class="pi pi-eye" aria-hidden="true"></i></a>
       <button type="button" class="afd-icon-btn" :disabled="disabled || uploading" aria-label="Ganti berkas" @click="choose"><i class="pi pi-refresh" aria-hidden="true"></i></button>
       <button type="button" class="afd-icon-btn afd-icon-btn--danger" :disabled="disabled || uploading" aria-label="Hapus berkas" @click="emit('clear')"><i class="pi pi-trash" aria-hidden="true"></i></button>
     </div>

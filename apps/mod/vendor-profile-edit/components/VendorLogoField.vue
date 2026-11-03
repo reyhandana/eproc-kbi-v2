@@ -24,7 +24,7 @@ const props = defineProps({
   uploading: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['file', 'clear']);
+const emit = defineEmits(['file', 'clear', 'preview']);
 
 // ============================================================
 // STATE
@@ -260,9 +260,9 @@ onBeforeUnmount(() => {
     <input ref="inputRef" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="ve-logo-file" tabindex="-1" aria-hidden="true" @change="onChange" />
 
     <div v-if="url" class="ve-logo-thumb">
-      <a :href="url" target="_blank" rel="noopener noreferrer" class="ve-logo-thumb__link" :aria-label="`Lihat ${label.toLowerCase()}`">
+      <button type="button" class="ve-logo-thumb__link" :aria-label="`Lihat ${label.toLowerCase()}`" @click="emit('preview', url)">
         <img :src="url" :alt="label" />
-      </a>
+      </button>
       <button v-if="!disabled" type="button" class="ve-logo-x" :disabled="uploading" :aria-label="`Hapus ${label.toLowerCase()}`" @click="emit('clear')">
         <i class="pi pi-times" aria-hidden="true"></i>
       </button>
