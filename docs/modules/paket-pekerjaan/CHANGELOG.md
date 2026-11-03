@@ -1,5 +1,18 @@
 # Changelog: paket-pekerjaan
 
+## 2026-11-03 — undangan di daftar penyedia
+
+### Added
+- Daftar pengumuman menampilkan tender terbuka (KBLI) **dan** pengadaan lain yang mengundang penyedia.
+- Badge **Undangan** pada baris/detail paket yang sumber keikutsertaannya `undangan`.
+- Filter jenis (Semua / Tender / Undangan) dan kartu ringkasan Undangan.
+
+### Changed
+- Kolom **Pengumuman** daftar: judul di atas, baris bawah **kode proc** (`paket_kode` · nomor pengumuman); pencarian keyword ikut `paket_kode`.
+- Hero detail pengumuman selaras (kode proc di bawah judul, metode tanpa duplikasi judul paket).
+- `pengumuman.get` menolak paket yang tidak layak dilihat (bukan tender terbuka cocok KBLI dan bukan undangan).
+- `sudah_apply` di daftar hanya bila ada Apply, bukan sekadar baris undangan panitia.
+
 ## 2026-10-30
 
 ### Changed

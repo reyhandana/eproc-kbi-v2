@@ -1,1 +1,117 @@
 @import '../_shared/eprocPaketPekerjaan/portal.css';
+
+/* Tab Apply: isi halaman mengisi tinggi panel agar pratinjau kanan punya ruang nyata. */
+.module-paket-pekerjaan-edit {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.module-paket-pekerjaan-edit .pl-page {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Langkah Persyaratan — 50:50 form dan pratinjau. */
+.module-paket-pekerjaan-edit .pp-apply-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+.module-paket-pekerjaan-edit .pp-apply-split-main {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 0.15rem;
+}
+
+.module-paket-pekerjaan-edit .pp-req {
+  cursor: pointer;
+}
+
+.module-paket-pekerjaan-edit .pp-req--on {
+  border-color: color-mix(in srgb, var(--drc-primary) 45%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--drc-primary) 18%, transparent);
+  background: color-mix(in srgb, var(--drc-primary) 4%, var(--drc-surface));
+}
+
+.module-paket-pekerjaan-edit .pp-apply-split-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  background: var(--drc-surface);
+  padding: 0.65rem 0.75rem 0.75rem;
+}
+
+.module-paket-pekerjaan-edit .pp-preview-title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-pekerjaan-edit .pp-preview-sub {
+  margin: 0.35rem 0 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--drc-text);
+}
+
+.module-paket-pekerjaan-edit .pp-preview-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.module-paket-pekerjaan-edit .pp-preview-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  color: var(--drc-text-muted);
+  font-size: 0.85rem;
+  border: 1px dashed var(--drc-border);
+  border-radius: 0.55rem;
+  min-height: 12rem;
+}
+
+.module-paket-pekerjaan-edit .pp-preview-empty p {
+  margin: 0;
+  max-width: 16rem;
+}
+
+.module-paket-pekerjaan-edit .pp-preview-empty-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--p-surface-200, var(--drc-surface-2, #e2e8f0));
+  color: var(--drc-text-muted);
+}
+
+@media (max-width: 900px) {
+  .module-paket-pekerjaan-edit .pp-apply-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .module-paket-pekerjaan-edit .pp-preview-pane {
+    min-height: clamp(16rem, 42vh, 26rem);
+  }
+}

@@ -6,13 +6,13 @@
 | Requirement | FSD-5.1 (halaman vendor, apply terbuka filter KBLI); acuan eproc-pid `PenyediaPaket` + `BiddingAdd` |
 
 ## Tujuan Modul
-Antarmuka **penyedia** untuk melihat paket **tender terbuka yang sedang diumumkan**. Sejak 2026-10-25: Apply dibuka di `paket-pekerjaan-edit`, detail di `paket-pekerjaan-view`, daftar yang diikuti di `paket-saya`, dan panel tahap di `procurement-process-vendor`. Handler modul ini masih melayani aksi lama (`pengumuman`, `apply`, `saya`, `tahap`) lewat layanan bersama `apps/mod/_shared/eprocPaketPekerjaan`. Modul ini tidak dipakai panitia.
+Antarmuka **penyedia** untuk melihat paket yang boleh diikuti: **tender terbuka yang sedang diumumkan** (filter KBLI) **dan pengadaan lain yang mengundang** penyedia itu (`tender_undangan` sumber `undangan`). Undangan ditandai badge khusus. Sejak 2026-10-25: Apply dibuka di `paket-pekerjaan-edit`, detail di `paket-pekerjaan-view`, daftar yang diikuti di `paket-saya`, dan panel tahap di `procurement-process-vendor`. Handler modul ini masih melayani aksi lama (`pengumuman`, `apply`, `saya`, `tahap`) lewat layanan bersama `apps/mod/_shared/eprocPaketPekerjaan`. Modul ini tidak dipakai panitia.
 
 ## Flow
 ### Tab Pengumuman
-1. Daftar paket: metode terbuka (`isMetodeTerbuka`, `_shared/eprocTenderEligibility.ts`), status paket `published|berjalan`, pengumuman tahap Pengumuman **diterbitkan** (atau paket tanpa tahap Pengumuman), KBLI cocok (`kbliIntersects` vs `vendor_detail.vendor_kbli`; `paket_detail.paket_kbli`). HPS dan dokumen rahasia tidak pernah dikirim.
-2. Filter status (sedang dibuka / berakhir / semua), pencarian (highlight), urut batas akhir/mulai/judul (whitelist), paginasi server.
-3. Detail pengumuman: judul, nomor, uraian, periode + sisa waktu, kontak, persyaratan terpilih, dokumen publik + lampiran.
+1. Daftar paket status `published|berjalan` yang **salah satu** benar: (a) metode terbuka (`isMetodeTerbuka`) + KBLI cocok (`kbliIntersects` vs `vendor_detail.vendor_kbli`; `paket_detail.paket_kbli`); atau (b) penyedia diundang (`tender_undangan` sumber `undangan`) — KBLI tidak wajib. Bila paket punya tahap Pengumuman, status pengumuman harus **diterbitkan**. HPS dan dokumen rahasia tidak pernah dikirim.
+2. Filter jenis (semua / tender / undangan), status (sedang dibuka / berakhir / semua), pencarian (highlight), urut batas akhir/mulai/judul (whitelist), paginasi server. Baris undangan memakai badge **Undangan**.
+3. Detail pengumuman: judul, nomor, uraian, periode + sisa waktu, kontak, persyaratan terpilih, dokumen publik + lampiran. Paket terbatas yang tidak mengundang penyedia tidak bisa dibuka (galat tidak ditemukan). Apply tetap hanya untuk tender terbuka yang belum terdaftar.
 
 ### Apply (wizard)
 Aturan boleh-apply (`resolveApplyState`, dites): belum terdaftar, paket diumumkan, metode terbuka, KBLI cocok, vendor `active`, tidak ada `vendor_blacklist` aktif, dan — bila paket punya tahap Pengumuman — pengumuman `diterbitkan` dan `mulai ≤ sekarang ≤ batas akhir`.
@@ -73,4 +73,4 @@ Apply baru → `eprocNotify` ke PIC paket (non-kritis). Audit `paket_apply` (`ap
 `eprocTenderEligibility` (dipakai juga `tender`), `eprocVendorHelpers`, `fwModuleHelpers`, `eprocAudit`, `eprocNotify`, `eprocTenant`, `fwUserFacingErrors`, `vendorFileStorage`.
 
 ## Bukan Tanggung Jawab Modul Ini
-Ronde e-Bidding/Lelang (modul `bidding`), balasan negosiasi, penerimaan penetapan/SPK, undangan terbatas (modul `tender`), pengelolaan pengumuman (tahap Pengumuman di `paket`), verifikasi persyaratan oleh panitia, pembatalan apply, email.
+Ronde e-Bidding/Lelang (modul `bidding`), balasan negosiasi, penerimaan penetapan/SPK, **mengirim** undangan terbatas (modul `tender`), pengelolaan pengumuman (tahap Pengumuman di `paket`), verifikasi persyaratan oleh panitia, pembatalan apply, email.

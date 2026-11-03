@@ -524,6 +524,7 @@ html[data-theme='dark'] .pp-portal .drc-hl-match {
 .pp-portal .pl-kpi-icon--blue { background: var(--drc-info-soft); color: #2563eb; }
 .pp-portal .pl-kpi-icon--green { background: var(--drc-success-soft); color: #16a34a; }
 .pp-portal .pl-kpi-icon--orange { background: var(--drc-warn-soft); color: #d97706; }
+.pp-portal .pl-kpi-icon--purple { background: color-mix(in srgb, #8b5cf6 16%, transparent); color: #7c3aed; }
 
 .pp-portal .pl-kpi-label {
   display: block;
@@ -645,6 +646,78 @@ html[data-theme='dark'] .pp-portal .drc-hl-match {
 .pp-portal .pl-table .p-datatable-tbody > tr > td {
   padding: 0.6rem 0.7rem;
   vertical-align: middle;
+}
+
+.pp-portal .pl-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.pp-portal .pp-pengumuman-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pp-portal .pp-pengumuman-cell .pl-link {
+  display: block;
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.pp-portal .pp-pengumuman-kode {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.pp-portal .pp-pengumuman-cell .pl-d-title {
+  margin: 0;
+}
+
+.pp-portal .pp-judul-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pp-portal .pp-badge-undangan {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.12rem 0.5rem 0.12rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  background: color-mix(in srgb, #8b5cf6 16%, transparent);
+  color: #6d28d9;
+  white-space: nowrap;
+}
+
+.pp-portal .pp-badge-undangan .pi {
+  font-size: 0.75rem;
+}
+
+html.p-dark .pp-portal .pp-badge-undangan,
+html[data-theme='dark'] .pp-portal .pp-badge-undangan {
+  background: color-mix(in srgb, #8b5cf6 28%, transparent);
+  color: #c4b5fd;
+}
+
+.pp-portal .pp-undangan-msg {
+  margin: 0;
 }
 
 .pp-portal .pl-link {
@@ -786,7 +859,43 @@ html[data-theme='dark'] .pp-portal .drc-hl-match {
 }
 .pp-portal .pp-req--ok { border-color: color-mix(in srgb, var(--drc-success) 55%, transparent); }
 .pp-portal .pp-req-head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: flex-start; flex-wrap: wrap; }
-.pp-portal .pp-req-opts { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.pp-portal .pp-req-opts {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  width: 100%;
+  cursor: pointer;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.pp-portal .pp-req-opts > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.pp-portal .pp-req-opts :deep(.p-checkbox),
+.pp-portal .pp-req-opts :deep(.p-checkbox-box) {
+  flex-shrink: 0;
+  margin-top: 0.12rem;
+}
+
+.pp-portal .pp-req-pernyataan {
+  margin-top: 0.35rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--drc-border);
+}
+
+.pp-portal .pp-req-pernyataan--off {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.pp-portal .pp-req-pernyataan--off > span {
+  color: var(--drc-text-muted);
+}
 .pp-portal .pp-pakta {
   border: 1px solid var(--drc-border); border-radius: var(--drc-radius); padding: 0.85rem 1rem;
   background: color-mix(in srgb, var(--drc-warn) 6%, var(--drc-surface)); display: flex; flex-direction: column; gap: 0.4rem;

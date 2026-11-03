@@ -11,6 +11,7 @@ import {
     sisaHari,
     statusSaya,
     urlBerkasMilik,
+    visiblePengumumanUntukPenyedia,
     type ApplyInput,
 } from './helpers.js';
 
@@ -49,6 +50,69 @@ describe('resolveApplyState', () => {
     });
     it('tanpa tahap pengumuman cukup status paket', () => {
         assert.equal(resolveApplyState(dasar({ punyaTahapPengumuman: false, pengumumanStatus: null, mulai: null, batasAkhir: null })).boleh, true);
+    });
+});
+
+describe('visiblePengumumanUntukPenyedia', () => {
+    it('menampilkan tender terbuka yang KBLI-nya cocok', () => {
+        assert.equal(
+            visiblePengumumanUntukPenyedia({
+                metodeTerbuka: true,
+                kbliCocok: true,
+                punyaTahapPengumuman: true,
+                pengumumanStatus: 'diterbitkan',
+                diundang: false,
+            }),
+            true,
+        );
+    });
+    it('menyembunyikan tender terbuka bila KBLI tidak cocok dan tidak diundang', () => {
+        assert.equal(
+            visiblePengumumanUntukPenyedia({
+                metodeTerbuka: true,
+                kbliCocok: false,
+                punyaTahapPengumuman: true,
+                pengumumanStatus: 'diterbitkan',
+                diundang: false,
+            }),
+            false,
+        );
+    });
+    it('menampilkan pengadaan terbatas yang mengundang penyedia', () => {
+        assert.equal(
+            visiblePengumumanUntukPenyedia({
+                metodeTerbuka: false,
+                kbliCocok: false,
+                punyaTahapPengumuman: true,
+                pengumumanStatus: 'diterbitkan',
+                diundang: true,
+            }),
+            true,
+        );
+    });
+    it('menyembunyikan undangan bila pengumuman belum diterbitkan', () => {
+        assert.equal(
+            visiblePengumumanUntukPenyedia({
+                metodeTerbuka: false,
+                kbliCocok: false,
+                punyaTahapPengumuman: true,
+                pengumumanStatus: 'draf',
+                diundang: true,
+            }),
+            false,
+        );
+    });
+    it('tanpa tahap pengumuman, undangan tetap tampil', () => {
+        assert.equal(
+            visiblePengumumanUntukPenyedia({
+                metodeTerbuka: false,
+                kbliCocok: false,
+                punyaTahapPengumuman: false,
+                pengumumanStatus: null,
+                diundang: true,
+            }),
+            true,
+        );
     });
 });
 

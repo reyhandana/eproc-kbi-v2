@@ -808,25 +808,64 @@ html[data-theme='dark'] .pld-doc-warn span {
   margin-top: 0.5rem;
 }
 
-/* Dialog pratinjau berkas (teleport) */
+/* Dialog pratinjau berkas (teleport, tanpa header modal) */
+.ve-berkas-preview-dialog.p-dialog {
+  display: flex;
+  flex-direction: column;
+  height: clamp(24rem, 78vh, 44rem);
+  max-height: min(92vh, 48rem);
+  overflow: hidden;
+  border-radius: var(--fw-radius, 10px);
+  border: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
+  background: var(--fw-bg2, var(--p-content-background, #fff));
+  box-shadow:
+    0 20px 40px color-mix(in srgb, var(--fw-text, #0f172a) 14%, transparent),
+    0 4px 12px color-mix(in srgb, var(--fw-text, #0f172a) 6%, transparent);
+}
 .ve-berkas-preview-dialog.p-dialog .p-dialog-content {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
+  padding: 0.5rem 0.5rem 0.25rem;
+}
+.ve-berkas-preview-dialog.p-dialog .p-dialog-footer {
+  flex-shrink: 0;
+  padding: 0.35rem 0.65rem 0.65rem;
+  border-top: 1px solid var(--fw-border, var(--p-content-border-color, #e2e8f0));
 }
 .ve-berkas-preview-body {
   flex: 1 1 auto;
-  min-height: min(70vh, 38rem);
-  height: min(70vh, 38rem);
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
 }
-.ve-berkas-preview-dialog.p-dialog-maximized .ve-berkas-preview-body {
+.ve-berkas-preview-body .app-file-preview {
+  flex: 1 1 auto;
   min-height: 0;
+  height: 100%;
+}
+.ve-berkas-preview-dialog.p-dialog-maximized {
+  height: 100vh !important;
+  max-height: 100vh !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  border-radius: 0;
+}
+.ve-berkas-preview-dialog.p-dialog-maximized .p-dialog-content {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.ve-berkas-preview-dialog.p-dialog-maximized .ve-berkas-preview-body {
   height: 100%;
 }
 
 @media (max-width: 640px) {
+  .ve-berkas-preview-dialog.p-dialog:not(.p-dialog-maximized) {
+    height: min(84vh, 40rem);
+  }
   .module-vendor-profile-edit .ve-logo-drop {
     flex-wrap: wrap;
   }

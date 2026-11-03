@@ -23,10 +23,21 @@ export const PENGUMUMAN_FILTER_OPTIONS = [
   { label: 'Semua', value: 'semua' },
 ];
 
+/** Opsi filter jenis: tender terbuka vs undangan panitia. */
+export const PENGUMUMAN_JENIS_OPTIONS = [
+  { label: 'Semua jenis', value: 'semua' },
+  { label: 'Tender', value: 'tender' },
+  { label: 'Undangan', value: 'undangan' },
+];
+
 /** Status tampil satu pengumuman (nada pil + label) dari baris server. */
 export function pengumumanStatus(row) {
   if (row.sudah_apply) return { label: 'Sudah Apply', tone: 'info', icon: 'pi pi-check' };
   if (row.berakhir) return { label: 'Ditutup', tone: 'inactive', icon: 'pi pi-lock' };
+  if (row.diundang) {
+    if (row.segera) return { label: 'Segera berakhir', tone: 'warn', icon: 'pi pi-clock' };
+    return { label: 'Dibuka', tone: 'active', icon: 'pi pi-megaphone' };
+  }
   if (!row.bisa_apply) return { label: 'Tidak tersedia', tone: 'inactive', icon: 'pi pi-minus-circle' };
   if (row.segera) return { label: 'Segera berakhir', tone: 'warn', icon: 'pi pi-clock' };
   return { label: 'Dibuka', tone: 'active', icon: 'pi pi-megaphone' };
@@ -39,6 +50,14 @@ export function sisaText(row) {
   if (row.berakhir) return 'Sudah berakhir';
   if (s <= 0) return 'Berakhir hari ini';
   return `${s} hari lagi`;
+}
+
+/** Baris kode proc di bawah judul: kode paket + nomor pengumuman bila keduanya ada. */
+export function pengumumanKodeProc(row) {
+  const kode = String(row?.paket_kode ?? '').trim();
+  const nomor = String(row?.nomor ?? '').trim();
+  if (kode && nomor && kode !== nomor) return `${kode} · ${nomor}`;
+  return kode || nomor || '';
 }
 
 /** Label jenis pemenuhan persyaratan saat apply. */

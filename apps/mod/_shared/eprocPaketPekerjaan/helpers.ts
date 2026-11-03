@@ -63,6 +63,25 @@ export type ApplyInput = {
 /** Hasil keputusan Apply: alasan ramah bila tidak boleh. */
 export type ApplyState = { boleh: boolean; alasan: string | null };
 
+/** Syarat paket tampil di daftar penyedia (tender terbuka atau undangan panitia). */
+export type VisiblePengumumanInput = {
+    metodeTerbuka: boolean;
+    kbliCocok: boolean;
+    punyaTahapPengumuman: boolean;
+    pengumumanStatus: string | null;
+    diundang: boolean;
+};
+
+/**
+ * Tender terbuka (KBLI cocok) atau pengadaan lain yang mengundang penyedia.
+ * Pengumuman wajib diterbitkan bila paket punya tahap Pengumuman.
+ */
+export function visiblePengumumanUntukPenyedia(i: VisiblePengumumanInput): boolean {
+    if (i.punyaTahapPengumuman && i.pengumumanStatus !== 'diterbitkan') return false;
+    if (i.metodeTerbuka && i.kbliCocok) return true;
+    return i.diundang;
+}
+
 /** Tentukan boleh/tidaknya Apply dan alasan pertama yang menghalangi. */
 export function resolveApplyState(i: ApplyInput): ApplyState {
     const tolak = (alasan: string): ApplyState => ({ boleh: false, alasan });

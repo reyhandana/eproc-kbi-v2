@@ -44,7 +44,6 @@ const STEPS = ['Pengumuman', 'Persyaratan', 'Pakta Integritas', 'Konfirmasi'];
 const JENIS_OPTIONS = [
   { label: 'Unggah berkas', value: 'upload' },
   { label: 'Dokumen profil', value: 'profil' },
-  { label: 'Pernyataan', value: 'pernyataan' },
 ];
 
 // ============================================================
@@ -101,11 +100,33 @@ function tglJam(v) {
 }
 
 /** Satu entri memenuhi persyaratan bila isinya sesuai jenisnya. */
-function terpenuhi(e) {
+function punyaDokumen(e) {
   if (!e) return false;
   if (e.jenis === 'upload') return !!e.url;
   if (e.jenis === 'profil') return !!e.vendor_dokumen_id;
-  return e.pernyataan === true;
+  return false;
+}
+
+function syncPernyataanEntri(e) {
+  if (!punyaDokumen(e)) e.pernyataan = false;
+}
+
+function terpenuhi(e) {
+  if (!e) return false;
+  return punyaDokumen(e) && e.pernyataan === true;
+}
+
+function itemPayloadForSubmit(p) {
+  const e = entries[p.paket_persyaratan_id];
+  if (!e || !terpenuhi(e)) return null;
+  const base = { paket_persyaratan_id: p.paket_persyaratan_id, pernyataan: true };
+  if (e.jenis === 'upload' && e.url) {
+    return { ...base, jenis: 'upload', url: e.url, nama: e.nama || undefined };
+  }
+  if (e.jenis === 'profil' && e.vendor_dokumen_id) {
+    return { ...base, jenis: 'profil', vendor_dokumen_id: e.vendor_dokumen_id };
+  }
+  return null;
 }
 
 // ============================================================
@@ -147,16 +168,18 @@ function lepas(p) {
   const e = entries[p.paket_persyaratan_id];
   e.url = '';
   e.nama = '';
+  syncPernyataanEntri(e);
 }
 
 /** Ganti cara pemenuhan: bersihkan isian jenis lain. */
 function gantiJenis(p) {
   const e = entries[p.paket_persyaratan_id];
+  if (e.jenis !== 'upload' && e.jenis !== 'profil') e.jenis = 'upload';
   e.url = '';
   e.nama = '';
   e.vendor_dokumen_id = '';
-  e.pernyataan = false;
   e.error = '';
+  syncPernyataanEntri(e);
 }
 
 /** Pindah langkah. */
@@ -174,12 +197,7 @@ async function kirim() {
   submitting.value = true;
   submitError.value = '';
   try {
-    const items = persyaratan.value
-      .filter((p) => terpenuhi(entries[p.paket_persyaratan_id]))
-      .map((p) => {
-        const e = entries[p.paket_persyaratan_id];
-        return { paket_persyaratan_id: p.paket_persyaratan_id, jenis: e.jenis, url: e.url || undefined, nama: e.nama || undefined, vendor_dokumen_id: e.vendor_dokumen_id || undefined, pernyataan: e.pernyataan };
-      });
+    const items = persyaratan.value.map((p) => itemPayloadForSubmit(p)).filter(Boolean);
     const res = await module(props.moduleId, 'apply', 'submit', { paket_id: props.paketId, pakta_setuju: setuju.value, pakta_versi: data.value.pakta.versi, items });
     toast.success(res?.message || 'Apply berhasil dikirim.');
     emit('done', props.paketId);
@@ -263,11 +281,20 @@ onMounted(load);
             />
           </template>
           <template v-else-if="entries[p.paket_persyaratan_id].jenis === 'profil'">
-            <Select v-model="entries[p.paket_persyaratan_id].vendor_dokumen_id" :options="profilOptions" option-label="label" option-value="value" filter show-clear size="small" placeholder="Pilih dokumen dari profil Anda" class="w-full" :aria-label="`Dokumen profil untuk ${p.nama}`" />
+            <Select v-model="entries[p.paket_persyaratan_id].vendor_dokumen_id" :options="profilOptions" option-label="label" option-value="value" filter show-clear size="small" placeholder="Pilih dokumen dari profil Anda" class="w-full" :aria-label="`Dokumen profil untuk ${p.nama}`" @update:model-value="onProfilChange(p)" />
             <small v-if="!profilOptions.length" class="pp-muted">Anda belum memiliki dokumen di profil penyedia. Unggah berkas atau lengkapi profil terlebih dahulu.</small>
           </template>
-          <label v-else class="pp-req-opts">
-            <Checkbox v-model="entries[p.paket_persyaratan_id].pernyataan" binary :input-id="`pp-pn-${p.paket_persyaratan_id}`" />
+          <label
+            class="pp-req-opts pp-req-pernyataan"
+            :class="{ 'pp-req-pernyataan--off': !punyaDokumen(entries[p.paket_persyaratan_id]) }"
+            :title="punyaDokumen(entries[p.paket_persyaratan_id]) ? '' : 'Unggah atau pilih dokumen profil terlebih dahulu.'"
+          >
+            <Checkbox
+              v-model="entries[p.paket_persyaratan_id].pernyataan"
+              binary
+              :disabled="!punyaDokumen(entries[p.paket_persyaratan_id])"
+              :input-id="`pp-pn-${p.paket_persyaratan_id}`"
+            />
             <span>Saya menyatakan telah memenuhi persyaratan ini dan siap membuktikannya bila diminta.</span>
           </label>
           <small v-if="entries[p.paket_persyaratan_id].error" class="pp-alasan" role="alert">{{ entries[p.paket_persyaratan_id].error }}</small>

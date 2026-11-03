@@ -12,8 +12,8 @@ Detail satu pengumuman paket untuk penyedia. Dibuka dari daftar `paket-pekerjaan
 ## Flow
 
 1. Daftar mengirim `paket_id` lewat `usePaketPekerjaanView`.
-2. `pengumuman.get` memuat detail tanpa HPS.
-3. Apply membuka `paket-pekerjaan-edit`.
+2. `pengumuman.get` memuat detail tanpa HPS. Hanya paket yang layak dilihat penyedia: tender terbuka (KBLI) atau undangan panitia.
+3. Apply membuka `paket-pekerjaan-edit` (hanya bila Apply diizinkan). Undangan terbatas ditandai badge dan pesan info; tombol Apply disembunyikan.
 
 ### Status / state
 
@@ -28,7 +28,7 @@ Tidak mengubah status paket.
 
 ## Requirement yang Dicakup
 
-- Detail pengumuman tender terbuka.
+- Detail pengumuman tender terbuka, plus pengadaan lain yang mengundang penyedia (badge Undangan).
 
 ## Tabel DB
 

@@ -3,7 +3,7 @@
 ## 2026-11-03 — pratinjau berkas lewat dialog
 
 ### Changed
-- Semua aksi lihat berkas (NIB, KTP, baris izin/akta, logo/foto, dialog baris) membuka `AppFilePreview` di dialog `AppModalDialog` (lebar ~58rem, dapat dimaksimalkan), bukan tab baru.
+- Semua aksi lihat berkas (NIB, KTP, baris izin/akta, logo/foto, dialog baris) membuka `AppFilePreview` di dialog (lebar ~58rem, tanpa header modal berwarna; footer Tutup), bukan tab baru.
 
 ## 2026-11-03 — berkas NIB & KTP: tampil, hapus sementara, unggah on-demand
 

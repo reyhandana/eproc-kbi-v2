@@ -15,7 +15,7 @@ import { unwrapList } from '../../_shared/eprocMdHelpers.ts';
 import PagerFooter from './PagerFooter.vue';
 import RefHighlightText from './RefHighlightText.vue';
 import RefStatusTag from './RefStatusTag.vue';
-import { PENGUMUMAN_FILTER_OPTIONS, pengumumanStatus, sisaText } from './pekerjaanStatus.js';
+import { PENGUMUMAN_FILTER_OPTIONS, PENGUMUMAN_JENIS_OPTIONS, pengumumanKodeProc, pengumumanStatus, sisaText } from './pekerjaanStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -55,8 +55,10 @@ const keyword = ref('');
 const appliedKeyword = ref('');
 /** Filter status pengumuman (aktif | berakhir | semua). */
 const filterStatus = ref('aktif');
-/** Ringkasan server: aktif, sudah apply, segera, berakhir. */
-const summary = ref({ aktif: 0, sudah_apply: 0, segera: 0, berakhir: 0 });
+/** Filter jenis: semua | tender | undangan. */
+const filterJenis = ref('semua');
+/** Ringkasan server: aktif, undangan, sudah apply, segera, berakhir. */
+const summary = ref({ aktif: 0, undangan: 0, sudah_apply: 0, segera: 0, berakhir: 0 });
 /** Urutan kolom (lazy): kunci whitelist server + arah PrimeVue. */
 const sortField = ref(null);
 const sortOrder = ref(null);
@@ -81,6 +83,7 @@ async function loadRows() {
       page: currentPage.value,
       limit: limit.value,
       status: filterStatus.value,
+      jenis: filterJenis.value,
       keyword: appliedKeyword.value || undefined,
       sort_field: sortField.value || undefined,
       sort_order: sortOrder.value === -1 ? 'desc' : sortField.value ? 'asc' : undefined,
@@ -174,13 +177,17 @@ defineExpose({ reload: loadRows });
     <!-- ── Kartu ringkasan ── -->
     <section v-if="showSummary" class="pl-kpis" aria-label="Ringkasan pengumuman">
       <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-megaphone" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Sedang Dibuka</span><strong class="pl-kpi-value">{{ summary.aktif }}</strong></div></article>
-      <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--green"><i class="pi pi-check-circle" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Sudah Apply</span><strong class="pl-kpi-value">{{ summary.sudah_apply }}</strong></div></article>
+      <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--purple"><i class="pi pi-envelope" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Undangan</span><strong class="pl-kpi-value">{{ summary.undangan }}</strong></div></article>
       <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--orange"><i class="pi pi-clock" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Segera Berakhir</span><strong class="pl-kpi-value">{{ summary.segera }}</strong></div></article>
       <article class="pl-kpi"><span class="pl-kpi-icon pl-kpi-icon--blue"><i class="pi pi-lock" aria-hidden="true"></i></span><div><span class="pl-kpi-label">Sudah Berakhir</span><strong class="pl-kpi-value">{{ summary.berakhir }}</strong></div></article>
     </section>
 
     <!-- ── Filter ── -->
     <section class="pl-filters">
+      <div class="pl-filter">
+        <label for="pp-f-jenis">Jenis</label>
+        <Select id="pp-f-jenis" v-model="filterJenis" :options="PENGUMUMAN_JENIS_OPTIONS" option-label="label" option-value="value" size="small" class="w-full" @change="applyFilters" />
+      </div>
       <div class="pl-filter">
         <label for="pp-f-status">Status</label>
         <Select id="pp-f-status" v-model="filterStatus" :options="PENGUMUMAN_FILTER_OPTIONS" option-label="label" option-value="value" size="small" class="w-full" @change="applyFilters" />
@@ -202,13 +209,22 @@ defineExpose({ reload: loadRows });
           <template #empty>
             <div class="pl-empty">
               <span class="pl-empty-ico" aria-hidden="true"><i class="pi pi-box"></i></span>
-              <p>Belum ada pengumuman paket tender yang sesuai dengan bidang usaha Anda.</p>
+              <p>Belum ada tender atau undangan pengadaan yang sesuai untuk Anda.</p>
             </div>
           </template>
           <Column field="judul" header="Pengumuman" sortable style="min-width: 17rem">
             <template #body="{ data }">
-              <button type="button" class="pl-link" @click="emit('view', data)"><RefHighlightText :text="data.judul" :keyword="appliedKeyword" /></button>
-              <span class="pl-sub"><RefHighlightText :text="data.nomor || data.paket_judul" :keyword="appliedKeyword" /></span>
+              <div class="pp-pengumuman-cell">
+                <span v-if="data.diundang" class="pp-badge-undangan" title="Anda diundang mengikuti pengadaan ini">
+                  <i class="pi pi-envelope" aria-hidden="true"></i>Undangan
+                </span>
+                <button type="button" class="pl-link" @click="emit('view', data)">
+                  <RefHighlightText :text="data.judul" :keyword="appliedKeyword" />
+                </button>
+                <span v-if="pengumumanKodeProc(data)" class="pp-pengumuman-kode">
+                  <RefHighlightText :text="pengumumanKodeProc(data)" :keyword="appliedKeyword" />
+                </span>
+              </div>
             </template>
           </Column>
           <Column header="Metode" style="min-width: 9rem">

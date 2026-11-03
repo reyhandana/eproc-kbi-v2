@@ -9,7 +9,7 @@ import ProgressSpinner from 'primevue/progressspinner';
 import { useApi } from '@/composables/useApi';
 import { useUtils } from '@/composables/useUtils';
 import RefStatusTag from './RefStatusTag.vue';
-import { pengumumanStatus, sisaText } from './pekerjaanStatus.js';
+import { pengumumanKodeProc, pengumumanStatus, sisaText } from './pekerjaanStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -102,21 +102,27 @@ onMounted(load);
       <section class="pl-d-card pl-d-hero">
         <div class="pl-d-hero-main">
           <span class="pl-d-hero-icon"><i class="pi pi-megaphone" aria-hidden="true"></i></span>
-          <div class="min-w-0">
+          <div class="min-w-0 pp-pengumuman-cell">
+            <span v-if="data.diundang" class="pp-badge-undangan" title="Anda diundang mengikuti pengadaan ini">
+              <i class="pi pi-envelope" aria-hidden="true"></i>Undangan
+            </span>
             <h1 class="pl-d-title">{{ data.judul }}</h1>
-            <p v-if="data.nomor" class="pl-d-kode">{{ data.nomor }}<template v-if="Number(data.revisi) > 0"> • revisi {{ data.revisi }}</template></p>
-            <p class="pl-d-sub">{{ data.metode_nama || 'Tender' }}<template v-if="data.paket_judul && data.paket_judul !== data.judul"> • {{ data.paket_judul }}</template></p>
+            <p v-if="pengumumanKodeProc(data)" class="pl-d-kode pp-pengumuman-kode">
+              {{ pengumumanKodeProc(data) }}<template v-if="Number(data.revisi) > 0"> · revisi {{ data.revisi }}</template>
+            </p>
+            <p class="pl-d-sub">{{ data.metode_nama || 'Tender' }}</p>
             <RefStatusTag v-if="status" v-bind="status" />
           </div>
         </div>
         <div class="pl-d-hero-side">
           <div class="pl-d-actions">
             <Button label="Kembali" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="emit('back')" />
-            <Button label="Apply" icon="pi pi-send" size="small" :disabled="!data.bisa_apply" @click="emit('apply', data)" />
+            <Button v-if="data.bisa_apply" label="Apply" icon="pi pi-send" size="small" @click="emit('apply', data)" />
           </div>
-          <p v-if="!data.bisa_apply && data.alasan" class="pp-alasan">{{ data.alasan }}</p>
+          <p v-if="!data.bisa_apply && data.alasan && !data.diundang" class="pp-alasan">{{ data.alasan }}</p>
         </div>
       </section>
+      <Message v-if="data.diundang" severity="info" :closable="false" class="pp-undangan-msg">Anda diundang mengikuti pengadaan ini.<template v-if="data.metode_terbuka === false"> Paket ini tidak diumumkan secara terbuka kepada semua penyedia.</template></Message>
 
       <!-- ── Isi pengumuman ── -->
       <div class="pl-d-grid">

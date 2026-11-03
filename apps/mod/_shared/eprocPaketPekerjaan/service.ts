@@ -21,10 +21,16 @@ import {
     sisaHari,
     statusSaya,
     urlBerkasMilik,
+    visiblePengumumanUntukPenyedia,
     type ApplyItem,
     type ApplyState,
     type Persyaratan,
 } from './helpers.js';
+import {
+    allowedProfilIdsForPersyaratan,
+    enrichPersyaratanProfilOptions,
+    type ProfilDokumenRow,
+} from './applyProfilDokumen.js';
 import {instansiOf, needUuid, resolveActor, toDate, type Ctx } from './common.js';
 export type { Ctx } from './common.js';
 
@@ -66,6 +72,7 @@ function basePaketQuery(knex: Knex, tenantId: string, hasKbliCol: boolean) {
     const cols = [
         'p.paket_id',
         'p.paket_judul',
+        'p.paket_kode',
         'p.paket_status',
         'p.paket_deskripsi',
         'm.metode_kode',
@@ -126,12 +133,80 @@ async function loadDokumenPublik(knex: Knex, paketId: string): Promise<{ nama: s
 }
 
 /** Persyaratan terpilih paket. */
-async function loadPersyaratan(knex: Knex, paketId: string): Promise<(Persyaratan & { keterangan: string | null })[]> {
+async function loadPersyaratan(knex: Knex, paketId: string): Promise<(Persyaratan & { keterangan: string | null; requirement_type_id: string | null })[]> {
     if (!(await knex.schema.hasTable('paket_persyaratan'))) {
         return [];
     }
-    const rows = (await knex('paket_persyaratan').where({ paket_id: paketId, dipilih: true }).orderBy('urutan', 'asc').select('paket_persyaratan_id', 'nama', 'wajib', 'keterangan')) as Record<string, unknown>[];
-    return rows.map((r) => ({ paket_persyaratan_id: String(r.paket_persyaratan_id), nama: String(r.nama), wajib: r.wajib === true, keterangan: (r.keterangan as string | null) ?? null }));
+    const cols = ['paket_persyaratan_id', 'nama', 'wajib', 'keterangan'];
+    if (await knex.schema.hasColumn('paket_persyaratan', 'requirement_type_id')) cols.push('requirement_type_id');
+    const rows = (await knex('paket_persyaratan').where({ paket_id: paketId, dipilih: true }).orderBy('urutan', 'asc').select(cols)) as Record<string, unknown>[];
+    return rows.map((r) => ({
+        paket_persyaratan_id: String(r.paket_persyaratan_id),
+        nama: String(r.nama),
+        wajib: r.wajib === true,
+        keterangan: (r.keterangan as string | null) ?? null,
+        requirement_type_id: r.requirement_type_id ? String(r.requirement_type_id) : null,
+    }));
+}
+
+/** Dokumen profil penyedia untuk wizard Apply (termasuk kode kelengkapan). */
+async function loadProfilDokumenRows(knex: Knex, tenantId: string, vendorId: string): Promise<ProfilDokumenRow[]> {
+    if (!(await knex.schema.hasTable('vendor_dokumen'))) return [];
+    const hasReview = await knex.schema.hasColumn('vendor_dokumen', 'review_status');
+    const hasVersi = await knex.schema.hasColumn('vendor_dokumen', 'versi');
+    const hasReqType = await knex.schema.hasColumn('vendor_dokumen', 'requirement_type_id');
+    const hasVendorType = await knex.schema.hasTable('vendor_requirement_type');
+    const q = knex('vendor_dokumen as d').where({ 'd.vendor_id': vendorId, 'd.instansi_id': tenantId }).orderBy('d.created_at', 'desc');
+    if (hasVendorType && hasReqType) q.leftJoin('vendor_requirement_type as v', 'v.vendor_requirement_type_id', 'd.requirement_type_id');
+    const cols = [
+        'd.vendor_dokumen_id',
+        'd.vendor_dokumen_jenis',
+        'd.vendor_dokumen_kategori',
+        'd.vendor_dokumen_nomor',
+        'd.vendor_dokumen_berlaku_sampai',
+        'd.vendor_dokumen_url',
+    ];
+    if (hasReqType) cols.push('d.requirement_type_id');
+    if (hasReview) cols.push('d.review_status');
+    if (hasVersi) cols.push('d.versi');
+    if (hasVendorType && hasReqType) cols.push('v.kode as kelengkapan_kode');
+    const rows = (await q.select(cols)) as Record<string, unknown>[];
+    return rows.map((r) => ({
+        vendor_dokumen_id: String(r.vendor_dokumen_id),
+        vendor_dokumen_jenis: (r.vendor_dokumen_jenis as string | null) ?? null,
+        vendor_dokumen_kategori: (r.vendor_dokumen_kategori as string | null) ?? null,
+        vendor_dokumen_nomor: (r.vendor_dokumen_nomor as string | null) ?? null,
+        vendor_dokumen_berlaku_sampai: r.vendor_dokumen_berlaku_sampai ? String(r.vendor_dokumen_berlaku_sampai).slice(0, 10) : null,
+        vendor_dokumen_url: (r.vendor_dokumen_url as string | null) ?? null,
+        requirement_type_id: r.requirement_type_id ? String(r.requirement_type_id) : null,
+        review_status: hasReview ? ((r.review_status as string | null) ?? null) : 'approved',
+        versi: hasVersi ? Number(r.versi ?? 1) : 1,
+        kelengkapan_kode: (r.kelengkapan_kode as string | null) ?? null,
+    }));
+}
+
+/** Jejak keikutsertaan penyedia pada satu paket. */
+type IkutSerta = { sumber: string | null; adaApply: boolean };
+
+/** Muat sumber undangan + ada-tidaknya apply untuk paket yang tampil. */
+async function loadKeikutsertaan(knex: Knex, vendorId: string | null, paketIds: string[]): Promise<Map<string, IkutSerta>> {
+    const map = new Map<string, IkutSerta>();
+    if (!vendorId || paketIds.length === 0) return map;
+    const undangan = (await knex('tender_undangan').where({ vendor_id: vendorId }).whereIn('paket_id', paketIds).select('paket_id', 'tender_undangan_sumber')) as {
+        paket_id: string;
+        tender_undangan_sumber?: string;
+    }[];
+    for (const r of undangan) {
+        map.set(String(r.paket_id), { sumber: String(r.tender_undangan_sumber ?? '') || null, adaApply: false });
+    }
+    const applies = (await knex('paket_apply').where({ vendor_id: vendorId }).whereIn('paket_id', paketIds).select('paket_id')) as { paket_id: string }[];
+    for (const r of applies) {
+        const id = String(r.paket_id);
+        const cur = map.get(id) ?? { sumber: null, adaApply: false };
+        cur.adaApply = true;
+        map.set(id, cur);
+    }
+    return map;
 }
 
 /** Sudah ada keikutsertaan (undangan/apply) vendor pada paket? */
@@ -139,6 +214,17 @@ async function sudahTerdaftar(knex: Knex, paketId: string, vendorId: string | nu
     if (!vendorId) return false;
     const r = await knex('tender_undangan').where({ paket_id: paketId, vendor_id: vendorId }).first('tender_undangan_id');
     return Boolean(r);
+}
+
+/** Paket boleh dilihat penyedia: tender terbuka (KBLI) atau undangan panitia. */
+function rowVisibleUntukPenyedia(row: Record<string, unknown>, vs: VendorState, diundang: boolean): boolean {
+    return visiblePengumumanUntukPenyedia({
+        metodeTerbuka: isMetodeTerbuka(row.metode_kode, row.metode_nama),
+        kbliCocok: kbliIntersects(row.paket_kbli, vs.kbli),
+        punyaTahapPengumuman: row.punya_tahap_pengumuman === true,
+        pengumumanStatus: (row.pengumuman_status as string | null) ?? null,
+        diundang,
+    });
 }
 
 /** Satu baris paket tersedia untuk penyedia (galat ramah bila tidak ada). */
@@ -150,20 +236,27 @@ async function loadPaketRow(knex: Knex, tenantId: string, paketId: string): Prom
     return row;
 }
 
+/** Flag tampilan undangan/apply pada baris pengumuman. */
+type PengumumanIkut = { diundang: boolean; sumber: string | null };
+
 /** Bentuk ringkas baris pengumuman untuk daftar/detail. */
-function toPengumuman(row: Record<string, unknown>, state: ApplyState, sudahApply: boolean, now: Date): Record<string, unknown> {
+function toPengumuman(row: Record<string, unknown>, state: ApplyState, sudahApply: boolean, now: Date, ikut: PengumumanIkut = { diundang: false, sumber: null }): Record<string, unknown> {
     const batas = toDate(row.pengumuman_batas_akhir);
     return {
         paket_id: row.paket_id,
         judul: row.pengumuman_judul || row.paket_judul,
         paket_judul: row.paket_judul,
+        paket_kode: row.paket_kode ?? null,
         nomor: row.pengumuman_nomor ?? null,
         metode_nama: row.metode_nama ?? null,
+        metode_terbuka: isMetodeTerbuka(row.metode_kode, row.metode_nama),
         mulai: row.pengumuman_mulai ?? null,
         batas_akhir: row.pengumuman_batas_akhir ?? null,
         sisa_hari: sisaHari(batas, now),
         segera: segeraBerakhir(batas, now),
         berakhir: batas ? now.getTime() > batas.getTime() : false,
+        diundang: ikut.diundang,
+        sumber: ikut.sumber,
         sudah_apply: sudahApply,
         bisa_apply: state.boleh,
         alasan: state.alasan,
@@ -179,7 +272,7 @@ export async function dataList(knex: Knex, ctx: Ctx, params: Record<string, unkn
     return { ok: true, vendor_id: actor.vendorId, vendor_nama: vs.nama, vendor_aktif: vs.aktif, diblacklist: vs.diblacklist };
 }
 
-/** pengumuman.list — paket tender terbuka yang sedang/telah diumumkan, sesuai KBLI penyedia. */
+/** pengumuman.list — tender terbuka (KBLI) plus pengadaan lain yang mengundang penyedia. */
 export async function pengumumanList(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTables(knex);
     const tenantId = await instansiOf(knex, ctx, params);
@@ -188,35 +281,36 @@ export async function pengumumanList(knex: Knex, ctx: Ctx, params: Record<string
     const { page, limit, offset } = parsePageLimit(params);
     const keyword = String(params.keyword ?? '').trim();
     const status = String(params.status ?? 'aktif');
+    const jenis = String(params.jenis ?? 'semua');
     const { column, dir } = resolvePengumumanSort(params.sort_field, params.sort_order);
     const now = new Date();
 
     let q = basePaketQuery(knex, tenantId, await hasKbli(knex)).whereIn('p.paket_status', ['published', 'berjalan']);
-    q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'pg.pengumuman_judul', 'pg.pengumuman_nomor', 'm.metode_nama']);
+    q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'p.paket_kode', 'pg.pengumuman_judul', 'pg.pengumuman_nomor', 'm.metode_nama']);
     const rows = (await q.orderBy(column, dir).orderBy('p.paket_judul', 'asc')) as Record<string, unknown>[];
+    const ikut = await loadKeikutsertaan(
+        knex,
+        actor.vendorId,
+        rows.map((r) => String(r.paket_id)),
+    );
 
-    // Hanya tender terbuka yang pengumumannya diterbitkan (atau paket tanpa tahap pengumuman) dan KBLI-nya cocok.
-    const tampil = rows.filter((r) => {
-        if (!isMetodeTerbuka(r.metode_kode, r.metode_nama)) return false;
-        if (r.punya_tahap_pengumuman === true && r.pengumuman_status !== 'diterbitkan') return false;
-        return kbliIntersects(r.paket_kbli, vs.kbli);
-    });
-    const ids = tampil.map((r) => String(r.paket_id));
-    const terdaftar = new Set<string>();
-    if (actor.vendorId && ids.length > 0) {
-        for (const x of (await knex('tender_undangan').where({ vendor_id: actor.vendorId }).whereIn('paket_id', ids).pluck('paket_id')) as string[]) terdaftar.add(String(x));
-    }
+    const tampil = rows.filter((r) => rowVisibleUntukPenyedia(r, vs, ikut.get(String(r.paket_id))?.sumber === 'undangan'));
     const semua = tampil.map((r) => {
-        const sudah = terdaftar.has(String(r.paket_id));
-        return toPengumuman(r, applyStateOf(r, vs, sudah, now), sudah, now);
+        const src = ikut.get(String(r.paket_id));
+        const diundang = src?.sumber === 'undangan';
+        const sudahApply = src?.sumber === 'apply' || Boolean(src?.adaApply);
+        const terdaftar = Boolean(src?.sumber);
+        return toPengumuman(r, applyStateOf(r, vs, terdaftar, now), sudahApply, now, { diundang, sumber: src?.sumber ?? null });
     });
-    const aktif = semua.filter((x) => !x.berakhir);
-    const filtered = status === 'semua' ? semua : status === 'berakhir' ? semua.filter((x) => x.berakhir) : aktif;
+    const byJenis = jenis === 'undangan' ? semua.filter((x) => x.diundang) : jenis === 'tender' ? semua.filter((x) => x.metode_terbuka) : semua;
+    const aktif = byJenis.filter((x) => !x.berakhir);
+    const filtered = status === 'semua' ? byJenis : status === 'berakhir' ? byJenis.filter((x) => x.berakhir) : aktif;
     const summary = {
-        aktif: aktif.length,
+        aktif: semua.filter((x) => !x.berakhir).length,
+        undangan: semua.filter((x) => x.diundang).length,
         sudah_apply: semua.filter((x) => x.sudah_apply).length,
-        segera: aktif.filter((x) => x.segera).length,
-        berakhir: semua.length - aktif.length,
+        segera: semua.filter((x) => !x.berakhir && x.segera).length,
+        berakhir: semua.filter((x) => x.berakhir).length,
     };
     return { ...listResponse(filtered.slice(offset, offset + limit), filtered.length, page, limit), summary };
 }
@@ -225,10 +319,17 @@ export async function pengumumanList(knex: Knex, ctx: Ctx, params: Record<string
 async function buildDetail(knex: Knex, tenantId: string, row: Record<string, unknown>, vendorId: string | null, vs: VendorState) {
     const now = new Date();
     const paketId = String(row.paket_id);
-    const sudah = await sudahTerdaftar(knex, paketId, vendorId);
-    const state = applyStateOf(row, vs, sudah, now);
+    const ikut = await loadKeikutsertaan(knex, vendorId, [paketId]);
+    const src = ikut.get(paketId);
+    const diundang = src?.sumber === 'undangan';
+    if (!rowVisibleUntukPenyedia(row, vs, diundang)) {
+        throw errValidate(PP_MSG.NOT_FOUND);
+    }
+    const sudahApply = src?.sumber === 'apply' || Boolean(src?.adaApply);
+    const terdaftar = Boolean(src?.sumber);
+    const state = applyStateOf(row, vs, terdaftar, now);
     return {
-        ...toPengumuman(row, state, sudah, now),
+        ...toPengumuman(row, state, sudahApply, now, { diundang, sumber: src?.sumber ?? null }),
         uraian: row.pengumuman_uraian || row.paket_deskripsi || null,
         revisi: row.pengumuman_revisi ?? 0,
         diterbitkan_pada: row.pengumuman_diterbitkan_pada ?? null,
@@ -259,14 +360,21 @@ export async function applyGet(knex: Knex, ctx: Ctx, params: Record<string, unkn
     const vs = await loadVendorState(knex, tenantId, actor.vendorId);
     const row = await loadPaketRow(knex, tenantId, needUuid(params.paket_id));
     const detail = await buildDetail(knex, tenantId, row, actor.vendorId, vs);
-    const profil = (await knex.schema.hasTable('vendor_dokumen'))
-        ? ((await knex('vendor_dokumen')
-              .where({ vendor_id: actor.vendorId })
-              .orderBy('created_at', 'desc')
-              .select('vendor_dokumen_id', 'vendor_dokumen_jenis', 'vendor_dokumen_kategori', 'vendor_dokumen_nomor', 'vendor_dokumen_berlaku_sampai', 'vendor_dokumen_url')) as Record<string, unknown>[])
-        : [];
-    const { instansi_id: _t, ...out } = detail;
-    return { ...out, vendor_nama: vs.nama, dokumen_profil: profil, pakta: { versi: PAKTA_VERSI, teks: PAKTA_TEKS } };
+    const vendorId = actor.vendorId as string;
+    const profilRows = await loadProfilDokumenRows(knex, tenantId, vendorId);
+    const hasReview = await knex.schema.hasColumn('vendor_dokumen', 'review_status');
+    const today = new Date().toISOString().slice(0, 10);
+    const persyaratan = await enrichPersyaratanProfilOptions(knex, tenantId, detail.persyaratan, profilRows, today, hasReview);
+    const dokumen_profil = profilRows.map((d) => ({
+        vendor_dokumen_id: d.vendor_dokumen_id,
+        vendor_dokumen_jenis: d.vendor_dokumen_jenis,
+        vendor_dokumen_kategori: d.vendor_dokumen_kategori,
+        vendor_dokumen_nomor: d.vendor_dokumen_nomor,
+        vendor_dokumen_berlaku_sampai: d.vendor_dokumen_berlaku_sampai,
+        vendor_dokumen_url: d.vendor_dokumen_url,
+    }));
+    const { instansi_id: _t, persyaratan: _p, ...out } = detail;
+    return { ...out, persyaratan, vendor_nama: vs.nama, dokumen_profil, pakta: { versi: PAKTA_VERSI, teks: PAKTA_TEKS } };
 }
 
 /** apply.dokumen_upload — unggah berkas persyaratan ke folder penyedia (belum terkait apply sampai dikirim). */
@@ -321,6 +429,9 @@ export async function applySubmit(knex: Knex, ctx: Ctx, params: Record<string, u
         if (kurang.length > 0) {
             throw errValidate(`${PP_MSG.PERSYARATAN}: ${kurang.join(', ')}.`);
         }
+        const profilRows = await loadProfilDokumenRows(trx, tenantId, vendorId);
+        const hasReviewCol = await trx.schema.hasColumn('vendor_dokumen', 'review_status');
+        const todayApply = new Date().toISOString().slice(0, 10);
         // Siapkan baris dokumen (berkas wajib milik penyedia; dokumen profil harus ada).
         const dokRows: Record<string, unknown>[] = [];
         for (const it of pakai) {
@@ -332,6 +443,10 @@ export async function applySubmit(knex: Knex, ctx: Ctx, params: Record<string, u
                 }
                 dokRows.push({ ...base, dokumen_nama: it.nama, dokumen_url: it.url });
             } else if (it.jenis === 'profil') {
+                const allowed = await allowedProfilIdsForPersyaratan(trx, tenantId, p, profilRows, todayApply, hasReviewCol);
+                if (!it.vendor_dokumen_id || !allowed.has(it.vendor_dokumen_id)) {
+                    throw errValidate(PP_MSG.DOKUMEN_BELUM_DAPAT);
+                }
                 const cols = ['vendor_dokumen_id', 'vendor_dokumen_jenis', 'vendor_dokumen_nomor', 'vendor_dokumen_berlaku_sampai', 'vendor_dokumen_url'];
                 if (await trx.schema.hasColumn('vendor_dokumen', 'review_status')) cols.push('review_status');
                 const vd = (await trx('vendor_dokumen')

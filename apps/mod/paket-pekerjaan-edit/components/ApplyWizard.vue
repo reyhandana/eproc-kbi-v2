@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Message from 'primevue/message';
@@ -40,11 +40,10 @@ const { formatUserFacingError, formatDate } = useUtils();
 
 /** Langkah wizard. */
 const STEPS = ['Pengumuman', 'Persyaratan', 'Pakta Integritas', 'Konfirmasi'];
-/** Opsi cara memenuhi persyaratan. */
+/** Opsi sumber berkas (pernyataan = checkbox terpisah, bukan tab). */
 const JENIS_OPTIONS = [
   { label: 'Unggah berkas', value: 'upload' },
   { label: 'Dokumen profil', value: 'profil' },
-  { label: 'Pernyataan', value: 'pernyataan' },
 ];
 
 // ============================================================
@@ -64,19 +63,21 @@ const setuju = ref(false);
 /** Sedang mengirim + galat kirim (tampil di halaman, bukan toast). */
 const submitting = ref(false);
 const submitError = ref('');
+/** Persyaratan yang dipilih untuk pratinjau dokumen di panel kanan. */
+const selectedReqId = ref('');
 
 // ============================================================
 // COMPUTED
 // ============================================================
 /** Persyaratan paket. */
 const persyaratan = computed(() => data.value?.persyaratan ?? []);
-/** Opsi Select dokumen profil. */
-const profilOptions = computed(() =>
-  (data.value?.dokumen_profil ?? []).map((d) => ({
+/** Opsi Select dokumen profil per persyaratan (sudah difilter server). */
+function profilOptionsFor(p) {
+  return (p.profil_options ?? []).map((d) => ({
     value: d.vendor_dokumen_id,
-    label: `${d.vendor_dokumen_jenis || d.vendor_dokumen_kategori || 'Dokumen'}${d.vendor_dokumen_nomor ? ` — ${d.vendor_dokumen_nomor}` : ''}`,
-  })),
-);
+    label: d.label,
+  }));
+}
 /** Nama persyaratan wajib yang belum terpenuhi. */
 const kurang = computed(() => persyaratan.value.filter((p) => p.wajib && !terpenuhi(entries[p.paket_persyaratan_id])).map((p) => p.nama));
 /** Boleh lanjut dari langkah aktif. */
@@ -85,6 +86,29 @@ const bisaLanjut = computed(() => {
   if (step.value === 1) return kurang.value.length === 0;
   if (step.value === 2) return setuju.value;
   return true;
+});
+/** Baris persyaratan yang sedang dipilih untuk pratinjau. */
+const selectedReq = computed(() => persyaratan.value.find((p) => p.paket_persyaratan_id === selectedReqId.value) ?? null);
+/** URL + nama berkas untuk AppFilePreview (upload atau dokumen profil). */
+const previewDoc = computed(() => {
+  const p = selectedReq.value;
+  if (!p) return null;
+  const e = entries[p.paket_persyaratan_id];
+  if (!e) return null;
+  if (e.jenis === 'upload' && e.url) {
+    return { url: e.url, fileName: e.nama || p.nama };
+  }
+  if (e.jenis === 'profil' && e.vendor_dokumen_id) {
+    const opt = (selectedReq.value?.profil_options ?? []).find((d) => d.vendor_dokumen_id === e.vendor_dokumen_id);
+    if (opt?.url) return { url: opt.url, fileName: opt.label || p.nama };
+    const doc = (data.value?.dokumen_profil ?? []).find((d) => d.vendor_dokumen_id === e.vendor_dokumen_id);
+    const url = String(doc?.vendor_dokumen_url ?? '').trim();
+    if (url) {
+      const label = doc?.vendor_dokumen_jenis || doc?.vendor_dokumen_kategori || p.nama;
+      return { url, fileName: String(label ?? p.nama) };
+    }
+  }
+  return null;
 });
 
 // ============================================================
@@ -100,12 +124,53 @@ function tglJam(v) {
   return v ? formatDate(v, 'HARI_DMY_JAM') : '—';
 }
 
-/** Satu entri memenuhi persyaratan bila isinya sesuai jenisnya. */
-function terpenuhi(e) {
+/** Entri sudah punya berkas (unggah atau profil). */
+function punyaDokumen(e) {
   if (!e) return false;
   if (e.jenis === 'upload') return !!e.url;
   if (e.jenis === 'profil') return !!e.vendor_dokumen_id;
-  return e.pernyataan === true;
+  return false;
+}
+
+/** Bersihkan centang pernyataan bila berkas dihapus. */
+function syncPernyataanEntri(e) {
+  if (!punyaDokumen(e)) e.pernyataan = false;
+}
+
+/** Terpenuhi bila ada berkas dan pernyataan dicentang. */
+function terpenuhi(e) {
+  if (!e) return false;
+  return punyaDokumen(e) && e.pernyataan === true;
+}
+
+/** Payload satu butir persyaratan untuk apply.submit. */
+function itemPayloadForSubmit(p) {
+  const e = entries[p.paket_persyaratan_id];
+  if (!e || !terpenuhi(e)) return null;
+  const base = { paket_persyaratan_id: p.paket_persyaratan_id, pernyataan: true };
+  if (e.jenis === 'upload' && e.url) {
+    return { ...base, jenis: 'upload', url: e.url, nama: e.nama || undefined };
+  }
+  if (e.jenis === 'profil' && e.vendor_dokumen_id) {
+    return { ...base, jenis: 'profil', vendor_dokumen_id: e.vendor_dokumen_id };
+  }
+  return null;
+}
+
+/** Fokus pratinjau ke persyaratan tertentu. */
+function pilihPreview(p) {
+  selectedReqId.value = p.paket_persyaratan_id;
+}
+
+/** Pastikan ada persyaratan terpilih saat langkah Persyaratan aktif. */
+function syncSelectedReq() {
+  if (!persyaratan.value.length) {
+    selectedReqId.value = '';
+    return;
+  }
+  if (!persyaratan.value.some((p) => p.paket_persyaratan_id === selectedReqId.value)) {
+    selectedReqId.value = persyaratan.value[0].paket_persyaratan_id;
+  }
 }
 
 // ============================================================
@@ -118,7 +183,13 @@ async function load() {
     data.value = unwrap(await module(props.moduleId, 'apply', 'get', { paket_id: props.paketId }));
     for (const p of data.value.persyaratan) {
       entries[p.paket_persyaratan_id] = { jenis: 'upload', url: '', nama: '', vendor_dokumen_id: '', pernyataan: false, uploading: false, error: '' };
+      const opts = p.profil_options ?? [];
+      const allowed = new Set(opts.map((d) => d.vendor_dokumen_id));
+      if (entries[p.paket_persyaratan_id].vendor_dokumen_id && !allowed.has(entries[p.paket_persyaratan_id].vendor_dokumen_id)) {
+        entries[p.paket_persyaratan_id].vendor_dokumen_id = '';
+      }
     }
+    syncSelectedReq();
   } catch (e) {
     loadError.value = formatUserFacingError(e);
   } finally {
@@ -135,6 +206,7 @@ async function unggah(p, file) {
     const res = unwrap(await moduleWithFiles(props.moduleId, 'apply', 'dokumen_upload', { paket_id: props.paketId }, { file }));
     e.url = String(res?.url ?? '');
     e.nama = file.name;
+    pilihPreview(p);
   } catch (err) {
     e.error = formatUserFacingError(err);
   } finally {
@@ -147,16 +219,25 @@ function lepas(p) {
   const e = entries[p.paket_persyaratan_id];
   e.url = '';
   e.nama = '';
+  syncPernyataanEntri(e);
 }
 
-/** Ganti cara pemenuhan: bersihkan isian jenis lain. */
+/** Ganti sumber berkas: bersihkan unggah/profil. */
 function gantiJenis(p) {
   const e = entries[p.paket_persyaratan_id];
+  if (e.jenis !== 'upload' && e.jenis !== 'profil') e.jenis = 'upload';
   e.url = '';
   e.nama = '';
   e.vendor_dokumen_id = '';
-  e.pernyataan = false;
   e.error = '';
+  syncPernyataanEntri(e);
+  pilihPreview(p);
+}
+
+/** Profil dipilih/dihapus — reset pernyataan bila kosong. */
+function onProfilChange(p) {
+  syncPernyataanEntri(entries[p.paket_persyaratan_id]);
+  pilihPreview(p);
 }
 
 /** Pindah langkah. */
@@ -174,12 +255,7 @@ async function kirim() {
   submitting.value = true;
   submitError.value = '';
   try {
-    const items = persyaratan.value
-      .filter((p) => terpenuhi(entries[p.paket_persyaratan_id]))
-      .map((p) => {
-        const e = entries[p.paket_persyaratan_id];
-        return { paket_persyaratan_id: p.paket_persyaratan_id, jenis: e.jenis, url: e.url || undefined, nama: e.nama || undefined, vendor_dokumen_id: e.vendor_dokumen_id || undefined, pernyataan: e.pernyataan };
-      });
+    const items = persyaratan.value.map((p) => itemPayloadForSubmit(p)).filter(Boolean);
     const res = await module(props.moduleId, 'apply', 'submit', { paket_id: props.paketId, pakta_setuju: setuju.value, pakta_versi: data.value.pakta.versi, items });
     toast.success(res?.message || 'Apply berhasil dikirim.');
     emit('done', props.paketId);
@@ -193,6 +269,10 @@ async function kirim() {
 // ============================================================
 // LIFECYCLE
 // ============================================================
+watch(step, (v) => {
+  if (v === 1) syncSelectedReq();
+});
+
 onMounted(load);
 </script>
 
@@ -238,40 +318,91 @@ onMounted(load);
         <p class="pp-muted">Penyedia: <strong>{{ data.vendor_nama || '—' }}</strong></p>
       </section>
 
-      <!-- ── 2. Persyaratan ── -->
-      <section v-else-if="step === 1" class="pp-section">
-        <Message v-if="kurang.length" severity="warn" :closable="false">Persyaratan wajib belum lengkap: {{ kurang.join(', ') }}.</Message>
-        <p v-if="!persyaratan.length" class="pp-muted">Paket ini tidak memiliki persyaratan khusus. Lanjutkan ke pakta integritas.</p>
-        <article v-for="p in persyaratan" :key="p.paket_persyaratan_id" class="pp-req" :class="{ 'pp-req--ok': terpenuhi(entries[p.paket_persyaratan_id]) }">
-          <div class="pp-req-head">
-            <div>
-              <strong>{{ p.nama }}</strong><small v-if="p.wajib"> (wajib)</small>
-              <span v-if="p.keterangan" class="pp-muted"> — {{ p.keterangan }}</span>
+      <!-- ── 2. Persyaratan (form kiri · pratinjau kanan) ── -->
+      <section v-else-if="step === 1" class="pp-apply-split">
+        <div class="pp-apply-split-main pp-section">
+          <Message v-if="kurang.length" severity="warn" :closable="false">Persyaratan wajib belum lengkap: {{ kurang.join(', ') }}.</Message>
+          <p v-if="!persyaratan.length" class="pp-muted">Paket ini tidak memiliki persyaratan khusus. Lanjutkan ke pakta integritas.</p>
+          <article
+            v-for="p in persyaratan"
+            :key="p.paket_persyaratan_id"
+            class="pp-req"
+            :class="{
+              'pp-req--ok': terpenuhi(entries[p.paket_persyaratan_id]),
+              'pp-req--on': selectedReqId === p.paket_persyaratan_id,
+            }"
+            @click="pilihPreview(p)"
+          >
+            <div class="pp-req-head">
+              <div>
+                <strong>{{ p.nama }}</strong><small v-if="p.wajib"> (wajib)</small>
+                <span v-if="p.keterangan" class="pp-muted"> — {{ p.keterangan }}</span>
+              </div>
+              <SelectButton v-model="entries[p.paket_persyaratan_id].jenis" :options="JENIS_OPTIONS" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="`Cara memenuhi ${p.nama}`" @update:model-value="gantiJenis(p)" @click.stop />
             </div>
-            <SelectButton v-model="entries[p.paket_persyaratan_id].jenis" :options="JENIS_OPTIONS" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="`Cara memenuhi ${p.nama}`" @update:model-value="gantiJenis(p)" />
-          </div>
-          <template v-if="entries[p.paket_persyaratan_id].jenis === 'upload'">
-            <AppFileDropzone
-              :url="entries[p.paket_persyaratan_id].url"
-              :file-name="entries[p.paket_persyaratan_id].nama"
-              :uploading="entries[p.paket_persyaratan_id].uploading"
-              accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
-              hint="PDF, gambar, Word, atau Excel · Maks. 10 MB"
-              @select="(f) => unggah(p, f)"
-              @clear="lepas(p)"
-              @invalid="(m) => (entries[p.paket_persyaratan_id].error = m)"
+            <template v-if="entries[p.paket_persyaratan_id].jenis === 'upload'">
+              <AppFileDropzone
+                :url="entries[p.paket_persyaratan_id].url"
+                :file-name="entries[p.paket_persyaratan_id].nama"
+                :uploading="entries[p.paket_persyaratan_id].uploading"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+                hint="PDF, gambar, Word, atau Excel · Maks. 10 MB"
+                @select="(f) => unggah(p, f)"
+                @clear="lepas(p)"
+                @invalid="(m) => (entries[p.paket_persyaratan_id].error = m)"
+                @click.stop
+              />
+            </template>
+            <template v-else-if="entries[p.paket_persyaratan_id].jenis === 'profil'">
+              <Select
+                v-model="entries[p.paket_persyaratan_id].vendor_dokumen_id"
+                :options="profilOptionsFor(p)"
+                option-label="label"
+                option-value="value"
+                filter
+                show-clear
+                size="small"
+                placeholder="Pilih dokumen dari profil Anda"
+                class="w-full"
+                :aria-label="`Dokumen profil untuk ${p.nama}`"
+                @update:model-value="onProfilChange(p)"
+                @click.stop
+              />
+              <small v-if="!profilOptionsFor(p).length" class="pp-muted">Tidak ada dokumen profil yang relevan dan aktif untuk persyaratan ini. Unggah berkas atau lengkapi profil terlebih dahulu.</small>
+            </template>
+            <label
+              class="pp-req-opts pp-req-pernyataan"
+              :class="{ 'pp-req-pernyataan--off': !punyaDokumen(entries[p.paket_persyaratan_id]) }"
+              :title="punyaDokumen(entries[p.paket_persyaratan_id]) ? '' : 'Unggah atau pilih dokumen profil terlebih dahulu.'"
+              @click.stop
+            >
+              <Checkbox
+                v-model="entries[p.paket_persyaratan_id].pernyataan"
+                binary
+                :disabled="!punyaDokumen(entries[p.paket_persyaratan_id])"
+                :input-id="`pp-pn-${p.paket_persyaratan_id}`"
+              />
+              <span>Saya menyatakan telah memenuhi persyaratan ini dan siap membuktikannya bila diminta.</span>
+            </label>
+            <small v-if="entries[p.paket_persyaratan_id].error" class="pp-alasan" role="alert">{{ entries[p.paket_persyaratan_id].error }}</small>
+          </article>
+        </div>
+        <aside class="pp-apply-split-preview" aria-label="Pratinjau dokumen">
+          <h2 class="pp-preview-title">Pratinjau dokumen</h2>
+          <p v-if="selectedReq" class="pp-preview-sub">{{ selectedReq.nama }}</p>
+          <div class="pp-preview-pane">
+            <AppFilePreview
+              v-if="previewDoc"
+              :url="previewDoc.url"
+              :file-name="previewDoc.fileName"
+              height="100%"
             />
-          </template>
-          <template v-else-if="entries[p.paket_persyaratan_id].jenis === 'profil'">
-            <Select v-model="entries[p.paket_persyaratan_id].vendor_dokumen_id" :options="profilOptions" option-label="label" option-value="value" filter show-clear size="small" placeholder="Pilih dokumen dari profil Anda" class="w-full" :aria-label="`Dokumen profil untuk ${p.nama}`" />
-            <small v-if="!profilOptions.length" class="pp-muted">Anda belum memiliki dokumen di profil penyedia. Unggah berkas atau lengkapi profil terlebih dahulu.</small>
-          </template>
-          <label v-else class="pp-req-opts">
-            <Checkbox v-model="entries[p.paket_persyaratan_id].pernyataan" binary :input-id="`pp-pn-${p.paket_persyaratan_id}`" />
-            <span>Saya menyatakan telah memenuhi persyaratan ini dan siap membuktikannya bila diminta.</span>
-          </label>
-          <small v-if="entries[p.paket_persyaratan_id].error" class="pp-alasan" role="alert">{{ entries[p.paket_persyaratan_id].error }}</small>
-        </article>
+            <div v-else class="pp-preview-empty">
+              <span class="pp-preview-empty-ico"><i class="pi pi-file" aria-hidden="true"></i></span>
+              <p>Unggah berkas atau pilih dokumen profil untuk melihat pratinjau di sini.</p>
+            </div>
+          </div>
+        </aside>
       </section>
 
       <!-- ── 3. Pakta integritas ── -->
