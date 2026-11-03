@@ -6,7 +6,8 @@ import { eprocNotify } from '../eprocNotify.js';
 import { isMetodeTerbuka, kbliIntersects } from '../eprocTenderEligibility.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from '../fwModuleHelpers.js';
 import { errValidate } from '../fwUserFacingErrors.js';
-import { saveVendorFile, validateVendorUpload } from '../vendorFileStorage.js';
+import { saveVendorFile, validateVendorUpload, VENDOR_FILE_MAX_BYTES, VENDOR_FILE_MSG } from '../vendorFileStorage.js';
+import { buildPaktaIntegritasPdf, validatePaktaBasahUpload } from './applyPaktaPdf.js';
 import {
     PAKTA_TEKS,
     PAKTA_VERSI,
@@ -394,6 +395,58 @@ export async function applyDokumenUpload(knex: Knex, ctx: Ctx, params: Record<st
     return { result: { ok: true, url, nama: String(params.file_name ?? '').trim() || null }, message: 'Berkas diunggah.' };
 }
 
+/** apply.pakta_pdf — generate PDF pakta integritas untuk dicetak dan ditandatangani basah. */
+export async function applyPaktaPdf(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTables(knex);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const actor = await resolveActor(knex, ctx, params, true);
+    const vendorId = actor.vendorId as string;
+    const vs = await loadVendorState(knex, tenantId, vendorId);
+    const paketId = needUuid(params.paket_id);
+    const row = await loadPaketRow(knex, tenantId, paketId);
+    const state = applyStateOf(row, vs, await sudahTerdaftar(knex, paketId, vendorId), new Date());
+    if (!state.boleh) {
+        throw errValidate(state.alasan ?? PP_MSG.TIDAK_BOLEH_APPLY);
+    }
+    const now = new Date();
+    const buffer = await buildPaktaIntegritasPdf({
+        vendorNama: vs.nama ?? '',
+        paketKode: String(row.paket_kode ?? ''),
+        paketJudul: String(row.paket_judul ?? ''),
+        pengumumanNomor: (row.pengumuman_nomor as string | null) ?? null,
+        versi: PAKTA_VERSI,
+        generatedAt: now,
+    });
+    const nama = `Pakta_Integritas_${String(row.paket_kode ?? paketId).replace(/[^\w.-]+/g, '_')}_${PAKTA_VERSI}.pdf`;
+    const url = await saveVendorFile(vendorId, 'dokumen', 'pdf', buffer);
+    return {
+        result: { ok: true, url, nama, versi: PAKTA_VERSI, generated_at: now.toISOString() },
+        message: 'PDF pakta integritas siap diunduh.',
+    };
+}
+
+/** apply.pakta_basah_upload — unggah scan pakta yang sudah ditandatangani basah. */
+export async function applyPaktaBasahUpload(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
+    await assertTables(knex);
+    const tenantId = await instansiOf(knex, ctx, params);
+    const actor = await resolveActor(knex, ctx, params, true);
+    const vendorId = actor.vendorId as string;
+    const vs = await loadVendorState(knex, tenantId, vendorId);
+    const paketId = needUuid(params.paket_id);
+    const row = await loadPaketRow(knex, tenantId, paketId);
+    const state = applyStateOf(row, vs, await sudahTerdaftar(knex, paketId, vendorId), new Date());
+    if (!state.boleh) {
+        throw errValidate(state.alasan ?? PP_MSG.TIDAK_BOLEH_APPLY);
+    }
+    const file = params.file as Buffer;
+    if (Buffer.isBuffer(file) && file.length > VENDOR_FILE_MAX_BYTES) {
+        throw errValidate(VENDOR_FILE_MSG.TOO_BIG);
+    }
+    const info = validatePaktaBasahUpload(params.file_name, file);
+    const url = await saveVendorFile(vendorId, 'lampiran', info.ext, file);
+    return { result: { ok: true, url, nama: String(params.file_name ?? '').trim() || null }, message: 'Pakta basah diunggah.' };
+}
+
 /** apply.submit — validasi ulang lalu simpan apply + persyaratan + keikutsertaan secara atomik. */
 export async function applySubmit(knex: Knex, ctx: Ctx, params: Record<string, unknown>) {
     await assertTables(knex);
@@ -401,12 +454,19 @@ export async function applySubmit(knex: Knex, ctx: Ctx, params: Record<string, u
     const actor = await resolveActor(knex, ctx, params, true);
     const vendorId = actor.vendorId as string;
     const paketId = needUuid(params.paket_id);
-    const setuju = params.pakta_setuju === true || params.pakta_setuju === 'true' || params.pakta_setuju === 1 || params.pakta_setuju === '1';
-    if (!setuju) {
+    const draftUrl = String(params.pakta_draft_url ?? '').trim();
+    const basahUrl = String(params.pakta_basah_url ?? '').trim();
+    if (!draftUrl) {
+        throw errValidate(PP_MSG.PAKTA_DRAFT);
+    }
+    if (!basahUrl) {
         throw errValidate(PP_MSG.PAKTA_WAJIB);
     }
     if (String(params.pakta_versi ?? '') !== PAKTA_VERSI) {
         throw errValidate(PP_MSG.PAKTA_VERSI);
+    }
+    if (!urlBerkasMilik(draftUrl, vendorId) || !urlBerkasMilik(basahUrl, vendorId)) {
+        throw errValidate(PP_MSG.PAKTA_BASAH_INVALID);
     }
     const items = parseApplyItems(params.items);
 
@@ -467,6 +527,24 @@ export async function applySubmit(knex: Knex, ctx: Ctx, params: Record<string, u
         const pic = (await trx('paket').where({ paket_id: paketId }).first('paket_pic_user_id')) as { paket_pic_user_id?: string } | undefined;
         picUser = String(pic?.paket_pic_user_id ?? ctx.userId);
         const now = trx.fn.now();
+        const hasPaktaUrls = await trx.schema.hasColumn('paket_apply', 'paket_apply_pakta_url');
+        const applyRow: Record<string, unknown> = {
+            paket_apply_id: applyId,
+            paket_id: paketId,
+            vendor_id: vendorId,
+            tender_undangan_id: undanganId,
+            paket_apply_status: 'diajukan',
+            paket_apply_pakta_versi: PAKTA_VERSI,
+            paket_apply_pakta_pada: now,
+            created_by: ctx.userId,
+            updated_by: ctx.userId,
+            created_at: now,
+            updated_at: now,
+        };
+        if (hasPaktaUrls) {
+            applyRow.paket_apply_pakta_draft_url = draftUrl;
+            applyRow.paket_apply_pakta_url = basahUrl;
+        }
         try {
             await trx('tender_undangan').insert({
                 tender_undangan_id: undanganId,
@@ -480,19 +558,7 @@ export async function applySubmit(knex: Knex, ctx: Ctx, params: Record<string, u
                 created_at: now,
                 updated_at: now,
             });
-            await trx('paket_apply').insert({
-                paket_apply_id: applyId,
-                paket_id: paketId,
-                vendor_id: vendorId,
-                tender_undangan_id: undanganId,
-                paket_apply_status: 'diajukan',
-                paket_apply_pakta_versi: PAKTA_VERSI,
-                paket_apply_pakta_pada: now,
-                created_by: ctx.userId,
-                updated_by: ctx.userId,
-                created_at: now,
-                updated_at: now,
-            });
+            await trx('paket_apply').insert(applyRow);
         } catch (err) {
             if ((err as { code?: string })?.code === '23505') {
                 throw errValidate(PP_MSG.SUDAH_APPLY);
@@ -502,7 +568,7 @@ export async function applySubmit(knex: Knex, ctx: Ctx, params: Record<string, u
         if (dokRows.length > 0) {
             await trx('paket_apply_dokumen').insert(dokRows);
         }
-        await writeAudit(trx, { tenantId, entity: 'paket_apply', id: applyId, action: 'apply', before: null, after: { paket_id: paketId, vendor_id: vendorId, jumlah_persyaratan: dokRows.length, pakta_versi: PAKTA_VERSI }, userId: ctx.userId });
+        await writeAudit(trx, { tenantId, entity: 'paket_apply', id: applyId, action: 'apply', before: null, after: { paket_id: paketId, vendor_id: vendorId, jumlah_persyaratan: dokRows.length, pakta_versi: PAKTA_VERSI, pakta_basah: basahUrl }, userId: ctx.userId });
     });
     try {
         await eprocNotify(knex, {
@@ -585,8 +651,12 @@ export async function sayaGet(knex: Knex, ctx: Ctx, params: Record<string, unkno
     if (!base) {
         throw errValidate(PP_MSG.NOT_FOUND);
     }
+    const applyCols = ['paket_apply_pakta_versi', 'paket_apply_pakta_pada', 'paket_apply_status'];
+    if (await knex.schema.hasColumn('paket_apply', 'paket_apply_pakta_draft_url')) {
+        applyCols.push('paket_apply_pakta_draft_url', 'paket_apply_pakta_url');
+    }
     const apply = base.paket_apply_id
-        ? ((await knex('paket_apply').where({ paket_apply_id: base.paket_apply_id }).first('paket_apply_pakta_versi', 'paket_apply_pakta_pada', 'paket_apply_status')) as Record<string, unknown>)
+        ? ((await knex('paket_apply').where({ paket_apply_id: base.paket_apply_id }).first(...applyCols)) as Record<string, unknown>)
         : null;
     const dokumen = base.paket_apply_id
         ? await knex('paket_apply_dokumen').where({ paket_apply_id: base.paket_apply_id }).orderBy('created_at', 'asc').select('persyaratan_nama', 'dokumen_jenis', 'dokumen_nama', 'dokumen_url', 'dokumen_nomor', 'dokumen_berlaku_sampai')

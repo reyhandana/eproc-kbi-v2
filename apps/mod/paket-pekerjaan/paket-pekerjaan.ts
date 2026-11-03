@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import { tahapAct, tahapGet, tahapList } from '../_shared/eprocPaketPekerjaan/tahap-service.js';
-import { applyDokumenUpload, applyGet, applySubmit, dataList, pengumumanGet, pengumumanList, sayaGet, sayaList, type Ctx } from '../_shared/eprocPaketPekerjaan/service.js';
+import { applyDokumenUpload, applyGet, applyPaktaBasahUpload, applyPaktaPdf, applySubmit, dataList, pengumumanGet, pengumumanList, sayaGet, sayaList, type Ctx } from '../_shared/eprocPaketPekerjaan/service.js';
 
 /** Handler modul Paket Pekerjaan (penyedia): pengumuman tender, Apply, dan Paket Saya. */
 export async function handle(
@@ -26,6 +26,10 @@ export async function handle(
             return applyGet(knex, ctx, params);
         case 'apply.dokumen_upload':
             return applyDokumenUpload(knex, ctx, params);
+        case 'apply.pakta_pdf':
+            return applyPaktaPdf(knex, ctx, params);
+        case 'apply.pakta_basah_upload':
+            return applyPaktaBasahUpload(knex, ctx, params);
         case 'apply.submit':
             return applySubmit(knex, ctx, params);
         case 'saya.list':

@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Message from 'primevue/message';
@@ -14,6 +14,7 @@ import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
 import { sisaText } from './pekerjaanStatus.js';
+import { APPLY_WIZARD_FREE_TABS } from '../../_shared/eprocPaketPekerjaan/applyWizardDev.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -58,8 +59,10 @@ const loadError = ref('');
 const step = ref(0);
 /** Pemenuhan per persyaratan: id → { jenis, url, nama, vendor_dokumen_id, pernyataan, uploading, error }. */
 const entries = reactive({});
-/** Persetujuan pakta integritas. */
-const setuju = ref(false);
+/** PDF pakta generate sistem. */
+const paktaDraft = reactive({ url: '', nama: '', generating: false, error: '' });
+/** Scan pakta basah. */
+const paktaBasah = reactive({ url: '', nama: '', uploading: false, error: '' });
 /** Sedang mengirim + galat kirim (tampil di halaman, bukan toast). */
 const submitting = ref(false);
 const submitError = ref('');
@@ -80,10 +83,21 @@ const profilOptions = computed(() =>
 const kurang = computed(() => persyaratan.value.filter((p) => p.wajib && !terpenuhi(entries[p.paket_persyaratan_id])).map((p) => p.nama));
 /** Boleh lanjut dari langkah aktif. */
 const bisaLanjut = computed(() => {
+  if (APPLY_WIZARD_FREE_TABS) return true;
   if (step.value === 0) return data.value?.bisa_apply === true;
   if (step.value === 1) return kurang.value.length === 0;
-  if (step.value === 2) return setuju.value;
+  if (step.value === 2) return !!paktaBasah.url;
   return true;
+});
+/** Pratinjau pakta: basah atau draft. */
+const paktaPreview = computed(() => {
+  if (paktaBasah.url) {
+    return { url: paktaBasah.url, fileName: paktaBasah.nama || 'Pakta_Integritas_basah.pdf' };
+  }
+  if (paktaDraft.url) {
+    return { url: paktaDraft.url, fileName: paktaDraft.nama || 'Pakta_Integritas.pdf' };
+  }
+  return null;
 });
 
 // ============================================================
@@ -190,6 +204,48 @@ function mundur() {
   if (step.value > 0) step.value -= 1;
 }
 
+async function generatePaktaPdf() {
+  paktaDraft.generating = true;
+  paktaDraft.error = '';
+  try {
+    const res = unwrap(await module(props.moduleId, 'apply', 'pakta_pdf', { paket_id: props.paketId }));
+    paktaDraft.url = String(res?.url ?? '');
+    paktaDraft.nama = String(res?.nama ?? 'Pakta_Integritas.pdf');
+  } catch (e) {
+    paktaDraft.error = formatUserFacingError(e);
+    paktaDraft.url = '';
+    paktaDraft.nama = '';
+  } finally {
+    paktaDraft.generating = false;
+  }
+}
+
+async function unggahPaktaBasah(file) {
+  paktaBasah.uploading = true;
+  paktaBasah.error = '';
+  try {
+    const res = unwrap(await moduleWithFiles(props.moduleId, 'apply', 'pakta_basah_upload', { paket_id: props.paketId }, { file }));
+    paktaBasah.url = String(res?.url ?? '');
+    paktaBasah.nama = file.name;
+  } catch (e) {
+    paktaBasah.error = formatUserFacingError(e);
+  } finally {
+    paktaBasah.uploading = false;
+  }
+}
+
+function lepasPaktaBasah() {
+  paktaBasah.url = '';
+  paktaBasah.nama = '';
+  paktaBasah.error = '';
+}
+
+function goStep(i) {
+  if (i < 0 || i >= STEPS.length) return;
+  if (!APPLY_WIZARD_FREE_TABS && i > step.value) return;
+  step.value = i;
+}
+
 /** Kirim Apply setelah konfirmasi. */
 async function kirim() {
   const ok = await confirm('Kirim Apply?', 'Apply tidak dapat dibatalkan setelah dikirim. Pastikan semua data sudah benar.', 'Ya, kirim');
@@ -198,7 +254,13 @@ async function kirim() {
   submitError.value = '';
   try {
     const items = persyaratan.value.map((p) => itemPayloadForSubmit(p)).filter(Boolean);
-    const res = await module(props.moduleId, 'apply', 'submit', { paket_id: props.paketId, pakta_setuju: setuju.value, pakta_versi: data.value.pakta.versi, items });
+    const res = await module(props.moduleId, 'apply', 'submit', {
+      paket_id: props.paketId,
+      pakta_versi: data.value.pakta.versi,
+      pakta_draft_url: paktaDraft.url,
+      pakta_basah_url: paktaBasah.url,
+      items,
+    });
     toast.success(res?.message || 'Apply berhasil dikirim.');
     emit('done', props.paketId);
   } catch (e) {
@@ -211,6 +273,12 @@ async function kirim() {
 // ============================================================
 // LIFECYCLE
 // ============================================================
+watch(step, (v) => {
+  if (v === 2 && !paktaDraft.url && !paktaDraft.generating) {
+    void generatePaktaPdf();
+  }
+});
+
 onMounted(load);
 </script>
 
@@ -237,10 +305,23 @@ onMounted(load);
       </header>
 
       <ol class="pp-steps" aria-label="Langkah Apply">
-        <li v-for="(s, i) in STEPS" :key="s" class="pp-step" :class="{ 'pp-step--on': i === step, 'pp-step--done': i < step }" :aria-current="i === step ? 'step' : undefined">
-          <i :class="i < step ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true"></i>{{ i + 1 }}. {{ s }}
+        <li v-for="(s, i) in STEPS" :key="s">
+          <button
+            type="button"
+            class="pp-step"
+            :class="{ 'pp-step--on': i === step, 'pp-step--done': i < step }"
+            :disabled="!APPLY_WIZARD_FREE_TABS && i > step"
+            :aria-current="i === step ? 'step' : undefined"
+            :aria-label="`Langkah ${i + 1}: ${s}`"
+            @click="goStep(i)"
+          >
+            <i :class="i < step ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true"></i>{{ i + 1 }}. {{ s }}
+          </button>
         </li>
       </ol>
+      <Message v-if="APPLY_WIZARD_FREE_TABS" severity="info" :closable="false" class="pp-free-tabs-hint">
+        Mode uji: semua langkah bisa diklik. Validasi tetap berlaku saat Kirim Apply.
+      </Message>
 
       <Message v-if="!data.bisa_apply" severity="warn" :closable="false">{{ data.alasan || 'Apply tidak tersedia untuk paket ini.' }}</Message>
 
@@ -301,17 +382,31 @@ onMounted(load);
         </article>
       </section>
 
-      <!-- ── 3. Pakta integritas ── -->
-      <section v-else-if="step === 2" class="pp-pakta">
+      <section v-else-if="step === 2" class="pp-pakta pp-section">
         <h2 class="pl-d-card-title"><i class="pi pi-shield" aria-hidden="true"></i>Pakta Integritas</h2>
-        <p>Dengan ini saya, atas nama penyedia <strong>{{ data.vendor_nama }}</strong>, menyatakan bahwa:</p>
-        <ol class="pp-list">
-          <li v-for="(t, i) in data.pakta.teks" :key="i">{{ t }}</li>
-        </ol>
-        <label class="pp-req-opts">
-          <Checkbox v-model="setuju" binary input-id="pp-pakta-setuju" />
-          <span>Saya menyetujui pakta integritas di atas.</span>
-        </label>
+        <p class="pp-muted">Unduh PDF, tandatangani basah, lalu unggah scan/foto berkas.</p>
+        <Message v-if="paktaDraft.error" severity="error" :closable="false">{{ paktaDraft.error }}</Message>
+        <div class="pp-pakta-actions">
+          <Button label="Generate PDF" icon="pi pi-file-pdf" size="small" outlined :loading="paktaDraft.generating" aria-label="Generate PDF pakta" @click="generatePaktaPdf" />
+          <a v-if="paktaDraft.url" class="pp-pakta-dl" :href="paktaDraft.url" download target="_blank" rel="noopener noreferrer">
+            <i class="pi pi-download" aria-hidden="true"></i> Unduh PDF pakta
+          </a>
+        </div>
+        <h3 class="pp-pakta-upload-title">Upload Dokumen Signed</h3>
+        <AppFileDropzone
+          :url="paktaBasah.url"
+          :file-name="paktaBasah.nama"
+          :uploading="paktaBasah.uploading"
+          accept=".pdf,.png,.jpg,.jpeg,.webp"
+          hint="Scan pakta basah · PDF atau gambar · Maks. 10 MB"
+          @select="(f) => unggahPaktaBasah(f)"
+          @clear="lepasPaktaBasah"
+          @invalid="(m) => (paktaBasah.error = m)"
+        />
+        <small v-if="paktaBasah.error" class="pp-alasan" role="alert">{{ paktaBasah.error }}</small>
+        <div v-if="paktaPreview" class="pp-pakta-preview">
+          <AppFilePreview :url="paktaPreview.url" :file-name="paktaPreview.fileName" height="280px" viewer-default="local" />
+        </div>
       </section>
 
       <!-- ── 4. Konfirmasi ── -->
@@ -323,7 +418,7 @@ onMounted(load);
           <li v-for="p in persyaratan" :key="p.paket_persyaratan_id">
             {{ p.nama }} — <strong>{{ terpenuhi(entries[p.paket_persyaratan_id]) ? 'Terpenuhi' : p.wajib ? 'Belum' : 'Tidak dilampirkan' }}</strong>
           </li>
-          <li>Pakta integritas — <strong>{{ setuju ? 'Disetujui' : 'Belum' }}</strong></li>
+          <li>Pakta integritas — <strong>{{ paktaBasah.url ? 'Terunggah (basah)' : 'Belum' }}</strong></li>
         </ul>
       </section>
 
@@ -332,7 +427,7 @@ onMounted(load);
         <div class="pl-d-actions">
           <Button v-if="step > 0" label="Sebelumnya" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="mundur" />
           <Button v-if="step < STEPS.length - 1" label="Lanjut" icon="pi pi-arrow-right" icon-pos="right" size="small" :disabled="!bisaLanjut" @click="lanjut" />
-          <Button v-else label="Kirim Apply" icon="pi pi-send" size="small" :loading="submitting" :disabled="!data.bisa_apply || !setuju || kurang.length > 0" @click="kirim" />
+          <Button v-else label="Kirim Apply" icon="pi pi-send" size="small" :loading="submitting" :disabled="!data.bisa_apply || !paktaBasah.url || !paktaDraft.url || kurang.length > 0" @click="kirim" />
         </div>
       </footer>
     </template>

@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { applyDokumenUpload, applyGet, applySubmit, type Ctx } from '../_shared/eprocPaketPekerjaan/service.js';
+import { applyDokumenUpload, applyGet, applyPaktaBasahUpload, applyPaktaPdf, applySubmit, type Ctx } from '../_shared/eprocPaketPekerjaan/service.js';
 
 /** Handler wizard Apply paket (penyedia). */
 export async function handle(
@@ -18,6 +18,10 @@ export async function handle(
             return applyGet(knex, ctx, params);
         case 'apply.dokumen_upload':
             return applyDokumenUpload(knex, ctx, params);
+        case 'apply.pakta_pdf':
+            return applyPaktaPdf(knex, ctx, params);
+        case 'apply.pakta_basah_upload':
+            return applyPaktaBasahUpload(knex, ctx, params);
         case 'apply.submit':
             return applySubmit(knex, ctx, params);
         default:

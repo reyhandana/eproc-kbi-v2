@@ -12,6 +12,7 @@
 - Hero detail pengumuman selaras (kode proc di bawah judul, metode tanpa duplikasi judul paket).
 - `pengumuman.get` menolak paket yang tidak layak dilihat (bukan tender terbuka cocok KBLI dan bukan undangan).
 - `sudah_apply` di daftar hanya bila ada Apply, bukan sekadar baris undangan panitia.
+- Apply: pakta integritas via **PDF generate** + unggah **tandatangan basah** (bukan checkbox); skrip DB `484_paket_apply_pakta_dokumen.sql`.
 
 ## 2026-10-30
 

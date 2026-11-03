@@ -30,6 +30,37 @@
   padding-right: 0.15rem;
 }
 
+.module-paket-pekerjaan-edit .pp-pakta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0.35rem 0 0.65rem;
+}
+
+.module-paket-pekerjaan-edit .pp-pakta-dl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--drc-primary, var(--p-primary-color));
+  text-decoration: none;
+}
+
+.module-paket-pekerjaan-edit .pp-pakta-dl:hover {
+  text-decoration: underline;
+}
+
+.module-paket-pekerjaan-edit .pp-pakta-upload-title {
+  margin: 0.85rem 0 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--drc-text-muted);
+}
+
 .module-paket-pekerjaan-edit .pp-req {
   cursor: pointer;
 }

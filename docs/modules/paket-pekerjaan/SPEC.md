@@ -16,7 +16,7 @@ Antarmuka **penyedia** untuk melihat paket yang boleh diikuti: **tender terbuka 
 
 ### Apply (wizard)
 Aturan boleh-apply (`resolveApplyState`, dites): belum terdaftar, paket diumumkan, metode terbuka, KBLI cocok, vendor `active`, tidak ada `vendor_blacklist` aktif, dan — bila paket punya tahap Pengumuman — pengumuman `diterbitkan` dan `mulai ≤ sekarang ≤ batas akhir`.
-Langkah: Pengumuman → Persyaratan (tiap persyaratan terpilih: unggah berkas / pilih dokumen profil `vendor_dokumen` / pernyataan; yang wajib harus terpenuhi) → Pakta Integritas (teks berversi `PAKTA_VERSI`) → Konfirmasi. Dokumen profil berstatus menunggu tinjauan atau sudah disetujui boleh dilampirkan. Dokumen yang ditolak atau diminta revisi tidak bisa dipakai sampai diperbaiki.
+Langkah: Pengumuman → Persyaratan (tiap persyaratan terpilih: unggah berkas / pilih dokumen profil / pernyataan; yang wajib harus terpenuhi) → **Pakta Integritas** (PDF generate sistem `apply.pakta_pdf`, unduh, tandatangan basah, unggah `apply.pakta_basah_upload`) → Konfirmasi. Dokumen profil berstatus menunggu tinjauan atau sudah disetujui boleh dilampirkan. Dokumen yang ditolak atau diminta revisi tidak bisa dipakai sampai diperbaiki.
 `apply.dokumen_upload` menyimpan berkas ke `vendor/{vendor_id}/` (`vendorFileStorage`). `apply.submit` memvalidasi ulang semuanya di server (berkas harus milik folder penyedia sendiri) lalu, dalam satu transaksi, menulis `tender_undangan` (sumber `apply`), `paket_apply`, `paket_apply_dokumen`, dan audit; notifikasi non-kritis ke PIC paket. Apply ganda ditolak (UNIQUE `(paket_id, vendor_id)`).
 
 ### Tab Paket Saya
@@ -52,7 +52,7 @@ Tabel ditulis modul ini (selain `paket_apply*`): `aanwijzing_presensi`, `aanwijz
 ### Ditulis (milik modul ini)
 | Tabel | Fungsi |
 |-------|--------|
-| `paket_apply` | Satu apply per `(paket_id, vendor_id)`: versi + waktu persetujuan pakta, status |
+| `paket_apply` | Satu apply per `(paket_id, vendor_id)`: versi + waktu pakta, URL PDF draft + scan basah, status |
 | `paket_apply_dokumen` | Jejak pemenuhan tiap persyaratan (jenis upload/profil/pernyataan, nama, url, nomor) |
 
 ### Ditulis (milik modul lain — dualitas)

@@ -12,7 +12,7 @@ Wizard Apply paket terbuka: persyaratan, pakta, kirim. Aturan tetap di layanan b
 ## Flow
 
 1. Dibuka dari detail pengumuman dengan `paket_id`.
-2. `apply.get` memuat isian. `apply.dokumen_upload` menyimpan berkas milik penyedia. `apply.submit` menulis undangan dan apply dalam transaksi.
+2. `apply.get` memuat isian. `apply.dokumen_upload` menyimpan berkas persyaratan. Langkah **Pakta Integritas**: `apply.pakta_pdf` generate PDF template (`applyPaktaPdf.ts`, versi `PAKTA_VERSI`), unduh/pratinjau; `apply.pakta_basah_upload` unggah scan tandatangan basah (PDF/gambar). `apply.submit` wajib `pakta_draft_url` + `pakta_basah_url` (tanpa checkbox), menulis undangan dan apply dalam transaksi.
 3. Setelah terkirim, tab form ditutup dan `paket-saya-view` dibuka.
 
 ### Status / state
@@ -63,6 +63,8 @@ Tidak ada.
 | `data_list` | `data` | `list` | Buka wizard | `developer`, `vendor` | 0 |
 | `apply_get` | `apply` | `get` | Muat isian | `developer`, `vendor` | 0 |
 | `apply_dokumen_upload` | `apply` | `dokumen_upload` | Unggah berkas | `developer`, `vendor` | 1 |
+| `apply_pakta_pdf` | `apply` | `pakta_pdf` | Generate PDF pakta | `developer`, `vendor` | 0 |
+| `apply_pakta_basah_upload` | `apply` | `pakta_basah_upload` | Unggah pakta basah | `developer`, `vendor` | 1 |
 | `apply_submit` | `apply` | `submit` | Kirim Apply | `developer`, `vendor` | 1 |
 
 ## Event / Notifikasi

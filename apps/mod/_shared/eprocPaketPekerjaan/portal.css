@@ -900,6 +900,38 @@ html[data-theme='dark'] .pp-portal .pp-badge-undangan {
   border: 1px solid var(--drc-border); border-radius: var(--drc-radius); padding: 0.85rem 1rem;
   background: color-mix(in srgb, var(--drc-warn) 6%, var(--drc-surface)); display: flex; flex-direction: column; gap: 0.4rem;
 }
+.pp-portal .pp-pakta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0.25rem 0 0.5rem;
+}
+.pp-portal .pp-pakta-dl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--drc-primary, var(--p-primary-color));
+  text-decoration: none;
+}
+.pp-portal .pp-pakta-dl:hover { text-decoration: underline; }
+.pp-portal .pp-pakta-preview {
+  min-height: 16rem;
+  margin-top: 0.5rem;
+  border: 1px solid var(--drc-border);
+  border-radius: var(--drc-radius);
+  overflow: hidden;
+}
+.pp-portal .pp-pakta-upload-title {
+  margin: 0.85rem 0 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--drc-text-muted);
+}
 .pp-portal .pp-steps { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .pp-portal .pp-step {
   display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.7rem; border-radius: 999px;
@@ -911,7 +943,14 @@ html[data-theme='dark'] .pp-portal .pp-badge-undangan {
 
 .pp-portal .pp-steps { list-style: none; margin: 0; padding: 0; }
 .pp-portal button.pp-step { background: transparent; font: inherit; cursor: pointer; }
-.pp-portal button.pp-step:hover { border-color: var(--drc-primary); color: var(--drc-text); }
+.pp-portal button.pp-step:hover:not(:disabled) { border-color: var(--drc-primary); color: var(--drc-text); }
+.pp-portal button.pp-step:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pp-portal .pp-free-tabs-hint {
+  margin: 0 0 0.35rem;
+}
 
 /* Empty state daftar — ikon lingkaran abu + teks tengah */
 .pp-portal .pl-empty {

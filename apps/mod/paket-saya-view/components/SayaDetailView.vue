@@ -139,7 +139,13 @@ onMounted(load);
           </section>
           <section v-if="data.apply" class="pl-d-card">
             <h2 class="pl-d-card-title"><i class="pi pi-shield" aria-hidden="true"></i>Pakta Integritas</h2>
-            <p class="pp-muted">Disetujui pada {{ tglJam(data.apply.paket_apply_pakta_pada) }} (versi {{ data.apply.paket_apply_pakta_versi }}).</p>
+            <p class="pp-muted">Dikirim pada {{ tglJam(data.apply.paket_apply_pakta_pada) }} (versi {{ data.apply.paket_apply_pakta_versi }}).</p>
+            <p v-if="data.apply.paket_apply_pakta_url" class="pp-muted">
+              <a :href="data.apply.paket_apply_pakta_url" target="_blank" rel="noopener noreferrer">Lihat pakta tandatangan basah</a>
+              <template v-if="data.apply.paket_apply_pakta_draft_url">
+                · <a :href="data.apply.paket_apply_pakta_draft_url" target="_blank" rel="noopener noreferrer">PDF generate sistem</a>
+              </template>
+            </p>
           </section>
         </div>
         <div class="pl-d-col">
