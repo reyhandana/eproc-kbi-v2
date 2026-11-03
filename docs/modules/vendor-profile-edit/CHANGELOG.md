@@ -1,5 +1,10 @@
 # Changelog: vendor-profile-edit
 
+## 2026-11-03 — berkas NIB & KTP: tampil, hapus sementara, unggah on-demand
+
+### Changed
+- Tab NIB dan KTP menampilkan berkas yang sudah ada dengan lihat dan hapus sementara. Zona unggah hanya muncul setelah hapus atau bila belum ada berkas. Batal mengembalikan berkas tanpa menghapus di server. Tombol Pilih berkas diganti klik/seret pada dropzone.
+
 ## 2026-11-02 — perbaikan saat proses verifikasi
 
 ### Added

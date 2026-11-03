@@ -16,7 +16,6 @@ import ProgressSpinner from 'primevue/progressspinner';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
-import FileUpload from 'primevue/fileupload';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useRbac } from '@/composables/useRbac';
@@ -138,8 +137,12 @@ const nibDocId = ref(null);
 const nibFormError = ref('');
 /** Sedang mengunggah berkas NIB. */
 const nibUploading = ref(false);
-/** Widget unggah berkas NIB (PrimeVue FileUpload). */
-const nibUploadRef = ref(null);
+/** Input file tersembunyi untuk unggah NIB. */
+const nibFileInputRef = ref(null);
+/** Zona unggah NIB sedang menerima seretan. */
+const nibDragging = ref(false);
+/** Berkas NIB disembunyikan sementara (Batal mengembalikan tampilan; server tidak dihapus). */
+const nibBerkasDihapusSementara = ref(false);
 /** Isian NIB langsung di tab (bukan dialog). */
 const nibForm = reactive({
   vendor_dokumen_nomor: '',
@@ -163,8 +166,12 @@ const ktpDocId = ref(null);
 const ktpFormError = ref('');
 /** Sedang mengunggah berkas KTP. */
 const ktpUploading = ref(false);
-/** Widget unggah berkas KTP (PrimeVue FileUpload). */
-const ktpUploadRef = ref(null);
+/** Input file tersembunyi untuk unggah KTP. */
+const ktpFileInputRef = ref(null);
+/** Zona unggah KTP sedang menerima seretan. */
+const ktpDragging = ref(false);
+/** Berkas KTP disembunyikan sementara (Batal mengembalikan tampilan; server tidak dihapus). */
+const ktpBerkasDihapusSementara = ref(false);
 /** Isian KTP langsung di tab (bukan dialog tambah). */
 const ktpForm = reactive({
   vendor_dokumen_nomor: '',
@@ -208,6 +215,40 @@ const editable = computed(() => !hasId.value || bundle.value?.editable !== false
 const revisiSaja = computed(() => !editable.value && ['nib', 'ktp', 'akta', 'izin', 'pajak', 'keuangan'].some((id) => berkasRevisiBoleh(id)));
 /** Isian tab aktif boleh diubah: form biasa, atau tab yang berisi revisi. */
 const bolehUbahIsian = computed(() => editable.value || berkasRevisiBoleh(activeTab.value));
+/** Tampilkan baris berkas NIB yang sudah ada (bukan mode unggah). */
+const nibTampilkanBerkas = computed(() => {
+  const u = String(nibForm.vendor_dokumen_url ?? '').trim();
+  return u !== '' && !nibBerkasDihapusSementara.value;
+});
+/** Zona unggah NIB hanya setelah berkas dihapus sementara atau belum pernah ada. */
+const nibTampilkanUpload = computed(() => !nibTampilkanBerkas.value && Boolean(vendorId.value) && bolehUbahIsian.value);
+/** Nama berkas dari path storage untuk tampilan. */
+const nibNamaBerkas = computed(() => {
+  const t = String(nibForm.vendor_dokumen_url ?? '').trim();
+  if (!t) return 'Berkas NIB';
+  try {
+    return decodeURIComponent(t.split('/').pop() ?? 'Berkas NIB');
+  } catch {
+    return t.split('/').pop() ?? 'Berkas NIB';
+  }
+});
+/** Tampilkan baris berkas KTP yang sudah ada (bukan mode unggah). */
+const ktpTampilkanBerkas = computed(() => {
+  const u = String(ktpForm.vendor_dokumen_url ?? '').trim();
+  return u !== '' && !ktpBerkasDihapusSementara.value;
+});
+/** Zona unggah KTP hanya setelah berkas dihapus sementara atau belum pernah ada. */
+const ktpTampilkanUpload = computed(() => !ktpTampilkanBerkas.value && Boolean(vendorId.value) && bolehUbahIsian.value);
+/** Nama berkas KTP dari path storage untuk tampilan. */
+const ktpNamaBerkas = computed(() => {
+  const t = String(ktpForm.vendor_dokumen_url ?? '').trim();
+  if (!t) return 'Berkas KTP';
+  try {
+    return decodeURIComponent(t.split('/').pop() ?? 'Berkas KTP');
+  } catch {
+    return t.split('/').pop() ?? 'Berkas KTP';
+  }
+});
 /** Daftar berkas yang diminta revisi, untuk kotak peringatan. */
 const daftarRevisi = computed(() => ['nib', 'ktp', 'akta', 'izin', 'pajak', 'keuangan'].flatMap((id) => revisiPada(id)));
 /** Judul form. */
@@ -338,10 +379,13 @@ function formFingerprint() {
       pemberi: nibForm.vendor_dokumen_pemberi,
       terbit: toIso(nibForm.vendor_dokumen_tgl_terbit),
       dibuat: toIso(nibForm.vendor_dokumen_tgl_dibuat),
-      url: nibForm.vendor_dokumen_url,
+      url: nibBerkasDihapusSementara.value ? '' : nibForm.vendor_dokumen_url,
       ket: nibForm.vendor_dokumen_keterangan,
     },
-    ktp: { ...ktpForm },
+    ktp: {
+      ...ktpForm,
+      vendor_dokumen_url: ktpBerkasDihapusSementara.value ? '' : ktpForm.vendor_dokumen_url,
+    },
   });
 }
 /** Samakan jejak dengan isian yang baru dimuat atau disimpan. */
@@ -577,6 +621,9 @@ async function mintaBatal() {
     saving.value = true;
     try {
       await resetTandaSesi();
+      syncNibForm();
+      syncKtpForm();
+      markClean();
     } finally {
       saving.value = false;
     }
@@ -694,6 +741,7 @@ function syncNibForm() {
   nibForm.vendor_dokumen_tgl_dibuat = fromIso(row?.vendor_dokumen_tgl_dibuat);
   nibForm.vendor_dokumen_url = String(row?.vendor_dokumen_url ?? '');
   nibForm.vendor_dokumen_keterangan = String(row?.vendor_dokumen_keterangan ?? '');
+  nibBerkasDihapusSementara.value = false;
   nibFormError.value = '';
 }
 
@@ -706,6 +754,7 @@ function syncKtpForm() {
   ktpForm.vendor_dokumen_nomor = String(row?.vendor_dokumen_nomor ?? '');
   ktpForm.vendor_dokumen_url = String(row?.vendor_dokumen_url ?? '');
   ktpForm.vendor_dokumen_keterangan = String(row?.vendor_dokumen_keterangan ?? '');
+  ktpBerkasDihapusSementara.value = false;
   ktpFormError.value = '';
 }
 
@@ -1124,10 +1173,20 @@ async function removeKbli(kode) {
   await saveKbli(kbliList.value.filter((k) => k !== kode));
 }
 
+/** Buka pemilih berkas NIB. */
+function pilihNibBerkas() {
+  if (!nibTampilkanUpload.value || nibUploading.value) return;
+  nibFileInputRef.value?.click();
+}
+
 /** Unggah berkas NIB ke storage (satu berkas). */
 async function onNibUpload(file) {
   if (!vendorId.value) {
     toast.info('Simpan tab Identitas terlebih dahulu.');
+    return false;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    nibFormError.value = 'Ukuran berkas maksimal 10 MB.';
     return false;
   }
   nibUploading.value = true;
@@ -1136,6 +1195,7 @@ async function onNibUpload(file) {
     const res = await moduleWithFiles(MODULE_ID, writeOption('vendor'), 'file_upload', { vendor_id: vendorId.value, purpose: 'dokumen' }, { file });
     const out = res?.result?.result ?? res?.result ?? res;
     nibForm.vendor_dokumen_url = String(out?.url ?? '');
+    nibBerkasDihapusSementara.value = false;
     toast.success(res?.message || 'Berkas diunggah.');
     return true;
   } catch (e) {
@@ -1146,26 +1206,16 @@ async function onNibUpload(file) {
   }
 }
 
-/** Event uploader PrimeVue FileUpload (custom-upload). */
-async function onNibFileUploader(event) {
-  const file = event.files?.[0];
+/** Berkas dipilih lewat dialog atau seret-lepas. */
+async function onNibFilePicked(file) {
   if (!file) return;
   await onNibUpload(file);
-  event.files?.splice(0, event.files.length);
-  nibUploadRef.value?.clear?.();
 }
 
-/** Blokir pilih berkas bila draft identitas belum punya vendor_id. */
-function onNibFileSelect(event) {
-  if (vendorId.value) return;
-  event.files?.splice(0, event.files.length);
-  nibUploadRef.value?.clear?.();
-  toast.info('Simpan tab Identitas terlebih dahulu.');
-}
-
-/** Hapus referensi berkas NIB dari form (belum ke server sampai Simpan). */
-function onNibFileRemove() {
-  nibForm.vendor_dokumen_url = '';
+/** Hapus berkas NIB dari tampilan form saja; server tidak berubah sampai Simpan. */
+function hapusNibBerkasSementara() {
+  if (!bolehUbahIsian.value || !nibTampilkanBerkas.value) return;
+  nibBerkasDihapusSementara.value = true;
 }
 
 /** Simpan NIB dari form inline tab; dipanggil footer wizard atau legacy. */
@@ -1183,7 +1233,12 @@ async function saveNib(options = {}) {
     nibFormError.value = 'Nomor NIB wajib 13 digit angka.';
     return false;
   }
-  if (!enforce && !nomor && !nibDocId.value && !String(nibForm.vendor_dokumen_url ?? '').trim()) return true;
+  if (!enforce && !nomor && !nibDocId.value && !nibTampilkanBerkas.value) return true;
+  const urlNib = nibBerkasDihapusSementara.value ? '' : String(nibForm.vendor_dokumen_url ?? '').trim();
+  if (enforce && /^\d{13}$/.test(nomor) && !urlNib) {
+    nibFormError.value = 'Berkas NIB wajib diunggah.';
+    return false;
+  }
   const def = ROW_TABS.nib;
   const payload = {
     vendor_id: vendorId.value,
@@ -1192,7 +1247,7 @@ async function saveNib(options = {}) {
     vendor_dokumen_pemberi: String(nibForm.vendor_dokumen_pemberi ?? '').trim() || null,
     vendor_dokumen_tgl_terbit: toIso(nibForm.vendor_dokumen_tgl_terbit),
     vendor_dokumen_tgl_dibuat: toIso(nibForm.vendor_dokumen_tgl_dibuat),
-    vendor_dokumen_url: String(nibForm.vendor_dokumen_url ?? '').trim() || null,
+    vendor_dokumen_url: urlNib || null,
     vendor_dokumen_keterangan: String(nibForm.vendor_dokumen_keterangan ?? '').trim() || null,
     vendor_dokumen_jenis: 'NIB',
   };
@@ -1222,10 +1277,20 @@ async function saveNib(options = {}) {
   }
 }
 
+/** Buka pemilih berkas KTP. */
+function pilihKtpBerkas() {
+  if (!ktpTampilkanUpload.value || ktpUploading.value) return;
+  ktpFileInputRef.value?.click();
+}
+
 /** Unggah berkas KTP ke storage (satu berkas). */
 async function onKtpUpload(file) {
   if (!vendorId.value) {
     toast.info('Simpan tab Identitas terlebih dahulu.');
+    return false;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    ktpFormError.value = 'Ukuran berkas maksimal 10 MB.';
     return false;
   }
   ktpUploading.value = true;
@@ -1234,6 +1299,7 @@ async function onKtpUpload(file) {
     const res = await moduleWithFiles(MODULE_ID, writeOption('vendor'), 'file_upload', { vendor_id: vendorId.value, purpose: 'dokumen' }, { file });
     const out = res?.result?.result ?? res?.result ?? res;
     ktpForm.vendor_dokumen_url = String(out?.url ?? '');
+    ktpBerkasDihapusSementara.value = false;
     toast.success(res?.message || 'Berkas diunggah.');
     return true;
   } catch (e) {
@@ -1244,26 +1310,16 @@ async function onKtpUpload(file) {
   }
 }
 
-/** Event uploader PrimeVue FileUpload untuk berkas KTP. */
-async function onKtpFileUploader(event) {
-  const file = event.files?.[0];
+/** Berkas KTP dipilih lewat dialog atau seret-lepas. */
+async function onKtpFilePicked(file) {
   if (!file) return;
   await onKtpUpload(file);
-  event.files?.splice(0, event.files.length);
-  ktpUploadRef.value?.clear?.();
 }
 
-/** Blokir pilih berkas KTP bila draft identitas belum punya vendor_id. */
-function onKtpFileSelect(event) {
-  if (vendorId.value) return;
-  event.files?.splice(0, event.files.length);
-  ktpUploadRef.value?.clear?.();
-  toast.info('Simpan tab Identitas terlebih dahulu.');
-}
-
-/** Hapus referensi berkas KTP dari form (belum ke server sampai Simpan). */
-function onKtpFileRemove() {
-  ktpForm.vendor_dokumen_url = '';
+/** Hapus berkas KTP dari tampilan form saja; server tidak berubah sampai Simpan. */
+function hapusKtpBerkasSementara() {
+  if (!bolehUbahIsian.value || !ktpTampilkanBerkas.value) return;
+  ktpBerkasDihapusSementara.value = true;
 }
 
 /** Simpan satu KTP dari form inline tab. */
@@ -1282,17 +1338,18 @@ async function saveKtp(options = {}) {
     ktpFormError.value = 'Nomor KTP wajib 16 digit angka.';
     return false;
   }
-  if (enforce && !String(ktpForm.vendor_dokumen_url ?? '').trim()) {
+  const urlKtp = ktpBerkasDihapusSementara.value ? '' : String(ktpForm.vendor_dokumen_url ?? '').trim();
+  if (enforce && !urlKtp) {
     ktpFormError.value = 'Unggah berkas KTP.';
     return false;
   }
-  if (!enforce && !adaNomor && !ktpDocId.value && !String(ktpForm.vendor_dokumen_url ?? '').trim()) return true;
+  if (!enforce && !adaNomor && !ktpDocId.value && !ktpTampilkanBerkas.value && !urlKtp) return true;
   const def = ROW_TABS.ktp;
   const payload = {
     vendor_id: vendorId.value,
     vendor_dokumen_kategori: 'ktp',
     vendor_dokumen_nomor: nomor,
-    vendor_dokumen_url: String(ktpForm.vendor_dokumen_url).trim(),
+    vendor_dokumen_url: urlKtp || null,
     vendor_dokumen_keterangan: String(ktpForm.vendor_dokumen_keterangan ?? '').trim() || null,
     vendor_dokumen_jenis: 'KTP',
   };
@@ -1584,35 +1641,54 @@ watch(
               </div>
 
               <h3 class="ve-nib-subtitle"><i class="pi pi-cloud-upload" aria-hidden="true"></i>Dokumen NIB</h3>
-              <FileUpload
-                ref="nibUploadRef"
-                class="ve-nib-upload"
-                mode="advanced"
-                name="nib_file"
-                custom-upload
-                :auto="Boolean(vendorId) && editable"
-                :show-upload-button="false"
-                :show-cancel-button="false"
-                :disabled="!bolehUbahIsian || !vendorId || nibUploading"
-                :max-file-size="10 * 1024 * 1024"
-                invalid-file-size-message="{0}: ukuran berkas maksimal {1}."
-                choose-label="Pilih berkas"
+              <input
+                ref="nibFileInputRef"
+                type="file"
+                class="ve-nib-file-input"
+                tabindex="-1"
+                aria-hidden="true"
                 accept=".pdf,.png,.jpg,.jpeg,.webp"
-                @select="onNibFileSelect"
-                @uploader="onNibFileUploader"
-                @remove="onNibFileRemove"
+                @change="onNibFilePicked($event.target.files?.[0]); $event.target.value = ''"
+              />
+              <div v-if="nibTampilkanBerkas" class="ve-nib-file-row">
+                <span class="ve-nib-file-type">{{ (nibNamaBerkas.split('.').pop() || 'FILE').toUpperCase().slice(0, 4) }}</span>
+                <div class="ve-nib-file-main">
+                  <strong :title="nibNamaBerkas">{{ nibNamaBerkas }}</strong>
+                </div>
+                <a
+                  :href="fileHref(nibForm.vendor_dokumen_url)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="ve-nib-file-action"
+                  aria-label="Lihat berkas NIB"
+                ><i class="pi pi-eye" aria-hidden="true"></i></a>
+                <button
+                  type="button"
+                  class="ve-nib-file-action ve-nib-file-action--danger"
+                  :disabled="!bolehUbahIsian || nibUploading"
+                  aria-label="Hapus berkas NIB dari form"
+                  @click="hapusNibBerkasSementara"
+                ><i class="pi pi-trash" aria-hidden="true"></i></button>
+              </div>
+              <div
+                v-else-if="nibTampilkanUpload"
+                class="ve-nib-drop"
+                :class="{ 've-nib-drop--on': nibDragging, 've-nib-drop--busy': nibUploading }"
+                role="button"
+                tabindex="0"
+                aria-label="Unggah berkas NIB"
+                @click="pilihNibBerkas"
+                @keydown.enter.prevent="pilihNibBerkas"
+                @keydown.space.prevent="pilihNibBerkas"
+                @dragover.prevent="nibDragging = true"
+                @dragleave.prevent="nibDragging = false"
+                @drop.prevent="nibDragging = false; onNibFilePicked($event.dataTransfer?.files?.[0])"
               >
-                <template #empty>
-                  <div class="ve-nib-upload-empty">
-                    <i class="pi pi-cloud-upload" aria-hidden="true"></i>
-                    <p>Seret berkas ke sini untuk mengunggah</p>
-                    <small>PDF, JPG, atau PNG · Maks. 10 MB</small>
-                  </div>
-                </template>
-              </FileUpload>
-              <p v-if="fileHref(nibForm.vendor_dokumen_url)" class="ve-nib-file-link">
-                <a :href="fileHref(nibForm.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer">Berkas NIB terunggah</a>
-              </p>
+                <i class="pi pi-cloud-upload" aria-hidden="true"></i>
+                <p>{{ nibUploading ? 'Mengunggah…' : 'Klik atau seret berkas ke sini untuk mengunggah' }}</p>
+                <small>PDF, JPG, atau PNG · Maks. 10 MB</small>
+              </div>
+              <p v-else-if="!vendorId" class="pld-hint ve-nib-upload-hint">Simpan tab Identitas terlebih dahulu sebelum mengunggah NIB.</p>
               <VendorDokumenRiwayat v-if="nibDocId" :reviews="bundle?.dokumen_review || []" :dokumen-id="nibDocId" judul="Riwayat NIB" />
             </section>
 
@@ -1662,36 +1738,54 @@ watch(
                 </div>
               </div>
               <h3 class="ve-nib-subtitle"><i class="pi pi-cloud-upload" aria-hidden="true"></i>Berkas KTP <span class="pld-req">*</span></h3>
-              <FileUpload
-                ref="ktpUploadRef"
-                class="ve-nib-upload"
-                mode="advanced"
-                name="ktp_file"
-                custom-upload
-                :auto="Boolean(vendorId) && editable"
-                :show-upload-button="false"
-                :show-cancel-button="false"
-                :disabled="!bolehUbahIsian || !vendorId || ktpUploading"
-                :max-file-size="10 * 1024 * 1024"
-                invalid-file-size-message="{0}: ukuran berkas maksimal {1}."
-                choose-label="Pilih berkas"
+              <input
+                ref="ktpFileInputRef"
+                type="file"
+                class="ve-nib-file-input"
+                tabindex="-1"
+                aria-hidden="true"
                 accept=".pdf,.png,.jpg,.jpeg,.webp"
-                @select="onKtpFileSelect"
-                @uploader="onKtpFileUploader"
-                @remove="onKtpFileRemove"
+                @change="onKtpFilePicked($event.target.files?.[0]); $event.target.value = ''"
+              />
+              <div v-if="ktpTampilkanBerkas" class="ve-nib-file-row">
+                <span class="ve-nib-file-type">{{ (ktpNamaBerkas.split('.').pop() || 'FILE').toUpperCase().slice(0, 4) }}</span>
+                <div class="ve-nib-file-main">
+                  <strong :title="ktpNamaBerkas">{{ ktpNamaBerkas }}</strong>
+                </div>
+                <a
+                  :href="fileHref(ktpForm.vendor_dokumen_url)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="ve-nib-file-action"
+                  aria-label="Lihat berkas KTP"
+                ><i class="pi pi-eye" aria-hidden="true"></i></a>
+                <button
+                  type="button"
+                  class="ve-nib-file-action ve-nib-file-action--danger"
+                  :disabled="!bolehUbahIsian || ktpUploading"
+                  aria-label="Hapus berkas KTP dari form"
+                  @click="hapusKtpBerkasSementara"
+                ><i class="pi pi-trash" aria-hidden="true"></i></button>
+              </div>
+              <div
+                v-else-if="ktpTampilkanUpload"
+                class="ve-nib-drop"
+                :class="{ 've-nib-drop--on': ktpDragging, 've-nib-drop--busy': ktpUploading }"
+                role="button"
+                tabindex="0"
+                aria-label="Unggah berkas KTP"
+                @click="pilihKtpBerkas"
+                @keydown.enter.prevent="pilihKtpBerkas"
+                @keydown.space.prevent="pilihKtpBerkas"
+                @dragover.prevent="ktpDragging = true"
+                @dragleave.prevent="ktpDragging = false"
+                @drop.prevent="ktpDragging = false; onKtpFilePicked($event.dataTransfer?.files?.[0])"
               >
-                <template #empty>
-                  <div class="ve-nib-upload-empty">
-                    <i class="pi pi-id-card" aria-hidden="true"></i>
-                    <p>Seret foto atau pindaian KTP ke sini</p>
-                    <small>PDF, JPG, atau PNG · Maks. 10 MB</small>
-                  </div>
-                </template>
-              </FileUpload>
-              <p v-if="fileHref(ktpForm.vendor_dokumen_url)" class="ve-nib-file-link">
-                <a :href="fileHref(ktpForm.vendor_dokumen_url)" target="_blank" rel="noopener noreferrer">Berkas KTP terunggah</a>
-              </p>
-              <small v-if="!hasId" class="pld-hint">Simpan tab Identitas terlebih dahulu untuk mengunggah berkas.</small>
+                <i class="pi pi-id-card" aria-hidden="true"></i>
+                <p>{{ ktpUploading ? 'Mengunggah…' : 'Klik atau seret foto atau pindaian KTP ke sini' }}</p>
+                <small>PDF, JPG, atau PNG · Maks. 10 MB</small>
+              </div>
+              <p v-else-if="!vendorId" class="pld-hint ve-nib-upload-hint">Simpan tab Identitas terlebih dahulu sebelum mengunggah KTP.</p>
               <VendorDokumenRiwayat v-if="ktpDocId" :reviews="bundle?.dokumen_review || []" :dokumen-id="ktpDocId" judul="Riwayat KTP" />
             </section>
           </template>
