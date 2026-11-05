@@ -15,7 +15,7 @@ import { type EprocCtx } from './eprocTenant.js';
 import { applyKeywordIlike, listResponse, parsePageLimit } from './fwModuleHelpers.js';
 import { generateUniqueFwUserId } from './fwUserId.js';
 import { saveVendorFile, validateVendorUpload } from './vendorFileStorage.js';
-import { buildTypeCounts, evaluateForm } from './eprocVendorFormRules.js';
+import { buildTypeCounts, evaluateForm, type VendorJenisKelengkapanRow } from './eprocVendorFormRules.js';
 import { parsePeriodKey } from './eprocVendorRequirementRules.js';
 import {
     assertDokumenDeletable,
@@ -670,17 +670,25 @@ async function loadVendorUbah(knex: Knex, vendorId: string, current: Record<stri
     return vendorUbahMarks(audits, current);
 }
 
+/** Baris objek dari field bundle yang mestinya array (unknown ?? [] jadi {}). */
+function bundleRows(value: unknown): Record<string, unknown>[] {
+    return Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
+}
+
 /** Evaluasi kelengkapan profil dari bundle `vendorGet` (SSOT `evaluateForm` + katalog jenis). */
 export function evaluateKelengkapanFromVendorBundle(bundle: Record<string, unknown>) {
     const v = (bundle.vendor ?? {}) as Record<string, unknown>;
     const d = (bundle.detail ?? {}) as Record<string, unknown>;
-    const dokumen = (bundle.dokumen ?? []) as Record<string, unknown>[];
-    const jenisKelengkapan = (bundle.jenis_kelengkapan ?? []) as Record<string, unknown>[];
+    const dokumen = bundleRows(bundle.dokumen);
+    const users = bundleRows(bundle.users);
+    const pengurus = bundleRows(bundle.pengurus);
+    const bank = bundleRows(bundle.bank);
+    const pengalaman = bundleRows(bundle.pengalaman);
+    const alamat = bundleRows(bundle.alamat);
+    const jenisKelengkapan = bundleRows(bundle.jenis_kelengkapan) as VendorJenisKelengkapanRow[];
     const countKat = (kat: string): number =>
         dokumen.filter((x) => String(x.vendor_dokumen_kategori ?? 'izin').toLowerCase() === kat).length;
-    const kantor = ((bundle.alamat ?? []) as Record<string, unknown>[]).find(
-        (a) => a.vendor_alamat_tipe === 'kantor',
-    );
+    const kantor = alamat.find((a) => a.vendor_alamat_tipe === 'kantor');
     return evaluateForm(
         {
             vendor_nama: v.vendor_nama,
@@ -694,26 +702,24 @@ export function evaluateKelengkapanFromVendorBundle(bundle: Record<string, unkno
             alamat_provinsi: kantor?.provinsi ?? null,
             alamat_kabupaten: kantor?.kabupaten ?? null,
             alamat_kota: kantor?.kota ?? null,
-            pic_ok: ((bundle.users ?? []) as Record<string, unknown>[]).some(
+            pic_ok: users.some(
                 (user) =>
                     String(user.nama ?? '').trim() &&
                     (String(user.email ?? '').trim() || String(user.no_hp ?? '').trim()),
             ),
-            pengurus_ok: ((bundle.pengurus ?? []) as Record<string, unknown>[]).some((row) =>
-                String(row.nama ?? '').trim(),
-            ),
+            pengurus_ok: pengurus.some((row) => String(row.nama ?? '').trim()),
             dokumen,
-            pic_count: (bundle.users ?? []).length,
+            pic_count: users.length,
             nib_count: countKat('nib'),
             kbli_count: Array.isArray(d.vendor_kbli) ? d.vendor_kbli.length : 0,
             izin_count: countKat('izin'),
             akta_count: countKat('akta'),
             type_counts: buildTypeCounts(dokumen, jenisKelengkapan),
-            pengurus_count: (bundle.pengurus ?? []).length,
+            pengurus_count: pengurus.length,
             pajak_count: countKat('pajak'),
             keuangan_count: countKat('keuangan'),
-            bank_count: (bundle.bank ?? []).length,
-            pengalaman_count: (bundle.pengalaman ?? []).length,
+            bank_count: bank.length,
+            pengalaman_count: pengalaman.length,
         },
         { jenisKelengkapan },
     );

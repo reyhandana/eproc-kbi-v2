@@ -188,11 +188,18 @@ export async function allowedProfilIdsForPersyaratan(
     return new Set(opts.map((o) => o.vendor_dokumen_id));
 }
 
+/** Baris persyaratan sebelum dilengkapi opsi profil (profil_options diisi fungsi ini). */
+export type PersyaratanProfilInput = Omit<PersyaratanProfil, 'profil_options' | 'keterangan' | 'requirement_type_id'> & {
+    keterangan?: string | null;
+    requirement_type_id?: string | null;
+    profil_options?: ProfilOption[];
+};
+
 /** Lengkapi daftar persyaratan dengan opsi dokumen profil per baris. */
 export async function enrichPersyaratanProfilOptions(
     knex: Knex,
     instansiId: string,
-    persyaratan: Array<PersyaratanProfil & { profil_options?: ProfilOption[] }>,
+    persyaratan: PersyaratanProfilInput[],
     docs: ProfilDokumenRow[],
     today: string,
     hasReviewCol: boolean,
@@ -201,7 +208,11 @@ export async function enrichPersyaratanProfilOptions(
     for (const p of persyaratan) {
         const kodes = await loadKelengkapanKodesForPersyaratan(knex, instansiId, p);
         out.push({
-            ...p,
+            paket_persyaratan_id: p.paket_persyaratan_id,
+            nama: p.nama,
+            wajib: p.wajib,
+            keterangan: p.keterangan ?? null,
+            requirement_type_id: p.requirement_type_id ?? null,
             profil_options: profilOptionsForPersyaratan(p, docs, kodes, today, hasReviewCol),
         });
     }
