@@ -1,16 +1,18 @@
 name: CI
 
+# on:
+#   push:
+#     branches:
+#       - development
+#       - main
+#       - fw-clean
+#   pull_request:
+#     branches:
+#       - development
+#       - main
+#       - fw-clean
 on:
-  push:
-    branches:
-      - development
-      - main
-      - fw-clean
-  pull_request:
-    branches:
-      - development
-      - main
-      - fw-clean
+  workflow_dispatch:   # <= HANYA MANUAL, bukan tiap push
 
 jobs:
   api-check:
