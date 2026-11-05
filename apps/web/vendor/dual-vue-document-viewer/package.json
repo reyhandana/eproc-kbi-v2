@@ -1,0 +1,14 @@
+{
+  "name": "dual-vue-document-viewer",
+  "version": "1.3.18",
+  "private": true,
+  "description": "Vue 2 / Vue 3 standalone browser document viewer (vendored; npm ci must not clone git.integra.id)",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

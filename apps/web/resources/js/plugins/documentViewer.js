@@ -1,5 +1,5 @@
 /**
- * Pasang penampil berkas dari paket dual-vue-document-viewer (git file-preview).
+ * Pasang penampil berkas dari paket dual-vue-document-viewer (vendored di apps/web/vendor).
  * Skripnya IIFE browser: butuh `window.Vue.createApp` saat dimuat, lalu
  * `app.use` mendaftarkan `<document-viewer>`. Template string-nya dikompilasi
  * oleh build Vue berkompiler (alias di vite.config.js).

@@ -11,7 +11,7 @@ Modul lama yang masih `AppDocumentPreview` atau tautan mata tidak wajib diganti 
 
 ## Paket
 
-`dual-vue-document-viewer` di `apps/web` — sumber `https://git.integra.id/said/file-preview.git`.
+`dual-vue-document-viewer` di `apps/web` — **vendored** `file:vendor/dual-vue-document-viewer` (asal `https://git.integra.id/said/file-preview.git`). Jangan memakai `git+https://…` di `package.json`: `npm ci` di CI/deploy tidak punya kredensial ke repo itu.
 
 Dipasang sekali di `apps/web/resources/js/plugins/documentViewer.js` (`<document-viewer>`). Modul memakai **`AppFilePreview`** (`apps/web/resources/js/components/ui/AppFilePreview.vue`), sudah global. Jangan menyalin skrip viewer ke folder modul. Jangan memakai `<document-viewer>` langsung dari modul domain.
 
