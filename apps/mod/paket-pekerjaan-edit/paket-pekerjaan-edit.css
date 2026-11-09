@@ -14,135 +14,595 @@
   min-height: 0;
 }
 
-/* Langkah Persyaratan — 50:50 form dan pratinjau. */
-.module-paket-pekerjaan-edit .pp-apply-split {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.75rem;
-  align-items: stretch;
+/* Wizard pendaftaran: hero, langkah, kartu + panel kelengkapan. */
+.module-paket-pekerjaan-edit .aw-page {
+  gap: 0.85rem;
 }
 
-.module-paket-pekerjaan-edit .pp-apply-split-main {
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: 0.15rem;
+.module-paket-pekerjaan-edit .aw-hero {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--p-primary-color, #6366f1) 8%, var(--drc-surface, #fff));
+  border: 1px solid color-mix(in srgb, var(--p-primary-color, #6366f1) 12%, transparent);
 }
 
-.module-paket-pekerjaan-edit .pp-pakta-actions {
+.module-paket-pekerjaan-edit .aw-hero-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
-  margin: 0.35rem 0 0.65rem;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
 }
 
-.module-paket-pekerjaan-edit .pp-pakta-dl {
+.module-paket-pekerjaan-edit .aw-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--drc-primary, var(--p-primary-color));
-  text-decoration: none;
-}
-
-.module-paket-pekerjaan-edit .pp-pakta-dl:hover {
-  text-decoration: underline;
-}
-
-.module-paket-pekerjaan-edit .pp-pakta-upload-title {
-  margin: 0.85rem 0 0.45rem;
-  font-size: 0.78rem;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
   font-weight: 700;
-  text-transform: uppercase;
   letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.module-paket-pekerjaan-edit .aw-badge--open {
+  color: #15803d;
+  background: #dcfce7;
+}
+
+.module-paket-pekerjaan-edit .aw-badge--closed {
+  color: #9a3412;
+  background: #ffedd5;
+}
+
+.module-paket-pekerjaan-edit .aw-kode {
+  font-size: 0.8rem;
+  font-weight: 600;
   color: var(--drc-text-muted);
 }
 
-.module-paket-pekerjaan-edit .pp-req {
+.module-paket-pekerjaan-edit .aw-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--drc-text);
+}
+
+.module-paket-pekerjaan-edit .aw-lead {
+  margin: 0.35rem 0 0;
+  max-width: 40rem;
+  font-size: 0.88rem;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-pekerjaan-edit .aw-deadline {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+  flex: 0 0 auto;
+  min-width: 16rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.9rem;
+  background: var(--drc-surface, #fff);
+  border: 1px solid var(--drc-border);
+}
+
+.module-paket-pekerjaan-edit .aw-deadline-ico {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--p-primary-color, #6366f1) 12%, transparent);
+  color: var(--p-primary-color, #6366f1);
+}
+
+.module-paket-pekerjaan-edit .aw-deadline-label,
+.module-paket-pekerjaan-edit .aw-deadline-hint,
+.module-paket-pekerjaan-edit .aw-kicker,
+.module-paket-pekerjaan-edit .aw-card-sub,
+.module-paket-pekerjaan-edit .aw-label,
+.module-paket-pekerjaan-edit .aw-side-head p {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-pekerjaan-edit .aw-deadline-value {
+  margin: 0.15rem 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.module-paket-pekerjaan-edit .aw-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.45rem;
+  list-style: none;
+  border-radius: 0.9rem;
+  background: var(--drc-surface, #fff);
+  border: 1px solid var(--drc-border);
+}
+
+.module-paket-pekerjaan-edit .aw-step {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--drc-text);
+}
+
+.module-paket-pekerjaan-edit .aw-step:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.module-paket-pekerjaan-edit .aw-step--on {
+  background: color-mix(in srgb, var(--p-primary-color, #6366f1) 10%, transparent);
+}
+
+.module-paket-pekerjaan-edit .aw-step-no {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--drc-text-muted);
+  background: var(--p-surface-100, #f1f5f9);
+}
+
+.module-paket-pekerjaan-edit .aw-step--on .aw-step-no {
+  color: #fff;
+  background: var(--p-primary-color, #6366f1);
+}
+
+.module-paket-pekerjaan-edit .aw-step--done .aw-step-no {
+  color: #15803d;
+  background: #dcfce7;
+}
+
+.module-paket-pekerjaan-edit .aw-step-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.module-paket-pekerjaan-edit .aw-step-text strong {
+  font-size: 0.84rem;
+}
+
+.module-paket-pekerjaan-edit .aw-step-text small {
+  color: var(--drc-text-muted);
+  font-size: 0.72rem;
+}
+
+.module-paket-pekerjaan-edit .aw-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18.5rem;
+  gap: 0.85rem;
+  align-items: start;
+}
+
+.module-paket-pekerjaan-edit .aw-grid--preview {
+  grid-template-columns: minmax(0, 1.05fr) minmax(18rem, 0.95fr);
+  align-items: stretch;
+}
+
+.module-paket-pekerjaan-edit .aw-card,
+.module-paket-pekerjaan-edit .aw-side-card,
+.module-paket-pekerjaan-edit .aw-help {
+  background: var(--drc-surface, #fff);
+  border: 1px solid var(--drc-border);
+  border-radius: 1rem;
+}
+
+.module-paket-pekerjaan-edit .aw-card {
+  padding: 1.1rem 1.15rem 0.85rem;
+}
+
+.module-paket-pekerjaan-edit .aw-card-head {
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.module-paket-pekerjaan-edit .aw-card-head h2,
+.module-paket-pekerjaan-edit .aw-side-head strong,
+.module-paket-pekerjaan-edit .aw-help strong {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.module-paket-pekerjaan-edit .aw-kicker {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--p-primary-color, #6366f1);
+}
+
+.module-paket-pekerjaan-edit .aw-card-ico,
+.module-paket-pekerjaan-edit .aw-side-ico,
+.module-paket-pekerjaan-edit .aw-doc-ico {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 0.7rem;
+  color: var(--p-primary-color, #6366f1);
+  background: color-mix(in srgb, var(--p-primary-color, #6366f1) 12%, transparent);
+}
+
+.module-paket-pekerjaan-edit .aw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.module-paket-pekerjaan-edit .aw-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem 1.5rem;
+}
+
+.module-paket-pekerjaan-edit .aw-label {
+  display: block;
+  margin-bottom: 0.2rem;
+}
+
+.module-paket-pekerjaan-edit .aw-field strong,
+.module-paket-pekerjaan-edit .aw-mail {
+  font-size: 0.95rem;
+}
+
+.module-paket-pekerjaan-edit .aw-mail {
+  color: var(--p-primary-color, #6366f1);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.module-paket-pekerjaan-edit .aw-note,
+.module-paket-pekerjaan-edit .aw-check,
+.module-paket-pekerjaan-edit .aw-info,
+.module-paket-pekerjaan-edit .aw-warn {
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--p-primary-color, #6366f1) 6%, var(--drc-surface, #fff));
+}
+
+.module-paket-pekerjaan-edit .aw-note p,
+.module-paket-pekerjaan-edit .aw-info p,
+.module-paket-pekerjaan-edit .aw-warn p,
+.module-paket-pekerjaan-edit .aw-help p {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--drc-text-muted);
+}
+
+.module-paket-pekerjaan-edit .aw-check,
+.module-paket-pekerjaan-edit .aw-info,
+.module-paket-pekerjaan-edit .aw-warn,
+.module-paket-pekerjaan-edit .aw-help {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+}
+
+.module-paket-pekerjaan-edit .aw-check--slim {
+  margin-top: 0.45rem;
+  padding: 0.45rem 0;
+  background: transparent;
+}
+
+.module-paket-pekerjaan-edit .aw-check--off {
+  opacity: 0.65;
+}
+
+.module-paket-pekerjaan-edit .aw-info,
+.module-paket-pekerjaan-edit .aw-warn,
+.module-paket-pekerjaan-edit .aw-help {
+  border: 1px solid color-mix(in srgb, var(--p-primary-color, #6366f1) 14%, transparent);
+}
+
+.module-paket-pekerjaan-edit .aw-warn {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.module-paket-pekerjaan-edit .aw-doc {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.85rem;
+}
+
+.module-paket-pekerjaan-edit .aw-doc--ok {
+  border-color: #86efac;
+}
+
+.module-paket-pekerjaan-edit .aw-doc--on {
+  border-color: color-mix(in srgb, var(--p-primary-color, #6366f1) 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--p-primary-color, #6366f1) 22%, transparent);
   cursor: pointer;
 }
 
-.module-paket-pekerjaan-edit .pp-req--on {
-  border-color: color-mix(in srgb, var(--drc-primary) 45%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--drc-primary) 18%, transparent);
-  background: color-mix(in srgb, var(--drc-primary) 4%, var(--drc-surface));
+.module-paket-pekerjaan-edit .aw-doc {
+  cursor: pointer;
 }
 
-.module-paket-pekerjaan-edit .pp-apply-split-preview {
+.module-paket-pekerjaan-edit .aw-preview {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  padding: 0.85rem;
   border: 1px solid var(--drc-border);
-  border-radius: var(--drc-radius);
-  background: var(--drc-surface);
-  padding: 0.65rem 0.75rem 0.75rem;
+  border-radius: 1rem;
+  background: var(--drc-surface, #fff);
 }
 
-.module-paket-pekerjaan-edit .pp-preview-title {
+.module-paket-pekerjaan-edit .aw-preview-title {
   margin: 0;
   font-size: 0.78rem;
   font-weight: 700;
-  text-transform: uppercase;
   letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--drc-text-muted);
 }
 
-.module-paket-pekerjaan-edit .pp-preview-sub {
-  margin: 0.35rem 0 0.5rem;
-  font-size: 0.85rem;
+.module-paket-pekerjaan-edit .aw-preview-sub {
+  margin: 0.3rem 0 0.55rem;
+  font-size: 0.88rem;
   font-weight: 600;
-  color: var(--drc-text);
 }
 
-.module-paket-pekerjaan-edit .pp-preview-pane {
+.module-paket-pekerjaan-edit .aw-preview-pane {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 28rem;
+  height: min(42rem, 68vh);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.module-paket-pekerjaan-edit .pp-preview-empty {
+.module-paket-pekerjaan-edit .aw-preview-empty {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 1.5rem 1rem;
+  gap: 0.6rem;
+  padding: 1.25rem;
   text-align: center;
   color: var(--drc-text-muted);
-  font-size: 0.85rem;
   border: 1px dashed var(--drc-border);
-  border-radius: 0.55rem;
-  min-height: 12rem;
+  border-radius: 0.75rem;
 }
 
-.module-paket-pekerjaan-edit .pp-preview-empty p {
+.module-paket-pekerjaan-edit .aw-preview-empty p {
   margin: 0;
   max-width: 16rem;
+  font-size: 0.85rem;
 }
 
-.module-paket-pekerjaan-edit .pp-preview-empty-ico {
-  display: inline-grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 50%;
-  background: var(--p-surface-200, var(--drc-surface-2, #e2e8f0));
+.module-paket-pekerjaan-edit .aw-doc > .aw-doc-ico {
+  align-self: flex-start;
+}
+
+.module-paket-pekerjaan-edit .aw-doc-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.module-paket-pekerjaan-edit .aw-doc-main small,
+.module-paket-pekerjaan-edit .aw-confirm small,
+.module-paket-pekerjaan-edit .aw-side-list small {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--drc-text-muted);
+  font-size: 0.75rem;
+}
+
+.module-paket-pekerjaan-edit .aw-req {
+  color: #dc2626;
+}
+
+.module-paket-pekerjaan-edit .aw-doc-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.module-paket-pekerjaan-edit .aw-profil {
+  min-width: 14rem;
+}
+
+.module-paket-pekerjaan-edit .aw-pick {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.module-paket-pekerjaan-edit .aw-pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.module-paket-pekerjaan-edit .aw-pick span,
+.module-paket-pekerjaan-edit .aw-help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--p-primary-color, #6366f1) 35%, transparent);
+  color: var(--p-primary-color, #6366f1);
+  background: transparent;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.module-paket-pekerjaan-edit .aw-doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.module-paket-pekerjaan-edit .aw-error {
+  color: #b91c1c;
+}
+
+.module-paket-pekerjaan-edit .aw-confirm {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.module-paket-pekerjaan-edit .aw-confirm li,
+.module-paket-pekerjaan-edit .aw-side-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.module-paket-pekerjaan-edit .aw-confirm li {
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--drc-border);
+  border-radius: 0.8rem;
+}
+
+.module-paket-pekerjaan-edit .aw-confirm-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.module-paket-pekerjaan-edit .aw-pill {
+  flex: 0 0 auto;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.module-paket-pekerjaan-edit .aw-pill--wait {
+  color: #c2410c;
+  background: #ffedd5;
+}
+
+.module-paket-pekerjaan-edit .aw-pill--ok {
+  color: #15803d;
+  background: #dcfce7;
+}
+
+.module-paket-pekerjaan-edit .aw-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--drc-border);
+}
+
+.module-paket-pekerjaan-edit .aw-footer-nav {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.module-paket-pekerjaan-edit .aw-link {
+  border: 0;
+  background: transparent;
+  color: var(--drc-text-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.module-paket-pekerjaan-edit .aw-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.module-paket-pekerjaan-edit .aw-side-card,
+.module-paket-pekerjaan-edit .aw-help {
+  padding: 0.9rem;
+}
+
+.module-paket-pekerjaan-edit .aw-side-head {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.module-paket-pekerjaan-edit .aw-side-count {
+  margin: 0.75rem 0 0.35rem;
+  text-align: right;
+  font-size: 0.78rem;
   color: var(--drc-text-muted);
 }
 
-@media (max-width: 900px) {
-  .module-paket-pekerjaan-edit .pp-apply-split {
+.module-paket-pekerjaan-edit .aw-side-count span {
+  color: var(--p-primary-color, #6366f1);
+  font-weight: 700;
+}
+
+.module-paket-pekerjaan-edit .aw-side-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.module-paket-pekerjaan-edit .aw-side-list .pi-check-circle {
+  color: #16a34a;
+}
+
+.module-paket-pekerjaan-edit .aw-side-list .pi-circle {
+  color: var(--drc-text-muted);
+}
+
+.module-paket-pekerjaan-edit .aw-help-link {
+  justify-content: flex-start;
+}
+
+@media (max-width: 980px) {
+  .module-paket-pekerjaan-edit .aw-hero,
+  .module-paket-pekerjaan-edit .aw-grid,
+  .module-paket-pekerjaan-edit .aw-field-row,
+  .module-paket-pekerjaan-edit .aw-steps {
     grid-template-columns: minmax(0, 1fr);
+    display: grid;
   }
 
-  .module-paket-pekerjaan-edit .pp-preview-pane {
-    min-height: clamp(16rem, 42vh, 26rem);
+  .module-paket-pekerjaan-edit .aw-hero {
+    display: flex;
+    flex-direction: column;
   }
 }

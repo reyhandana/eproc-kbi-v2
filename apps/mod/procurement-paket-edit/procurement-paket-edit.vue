@@ -14,6 +14,7 @@ import Message from 'primevue/message';
 import MultiSelect from 'primevue/multiselect';
 import ProgressSpinner from 'primevue/progressspinner';
 import Select from 'primevue/select';
+import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
@@ -46,6 +47,12 @@ import {
   validateStepInformasi,
   validateStepKonsolidasi,
 } from './form-rules.ts';
+import {
+  indexSisipKualifikasi,
+  inferJenisKualifikasi,
+  isKualKode,
+  isKualRow,
+} from './kualifikasiJadwal.ts';
 import {
   assignItemKeysExclusive,
   emptyLingkup,
@@ -167,6 +174,30 @@ const lingkupRows = ref([]);
 const skipStrukturWatch = ref(false);
 /** Jadwal tahapan, persyaratan, dokumen. */
 const tahap = ref([]);
+/** Centang: pengadaan ini memakai tahap kualifikasi. */
+const pakaiKualifikasi = ref(false);
+/** pra = setelah pengumuman; pasca = setelah evaluasi. */
+const jenisKualifikasi = ref('pra');
+/** Katalog kualifikasi dari pemetaan metode, agar baris bisa disisipkan lagi. */
+const kualifikasiTemplate = ref(null);
+/** Tahan watch saat flag diisi dari data tersimpan atau dari metode. */
+const suppressKualWatch = ref(false);
+/** Pilihan jenis kualifikasi di jadwal. */
+const JENIS_KUAL_OPTIONS = [
+  { label: 'Pra', value: 'pra' },
+  { label: 'Pasca', value: 'pasca' },
+];
+/** Metode memasang kualifikasi sebagai tahap default. */
+const kualifikasiTersedia = computed(() => Boolean(kualifikasiTemplate.value?.tahap_id));
+/** Petunjuk posisi kualifikasi untuk pengguna. */
+const kualifikasiHint = computed(() => {
+  if (!kualifikasiTersedia.value && !pakaiKualifikasi.value) {
+    return 'Metode ini tidak memasang tahap kualifikasi.';
+  }
+  if (!pakaiKualifikasi.value) return 'Centang bila pengadaan ini memakai kualifikasi.';
+  if (jenisKualifikasi.value === 'pasca') return 'Kualifikasi diletakkan setelah evaluasi.';
+  return 'Kualifikasi diletakkan setelah pengumuman, sebelum penawaran.';
+});
 const persyaratan = ref([]);
 const dokumen = ref([]);
 /** Anggota tim pengadaan (jabatan Ketua / Anggota). */
@@ -611,6 +642,7 @@ async function pilihMetode(metodeId) {
   if (!next || !changed) return;
   await loadSyaratDefault();
   if (!tahap.value.length) await loadTahapDefault();
+  else await segarkanTemplateKualifikasi();
 }
 
 function labelOf(options, value, key = 'value') {
@@ -1836,12 +1868,14 @@ async function applyBundle(b) {
   tahap.value = (b.tahap ?? []).map((t) => ({
     _key: t.proc_req_tahap_id,
     tahap_id: t.tahap_id,
+    tahap_kode: t.tahap_kode || '',
     tahap_nama: t.tahap_nama,
     mulai: fromIso(t.mulai),
     selesai: fromIso(t.selesai),
     keterangan: t.keterangan || '',
     wajib: Boolean(t.wajib),
   }));
+  await segarkanTemplateKualifikasi({ dariJadwal: true });
   persyaratan.value = (b.persyaratan ?? []).map((s) => ({
     _key: s.proc_req_persyaratan_id,
     nama: s.nama,
@@ -2053,6 +2087,8 @@ async function resetForm() {
   items.value = [];
   lingkupRows.value = [];
   tahap.value = [];
+  aturFlagKualifikasi([], false);
+  kualifikasiTemplate.value = null;
   persyaratan.value = [];
   dokumen.value = [];
   timRows.value = [];
@@ -2132,22 +2168,124 @@ function goStep(id) {
 // ============================================================
 // JADWAL, PERSYARATAN, DOKUMEN
 // ============================================================
-/** Muat tahapan default dari metode. */
+/** Set flag tanpa memicu penataan ulang jadwal. */
+function aturFlagKualifikasi(rows, pakaiBilaTemplate) {
+  suppressKualWatch.value = true;
+  const ada = rows.some((row) => isKualRow(row));
+  pakaiKualifikasi.value = ada || (pakaiBilaTemplate && kualifikasiTersedia.value);
+  jenisKualifikasi.value = ada ? inferJenisKualifikasi(rows) : 'pra';
+  nextTick(() => {
+    suppressKualWatch.value = false;
+  });
+}
+
+/** Ambil baris kualifikasi dari pemetaan metode (hanya tahap ber-default). */
+async function muatTemplateKualifikasi() {
+  if (!form.metode_id) {
+    kualifikasiTemplate.value = null;
+    return [];
+  }
+  const rows = await pick('tahap_default', { metode_id: form.metode_id });
+  const kual = (rows ?? []).find((row) => isKualKode(row.tahap_kode));
+  kualifikasiTemplate.value = kual
+    ? {
+        tahap_id: kual.tahap_id,
+        tahap_nama: kual.tahap_nama || 'Kualifikasi',
+        default_day: kual.default_day,
+      }
+    : null;
+  return rows ?? [];
+}
+
+/** Samakan template dengan metode. Opsi dariJadwal menjaga jadwal yang sudah tersimpan. */
+async function segarkanTemplateKualifikasi(opts = {}) {
+  await muatTemplateKualifikasi();
+  const adaDiJadwal = tahap.value.find((row) => isKualRow(row));
+  if (opts.dariJadwal) {
+    if (!kualifikasiTemplate.value && adaDiJadwal) {
+      kualifikasiTemplate.value = {
+        tahap_id: adaDiJadwal.tahap_id,
+        tahap_nama: adaDiJadwal.tahap_nama || 'Kualifikasi',
+        default_day: 5,
+      };
+    }
+    aturFlagKualifikasi(tahap.value, false);
+    return;
+  }
+  if (!kualifikasiTersedia.value && tahap.value.some((row) => isKualRow(row))) {
+    suppressKualWatch.value = true;
+    pakaiKualifikasi.value = false;
+    tahap.value = tahap.value.filter((row) => !isKualRow(row));
+    nextTick(() => {
+      suppressKualWatch.value = false;
+    });
+  }
+}
+
+/** Susun ulang baris kualifikasi menurut centang dan jenis pra/pasca. */
+function terapkanPosisiKualifikasi() {
+  const template = kualifikasiTemplate.value;
+  const sisa = tahap.value.filter((row) => !isKualRow(row));
+  if (!pakaiKualifikasi.value || !template?.tahap_id) {
+    tahap.value = sisa;
+    return;
+  }
+  const existing = tahap.value.find((row) => isKualRow(row));
+  let row = existing;
+  if (!row) {
+    const mulai = new Date();
+    mulai.setHours(8, 0, 0, 0);
+    const selesai = new Date(mulai);
+    selesai.setDate(selesai.getDate() + Math.max(1, Number(template.default_day) || 5));
+    row = {
+      _key: newKey(),
+      tahap_id: template.tahap_id,
+      tahap_kode: 'kualifikasi',
+      tahap_nama: template.tahap_nama || 'Kualifikasi',
+      mulai,
+      selesai,
+      keterangan: '',
+      wajib: false,
+    };
+  }
+  const idx = indexSisipKualifikasi(sisa, jenisKualifikasi.value === 'pasca' ? 'pasca' : 'pra');
+  sisa.splice(Math.min(idx, sisa.length), 0, row);
+  tahap.value = sisa;
+}
+
+/** Centang atau pindah pra/pasca menata jadwal. */
+watch([pakaiKualifikasi, jenisKualifikasi], () => {
+  if (suppressKualWatch.value) return;
+  terapkanPosisiKualifikasi();
+});
+
+/** Muat tahapan default dari metode, termasuk kualifikasi bila dipetakan. */
 async function loadTahapDefault() {
   if (!form.metode_id) {
     toast.info('Pilih metode pengadaan terlebih dahulu.');
     return;
   }
-  const rows = await pick('tahap_default', { metode_id: form.metode_id });
+  const rows = await muatTemplateKualifikasi();
   let cursor = new Date();
   cursor.setHours(8, 0, 0, 0);
-  tahap.value = rows.map((r) => {
+  const mapped = rows.map((r) => {
     const mulai = new Date(cursor);
     const selesai = new Date(cursor);
     selesai.setDate(selesai.getDate() + Math.max(1, Number(r.default_day) || 1));
     cursor = new Date(selesai);
-    return { _key: newKey(), tahap_id: r.tahap_id, tahap_nama: r.tahap_nama, mulai, selesai, keterangan: '', wajib: Boolean(r.wajib) };
+    return {
+      _key: newKey(),
+      tahap_id: r.tahap_id,
+      tahap_kode: r.tahap_kode || '',
+      tahap_nama: r.tahap_nama,
+      mulai,
+      selesai,
+      keterangan: '',
+      wajib: isKualKode(r.tahap_kode) ? false : Boolean(r.wajib),
+    };
   });
+  aturFlagKualifikasi(mapped, false);
+  tahap.value = mapped;
   if (!rows.length) toast.info('Metode ini belum punya tahapan default.');
 }
 
@@ -2997,6 +3135,28 @@ onMounted(boot);
               <div class="bp-toolbar">
                 <h2 class="bp-card-title m-0"><i class="pi pi-clock" aria-hidden="true"></i>Jadwal Tahapan</h2>
                 <Button v-if="editable" class="ml-auto" label="Muat dari metode" icon="pi pi-refresh" size="small" severity="secondary" outlined @click="loadTahapDefault" />
+              </div>
+              <div class="bp-kual-bar">
+                <div class="bp-kual-check">
+                  <Checkbox
+                    v-model="pakaiKualifikasi"
+                    binary
+                    input-id="bp-pakai-kual"
+                    :disabled="!editable || !kualifikasiTersedia"
+                  />
+                  <label for="bp-pakai-kual">Pakai kualifikasi</label>
+                </div>
+                <SelectButton
+                  v-if="pakaiKualifikasi"
+                  v-model="jenisKualifikasi"
+                  :options="JENIS_KUAL_OPTIONS"
+                  option-label="label"
+                  option-value="value"
+                  :disabled="!editable"
+                  size="small"
+                  aria-label="Jenis kualifikasi"
+                />
+                <span class="bp-hint bp-kual-hint">{{ kualifikasiHint }}</span>
               </div>
               <div class="bp-table-scroll">
                 <DataTable :value="tahap" data-key="_key" size="small">

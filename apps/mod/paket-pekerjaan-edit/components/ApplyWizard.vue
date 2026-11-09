@@ -13,7 +13,6 @@ import { useApi } from '@/composables/useApi';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import { sisaText } from './pekerjaanStatus.js';
 import { APPLY_WIZARD_FREE_TABS } from '../../_shared/eprocPaketPekerjaan/applyWizardDev.js';
 
 // ============================================================
@@ -39,8 +38,13 @@ const { confirm } = useSwal();
 const toast = useToast();
 const { formatUserFacingError, formatDate } = useUtils();
 
-/** Langkah wizard. */
-const STEPS = ['Pengumuman', 'Persyaratan', 'Pakta Integritas', 'Konfirmasi'];
+/** Langkah wizard: judul, subjudul, dan ikon. */
+const STEPS = [
+  { title: 'Pengumuman', sub: 'Detail pengadaan', icon: 'pi pi-megaphone' },
+  { title: 'Persyaratan', sub: 'Unggah dokumen', icon: 'pi pi-file' },
+  { title: 'Pakta Integritas', sub: 'Pernyataan digital', icon: 'pi pi-shield' },
+  { title: 'Konfirmasi', sub: 'Tinjau & kirim', icon: 'pi pi-check-square' },
+];
 /** Opsi sumber berkas (pernyataan = checkbox terpisah, bukan tab). */
 const JENIS_OPTIONS = [
   { label: 'Unggah berkas', value: 'upload' },
@@ -57,6 +61,8 @@ const loading = ref(true);
 const loadError = ref('');
 /** Langkah aktif (0-based). */
 const step = ref(0);
+/** Penyedia sudah membaca ringkasan pengumuman. */
+const bacaPengumuman = ref(false);
 /** Pemenuhan per persyaratan: id → { jenis, url, nama, vendor_dokumen_id, pernyataan, uploading, error }. */
 const entries = reactive({});
 /** PDF pakta generate sistem (unduh → tandatangan basah). */
@@ -66,8 +72,10 @@ const paktaBasah = reactive({ url: '', nama: '', uploading: false, error: '' });
 /** Sedang mengirim + galat kirim (tampil di halaman, bukan toast). */
 const submitting = ref(false);
 const submitError = ref('');
-/** Persyaratan yang dipilih untuk pratinjau dokumen di panel kanan. */
+/** Persyaratan yang sedang dipratinjau. */
 const selectedReqId = ref('');
+/** Berkas pakta yang sedang dipratinjau: draft PDF atau scan basah. */
+const selectedPakta = ref('draft');
 
 // ============================================================
 // COMPUTED
@@ -83,47 +91,60 @@ function profilOptionsFor(p) {
 }
 /** Nama persyaratan wajib yang belum terpenuhi. */
 const kurang = computed(() => persyaratan.value.filter((p) => p.wajib && !terpenuhi(entries[p.paket_persyaratan_id])).map((p) => p.nama));
+/** Butir kelengkapan di panel kanan dan langkah konfirmasi. */
+const kelengkapanItems = computed(() => {
+  const rows = persyaratan.value.map((p) => ({
+    key: p.paket_persyaratan_id,
+    nama: p.nama,
+    selesai: terpenuhi(entries[p.paket_persyaratan_id]),
+    catatan: terpenuhi(entries[p.paket_persyaratan_id]) ? 'Sudah dilampirkan' : 'Belum dilengkapi',
+  }));
+  rows.push({
+    key: 'pakta',
+    nama: 'Pakta Integritas',
+    selesai: Boolean(paktaBasah.url),
+    catatan: paktaBasah.url ? 'Scan sudah diunggah' : 'Belum disetujui / belum diunggah',
+  });
+  return rows;
+});
+/** Jumlah butir kelengkapan yang sudah selesai. */
+const kelengkapanSelesai = computed(() => kelengkapanItems.value.filter((row) => row.selesai).length);
+/** Pil status pendaftaran di hero. */
+const statusDaftar = computed(() => {
+  if (data.value?.bisa_apply) return { label: 'Pendaftaran dibuka', tone: 'open' };
+  if (data.value?.berakhir) return { label: 'Pendaftaran ditutup', tone: 'closed' };
+  return { label: 'Pendaftaran tidak tersedia', tone: 'closed' };
+});
 /** Boleh lanjut dari langkah aktif. */
 const bisaLanjut = computed(() => {
   if (APPLY_WIZARD_FREE_TABS) return true;
-  if (step.value === 0) return data.value?.bisa_apply === true;
+  if (step.value === 0) return data.value?.bisa_apply === true && bacaPengumuman.value;
   if (step.value === 1) return kurang.value.length === 0;
-  if (step.value === 2) return !!paktaBasah.url;
+  if (step.value === 2) return !!paktaBasah.url && !!paktaDraft.url;
   return true;
 });
-/** Pratinjau langkah pakta: scan basah jika ada, else draft PDF. */
-const paktaPreview = computed(() => {
-  if (paktaBasah.url) {
-    return { url: paktaBasah.url, fileName: paktaBasah.nama || 'Pakta_Integritas_basah.pdf' };
-  }
-  if (paktaDraft.url) {
-    return { url: paktaDraft.url, fileName: paktaDraft.nama || 'Pakta_Integritas.pdf' };
-  }
-  return null;
-});
-/** Baris persyaratan yang sedang dipilih untuk pratinjau. */
-const selectedReq = computed(() => persyaratan.value.find((p) => p.paket_persyaratan_id === selectedReqId.value) ?? null);
-/** URL + nama berkas untuk AppFilePreview (upload atau dokumen profil). */
-const previewDoc = computed(() => {
-  const p = selectedReq.value;
+/** Berkas persyaratan terpilih untuk AppFilePreview. */
+const previewPersyaratan = computed(() => {
+  const p = persyaratan.value.find((row) => row.paket_persyaratan_id === selectedReqId.value) ?? persyaratan.value[0];
   if (!p) return null;
   const e = entries[p.paket_persyaratan_id];
-  if (!e) return null;
-  if (e.jenis === 'upload' && e.url) {
-    return { url: e.url, fileName: e.nama || p.nama };
-  }
+  if (!e) return { judul: p.nama, url: '', fileName: '' };
+  if (e.jenis === 'upload' && e.url) return { judul: p.nama, url: e.url, fileName: e.nama || p.nama };
   if (e.jenis === 'profil' && e.vendor_dokumen_id) {
-    const opt = (selectedReq.value?.profil_options ?? []).find((d) => d.vendor_dokumen_id === e.vendor_dokumen_id);
-    if (opt?.url) return { url: opt.url, fileName: opt.label || p.nama };
-    const doc = (data.value?.dokumen_profil ?? []).find((d) => d.vendor_dokumen_id === e.vendor_dokumen_id);
-    const url = String(doc?.vendor_dokumen_url ?? '').trim();
-    if (url) {
-      const label = doc?.vendor_dokumen_jenis || doc?.vendor_dokumen_kategori || p.nama;
-      return { url, fileName: String(label ?? p.nama) };
-    }
+    const opt = (p.profil_options ?? []).find((d) => d.vendor_dokumen_id === e.vendor_dokumen_id);
+    if (opt?.url) return { judul: p.nama, url: opt.url, fileName: opt.label || p.nama };
   }
-  return null;
+  return { judul: p.nama, url: '', fileName: '' };
 });
+/** Berkas pakta terpilih: PDF sistem atau scan basah. */
+const previewPakta = computed(() => {
+  const basah = { judul: 'Scan tandatangan basah', url: paktaBasah.url, fileName: paktaBasah.nama || 'Pakta_Integritas_basah.pdf' };
+  const draft = { judul: 'PDF Pakta Integritas', url: paktaDraft.url, fileName: paktaDraft.nama || 'Pakta_Integritas.pdf' };
+  if (selectedPakta.value === 'basah') return basah;
+  return draft;
+});
+/** Sumber pratinjau sesuai langkah aktif. */
+const previewAktif = computed(() => (step.value === 2 ? previewPakta.value : previewPersyaratan.value));
 
 // ============================================================
 // HELPERS
@@ -133,9 +154,43 @@ function unwrap(res) {
   return res?.result?.result ?? res?.result;
 }
 
-/** Tanggal + jam atau strip. */
-function tglJam(v) {
-  return v ? formatDate(v, 'HARI_DMY_JAM') : '—';
+/** Rentang periode pendaftaran. */
+function periodeLabel(mulai, selesai) {
+  const a = formatDate(mulai, 'DMY');
+  const b = formatDate(selesai, 'DMY');
+  if (a && b) return `${a} – ${b}`;
+  return a || b || '—';
+}
+
+/** Batas akhir: tanggal singkat + jam WIB. */
+function batasAkhirLabel(v) {
+  const tgl = formatDate(v, 'DM3Y');
+  const jam = formatDate(v, 'JAM');
+  if (!tgl) return '—';
+  return jam ? `${tgl}, ${jam.replace(':', '.')} WIB` : tgl;
+}
+
+/** Pilih baris persyaratan agar berkasnya tampil di pratinjau. */
+function pilihPersyaratan(p) {
+  selectedReqId.value = p.paket_persyaratan_id;
+}
+
+/** Pastikan ada baris persyaratan terpilih. */
+function syncSelectedReq() {
+  if (!persyaratan.value.length) {
+    selectedReqId.value = '';
+    return;
+  }
+  if (!persyaratan.value.some((p) => p.paket_persyaratan_id === selectedReqId.value)) {
+    selectedReqId.value = persyaratan.value[0].paket_persyaratan_id;
+  }
+}
+
+/** Ambil berkas dari input lalu unggah. */
+function onPilihBerkas(p, event) {
+  const file = event.target?.files?.[0];
+  event.target.value = '';
+  if (file) unggah(p, file);
 }
 
 /** Entri sudah punya berkas (unggah atau profil). */
@@ -171,22 +226,6 @@ function itemPayloadForSubmit(p) {
   return null;
 }
 
-/** Fokus pratinjau ke persyaratan tertentu. */
-function pilihPreview(p) {
-  selectedReqId.value = p.paket_persyaratan_id;
-}
-
-/** Pastikan ada persyaratan terpilih saat langkah Persyaratan aktif. */
-function syncSelectedReq() {
-  if (!persyaratan.value.length) {
-    selectedReqId.value = '';
-    return;
-  }
-  if (!persyaratan.value.some((p) => p.paket_persyaratan_id === selectedReqId.value)) {
-    selectedReqId.value = persyaratan.value[0].paket_persyaratan_id;
-  }
-}
-
 // ============================================================
 // HANDLERS
 // ============================================================
@@ -220,7 +259,7 @@ async function unggah(p, file) {
     const res = unwrap(await moduleWithFiles(props.moduleId, 'apply', 'dokumen_upload', { paket_id: props.paketId }, { file }));
     e.url = String(res?.url ?? '');
     e.nama = file.name;
-    pilihPreview(p);
+    pilihPersyaratan(p);
   } catch (err) {
     e.error = formatUserFacingError(err);
   } finally {
@@ -245,13 +284,13 @@ function gantiJenis(p) {
   e.vendor_dokumen_id = '';
   e.error = '';
   syncPernyataanEntri(e);
-  pilihPreview(p);
+  pilihPersyaratan(p);
 }
 
 /** Profil dipilih/dihapus — reset pernyataan bila kosong. */
 function onProfilChange(p) {
   syncPernyataanEntri(entries[p.paket_persyaratan_id]);
-  pilihPreview(p);
+  pilihPersyaratan(p);
 }
 
 /** Pindah langkah. */
@@ -277,6 +316,7 @@ async function generatePaktaPdf() {
     const res = unwrap(await module(props.moduleId, 'apply', 'pakta_pdf', { paket_id: props.paketId }));
     paktaDraft.url = String(res?.url ?? '');
     paktaDraft.nama = String(res?.nama ?? 'Pakta_Integritas.pdf');
+    selectedPakta.value = 'draft';
   } catch (e) {
     paktaDraft.error = formatUserFacingError(e);
     paktaDraft.url = '';
@@ -294,6 +334,7 @@ async function unggahPaktaBasah(file) {
     const res = unwrap(await moduleWithFiles(props.moduleId, 'apply', 'pakta_basah_upload', { paket_id: props.paketId }, { file }));
     paktaBasah.url = String(res?.url ?? '');
     paktaBasah.nama = file.name;
+    selectedPakta.value = 'basah';
   } catch (e) {
     paktaBasah.error = formatUserFacingError(e);
   } finally {
@@ -345,228 +386,304 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="pl-page">
+  <div class="pl-page aw-page">
     <nav class="pl-crumbs" aria-label="Breadcrumb">
       <i class="pi pi-home" aria-hidden="true"></i>
       <template v-if="breadcrumbGroup"><i class="pi pi-angle-right" aria-hidden="true"></i><span>{{ breadcrumbGroup }}</span></template>
       <span class="pl-crumbs-sep">/</span>
       <a href="#" @click.prevent="emit('back')">{{ breadcrumbCurrent || 'Paket Pekerjaan' }}</a>
       <i class="pi pi-angle-right" aria-hidden="true"></i>
-      <strong>Apply Paket</strong>
+      <strong>Pendaftaran</strong>
     </nav>
 
     <div v-if="loading" class="pl-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
     <Message v-else-if="loadError" severity="error" :closable="false">{{ loadError }}</Message>
 
     <template v-else-if="data">
-      <header class="pl-head">
-        <div class="min-w-0">
-          <h1 class="pl-title">Apply: {{ data.judul }}</h1>
-          <p class="pl-subtitle">{{ data.metode_nama || 'Tender' }}<template v-if="data.nomor"> • {{ data.nomor }}</template></p>
+      <header class="aw-hero">
+        <div class="aw-hero-main">
+          <div class="aw-hero-meta">
+            <span class="aw-badge" :class="`aw-badge--${statusDaftar.tone}`">
+              <i class="pi pi-check" aria-hidden="true"></i>{{ statusDaftar.label }}
+            </span>
+            <span v-if="data.nomor || data.paket_kode" class="aw-kode">{{ data.nomor || data.paket_kode }}</span>
+          </div>
+          <h1 class="aw-title">{{ data.judul }}</h1>
+          <p class="aw-lead">{{ data.metode_nama || 'Ikuti langkah pendaftaran sampai pengajuan terkirim.' }}</p>
         </div>
+        <aside class="aw-deadline">
+          <span class="aw-deadline-ico" aria-hidden="true"><i class="pi pi-calendar"></i></span>
+          <div>
+            <p class="aw-deadline-label">Batas akhir pendaftaran</p>
+            <p class="aw-deadline-value">{{ batasAkhirLabel(data.batas_akhir) }}</p>
+            <p class="aw-deadline-hint">Periksa kelengkapan sebelum mengirim</p>
+          </div>
+        </aside>
       </header>
 
-      <ol class="pp-steps" aria-label="Langkah Apply">
-        <li v-for="(s, i) in STEPS" :key="s">
+      <ol class="aw-steps" aria-label="Langkah pendaftaran">
+        <li v-for="(s, i) in STEPS" :key="s.title">
           <button
             type="button"
-            class="pp-step"
-            :class="{ 'pp-step--on': i === step, 'pp-step--done': i < step }"
+            class="aw-step"
+            :class="{ 'aw-step--on': i === step, 'aw-step--done': i < step }"
             :disabled="!APPLY_WIZARD_FREE_TABS && i > step"
             :aria-current="i === step ? 'step' : undefined"
-            :aria-label="`Langkah ${i + 1}: ${s}`"
             @click="goStep(i)"
           >
-            <i :class="i < step ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true"></i>{{ i + 1 }}. {{ s }}
+            <span class="aw-step-no">
+              <i v-if="i < step" class="pi pi-check" aria-hidden="true"></i>
+              <template v-else>{{ i + 1 }}</template>
+            </span>
+            <span class="aw-step-text">
+              <strong>{{ s.title }}</strong>
+              <small>{{ s.sub }}</small>
+            </span>
           </button>
         </li>
       </ol>
-      <Message v-if="APPLY_WIZARD_FREE_TABS" severity="info" :closable="false" class="pp-free-tabs-hint">
-        Mode uji: semua langkah bisa diklik. Validasi tetap berlaku saat Kirim Apply.
-      </Message>
 
-      <Message v-if="!data.bisa_apply" severity="warn" :closable="false">{{ data.alasan || 'Apply tidak tersedia untuk paket ini.' }}</Message>
+      <div class="aw-grid" :class="{ 'aw-grid--preview': step === 1 || step === 2 }">
+        <section class="aw-card">
+          <Message v-if="!data.bisa_apply" severity="warn" :closable="false">{{ data.alasan || 'Pendaftaran tidak tersedia untuk paket ini.' }}</Message>
 
-      <!-- ── 1. Pengumuman ── -->
-      <section v-if="step === 0" class="pl-d-card pp-section">
-        <h2 class="pl-d-card-title"><i class="pi pi-megaphone" aria-hidden="true"></i>Ringkasan pengumuman</h2>
-        <dl class="pl-d-dl">
-          <dt>Judul</dt><dd><strong>{{ data.judul }}</strong></dd>
-          <dt>Periode</dt><dd>{{ tglJam(data.mulai) }} – {{ tglJam(data.batas_akhir) }} <span class="pp-sisa" :class="{ 'pp-sisa--segera': data.segera }">{{ sisaText(data) }}</span></dd>
-          <dt>Kontak</dt><dd>{{ [data.kontak?.nama, data.kontak?.telp, data.kontak?.email].filter(Boolean).join(' · ') || '—' }}</dd>
-          <dt>Uraian</dt><dd class="pp-uraian">{{ data.uraian || '—' }}</dd>
-        </dl>
-        <p class="pp-muted">Penyedia: <strong>{{ data.vendor_nama || '—' }}</strong></p>
-      </section>
-
-      <!-- ── 2. Persyaratan (form kiri · pratinjau kanan) ── -->
-      <section v-else-if="step === 1" class="pp-apply-split">
-        <div class="pp-apply-split-main pp-section">
-          <Message v-if="kurang.length" severity="warn" :closable="false">Persyaratan wajib belum lengkap: {{ kurang.join(', ') }}.</Message>
-          <p v-if="!persyaratan.length" class="pp-muted">Paket ini tidak memiliki persyaratan khusus. Lanjutkan ke pakta integritas.</p>
-          <article
-            v-for="p in persyaratan"
-            :key="p.paket_persyaratan_id"
-            class="pp-req"
-            :class="{
-              'pp-req--ok': terpenuhi(entries[p.paket_persyaratan_id]),
-              'pp-req--on': selectedReqId === p.paket_persyaratan_id,
-            }"
-            @click="pilihPreview(p)"
-          >
-            <div class="pp-req-head">
-              <div>
-                <strong>{{ p.nama }}</strong><small v-if="p.wajib"> (wajib)</small>
-                <span v-if="p.keterangan" class="pp-muted"> — {{ p.keterangan }}</span>
+          <!-- ── 1. Pengumuman ── -->
+          <div v-if="step === 0" class="aw-body">
+            <div class="aw-field">
+              <span class="aw-label">Judul Pengadaan</span>
+              <strong>{{ data.judul }}</strong>
+            </div>
+            <div class="aw-field-row">
+              <div class="aw-field">
+                <span class="aw-label">Periode Pendaftaran</span>
+                <strong>{{ periodeLabel(data.mulai, data.batas_akhir) }}</strong>
               </div>
-              <SelectButton v-model="entries[p.paket_persyaratan_id].jenis" :options="JENIS_OPTIONS" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="`Cara memenuhi ${p.nama}`" @update:model-value="gantiJenis(p)" @click.stop />
+              <div class="aw-field">
+                <span class="aw-label">Penyelenggara</span>
+                <strong>{{ data.kontak?.nama || 'Panitia Pengadaan' }}</strong>
+              </div>
             </div>
-            <template v-if="entries[p.paket_persyaratan_id].jenis === 'upload'">
-              <AppFileDropzone
-                :url="entries[p.paket_persyaratan_id].url"
-                :file-name="entries[p.paket_persyaratan_id].nama"
-                :uploading="entries[p.paket_persyaratan_id].uploading"
-                accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
-                hint="PDF, gambar, Word, atau Excel · Maks. 10 MB"
-                @select="(f) => unggah(p, f)"
-                @clear="lepas(p)"
-                @invalid="(m) => (entries[p.paket_persyaratan_id].error = m)"
-                @click.stop
-              />
-            </template>
-            <template v-else-if="entries[p.paket_persyaratan_id].jenis === 'profil'">
-              <Select
-                v-model="entries[p.paket_persyaratan_id].vendor_dokumen_id"
-                :options="profilOptionsFor(p)"
-                option-label="label"
-                option-value="value"
-                filter
-                show-clear
-                size="small"
-                placeholder="Pilih dokumen dari profil Anda"
-                class="w-full"
-                :aria-label="`Dokumen profil untuk ${p.nama}`"
-                @update:model-value="onProfilChange(p)"
-                @click.stop
-              />
-              <small v-if="!profilOptionsFor(p).length" class="pp-muted">Tidak ada dokumen profil yang relevan dan aktif untuk persyaratan ini. Unggah berkas atau lengkapi profil terlebih dahulu.</small>
-            </template>
-            <label
-              class="pp-req-opts pp-req-pernyataan"
-              :class="{ 'pp-req-pernyataan--off': !punyaDokumen(entries[p.paket_persyaratan_id]) }"
-              :title="punyaDokumen(entries[p.paket_persyaratan_id]) ? '' : 'Unggah atau pilih dokumen profil terlebih dahulu.'"
-              @click.stop
-            >
-              <Checkbox
-                v-model="entries[p.paket_persyaratan_id].pernyataan"
-                binary
-                :disabled="!punyaDokumen(entries[p.paket_persyaratan_id])"
-                :input-id="`pp-pn-${p.paket_persyaratan_id}`"
-              />
-              <span>Saya menyatakan telah memenuhi persyaratan ini dan siap membuktikannya bila diminta.</span>
+            <div class="aw-field-row">
+              <div class="aw-field">
+                <span class="aw-label">Kontak Panitia</span>
+                <strong>{{ data.kontak?.telp || '—' }}</strong>
+              </div>
+              <div class="aw-field">
+                <span class="aw-label">Email Pengadaan</span>
+                <a v-if="data.kontak?.email" class="aw-mail" :href="`mailto:${data.kontak.email}`">{{ data.kontak.email }}</a>
+                <strong v-else>—</strong>
+              </div>
+            </div>
+            <div class="aw-field">
+              <span class="aw-label">Perusahaan Penyedia</span>
+              <strong>{{ data.vendor_nama || '—' }}</strong>
+            </div>
+            <div class="aw-note">
+              <span class="aw-label">Uraian Singkat Pekerjaan</span>
+              <p>{{ data.uraian || 'Rincian mengikuti dokumen pengumuman resmi.' }}</p>
+            </div>
+            <label class="aw-check">
+              <Checkbox v-model="bacaPengumuman" binary input-id="aw-baca" />
+              <span>Saya telah membaca dan memahami informasi pengadaan di atas, serta bersedia melanjutkan proses pendaftaran.</span>
             </label>
-            <small v-if="entries[p.paket_persyaratan_id].error" class="pp-alasan" role="alert">{{ entries[p.paket_persyaratan_id].error }}</small>
-          </article>
-        </div>
-        <aside class="pp-apply-split-preview" aria-label="Pratinjau dokumen">
-          <h2 class="pp-preview-title">Pratinjau dokumen</h2>
-          <p v-if="selectedReq" class="pp-preview-sub">{{ selectedReq.nama }}</p>
-          <div class="pp-preview-pane">
-            <AppFilePreview
-              v-if="previewDoc"
-              :url="previewDoc.url"
-              :file-name="previewDoc.fileName"
-              height="100%"
-            />
-            <div v-else class="pp-preview-empty">
-              <span class="pp-preview-empty-ico"><i class="pi pi-file" aria-hidden="true"></i></span>
-              <p>Unggah berkas atau pilih dokumen profil untuk melihat pratinjau di sini.</p>
+          </div>
+
+          <!-- ── 2. Persyaratan ── -->
+          <div v-else-if="step === 1" class="aw-body">
+            <div class="aw-info">
+              <i class="pi pi-info-circle" aria-hidden="true"></i>
+              <div>
+                <strong>Informasi unggah berkas</strong>
+                <p>Gunakan dokumen yang masih berlaku dan dapat dibaca jelas. Berkas dapat diganti sebelum pengajuan dikirim.</p>
+              </div>
+            </div>
+            <p v-if="!persyaratan.length" class="aw-empty">Paket ini tidak memiliki persyaratan khusus. Lanjutkan ke pakta integritas.</p>
+            <article
+              v-for="p in persyaratan"
+              :key="p.paket_persyaratan_id"
+              class="aw-doc"
+              :class="{
+                'aw-doc--ok': terpenuhi(entries[p.paket_persyaratan_id]),
+                'aw-doc--on': selectedReqId === p.paket_persyaratan_id,
+              }"
+              @click="pilihPersyaratan(p)"
+            >
+              <span class="aw-doc-ico" aria-hidden="true"><i class="pi pi-file"></i></span>
+              <div class="aw-doc-main">
+                <strong>{{ p.nama }}<span v-if="p.wajib" class="aw-req"> *</span></strong>
+                <small>{{ entries[p.paket_persyaratan_id].nama || 'PDF, gambar, Word, atau Excel · maks. 10 MB' }}</small>
+                <div class="aw-doc-extra">
+                  <SelectButton
+                    v-model="entries[p.paket_persyaratan_id].jenis"
+                    :options="JENIS_OPTIONS"
+                    option-label="label"
+                    option-value="value"
+                    :allow-empty="false"
+                    size="small"
+                    :aria-label="`Cara memenuhi ${p.nama}`"
+                    @update:model-value="gantiJenis(p)"
+                  />
+                  <Select
+                    v-if="entries[p.paket_persyaratan_id].jenis === 'profil'"
+                    v-model="entries[p.paket_persyaratan_id].vendor_dokumen_id"
+                    :options="profilOptionsFor(p)"
+                    option-label="label"
+                    option-value="value"
+                    filter
+                    show-clear
+                    size="small"
+                    placeholder="Pilih dokumen dari profil"
+                    class="aw-profil"
+                    :aria-label="`Dokumen profil untuk ${p.nama}`"
+                    @update:model-value="onProfilChange(p)"
+                  />
+                </div>
+                <label class="aw-check aw-check--slim" :class="{ 'aw-check--off': !punyaDokumen(entries[p.paket_persyaratan_id]) }">
+                  <Checkbox
+                    v-model="entries[p.paket_persyaratan_id].pernyataan"
+                    binary
+                    :disabled="!punyaDokumen(entries[p.paket_persyaratan_id])"
+                    :input-id="`aw-pn-${p.paket_persyaratan_id}`"
+                  />
+                  <span>Saya menyatakan telah memenuhi persyaratan ini.</span>
+                </label>
+                <small v-if="entries[p.paket_persyaratan_id].error" class="aw-error" role="alert">{{ entries[p.paket_persyaratan_id].error }}</small>
+              </div>
+              <label v-if="entries[p.paket_persyaratan_id].jenis === 'upload'" class="aw-pick">
+                <input
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+                  :disabled="entries[p.paket_persyaratan_id].uploading"
+                  :aria-label="`Pilih berkas ${p.nama}`"
+                  @change="onPilihBerkas(p, $event)"
+                />
+                <span><i class="pi pi-upload" aria-hidden="true"></i>{{ entries[p.paket_persyaratan_id].uploading ? 'Mengunggah…' : entries[p.paket_persyaratan_id].url ? 'Ganti Berkas' : 'Pilih Berkas' }}</span>
+              </label>
+              <button v-else-if="entries[p.paket_persyaratan_id].url" type="button" class="aw-pick aw-pick--ghost" @click="lepas(p)">Hapus</button>
+            </article>
+          </div>
+
+          <!-- ── 3. Pakta ── -->
+          <div v-else-if="step === 2" class="aw-body">
+            <div class="aw-info">
+              <i class="pi pi-info-circle" aria-hidden="true"></i>
+              <div>
+                <strong>Tandatangan basah</strong>
+                <p>Unduh PDF pakta, cetak, tandatangani dan stempel perusahaan, lalu unggah scan atau foto berkas tersebut.</p>
+              </div>
+            </div>
+            <Message v-if="paktaDraft.error" severity="error" :closable="false">{{ paktaDraft.error }}</Message>
+            <article class="aw-doc" :class="{ 'aw-doc--ok': !!paktaDraft.url, 'aw-doc--on': selectedPakta === 'draft' }" @click="selectedPakta = 'draft'">
+              <span class="aw-doc-ico" aria-hidden="true"><i class="pi pi-file-pdf"></i></span>
+              <div class="aw-doc-main">
+                <strong>PDF Pakta Integritas</strong>
+                <small>{{ paktaDraft.nama || 'Dibuat sistem, lalu diunduh untuk ditandatangani' }}</small>
+              </div>
+              <div class="aw-doc-actions">
+                <Button label="Buat PDF" icon="pi pi-file-pdf" size="small" outlined :loading="paktaDraft.generating" @click="generatePaktaPdf" />
+                <a v-if="paktaDraft.url" class="aw-pick" :href="paktaDraft.url" download target="_blank" rel="noopener noreferrer">
+                  <span><i class="pi pi-download" aria-hidden="true"></i>Unduh</span>
+                </a>
+              </div>
+            </article>
+            <article class="aw-doc" :class="{ 'aw-doc--ok': !!paktaBasah.url, 'aw-doc--on': selectedPakta === 'basah' }" @click="selectedPakta = 'basah'">
+              <span class="aw-doc-ico" aria-hidden="true"><i class="pi pi-file"></i></span>
+              <div class="aw-doc-main">
+                <strong>Scan tandatangan basah <span class="aw-req">*</span></strong>
+                <small>{{ paktaBasah.nama || 'PDF atau gambar · maks. 10 MB' }}</small>
+                <small v-if="paktaBasah.error" class="aw-error" role="alert">{{ paktaBasah.error }}</small>
+              </div>
+              <label class="aw-pick">
+                <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" :disabled="paktaBasah.uploading" aria-label="Pilih scan pakta" @change="(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) unggahPaktaBasah(f); }" />
+                <span><i class="pi pi-upload" aria-hidden="true"></i>{{ paktaBasah.uploading ? 'Mengunggah…' : paktaBasah.url ? 'Ganti Berkas' : 'Pilih Berkas' }}</span>
+              </label>
+            </article>
+          </div>
+
+          <!-- ── 4. Konfirmasi ── -->
+          <div v-else class="aw-body">
+            <Message v-if="submitError" severity="error" :closable="false">{{ submitError }}</Message>
+            <p class="aw-label aw-label--block">Dokumen dan pernyataan perusahaan</p>
+            <ul class="aw-confirm">
+              <li v-for="item in kelengkapanItems" :key="item.key">
+                <span class="aw-doc-ico" aria-hidden="true"><i :class="item.key === 'pakta' ? 'pi pi-shield' : 'pi pi-file'"></i></span>
+                <span class="aw-confirm-text">
+                  <strong>{{ item.nama }}</strong>
+                  <small>{{ item.catatan }}</small>
+                </span>
+                <span class="aw-pill" :class="item.selesai ? 'aw-pill--ok' : 'aw-pill--wait'">{{ item.selesai ? 'Lengkap' : 'Belum lengkap' }}</span>
+              </li>
+            </ul>
+            <div v-if="kelengkapanSelesai < kelengkapanItems.length" class="aw-warn">
+              <i class="pi pi-info-circle" aria-hidden="true"></i>
+              <div>
+                <strong>Lengkapi persyaratan terlebih dahulu</strong>
+                <p>Kembali ke langkah Persyaratan atau Pakta Integritas untuk melengkapi data sebelum mengirim pengajuan.</p>
+              </div>
             </div>
           </div>
-        </aside>
-      </section>
 
-      <!-- ── 3. Pakta integritas ── -->
-      <section v-else-if="step === 2" class="pp-apply-split">
-        <div class="pp-apply-split-main pp-section pp-pakta">
-          <h2 class="pl-d-card-title"><i class="pi pi-shield" aria-hidden="true"></i>Pakta Integritas</h2>
-          <p class="pp-muted">
-            Unduh PDF pakta dari sistem, cetak, tandatangani basah dan stempel perusahaan, lalu unggah scan/foto berkas tersebut.
-          </p>
-          <Message v-if="paktaDraft.error" severity="error" :closable="false">{{ paktaDraft.error }}</Message>
-          <div class="pp-pakta-actions">
-            <Button
-              label="Generate PDF"
-              icon="pi pi-file-pdf"
-              size="small"
-              outlined
-              :loading="paktaDraft.generating"
-              aria-label="Generate PDF pakta integritas"
-              @click="generatePaktaPdf"
-            />
-            <a
-              v-if="paktaDraft.url"
-              class="pp-pakta-dl"
-              :href="paktaDraft.url"
-              download
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <i class="pi pi-download" aria-hidden="true"></i>
-              Unduh PDF pakta
-            </a>
-          </div>
-          <h3 class="pp-pakta-upload-title">Upload Dokumen Signed</h3>
-          <AppFileDropzone
-            :url="paktaBasah.url"
-            :file-name="paktaBasah.nama"
-            :uploading="paktaBasah.uploading"
-            accept=".pdf,.png,.jpg,.jpeg,.webp"
-            hint="Scan/foto pakta basah · PDF atau gambar · Maks. 10 MB"
-            @select="(f) => unggahPaktaBasah(f)"
-            @clear="lepasPaktaBasah"
-            @invalid="(m) => (paktaBasah.error = m)"
-          />
-          <small v-if="paktaBasah.error" class="pp-alasan" role="alert">{{ paktaBasah.error }}</small>
-        </div>
-        <aside class="pp-apply-split-preview" aria-label="Pratinjau pakta integritas">
-          <div class="pp-preview-pane">
+          <footer class="aw-footer">
+            <button type="button" class="aw-link" @click="emit('back')">Batalkan</button>
+            <div class="aw-footer-nav">
+              <Button v-if="step > 0" label="Sebelumnya" icon="pi pi-arrow-left" severity="secondary" outlined @click="mundur" />
+              <Button v-if="step < STEPS.length - 1" label="Selanjutnya" icon="pi pi-arrow-right" icon-pos="right" :disabled="!bisaLanjut" @click="lanjut" />
+              <Button v-else label="Kirim Pengajuan" icon="pi pi-send" :loading="submitting" :disabled="!data.bisa_apply || !paktaBasah.url || !paktaDraft.url || kurang.length > 0" @click="kirim" />
+            </div>
+          </footer>
+        </section>
+
+        <aside v-if="step === 1 || step === 2" class="aw-preview" aria-label="Pratinjau berkas">
+          <h2 class="aw-preview-title">Pratinjau</h2>
+          <p class="aw-preview-sub">{{ previewAktif?.judul || 'Berkas' }}</p>
+          <div class="aw-preview-pane">
             <AppFilePreview
-              v-if="paktaPreview"
-              :url="paktaPreview.url"
-              :file-name="paktaPreview.fileName"
+              v-if="previewAktif?.url"
+              :url="previewAktif.url"
+              :file-name="previewAktif.fileName"
               height="100%"
               viewer-default="local"
             />
-            <div v-else class="pp-preview-empty">
-              <span class="pp-preview-empty-ico"><i class="pi pi-file-pdf" aria-hidden="true"></i></span>
-              <p>Generate PDF pakta untuk pratinjau, lalu unggah versi yang sudah ditandatangani basah.</p>
+            <div v-else class="aw-preview-empty">
+              <span class="aw-doc-ico" aria-hidden="true"><i class="pi pi-file"></i></span>
+              <p>{{ step === 2 ? 'Buat PDF pakta atau unggah scan untuk melihat berkas di sini.' : 'Pilih atau unggah berkas untuk melihat pratinjau di sini.' }}</p>
             </div>
           </div>
         </aside>
-      </section>
 
-      <!-- ── 4. Konfirmasi ── -->
-      <section v-else class="pl-d-card pp-section">
-        <h2 class="pl-d-card-title"><i class="pi pi-check-square" aria-hidden="true"></i>Konfirmasi</h2>
-        <Message v-if="submitError" severity="error" :closable="false">{{ submitError }}</Message>
-        <p class="pp-muted">Periksa kembali data Apply Anda sebelum dikirim.</p>
-        <ul class="pp-list">
-          <li v-for="p in persyaratan" :key="p.paket_persyaratan_id">
-            {{ p.nama }} — <strong>{{ terpenuhi(entries[p.paket_persyaratan_id]) ? 'Terpenuhi' : p.wajib ? 'Belum' : 'Tidak dilampirkan' }}</strong>
-          </li>
-          <li>Pakta integritas — <strong>{{ paktaBasah.url ? 'Terunggah (basah)' : 'Belum' }}</strong></li>
-        </ul>
-      </section>
-
-      <footer class="pp-footer">
-        <Button label="Batal" severity="secondary" outlined size="small" @click="emit('back')" />
-        <div class="pl-d-actions">
-          <Button v-if="step > 0" label="Sebelumnya" icon="pi pi-arrow-left" severity="secondary" outlined size="small" @click="mundur" />
-          <Button v-if="step < STEPS.length - 1" label="Lanjut" icon="pi pi-arrow-right" icon-pos="right" size="small" :disabled="!bisaLanjut" @click="lanjut" />
-          <Button v-else label="Kirim Apply" icon="pi pi-send" size="small" :loading="submitting" :disabled="!data.bisa_apply || !paktaBasah.url || !paktaDraft.url || kurang.length > 0" @click="kirim" />
-        </div>
-      </footer>
+        <aside v-if="step !== 1 && step !== 2" class="aw-side" aria-label="Kelengkapan pengajuan">
+          <div class="aw-side-card">
+            <header class="aw-side-head">
+              <span class="aw-side-ico" aria-hidden="true"><i class="pi pi-list"></i></span>
+              <div>
+                <strong>Kelengkapan Pengajuan</strong>
+                <p>Dokumen & pernyataan</p>
+              </div>
+            </header>
+            <p class="aw-side-count"><span>{{ kelengkapanSelesai }} dari {{ kelengkapanItems.length }}</span> lengkap</p>
+            <ul class="aw-side-list">
+              <li v-for="item in kelengkapanItems" :key="item.key">
+                <i :class="item.selesai ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true"></i>
+                <span>
+                  <strong>{{ item.nama }}</strong>
+                  <small>{{ item.selesai ? 'Lengkap' : 'Belum dilengkapi' }}</small>
+                </span>
+              </li>
+            </ul>
+          </div>
+          <div class="aw-help">
+            <i class="pi pi-info-circle" aria-hidden="true"></i>
+            <div>
+              <strong>Butuh bantuan?</strong>
+              <p>Hubungi panitia pengadaan untuk pertanyaan seputar dokumen dan proses pendaftaran.</p>
+            </div>
+          </div>
+          <a v-if="data.kontak?.email" class="aw-help-link" :href="`mailto:${data.kontak.email}`">
+            <i class="pi pi-envelope" aria-hidden="true"></i>Hubungi Panitia
+            <i class="pi pi-arrow-right" aria-hidden="true"></i>
+          </a>
+        </aside>
+      </div>
     </template>
   </div>
 </template>

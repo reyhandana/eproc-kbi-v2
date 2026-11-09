@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-11-09 — kualifikasi pra pada tender
+
+### Added
+- Skrip `486_seed_kualifikasi_pra_tender.sql`: sisip tahap Kualifikasi (default ya, wajib tidak) setelah Pengumuman pada metode Tender dan Tender Terbatas yang belum memetakan kualifikasi.
+
 ## 2026-10-26 — sembunyikan kode
 
 ### Changed

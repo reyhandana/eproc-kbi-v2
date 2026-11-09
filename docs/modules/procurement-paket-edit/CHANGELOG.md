@@ -1,5 +1,12 @@
 # Changelog: procurement-paket-edit
 
+## 2026-11-09 — kualifikasi pra/pasca di jadwal
+
+### Added
+- Langkah jadwal: centang **Pakai kualifikasi** dan pilihan **Pra** / **Pasca**.
+- Pra menyisipkan tahap setelah Pengumuman; pasca setelah Evaluasi.
+- Centang mengikuti pemetaan metode (tahap kualifikasi ber-default). Skrip `486` memasang kualifikasi pra pada Tender dan Tender Terbatas.
+
 ## 2026-10-29 — centang item pool
 
 ### Fixed

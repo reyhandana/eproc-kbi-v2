@@ -1,5 +1,13 @@
 # Changelog: paket-pekerjaan-edit
 
+## 2026-11-09 — tampilan wizard pendaftaran
+
+### Changed
+- Wizard Apply mengikuti layout pendaftaran: hero status + batas akhir, langkah bernomor, kartu isi, dan panel **Kelengkapan Pengajuan**.
+- Langkah pengumuman memakai centang baca. Persyaratan tampil sebagai baris berkas **Pilih Berkas**. Konfirmasi menandai tiap butir Lengkap atau Belum lengkap.
+- Pakta tetap unduh PDF sistem lalu unggah scan tandatangan basah.
+- Langkah Persyaratan dan Pakta Integritas menampilkan pratinjau berkas di samping daftar.
+
 ## 2026-11-03
 
 ### Changed

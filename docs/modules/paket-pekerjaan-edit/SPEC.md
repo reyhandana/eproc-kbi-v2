@@ -12,7 +12,7 @@ Wizard Apply paket terbuka: persyaratan, pakta, kirim. Aturan tetap di layanan b
 ## Flow
 
 1. Dibuka dari detail pengumuman dengan `paket_id`.
-2. `apply.get` memuat isian. `apply.dokumen_upload` menyimpan berkas persyaratan. Langkah **Pakta Integritas**: `apply.pakta_pdf` generate PDF template (`applyPaktaPdf.ts`, versi `PAKTA_VERSI`), unduh/pratinjau; `apply.pakta_basah_upload` unggah scan tandatangan basah (PDF/gambar). `apply.submit` wajib `pakta_draft_url` + `pakta_basah_url` (tanpa checkbox), menulis undangan dan apply dalam transaksi.
+2. `apply.get` memuat isian. Layar: hero (status + batas akhir), empat langkah, kartu isi, panel kanan **Kelengkapan Pengajuan**. Langkah pengumuman wajib centang baca. Persyaratan: unggah berkas atau dokumen profil, plus pernyataan. Langkah **Pakta Integritas**: `apply.pakta_pdf` generate PDF template (`applyPaktaPdf.ts`, versi `PAKTA_VERSI`), unduh; `apply.pakta_basah_upload` unggah scan tandatangan basah (PDF/gambar). `apply.submit` wajib `pakta_draft_url` + `pakta_basah_url`, menulis undangan dan apply dalam transaksi. Konfirmasi menampilkan status lengkap / belum lengkap.
 3. Setelah terkirim, tab form ditutup dan `paket-saya-view` dibuka.
 
 ### Status / state
