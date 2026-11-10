@@ -9,6 +9,7 @@ import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
 import { useProcReqView } from '@/composables/useProcReqView';
 import { useUtils } from '@/composables/useUtils';
+import { useAuthStore } from '@/stores/auth';
 import { useModulesStore } from '@/stores/modules';
 import ProcessTimeline from './components/ProcessTimeline.vue';
 import RingkasanDialog from './components/RingkasanDialog.vue';
@@ -28,13 +29,14 @@ const props = defineProps({
 // ============================================================
 /** ID modul = folder / RBAC / dispatcher. */
 const MODULE_ID = 'procurement-process';
-/** Modul daftar tujuan tautan kembali (tab Paket Pengadaan). */
+/** Tujuan kembali bila kertas kerja dibuka tanpa modul asal. */
 const LIST_MODULE_ID = 'procurement-request';
 
 // API + formatter + store tab
 const { module } = useApi();
 const { formatUserFacingError } = useUtils();
 const { openProcReqView } = useProcReqView(MODULE_ID);
+const auth = useAuthStore();
 const modulesStore = useModulesStore();
 
 // ============================================================
@@ -102,6 +104,14 @@ function captureRequestedTahap() {
 
 /** PK paket dari payload. */
 const paketId = computed(() => payloadPaketId(resolvePayload()));
+/** Modul yang membuka kertas kerja ini. */
+const fromModuleId = computed(() => String(resolvePayload().from_module_id ?? '').trim() || LIST_MODULE_ID);
+/** Nama modul asal untuk tombol kembali. */
+const backLabel = computed(() => {
+  const node = findAuthModuleById(auth.modules, fromModuleId.value);
+  const name = String(node?.name ?? '').trim();
+  return name || 'Paket Pengadaan';
+});
 /** Header paket. */
 const paket = computed(() => data.value?.paket ?? null);
 /** Ringkasan paket untuk panduan PIC. */
@@ -195,11 +205,58 @@ function syncTimelineStick() {
   if (timelineStuck.value !== stuck) timelineStuck.value = stuck;
 }
 
-/** Tutup tab ini lalu aktifkan daftar Paket Pengadaan (navigasi tab, bukan panggilan API). */
+/** Cari modul di pohon boot (nama menu = `fw_modules.name`). */
+function findAuthModuleById(nodes, moduleId) {
+  const id = String(moduleId ?? '').trim();
+  if (!id || !Array.isArray(nodes)) return null;
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object') continue;
+    if (String(node.module_id ?? '') === id) return node;
+    const found = findAuthModuleById(node.children, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Id paket pada payload tab, bila tab itu milik satu record. */
+function tabRecordId(payload) {
+  if (!payload || typeof payload !== 'object') return '';
+  return String(payload.paket_id ?? payload.proc_req_id ?? payload.id ?? '').trim();
+}
+
+/** Tab asal yang masih terbuka; utamakan yang membawa paket yang sama. */
+function findSourceTab(targetId, currentTabId) {
+  const want = String(paketId.value || '').trim();
+  const candidates = modulesStore.tabs.filter((t) => t.module_id === targetId && t.id !== currentTabId);
+  if (!candidates.length) return null;
+  if (want) {
+    const matched = candidates.find((t) => tabRecordId(t.payload) === want);
+    if (matched) return matched;
+  }
+  const plain = candidates.find((t) => !tabRecordId(t.payload));
+  if (plain) return plain;
+  return candidates.length === 1 && !want ? candidates[0] : null;
+}
+
+/** Tutup tab ini lalu kembali ke modul yang membukanya. */
 async function goBack() {
   const tabId = modulesStore.activeTab;
+  const target = fromModuleId.value || LIST_MODULE_ID;
+  const source = findSourceTab(target, tabId);
   if (tabId) modulesStore.closeTab(tabId);
-  await modulesStore.openModule(LIST_MODULE_ID);
+  if (source) {
+    modulesStore.activeTab = source.id;
+    return;
+  }
+  if (target === 'procurement-paket-view' && paket.value?.paket_id) {
+    openProcReqView({
+      proc_req_id: paket.value.paket_id,
+      proc_req_judul: paket.value.paket_judul,
+      proc_req_nomor: paket.value.paket_kode,
+    });
+    return;
+  }
+  await modulesStore.openModule(target);
 }
 
 // ============================================================
@@ -245,7 +302,7 @@ watch(data, async () => {
         <i class="pi pi-play-circle" aria-hidden="true"></i>
         <p>
           Belum ada paket yang dipilih. Buka dari
-          <a href="#" class="pp-notfound-link" @click.prevent="goBack">daftar Paket Pengadaan</a>.
+          <a href="#" class="pp-notfound-link" @click.prevent="goBack">{{ backLabel }}</a>.
         </p>
       </div>
 
@@ -275,12 +332,12 @@ watch(data, async () => {
           </div>
           <div class="pp-head-actions">
             <Button
-              label="Paket Pengadaan"
+              :label="backLabel"
               icon="pi pi-arrow-left"
               severity="secondary"
               outlined
               size="small"
-              aria-label="Kembali ke daftar Paket Pengadaan"
+              :aria-label="`Kembali ke ${backLabel}`"
               @click="goBack"
             />
             <Button label="Ringkasan" icon="pi pi-compass" severity="secondary" outlined size="small" aria-label="Buka ringkasan pengadaan" @click="showRingkasan = true" />

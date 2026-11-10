@@ -1,5 +1,10 @@
 # Changelog: procurement-paket-edit
 
+## 2026-11-10 — kualifikasi pada jadwal paket seed
+
+### Added
+- Skrip `487_seed_paket_tahap_kualifikasi_pra.sql`: sisip tahap Kualifikasi setelah Pengumuman pada paket Tender dan Tender Terbatas yang belum punya slot kualifikasi. Paket yang masih di depan mendapat status menunggu dan jadwal sesudahnya digeser. Paket yang tahap berikutnya sudah berjalan mendapat status dilewati.
+
 ## 2026-11-09 — kualifikasi pra/pasca di jadwal
 
 ### Added

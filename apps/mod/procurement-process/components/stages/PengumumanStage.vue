@@ -65,6 +65,13 @@ const dilihatLabel = computed(() => {
   const angka = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
   return `${angka.toLocaleString('id-ID')} kali`;
 });
+/** Nada pil status publikasi. */
+const publikasiBadgeClass = computed(() => {
+  const status = String(peng.value?.status || '');
+  if (peng.value?.sedang_tayang || status === 'diterbitkan') return 'pp-pg-info-badge--ok';
+  if (status === 'ditarik') return 'pp-pg-info-badge--warn';
+  return '';
+});
 const undangan = computed(() => ringkas.value?.undangan ?? { total: 0, terkirim: 0, belum: 0, items: [] });
 const pendaftaran = computed(() => ringkas.value?.pendaftaran ?? { mulai: null, batas_akhir: null, pintu: null });
 const pendaftar = computed(() => (Array.isArray(ringkas.value?.pendaftar) ? ringkas.value.pendaftar : []));
@@ -282,19 +289,35 @@ onUnmounted(() => {
         Sebelum menutup tahap: {{ aksi.close_blockers.join(' ') }}
       </Message>
 
-      <section v-if="showPengumuman" class="pp-pg-info-card">
+      <section v-if="showPengumuman" class="pp-pg-info-card pp-pg-info-card--white" aria-label="Publikasi">
         <header class="pp-pg-info-card-head">
           <h4>Publikasi</h4>
           <Button label="Ubah Pengumuman" icon="pi pi-pencil" size="small" outlined @click="openEdit" />
         </header>
         <p v-if="!peng?.ada" class="pp-pg-info-empty">Belum ada materi pengumuman.</p>
-        <dl v-else class="pp-pg-info-dl">
-          <div><dt>Status</dt><dd>{{ peng.status_label || '—' }}</dd></div>
-          <div><dt>Nomor</dt><dd>{{ peng.nomor || '—' }}</dd></div>
-          <div><dt>Judul</dt><dd>{{ peng.judul || '—' }}</dd></div>
-          <div><dt>Periode tayang</dt><dd>{{ tgl(peng.mulai) }} – {{ tgl(peng.batas_akhir) }}</dd></div>
-          <div><dt>Dilihat</dt><dd>{{ dilihatLabel }}</dd></div>
-        </dl>
+        <template v-else>
+          <div class="pp-pg-setup-badge-row">
+            <span class="pp-pg-info-badge" :class="publikasiBadgeClass">{{ peng.status_label || '—' }}</span>
+          </div>
+          <dl class="pp-pg-setup-dl">
+            <div>
+              <dt>Nomor</dt>
+              <dd>{{ peng.nomor || '—' }}</dd>
+            </div>
+            <div>
+              <dt>Dilihat</dt>
+              <dd>{{ dilihatLabel }}</dd>
+            </div>
+            <div class="pp-pg-setup-dl-wide">
+              <dt>Judul</dt>
+              <dd>{{ peng.judul || '—' }}</dd>
+            </div>
+            <div class="pp-pg-setup-dl-wide">
+              <dt>Periode tayang</dt>
+              <dd>{{ tgl(peng.mulai) }} – {{ tgl(peng.batas_akhir) }}</dd>
+            </div>
+          </dl>
+        </template>
       </section>
 
       <section class="pp-pg-info-card pp-pg-info-card--white">
@@ -399,18 +422,6 @@ onUnmounted(() => {
 }
 .pp-pg-doc-split button.is-active {
   font-weight: 700;
-}
-.pp-pg-info-dl {
-  display: grid;
-  grid-template-columns: 8rem 1fr;
-  gap: 0.35rem 0.75rem;
-  margin: 0;
-}
-.pp-pg-info-dl dt {
-  color: var(--p-text-muted-color);
-}
-.pp-pg-info-dl dd {
-  margin: 0;
 }
 .pp-pg-info-row-actions {
   display: flex;

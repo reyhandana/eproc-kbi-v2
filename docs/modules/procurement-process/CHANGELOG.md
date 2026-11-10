@@ -1,5 +1,15 @@
 # CHANGELOG: procurement-process
 
+## 2026-11-10 — tombol kembali mengikuti modul asal
+
+### Changed
+- Tombol panah di header memakai nama modul yang membuka kertas kerja (`from_module_id`) dan kembali ke tab modul itu. Tanpa asal, tetap ke Paket Pengadaan.
+
+## 2026-11-10 — kartu publikasi
+
+### Changed
+- Kartu Publikasi berlatar putih. Status menjadi pil; nomor, dilihat, judul, dan periode tayang tersusun dalam kisi.
+
 ## 2026-11-10 — kartu alur menempel
 
 ### Changed

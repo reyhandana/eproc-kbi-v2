@@ -7,7 +7,7 @@
 -- prakualifikasi / pascakualifikasi). Posisi: setelah Pengumuman.
 -- Flag: default = ya (ikut saat "Muat dari metode"), wajib = tidak,
 -- tampil ke vendor = ya. Hari default katalog diisi 5 bila masih kosong.
--- Paket yang sudah tersimpan tidak diubah.
+-- Paket yang sudah tersimpan diubah oleh skrip 487.
 --
 -- Idempoten. Eksekusi setelah konfirmasi:
 --   ./script/run-pg-sql.sh docs/database/script/486_seed_kualifikasi_pra_tender.sql

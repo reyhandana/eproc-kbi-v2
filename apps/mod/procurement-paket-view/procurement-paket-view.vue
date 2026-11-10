@@ -31,8 +31,8 @@ import { useAuthStore } from '@/stores/auth';
 import { useModulesStore } from '@/stores/modules';
 import ActivityTimeline from './components/ActivityTimeline.vue';
 import ApprovalFlowStepper from './components/ApprovalFlowStepper.vue';
-import DokumenPreviewPane from './components/DokumenPreviewPane.vue';
 import RefStatusTag from './components/RefStatusTag.vue';
+import RepoExplorer from './components/RepoExplorer.vue';
 import ReviewPanel from './components/ReviewPanel.vue';
 import TahapGantt from './components/TahapGantt.vue';
 import UserAvatar from './components/UserAvatar.vue';
@@ -123,8 +123,16 @@ const showPublish = ref(false);
 const publishMode = ref('langsung');
 /** Waktu terjadwal. */
 const publishAt = ref(null);
-/** Dokumen terpilih untuk pratinjau kanan. */
-const selectedDokumenId = ref(null);
+/** Pohon repositori berkas paket. */
+const repoTree = ref([]);
+/** Sedang memuat repositori. */
+const repoLoading = ref(false);
+/** Gagal memuat repositori. */
+const repoError = ref('');
+/** Repositori paket ini sudah dimuat. */
+const repoLoaded = ref(false);
+/** Angka muat repositori; jawaban lama diabaikan. */
+let repoToken = 0;
 /** Konteks approval_get untuk tab Review. */
 const approvalCtx = ref(null);
 /** Sedang memuat konteks review. */
@@ -176,18 +184,6 @@ const items = computed(() => (Array.isArray(detail.value?.items) ? detail.value.
 const summaryPengadaan = computed(() => detail.value?.summary_pengadaan ?? null);
 /** Tahap. */
 const tahap = computed(() => (Array.isArray(detail.value?.tahap) ? detail.value.tahap : []));
-/** Persyaratan. */
-const persyaratan = computed(() =>
-  Array.isArray(detail.value?.persyaratan) ? detail.value.persyaratan : [],
-);
-/** Dokumen. */
-const dokumen = computed(() => (Array.isArray(detail.value?.dokumen) ? detail.value.dokumen : []));
-/** Baris dokumen yang sedang dipratinjau. */
-const selectedDokumen = computed(() => {
-  const id = String(selectedDokumenId.value ?? '').trim();
-  if (!id) return dokumen.value[0] ?? null;
-  return dokumen.value.find((d) => String(d.proc_req_dokumen_id) === id) ?? dokumen.value[0] ?? null;
-});
 /** Peserta vendor (diundang ∪ mendaftar); fallback ke daftar penyedia paket. */
 const vendors = computed(() => {
   if (Array.isArray(detail.value?.peserta)) return detail.value.peserta;
@@ -349,15 +345,19 @@ const BASE_TABS = [
   { id: 'items', label: 'Item & Konsolidasi PR', icon: 'pi pi-objects-column' },
   { id: 'tahap', label: 'Tahapan Pengadaan', icon: 'pi pi-calendar' },
   { id: 'vendor', label: 'Vendor', icon: 'pi pi-building' },
-  { id: 'dokumen', label: 'Dokumen', icon: 'pi pi-file' },
+  { id: 'repositori', label: 'Repositori', icon: 'pi pi-folder-open' },
   { id: 'riwayat', label: 'Riwayat Aktivitas', icon: 'pi pi-history' },
   { id: 'review', label: 'Review', icon: 'pi pi-check-circle' },
 ];
 
-/** Tabs tampil; "Summary Pengadaan" hanya muncul setelah paket selesai (di depan). */
+/** Tabs tampil. Ringkasan di depan bila hasil pengadaan sudah ada; judul menandai paket yang belum selesai. */
 const TABS = computed(() =>
   summaryPengadaan.value
-    ? [{ id: 'summary', label: 'Summary Pengadaan', icon: 'pi pi-chart-bar' }, ...BASE_TABS]
+    ? [{
+        id: 'summary',
+        label: summaryPengadaan.value.sementara ? 'Hasil Sementara' : 'Summary Pengadaan',
+        icon: 'pi pi-chart-bar',
+      }, ...BASE_TABS]
     : BASE_TABS,
 );
 
@@ -487,6 +487,11 @@ async function loadDetail() {
   }
   loading.value = true;
   pageError.value = '';
+  repoLoaded.value = false;
+  repoTree.value = [];
+  repoError.value = '';
+  repoLoading.value = false;
+  repoToken += 1;
   try {
     const res = await module(MODULE_ID, 'proc_req', 'get', { proc_req_id: id });
     detail.value = res?.result?.result ?? res?.result ?? res;
@@ -626,25 +631,35 @@ function onProcReqSaved(ev) {
 
 /** Paket selesai: buka tab Summary otomatis sekali; bila hilang, kembali ke tab Item. */
 watch(summaryPengadaan, (now, before) => {
-  if (now && !before && activeTab.value === 'items') activeTab.value = 'summary';
+  if (now && !before && !now.sementara && activeTab.value === 'items') activeTab.value = 'summary';
   if (!now && activeTab.value === 'summary') activeTab.value = 'items';
 });
 
-/** Pilih dokumen untuk preview. */
-function selectDokumen(row) {
-  selectedDokumenId.value = row?.proc_req_dokumen_id ?? null;
+/** Muat pohon repositori sekali per paket. */
+async function loadRepo() {
+  const id = procReqId.value;
+  if (!id || repoLoaded.value || repoLoading.value) return;
+  const token = ++repoToken;
+  repoLoading.value = true;
+  repoError.value = '';
+  try {
+    const res = await module(MODULE_ID, 'repo', 'list', { proc_req_id: id });
+    if (token !== repoToken) return;
+    const data = res?.result;
+    repoTree.value = Array.isArray(data) ? data : data?.result ?? [];
+    repoLoaded.value = true;
+  } catch (e) {
+    if (token !== repoToken) return;
+    repoError.value = formatUserFacingError(e);
+    repoTree.value = [];
+  } finally {
+    if (token === repoToken) repoLoading.value = false;
+  }
 }
 
-/** Pastikan ada dokumen terpilih setelah data dimuat. */
-watch(dokumen, (rows) => {
-  if (!rows.length) {
-    selectedDokumenId.value = null;
-    return;
-  }
-  const cur = String(selectedDokumenId.value ?? '');
-  if (!cur || !rows.some((d) => String(d.proc_req_dokumen_id) === cur)) {
-    selectedDokumenId.value = rows[0].proc_req_dokumen_id;
-  }
+/** Buka repositori baru mengambil pohon. */
+watch(activeTab, (tab) => {
+  if (tab === 'repositori') void loadRepo();
 });
 
 // ============================================================
@@ -789,7 +804,7 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
           </button>
         </nav>
 
-        <!-- Tab: Summary Pengadaan (hanya paket selesai) -->
+        <!-- Tab: Summary / hasil sementara -->
         <div v-if="summaryPengadaan" v-show="activeTab === 'summary'" class="ppv-tab-body">
           <section class="ppv-card ppv-sum-winner" :class="{ 'ppv-sum-winner--empty': !summaryPengadaan.pemenang }">
             <div class="ppv-sum-winner-icon" aria-hidden="true"><i class="pi pi-trophy"></i></div>
@@ -805,7 +820,7 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
                   </template>
                 </span>
               </template>
-              <span v-else class="ppv-sum-winner-meta">Data penetapan pemenang tidak tersedia.</span>
+              <span v-else class="ppv-sum-winner-meta">{{ summaryPengadaan.sementara ? 'Pemenang belum ditetapkan.' : 'Data penetapan pemenang tidak tersedia.' }}</span>
             </div>
           </section>
 
@@ -1017,6 +1032,12 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
                 <p class="ppv-card-sub">Penyedia yang diundang dan/atau sudah mendaftar (mengirim proposal awal) pada paket ini.</p>
               </div>
             </div>
+            <ul class="ppv-vendor-legend" aria-label="Keterangan batang tahap">
+              <li><i class="ppv-vendor-swatch is-lewat" aria-hidden="true"></i> Sampai tahap ini</li>
+              <li><i class="ppv-vendor-swatch is-lewati" aria-hidden="true"></i> Dilewati</li>
+              <li><i class="ppv-vendor-swatch is-nanti" aria-hidden="true"></i> Belum sampai</li>
+              <li><i class="ppv-vendor-swatch is-gugur" aria-hidden="true"></i> Gugur</li>
+            </ul>
             <div class="ppv-table-scroll">
               <DataTable :value="vendors" data-key="vendor_id" size="small">
                 <template #empty><div class="ppv-empty-inline">Belum ada penyedia diundang.</div></template>
@@ -1039,6 +1060,48 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
                       {{ data.mendaftar_pada ? tgl(data.mendaftar_pada) : 'Ya' }}
                     </span>
                     <span v-else class="ppv-vendor-flag ppv-vendor-flag--no">Belum</span>
+                  </template>
+                </Column>
+                <Column header="Nilai" style="min-width: 8rem">
+                  <template #body="{ data }">
+                    <div class="ppv-vendor-nilai">
+                      <strong v-if="data.evaluasi_nilai != null">{{ data.evaluasi_nilai }}</strong>
+                      <strong v-else-if="data.kualifikasi_skor != null">{{ data.kualifikasi_skor }}</strong>
+                      <span v-else>—</span>
+                      <span v-if="data.evaluasi_rank != null" class="ppv-vendor-nilai-sub">Peringkat {{ data.evaluasi_rank }}</span>
+                    </div>
+                  </template>
+                </Column>
+                <Column header="Hasil" style="min-width: 10rem">
+                  <template #body="{ data }">
+                    <span v-if="data.kualifikasi_hasil === 'gugur'" class="ppv-vendor-tahap-gugur">Gugur</span>
+                    <span v-else-if="data.kualifikasi_hasil === 'lolos'" class="ppv-vendor-flag ppv-vendor-flag--yes">Lolos</span>
+                    <span v-else-if="data.kualifikasi_hasil === 'menunggu'">Menunggu</span>
+                    <span v-else>—</span>
+                    <p v-if="data.kualifikasi_alasan" class="ppv-vendor-alasan">{{ data.kualifikasi_alasan }}</p>
+                  </template>
+                </Column>
+                <Column header="Tahap" style="min-width: 16rem">
+                  <template #body="{ data }">
+                    <div class="ppv-vendor-tahap">
+                      <div class="ppv-vendor-tahap-label">
+                        <strong>{{ data.tahap_nama || 'Belum mulai' }}</strong>
+                        <span v-if="data.tahap_gugur" class="ppv-vendor-tahap-gugur">Gugur</span>
+                      </div>
+                      <div
+                        v-if="data.tahap_langkah?.length"
+                        class="ppv-vendor-bar"
+                        role="img"
+                        :aria-label="`Progres ${data.vendor_nama || 'penyedia'} sampai ${data.tahap_nama || 'belum mulai'}`"
+                      >
+                        <span
+                          v-for="(langkah, i) in data.tahap_langkah"
+                          :key="`${langkah.kode}-${i}`"
+                          :class="`is-${langkah.keadaan}`"
+                          :title="langkah.nama"
+                        />
+                      </div>
+                    </div>
                   </template>
                 </Column>
               </DataTable>
@@ -1077,68 +1140,14 @@ onUnmounted(() => window.removeEventListener('fw:proc-req-saved', onProcReqSaved
           </section>
         </div>
 
-        <!-- Tab: Dokumen -->
-        <div v-show="activeTab === 'dokumen'" class="ppv-tab-body">
-          <div class="ppv-dok-split">
-            <section class="ppv-card ppv-dok-list">
-              <div class="ppv-card-head">
-                <div>
-                  <h3 class="ppv-card-title">
-                    Dokumen Pengadaan
-                    <span v-if="dokumen.length" class="ppv-pill">{{ dokumen.length }} berkas</span>
-                  </h3>
-                  <p class="ppv-card-sub">Klik baris untuk melihat pratinjau di sebelah kanan.</p>
-                </div>
-              </div>
-              <div class="ppv-table-scroll">
-                <DataTable
-                  :value="dokumen"
-                  data-key="proc_req_dokumen_id"
-                  size="small"
-                  selection-mode="single"
-                  :selection="selectedDokumen"
-                  row-hover
-                  @row-click="(e) => selectDokumen(e.data)"
-                  @update:selection="selectDokumen"
-                >
-                  <template #empty><div class="ppv-empty-inline">Belum ada dokumen.</div></template>
-                  <Column field="jenis" header="Jenis" style="min-width: 7rem" />
-                  <Column header="Nama" style="min-width: 9rem">
-                    <template #body="{ data }">
-                      <button type="button" class="ppv-link" @click="selectDokumen(data)">{{ dash(data.nama) }}</button>
-                    </template>
-                  </Column>
-                  <Column header="Nomor" style="min-width: 6rem"><template #body="{ data }">{{ dash(data.nomor) }}</template></Column>
-                  <Column header="Tanggal" style="width: 7.5rem"><template #body="{ data }">{{ tgl(data.tanggal) }}</template></Column>
-                </DataTable>
-              </div>
-            </section>
-            <!-- v-if: iframe PDF dimuat saat tab aktif (di tab tersembunyi viewer PDF sering kosong) -->
-            <DokumenPreviewPane
-              v-if="activeTab === 'dokumen'"
-              :key="selectedDokumen?.proc_req_dokumen_id ?? 'none'"
-              :doc="selectedDokumen"
-            />
-          </div>
-
-          <section class="ppv-card" style="margin-top: 0.75rem">
-            <div class="ppv-card-head">
-              <div>
-                <h3 class="ppv-card-title">
-                  Persyaratan
-                  <span v-if="persyaratan.length" class="ppv-pill">{{ persyaratan.length }} item</span>
-                </h3>
-                <p class="ppv-card-sub">Persyaratan yang harus dipenuhi penyedia / dokumen yang diminta.</p>
-              </div>
-            </div>
-            <div class="ppv-table-scroll">
-              <DataTable :value="persyaratan" data-key="proc_req_persyaratan_id" size="small">
-                <template #empty><div class="ppv-empty-inline">Belum ada persyaratan.</div></template>
-                <Column field="nama" header="Persyaratan" />
-                <Column header="Wajib" style="width: 5rem"><template #body="{ data }">{{ data.wajib ? 'Ya' : 'Tidak' }}</template></Column>
-              </DataTable>
-            </div>
-          </section>
+        <!-- Tab: Repositori -->
+        <div v-show="activeTab === 'repositori'" class="ppv-tab-body">
+          <RepoExplorer
+            v-if="activeTab === 'repositori'"
+            :nodes="repoTree"
+            :loading="repoLoading"
+            :error="repoError"
+          />
         </div>
 
         <!-- Tab: Riwayat -->

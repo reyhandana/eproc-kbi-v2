@@ -13,6 +13,7 @@ import {
     procReqPublish,
     procReqSubmit,
 } from '../_shared/eprocProcReqService.js';
+import { repoList } from '../_shared/eprocPaketRepoService.js';
 
 /** Context dispatcher modul. */
 type Ctx = {
@@ -79,6 +80,8 @@ export async function handle(
             return dataList(knex, ctx);
         case 'proc_req_get':
             return procReqGetWithJourney(knex, ctx, params);
+        case 'repo_list':
+            return repoList(knex, ctx, params);
         case 'proc_req_submit':
             return procReqSubmit(knex, ctx, params);
         case 'proc_req_delete':

@@ -770,6 +770,242 @@ export async function procReqList(knex: Knex, ctx: Ctx, params: Params) {
     };
 }
 
+/** Satu tahap paket untuk menghitung posisi penyedia. */
+type TahapVendor = { kode: string; nama: string; status: string };
+
+/** Jejak keikutsertaan penyedia pada paket, dikelompokkan menurut tahap. */
+type BuktiVendor = {
+    apply: Set<string>;
+    kualifikasi: Map<string, string>;
+    hadir: Set<string>;
+    beauty: Set<string>;
+    bidding: Set<string>;
+    evaluasi: Set<string>;
+    negosiasi: Set<string>;
+    lelang: Set<string>;
+    pemenang: Set<string>;
+    sanggah: Set<string>;
+    kontrak: Set<string>;
+    po: Set<string>;
+    pemeriksaan: Set<string>;
+};
+
+/** Ambil id penyedia dari query; gagal diam-diam bila tabel belum ada. */
+async function vendorIdSet(query: Promise<Record<string, unknown>[]>): Promise<Set<string>> {
+    try {
+        const rows = await query;
+        return new Set(rows.map((r) => String(r.vendor_id ?? '')).filter(Boolean));
+    } catch {
+        return new Set();
+    }
+}
+
+/** Kumpulkan bukti penyedia sudah masuk suatu tahap pada paket ini. */
+async function kumpulkanBuktiVendor(knex: Knex, paketId: string): Promise<BuktiVendor> {
+    const bukti: BuktiVendor = {
+        apply: new Set(),
+        kualifikasi: new Map(),
+        hadir: new Set(),
+        beauty: new Set(),
+        bidding: new Set(),
+        evaluasi: new Set(),
+        negosiasi: new Set(),
+        lelang: new Set(),
+        pemenang: new Set(),
+        sanggah: new Set(),
+        kontrak: new Set(),
+        po: new Set(),
+        pemeriksaan: new Set(),
+    };
+    if (await knex.schema.hasTable('paket_apply')) {
+        bukti.apply = await vendorIdSet(
+            knex('paket_apply').where({ paket_id: paketId, paket_apply_status: 'diajukan' }).select('vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    if ((await knex.schema.hasTable('kualifikasi_peserta')) && (await knex.schema.hasTable('kualifikasi'))) {
+        try {
+            const rows = (await knex('kualifikasi_peserta as kp')
+                .join('kualifikasi as k', 'k.kualifikasi_id', 'kp.kualifikasi_id')
+                .join('paket_tahap as pt', 'pt.paket_tahap_id', 'k.paket_tahap_id')
+                .where('pt.paket_id', paketId)
+                .select('kp.vendor_id', 'kp.kualifikasi_peserta_hasil')) as Record<string, unknown>[];
+            for (const r of rows) {
+                const id = String(r.vendor_id ?? '');
+                if (id) bukti.kualifikasi.set(id, String(r.kualifikasi_peserta_hasil ?? 'menunggu'));
+            }
+        } catch {
+            /* tabel kualifikasi belum selaras */
+        }
+    }
+    if ((await knex.schema.hasTable('aanwijzing_presensi')) && (await knex.schema.hasTable('aanwijzing'))) {
+        bukti.hadir = await vendorIdSet(
+            knex('aanwijzing_presensi as p')
+                .join('aanwijzing as a', 'a.aanwijzing_id', 'p.aanwijzing_id')
+                .join('paket_tahap as pt', 'pt.paket_tahap_id', 'a.paket_tahap_id')
+                .where('pt.paket_id', paketId)
+                .where('p.aanwijzing_presensi_status', 'hadir')
+                .select('p.vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    if (await knex.schema.hasTable('beauty_contest_sesi')) {
+        bukti.beauty = await vendorIdSet(
+            knex('beauty_contest_sesi as s')
+                .join('paket_tahap as pt', 'pt.paket_tahap_id', 's.paket_tahap_id')
+                .where('pt.paket_id', paketId)
+                .select('s.vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    if ((await knex.schema.hasTable('bidding_submission')) && (await knex.schema.hasTable('bidding_ronde'))) {
+        bukti.bidding = await vendorIdSet(
+            knex('bidding_submission as s')
+                .join('bidding_ronde as r', 'r.bidding_ronde_id', 's.bidding_ronde_id')
+                .join('paket_tahap as pt', 'pt.paket_tahap_id', 'r.paket_tahap_id')
+                .where('pt.paket_id', paketId)
+                .whereNotNull('s.bidding_submission_dikirim_pada')
+                .select('s.vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    if (await knex.schema.hasTable('bidding_ronde_peserta')) {
+        const ikut = await vendorIdSet(
+            knex('bidding_ronde_peserta as p')
+                .join('bidding_ronde as r', 'r.bidding_ronde_id', 'p.bidding_ronde_id')
+                .join('paket_tahap as pt', 'pt.paket_tahap_id', 'r.paket_tahap_id')
+                .where('pt.paket_id', paketId)
+                .where('p.bidding_ronde_peserta_status', 'included')
+                .select('p.vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+        for (const id of ikut) bukti.bidding.add(id);
+    }
+    if (await knex.schema.hasTable('penawaran_pemeriksaan')) {
+        bukti.pemeriksaan = await vendorIdSet(
+            knex('penawaran_pemeriksaan as p')
+                .join('paket_tahap as pt', 'pt.paket_tahap_id', 'p.paket_tahap_id')
+                .where('pt.paket_id', paketId)
+                .select('p.vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    if (await knex.schema.hasTable('evaluasi_hasil')) {
+        bukti.evaluasi = await vendorIdSet(
+            knex('evaluasi_hasil').where({ paket_id: paketId }).select('vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    if (await knex.schema.hasTable('negosiasi')) {
+        bukti.negosiasi = await vendorIdSet(
+            knex('negosiasi').where({ paket_id: paketId }).select('vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    if ((await knex.schema.hasTable('lelang_bid')) && (await knex.schema.hasTable('lelang'))) {
+        bukti.lelang = await vendorIdSet(
+            knex('lelang_bid as b')
+                .join('lelang as l', 'l.lelang_id', 'b.lelang_id')
+                .join('paket_tahap as pt', 'pt.paket_tahap_id', 'l.paket_tahap_id')
+                .where('pt.paket_id', paketId)
+                .select('b.vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    if (await knex.schema.hasTable('penetapan')) {
+        try {
+            let q = knex('penetapan').where({ paket_id: paketId }).whereNotNull('vendor_id_pemenang');
+            if (await knex.schema.hasColumn('penetapan', 'penetapan_batal_pada')) q = q.whereNull('penetapan_batal_pada');
+            const rows = (await q.select('vendor_id_pemenang')) as Record<string, unknown>[];
+            bukti.pemenang = new Set(rows.map((r) => String(r.vendor_id_pemenang ?? '')).filter(Boolean));
+        } catch {
+            /* penetapan belum selaras */
+        }
+    }
+    if (await knex.schema.hasTable('sanggah')) {
+        bukti.sanggah = await vendorIdSet(
+            knex('sanggah').where({ paket_id: paketId }).select('vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    if (await knex.schema.hasTable('contract')) {
+        bukti.kontrak = await vendorIdSet(
+            knex('contract').where({ paket_id: paketId }).whereNotNull('vendor_id').select('vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    if ((await knex.schema.hasTable('po_spk')) && (await knex.schema.hasTable('contract')) && (await knex.schema.hasColumn('po_spk', 'contract_id'))) {
+        bukti.po = await vendorIdSet(
+            knex('po_spk as po')
+                .join('contract as c', 'c.contract_id', 'po.contract_id')
+                .where('c.paket_id', paketId)
+                .whereNotNull('c.vendor_id')
+                .select('c.vendor_id') as unknown as Promise<Record<string, unknown>[]>,
+        );
+    }
+    return bukti;
+}
+
+/** Apakah penyedia punya jejak pada kode tahap ini. */
+function vendorPunyaBukti(kode: string, vendorId: string, diundang: boolean, bukti: BuktiVendor): boolean {
+    const ada = (set: Set<string>) => set.has(vendorId);
+    if (kode === 'pengumuman') return diundang || ada(bukti.apply);
+    if (kode === 'kualifikasi') return bukti.kualifikasi.has(vendorId);
+    if (kode === 'aanwijzing') return ada(bukti.hadir);
+    if (kode === 'beauty_contest') return ada(bukti.beauty);
+    if (kode === 'bidding' || kode === 'penawaran_harga') return ada(bukti.bidding) || ada(bukti.pemeriksaan);
+    if (kode === 'evaluasi') return ada(bukti.evaluasi);
+    if (kode === 'klarifikasi_negosiasi') return ada(bukti.negosiasi);
+    if (kode === 'reverse_auction') return ada(bukti.lelang);
+    if (kode === 'penetapan_pemenang') return ada(bukti.pemenang);
+    if (kode === 'masa_sanggah') return ada(bukti.sanggah) || ada(bukti.pemenang);
+    if (kode === 'kontrak') return ada(bukti.kontrak);
+    if (kode === 'po_spk') return ada(bukti.po);
+    return false;
+}
+
+/** Isi nama tahap terjauh dan batang langkah pada tiap baris peserta. */
+async function isiTahapVendor(knex: Knex, paketId: string, rows: Record<string, unknown>[]): Promise<void> {
+    const tahap = (await knex('paket_tahap as pt')
+        .join(`${MD_TABLE.tahap} as t`, 't.tahap_id', 'pt.tahap_id')
+        .where('pt.paket_id', paketId)
+        .orderBy('pt.paket_tahap_urutan', 'asc')
+        .select('t.tahap_kode', 't.tahap_nama', 'pt.paket_tahap_status')) as Record<string, unknown>[];
+    const urut: TahapVendor[] = tahap.map((t) => ({
+        kode: String(t.tahap_kode ?? ''),
+        nama: String(t.tahap_nama ?? 'Tahap'),
+        status: String(t.paket_tahap_status ?? 'pending'),
+    }));
+    const bukti = urut.length ? await kumpulkanBuktiVendor(knex, paketId) : null;
+    for (const row of rows) {
+        const vendorId = String(row.vendor_id ?? '');
+        const diundang = row.diundang === true;
+        const langkah = urut.map((s) => ({
+            nama: s.nama,
+            kode: s.kode,
+            keadaan: s.status === 'skipped' ? 'lewati' : 'nanti',
+        }));
+        let indeks = -1;
+        let gugur = false;
+        let berhenti = false;
+        if (bukti) {
+            const sudahDaftar = bukti.apply.has(vendorId) || bukti.bidding.has(vendorId) || bukti.kualifikasi.get(vendorId) === 'lolos';
+            for (let i = 0; i < urut.length; i += 1) {
+                const s = urut[i];
+                if (s.status === 'skipped' || berhenti) continue;
+                const adaBukti = vendorPunyaBukti(s.kode, vendorId, diundang, bukti);
+                const dibuka = s.status === 'ongoing' || s.status === 'closed';
+                const bolehIkut = s.kode === 'pengumuman' ? diundang || bukti.apply.has(vendorId) : sudahDaftar;
+                // Tahap yang sudah dibuka dihitung ikut bila penyedia masih aktif, meski belum ada jejak khusus.
+                if (!(adaBukti || (dibuka && bolehIkut))) continue;
+                indeks = i;
+                if (s.kode === 'kualifikasi' && bukti.kualifikasi.get(vendorId) === 'gugur') {
+                    gugur = true;
+                    berhenti = true;
+                }
+            }
+        }
+        if (indeks >= 0) {
+            for (let i = 0; i < indeks; i += 1) {
+                if (langkah[i].keadaan !== 'lewati') langkah[i].keadaan = 'lewat';
+            }
+            langkah[indeks].keadaan = gugur ? 'gugur' : 'sekarang';
+        }
+        row.tahap_nama = indeks >= 0 ? urut[indeks].nama : null;
+        row.tahap_gugur = gugur;
+        row.tahap_langkah = langkah;
+    }
+}
+
 /**
  * Daftar peserta paket untuk tab Vendor: gabungan penyedia diundang (`paket_vendor` ∪ `tender_undangan`)
  * dan penyedia yang sudah mengirim penawaran awal (`bidding_submission`, apply terbuka).
@@ -847,10 +1083,64 @@ async function loadPaketVendorPeserta(
         }
     }
     // Urut: diundang dulu (tanggal undangan), lalu nama.
-    return [...byVendor.values()].sort((a, b) => {
+    const rows = [...byVendor.values()].sort((a, b) => {
         if (a.diundang !== b.diundang) return a.diundang ? -1 : 1;
         return String(a.vendor_nama ?? '').localeCompare(String(b.vendor_nama ?? ''), 'id');
     });
+    await isiTahapVendor(knex, paketId, rows);
+    await isiNilaiVendor(knex, paketId, rows);
+    return rows;
+}
+
+/** Nilai kualifikasi dan evaluasi pada baris peserta. */
+async function isiNilaiVendor(knex: Knex, paketId: string, rows: Record<string, unknown>[]): Promise<void> {
+    const byId = new Map(rows.map((row) => [String(row.vendor_id ?? ''), row]));
+    if ((await knex.schema.hasTable('kualifikasi_peserta')) && (await knex.schema.hasTable('kualifikasi'))) {
+        try {
+            const list = (await knex('kualifikasi_peserta as kp')
+                .join('kualifikasi as k', 'k.kualifikasi_id', 'kp.kualifikasi_id')
+                .join('paket_tahap as pt', 'pt.paket_tahap_id', 'k.paket_tahap_id')
+                .where('pt.paket_id', paketId)
+                .select(
+                    'kp.vendor_id',
+                    'kp.kualifikasi_peserta_hasil',
+                    'kp.kualifikasi_peserta_alasan',
+                    'kp.kualifikasi_peserta_skor',
+                    'kp.kualifikasi_peserta_diputuskan_pada',
+                )) as Record<string, unknown>[];
+            list.sort((a, b) => String(a.kualifikasi_peserta_diputuskan_pada ?? '').localeCompare(String(b.kualifikasi_peserta_diputuskan_pada ?? '')));
+            for (const item of list) {
+                const row = byId.get(String(item.vendor_id ?? ''));
+                if (!row) continue;
+                row.kualifikasi_hasil = String(item.kualifikasi_peserta_hasil ?? 'menunggu');
+                row.kualifikasi_alasan = item.kualifikasi_peserta_alasan != null ? String(item.kualifikasi_peserta_alasan) : null;
+                row.kualifikasi_skor = numOrNull(item.kualifikasi_peserta_skor);
+            }
+        } catch {
+            /* kualifikasi belum selaras */
+        }
+    }
+    if (await knex.schema.hasTable('evaluasi_hasil')) {
+        try {
+            const list = (await knex('evaluasi_hasil')
+                .where({ paket_id: paketId })
+                .select('vendor_id', 'evaluasi_hasil_nilai_akhir', 'evaluasi_hasil_rank')) as Record<string, unknown>[];
+            for (const item of list) {
+                const row = byId.get(String(item.vendor_id ?? ''));
+                if (!row) continue;
+                row.evaluasi_nilai = numOrNull(item.evaluasi_hasil_nilai_akhir);
+                row.evaluasi_rank = numOrNull(item.evaluasi_hasil_rank);
+            }
+        } catch {
+            /* evaluasi belum selaras */
+        }
+    }
+}
+
+/** Gabungkan hitungan menjadi kalimat singkat. */
+function gabungHitung(bagian: string[]): string | null {
+    const isi = bagian.map((s) => s.trim()).filter(Boolean);
+    return isi.length ? isi.join(' · ') : null;
 }
 
 /** Ubah nilai numerik DB (string/numeric) menjadi number; null bila kosong/tidak valid. */
@@ -860,8 +1150,284 @@ function numOrNull(v: unknown): number | null {
     return Number.isFinite(n) ? n : null;
 }
 
+/** Hasil dan catatan tiap tahap: kualifikasi, kehadiran, penawaran, evaluasi, sanggah, penetapan, tarik pengumuman. */
+async function isiHasilTahap(knex: Knex, paketId: string, tahap: Record<string, unknown>[]): Promise<void> {
+    /** Tahap dengan kode master tertentu. */
+    const byKode = (kode: string) => tahap.find((t) => String(t.tahap_kode ?? '') === kode);
+    for (const row of tahap) {
+        const ket = String(row.paket_tahap_keterangan ?? row.keterangan ?? '').trim();
+        row.hasil = null;
+        row.catatan_riwayat = ket || (String(row.paket_tahap_status ?? '') === 'skipped' ? 'Tahap dilewati' : null);
+        row.ringkasan_baris = [];
+    }
+    /** Tambah satu baris rincian pada dialog ringkasan tahap. */
+    const tambahBaris = (target: Record<string, unknown> | undefined, nama: string, nilai: string, keterangan: string) => {
+        if (!target) return;
+        const list = target.ringkasan_baris as { nama: string; nilai: string; keterangan: string }[];
+        list.push({ nama: nama || '—', nilai, keterangan });
+    };
+    /** Query yang gagal tidak boleh menggagalkan detail. */
+    const aman = async <T>(fn: () => Promise<T>, fallback: T): Promise<T> => {
+        try {
+            return await fn();
+        } catch {
+            return fallback;
+        }
+    };
+
+    if (await knex.schema.hasTable('paket_pengumuman')) {
+        const peng = await aman(
+            async () =>
+                (await knex('paket_pengumuman')
+                    .where({ paket_id: paketId })
+                    .orderBy('updated_at', 'desc')
+                    .first('paket_tahap_id', 'pengumuman_status', 'pengumuman_revisi', 'pengumuman_ditarik_alasan')) as
+                    | Record<string, unknown>
+                    | undefined,
+            undefined,
+        );
+        const target =
+            (peng ? tahap.find((t) => String(t.paket_tahap_id) === String(peng.paket_tahap_id ?? '')) : null) ?? byKode('pengumuman');
+        if (target && peng) {
+            const status = String(peng.pengumuman_status ?? '');
+            const revisi = Number(peng.pengumuman_revisi ?? 0);
+            const label = status === 'ditarik' ? 'Ditarik' : status === 'diterbitkan' ? 'Tayang' : status === 'draf' ? 'Draf' : '';
+            target.hasil = gabungHitung([label, revisi > 0 ? `revisi ${revisi}` : '']);
+            if (status === 'ditarik') {
+                const alasan = String(peng.pengumuman_ditarik_alasan ?? '').trim();
+                target.catatan_riwayat = alasan || target.catatan_riwayat;
+            }
+        }
+    }
+
+    if ((await knex.schema.hasTable('kualifikasi_peserta')) && (await knex.schema.hasTable('kualifikasi'))) {
+        const rows = await aman(
+            async () =>
+                (await knex('kualifikasi_peserta as kp')
+                    .join('kualifikasi as k', 'k.kualifikasi_id', 'kp.kualifikasi_id')
+                    .join('paket_tahap as pt', 'pt.paket_tahap_id', 'k.paket_tahap_id')
+                    .where('pt.paket_id', paketId)
+                    .leftJoin('vendor as v', 'v.vendor_id', 'kp.vendor_id')
+                    .select(
+                        'pt.paket_tahap_id',
+                        'v.vendor_nama',
+                        'kp.kualifikasi_peserta_hasil',
+                        'kp.kualifikasi_peserta_skor',
+                        'kp.kualifikasi_peserta_alasan',
+                    )) as Record<string, unknown>[],
+            [],
+        );
+        const ember = new Map<string, Record<string, number>>();
+        for (const row of rows) {
+            const id = String(row.paket_tahap_id ?? '');
+            const hasil = String(row.kualifikasi_peserta_hasil ?? 'menunggu');
+            const hit = ember.get(id) ?? {};
+            hit[hasil] = (hit[hasil] ?? 0) + 1;
+            ember.set(id, hit);
+            const label = hasil === 'lolos' ? 'Lolos' : hasil === 'gugur' ? 'Gugur' : 'Menunggu';
+            const skor = row.kualifikasi_peserta_skor != null && row.kualifikasi_peserta_skor !== '' ? String(row.kualifikasi_peserta_skor) : '';
+            tambahBaris(
+                tahap.find((t) => String(t.paket_tahap_id) === id),
+                String(row.vendor_nama ?? ''),
+                label,
+                skor ? `Skor ${skor}${row.kualifikasi_peserta_alasan ? ` · ${row.kualifikasi_peserta_alasan}` : ''}` : String(row.kualifikasi_peserta_alasan ?? ''),
+            );
+        }
+        for (const [id, hit] of ember) {
+            const target = tahap.find((t) => String(t.paket_tahap_id) === id);
+            if (!target) continue;
+            target.hasil = gabungHitung([
+                hit.lolos ? `${hit.lolos} lolos` : '',
+                hit.gugur ? `${hit.gugur} gugur` : '',
+                hit.menunggu ? `${hit.menunggu} menunggu` : '',
+            ]);
+        }
+    }
+
+    if ((await knex.schema.hasTable('aanwijzing_presensi')) && (await knex.schema.hasTable('aanwijzing'))) {
+        const rows = await aman(
+            async () =>
+                (await knex('aanwijzing_presensi as p')
+                    .join('aanwijzing as a', 'a.aanwijzing_id', 'p.aanwijzing_id')
+                    .join('paket_tahap as pt', 'pt.paket_tahap_id', 'a.paket_tahap_id')
+                    .leftJoin('vendor as v', 'v.vendor_id', 'p.vendor_id')
+                    .where('pt.paket_id', paketId)
+                    .select('pt.paket_tahap_id', 'v.vendor_nama', 'p.aanwijzing_presensi_hadir')) as Record<string, unknown>[],
+            [],
+        );
+        const ember = new Map<string, { hadir: number; total: number }>();
+        for (const row of rows) {
+            const id = String(row.paket_tahap_id ?? '');
+            const hit = ember.get(id) ?? { hadir: 0, total: 0 };
+            hit.total += 1;
+            const hadir = row.aanwijzing_presensi_hadir === true || row.aanwijzing_presensi_hadir === 1;
+            if (hadir) hit.hadir += 1;
+            ember.set(id, hit);
+            tambahBaris(tahap.find((t) => String(t.paket_tahap_id) === id), String(row.vendor_nama ?? ''), hadir ? 'Hadir' : 'Tidak hadir', '');
+        }
+        for (const [id, hit] of ember) {
+            const target = tahap.find((t) => String(t.paket_tahap_id) === id);
+            if (target) target.hasil = `${hit.hadir} hadir dari ${hit.total}`;
+        }
+    }
+
+    if ((await knex.schema.hasTable('bidding_ronde')) && (await knex.schema.hasTable('paket_tahap'))) {
+        const rondes = await aman(
+            async () =>
+                (await knex('bidding_ronde as r')
+                    .join('paket_tahap as pt', 'pt.paket_tahap_id', 'r.paket_tahap_id')
+                    .where('pt.paket_id', paketId)
+                    .groupBy('pt.paket_tahap_id')
+                    .select('pt.paket_tahap_id')
+                    .count({ n: '*' })) as Record<string, unknown>[],
+            [],
+        );
+        const kirim = await aman(
+            async () =>
+                (await knex.schema.hasTable('bidding_submission'))
+                    ? ((await knex('bidding_submission as s')
+                          .join('bidding_ronde as r', 'r.bidding_ronde_id', 's.bidding_ronde_id')
+                          .join('paket_tahap as pt', 'pt.paket_tahap_id', 'r.paket_tahap_id')
+                          .where('pt.paket_id', paketId)
+                          .whereNotNull('s.bidding_submission_dikirim_pada')
+                          .groupBy('pt.paket_tahap_id')
+                          .select('pt.paket_tahap_id')
+                          .countDistinct({ n: 's.vendor_id' })) as Record<string, unknown>[])
+                    : [],
+            [],
+        );
+        const byTahap = new Map<string, { ronde: number; kirim: number }>();
+        for (const row of rondes) byTahap.set(String(row.paket_tahap_id), { ronde: Number(row.n ?? 0), kirim: 0 });
+        for (const row of kirim) {
+            const id = String(row.paket_tahap_id);
+            const hit = byTahap.get(id) ?? { ronde: 0, kirim: 0 };
+            hit.kirim = Number(row.n ?? 0);
+            byTahap.set(id, hit);
+        }
+        for (const [id, hit] of byTahap) {
+            const target = tahap.find((t) => String(t.paket_tahap_id) === id);
+            if (!target || (!hit.ronde && !hit.kirim)) continue;
+            target.hasil = gabungHitung([hit.ronde ? `${hit.ronde} ronde` : '', hit.kirim ? `${hit.kirim} penawaran` : '']);
+        }
+        const penawaran = await aman(
+            async () =>
+                (await knex.schema.hasTable('bidding_submission'))
+                    ? ((await knex('bidding_submission as s')
+                          .join('bidding_ronde as r', 'r.bidding_ronde_id', 's.bidding_ronde_id')
+                          .join('paket_tahap as pt', 'pt.paket_tahap_id', 'r.paket_tahap_id')
+                          .leftJoin('vendor as v', 'v.vendor_id', 's.vendor_id')
+                          .where('pt.paket_id', paketId)
+                          .whereNotNull('s.bidding_submission_dikirim_pada')
+                          .orderBy('r.bidding_ronde_urutan', 'asc')
+                          .select('pt.paket_tahap_id', 'v.vendor_nama', 'r.bidding_ronde_label', 's.bidding_submission_harga')) as Record<
+                          string,
+                          unknown
+                      >[])
+                    : [],
+            [],
+        );
+        for (const row of penawaran) {
+            const harga = row.bidding_submission_harga != null && row.bidding_submission_harga !== '' ? String(row.bidding_submission_harga) : '';
+            tambahBaris(
+                tahap.find((t) => String(t.paket_tahap_id) === String(row.paket_tahap_id)),
+                String(row.vendor_nama ?? ''),
+                String(row.bidding_ronde_label ?? 'Penawaran'),
+                harga,
+            );
+        }
+    }
+
+    const evaluasi = byKode('evaluasi');
+    if (evaluasi && (await knex.schema.hasTable('evaluasi_hasil'))) {
+        const list = await aman(
+            async () =>
+                (await knex('evaluasi_hasil as e')
+                    .leftJoin('vendor as v', 'v.vendor_id', 'e.vendor_id')
+                    .where('e.paket_id', paketId)
+                    .orderBy('e.evaluasi_hasil_rank', 'asc')
+                    .select('v.vendor_nama', 'e.evaluasi_hasil_nilai_akhir', 'e.evaluasi_hasil_rank')) as Record<string, unknown>[],
+            [],
+        );
+        if (list.length) evaluasi.hasil = `${list.length} penyedia dinilai`;
+        for (const row of list) {
+            const rank = row.evaluasi_hasil_rank != null && row.evaluasi_hasil_rank !== '' ? `Peringkat ${row.evaluasi_hasil_rank}` : '';
+            tambahBaris(evaluasi, String(row.vendor_nama ?? ''), row.evaluasi_hasil_nilai_akhir != null ? String(row.evaluasi_hasil_nilai_akhir) : '', rank);
+        }
+    }
+
+    const negosiasi = byKode('klarifikasi_negosiasi');
+    if (negosiasi && (await knex.schema.hasTable('negosiasi'))) {
+        const list = await aman(
+            async () =>
+                (await knex('negosiasi as n')
+                    .leftJoin('vendor as v', 'v.vendor_id', 'n.vendor_id')
+                    .where('n.paket_id', paketId)
+                    .orderBy('n.negosiasi_ronde', 'asc')
+                    .select('v.vendor_nama', 'n.negosiasi_ronde', 'n.negosiasi_harga_akhir')) as Record<string, unknown>[],
+            [],
+        );
+        if (list.length) negosiasi.hasil = `${list.length} putaran negosiasi`;
+        for (const row of list) {
+            tambahBaris(
+                negosiasi,
+                String(row.vendor_nama ?? ''),
+                row.negosiasi_ronde != null ? `Putaran ${row.negosiasi_ronde}` : '',
+                row.negosiasi_harga_akhir != null ? String(row.negosiasi_harga_akhir) : '',
+            );
+        }
+    }
+
+    const sanggah = byKode('masa_sanggah');
+    if (sanggah && (await knex.schema.hasTable('sanggah'))) {
+        const list = await aman(
+            async () =>
+                (await knex('sanggah as s')
+                    .leftJoin('vendor as v', 'v.vendor_id', 's.vendor_id')
+                    .where('s.paket_id', paketId)
+                    .select('v.vendor_nama', 's.sanggah_status', 's.sanggah_alasan')) as Record<string, unknown>[],
+            [],
+        );
+        if (list.length) sanggah.hasil = `${list.length} sanggah`;
+        for (const row of list) {
+            tambahBaris(sanggah, String(row.vendor_nama ?? ''), String(row.sanggah_status ?? ''), String(row.sanggah_alasan ?? ''));
+        }
+    }
+
+    const penetapanTahap = byKode('penetapan_pemenang');
+    if (penetapanTahap && (await knex.schema.hasTable('penetapan'))) {
+        const row = await aman(async () => {
+            let q = knex('penetapan as p')
+                .leftJoin('vendor as v', 'v.vendor_id', 'p.vendor_id_pemenang')
+                .where('p.paket_id', paketId)
+                .whereNotNull('p.vendor_id_pemenang');
+            if (await knex.schema.hasColumn('penetapan', 'penetapan_batal_pada')) q = q.whereNull('p.penetapan_batal_pada');
+            return (await q.orderBy('p.created_at', 'desc').first('v.vendor_nama')) as Record<string, unknown> | undefined;
+        }, undefined);
+        const nama = String(row?.vendor_nama ?? '').trim();
+        if (nama) {
+            penetapanTahap.hasil = `Pemenang ${nama}`;
+            tambahBaris(penetapanTahap, nama, 'Pemenang', '');
+        }
+    }
+
+    const kontrakTahap = byKode('kontrak');
+    if (kontrakTahap && (await knex.schema.hasTable('contract'))) {
+        const row = await aman(
+            async () =>
+                (await knex('contract').where({ paket_id: paketId }).orderBy('created_at', 'desc').first('contract_nomor', 'contract_status')) as
+                    | Record<string, unknown>
+                    | undefined,
+            undefined,
+        );
+        const nomor = String(row?.contract_nomor ?? '').trim();
+        if (nomor) kontrakTahap.hasil = nomor;
+        else if (row) kontrakTahap.hasil = 'Kontrak tercatat';
+        if (row) tambahBaris(kontrakTahap, nomor || 'Kontrak', String(row.contract_status ?? ''), '');
+    }
+}
+
 /**
- * Ringkasan hasil pengadaan untuk tab "Summary Pengadaan" — hanya dihitung bila paket berstatus `selesai`.
+ * Ringkasan hasil pengadaan. Tampil saat paket selesai, atau lebih awal bila penetapan, kontrak, atau evaluasi sudah ada.
  * Mengumpulkan pemenang, nilai akhir vs HPS, kontrak/PO, peringkat evaluasi, statistik peserta, dan durasi.
  */
 async function loadPaketSummaryPengadaan(
@@ -871,7 +1437,7 @@ async function loadPaketSummaryPengadaan(
     peserta: Record<string, unknown>[],
     tahap: Record<string, unknown>[],
 ): Promise<Record<string, unknown> | null> {
-    if (String(paket.proc_req_status ?? paket.paket_status ?? '') !== 'selesai') return null;
+    const paketSelesai = String(paket.proc_req_status ?? paket.paket_status ?? '') === 'selesai';
 
     /** Jalankan query opsional; tabel/kolom bermasalah tidak boleh menggagalkan detail paket. */
     const safe = async <T>(fn: () => Promise<T>, fallback: T): Promise<T> => {
@@ -987,8 +1553,10 @@ async function loadPaketSummaryPengadaan(
     const nilaiAkhir = numOrNull(kontrak?.contract_nilai) ?? numOrNull(negosiasi?.negosiasi_harga_akhir);
     const hemat = hps != null && nilaiAkhir != null ? hps - nilaiAkhir : null;
     const hematPersen = hemat != null && hps ? Math.round((hemat / hps) * 1000) / 10 : null;
+    if (!paketSelesai && !penetapan && !kontrak && evaluasi.length === 0) return null;
 
     return {
+        sementara: !paketSelesai,
         selesai_pada: selesai,
         mulai_pada: mulai,
         durasi_hari: durasiHari,
@@ -1107,6 +1675,7 @@ export async function procReqGet(knex: Knex, ctx: Ctx, params: Params) {
         wajib: t.paket_tahap_wajib,
         proc_req_id: id,
     }));
+    await isiHasilTahap(knex, id, tahap as Record<string, unknown>[]);
     const persyaratan = await knex('paket_persyaratan').where({ paket_id: id }).orderBy('urutan', 'asc');
     const dokumenRaw = (await knex('paket_dokumen').where({ paket_id: id }).orderBy('created_at', 'asc')) as Record<
         string,
@@ -1119,6 +1688,7 @@ export async function procReqGet(knex: Knex, ctx: Ctx, params: Params) {
         jenis: d.paket_dokumen_label || d.paket_dokumen_jenis,
         nomor: d.paket_dokumen_nomor,
         nama: d.paket_dokumen_nama,
+        versi: d.paket_dokumen_versi ?? 1,
         tanggal: d.paket_dokumen_tanggal,
         url: d.paket_dokumen_url,
         publik: d.paket_dokumen_publik,

@@ -45,7 +45,7 @@ Status tahap dari `paket_tahap.paket_tahap_status`: `pending` | `ongoing` | `clo
 | Modul | Hubungan |
 |-------|----------|
 | `procurement-paket-view` | Pembuka (tombol Proses Pengadaan); tombol **Detail Paket** di modul ini membuka kembali view lewat composable shell |
-| `procurement-request` | Daftar paket — tujuan tombol kembali (navigasi tab) |
+| `procurement-request` | Daftar paket. Tombol kembali memakai nama modul ini bila kertas kerja dibuka tanpa `from_module_id` |
 | `procurement-process-vendor` | Cerminan kertas kerja untuk penyedia (own-data); lifecycle buka/tutup tetap hanya di modul ini |
 | `paket` | Stage registry lama (`paket/stages/*`) — logika tahap akan dipindah/dipakai ulang bertahap |
 
@@ -106,7 +106,7 @@ Tombol **Ringkasan** di header (di samping Detail Paket) membuka dialog panduan 
 
 Panel di kertas kerja (`PengumumanStage.vue`) memuat publikasi (bila dipakai) dan pendaftaran. Kualifikasi (lolos/tidak) tidak diubah di sini.
 
-- **Publikasi** — tampil pada tender (selalu) dan pada metode lain bila saklar `paket.pakai_publikasi` dinyalakan di `procurement-paket-edit`. Status, nomor, judul, periode tayang, dan jumlah **Dilihat**. Angka naik hanya saat detail dibuka di portal publik atau oleh penyedia yang masuk, bukan saat daftar atau kertas kerja panitia. Tombol **Ubah Pengumuman** di kartu ini membuka `stage-pengumuman-edit`.
+- **Publikasi** — tampil pada tender (selalu) dan pada metode lain bila saklar `paket.pakai_publikasi` dinyalakan di `procurement-paket-edit`. Kartu putih: pil status, lalu nomor, dilihat, judul, dan periode tayang. Angka **Dilihat** naik hanya saat detail dibuka di portal publik atau oleh penyedia yang masuk, bukan saat daftar atau kertas kerja panitia. Tombol **Ubah Pengumuman** di kartu ini membuka `stage-pengumuman-edit`.
 - **Undangan** — tidak punya kartu sendiri. Bila metode bukan `tender`, tombol **Kirim Undangan** ada di hero. Penyedia yang diundang tampil di tabel Pendaftaran.
 - **Pendaftaran** — selalu tampil, kartu putih. Periode diisi di form pengumuman. Tabel memuat penyedia yang diundang (status **Diundang**, meski belum daftar ulang) dan yang sudah mengajukan (status **Terdaftar**). Panitia hanya **Lihat profil** dan **Lihat dokumen** untuk yang sudah terdaftar. Tidak ada persetujuan.
 

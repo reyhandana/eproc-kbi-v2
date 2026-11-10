@@ -1,5 +1,33 @@
 # Changelog: procurement-paket-view
 
+## 2026-11-10 — tab Dokumen dihapus
+
+### Removed
+- Tab Dokumen (daftar resmi dan persyaratan) tidak lagi ditampilkan. Berkas paket dibuka dari tab Repositori.
+
+## 2026-11-10 — ringkasan per tahap
+
+### Added
+- Tiap baris di Tahapan Pengadaan punya tombol Summary yang membuka dialog: jadwal, hasil, catatan, dan rincian penyedia pada tahap itu.
+
+## 2026-11-10 — jejak hasil pengadaan
+
+### Added
+- Tab Tahapan menampilkan hasil tiap tahap dan catatan (dilewati, pengumuman ditarik).
+- Tab Vendor menambah kolom Nilai dan Hasil kualifikasi beserta alasan gugur.
+- Summary Pengadaan ikut tampil sebelum paket selesai bila penetapan, kontrak, atau evaluasi sudah ada, dengan judul Hasil Sementara.
+- Daftar dokumen menampilkan versi berkas.
+
+## 2026-11-10 — tab Repositori
+
+### Added
+- Tab Repositori menampilkan berkas pengadaan sebagai penjelajah folder: Unit kerja (permintaan asal, dokumen paket, berkas panitia per tahap) dan satu folder per penyedia (pendaftaran, penawaran, kualifikasi, aanwijzing, sanggah). Klik berkas membuka pratinjau. Tab Dokumen tetap daftar resmi paket. Action `repo_list` (skrip `491`).
+
+## 2026-11-10 — progres tahap di tab Vendor
+
+### Added
+- Tabel penyedia menampilkan kolom Tahap: nama tahap terjauh penyedia dan batang progres sepanjang tahap paket. Gugur di kualifikasi berhenti di tahap itu. Legend warna: sampai tahap ini, dilewati, belum sampai, gugur.
+
 ## 2026-10-28 — tab Review (dari Review Paket)
 
 ### Changed
