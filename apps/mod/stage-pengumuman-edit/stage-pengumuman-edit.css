@@ -63,36 +63,47 @@
   padding: 2.5rem 1rem; color: var(--drc-text-muted);
 }
 .module-stage-pengumuman-edit .spe-body {
-  padding: 0.75rem 0.9rem;
-  background: var(--drc-surface);
-  border: 1px solid var(--drc-border);
-  border-radius: var(--drc-radius);
-  box-shadow: var(--drc-shadow);
+  display: flex;
+  flex-direction: column;
+  padding: 0.15rem 0.1rem 0.25rem;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.module-stage-pengumuman-edit .spe-body > * + * {
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--drc-border);
 }
 .module-stage-pengumuman-edit .spe-foot {
   display: flex; justify-content: flex-end; gap: 0.5rem;
-  padding: 0.65rem 0.9rem;
-  background: var(--drc-surface);
-  border: 1px solid var(--drc-border);
-  border-radius: var(--drc-radius);
+  padding: 0.75rem 0.1rem 0.1rem;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--drc-border);
+  border-radius: 0;
 }
 
 /* ── Form tahap Pengumuman (stage-pengumuman-edit) ── */
 .module-stage-pengumuman-edit .pp-pg {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0;
 }
 
-.module-stage-pengumuman-edit .pp-pg-card {
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--drc-border);
-  border-radius: calc(var(--drc-radius) - 0.05rem);
-  background: var(--drc-surface);
+.module-stage-pengumuman-edit .pp-pg > * + * {
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--drc-border);
 }
 
+.module-stage-pengumuman-edit .pp-pg-card,
 .module-stage-pengumuman-edit .pp-pg-card--soft {
-  background: color-mix(in srgb, var(--drc-page-bg) 60%, var(--drc-surface));
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .module-stage-pengumuman-edit .pp-pg-card-head {
@@ -147,6 +158,14 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem 0.85rem;
+}
+
+.module-stage-pengumuman-edit .pp-pg-form--stack {
+  grid-template-columns: 1fr;
+}
+
+.module-stage-pengumuman-edit--periode {
+  max-height: none;
 }
 
 .module-stage-pengumuman-edit .pp-pg-field {

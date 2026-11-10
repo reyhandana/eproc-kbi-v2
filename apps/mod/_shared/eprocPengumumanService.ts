@@ -30,6 +30,50 @@ export type PgCtx = TahapCtx;
 /** Tahap pengumuman milik tenant beserta status tahap dan data paket. */
 type TahapRow = { paket_tahap_id: string; paket_id: string; paket_tahap_status: string; paket_tahap_selesai: Date | null };
 
+/** Naikkan penghitung tayang satu pengumuman yang sudah terbit. Kolom belum ada → diam. */
+async function naikkanDilihat(knex: Knex, paketPengumumanId: string): Promise<void> {
+    if (!(await knex.schema.hasColumn('paket_pengumuman', 'pengumuman_dilihat'))) return;
+    await knex('paket_pengumuman')
+        .where({ paket_pengumuman_id: paketPengumumanId, pengumuman_status: 'diterbitkan' })
+        .whereNull('pengumuman_ditarik_pada')
+        .increment('pengumuman_dilihat', 1);
+}
+
+/**
+ * Catat satu kali detail publikasi dibuka.
+ * `paketId` untuk penyedia yang masuk; `kode` untuk portal publik (nomor pengumuman atau kode paket).
+ */
+export async function catatPengumumanDilihat(
+    knex: Knex,
+    where: { paketId: string } | { tenantId: string; kode: string },
+): Promise<void> {
+    if (!(await knex.schema.hasTable('paket_pengumuman'))) return;
+    if ('paketId' in where) {
+        const row = (await knex('paket_pengumuman').where({ paket_id: where.paketId }).first('paket_pengumuman_id')) as
+            | { paket_pengumuman_id?: string }
+            | undefined;
+        if (row?.paket_pengumuman_id) await naikkanDilihat(knex, String(row.paket_pengumuman_id));
+        return;
+    }
+    const hasKode = await knex.schema.hasColumn('paket', 'paket_kode');
+    const byNomor = (await knex('paket_pengumuman as pg')
+        .join('paket as p', 'p.paket_id', 'pg.paket_id')
+        .where('p.instansi_id', where.tenantId)
+        .where('pg.pengumuman_nomor', where.kode)
+        .first('pg.paket_pengumuman_id')) as { paket_pengumuman_id?: string } | undefined;
+    if (byNomor?.paket_pengumuman_id) {
+        await naikkanDilihat(knex, String(byNomor.paket_pengumuman_id));
+        return;
+    }
+    if (!hasKode) return;
+    const byKode = (await knex('paket_pengumuman as pg')
+        .join('paket as p', 'p.paket_id', 'pg.paket_id')
+        .where('p.instansi_id', where.tenantId)
+        .where('p.paket_kode', where.kode)
+        .first('pg.paket_pengumuman_id')) as { paket_pengumuman_id?: string } | undefined;
+    if (byKode?.paket_pengumuman_id) await naikkanDilihat(knex, String(byKode.paket_pengumuman_id));
+}
+
 /** Pastikan tabel domain ada. */
 async function assertTables(knex: Knex): Promise<void> {
     for (const t of ['paket_pengumuman', 'paket_dokumen', 'paket_tahap']) {

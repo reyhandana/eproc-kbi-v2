@@ -1,4 +1,14 @@
-# Changelog: stage-pengumuman-edit
+# CHANGELOG: stage-pengumuman-edit
+
+## 2026-11-10 — dialog periode pendaftaran
+
+### Changed
+- Tombol Atur periode membuka dialog kecil: mulai dan batas akhir saja, lalu Simpan. Form pengumuman penuh tetap lewat Ubah Pengumuman.
+
+## 2026-11-10 — bagian form tanpa kartu bertumpuk
+
+### Changed
+- Isi dialog pengumuman menjadi bagian berjudul dengan garis pemisah. Badan dan footer tidak lagi kotak di dalam dialog.
 
 ## 2026-11-10 — periode pendaftaran
 

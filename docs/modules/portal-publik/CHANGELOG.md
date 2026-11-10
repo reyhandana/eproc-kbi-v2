@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Tanggal `YYYY-MM-DD`.
 
+## 2026-11-10
+
+### Added
+
+- `pengadaan/get` menambah penghitung tayang (`paket_pengumuman.pengumuman_dilihat`) sekali tiap detail dibuka. Daftar tidak dihitung.
+
 ## 2026-10-29
 
 ### Changed

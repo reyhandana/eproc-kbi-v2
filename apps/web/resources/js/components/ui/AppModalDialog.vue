@@ -1,6 +1,6 @@
 <script setup>
 /**
- * Dialog standar FW-Integra — header berwarna + body + footer (token --fw-*).
+ * Dialog standar FW-Integra — header terang + body + footer (token --fw-*).
  * Global: terdaftar di app.js. Acuan visual: modul dev-ref-customer.
  */
 import { computed, nextTick, ref } from 'vue';
@@ -16,8 +16,8 @@ const SIZE_WIDTH = {
 const props = defineProps({
   /** Visibilitas dialog. */
   visible: { type: Boolean, default: false },
-  /** Varian warna header: primary | success | danger | info. */
-  variant: { type: String, default: 'primary' },
+  /** Header selalu terang. Nilai lain hanya mewarnai penanda di badan. */
+  variant: { type: String, default: 'light' },
   /** Kelas ikon header (PrimeIcons). */
   icon: { type: String, default: 'pi pi-info-circle' },
   /** Judul di header. */
@@ -58,9 +58,9 @@ const dialogWidth = computed(() => {
 
 /** Kelas root dialog menurut varian + dialogClass. */
 const rootClass = computed(() => {
-  const v = ['primary', 'success', 'danger', 'info'].includes(props.variant)
+  const v = ['light', 'primary', 'success', 'danger', 'info'].includes(props.variant)
     ? props.variant
-    : 'primary';
+    : 'light';
   /** Form panjang: padding/konten khusus + auto-class bila size=form. */
   const formClass =
     props.size === 'form' && !String(props.dialogClass).includes('fw-modal--form')

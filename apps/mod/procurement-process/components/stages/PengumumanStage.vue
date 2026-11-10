@@ -59,6 +59,12 @@ const showUndangan = computed(() => blok.value.undangan === true);
 const showPengumuman = computed(() => blok.value.publikasi === true);
 /** Pengumuman + undangan + pendaftaran + aksi. */
 const peng = computed(() => ringkas.value?.pengumuman ?? null);
+/** Jumlah dibuka detail, format Indonesia. */
+const dilihatLabel = computed(() => {
+  const n = Number(peng.value?.dilihat ?? 0);
+  const angka = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  return `${angka.toLocaleString('id-ID')} kali`;
+});
 const undangan = computed(() => ringkas.value?.undangan ?? { total: 0, terkirim: 0, belum: 0, items: [] });
 const pendaftaran = computed(() => ringkas.value?.pendaftaran ?? { mulai: null, batas_akhir: null, pintu: null });
 const pendaftar = computed(() => (Array.isArray(ringkas.value?.pendaftar) ? ringkas.value.pendaftar : []));
@@ -141,9 +147,14 @@ function paketPayload() {
   };
 }
 
-/** Buka form ubah. */
+/** Buka form ubah pengumuman. */
 function openEdit() {
   openStagePengumumanEdit(paketPayload());
+}
+
+/** Buka dialog dua tanggal pendaftaran saja. */
+function openPeriode() {
+  openStagePengumumanEdit({ ...paketPayload(), mode: 'periode' });
 }
 
 /** Buka modal kirim undangan/email. */
@@ -251,14 +262,6 @@ onUnmounted(() => {
             :tahap-total="tahapTotal"
           />
           <Button
-            v-if="showPengumuman"
-            label="Ubah Pengumuman"
-            icon="pi pi-pencil"
-            size="small"
-            outlined
-            @click="openEdit"
-          />
-          <Button
             v-if="showUndangan"
             label="Kirim Undangan"
             icon="pi pi-envelope"
@@ -279,37 +282,10 @@ onUnmounted(() => {
         Sebelum menutup tahap: {{ aksi.close_blockers.join(' ') }}
       </Message>
 
-      <!-- KPI ringkas tahap -->
-      <section class="pp-pg-info-kpi" aria-label="Status pengumuman">
-        <article v-if="showPengumuman">
-          <span class="pp-pg-info-eyebrow">Status tayang</span>
-          <strong>{{ peng?.sedang_tayang ? 'Tayang' : (peng?.status_label || '—') }}</strong>
-          <span class="pp-pg-info-muted">{{ peng?.diterbitkan_pada ? `Sejak ${tgl(peng.diterbitkan_pada, 'DM3Y_JAM')}` : 'Belum diterbitkan' }}</span>
-        </article>
-        <article v-if="showUndangan">
-          <span class="pp-pg-info-eyebrow">Email terkirim</span>
-          <strong>{{ undangan.terkirim }} / {{ undangan.total }}</strong>
-          <span class="pp-pg-info-muted">{{ undangan.belum }} belum dikirim</span>
-        </article>
-        <article>
-          <span class="pp-pg-info-eyebrow">Pendaftaran</span>
-          <strong>{{ tgl(pendaftaran.mulai) }} – {{ tgl(pendaftaran.batas_akhir) }}</strong>
-          <span class="pp-pg-info-muted">{{ pintuLabel }}</span>
-        </article>
-        <article>
-          <span class="pp-pg-info-eyebrow">Tahap</span>
-          <strong>{{ tahapStatus === 'ongoing' ? 'Berjalan' : tahapStatus === 'closed' ? 'Selesai' : tahapStatus === 'skipped' ? 'Dilewati' : 'Belum dibuka' }}</strong>
-          <span class="pp-pg-info-muted">
-            <template v-if="ringkas?.tahap?.dibuka_pada">Dibuka {{ tgl(ringkas.tahap.dibuka_pada, 'DM3Y_JAM') }}</template>
-            <template v-else>Belum dibuka</template>
-          </span>
-        </article>
-      </section>
-
       <section v-if="showPengumuman" class="pp-pg-info-card">
         <header class="pp-pg-info-card-head">
           <h4>Publikasi</h4>
-          <Button label="Ubah Pengumuman" icon="pi pi-pencil" size="small" text @click="openEdit" />
+          <Button label="Ubah Pengumuman" icon="pi pi-pencil" size="small" outlined @click="openEdit" />
         </header>
         <p v-if="!peng?.ada" class="pp-pg-info-empty">Belum ada materi pengumuman.</p>
         <dl v-else class="pp-pg-info-dl">
@@ -317,69 +293,41 @@ onUnmounted(() => {
           <div><dt>Nomor</dt><dd>{{ peng.nomor || '—' }}</dd></div>
           <div><dt>Judul</dt><dd>{{ peng.judul || '—' }}</dd></div>
           <div><dt>Periode tayang</dt><dd>{{ tgl(peng.mulai) }} – {{ tgl(peng.batas_akhir) }}</dd></div>
+          <div><dt>Dilihat</dt><dd>{{ dilihatLabel }}</dd></div>
         </dl>
       </section>
 
-      <section v-if="showUndangan" class="pp-pg-info-card">
-        <header class="pp-pg-info-card-head">
-          <h4>Undangan</h4>
-          <Button label="Kirim Undangan" icon="pi pi-envelope" size="small" text @click="openEmail" />
-        </header>
-        <div v-if="!undangan.total" class="pp-pg-info-empty">
-          Belum ada vendor. Tambahkan dan kirim email lewat <strong>Kirim Undangan</strong>.
-        </div>
-        <table v-else class="pp-pg-info-table">
-          <thead>
-            <tr>
-              <th>Vendor</th>
-              <th>Email</th>
-              <th>Status</th>
-              <th>Diundang</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="v in undangan.items" :key="v.vendor_id">
-              <td>{{ v.vendor_nama }}</td>
-              <td>{{ v.vendor_email || '—' }}</td>
-              <td>
-                <span class="pp-pg-info-badge" :class="v.email_status === 'terkirim' ? 'pp-pg-info-badge--ok' : ''">
-                  {{ v.email_status_label }}
-                </span>
-              </td>
-              <td>{{ tgl(v.diundang_pada, 'DM3Y_JAM') }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-if="undangan.total > undangan.items.length" class="pp-pg-info-muted">
-          +{{ undangan.total - undangan.items.length }} vendor lainnya — buka Kirim Undangan untuk daftar lengkap
-        </p>
-      </section>
-
-      <section class="pp-pg-info-card">
+      <section class="pp-pg-info-card pp-pg-info-card--white">
         <header class="pp-pg-info-card-head">
           <h4>Pendaftaran</h4>
-          <Button label="Atur periode" icon="pi pi-calendar" size="small" text @click="openEdit" />
+          <Button label="Atur periode" icon="pi pi-calendar" size="small" outlined @click="openPeriode" />
         </header>
         <p>{{ pintuLabel }}</p>
         <p class="pp-pg-info-muted">{{ tgl(pendaftaran.mulai, 'DM3Y_JAM') }} – {{ tgl(pendaftaran.batas_akhir, 'DM3Y_JAM') }}</p>
-        <div v-if="!pendaftar.length" class="pp-pg-info-empty">Belum ada penyedia yang mendaftar.</div>
+        <div v-if="!pendaftar.length" class="pp-pg-info-empty">Belum ada penyedia.</div>
         <table v-else class="pp-pg-info-table">
           <thead>
             <tr>
               <th>Penyedia</th>
               <th>Email</th>
-              <th>Didaftar</th>
+              <th>Status</th>
+              <th>Waktu</th>
               <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in pendaftar" :key="row.paket_apply_id">
+            <tr v-for="row in pendaftar" :key="row.paket_apply_id || row.vendor_id">
               <td>{{ row.vendor_nama }}</td>
               <td>{{ row.vendor_email || '—' }}</td>
-              <td>{{ tgl(row.didaftar_pada, 'DM3Y_JAM') }}</td>
+              <td>
+                <span class="pp-pg-info-badge" :class="row.status === 'terdaftar' ? 'pp-pg-info-badge--ok' : ''">
+                  {{ row.status_label || 'Diundang' }}
+                </span>
+              </td>
+              <td>{{ tgl(row.didaftar_pada || row.diundang_pada, 'DM3Y_JAM') }}</td>
               <td class="pp-pg-info-row-actions">
                 <Button label="Lihat profil" size="small" text @click="openProfil(row)" />
-                <Button label="Lihat dokumen" size="small" text @click="openDokumen(row)" />
+                <Button v-if="row.paket_apply_id" label="Lihat dokumen" size="small" text @click="openDokumen(row)" />
               </td>
             </tr>
           </tbody>

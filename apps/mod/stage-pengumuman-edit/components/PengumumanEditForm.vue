@@ -21,6 +21,8 @@ const props = defineProps({
   isianAwal: { type: Object, default: null },
   /** Form dikunci (tahap belum berjalan atau pengumuman sedang tayang). */
   readonly: { type: Boolean, default: false },
+  /** Hanya dua tanggal pendaftaran. */
+  hanyaPeriode: { type: Boolean, default: false },
 });
 
 // Formatter tanggal.
@@ -100,7 +102,7 @@ defineExpose({ toPayload });
 <template>
   <div class="pp-pg">
     <!-- Isian resmi pengumuman -->
-    <section v-if="pakaiPublikasi" class="pp-pg-card">
+    <section v-if="pakaiPublikasi && !hanyaPeriode" class="pp-pg-card">
       <header class="pp-pg-card-head">
         <h3><i class="pi pi-megaphone" aria-hidden="true"></i>Informasi Pengumuman</h3>
         <span v-if="pengumuman?.nomor" class="pp-pg-pill pp-pg-pill--accent">{{ pengumuman.nomor }}</span>
@@ -128,7 +130,7 @@ defineExpose({ toPayload });
     </section>
 
     <!-- Kontak -->
-    <section v-if="pakaiPublikasi" class="pp-pg-card">
+    <section v-if="pakaiPublikasi && !hanyaPeriode" class="pp-pg-card">
       <header class="pp-pg-card-head">
         <h3><i class="pi pi-phone" aria-hidden="true"></i>Narahubung</h3>
         <span class="pp-pg-muted">Opsional · tampil bagi penyedia</span>
@@ -150,27 +152,28 @@ defineExpose({ toPayload });
     </section>
 
     <section class="pp-pg-card">
-      <header class="pp-pg-card-head">
+      <header v-if="!hanyaPeriode" class="pp-pg-card-head">
         <h3><i class="pi pi-calendar" aria-hidden="true"></i>Periode pendaftaran</h3>
       </header>
-      <div class="pp-pg-form">
+      <div class="pp-pg-form" :class="{ 'pp-pg-form--stack': hanyaPeriode }">
         <label class="pp-pg-field">
           <span>Mulai pendaftaran</span>
-          <DatePicker v-model="form.pendaftaran_mulai" show-time hour-format="24" date-format="dd/mm/yy" size="small" class="w-full" show-icon :disabled="readonly" />
+          <DatePicker v-model="form.pendaftaran_mulai" show-time hour-format="24" date-format="dd MM yy" size="small" class="w-full" show-icon :disabled="readonly" />
         </label>
         <label class="pp-pg-field">
           <span>Batas akhir pendaftaran</span>
-          <DatePicker v-model="form.pendaftaran_batas_akhir" show-time hour-format="24" date-format="dd/mm/yy" size="small" class="w-full" show-icon :disabled="readonly" />
+          <DatePicker v-model="form.pendaftaran_batas_akhir" show-time hour-format="24" date-format="dd MM yy" size="small" class="w-full" show-icon :disabled="readonly" />
         </label>
+        <p class="pp-pg-muted pp-pg-field--full">Isi kedua tanggal, atau kosongkan keduanya.</p>
       </div>
     </section>
 
-    <Message v-if="showUndangan" severity="info" :closable="false" class="pp-pg-msg">
+    <Message v-if="showUndangan && !hanyaPeriode" severity="info" :closable="false" class="pp-pg-msg">
       Undangan email ke penyedia dikelola lewat tombol <strong>Kirim Undangan</strong> di kertas kerja tahap Pengumuman.
     </Message>
 
     <!-- Ringkas jadwal tahap -->
-    <section class="pp-pg-card pp-pg-card--soft">
+    <section v-if="!hanyaPeriode" class="pp-pg-card pp-pg-card--soft">
       <header class="pp-pg-card-head">
         <h3><i class="pi pi-calendar" aria-hidden="true"></i>Jadwal tahap</h3>
       </header>

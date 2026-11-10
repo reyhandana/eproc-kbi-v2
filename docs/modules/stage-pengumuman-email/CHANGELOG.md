@@ -1,5 +1,10 @@
 # Changelog: stage-pengumuman-email
 
+## 2026-11-10 — bagian form tanpa kartu bertumpuk
+
+### Changed
+- Isi undangan dan daftar penerima dipisah garis, bukan kotak di dalam dialog.
+
 ## 2026-10-22
 
 ### Added

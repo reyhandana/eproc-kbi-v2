@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { catatPengumumanDilihat } from '../_shared/eprocPengumumanService.js';
 import { applyKnexMetodeTerbukaFilter } from '../_shared/eprocTenderEligibility.js';
 import { applyKeywordIlike } from '../_shared/fwModuleHelpers.js';
 import { KEBIJAKAN, SYARAT } from './catalog.js';
@@ -150,10 +151,14 @@ export async function listPengadaan(
     return { items, total: countValue(totalRow), page: window.page, limit: window.limit, methods: [] as string[] };
 }
 
-/** Satu paket menurut nomor pengumuman atau kode paket. Hanya yang terbit. */
+/** Satu paket menurut nomor pengumuman atau kode paket. Hanya yang terbit. Setiap buka menambah penghitung. */
 export async function getPengadaan(knex: Knex, tenantId: string | null, kode: string): Promise<PublicProcurement | null> {
     const listed = await listPengadaan(knex, tenantId, { kode, limit: 1 });
-    return listed.items[0] ?? null;
+    const item = listed.items[0] ?? null;
+    if (item !== null && tenantId !== null) {
+        await catatPengumumanDilihat(knex, { tenantId, kode: item.number });
+    }
+    return item;
 }
 
 /** Sumber katalog: modul berita bila tabelnya ada, jika belum maka berita framework lama. */

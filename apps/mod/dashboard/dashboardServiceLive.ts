@@ -526,6 +526,7 @@ export async function getProcurementHomeSummaryLive(
                 tahap: row.tahap || '—',
                 tenggat: row.tenggat,
                 status: labelPaketStatus(row.status),
+                status_kode: row.status,
                 status_severity: severityPaketStatus(row.status),
             })),
         antrian_approval: antrean.antrian,

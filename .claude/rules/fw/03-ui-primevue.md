@@ -52,7 +52,7 @@ Target: mudah dipakai, modern, profesional, production-ready — loading/error/e
 
 ## 1. Prinsip dasar
 
-- **Komponen:** utamakan **PrimeVue native** (`DataTable`, `Select`, `Button`, `Drawer`, dll.) + **`AppModalDialog`** untuk dialog modul (header berwarna).
+- **Komponen:** utamakan **PrimeVue native** (`DataTable`, `Select`, `Button`, `Drawer`, dll.) + **`AppModalDialog`** untuk dialog modul (header terang, `variant="light"`).
 - **Wrapper `@/components/ui` presentasi:** tidak wajib kecuali **`AppModalDialog`** (standar dialog baru), `AppPageAlert`, dan helper list opsional (`AppTableSearchBar`, `AppPaginatorBar`). **Bukan** `AppTable` / `AppStatusBadge` / `AppFilterPanel` untuk modul baru.
 - **Styling:** CSS modul + token (`--drc-*` atau `--ddc-*`) dan/atau Tailwind/PrimeFlex; warna lewat token dengan fallback `--fw-*` / `--p-*`.
 - **Ikon:** PrimeIcons (UI) + Tabler (menu/modul) — **`fw/15-fw-icons.md`**.
@@ -114,7 +114,7 @@ Komponen global: `apps/web/resources/js/components/ui/AppModalDialog.vue` + CSS 
 | `size` | `md` | Default / detail ringkas (~28rem) |
 | `size` | `form` | Form CRUD panjang (~52rem) + biasanya `maximizable` |
 | `width` | string CSS | Override eksplisit (mengalahkan `size`) |
-| `variant` | `primary` \| `success` \| `danger` \| `info` | Warna header |
+| `variant` | `light` | Header dialog. Selalu terang (latar permukaan, teks biasa, garis bawah). Jangan pakai header berwarna. |
 | `maximizable` | boolean | Form/preview panjang — **jangan** buka default full-width |
 
 **Jangan** set lebar awal ke `80vw` / hampir fullscreen. Pakai `size="form"` dulu; user maximize bila konten banyak. Pakai `width`, bukan `maxWidth`. Remount (`:key`) jika state maximized menempel setelah tutup.
@@ -122,7 +122,7 @@ Komponen global: `apps/web/resources/js/components/ui/AppModalDialog.vue` + CSS 
 ```vue
 <AppModalDialog
   v-model:visible="showForm"
-  variant="primary"
+  variant="light"
   icon="pi pi-pencil"
   title="Ubah data"
   subtitle="Lengkapi formulir"

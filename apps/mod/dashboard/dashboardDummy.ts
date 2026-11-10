@@ -25,6 +25,7 @@ export type HomePaketRow = {
     tahap: string;
     tenggat: string | null;
     status: string;
+    status_kode: string;
     status_severity: 'success' | 'info' | 'warn' | 'secondary' | 'danger';
 };
 
@@ -124,6 +125,7 @@ export function getProcurementHomeSummaryDummy(
                 tahap: 'Evaluasi',
                 tenggat: '2026-10-26',
                 status: 'Evaluasi',
+                status_kode: 'evaluasi',
                 status_severity: 'warn',
             },
             {
@@ -133,6 +135,7 @@ export function getProcurementHomeSummaryDummy(
                 tahap: 'Pengumuman',
                 tenggat: '2026-11-02',
                 status: 'Berjalan',
+                status_kode: 'berjalan',
                 status_severity: 'warn',
             },
         ],

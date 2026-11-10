@@ -197,7 +197,7 @@ Komponen global (terdaftar `app.js`). Form/preview panjang: `size="form"` + **`m
 ```vue
 <AppModalDialog
   v-model:visible="visible"
-  variant="primary"
+  variant="light"
   icon="pi pi-pencil"
   title="Edit"
   subtitle="Perbarui data"

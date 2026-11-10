@@ -64,6 +64,8 @@ export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Recor
     const metodeKode = metode?.metode_kode ? String(metode.metode_kode) : null;
 
     const hasPeriode = await knex.schema.hasColumn('paket_pengumuman', 'pendaftaran_mulai');
+    /** Kolom penghitung tayang boleh belum ada sebelum skrip dijalankan. */
+    const hasDilihat = await knex.schema.hasColumn('paket_pengumuman', 'pengumuman_dilihat');
     const pengCols = [
         'paket_pengumuman_id',
         'pengumuman_nomor',
@@ -75,6 +77,7 @@ export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Recor
         'pengumuman_ditarik_pada',
         'pengumuman_revisi',
         ...(hasPeriode ? (['pendaftaran_mulai', 'pendaftaran_batas_akhir'] as const) : []),
+        ...(hasDilihat ? (['pengumuman_dilihat'] as const) : []),
     ];
     const peng = await safe(
         () =>
@@ -108,7 +111,7 @@ export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Recor
         tahapStatus,
         now: new Date(),
     });
-    const pendaftar = await loadPendaftar(knex, paketId);
+    const pendaftar = gabungPendaftar(metodeKode, undangan.items, await loadPendaftar(knex, paketId));
 
     const openBlockers =
         tahapStatus === 'pending'
@@ -152,6 +155,7 @@ export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Recor
                   diterbitkan_pada: peng.pengumuman_diterbitkan_pada ?? null,
                   ditarik_pada: peng.pengumuman_ditarik_pada ?? null,
                   revisi: Number(peng.pengumuman_revisi ?? 0),
+                  dilihat: Number(peng.pengumuman_dilihat ?? 0),
                   sedang_tayang: tayang,
               }
             : { ada: false, status: null, status_label: 'Belum dibuat', sedang_tayang: false },
@@ -235,8 +239,55 @@ async function loadUndanganRingkas(knex: Knex, paketId: string) {
         total: items.length,
         terkirim: items.filter((i) => i.email_status === 'terkirim').length,
         belum: items.filter((i) => i.email_status === 'belum').length,
-        items: items.slice(0, 8),
+        items,
     };
+}
+
+/** Daftar pendaftaran: yang diundang tetap tampil sebelum daftar ulang. */
+function gabungPendaftar(
+    metodeKode: string | null,
+    undanganItems: { vendor_id: string; vendor_nama: string; vendor_email: string | null; diundang_pada: unknown }[],
+    sudahDaftar: { paket_apply_id: string; vendor_id: string; vendor_nama: string; vendor_email: string | null; didaftar_pada: unknown }[],
+) {
+    const undang = Boolean(metodeKode) && metodeKode !== 'tender';
+    const byVendor = new Map<string, {
+        vendor_id: string;
+        vendor_nama: string;
+        vendor_email: string | null;
+        paket_apply_id: string | null;
+        didaftar_pada: unknown;
+        diundang_pada: unknown;
+        status: string;
+        status_label: string;
+    }>();
+    if (undang) {
+        for (const u of undanganItems) {
+            byVendor.set(u.vendor_id, {
+                vendor_id: u.vendor_id,
+                vendor_nama: u.vendor_nama,
+                vendor_email: u.vendor_email,
+                paket_apply_id: null,
+                didaftar_pada: null,
+                diundang_pada: u.diundang_pada,
+                status: 'diundang',
+                status_label: 'Diundang',
+            });
+        }
+    }
+    for (const p of sudahDaftar) {
+        const lama = byVendor.get(p.vendor_id);
+        byVendor.set(p.vendor_id, {
+            vendor_id: p.vendor_id,
+            vendor_nama: p.vendor_nama,
+            vendor_email: p.vendor_email,
+            paket_apply_id: p.paket_apply_id,
+            didaftar_pada: p.didaftar_pada,
+            diundang_pada: lama?.diundang_pada ?? null,
+            status: 'terdaftar',
+            status_label: 'Terdaftar',
+        });
+    }
+    return [...byVendor.values()].sort((a, b) => a.vendor_nama.localeCompare(b.vendor_nama, 'id'));
 }
 
 /** Hambatan tutup tahap: periode pendaftaran, publikasi bila dipakai, undangan bila bukan tender. */

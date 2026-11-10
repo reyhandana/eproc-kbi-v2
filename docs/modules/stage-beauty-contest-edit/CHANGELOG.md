@@ -1,5 +1,10 @@
 # CHANGELOG: stage-beauty-contest-edit
 
+## 2026-11-10 — dialog tanpa kartu bertumpuk
+
+### Changed
+- Badan dan footer dialog beauty contest tidak lagi kotak di dalam dialog.
+
 ## 2026-10-23 — jadwal ulang sesi selesai
 
 ### Changed

@@ -43,6 +43,46 @@
   flex: 0 0 auto;
 }
 
+.module-procurement-process .pp-card.pp-timeline-card {
+  position: sticky;
+  /* Menempel di tepi atas scrollport begitu judul tergulung. */
+  top: calc(-1 * var(--fw-content-padding, 1rem));
+  z-index: 6;
+  align-self: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+  border-radius: var(--drc-radius);
+  padding: 0.35rem 0.5rem;
+  background: var(--drc-surface);
+  transition:
+    margin 0.28s ease,
+    width 0.28s ease,
+    border-radius 0.28s ease,
+    padding 0.28s ease,
+    box-shadow 0.28s ease,
+    border-color 0.28s ease;
+}
+
+.module-procurement-process .pp-card.pp-timeline-card.pp-timeline-card--stuck {
+  width: calc(100% + 2 * var(--fw-content-padding, 1rem));
+  margin-left: calc(-1 * var(--fw-content-padding, 1rem));
+  margin-right: calc(-1 * var(--fw-content-padding, 1rem));
+  border-radius: 0;
+  border-left-color: transparent;
+  border-right-color: transparent;
+  /* Lebar isi tab tetap, kompensasi pelebaran kartu. */
+  padding: 0.35rem calc(var(--fw-content-padding, 1rem) + 0.5rem);
+  box-shadow: 0 1px 0 var(--drc-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .module-procurement-process .pp-card.pp-timeline-card {
+    transition: none;
+  }
+}
+
 .module-procurement-process .pp-loading {
   display: grid;
   place-items: center;
@@ -878,6 +918,10 @@
   border: 1px solid var(--drc-border);
   border-radius: calc(var(--drc-radius) - 0.05rem);
   background: color-mix(in srgb, var(--drc-page-bg) 55%, var(--drc-surface));
+}
+
+.module-procurement-process .pp-pg-info-card--white {
+  background: var(--drc-surface, var(--p-content-background, #fff));
 }
 
 .module-procurement-process .pp-pg-info-card h4 {

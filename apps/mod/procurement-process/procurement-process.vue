@@ -2,7 +2,7 @@
 // ============================================================
 // IMPORTS
 // ============================================================
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import ProgressSpinner from 'primevue/progressspinner';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
@@ -48,6 +48,12 @@ const loading = ref(false);
 const pageError = ref('');
 /** paket_tahap_id yang sedang dibuka di tab timeline. */
 const activeTahapId = ref('');
+/** Area gulir halaman. */
+const pageRef = ref(null);
+/** Kartu alur tahap. */
+const timelineRef = ref(null);
+/** Kartu sudah menempel di tepi atas. */
+const timelineStuck = ref(false);
 /** Dialog Ringkasan Pengadaan (panduan PIC) terbuka. */
 const showRingkasan = ref(false);
 
@@ -177,6 +183,18 @@ function openDetail() {
   });
 }
 
+/** Tandai kartu alur saat posisi atasnya sudah menyentuh tepi area gulir. */
+function syncTimelineStick() {
+  const page = pageRef.value;
+  const card = timelineRef.value;
+  if (!page || !card) {
+    timelineStuck.value = false;
+    return;
+  }
+  const stuck = card.getBoundingClientRect().top <= page.getBoundingClientRect().top + 1;
+  if (timelineStuck.value !== stuck) timelineStuck.value = stuck;
+}
+
 /** Tutup tab ini lalu aktifkan daftar Paket Pengadaan (navigasi tab, bukan panggilan API). */
 async function goBack() {
   const tabId = modulesStore.activeTab;
@@ -202,12 +220,24 @@ watch(
   { deep: true },
 );
 
-onMounted(() => void loadData());
+onMounted(() => {
+  void loadData();
+  pageRef.value?.addEventListener('scroll', syncTimelineStick, { passive: true });
+  window.addEventListener('resize', syncTimelineStick);
+});
+onUnmounted(() => {
+  pageRef.value?.removeEventListener('scroll', syncTimelineStick);
+  window.removeEventListener('resize', syncTimelineStick);
+});
+watch(data, async () => {
+  await nextTick();
+  syncTimelineStick();
+});
 </script>
 
 <template>
   <div class="module-procurement-process">
-    <div class="pp-page">
+    <div ref="pageRef" class="pp-page">
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
       <div v-if="loading && !data" class="pp-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
 
@@ -259,7 +289,7 @@ onMounted(() => void loadData());
         </header>
 
         <!-- ── Timeline tahapan (tab) ── -->
-        <section class="pp-card pp-timeline-card">
+        <section ref="timelineRef" class="pp-card pp-timeline-card" :class="{ 'pp-timeline-card--stuck': timelineStuck }">
           <ProcessTimeline v-model="activeTahapId" :items="tahap" />
         </section>
 

@@ -104,11 +104,11 @@ Tombol **Ringkasan** di header (di samping Detail Paket) membuka dialog panduan 
 
 ## Tahap Pengumuman
 
-Panel di kertas kerja (`PengumumanStage.vue`) memuat tiga blok berurutan. Kualifikasi (lolos/tidak) tidak diubah di sini.
+Panel di kertas kerja (`PengumumanStage.vue`) memuat publikasi (bila dipakai) dan pendaftaran. Kualifikasi (lolos/tidak) tidak diubah di sini.
 
-- **Publikasi** — tampil pada tender (selalu) dan pada metode lain bila saklar `paket.pakai_publikasi` dinyalakan di `procurement-paket-edit`. Status, nomor, judul, periode tayang. Tombol **Ubah Pengumuman** membuka `stage-pengumuman-edit`.
-- **Undangan** — tampil bila metode bukan `tender`. Tidak ada saklar. KPI dan cuplikan vendor. Tombol **Kirim Undangan** membuka `stage-pengumuman-email`.
-- **Pendaftaran** — selalu tampil. Periode diisi di form pengumuman. Tabel penyedia berstatus `diajukan`. Panitia hanya **Lihat profil** (tab `vendor-profile-view`) dan **Lihat dokumen** (`pengumuman_pendaftar_dokumen`, pratinjau lokal). Tidak ada persetujuan.
+- **Publikasi** — tampil pada tender (selalu) dan pada metode lain bila saklar `paket.pakai_publikasi` dinyalakan di `procurement-paket-edit`. Status, nomor, judul, periode tayang, dan jumlah **Dilihat**. Angka naik hanya saat detail dibuka di portal publik atau oleh penyedia yang masuk, bukan saat daftar atau kertas kerja panitia. Tombol **Ubah Pengumuman** di kartu ini membuka `stage-pengumuman-edit`.
+- **Undangan** — tidak punya kartu sendiri. Bila metode bukan `tender`, tombol **Kirim Undangan** ada di hero. Penyedia yang diundang tampil di tabel Pendaftaran.
+- **Pendaftaran** — selalu tampil, kartu putih. Periode diisi di form pengumuman. Tabel memuat penyedia yang diundang (status **Diundang**, meski belum daftar ulang) dan yang sudah mengajukan (status **Terdaftar**). Panitia hanya **Lihat profil** dan **Lihat dokumen** untuk yang sudah terdaftar. Tidak ada persetujuan.
 
 Saklar publikasi tidak bisa dimatikan setelah pengumuman pernah diterbitkan. Menyalakan saklar ditolak bila tahap sudah `closed` atau `skipped`.
 

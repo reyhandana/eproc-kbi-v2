@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { writeAudit } from '../eprocAudit.js';
+import { catatPengumumanDilihat } from '../eprocPengumumanService.js';
 import { MD_TABLE } from '../eprocMdHelpers.js';
 import { eprocNotify } from '../eprocNotify.js';
 import { isMetodeTerbuka, kbliIntersects } from '../eprocTenderEligibility.js';
@@ -381,6 +382,7 @@ export async function pengumumanGet(knex: Knex, ctx: Ctx, params: Record<string,
     const vs = await loadVendorState(knex, tenantId, actor.vendorId);
     const row = await loadPaketRow(knex, tenantId, needUuid(params.paket_id));
     const detail = await buildDetail(knex, tenantId, row, actor.vendorId, vs);
+    await catatPengumumanDilihat(knex, { paketId: String(row.paket_id) });
     const { instansi_id: _t, ...out } = detail;
     return out;
 }

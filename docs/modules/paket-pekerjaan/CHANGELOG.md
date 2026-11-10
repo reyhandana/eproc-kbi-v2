@@ -1,5 +1,10 @@
 # Changelog: paket-pekerjaan
 
+## 2026-11-10 — penghitung dilihat detail
+
+### Added
+- Membuka detail pengumuman (`pengumuman_get`) menambah `pengumuman_dilihat`. Daftar dan wizard Apply tidak menambah.
+
 ## 2026-11-10 — daftar ulang periode pendaftaran
 
 ### Changed

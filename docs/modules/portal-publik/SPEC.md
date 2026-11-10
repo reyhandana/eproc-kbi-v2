@@ -41,7 +41,7 @@ Tidak ada status dokumen. Halaman daftar, kebijakan, syarat, daftar akun, dan ma
 
 | Tabel | Fungsi |
 |-------|--------|
-| — | Portal hanya membaca. |
+| `paket_pengumuman.pengumuman_dilihat` | Naik 1 pada `pengadaan/get` (detail dibuka). Daftar dan beranda tidak menambah. |
 
 ### Dibaca (milik modul lain / fw)
 
@@ -80,7 +80,7 @@ Galat: `ERR_MODULE_404`, `ERR_ACTION_404`, `ERR_VALIDATE_422`, atau `ERR_RATE_42
 |--------|-------|----------|
 | `beranda` / `get` | — | `stats` (`total`, `aktif`, `vendor_terdaftar`, `pengumuman_tayang`), `featured`, `procurements` (3), `announcements` (2) |
 | `pengadaan` / `list` | `q`, `status` (`Dibuka` / `Akan Datang` / `Ditutup`), `page`, `limit` (maks. 50, halaman maks. 200) | `items`, `total`, `page`, `limit` (`methods` kosong; tidak ada filter metode di UI) |
-| `pengadaan` / `get` | `kode` = nomor pengumuman atau kode paket, maks. 80 karakter | satu paket: `id`, `title`, `number`, `method`, `category`, `status`, `deadline`, `description` |
+| `pengadaan` / `get` | `kode` = nomor pengumuman atau kode paket, maks. 80 karakter | satu paket: `id`, `title`, `number`, `method`, `category`, `status`, `deadline`, `description`. Setiap sukses menambah `pengumuman_dilihat`. |
 | `pengumuman` / `list` | `page`, `limit` | `items`, `total`, `page`, `limit`, `categories` |
 | `pengumuman` / `get` | `id` slug tulisan (minimal 4 karakter) atau bilangan bulat untuk data lama | satu pengumuman: `id`, `date`, `category`, `title`, `summary`, `body`, `cover` |
 | `blacklist` / `list` | `q`, `page`, `limit` | `items` (`name`, `ref` = kode vendor, `reason`, `period`), `total`, `page`, `limit` |

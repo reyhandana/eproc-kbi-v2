@@ -59,6 +59,7 @@ Tabel ditulis modul ini (selain `paket_apply*`): `aanwijzing_presensi`, `aanwijz
 | Tabel | Catatan |
 |-------|---------|
 | `tender_undangan` | Dimiliki `tender`; modul ini menambah baris `sumber='apply'` agar tahap Aanwijzing/Bidding mengenali peserta. `tender` juga menulisnya lewat `apply_paket` lama — jangan asumsikan hanya satu penulis. |
+| `paket_pengumuman.pengumuman_dilihat` | `pengumuman_get` (dan modul `paket-pekerjaan-view` yang memakai service yang sama) menambah 1 tiap detail dibuka. `pengumuman_list` dan `apply_get` tidak menambah. |
 
 ### Dibaca
 `paket`, `paket_detail` (+`paket_kbli`), `paket_tahap`, `paket_pengumuman` (ditulis tahap Pengumuman `paket`), `paket_persyaratan`, `paket_dokumen`, `penetapan`, `md_metode`, `md_tahap`, `vendor`, `vendor_detail`, `vendor_dokumen`, `vendor_blacklist`, `vendor_user`.

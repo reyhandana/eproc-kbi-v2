@@ -105,6 +105,10 @@ const status = computed(() => String(pengumuman.value?.status || 'draf'));
 const tahapBerjalan = computed(() => tahap.value?.status === 'ongoing');
 /** Form dikunci bila tidak boleh diubah. */
 const readonly = computed(() => !bisa.value.ubah);
+/** Dialog dari tombol Atur periode: hanya dua tanggal. */
+const hanyaPeriode = computed(() => String(resolvePayload().mode ?? '') === 'periode');
+/** Tahap sudah ditutup atau dilewati. */
+const tahapSelesai = computed(() => tahap.value?.status === 'closed' || tahap.value?.status === 'skipped');
 /** Lampiran aktif hanya setelah pengumuman pernah disimpan. */
 const canLampiran = computed(() => !!pengumuman.value?.paket_pengumuman_id && bisa.value.ubah);
 
@@ -169,6 +173,22 @@ async function persist(silent = false) {
   const res = await module(MODULE_ID, 'pengumuman', 'save', payload);
   if (!silent) toast.success(res?.message || 'Pengumuman disimpan.');
   return true;
+}
+
+/** Simpan periode lalu tutup dialog. */
+async function onSavePeriode() {
+  busy.value = true;
+  pageError.value = '';
+  try {
+    if (await persist(true)) {
+      toast.success('Periode pendaftaran disimpan.');
+      closeForm();
+    }
+  } catch (e) {
+    pageError.value = formatUserFacingError(e);
+  } finally {
+    busy.value = false;
+  }
 }
 
 /** Simpan Draft: tetap di form, data dimuat ulang. */
@@ -285,7 +305,7 @@ watch(paketId, () => loadData());
 </script>
 
 <template>
-  <div class="module-stage-pengumuman-edit" :class="{ 'module-stage-pengumuman-edit--modal': isModal }">
+  <div class="module-stage-pengumuman-edit" :class="{ 'module-stage-pengumuman-edit--modal': isModal, 'module-stage-pengumuman-edit--periode': hanyaPeriode }">
     <div class="spe-page">
       <AppPageAlert v-if="pageError">{{ pageError }}</AppPageAlert>
       <div v-if="loading && !data" class="spe-loading"><ProgressSpinner style="width: 2rem; height: 2rem" /></div>
@@ -296,7 +316,7 @@ watch(paketId, () => loadData());
       </div>
 
       <template v-else-if="data && paket && tahap">
-        <p class="spe-modal-sub">
+        <p v-if="!hanyaPeriode" class="spe-modal-sub">
           {{ paket.paket_kode || '—' }}
           <span aria-hidden="true"> · </span>
           {{ paket.paket_judul || '—' }}
@@ -304,7 +324,7 @@ watch(paketId, () => loadData());
         </p>
 
         <!-- Status + kelengkapan -->
-        <div class="spe-status">
+        <div v-if="!hanyaPeriode" class="spe-status">
           <span class="spe-status-pill" :class="`spe-status-pill--${status}`">{{ STATUS_LABEL[status] || status }}</span>
           <span v-if="pengumuman?.revisi" class="pp-pg-muted">Revisi ke-{{ pengumuman.revisi }}</span>
           <span v-if="pengumuman?.diterbitkan_pada && status === 'diterbitkan'" class="pp-pg-muted">
@@ -316,13 +336,19 @@ watch(paketId, () => loadData());
           <span class="pp-pg-muted">Kelengkapan {{ kelengkapan.persen }}%</span>
         </div>
 
-        <Message v-if="!tahapBerjalan" severity="warn" :closable="false">
-          Tahap Pengumuman belum berjalan. Buka tahap lebih dulu di kertas kerja agar pengumuman dapat disimpan dan diterbitkan.
+        <Message v-if="tahapSelesai" severity="warn" :closable="false">
+          Tahap Pengumuman sudah selesai. Periode pendaftaran tidak dapat diubah.
         </Message>
-        <Message v-else-if="status === 'diterbitkan'" severity="info" :closable="false">
+        <Message v-else-if="!tahapBerjalan" severity="warn" :closable="false">
+          Buka tahap Pengumuman lebih dulu agar isian dapat disimpan.
+        </Message>
+        <Message v-else-if="!hanyaPeriode && status === 'diterbitkan'" severity="info" :closable="false">
           Pengumuman sedang tayang dan terkunci. Tarik pengumuman bila perlu mengubah isinya.
         </Message>
-        <Message v-else-if="status === 'ditarik' && pengumuman?.ditarik_alasan" severity="warn" :closable="false">
+        <Message v-else-if="hanyaPeriode && status === 'diterbitkan'" severity="info" :closable="false">
+          Pengumuman sedang tayang. Tarik pengumuman bila periode pendaftaran perlu diubah.
+        </Message>
+        <Message v-else-if="!hanyaPeriode && status === 'ditarik' && pengumuman?.ditarik_alasan" severity="warn" :closable="false">
           Ditarik: {{ pengumuman.ditarik_alasan }}
         </Message>
 
@@ -334,10 +360,11 @@ watch(paketId, () => loadData());
             :pengumuman="pengumuman"
             :isian-awal="detail?.isian_awal ?? null"
             :readonly="readonly"
+            :hanya-periode="hanyaPeriode"
           />
 
           <!-- Lampiran -->
-          <section class="pp-pg-card spe-lampiran" aria-label="Lampiran pengumuman">
+          <section v-if="!hanyaPeriode" class="pp-pg-card spe-lampiran" aria-label="Lampiran pengumuman">
             <header class="pp-pg-card-head">
               <h3><i class="pi pi-paperclip" aria-hidden="true"></i>Lampiran Pengumuman</h3>
               <span class="pp-pg-muted">Dapat dilihat penyedia</span>
@@ -379,7 +406,7 @@ watch(paketId, () => loadData());
           </section>
 
           <!-- Hal yang masih kurang -->
-          <section v-if="kelengkapan.wajib.length || kelengkapan.peringatan.length" class="pp-pg-card pp-pg-card--soft" aria-label="Kelengkapan">
+          <section v-if="!hanyaPeriode && (kelengkapan.wajib.length || kelengkapan.peringatan.length)" class="pp-pg-card pp-pg-card--soft" aria-label="Kelengkapan">
             <header class="pp-pg-card-head">
               <h3><i class="pi pi-list-check" aria-hidden="true"></i>Perlu dilengkapi</h3>
             </header>
@@ -391,9 +418,17 @@ watch(paketId, () => loadData());
         </div>
 
         <footer class="spe-foot">
-          <Button label="Tutup" severity="secondary" outlined size="small" @click="closeForm" />
+          <Button :label="hanyaPeriode ? 'Batal' : 'Tutup'" severity="secondary" outlined size="small" @click="closeForm" />
           <Button
-            v-if="pakaiPublikasi && tahapBerjalan && bisa.tarik"
+            v-if="hanyaPeriode && tahapBerjalan && bisa.ubah"
+            label="Simpan"
+            icon="pi pi-check"
+            size="small"
+            :loading="busy"
+            @click="onSavePeriode"
+          />
+          <Button
+            v-if="!hanyaPeriode && pakaiPublikasi && tahapBerjalan && bisa.tarik"
             label="Tarik Pengumuman"
             icon="pi pi-undo"
             severity="danger"
@@ -403,7 +438,7 @@ watch(paketId, () => loadData());
             @click="openTarik"
           />
           <Button
-            v-if="tahapBerjalan && bisa.ubah"
+            v-if="!hanyaPeriode && tahapBerjalan && bisa.ubah"
             label="Simpan Draft"
             icon="pi pi-save"
             severity="secondary"
@@ -412,7 +447,7 @@ watch(paketId, () => loadData());
             @click="onSaveDraft"
           />
           <Button
-            v-if="pakaiPublikasi && tahapBerjalan && bisa.ubah"
+            v-if="!hanyaPeriode && pakaiPublikasi && tahapBerjalan && bisa.ubah"
             :label="status === 'ditarik' ? 'Terbitkan Ulang' : 'Terbitkan'"
             icon="pi pi-send"
             size="small"

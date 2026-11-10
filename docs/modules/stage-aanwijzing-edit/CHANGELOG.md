@@ -1,5 +1,10 @@
 # CHANGELOG: stage-aanwijzing-edit
 
+## 2026-11-10 — dialog tanpa kartu bertumpuk
+
+### Changed
+- Badan dan footer dialog aanwijzing tidak lagi kotak di dalam dialog.
+
 ## 2026-10-23 — setup terkunci setelah sesi dimulai
 
 ### Changed

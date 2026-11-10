@@ -10,6 +10,8 @@ import ProgressBar from 'primevue/progressbar';
 import ProgressSpinner from 'primevue/progressspinner';
 import Tag from 'primevue/tag';
 import EprocGreetingHero from '../../_shared/EprocGreetingHero.vue';
+import RefStatusTag from '../../_shared/eproc-paket/RefStatusTag.vue';
+import { STATUS_LABEL } from '../../_shared/eproc-paket/paketStatus.js';
 
 // ============================================================
 // PROPS & EMITS
@@ -49,6 +51,13 @@ function actionIconClass(sev) {
     if (sev === 'danger') return 'dh-action-icon--danger pi pi-exclamation-circle';
     if (sev === 'warn') return 'dh-action-icon--warn pi pi-clock';
     return 'dh-action-icon--info pi pi-info-circle';
+}
+/** Label status → kode, bila payload lama belum mengirim status_kode. */
+const KODE_DARI_LABEL = Object.fromEntries(Object.entries(STATUS_LABEL).map(([kode, label]) => [label, kode]));
+/** Kode status paket untuk pil standar. */
+function statusKode(row) {
+    if (row?.status_kode) return row.status_kode;
+    return KODE_DARI_LABEL[row?.status] || row?.status || '';
 }
 /** Severity Tag untuk kartu "Perlu Tindakan". */
 function actionTagSeverity(sev) {
@@ -311,10 +320,7 @@ const quickLinks = [
                                     <td>{{ row.tahap }}</td>
                                     <td>{{ formatTanggal(row.tenggat) }}</td>
                                     <td>
-                                        <Tag
-                                            :value="row.status"
-                                            :severity="row.status_severity"
-                                        />
+                                        <RefStatusTag :status="statusKode(row)" />
                                     </td>
                                     <td>
                                         <Button

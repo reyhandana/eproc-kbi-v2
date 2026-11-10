@@ -171,9 +171,17 @@ function statusClass(status) {
     return status === 'Dibuka' ? 'open' : status === 'Ditutup' ? 'closed' : 'soon';
 }
 
-/** Buka dialog satu paket yang sudah dimuat. */
-function openDetail(row) {
+/** Buka dialog satu paket. Permintaan detail menambah penghitung tayang. */
+async function openDetail(row) {
     selectedProc.value = row;
+    const kode = String(row?.number || row?.id || '').trim();
+    if (!kode) return;
+    try {
+        const data = await fetchPublic('pengadaan', 'get', { kode });
+        if (selectedProc.value === row && data) selectedProc.value = data;
+    } catch {
+        /* Dialog tetap memakai baris daftar bila detail gagal dimuat. */
+    }
 }
 
 /** Buka dialog satu pengumuman yang sudah dimuat. */

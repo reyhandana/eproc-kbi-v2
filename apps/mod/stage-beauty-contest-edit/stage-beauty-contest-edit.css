@@ -50,19 +50,19 @@
 }
 
 .module-stage-beauty-contest-edit .sbe-body {
-  padding: 0.75rem 0.9rem;
-  background: var(--drc-surface);
-  border: 1px solid var(--drc-border);
-  border-radius: var(--drc-radius);
-  box-shadow: var(--drc-shadow);
+  padding: 0.15rem 0.1rem 0.25rem;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .module-stage-beauty-contest-edit .sbe-foot {
   display: flex; justify-content: flex-end; gap: 0.5rem;
-  padding: 0.65rem 0.9rem;
-  background: var(--drc-surface);
-  border: 1px solid var(--drc-border);
-  border-radius: var(--drc-radius);
+  padding: 0.75rem 0.1rem 0.1rem;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--drc-border);
+  border-radius: 0;
 }
 
 /* ── Form tahap Pengumuman (stage-pengumuman-edit) ── */

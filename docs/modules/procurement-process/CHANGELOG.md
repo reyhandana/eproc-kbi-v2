@@ -1,5 +1,45 @@
 # CHANGELOG: procurement-process
 
+## 2026-11-10 — kartu alur menempel
+
+### Changed
+- Kartu alur tahap tetap beradius dan tidak selebar penuh sebelum menempel. Saat menempel di atas, kartu melebar tanpa sudut, dengan transisi.
+
+## 2026-11-10 — dialog periode pendaftaran
+
+### Changed
+- Tombol Atur periode di kartu Pendaftaran membuka dialog dua tanggal, bukan form pengumuman penuh.
+
+## 2026-11-10 — penghitung dilihat publikasi
+
+### Added
+- Kartu Publikasi menampilkan jumlah Dilihat. Angka naik saat detail dibuka di portal publik atau oleh penyedia yang masuk.
+
+## 2026-11-10 — tombol ubah pengumuman di kartu
+
+### Changed
+- Tombol Ubah Pengumuman di hero dihapus. Yang di kartu Publikasi tetap, dengan garis tepi.
+
+## 2026-11-10 — ringkasan KPI pengumuman dihilangkan
+
+### Changed
+- Kartu ringkas Pendaftaran dan Tahap di tab Pengumuman dihapus. Periode pendaftaran tetap di kartu Pendaftaran.
+
+## 2026-11-10 — kartu undangan dihilangkan
+
+### Changed
+- Kartu Undangan di tab Pengumuman dihapus. Tombol Kirim Undangan tetap di hero. Daftar penyedia tetap di kartu Pendaftaran.
+
+## 2026-11-10 — kartu undangan kembali
+
+### Changed
+- Kartu Undangan ditampilkan lagi. Kartu Undangan dan Pendaftaran berlatar putih.
+
+## 2026-11-10 — daftar undangan di pendaftaran
+
+### Changed
+- Blok Undangan di tab Pengumuman dihilangkan. Penyedia yang diundang tampil di tabel Pendaftaran dengan status Diundang sampai mereka daftar ulang.
+
 ## 2026-11-10 — publikasi, undangan, dan pendaftaran
 
 ### Changed
