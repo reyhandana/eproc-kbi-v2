@@ -1,3 +1,4 @@
+import { evaluasiPeriode } from './eprocPengumumanGate.js';
 import { errValidate } from './fwUserFacingErrors.js';
 
 /** Pesan pengguna tahap Pengumuman di Detail Paket. */
@@ -83,6 +84,8 @@ export type PengumumanValues = {
     pengumuman_kontak_nama: string | null;
     pengumuman_kontak_email: string | null;
     pengumuman_kontak_telp: string | null;
+    pendaftaran_mulai: Date | null;
+    pendaftaran_batas_akhir: Date | null;
 };
 
 /** Normalisasi isian simpan (draf boleh belum lengkap); periode dan email divalidasi bila terisi. */
@@ -90,6 +93,10 @@ export function parsePengumuman(p: Record<string, unknown>): PengumumanValues {
     const mulai = parseWaktuOpt(p.mulai);
     const batas = parseWaktuOpt(p.batas_akhir);
     validatePeriode(mulai, batas);
+    const daftarMulai = parseWaktuOpt(p.pendaftaran_mulai);
+    const daftarBatas = parseWaktuOpt(p.pendaftaran_batas_akhir);
+    const daftar = evaluasiPeriode(daftarMulai, daftarBatas);
+    if (!daftar.ok) throw errValidate(daftar.alasan ?? PENGUMUMAN_MSG.PERIODE_TERBALIK);
     const email = textOpt(p.kontak_email, 150);
     if (email !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         throw errValidate(PENGUMUMAN_MSG.EMAIL_INVALID);
@@ -102,6 +109,8 @@ export function parsePengumuman(p: Record<string, unknown>): PengumumanValues {
         pengumuman_kontak_nama: textOpt(p.kontak_nama, 150),
         pengumuman_kontak_email: email,
         pengumuman_kontak_telp: textOpt(p.kontak_telp, 40),
+        pendaftaran_mulai: daftarMulai,
+        pendaftaran_batas_akhir: daftarBatas,
     };
 }
 

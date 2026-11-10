@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import { GATE_MSG, pakaiPublikasiEfektif } from './eprocPengumumanGate.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
 import { eprocNotify } from './eprocNotify.js';
 import {
@@ -125,7 +126,22 @@ function toView(p: Record<string, unknown>): Record<string, unknown> {
         diterbitkan_pada: p.pengumuman_diterbitkan_pada,
         ditarik_pada: p.pengumuman_ditarik_pada,
         ditarik_alasan: p.pengumuman_ditarik_alasan,
+        pendaftaran_mulai: p.pendaftaran_mulai ?? null,
+        pendaftaran_batas_akhir: p.pendaftaran_batas_akhir ?? null,
     };
+}
+
+/** Saklar publikasi dan kode metode paket. Kolom baru opsional sampai skrip 488 jalan. */
+async function loadPublikasiPaket(knex: Knex, paketId: string): Promise<{ metodeKode: string; pakai: boolean }> {
+    const has = await knex.schema.hasColumn('paket', 'pakai_publikasi');
+    const row = (await knex('paket as p')
+        .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
+        .where('p.paket_id', paketId)
+        .first('m.metode_kode', ...(has ? (['p.pakai_publikasi'] as const) : []))) as
+        | { metode_kode?: string; pakai_publikasi?: boolean }
+        | undefined;
+    const metodeKode = String(row?.metode_kode ?? '');
+    return { metodeKode, pakai: has ? row?.pakai_publikasi === true : metodeKode === 'tender' };
 }
 
 /** Tampilan pengumuman: data, isian awal, kelengkapan, persyaratan, dokumen, lampiran, hak aksi, pratinjau penyedia. */
@@ -161,6 +177,8 @@ export async function pengumumanGet(knex: Knex, ctx: PgCtx, params: Record<strin
         kontak: p?.pengumuman_kontak_nama ?? p?.pengumuman_kontak_email ?? p?.pengumuman_kontak_telp,
     });
     const berjalan = tahap.paket_tahap_status === 'ongoing';
+    const publikasi = await loadPublikasiPaket(knex, tahap.paket_id);
+    const bolehTerbit = pakaiPublikasiEfektif(publikasi.metodeKode, publikasi.pakai);
     return {
         tahap_status: tahap.paket_tahap_status,
         paket: { judul: paket.paket_judul, status: paket.paket_status },
@@ -177,7 +195,7 @@ export async function pengumumanGet(knex: Knex, ctx: PgCtx, params: Record<strin
         lampiran,
         bisa: {
             ubah: berjalan && bisaDiubah(status),
-            terbitkan: berjalan && p !== null && bisaDiterbitkan(status) && kel.wajib.length === 0,
+            terbitkan: berjalan && bolehTerbit && p !== null && bisaDiterbitkan(status) && kel.wajib.length === 0,
             tarik: berjalan && bisaDitarik(status),
         },
         pratinjau: p
@@ -204,6 +222,10 @@ export async function pengumumanSimpan(knex: Knex, ctx: PgCtx, params: Record<st
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
     const values = parsePengumuman(params);
+    if (!(await knex.schema.hasColumn('paket_pengumuman', 'pendaftaran_mulai'))) {
+        delete values.pendaftaran_mulai;
+        delete values.pendaftaran_batas_akhir;
+    }
     const before = await findPengumuman(knex, tenantId, tahap.paket_tahap_id);
     if (before && !bisaDiubah(before.pengumuman_status)) {
         throw errValidate(PENGUMUMAN_MSG.TERKUNCI);
@@ -248,6 +270,10 @@ export async function pengumumanTerbitkan(knex: Knex, ctx: PgCtx, params: Record
     const tenantId = await instansiOf(knex, ctx, params);
     const tahap = await loadTahap(knex, tenantId, requireUuid(params.paket_tahap_id, PENGUMUMAN_MSG.REQUIRED));
     assertBerjalan(tahap);
+    const publikasi = await loadPublikasiPaket(knex, tahap.paket_id);
+    if (!pakaiPublikasiEfektif(publikasi.metodeKode, publikasi.pakai)) {
+        throw errValidate(GATE_MSG.TERBIT_DITOLAK);
+    }
     const p = await requirePengumuman(knex, tenantId, tahap.paket_tahap_id);
     if (!bisaDiterbitkan(p.pengumuman_status)) {
         throw errValidate(PENGUMUMAN_MSG.SUDAH_TERBIT);

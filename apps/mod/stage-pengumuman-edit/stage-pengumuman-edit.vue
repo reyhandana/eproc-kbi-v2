@@ -85,6 +85,8 @@ function resolvePayload() {
 const paketId = computed(() => String(resolvePayload().paket_id ?? '').trim() || null);
 /** Header paket. */
 const paket = computed(() => data.value?.paket ?? null);
+/** Tender selalu publikasi. Metode lain mengikuti saklar paket. */
+const pakaiPublikasi = computed(() => String(paket.value?.metode_kode || '') === 'tender' || paket.value?.pakai_publikasi === true);
 /** Baris tahap. */
 const tahap = computed(() => data.value?.tahap ?? null);
 /** Detail pengumuman dari layanan bersama (pengumuman, kelengkapan, lampiran, bisa). */
@@ -391,7 +393,7 @@ watch(paketId, () => loadData());
         <footer class="spe-foot">
           <Button label="Tutup" severity="secondary" outlined size="small" @click="closeForm" />
           <Button
-            v-if="tahapBerjalan && bisa.tarik"
+            v-if="pakaiPublikasi && tahapBerjalan && bisa.tarik"
             label="Tarik Pengumuman"
             icon="pi pi-undo"
             severity="danger"
@@ -410,7 +412,7 @@ watch(paketId, () => loadData());
             @click="onSaveDraft"
           />
           <Button
-            v-if="tahapBerjalan && bisa.ubah"
+            v-if="pakaiPublikasi && tahapBerjalan && bisa.ubah"
             :label="status === 'ditarik' ? 'Terbitkan Ulang' : 'Terbitkan'"
             icon="pi pi-send"
             size="small"

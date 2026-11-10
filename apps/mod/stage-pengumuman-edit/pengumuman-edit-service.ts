@@ -42,8 +42,16 @@ export async function pengumumanGet(knex: Knex, ctx: TahapCtx, params: Record<st
     if (!paketId) throw errValidate(SPE_MSG.PAKET_REQUIRED);
     if (!UUID_RE.test(paketId)) throw errValidate(SPE_MSG.PAKET_NOT_FOUND);
 
+    const hasPublikasi = await knex.schema.hasColumn('paket', 'pakai_publikasi');
     const paket = (await knex('paket').where({ paket_id: paketId })
-        .first('paket_id', 'paket_kode', 'paket_judul', 'paket_status', 'metode_id')) as
+        .first(
+            'paket_id',
+            'paket_kode',
+            'paket_judul',
+            'paket_status',
+            'metode_id',
+            ...(hasPublikasi ? (['pakai_publikasi'] as const) : []),
+        )) as
         | Record<string, unknown>
         | undefined;
     if (!paket) throw errValidate(SPE_MSG.PAKET_NOT_FOUND);
@@ -87,6 +95,7 @@ export async function pengumumanGet(knex: Knex, ctx: TahapCtx, params: Record<st
             metode_nama: metode?.metode_nama ?? null,
             metode_kode: metode?.metode_kode ? String(metode.metode_kode) : null,
             metode_id: paket.metode_id ? String(paket.metode_id) : null,
+            pakai_publikasi: paket.pakai_publikasi === true,
         },
         tahap: {
             paket_tahap_id: String(tahapRow.paket_tahap_id),

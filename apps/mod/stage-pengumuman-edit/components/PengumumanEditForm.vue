@@ -9,7 +9,6 @@ import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Textarea from 'primevue/textarea';
 import { useUtils } from '@/composables/useUtils';
-import { needsUndangan } from '../../_shared/eprocPengumumanStageConfig.js';
 
 const props = defineProps({
   /** Baris tahap aktif (paket_tahap_*). */
@@ -29,8 +28,10 @@ const { formatDate } = useUtils();
 
 /** Kode metode paket (fallback: tender). */
 const metodeKode = computed(() => String(props.paket?.metode_kode || 'tender'));
-/** Metode berbasis undangan → tampilkan petunjuk Kirim Undangan. */
-const showUndangan = computed(() => needsUndangan(metodeKode.value));
+/** Tender selalu publikasi. Metode lain mengikuti saklar paket. */
+const pakaiPublikasi = computed(() => metodeKode.value === 'tender' || props.paket?.pakai_publikasi === true);
+/** Bukan tender → petunjuk kirim undangan. */
+const showUndangan = computed(() => metodeKode.value !== 'tender');
 
 /** State isian form (sesuai kolom paket_pengumuman). */
 const form = reactive({
@@ -41,6 +42,8 @@ const form = reactive({
   kontak_nama: '',
   kontak_email: '',
   kontak_telp: '',
+  pendaftaran_mulai: null,
+  pendaftaran_batas_akhir: null,
 });
 
 /** Tanggal ISO/DB → Date atau null. */
@@ -60,6 +63,8 @@ function seedForm() {
   form.kontak_nama = String(props.pengumuman?.kontak_nama || '');
   form.kontak_email = String(props.pengumuman?.kontak_email || '');
   form.kontak_telp = String(props.pengumuman?.kontak_telp || '');
+  form.pendaftaran_mulai = toDate(src.pendaftaran_mulai);
+  form.pendaftaran_batas_akhir = toDate(src.pendaftaran_batas_akhir);
 }
 
 watch(
@@ -79,6 +84,8 @@ function toPayload() {
     kontak_nama: form.kontak_nama,
     kontak_email: form.kontak_email,
     kontak_telp: form.kontak_telp,
+    pendaftaran_mulai: form.pendaftaran_mulai ? form.pendaftaran_mulai.toISOString() : '',
+    pendaftaran_batas_akhir: form.pendaftaran_batas_akhir ? form.pendaftaran_batas_akhir.toISOString() : '',
   };
 }
 
@@ -93,7 +100,7 @@ defineExpose({ toPayload });
 <template>
   <div class="pp-pg">
     <!-- Isian resmi pengumuman -->
-    <section class="pp-pg-card">
+    <section v-if="pakaiPublikasi" class="pp-pg-card">
       <header class="pp-pg-card-head">
         <h3><i class="pi pi-megaphone" aria-hidden="true"></i>Informasi Pengumuman</h3>
         <span v-if="pengumuman?.nomor" class="pp-pg-pill pp-pg-pill--accent">{{ pengumuman.nomor }}</span>
@@ -121,7 +128,7 @@ defineExpose({ toPayload });
     </section>
 
     <!-- Kontak -->
-    <section class="pp-pg-card">
+    <section v-if="pakaiPublikasi" class="pp-pg-card">
       <header class="pp-pg-card-head">
         <h3><i class="pi pi-phone" aria-hidden="true"></i>Narahubung</h3>
         <span class="pp-pg-muted">Opsional · tampil bagi penyedia</span>
@@ -138,6 +145,22 @@ defineExpose({ toPayload });
         <label class="pp-pg-field">
           <span>Telepon</span>
           <InputText v-model="form.kontak_telp" size="small" class="w-full" maxlength="40" :disabled="readonly" />
+        </label>
+      </div>
+    </section>
+
+    <section class="pp-pg-card">
+      <header class="pp-pg-card-head">
+        <h3><i class="pi pi-calendar" aria-hidden="true"></i>Periode pendaftaran</h3>
+      </header>
+      <div class="pp-pg-form">
+        <label class="pp-pg-field">
+          <span>Mulai pendaftaran</span>
+          <DatePicker v-model="form.pendaftaran_mulai" show-time hour-format="24" date-format="dd/mm/yy" size="small" class="w-full" show-icon :disabled="readonly" />
+        </label>
+        <label class="pp-pg-field">
+          <span>Batas akhir pendaftaran</span>
+          <DatePicker v-model="form.pendaftaran_batas_akhir" show-time hour-format="24" date-format="dd/mm/yy" size="small" class="w-full" show-icon :disabled="readonly" />
         </label>
       </div>
     </section>
