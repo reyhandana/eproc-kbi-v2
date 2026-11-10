@@ -15,6 +15,7 @@ import MultiSelect from 'primevue/multiselect';
 import ProgressSpinner from 'primevue/progressspinner';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
+import ToggleSwitch from 'primevue/toggleswitch';
 import Tag from 'primevue/tag';
 import AppPageAlert from '@/components/ui/AppPageAlert.vue';
 import { useApi } from '@/composables/useApi';
@@ -162,6 +163,8 @@ const form = reactive({
   tgl_selesai: null,
   tgl_publish: null,
   aanwijzing_batas: null,
+  /** Saklar publikasi. Tender selalu true. */
+  pakai_publikasi: false,
 });
 
 /** Tanggal pembuatan (UI; draft baru = hari ini). */
@@ -627,13 +630,15 @@ function iconForMetode(kode) {
 /** Pilih metode dari kartu (Informasi Paket); muat persyaratan (+ jadwal bila kosong). */
 async function pilihMetode(metodeId) {
   if (!editable.value) return;
+  const prevKode = metodeOptions.value.find((o) => String(o.value) === String(form.metode_id ?? ''))?.kode;
   const next = metodeId || null;
   const changed = String(form.metode_id ?? '') !== String(next ?? '');
   form.metode_id = next;
+  const kode = metodeOptions.value.find((o) => String(o.value) === String(next ?? ''))?.kode;
+  if (kode === 'tender') form.pakai_publikasi = true;
+  else if (prevKode === 'tender') form.pakai_publikasi = false;
   // Sesuaikan jumlah vendor undangan dengan aturan metode baru.
-  const mode = resolveVendorInviteMode(
-    metodeOptions.value.find((o) => String(o.value) === String(next ?? ''))?.kode,
-  );
+  const mode = resolveVendorInviteMode(kode);
   const before = (vendorIds.value ?? []).length;
   vendorIds.value = clampVendorIds(vendorIds.value, mode);
   if (before > vendorIds.value.length && mode === 'single') {
@@ -1786,6 +1791,9 @@ async function applyBundle(b) {
   if (form.proc_req_pola === 'rup_langsung') form.proc_req_pola = 'pr_langsung';
   if (!PRIORITAS_OPTIONS.includes(form.proc_req_prioritas)) form.proc_req_prioritas = 'Sedang';
   if (form.struktur_lingkup !== 'multi') form.struktur_lingkup = 'satu';
+  const metodeKode = metodeOptions.value.find((o) => String(o.value) === String(form.metode_id ?? ''))?.kode;
+  if (metodeKode === 'tender') form.pakai_publikasi = true;
+  else form.pakai_publikasi = b.pakai_publikasi === true;
   form.pagu = b.pagu != null ? Number(b.pagu) : null;
   form.tkdn = b.tkdn != null ? Number(b.tkdn) : null;
   form.tgl_mulai = fromIso(b.tgl_mulai);
@@ -2678,6 +2686,11 @@ onMounted(boot);
                     </span>
                     <span class="bp-mode-radio" aria-hidden="true"></span>
                   </button>
+                </div>
+                <div v-if="metodeKodeAktif && metodeKodeAktif !== 'tender'" class="bp-publikasi-switch">
+                  <ToggleSwitch v-model="form.pakai_publikasi" :disabled="!editable" input-id="pakai-publikasi" />
+                  <label for="pakai-publikasi">Gunakan publikasi pengumuman</label>
+                  <p>Undangan tetap dikirim. Publikasikan juga bila penyedia di luar undangan perlu melihat pengumuman.</p>
                 </div>
               </div>
               <div v-if="showStrukturPengadaan" class="bp-field bp-struktur-field">

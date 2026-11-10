@@ -289,6 +289,21 @@
   margin-bottom: 1rem;
 }
 
+.module-procurement-paket-edit .bp-publikasi-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.module-procurement-paket-edit .bp-publikasi-switch p {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--drc-text-muted, var(--p-text-muted-color));
+  font-size: 0.85rem;
+}
+
 /* Kartu metode / struktur: lebar tetap, tidak meregang full-width. */
 .module-procurement-paket-edit .bp-metode-grid,
 .module-procurement-paket-edit .bp-struktur-grid {

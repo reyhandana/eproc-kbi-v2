@@ -10,6 +10,7 @@ import { startApproval } from './eprocApproval.js';
 import { writeAudit } from './eprocAudit.js';
 import { listMdItemPicklist } from './eprocMdItemService.js';
 import { MD_TABLE } from './eprocMdHelpers.js';
+import { alasanUbahSaklar, pakaiPublikasiEfektif } from './eprocPengumumanGate.js';
 import { isPlanItemSiap, PLAN_ITEM_STATUSES_SIAP } from './eprocPlanApproval.js';
 import {
     loadProcReqAktivitas,
@@ -255,7 +256,9 @@ function reraiseDb(err: unknown): never {
 
 /** Ambil header paket (bentuk API proc_req_*) atau 422. */
 async function fetchProcReq(knex: Knex, instansiId: string, id: string): Promise<Record<string, unknown>> {
-    const row = await knex('paket as p').where({ 'p.paket_id': id, 'p.instansi_id': instansiId }).first(PAKET_HDR_SELECT as unknown as string[]);
+    const cols = [...PAKET_HDR_SELECT];
+    if (await knex.schema.hasColumn('paket', 'pakai_publikasi')) cols.push('pakai_publikasi');
+    const row = await knex('paket as p').where({ 'p.paket_id': id, 'p.instansi_id': instansiId }).first(cols as unknown as string[]);
     if (!row) {
         throw errValidate(PROC_REQ_MSG.NOT_FOUND);
     }
@@ -1223,6 +1226,8 @@ export async function procReqGet(knex: Knex, ctx: Ctx, params: Params) {
     return {
         ...row,
         metode_nama: (metode as { metode_nama?: string } | null)?.metode_nama ?? null,
+        metode_kode: (metode as { metode_kode?: string } | null)?.metode_kode ?? null,
+        pakai_publikasi: row.pakai_publikasi === true,
         jenis_pengadaan_nama: (jenis as { jenis_pengadaan_nama?: string } | null)?.jenis_pengadaan_nama ?? null,
         unit_nama: (org as { organisasi_nama?: string } | null)?.organisasi_nama ?? null,
         items: itemsOut,
@@ -1295,8 +1300,35 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
     const items = parseItems(params.items);
 
     const metodeId = parseOptionalUuid(params.metode_id);
-    if (metodeId && !(await knex(MD_TABLE.metode).where({ metode_id: metodeId, instansi_id: instansiId }).first())) {
+    const metodeRow = metodeId
+        ? ((await knex(MD_TABLE.metode).where({ metode_id: metodeId, instansi_id: instansiId }).first('metode_kode')) as
+              | { metode_kode?: string }
+              | undefined)
+        : undefined;
+    if (metodeId && !metodeRow) {
         throw errValidate(PROC_REQ_MSG.METODE_REQUIRED);
+    }
+    const metodeKode = String(metodeRow?.metode_kode ?? '');
+    const nilaiKlien = params.pakai_publikasi === true || params.pakai_publikasi === 'true' || params.pakai_publikasi === 1;
+    const pakai = pakaiPublikasiEfektif(metodeKode, nilaiKlien);
+    if (existing && (await knex.schema.hasColumn('paket', 'pakai_publikasi'))) {
+        const tahapPeng = (await knex('paket_tahap as t')
+            .leftJoin(`${MD_TABLE.tahap} as mt`, 'mt.tahap_id', 't.tahap_id')
+            .where('t.paket_id', String(existing.proc_req_id))
+            .whereRaw(`LOWER(COALESCE(mt.tahap_kode, '')) = 'pengumuman'`)
+            .first('t.paket_tahap_status')) as { paket_tahap_status?: string } | undefined;
+        const peng = (await knex('paket_pengumuman').where({ paket_id: String(existing.proc_req_id) }).first('pengumuman_status', 'pengumuman_diterbitkan_pada')) as
+            | { pengumuman_status?: string; pengumuman_diterbitkan_pada?: unknown }
+            | undefined;
+        const alasan = alasanUbahSaklar({
+            metodeKode,
+            nilaiLama: existing.pakai_publikasi === true,
+            nilaiBaru: nilaiKlien,
+            tahapStatus: tahapPeng?.paket_tahap_status ?? null,
+            pengumumanStatus: peng?.pengumuman_status ?? null,
+            diterbitkanPada: peng?.pengumuman_diterbitkan_pada ?? null,
+        });
+        if (alasan) throw errValidate(alasan);
     }
     const org = await resolveOrganisasi(knex, ctx, instansiId, params);
     const tahun =
@@ -1346,6 +1378,9 @@ async function saveProcReq(knex: Knex, ctx: Ctx, params: Params, mode: 'insert' 
         updated_by: ctx.userId,
         updated_at: knex.fn.now(),
     };
+    if (await knex.schema.hasColumn('paket', 'pakai_publikasi')) {
+        header.pakai_publikasi = pakai;
+    }
     stampPaketWorkContext(header, work);
     // Struktur ruang lingkup (satu | multi) — kolom opsional skrip 280.
     const strukturLingkup =
