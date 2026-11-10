@@ -6,9 +6,9 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Message from 'primevue/message';
+import Column from 'primevue/column';
+import DataTable from 'primevue/datatable';
 import ProgressSpinner from 'primevue/progressspinner';
-import SelectButton from 'primevue/selectbutton';
-import Select from 'primevue/select';
 import { useApi } from '@/composables/useApi';
 import { useSwal } from '@/composables/useSwal';
 import { useToast } from '@/composables/useToast';
@@ -45,11 +45,6 @@ const STEPS = [
   { title: 'Pakta Integritas', sub: 'Pernyataan digital', icon: 'pi pi-shield' },
   { title: 'Konfirmasi', sub: 'Tinjau & kirim', icon: 'pi pi-check-square' },
 ];
-/** Opsi sumber berkas (pernyataan = checkbox terpisah, bukan tab). */
-const JENIS_OPTIONS = [
-  { label: 'Unggah berkas', value: 'upload' },
-  { label: 'Dokumen profil', value: 'profil' },
-];
 
 // ============================================================
 // STATE
@@ -72,6 +67,8 @@ const paktaBasah = reactive({ url: '', nama: '', uploading: false, error: '' });
 /** Sedang mengirim + galat kirim (tampil di halaman, bukan toast). */
 const submitting = ref(false);
 const submitError = ref('');
+/** Dialog tabel dokumen profil untuk satu persyaratan. */
+const dokDlg = reactive({ visible: false, persyaratan: null });
 /** Persyaratan yang sedang dipratinjau. */
 const selectedReqId = ref('');
 /** Berkas pakta yang sedang dipratinjau: draft PDF atau scan basah. */
@@ -145,6 +142,8 @@ const previewPakta = computed(() => {
 });
 /** Sumber pratinjau sesuai langkah aktif. */
 const previewAktif = computed(() => (step.value === 2 ? previewPakta.value : previewPersyaratan.value));
+/** Baris tabel dokumen profil di dialog. */
+const dokDlgRows = computed(() => (dokDlg.persyaratan ? profilOptionsFor(dokDlg.persyaratan) : []));
 
 // ============================================================
 // HELPERS
@@ -257,6 +256,8 @@ async function unggah(p, file) {
   e.error = '';
   try {
     const res = unwrap(await moduleWithFiles(props.moduleId, 'apply', 'dokumen_upload', { paket_id: props.paketId }, { file }));
+    e.jenis = 'upload';
+    e.vendor_dokumen_id = '';
     e.url = String(res?.url ?? '');
     e.nama = file.name;
     pilihPersyaratan(p);
@@ -270,27 +271,32 @@ async function unggah(p, file) {
 /** Hapus berkas terpilih pada entri. */
 function lepas(p) {
   const e = entries[p.paket_persyaratan_id];
-  e.url = '';
-  e.nama = '';
-  syncPernyataanEntri(e);
-}
-
-/** Ganti sumber berkas: bersihkan unggah/profil. */
-function gantiJenis(p) {
-  const e = entries[p.paket_persyaratan_id];
-  if (e.jenis !== 'upload' && e.jenis !== 'profil') e.jenis = 'upload';
+  e.jenis = 'upload';
   e.url = '';
   e.nama = '';
   e.vendor_dokumen_id = '';
-  e.error = '';
   syncPernyataanEntri(e);
-  pilihPersyaratan(p);
 }
 
-/** Profil dipilih/dihapus — reset pernyataan bila kosong. */
-function onProfilChange(p) {
-  syncPernyataanEntri(entries[p.paket_persyaratan_id]);
+/** Buka dialog tabel dokumen profil untuk persyaratan ini. */
+function bukaDokumenProfil(p) {
   pilihPersyaratan(p);
+  dokDlg.persyaratan = p;
+  dokDlg.visible = true;
+}
+
+/** Pakai satu baris dokumen profil dan tutup dialog. */
+function pilihDariProfil(opt) {
+  const p = dokDlg.persyaratan;
+  if (!p || !opt) return;
+  const e = entries[p.paket_persyaratan_id];
+  e.jenis = 'profil';
+  e.url = '';
+  e.vendor_dokumen_id = opt.vendor_dokumen_id;
+  e.nama = opt.label;
+  e.error = '';
+  pilihPersyaratan(p);
+  dokDlg.visible = false;
 }
 
 /** Pindah langkah. */
@@ -512,32 +518,6 @@ onMounted(load);
               <div class="aw-doc-main">
                 <strong>{{ p.nama }}<span v-if="p.wajib" class="aw-req"> *</span></strong>
                 <small>{{ entries[p.paket_persyaratan_id].nama || 'PDF, gambar, Word, atau Excel · maks. 10 MB' }}</small>
-                <div class="aw-doc-extra">
-                  <SelectButton
-                    v-model="entries[p.paket_persyaratan_id].jenis"
-                    :options="JENIS_OPTIONS"
-                    option-label="label"
-                    option-value="value"
-                    :allow-empty="false"
-                    size="small"
-                    :aria-label="`Cara memenuhi ${p.nama}`"
-                    @update:model-value="gantiJenis(p)"
-                  />
-                  <Select
-                    v-if="entries[p.paket_persyaratan_id].jenis === 'profil'"
-                    v-model="entries[p.paket_persyaratan_id].vendor_dokumen_id"
-                    :options="profilOptionsFor(p)"
-                    option-label="label"
-                    option-value="value"
-                    filter
-                    show-clear
-                    size="small"
-                    placeholder="Pilih dokumen dari profil"
-                    class="aw-profil"
-                    :aria-label="`Dokumen profil untuk ${p.nama}`"
-                    @update:model-value="onProfilChange(p)"
-                  />
-                </div>
                 <label class="aw-check aw-check--slim" :class="{ 'aw-check--off': !punyaDokumen(entries[p.paket_persyaratan_id]) }">
                   <Checkbox
                     v-model="entries[p.paket_persyaratan_id].pernyataan"
@@ -549,17 +529,26 @@ onMounted(load);
                 </label>
                 <small v-if="entries[p.paket_persyaratan_id].error" class="aw-error" role="alert">{{ entries[p.paket_persyaratan_id].error }}</small>
               </div>
-              <label v-if="entries[p.paket_persyaratan_id].jenis === 'upload'" class="aw-pick">
-                <input
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
-                  :disabled="entries[p.paket_persyaratan_id].uploading"
-                  :aria-label="`Pilih berkas ${p.nama}`"
-                  @change="onPilihBerkas(p, $event)"
+              <div class="aw-doc-actions" @click.stop>
+                <label class="aw-pick">
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+                    :disabled="entries[p.paket_persyaratan_id].uploading"
+                    :aria-label="`Unggah berkas ${p.nama}`"
+                    @change="onPilihBerkas(p, $event)"
+                  />
+                  <span><i class="pi pi-upload" aria-hidden="true"></i>{{ entries[p.paket_persyaratan_id].uploading ? 'Mengunggah…' : 'Unggah berkas' }}</span>
+                </label>
+                <Button
+                  label="Dokumen profil"
+                  icon="pi pi-folder-open"
+                  size="small"
+                  severity="secondary"
+                  outlined
+                  @click="bukaDokumenProfil(p)"
                 />
-                <span><i class="pi pi-upload" aria-hidden="true"></i>{{ entries[p.paket_persyaratan_id].uploading ? 'Mengunggah…' : entries[p.paket_persyaratan_id].url ? 'Ganti Berkas' : 'Pilih Berkas' }}</span>
-              </label>
-              <button v-else-if="entries[p.paket_persyaratan_id].url" type="button" class="aw-pick aw-pick--ghost" @click="lepas(p)">Hapus</button>
+              </div>
             </article>
           </div>
 
@@ -684,6 +673,27 @@ onMounted(load);
           </a>
         </aside>
       </div>
+
+      <AppModalDialog
+        v-model:visible="dokDlg.visible"
+        variant="primary"
+        icon="pi pi-folder-open"
+        :title="dokDlg.persyaratan ? dokDlg.persyaratan.nama : 'Dokumen profil'"
+        subtitle="Pilih dokumen dari profil perusahaan"
+        size="form"
+      >
+        <DataTable :value="dokDlgRows" size="small" striped-rows data-key="vendor_dokumen_id">
+          <Column field="label" header="Dokumen" />
+          <Column header="" style="width: 8rem">
+            <template #body="{ data: row }">
+              <Button label="Pilih" size="small" @click="pilihDariProfil(row)" />
+            </template>
+          </Column>
+          <template #empty>
+            <span>Tidak ada dokumen profil yang relevan dan masih berlaku.</span>
+          </template>
+        </DataTable>
+      </AppModalDialog>
     </template>
   </div>
 </template>

@@ -7,6 +7,7 @@
 - Langkah pengumuman memakai centang baca. Persyaratan tampil sebagai baris berkas **Pilih Berkas**. Konfirmasi menandai tiap butir Lengkap atau Belum lengkap.
 - Pakta tetap unduh PDF sistem lalu unggah scan tandatangan basah.
 - Langkah Persyaratan dan Pakta Integritas menampilkan pratinjau berkas di samping daftar.
+- Dokumen profil dibuka lewat tombol, lalu dialog berisi tabel dokumen.
 
 ## 2026-11-03
 
