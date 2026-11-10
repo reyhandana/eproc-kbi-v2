@@ -72,26 +72,20 @@ export function closeChecklistItems() {
 export function evaluateCloseChecklist(ringkas) {
   const peng = ringkas?.pengumuman ?? null;
   const und = ringkas?.undangan ?? null;
+  const daftar = ringkas?.pendaftaran ?? null;
   const kode = String(ringkas?.paket?.metode_kode ?? '');
-  const undanganMode = needsUndangan(kode);
-  const adaPeng = Boolean(peng?.ada);
-  const diterbitkan = String(peng?.status ?? '') === 'diterbitkan';
-  const punyaVendor = Number(und?.total ?? 0) > 0;
-  const emailTerkirim = Number(und?.terkirim ?? 0) > 0;
-
-  if (undanganMode) {
-    return closeChecklistItems().map((it) => {
-      if (it.id === 'info') return { ...it, label: 'Daftar vendor tujuan tersedia', done: punyaVendor };
-      if (it.id === 'tayang') return { ...it, label: 'Undangan email sudah dikirim', done: emailTerkirim };
-      return { ...it, label: 'Status pengiriman tercatat', done: emailTerkirim };
-    });
+  const pakai = ringkas?.blok ? Boolean(ringkas.blok.publikasi) : kode === 'tender' || ringkas?.paket?.pakai_publikasi === true;
+  const undangan = ringkas?.blok ? Boolean(ringkas.blok.undangan) : Boolean(kode) && kode !== 'tender';
+  const items = [
+    { id: 'periode', label: 'Periode pendaftaran terisi', done: Boolean(daftar?.mulai && daftar?.batas_akhir) },
+  ];
+  if (pakai) {
+    items.push({ id: 'terbit', label: 'Pengumuman diterbitkan', done: String(peng?.status ?? '') === 'diterbitkan' });
   }
-
-  return closeChecklistItems().map((it) => {
-    if (it.id === 'info') return { ...it, done: adaPeng };
-    if (it.id === 'tayang') return { ...it, done: diterbitkan };
-    return { ...it, done: diterbitkan };
-  });
+  if (undangan) {
+    items.push({ id: 'undangan', label: 'Undangan terkirim', done: Number(und?.terkirim ?? 0) > 0 });
+  }
+  return items;
 }
 
 /**

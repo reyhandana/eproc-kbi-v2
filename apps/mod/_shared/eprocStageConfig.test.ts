@@ -15,14 +15,27 @@ test('aanwijzing: tanpa jadwal item wajib belum terpenuhi', () => {
     assert.equal(items.find((i) => i.id === 'jadwal')?.done, false);
 });
 
-test('pengumuman tender: semua item butuh pengumuman diterbitkan', () => {
-    const belum = evalPengumuman({ pengumuman: { ada: true, status: 'draf' }, paket: { metode_kode: 'tender' } });
-    assert.equal(belum.filter((i) => i.done).length, 1);
-    const terbit = evalPengumuman({ pengumuman: { ada: true, status: 'diterbitkan' }, paket: { metode_kode: 'tender' } });
+test('pengumuman tender: periode dan terbit terpisah', () => {
+    const belum = evalPengumuman({
+        pengumuman: { ada: true, status: 'draf' },
+        pendaftaran: { mulai: '2026-10-01', batas_akhir: '2026-10-10' },
+        paket: { metode_kode: 'tender' },
+    });
+    assert.deepEqual(belum.map((i) => i.done), [true, false]);
+    const terbit = evalPengumuman({
+        pengumuman: { ada: true, status: 'diterbitkan' },
+        pendaftaran: { mulai: '2026-10-01', batas_akhir: '2026-10-10' },
+        paket: { metode_kode: 'tender' },
+    });
     assert.ok(terbit.every((i) => i.done));
 });
 
-test('pengumuman terbatas: butuh vendor dan email terkirim', () => {
-    const items = evalPengumuman({ undangan: { total: 2, terkirim: 0 }, paket: { metode_kode: 'tender-terbatas' } });
-    assert.deepEqual(items.map((i) => i.done), [true, false, false]);
+test('pengumuman terbatas: periode dan undangan terkirim', () => {
+    const items = evalPengumuman({
+        undangan: { total: 2, terkirim: 0 },
+        pendaftaran: { mulai: null, batas_akhir: null },
+        paket: { metode_kode: 'tender-terbatas', pakai_publikasi: false },
+    });
+    assert.deepEqual(items.map((i) => i.id), ['periode', 'undangan']);
+    assert.deepEqual(items.map((i) => i.done), [false, false]);
 });

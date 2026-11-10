@@ -14,13 +14,8 @@ import { useStagePengumumanEdit } from '@/composables/useStagePengumumanEdit';
 import { useStagePengumumanEmail } from '@/composables/useStagePengumumanEmail';
 import { useToast } from '@/composables/useToast';
 import { useUtils } from '@/composables/useUtils';
-import {
-  METODE_LABEL,
-  closeFormTitle,
-  evaluateCloseChecklist,
-  needsPengumumanPublik,
-  needsUndangan,
-} from '../../../_shared/eprocPengumumanStageConfig.js';
+import { useVendorProfileView } from '@/composables/useVendorProfileView';
+import { METODE_LABEL, closeFormTitle, evaluateCloseChecklist } from '../../../_shared/eprocPengumumanStageConfig.js';
 import TahapAktualDialog from '../TahapAktualDialog.vue';
 import TahapSummaryAction from '../TahapSummaryAction.vue';
 import TahapTutupDialog from '../TahapTutupDialog.vue';
@@ -45,6 +40,7 @@ const { module } = useApi();
 const { can } = useRbac(MODULE_ID);
 const { openStagePengumumanEdit } = useStagePengumumanEdit(MODULE_ID);
 const { openStagePengumumanEmail } = useStagePengumumanEmail(MODULE_ID);
+const { openVendorProfileView } = useVendorProfileView(MODULE_ID);
 const toast = useToast();
 const { formatDate, formatUserFacingError } = useUtils();
 
@@ -57,15 +53,25 @@ const loadError = ref('');
 /** Kode metode. */
 const metodeKode = computed(() => String(ringkas.value?.paket?.metode_kode || props.paket?.metode_kode || 'tender'));
 const metodeLabel = computed(() => METODE_LABEL[metodeKode.value] || ringkas.value?.paket?.metode_nama || props.paket?.metode_nama || '—');
-/** Terbatas / penunjukan → email + list vendor. */
-const showUndangan = computed(() => needsUndangan(metodeKode.value));
-/** Tender umum → UI publikasi pengumuman. */
-const showPengumuman = computed(() => needsPengumumanPublik(metodeKode.value));
-/** Pengumuman + undangan + aksi. */
+/** Blok yang tampil menurut metode dan saklar publikasi. */
+const blok = computed(() => ringkas.value?.blok ?? { publikasi: metodeKode.value === 'tender', undangan: metodeKode.value !== 'tender', pendaftaran: true });
+const showUndangan = computed(() => blok.value.undangan === true);
+const showPengumuman = computed(() => blok.value.publikasi === true);
+/** Pengumuman + undangan + pendaftaran + aksi. */
 const peng = computed(() => ringkas.value?.pengumuman ?? null);
 const undangan = computed(() => ringkas.value?.undangan ?? { total: 0, terkirim: 0, belum: 0, items: [] });
+const pendaftaran = computed(() => ringkas.value?.pendaftaran ?? { mulai: null, batas_akhir: null, pintu: null });
+const pendaftar = computed(() => (Array.isArray(ringkas.value?.pendaftar) ? ringkas.value.pendaftar : []));
 const aksi = computed(() => ringkas.value?.aksi ?? {});
 const tahapStatus = computed(() => String(ringkas.value?.tahap?.status || props.tahap?.status || 'pending'));
+/** Teks pintu pendaftaran untuk panitia. */
+const pintuLabel = computed(() => pendaftaran.value?.pintu || (tahapStatus.value === 'ongoing' ? 'Sedang menerima pendaftaran' : 'Pendaftaran belum dibuka'));
+/** Dialog pratinjau berkas pendaftar. */
+const showDokumen = ref(false);
+const dokumenLoading = ref(false);
+const dokumenItems = ref([]);
+const dokumenId = ref('');
+const dokumenAktif = computed(() => dokumenItems.value.find((d) => d.id === dokumenId.value) || null);
 
 /** Hak tombol (RBAC + server). */
 const canOpenBtn = computed(() => aksi.value.can_open && can('tahap_buka'));
@@ -143,6 +149,33 @@ function openEdit() {
 /** Buka modal kirim undangan/email. */
 function openEmail() {
   openStagePengumumanEmail(paketPayload());
+}
+
+/** Buka profil penyedia di tab sendiri. */
+function openProfil(row) {
+  openVendorProfileView(row);
+}
+
+/** Muat berkas pendaftaran lalu buka pratinjau. */
+async function openDokumen(row) {
+  dokumenItems.value = [];
+  dokumenId.value = '';
+  showDokumen.value = true;
+  dokumenLoading.value = true;
+  try {
+    const res = await module(MODULE_ID, 'pengumuman', 'pendaftar_dokumen', {
+      paket_id: props.paket?.paket_id,
+      paket_apply_id: row.paket_apply_id,
+    });
+    const list = res?.result?.result ?? res?.result ?? [];
+    dokumenItems.value = Array.isArray(list) ? list : [];
+    dokumenId.value = dokumenItems.value[0]?.id || '';
+  } catch (e) {
+    toast.error(formatUserFacingError(e));
+    showDokumen.value = false;
+  } finally {
+    dokumenLoading.value = false;
+  }
 }
 
 /** Muat ulang ringkas setelah modal form/email ditutup. */
@@ -246,42 +279,23 @@ onUnmounted(() => {
         Sebelum menutup tahap: {{ aksi.close_blockers.join(' ') }}
       </Message>
 
-      <!-- KPI: tender = publikasi; terbatas/langsung = undangan -->
-      <section class="pp-pg-info-kpi" :aria-label="showPengumuman ? 'Status pengumuman' : 'Status undangan'">
-        <template v-if="showPengumuman">
-          <article>
-            <span class="pp-pg-info-eyebrow">Status tayang</span>
-            <strong>{{ peng?.sedang_tayang ? 'Tayang' : (peng?.status_label || '—') }}</strong>
-            <span class="pp-pg-info-muted">{{ peng?.diterbitkan_pada ? `Sejak ${tgl(peng.diterbitkan_pada, 'DM3Y_JAM')}` : 'Belum diterbitkan' }}</span>
-          </article>
-          <article>
-            <span class="pp-pg-info-eyebrow">Periode</span>
-            <strong>{{ tgl(peng?.mulai) }} – {{ tgl(peng?.batas_akhir) }}</strong>
-            <span class="pp-pg-info-muted">Jadwal tahap {{ tgl(tahap.mulai) }} – {{ tgl(tahap.selesai) }}</span>
-          </article>
-          <article>
-            <span class="pp-pg-info-eyebrow">Mode</span>
-            <strong>Publikasi terbuka</strong>
-            <span class="pp-pg-info-muted">Tanpa undangan khusus</span>
-          </article>
-        </template>
-        <template v-else>
-          <article>
-            <span class="pp-pg-info-eyebrow">Vendor paket</span>
-            <strong>{{ undangan.total }}</strong>
-            <span class="pp-pg-info-muted">Penyedia tujuan undangan</span>
-          </article>
-          <article>
-            <span class="pp-pg-info-eyebrow">Email terkirim</span>
-            <strong>{{ undangan.terkirim }} / {{ undangan.total }}</strong>
-            <span class="pp-pg-info-muted">{{ undangan.belum }} belum dikirim</span>
-          </article>
-          <article>
-            <span class="pp-pg-info-eyebrow">Jadwal tahap</span>
-            <strong>{{ tgl(tahap.mulai) }} – {{ tgl(tahap.selesai) }}</strong>
-            <span class="pp-pg-info-muted">Rencana</span>
-          </article>
-        </template>
+      <!-- KPI ringkas tahap -->
+      <section class="pp-pg-info-kpi" aria-label="Status pengumuman">
+        <article v-if="showPengumuman">
+          <span class="pp-pg-info-eyebrow">Status tayang</span>
+          <strong>{{ peng?.sedang_tayang ? 'Tayang' : (peng?.status_label || '—') }}</strong>
+          <span class="pp-pg-info-muted">{{ peng?.diterbitkan_pada ? `Sejak ${tgl(peng.diterbitkan_pada, 'DM3Y_JAM')}` : 'Belum diterbitkan' }}</span>
+        </article>
+        <article v-if="showUndangan">
+          <span class="pp-pg-info-eyebrow">Email terkirim</span>
+          <strong>{{ undangan.terkirim }} / {{ undangan.total }}</strong>
+          <span class="pp-pg-info-muted">{{ undangan.belum }} belum dikirim</span>
+        </article>
+        <article>
+          <span class="pp-pg-info-eyebrow">Pendaftaran</span>
+          <strong>{{ tgl(pendaftaran.mulai) }} – {{ tgl(pendaftaran.batas_akhir) }}</strong>
+          <span class="pp-pg-info-muted">{{ pintuLabel }}</span>
+        </article>
         <article>
           <span class="pp-pg-info-eyebrow">Tahap</span>
           <strong>{{ tahapStatus === 'ongoing' ? 'Berjalan' : tahapStatus === 'closed' ? 'Selesai' : tahapStatus === 'skipped' ? 'Dilewati' : 'Belum dibuka' }}</strong>
@@ -292,10 +306,23 @@ onUnmounted(() => {
         </article>
       </section>
 
-      <!-- Daftar vendor (hanya terbatas / penunjukan) -->
+      <section v-if="showPengumuman" class="pp-pg-info-card">
+        <header class="pp-pg-info-card-head">
+          <h4>Publikasi</h4>
+          <Button label="Ubah Pengumuman" icon="pi pi-pencil" size="small" text @click="openEdit" />
+        </header>
+        <p v-if="!peng?.ada" class="pp-pg-info-empty">Belum ada materi pengumuman.</p>
+        <dl v-else class="pp-pg-info-dl">
+          <div><dt>Status</dt><dd>{{ peng.status_label || '—' }}</dd></div>
+          <div><dt>Nomor</dt><dd>{{ peng.nomor || '—' }}</dd></div>
+          <div><dt>Judul</dt><dd>{{ peng.judul || '—' }}</dd></div>
+          <div><dt>Periode tayang</dt><dd>{{ tgl(peng.mulai) }} – {{ tgl(peng.batas_akhir) }}</dd></div>
+        </dl>
+      </section>
+
       <section v-if="showUndangan" class="pp-pg-info-card">
         <header class="pp-pg-info-card-head">
-          <h4>Daftar vendor</h4>
+          <h4>Undangan</h4>
           <Button label="Kirim Undangan" icon="pi pi-envelope" size="small" text @click="openEmail" />
         </header>
         <div v-if="!undangan.total" class="pp-pg-info-empty">
@@ -327,6 +354,37 @@ onUnmounted(() => {
           +{{ undangan.total - undangan.items.length }} vendor lainnya — buka Kirim Undangan untuk daftar lengkap
         </p>
       </section>
+
+      <section class="pp-pg-info-card">
+        <header class="pp-pg-info-card-head">
+          <h4>Pendaftaran</h4>
+          <Button label="Atur periode" icon="pi pi-calendar" size="small" text @click="openEdit" />
+        </header>
+        <p>{{ pintuLabel }}</p>
+        <p class="pp-pg-info-muted">{{ tgl(pendaftaran.mulai, 'DM3Y_JAM') }} – {{ tgl(pendaftaran.batas_akhir, 'DM3Y_JAM') }}</p>
+        <div v-if="!pendaftar.length" class="pp-pg-info-empty">Belum ada penyedia yang mendaftar.</div>
+        <table v-else class="pp-pg-info-table">
+          <thead>
+            <tr>
+              <th>Penyedia</th>
+              <th>Email</th>
+              <th>Didaftar</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in pendaftar" :key="row.paket_apply_id">
+              <td>{{ row.vendor_nama }}</td>
+              <td>{{ row.vendor_email || '—' }}</td>
+              <td>{{ tgl(row.didaftar_pada, 'DM3Y_JAM') }}</td>
+              <td class="pp-pg-info-row-actions">
+                <Button label="Lihat profil" size="small" text @click="openProfil(row)" />
+                <Button label="Lihat dokumen" size="small" text @click="openDokumen(row)" />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
     </template>
 
     <TahapAktualDialog
@@ -352,5 +410,71 @@ onUnmounted(() => {
       :loading="busy"
       @confirm="onTutupConfirm"
     />
+
+    <AppModalDialog v-model:visible="showDokumen" title="Dokumen pendaftaran" icon="pi pi-file" size="form" maximizable>
+      <div v-if="dokumenLoading" class="pp-pg-info-loading"><ProgressSpinner style="width: 1.75rem; height: 1.75rem" /></div>
+      <p v-else-if="!dokumenItems.length">Berkas ini tidak dapat dipratinjau.</p>
+      <div v-else class="pp-pg-doc-split">
+        <ul>
+          <li v-for="file in dokumenItems" :key="file.id">
+            <button type="button" :class="{ 'is-active': file.id === dokumenId }" @click="dokumenId = file.id">{{ file.nama }}</button>
+          </li>
+        </ul>
+        <AppFilePreview v-if="dokumenAktif?.url" :url="dokumenAktif.url" :file-name="dokumenAktif.nama" height="100%" />
+        <p v-else>Berkas ini tidak dapat dipratinjau.</p>
+      </div>
+    </AppModalDialog>
   </div>
 </template>
+
+<style scoped>
+.pp-pg-doc-split {
+  display: flex;
+  gap: 0.75rem;
+  min-height: 24rem;
+  height: 60vh;
+}
+.pp-pg-doc-split ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 14rem;
+  overflow: auto;
+}
+.pp-pg-doc-split button {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0.4rem 0.5rem;
+  cursor: pointer;
+}
+.pp-pg-doc-split button.is-active {
+  font-weight: 700;
+}
+.pp-pg-info-dl {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+}
+.pp-pg-info-dl dt {
+  color: var(--p-text-muted-color);
+}
+.pp-pg-info-dl dd {
+  margin: 0;
+}
+.pp-pg-info-row-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+@media (max-width: 900px) {
+  .pp-pg-doc-split {
+    flex-direction: column;
+    height: auto;
+  }
+  .pp-pg-doc-split ul {
+    width: 100%;
+  }
+}
+</style>
