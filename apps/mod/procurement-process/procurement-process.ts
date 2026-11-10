@@ -5,7 +5,7 @@ import { aanwijzingBatal, sesiTandaiSelesai } from '../_shared/eprocAanwijzingSe
 import { sesiBatal as beautyContestBatal } from '../_shared/eprocBeautyContestService.js';
 import { aanwijzingRingkas } from './stages/aanwijzing.js';
 import { beautyContestRingkas } from './stages/beauty_contest.js';
-import { pengumumanRingkas } from './stages/pengumuman.js';
+import { pengumumanPendaftarDokumen, pengumumanRingkas } from './stages/pengumuman.js';
 import { penawaranBuka, penawaranRingkas, penawaranSimpan } from './stages/penawaran_harga.js';
 import {
     dataList,
@@ -48,6 +48,8 @@ export async function handle(
             return prosesGet(knex, ctx, params);
         case 'pengumuman_ringkas':
             return pengumumanRingkas(knex, ctx, params);
+        case 'pengumuman_pendaftar_dokumen':
+            return pengumumanPendaftarDokumen(knex, ctx, params);
         case 'aanwijzing_ringkas':
             return aanwijzingRingkas(knex, ctx, params);
         case 'aanwijzing_batal':

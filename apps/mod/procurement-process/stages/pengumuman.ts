@@ -3,6 +3,7 @@ import {
     resolveActorInstansiId,
 } from '../../_shared/eprocRequestWorkContext.js';
 import { MD_TABLE } from '../../_shared/eprocMdHelpers.js';
+import { alasanDaftar, blokTampil, closeBlockers, pakaiPublikasiEfektif } from '../../_shared/eprocPengumumanGate.js';
 import { type EprocCtx } from '../../_shared/eprocTenant.js';
 import { errValidate } from '../../_shared/fwUserFacingErrors.js';
 import { PAKET_AKTIF, PROCESS_MSG, UUID_RE, collectOpenBlockers, safe } from '../stage-common.js';
@@ -62,22 +63,22 @@ export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Recor
         : undefined;
     const metodeKode = metode?.metode_kode ? String(metode.metode_kode) : null;
 
-    // Pengumuman resmi (boleh belum ada).
+    const hasPeriode = await knex.schema.hasColumn('paket_pengumuman', 'pendaftaran_mulai');
+    const pengCols = [
+        'paket_pengumuman_id',
+        'pengumuman_nomor',
+        'pengumuman_judul',
+        'pengumuman_status',
+        'pengumuman_mulai',
+        'pengumuman_batas_akhir',
+        'pengumuman_diterbitkan_pada',
+        'pengumuman_ditarik_pada',
+        'pengumuman_revisi',
+        ...(hasPeriode ? (['pendaftaran_mulai', 'pendaftaran_batas_akhir'] as const) : []),
+    ];
     const peng = await safe(
         () =>
-            knex('paket_pengumuman')
-                .where({ paket_tahap_id: tahapId })
-                .first(
-                    'paket_pengumuman_id',
-                    'pengumuman_nomor',
-                    'pengumuman_judul',
-                    'pengumuman_status',
-                    'pengumuman_mulai',
-                    'pengumuman_batas_akhir',
-                    'pengumuman_diterbitkan_pada',
-                    'pengumuman_ditarik_pada',
-                    'pengumuman_revisi',
-                ) as Promise<Record<string, unknown> | undefined>,
+            knex('paket_pengumuman').where({ paket_tahap_id: tahapId }).first(...pengCols) as Promise<Record<string, unknown> | undefined>,
         undefined,
     );
 
@@ -96,20 +97,18 @@ export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Recor
         tayang = !batas || Number.isNaN(batas.getTime()) || batas.getTime() >= Date.now();
     }
 
-    const closeBlockers: string[] = [];
-    /** Tender umum: wajib pengumuman diterbitkan. Terbatas/langsung: wajib vendor + email undangan. */
-    const undanganMode = metodeKode === 'tender-terbatas' || metodeKode === 'penunjukan-langsung';
-    if (undanganMode) {
-        if (undangan.total === 0) closeBlockers.push('Belum ada vendor pada paket. Tambahkan lewat Kirim Undangan.');
-        else if (undangan.terkirim === 0) closeBlockers.push('Belum ada undangan email yang terkirim. Kirim lewat Kirim Undangan.');
-    } else {
-        if (!peng) closeBlockers.push('Belum ada data pengumuman. Lengkapi lewat Ubah Pengumuman.');
-        else if (pengStatus !== 'diterbitkan') {
-            closeBlockers.push(
-                'Pengumuman belum diterbitkan (status: ' + (PENGUMUMAN_STATUS_LABEL[pengStatus || ''] || pengStatus) + ').',
-            );
-        }
-    }
+    const tutup = await tutupInput(knex, paketId, metodeKode, pengStatus, peng, undangan.terkirim > 0);
+    const pintu = alasanDaftar({
+        metodeKode: tutup.metodeKode,
+        pakaiPublikasi: tutup.pakaiPublikasi,
+        pengumumanStatus: tutup.pengumumanStatus,
+        pendaftaranMulai: tutup.pendaftaranMulai,
+        pendaftaranBatas: tutup.pendaftaranBatas,
+        undanganTerkirim: tutup.adaUndanganTerkirim,
+        tahapStatus,
+        now: new Date(),
+    });
+    const pendaftar = await loadPendaftar(knex, paketId);
 
     const openBlockers =
         tahapStatus === 'pending'
@@ -139,6 +138,7 @@ export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Recor
             paket_status: paketStatus,
             metode_kode: metodeKode,
             metode_nama: metode?.metode_nama ?? null,
+            pakai_publikasi: tutup.pakaiPublikasi,
         },
         pengumuman: peng
             ? {
@@ -155,12 +155,19 @@ export async function pengumumanRingkas(knex: Knex, ctx: EprocCtx, params: Recor
                   sedang_tayang: tayang,
               }
             : { ada: false, status: null, status_label: 'Belum dibuat', sedang_tayang: false },
+        blok: blokTampil(tutup.metodeKode, tutup.pakaiPublikasi),
+        pendaftaran: {
+            mulai: peng?.pendaftaran_mulai ?? null,
+            batas_akhir: peng?.pendaftaran_batas_akhir ?? null,
+            pintu,
+        },
+        pendaftar,
         undangan,
         aksi: {
             can_open: paketAktif && tahapStatus === 'pending' && openBlockers.length === 0,
             can_close: paketAktif && tahapStatus === 'ongoing',
             open_blockers: openBlockers,
-            close_blockers: closeBlockers,
+            close_blockers: closeBlockers(tutup),
             paket_aktif: paketAktif,
         },
     };
@@ -232,25 +239,94 @@ async function loadUndanganRingkas(knex: Knex, paketId: string) {
     };
 }
 
-/** Hambatan tutup tahap Pengumuman: tender umum wajib terbit; terbatas/langsung wajib vendor + email terkirim. */
-async function validateClose(knex: Knex, tenantId: string, paketId: string, tahapId: string): Promise<void> {
+/** Hambatan tutup tahap: periode pendaftaran, publikasi bila dipakai, undangan bila bukan tender. */
+async function validateClose(knex: Knex, _tenantId: string, paketId: string, tahapId: string): Promise<void> {
     const metodeKode = await metodeKodePaket(knex, paketId);
-    if (isUndanganMode(metodeKode)) {
-        const und = await loadUndanganRingkas(knex, paketId);
-        if (und.total === 0) throw errValidate('Belum ada vendor pada paket. Tambahkan lewat Kirim Undangan.');
-        if (und.terkirim === 0) throw errValidate('Belum ada undangan email yang terkirim. Kirim lewat Kirim Undangan.');
-        return;
-    }
+    const hasPeriode = await knex.schema.hasColumn('paket_pengumuman', 'pendaftaran_mulai');
+    const cols = ['pengumuman_status', ...(hasPeriode ? (['pendaftaran_mulai', 'pendaftaran_batas_akhir'] as const) : [])];
     const peng = await safe(
-        () =>
-            knex('paket_pengumuman')
-                .where({ paket_tahap_id: tahapId })
-                .first('pengumuman_status') as Promise<Record<string, unknown> | undefined>,
+        () => knex('paket_pengumuman').where({ paket_tahap_id: tahapId }).first(...cols) as Promise<Record<string, unknown> | undefined>,
         undefined,
     );
-    if (!peng || String(peng.pengumuman_status) !== 'diterbitkan') {
-        throw errValidate('Pengumuman harus sudah diterbitkan sebelum tahap ditutup. Kelola lewat Ubah Pengumuman.');
+    const und = await loadUndanganRingkas(knex, paketId);
+    const tutup = await tutupInput(knex, paketId, metodeKode || null, peng ? String(peng.pengumuman_status ?? '') : null, peng, und.terkirim > 0);
+    const blocker = closeBlockers(tutup)[0];
+    if (blocker) throw errValidate(blocker);
+}
+
+/** Susun masukan gerbang tutup dari paket, pengumuman, dan undangan. */
+async function tutupInput(
+    knex: Knex,
+    paketId: string,
+    metodeKode: string | null,
+    pengumumanStatus: string | null,
+    peng: Record<string, unknown> | undefined,
+    adaUndanganTerkirim: boolean,
+) {
+    const kode = metodeKode ?? '';
+    let tersimpan = false;
+    if (await knex.schema.hasColumn('paket', 'pakai_publikasi')) {
+        const row = (await knex('paket').where({ paket_id: paketId }).first('pakai_publikasi')) as { pakai_publikasi?: boolean } | undefined;
+        tersimpan = row?.pakai_publikasi === true;
     }
+    return {
+        metodeKode: kode,
+        pakaiPublikasi: pakaiPublikasiEfektif(kode, tersimpan),
+        pengumumanStatus,
+        pendaftaranMulai: peng?.pendaftaran_mulai ? new Date(String(peng.pendaftaran_mulai)) : null,
+        pendaftaranBatas: peng?.pendaftaran_batas_akhir ? new Date(String(peng.pendaftaran_batas_akhir)) : null,
+        adaUndanganTerkirim,
+    };
+}
+
+/** Penyedia yang sudah mengajukan pendaftaran (bukan yang dibatalkan). */
+async function loadPendaftar(knex: Knex, paketId: string) {
+    if (!(await knex.schema.hasTable('paket_apply'))) return [];
+    const rows = (await knex('paket_apply as a')
+        .leftJoin('vendor as v', 'v.vendor_id', 'a.vendor_id')
+        .where('a.paket_id', paketId)
+        .where('a.paket_apply_status', 'diajukan')
+        .orderBy('v.vendor_nama', 'asc')
+        .select('a.paket_apply_id', 'a.vendor_id', 'v.vendor_nama', 'v.vendor_email', 'a.created_at')) as Record<string, unknown>[];
+    return rows.map((r) => ({
+        paket_apply_id: String(r.paket_apply_id),
+        vendor_id: String(r.vendor_id ?? ''),
+        vendor_nama: r.vendor_nama ? String(r.vendor_nama) : '—',
+        vendor_email: r.vendor_email ? String(r.vendor_email) : null,
+        didaftar_pada: r.created_at ?? null,
+    }));
+}
+
+/** Berkas pendaftaran satu penyedia untuk pratinjau panitia. */
+export async function pengumumanPendaftarDokumen(knex: Knex, _ctx: { userId: string }, params: Record<string, unknown>) {
+    const paketId = String(params.paket_id ?? '').trim();
+    const applyId = String(params.paket_apply_id ?? '').trim();
+    if (!UUID_RE.test(paketId) || !UUID_RE.test(applyId)) throw errValidate(PROCESS_MSG.PAKET_REQUIRED);
+    const apply = await knex('paket_apply')
+        .where({ paket_apply_id: applyId, paket_id: paketId, paket_apply_status: 'diajukan' })
+        .first('paket_apply_id');
+    if (!apply) throw errValidate('Pendaftaran tidak ditemukan.');
+    const docs = (await knex('paket_apply_dokumen')
+        .where({ paket_apply_id: applyId })
+        .select('paket_apply_dokumen_id', 'persyaratan_nama', 'dokumen_nama', 'dokumen_jenis', 'dokumen_url', 'vendor_dokumen_id')) as Record<string, unknown>[];
+    const hasVendorDok = await knex.schema.hasTable('vendor_dokumen');
+    const out: { id: string; nama: string; url: string }[] = [];
+    for (const d of docs) {
+        let url = d.dokumen_url ? String(d.dokumen_url) : '';
+        if (!url && hasVendorDok && d.vendor_dokumen_id) {
+            const v = (await knex('vendor_dokumen').where({ vendor_dokumen_id: d.vendor_dokumen_id }).first('vendor_dokumen_url')) as
+                | { vendor_dokumen_url?: string }
+                | undefined;
+            url = v?.vendor_dokumen_url ? String(v.vendor_dokumen_url) : '';
+        }
+        if (!url) continue;
+        out.push({
+            id: String(d.paket_apply_dokumen_id),
+            nama: String(d.persyaratan_nama || d.dokumen_nama || 'Berkas'),
+            url,
+        });
+    }
+    return out;
 }
 
 /** Kode metode pengadaan paket ('' bila belum diatur). */
@@ -264,11 +340,6 @@ async function metodeKodePaket(knex: Knex, paketId: string): Promise<string> {
         undefined,
     );
     return String(row?.metode_kode ?? '');
-}
-
-/** Metode berbasis undangan (bukan pengumuman terbuka). */
-function isUndanganMode(metodeKode: string | null): boolean {
-    return metodeKode === 'tender-terbatas' || metodeKode === 'penunjukan-langsung';
 }
 
 /** Handler tahap Pengumuman untuk registry kertas kerja. */
