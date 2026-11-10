@@ -1,3 +1,4 @@
+import { alasanDaftar } from '../eprocPengumumanGate.js';
 import { errValidate } from '../fwUserFacingErrors.js';
 
 /** Pesan pengguna modul Paket Pekerjaan. */
@@ -61,6 +62,12 @@ export type ApplyInput = {
     pengumumanStatus: string | null;
     mulai: Date | null;
     batasAkhir: Date | null;
+    metodeKode: string;
+    pakaiPublikasi: boolean;
+    pendaftaranMulai: Date | null;
+    pendaftaranBatas: Date | null;
+    undanganTerkirim: boolean;
+    tahapStatus: string;
     now: Date;
 };
 
@@ -74,16 +81,20 @@ export type VisiblePengumumanInput = {
     punyaTahapPengumuman: boolean;
     pengumumanStatus: string | null;
     diundang: boolean;
+    pakaiPublikasi: boolean;
 };
 
 /**
- * Tender terbuka (KBLI cocok) atau pengadaan lain yang mengundang penyedia.
- * Pengumuman wajib diterbitkan bila paket punya tahap Pengumuman.
+ * Tender terbuka (KBLI cocok, publikasi terbit) atau penyedia yang diundang.
+ * Undangan tetap terlihat meski pengumuman belum diterbitkan.
  */
 export function visiblePengumumanUntukPenyedia(i: VisiblePengumumanInput): boolean {
-    if (i.punyaTahapPengumuman && i.pengumumanStatus !== 'diterbitkan') return false;
-    if (i.metodeTerbuka && i.kbliCocok) return true;
-    return i.diundang;
+    if (!i.punyaTahapPengumuman) {
+        if (i.metodeTerbuka && i.kbliCocok) return true;
+        return i.diundang;
+    }
+    if (i.diundang) return true;
+    return i.pakaiPublikasi && i.metodeTerbuka && i.kbliCocok && i.pengumumanStatus === 'diterbitkan';
 }
 
 /** Tentukan boleh/tidaknya Apply dan alasan pertama yang menghalangi. */
@@ -91,14 +102,21 @@ export function resolveApplyState(i: ApplyInput): ApplyState {
     const tolak = (alasan: string): ApplyState => ({ boleh: false, alasan });
     if (i.sudahApply) return tolak(PP_MSG.SUDAH_APPLY);
     if (!['published', 'berjalan'].includes(i.paketStatus)) return tolak(PP_MSG.PAKET_TIDAK_AKTIF);
-    if (!i.metodeTerbuka) return tolak(PP_MSG.METODE_TERTUTUP);
-    if (!i.kbliCocok) return tolak(PP_MSG.KBLI);
     if (!i.vendorAktif) return tolak(PP_MSG.VENDOR_NONAKTIF);
     if (i.diblacklist) return tolak(PP_MSG.BLACKLIST);
+    if (i.metodeKode === 'tender' && !i.kbliCocok) return tolak(PP_MSG.KBLI);
     if (i.punyaTahapPengumuman) {
-        if (i.pengumumanStatus !== 'diterbitkan') return tolak(PP_MSG.PENGUMUMAN_BELUM);
-        if (i.mulai && i.now.getTime() < i.mulai.getTime()) return tolak(PP_MSG.PERIODE_BELUM);
-        if (i.batasAkhir && i.now.getTime() > i.batasAkhir.getTime()) return tolak(PP_MSG.PERIODE_TUTUP);
+        const alasan = alasanDaftar({
+            metodeKode: i.metodeKode,
+            pakaiPublikasi: i.pakaiPublikasi,
+            pengumumanStatus: i.pengumumanStatus,
+            pendaftaranMulai: i.pendaftaranMulai,
+            pendaftaranBatas: i.pendaftaranBatas,
+            undanganTerkirim: i.undanganTerkirim,
+            tahapStatus: i.tahapStatus,
+            now: i.now,
+        });
+        return { boleh: alasan === null, alasan };
     }
     return { boleh: true, alasan: null };
 }

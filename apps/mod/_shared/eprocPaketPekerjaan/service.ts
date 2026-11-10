@@ -69,8 +69,10 @@ async function loadVendorState(knex: Knex, tenantId: string, vendorId: string | 
 }
 
 /** Query dasar paket + pengumuman milik tenant (tanpa HPS). */
-function basePaketQuery(knex: Knex, tenantId: string, hasKbliCol: boolean) {
-    const cols = [
+async function basePaketQuery(knex: Knex, tenantId: string, hasKbliCol: boolean) {
+    const hasPublikasi = await knex.schema.hasColumn('paket', 'pakai_publikasi');
+    const hasPeriode = await knex.schema.hasColumn('paket_pengumuman', 'pendaftaran_mulai');
+    const cols: (string | Knex.Raw)[] = [
         'p.paket_id',
         'p.paket_judul',
         'p.paket_kode',
@@ -90,7 +92,10 @@ function basePaketQuery(knex: Knex, tenantId: string, hasKbliCol: boolean) {
         'pg.pengumuman_revisi',
         'pg.pengumuman_diterbitkan_pada',
         knex.raw(`EXISTS (SELECT 1 FROM paket_tahap x JOIN ${MD_TABLE.tahap} t ON t.tahap_id = x.tahap_id WHERE x.paket_id = p.paket_id AND t.tahap_kode = 'pengumuman') AS punya_tahap_pengumuman`),
+        knex.raw(`(SELECT x.paket_tahap_status FROM paket_tahap x JOIN ${MD_TABLE.tahap} t ON t.tahap_id = x.tahap_id WHERE x.paket_id = p.paket_id AND t.tahap_kode = 'pengumuman' ORDER BY x.paket_tahap_urutan LIMIT 1) AS tahap_pengumuman_status`),
     ];
+    if (hasPublikasi) cols.push('p.pakai_publikasi');
+    if (hasPeriode) cols.push('pg.pendaftaran_mulai', 'pg.pendaftaran_batas_akhir');
     if (hasKbliCol) cols.push('pd.paket_kbli');
     return knex('paket as p')
         .leftJoin(`${MD_TABLE.metode} as m`, 'm.metode_id', 'p.metode_id')
@@ -106,7 +111,8 @@ async function hasKbli(knex: Knex): Promise<boolean> {
 }
 
 /** Hitung keputusan Apply untuk satu baris paket. */
-function applyStateOf(row: Record<string, unknown>, vs: VendorState, sudahApply: boolean, now: Date): ApplyState {
+function applyStateOf(row: Record<string, unknown>, vs: VendorState, sudahApply: boolean, now: Date, undanganTerkirim: boolean): ApplyState {
+    const metodeKode = String(row.metode_kode ?? '');
     return resolveApplyState({
         sudahApply,
         paketStatus: String(row.paket_status ?? ''),
@@ -118,6 +124,12 @@ function applyStateOf(row: Record<string, unknown>, vs: VendorState, sudahApply:
         pengumumanStatus: (row.pengumuman_status as string | null) ?? null,
         mulai: toDate(row.pengumuman_mulai),
         batasAkhir: toDate(row.pengumuman_batas_akhir),
+        metodeKode,
+        pakaiPublikasi: metodeKode === 'tender' || row.pakai_publikasi === true,
+        pendaftaranMulai: toDate(row.pendaftaran_mulai),
+        pendaftaranBatas: toDate(row.pendaftaran_batas_akhir),
+        undanganTerkirim,
+        tahapStatus: String(row.tahap_pengumuman_status ?? ''),
         now,
     });
 }
@@ -187,27 +199,46 @@ async function loadProfilDokumenRows(knex: Knex, tenantId: string, vendorId: str
 }
 
 /** Jejak keikutsertaan penyedia pada satu paket. */
-type IkutSerta = { sumber: string | null; adaApply: boolean };
+type IkutSerta = { sumber: string | null; adaApply: boolean; emailTerkirim: boolean };
 
 /** Muat sumber undangan + ada-tidaknya apply untuk paket yang tampil. */
 async function loadKeikutsertaan(knex: Knex, vendorId: string | null, paketIds: string[]): Promise<Map<string, IkutSerta>> {
     const map = new Map<string, IkutSerta>();
     if (!vendorId || paketIds.length === 0) return map;
-    const undangan = (await knex('tender_undangan').where({ vendor_id: vendorId }).whereIn('paket_id', paketIds).select('paket_id', 'tender_undangan_sumber')) as {
+    const hasEmail = await knex.schema.hasColumn('tender_undangan', 'tender_undangan_email_status');
+    const undangan = (await knex('tender_undangan')
+        .where({ vendor_id: vendorId })
+        .whereIn('paket_id', paketIds)
+        .select('paket_id', 'tender_undangan_sumber', ...(hasEmail ? ['tender_undangan_email_status'] : []))) as {
         paket_id: string;
         tender_undangan_sumber?: string;
+        tender_undangan_email_status?: string;
     }[];
     for (const r of undangan) {
-        map.set(String(r.paket_id), { sumber: String(r.tender_undangan_sumber ?? '') || null, adaApply: false });
+        map.set(String(r.paket_id), {
+            sumber: String(r.tender_undangan_sumber ?? '') || null,
+            adaApply: false,
+            emailTerkirim: String(r.tender_undangan_email_status ?? '') === 'terkirim',
+        });
     }
     const applies = (await knex('paket_apply').where({ vendor_id: vendorId }).whereIn('paket_id', paketIds).select('paket_id')) as { paket_id: string }[];
     for (const r of applies) {
         const id = String(r.paket_id);
-        const cur = map.get(id) ?? { sumber: null, adaApply: false };
+        const cur = map.get(id) ?? { sumber: null, adaApply: false, emailTerkirim: false };
         cur.adaApply = true;
         map.set(id, cur);
     }
     return map;
+}
+
+/** Email undangan ke penyedia ini sudah berstatus terkirim? */
+async function emailUndanganTerkirim(knex: Knex, paketId: string, vendorId: string | null): Promise<boolean> {
+    if (!vendorId) return false;
+    if (!(await knex.schema.hasColumn('tender_undangan', 'tender_undangan_email_status'))) return false;
+    const r = (await knex('tender_undangan').where({ paket_id: paketId, vendor_id: vendorId }).first('tender_undangan_email_status')) as
+        | { tender_undangan_email_status?: string }
+        | undefined;
+    return String(r?.tender_undangan_email_status ?? '') === 'terkirim';
 }
 
 /** Sudah ada keikutsertaan (undangan/apply) vendor pada paket? */
@@ -225,12 +256,13 @@ function rowVisibleUntukPenyedia(row: Record<string, unknown>, vs: VendorState, 
         punyaTahapPengumuman: row.punya_tahap_pengumuman === true,
         pengumumanStatus: (row.pengumuman_status as string | null) ?? null,
         diundang,
+        pakaiPublikasi: String(row.metode_kode ?? '') === 'tender' || row.pakai_publikasi === true,
     });
 }
 
 /** Satu baris paket tersedia untuk penyedia (galat ramah bila tidak ada). */
 async function loadPaketRow(knex: Knex, tenantId: string, paketId: string): Promise<Record<string, unknown>> {
-    const row = (await basePaketQuery(knex, tenantId, await hasKbli(knex)).where('p.paket_id', paketId).first()) as Record<string, unknown> | undefined;
+    const row = (await (await basePaketQuery(knex, tenantId, await hasKbli(knex))).where('p.paket_id', paketId).first()) as Record<string, unknown> | undefined;
     if (!row) {
         throw errValidate(PP_MSG.NOT_FOUND);
     }
@@ -286,7 +318,7 @@ export async function pengumumanList(knex: Knex, ctx: Ctx, params: Record<string
     const { column, dir } = resolvePengumumanSort(params.sort_field, params.sort_order);
     const now = new Date();
 
-    let q = basePaketQuery(knex, tenantId, await hasKbli(knex)).whereIn('p.paket_status', ['published', 'berjalan']);
+    let q = (await basePaketQuery(knex, tenantId, await hasKbli(knex))).whereIn('p.paket_status', ['published', 'berjalan']);
     q = applyKeywordIlike(q, keyword, ['p.paket_judul', 'p.paket_kode', 'pg.pengumuman_judul', 'pg.pengumuman_nomor', 'm.metode_nama']);
     const rows = (await q.orderBy(column, dir).orderBy('p.paket_judul', 'asc')) as Record<string, unknown>[];
     const ikut = await loadKeikutsertaan(
@@ -301,7 +333,7 @@ export async function pengumumanList(knex: Knex, ctx: Ctx, params: Record<string
         const diundang = src?.sumber === 'undangan';
         const sudahApply = src?.sumber === 'apply' || Boolean(src?.adaApply);
         const terdaftar = Boolean(src?.sumber);
-        return toPengumuman(r, applyStateOf(r, vs, terdaftar, now), sudahApply, now, { diundang, sumber: src?.sumber ?? null });
+        return toPengumuman(r, applyStateOf(r, vs, terdaftar, now, src?.emailTerkirim === true), sudahApply, now, { diundang, sumber: src?.sumber ?? null });
     });
     const byJenis = jenis === 'undangan' ? semua.filter((x) => x.diundang) : jenis === 'tender' ? semua.filter((x) => x.metode_terbuka) : semua;
     const aktif = byJenis.filter((x) => !x.berakhir);
@@ -328,7 +360,7 @@ async function buildDetail(knex: Knex, tenantId: string, row: Record<string, unk
     }
     const sudahApply = src?.sumber === 'apply' || Boolean(src?.adaApply);
     const terdaftar = Boolean(src?.sumber);
-    const state = applyStateOf(row, vs, terdaftar, now);
+    const state = applyStateOf(row, vs, terdaftar, now, src?.emailTerkirim === true);
     return {
         ...toPengumuman(row, state, sudahApply, now, { diundang, sumber: src?.sumber ?? null }),
         uraian: row.pengumuman_uraian || row.paket_deskripsi || null,
@@ -386,7 +418,7 @@ export async function applyDokumenUpload(knex: Knex, ctx: Ctx, params: Record<st
     const vendorId = actor.vendorId as string;
     const vs = await loadVendorState(knex, tenantId, vendorId);
     const row = await loadPaketRow(knex, tenantId, needUuid(params.paket_id));
-    const state = applyStateOf(row, vs, await sudahTerdaftar(knex, String(row.paket_id), vendorId), new Date());
+    const state = applyStateOf(row, vs, await sudahTerdaftar(knex, String(row.paket_id), vendorId), new Date(), await emailUndanganTerkirim(knex, String(row.paket_id), vendorId));
     if (!state.boleh) {
         throw errValidate(state.alasan ?? PP_MSG.TIDAK_BOLEH_APPLY);
     }
@@ -404,7 +436,7 @@ export async function applyPaktaPdf(knex: Knex, ctx: Ctx, params: Record<string,
     const vs = await loadVendorState(knex, tenantId, vendorId);
     const paketId = needUuid(params.paket_id);
     const row = await loadPaketRow(knex, tenantId, paketId);
-    const state = applyStateOf(row, vs, await sudahTerdaftar(knex, paketId, vendorId), new Date());
+    const state = applyStateOf(row, vs, await sudahTerdaftar(knex, paketId, vendorId), new Date(), await emailUndanganTerkirim(knex, paketId, vendorId));
     if (!state.boleh) {
         throw errValidate(state.alasan ?? PP_MSG.TIDAK_BOLEH_APPLY);
     }
@@ -434,7 +466,7 @@ export async function applyPaktaBasahUpload(knex: Knex, ctx: Ctx, params: Record
     const vs = await loadVendorState(knex, tenantId, vendorId);
     const paketId = needUuid(params.paket_id);
     const row = await loadPaketRow(knex, tenantId, paketId);
-    const state = applyStateOf(row, vs, await sudahTerdaftar(knex, paketId, vendorId), new Date());
+    const state = applyStateOf(row, vs, await sudahTerdaftar(knex, paketId, vendorId), new Date(), await emailUndanganTerkirim(knex, paketId, vendorId));
     if (!state.boleh) {
         throw errValidate(state.alasan ?? PP_MSG.TIDAK_BOLEH_APPLY);
     }
@@ -477,7 +509,7 @@ export async function applySubmit(knex: Knex, ctx: Ctx, params: Record<string, u
     await knex.transaction(async (trx) => {
         const vs = await loadVendorState(trx, tenantId, vendorId);
         const row = await loadPaketRow(trx, tenantId, paketId);
-        const state = applyStateOf(row, vs, await sudahTerdaftar(trx, paketId, vendorId), new Date());
+        const state = applyStateOf(row, vs, await sudahTerdaftar(trx, paketId, vendorId), new Date(), await emailUndanganTerkirim(trx, paketId, vendorId));
         if (!state.boleh) {
             throw errValidate(state.alasan ?? PP_MSG.TIDAK_BOLEH_APPLY);
         }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { GATE_MSG } from '../eprocPengumumanGate.js';
 import {
     PP_MSG,
     cekPersyaratanWajib,
@@ -28,6 +29,12 @@ function dasar(over: Partial<ApplyInput> = {}): ApplyInput {
         pengumumanStatus: 'diterbitkan',
         mulai: new Date('2026-10-01T00:00:00Z'),
         batasAkhir: new Date('2026-10-10T00:00:00Z'),
+        metodeKode: 'tender',
+        pakaiPublikasi: true,
+        pendaftaranMulai: new Date('2026-10-01T00:00:00Z'),
+        pendaftaranBatas: new Date('2026-10-10T00:00:00Z'),
+        undanganTerkirim: false,
+        tahapStatus: 'ongoing',
         now: new Date('2026-10-05T00:00:00Z'),
         ...over,
     };
@@ -40,13 +47,16 @@ describe('resolveApplyState', () => {
     it('menolak dengan alasan yang tepat', () => {
         assert.equal(resolveApplyState(dasar({ sudahApply: true })).alasan, PP_MSG.SUDAH_APPLY);
         assert.equal(resolveApplyState(dasar({ paketStatus: 'draft' })).alasan, PP_MSG.PAKET_TIDAK_AKTIF);
-        assert.equal(resolveApplyState(dasar({ metodeTerbuka: false })).alasan, PP_MSG.METODE_TERTUTUP);
         assert.equal(resolveApplyState(dasar({ kbliCocok: false })).alasan, PP_MSG.KBLI);
         assert.equal(resolveApplyState(dasar({ vendorAktif: false })).alasan, PP_MSG.VENDOR_NONAKTIF);
         assert.equal(resolveApplyState(dasar({ diblacklist: true })).alasan, PP_MSG.BLACKLIST);
-        assert.equal(resolveApplyState(dasar({ pengumumanStatus: 'ditarik' })).alasan, PP_MSG.PENGUMUMAN_BELUM);
-        assert.equal(resolveApplyState(dasar({ now: new Date('2026-09-30T00:00:00Z') })).alasan, PP_MSG.PERIODE_BELUM);
-        assert.equal(resolveApplyState(dasar({ now: new Date('2026-10-11T00:00:00Z') })).alasan, PP_MSG.PERIODE_TUTUP);
+        assert.equal(resolveApplyState(dasar({ pengumumanStatus: 'ditarik' })).alasan, GATE_MSG.PENGUMUMAN_BELUM);
+        assert.equal(resolveApplyState(dasar({ now: new Date('2026-09-30T00:00:00Z') })).alasan, GATE_MSG.PERIODE_BELUM);
+        assert.equal(resolveApplyState(dasar({ now: new Date('2026-10-11T00:00:00Z') })).alasan, GATE_MSG.PERIODE_LEWAT);
+        assert.equal(
+            resolveApplyState(dasar({ metodeKode: 'penunjukan-langsung', metodeTerbuka: false, kbliCocok: false, pakaiPublikasi: false, pengumumanStatus: 'draf' })).alasan,
+            GATE_MSG.UNDANGAN_BELUM,
+        );
     });
     it('tanpa tahap pengumuman cukup status paket', () => {
         assert.equal(resolveApplyState(dasar({ punyaTahapPengumuman: false, pengumumanStatus: null, mulai: null, batasAkhir: null })).boleh, true);
@@ -62,6 +72,7 @@ describe('visiblePengumumanUntukPenyedia', () => {
                 punyaTahapPengumuman: true,
                 pengumumanStatus: 'diterbitkan',
                 diundang: false,
+                pakaiPublikasi: true,
             }),
             true,
         );
@@ -74,6 +85,7 @@ describe('visiblePengumumanUntukPenyedia', () => {
                 punyaTahapPengumuman: true,
                 pengumumanStatus: 'diterbitkan',
                 diundang: false,
+                pakaiPublikasi: true,
             }),
             false,
         );
@@ -86,11 +98,12 @@ describe('visiblePengumumanUntukPenyedia', () => {
                 punyaTahapPengumuman: true,
                 pengumumanStatus: 'diterbitkan',
                 diundang: true,
+                pakaiPublikasi: false,
             }),
             true,
         );
     });
-    it('menyembunyikan undangan bila pengumuman belum diterbitkan', () => {
+    it('menampilkan undangan meski pengumuman belum diterbitkan', () => {
         assert.equal(
             visiblePengumumanUntukPenyedia({
                 metodeTerbuka: false,
@@ -98,8 +111,9 @@ describe('visiblePengumumanUntukPenyedia', () => {
                 punyaTahapPengumuman: true,
                 pengumumanStatus: 'draf',
                 diundang: true,
+                pakaiPublikasi: false,
             }),
-            false,
+            true,
         );
     });
     it('tanpa tahap pengumuman, undangan tetap tampil', () => {
@@ -110,6 +124,7 @@ describe('visiblePengumumanUntukPenyedia', () => {
                 punyaTahapPengumuman: false,
                 pengumumanStatus: null,
                 diundang: true,
+                pakaiPublikasi: false,
             }),
             true,
         );
