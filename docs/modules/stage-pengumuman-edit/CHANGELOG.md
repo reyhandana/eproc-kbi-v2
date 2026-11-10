@@ -1,6 +1,10 @@
 # Changelog: stage-pengumuman-edit
 
-## 2026-10-22 — persist pengumuman
+## 2026-11-10 — periode pendaftaran
+
+### Changed
+- Form selalu menyimpan periode pendaftaran (`pendaftaran_mulai`, `pendaftaran_batas_akhir`).
+- Bagian materi pengumuman serta tombol Terbitkan dan Tarik hanya tampil bila publikasi dipakai.
 
 ### Added
 - Action `pengumuman_save`, `pengumuman_terbit`, `pengumuman_tarik`, `pengumuman_lampiran_upload`, `pengumuman_lampiran_delete` (logika di `_shared/eprocPengumumanService.ts` + `eprocPengumumanHelpers.ts`, dipindah dari `paket/stages/pengumuman`; file lama kini re-export).

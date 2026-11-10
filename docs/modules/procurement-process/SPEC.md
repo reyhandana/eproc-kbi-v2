@@ -54,13 +54,14 @@ Status tahap dari `paket_tahap.paket_tahap_status`: `pending` | `ongoing` | `clo
 | Action ID | Option | Action | Keterangan |
 |-----------|--------|--------|------------|
 | `data_list` | data | list | Pintu masuk modul (kosong; kertas kerja dibuka per paket) |
-| `pengumuman_ringkas` | pengumuman | ringkas | Status tayang + undangan vendor + flag buka/tutup |
+| `pengumuman_ringkas` | pengumuman | ringkas | Blok publikasi/undangan/pendaftaran, daftar pendaftar, syarat tutup |
+| `pengumuman_pendaftar_dokumen` | pengumuman | pendaftar_dokumen | Berkas pendaftaran satu penyedia (pratinjau panitia) |
 | `aanwijzing_ringkas` | aanwijzing | ringkas | Jadwal aktif, `riwayat[]`, kehadiran/BA + flag buka/tutup/batal/buat baru |
 | `aanwijzing_batal` | aanwijzing | batal | Batalkan meeting aktif (alasan wajib) → status `dibatalkan` (riwayat); boleh buat baru |
 | `beauty_contest_ringkas` | beauty_contest | ringkas | `aktif[]` (banyak sesi, 1 per penyedia), `riwayat[]`, `peserta_belum[]`, ringkasan, checklist tutup tahap, flag aksi |
 | `beauty_contest_batal` | beauty_contest | batal | Batalkan satu sesi `dijadwalkan` (alasan wajib) → `dibatalkan` (riwayat); penyedia boleh dijadwalkan lagi selama tahap belum ditutup |
 | `tahap_buka` | tahap | buka | Buka tahap (pending→ongoing); wajib `dibuka_pada`; **sequential** — tahap sebelumnya harus `closed`/`skipped`; tidak ada ongoing lain |
-| `tahap_tutup` | tahap | tutup | Tutup tahap (ongoing→closed); wajib `ditutup_pada` (aktual); `catatan` opsional → `paket_tahap_keterangan`; syarat kelengkapan per kode (mis. pengumuman harus diterbitkan) |
+| `tahap_tutup` | tahap | tutup | Tutup tahap (ongoing→closed); wajib `ditutup_pada` (aktual); `catatan` opsional → `paket_tahap_keterangan`; syarat kelengkapan per kode (pengumuman: periode pendaftaran, terbit bila publikasi dipakai, undangan terkirim bila bukan tender) |
 | `tahap_skip` | tahap | skip | Lewati tahap (`pending`→`skipped`); alasan wajib → `paket_tahap_keterangan`; tetap di timeline |
 | `tahap_unskip` | tahap | unskip | Batalkan lewati (`skipped`→`pending`) |
 | `tahap_kembali` | tahap | kembali | Kembali ke tahap sebelumnya: hapus **semua data tahap aktif** (transaksi), tahap aktif → `pending` (aktual dibersihkan), tahap `closed` terdekat sebelumnya → `ongoing` (data dipertahankan). Hanya dari tahap aktif (`ongoing`, atau `pending` pertama); ditolak bila tidak ada tahap selesai sebelumnya / ada tahap setelahnya yang sudah berjalan. `alasan` opsional → audit |
@@ -103,14 +104,19 @@ Tombol **Ringkasan** di header (di samping Detail Paket) membuka dialog panduan 
 
 ## Tahap Pengumuman
 
-Panel di kertas kerja (`PengumumanStage.vue`): status tayang, undangan, tombol **Buka/Tutup Tahap**, **Ubah Pengumuman**.
+Panel di kertas kerja (`PengumumanStage.vue`) memuat tiga blok berurutan. Kualifikasi (lolos/tidak) tidak diubah di sini.
 
-- **Ubah** → modal `stage-pengumuman-edit` (`useStagePengumumanEdit`).
-- **Tutup** → form penyelesaian (`TahapTutupDialog`): **checklist tahap**, catatan opsional, badge «BA tidak diperlukan», tombol **Selesaikan Tahap**. Tanggal aktual penutupan diisi otomatis (saat submit); catatan tersimpan di `paket_tahap_keterangan`.
+- **Publikasi** — tampil pada tender (selalu) dan pada metode lain bila saklar `paket.pakai_publikasi` dinyalakan di `procurement-paket-edit`. Status, nomor, judul, periode tayang. Tombol **Ubah Pengumuman** membuka `stage-pengumuman-edit`.
+- **Undangan** — tampil bila metode bukan `tender`. Tidak ada saklar. KPI dan cuplikan vendor. Tombol **Kirim Undangan** membuka `stage-pengumuman-email`.
+- **Pendaftaran** — selalu tampil. Periode diisi di form pengumuman. Tabel penyedia berstatus `diajukan`. Panitia hanya **Lihat profil** (tab `vendor-profile-view`) dan **Lihat dokumen** (`pengumuman_pendaftar_dokumen`, pratinjau lokal). Tidak ada persetujuan.
+
+Saklar publikasi tidak bisa dimatikan setelah pengumuman pernah diterbitkan. Menyalakan saklar ditolak bila tahap sudah `closed` atau `skipped`.
+
+Tutup tahap menolak bila periode pendaftaran belum lengkap, publikasi belum terbit (bila blok publikasi aktif), atau belum ada undangan terkirim (bila bukan tender). Tutup tidak mensyaratkan periode sudah berakhir atau ada pendaftar.
+
+- **Tutup** → form penyelesaian (`TahapTutupDialog`): checklist periode / terbit / undangan sesuai blok, catatan opsional, badge «BA tidak diperlukan».
 - **Buka** → `TahapAktualDialog` (tanggal aktual wajib).
-- **Ringkasan** (tahap `closed`) → dialog baca: checklist, catatan penutupan, waktu aktual buka/tutup. Tombol yang sama ada di semua panel tahap selesai.
-
-Konfigurasi metode/checklist: `_shared/eprocPengumumanStageConfig.js`. Checklist tidak ditampilkan di badan panel — hanya saat penutupan.
+- **Ringkasan** (tahap `closed`) → dialog baca checklist dan waktu aktual.
 
 ## Panel tahap berbasis ringkasan (`StagePanel.vue`)
 

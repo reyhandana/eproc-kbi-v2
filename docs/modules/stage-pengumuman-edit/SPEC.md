@@ -2,7 +2,7 @@
 
 ## Tujuan Modul
 
-Form **ubah tahap Pengumuman** untuk satu paket: isian resmi pengumuman (judul, uraian, periode tayang, narahubung), lampiran, status/kelengkapan, serta aksi Simpan Draft / Terbitkan / Tarik. Dibuka sebagai **modal** dari kertas kerja `procurement-process` atau daftar `stage-pengumuman` (tombol **Ubah Pengumuman**).
+Form **ubah tahap Pengumuman** untuk satu paket. Periode pendaftaran selalu diisi di form ini. Materi pengumuman (judul, uraian, periode tayang, narahubung) dan tombol Terbitkan/Tarik hanya bila paket memakai publikasi (tender selalu; metode lain mengikuti saklar `pakai_publikasi`). Lampiran mengikuti materi publikasi. Dibuka sebagai **modal** dari kertas kerja `procurement-process` atau daftar `stage-pengumuman`.
 
 ## Flow
 

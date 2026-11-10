@@ -1,6 +1,11 @@
 # Changelog: paket-pekerjaan
 
-## 2026-11-03 — undangan di daftar penyedia
+## 2026-11-10 — daftar ulang periode pendaftaran
+
+### Changed
+- Apply memakai periode pendaftaran, bukan periode tayang pengumuman.
+- Tender butuh pengumuman terbit dan KBLI. Metode lain butuh undangan email terkirim; publikasi hanya wajib bila saklar dinyalakan.
+- Penyedia yang diundang melihat paket meski pengumuman belum diterbitkan.
 
 ### Added
 - Daftar pengumuman menampilkan tender terbuka (KBLI) **dan** pengadaan lain yang mengundang penyedia.

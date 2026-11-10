@@ -1,6 +1,11 @@
 # CHANGELOG: procurement-process
 
-## 2026-10-23 — modul stage-kualifikasi
+## 2026-11-10 — publikasi, undangan, dan pendaftaran
+
+### Changed
+- Tab Pengumuman menampilkan tiga blok: publikasi (wajib tender, opsional metode lain), undangan (otomatis bila bukan tender), dan pendaftaran (selalu).
+- Tutup tahap memakai periode pendaftaran, status terbit, dan undangan terkirim. Tidak mensyaratkan ada pendaftar.
+- Action `pengumuman_pendaftar_dokumen` untuk pratinjau berkas. Persetujuan penyedia tetap di Kualifikasi.
 
 ### Changed
 - Panel kualifikasi dan `stageModules` menaut ke **`stage-kualifikasi`** (bukan pra/pasca terpisah).
