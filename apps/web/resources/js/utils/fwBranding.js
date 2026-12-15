@@ -14,7 +14,7 @@ export const FW_BRANDING_DEFAULTS = {
     app_display_name: '',
     favicon: '',
     login_bg: '',
-    login_accent: '#8a7ef0',
+    login_accent: '#1f4e9c',
     login_panel_bg: '#ffffff',
     login_tagline: '',
     login_support_title: 'Tim Dukungan',
@@ -85,7 +85,7 @@ export function normalizeBranding(raw) {
         app_display_name: String(raw.app_display_name ?? '').trim(),
         favicon: String(raw.favicon ?? '').trim(),
         login_bg: String(raw.login_bg ?? '').trim(),
-        login_accent: String(raw.login_accent ?? '').trim() || FW_BRANDING_DEFAULTS.login_accent,
+        login_accent: ((a) => (!a || a.toLowerCase() === '#8a7ef0' ? FW_BRANDING_DEFAULTS.login_accent : a))(String(raw.login_accent ?? '').trim()),
         login_panel_bg: String(raw.login_panel_bg ?? '').trim() || FW_BRANDING_DEFAULTS.login_panel_bg,
         login_tagline: String(raw.login_tagline ?? '').trim(),
         login_support_title:

@@ -14,7 +14,7 @@ import { ensureFwGoogleFontFromCssVars } from '@/utils/fwGoogleFontLoader';
 import { resolveLoginMediaPreviewUrl } from '@/utils/previewUrl';
 import welcomeArt from '../../img/Welcoming Business Professional Illustration.png';
 /** Wordmark putih untuk panel kiri login. */
-import loginLogo from '../../img/ChatGPT Image Oct 26, 2026, 10_29_08 PM-2.png';
+import loginLogo from '../../img/kbi/logo-kbi.png';
 
 /** Interval rotasi slideshow latar login (ms). Hanya jalan bila ada unggahan. */
 const LOGIN_BG_ROTATE_MS = 5000;
@@ -217,7 +217,7 @@ const submit = async () => {
             <section class="showcase">
                 <header>
                     <div class="brand brand--logo-only">
-                        <img class="brand-logo-img" :src="loginLogo" alt="i-Procurement" />
+                        <img class="brand-logo-img" :src="loginLogo" alt="E-Proc KBI" />
                     </div>
                 </header>
                 <div class="hero">
@@ -230,7 +230,7 @@ const submit = async () => {
                     <span><b>✓</b> Monitoring real-time</span>
                 </div>
                 <footer class="show-bottom">
-                    <div>© {{ currentYear }} i-Procurement. All rights reserved.</div>
+                    <div>© {{ currentYear }} E-Proc KBI. All rights reserved.</div>
                     <div class="mark">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />

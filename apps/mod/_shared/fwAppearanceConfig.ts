@@ -1106,7 +1106,7 @@ export const FW_APPEARANCE_FIELDS: FwAppearanceField[] = [
         label: 'Aksen halaman login',
         hint: 'Tombol masuk, tautan, dan highlight captcha',
         input: 'color',
-        default_value: '#8a7ef0',
+        default_value: '#1f4e9c',
         section: 'branding',
     },
     {
@@ -1304,7 +1304,7 @@ export function buildBrandingBootPayload(
         app_display_name: trim(valuesByKey[FW_APP_DISPLAY_NAME_META]),
         favicon: trim(valuesByKey[FW_FAVICON_META_KEY]),
         login_bg: trim(valuesByKey[FW_LOGIN_BG_META_KEY]),
-        login_accent: trim(valuesByKey[FW_LOGIN_ACCENT_META]) || '#8a7ef0',
+        login_accent: trim(valuesByKey[FW_LOGIN_ACCENT_META]) || '#1f4e9c',
         login_panel_bg: trim(valuesByKey[FW_LOGIN_PANEL_BG_META]) || '#ffffff',
         login_tagline: trim(valuesByKey[FW_LOGIN_TAGLINE_META]),
         login_support_title: trim(valuesByKey[FW_LOGIN_SUPPORT_TITLE_META]) || 'Tim Dukungan',

@@ -187,7 +187,7 @@ export async function registerFwBrandingRoutes(
                     app_display_name: '',
                     favicon: '',
                     login_bg: '',
-                    login_accent: '#8a7ef0',
+                    login_accent: '#1f4e9c',
                     login_panel_bg: '#ffffff',
                     login_tagline: '',
                     login_support_title: 'Tim Dukungan',
