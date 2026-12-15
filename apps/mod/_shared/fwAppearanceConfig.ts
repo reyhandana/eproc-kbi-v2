@@ -1144,14 +1144,14 @@ export const FW_APPEARANCE_FIELDS: FwAppearanceField[] = [
         meta_key: FW_LOGIN_FOOTER_URL_META,
         label: 'URL tautan footer login',
         input: 'text',
-        default_value: 'https://www.integra.id',
+        default_value: 'https://www.ptkbi.com',
         section: 'branding',
     },
     {
         meta_key: FW_LOGIN_FOOTER_LABEL_META,
         label: 'Label tautan footer login',
         input: 'text',
-        default_value: 'integra.id',
+        default_value: 'ptkbi.com',
         section: 'branding',
     },
 ];
@@ -1311,8 +1311,8 @@ export function buildBrandingBootPayload(
         login_support_text:
             trim(valuesByKey[FW_LOGIN_SUPPORT_TEXT_META]) ||
             'Ada kendala akses? Hubungi administrator sistem.',
-        login_footer_url: trim(valuesByKey[FW_LOGIN_FOOTER_URL_META]) || 'https://www.integra.id',
-        login_footer_label: trim(valuesByKey[FW_LOGIN_FOOTER_LABEL_META]) || 'integra.id',
+        login_footer_url: trim(valuesByKey[FW_LOGIN_FOOTER_URL_META]) || 'https://www.ptkbi.com',
+        login_footer_label: trim(valuesByKey[FW_LOGIN_FOOTER_LABEL_META]) || 'ptkbi.com',
         font_family: normalizeAppearanceFontFamily(valuesByKey['ui-font-family']),
     };
 }
@@ -1327,7 +1327,7 @@ export function resolveAppDisplayName(
         return override;
     }
     const fb = String(fallbackName ?? '').trim();
-    return fb || 'Integra';
+    return fb || 'E-Proc KBI';
 }
 
 /**

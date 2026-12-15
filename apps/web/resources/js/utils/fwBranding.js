@@ -19,8 +19,8 @@ export const FW_BRANDING_DEFAULTS = {
     login_tagline: '',
     login_support_title: 'Tim Dukungan',
     login_support_text: 'Ada kendala akses? Hubungi administrator sistem.',
-    login_footer_url: 'https://www.integra.id',
-    login_footer_label: 'integra.id',
+    login_footer_url: 'https://www.ptkbi.com',
+    login_footer_label: 'ptkbi.com',
     font_family: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
 };
 
@@ -62,7 +62,7 @@ export function resolveAppDisplayName(branding, fallbackName) {
         return override;
     }
     const fb = String(fallbackName ?? '').trim();
-    return fb || 'Integra';
+    return fb || 'E-Proc KBI';
 }
 
 /** Normalisasi objek branding dari boot atau API publik. */
@@ -106,7 +106,7 @@ export function normalizeBranding(raw) {
  * @param {ReturnType<typeof normalizeBranding>} branding
  * @param {string} fallbackAppName
  */
-export function applyDocumentBranding(branding, fallbackAppName = 'Integra') {
+export function applyDocumentBranding(branding, fallbackAppName = 'E-Proc KBI') {
     if (typeof document === 'undefined') {
         return;
     }

@@ -19,7 +19,7 @@ const uiBranding = computed(() => normalizeBranding(auth.config?.ui_branding));
 
 /** Nama aplikasi di brand sidebar (selaras AppHeader). */
 const brandAppName = computed(() =>
-    resolveAppDisplayName(uiBranding.value, auth.config?.app_name || 'Integra'),
+    resolveAppDisplayName(uiBranding.value, auth.config?.app_name || 'E-Proc KBI'),
 );
 
 const brandSubAppName = computed(() => {
@@ -27,7 +27,7 @@ const brandSubAppName = computed(() => {
     if (typeof n === 'string' && n.trim()) {
         return n.trim();
     }
-    return 'Platform Terintegrasi';
+    return 'PT Kliring Berjangka Indonesia';
 });
 
 /** Tampilkan teks brand di samping logo aplikasi. */

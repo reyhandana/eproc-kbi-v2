@@ -329,7 +329,7 @@ function loadFwIntegraConfig(): FwIntegraConfig {
     // console.log('process.env.APP_NAME', process.env.APP_NAME);
     // console.log('process.env.FW_APP_NAME', process.env.FW_APP_NAME);
     return {
-        appName: process.env.APP_NAME ?? 'Integra',
+        appName: process.env.APP_NAME ?? 'E-Proc KBI',
         appSubName: process.env.APP_SUB_NAME ?? 'Platform Terintegrasi',
         appDescription: (process.env.APP_DESCRIPTION ?? '').trim(),
         version: process.env.APP_VERSION ?? '1.0.0',

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { brandLogoSrc } from '@/utils/fwBranding';
+import kbiLogoUrl from '../../../img/kbi/logo-kbi.png';
 
 const props = defineProps({
     /** Slot logo: `app` (sidebar/header), `app-short` (sidebar collapsed), atau `login`. */
@@ -87,6 +88,6 @@ function onImgLoad() {
             @error="onImgError"
             @load="onImgLoad"
         />
-        <slot v-else name="fallback" />
+        <img v-else :src="kbiLogoUrl" alt="KBI" class="fw-brand-logo__img h-full w-full object-contain" />
     </div>
 </template>

@@ -31,7 +31,7 @@ const envAppName = computed(() => {
     if (typeof n === 'string' && n.trim() && !n.includes('${')) {
         return n.trim();
     }
-    return 'i-Procurement';
+    return 'E-Proc KBI';
 });
 
 /** Tahun pada kaki halaman. */

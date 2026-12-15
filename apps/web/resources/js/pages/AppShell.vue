@@ -87,7 +87,7 @@ const isMenuHorizontal = computed(() => {
 
 /** Nama aplikasi di footer (override tampilan atau APP_NAME). */
 const footerAppName = computed(() =>
-    resolveAppDisplayName(normalizeBranding(auth.config?.ui_branding), auth.config?.app_name || 'Integra'),
+    resolveAppDisplayName(normalizeBranding(auth.config?.ui_branding), auth.config?.app_name || 'E-Proc KBI'),
 );
 
 /** Baris pertama `config.pendataan_rilis_active` dari boot API. */
