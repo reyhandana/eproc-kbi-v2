@@ -12,12 +12,12 @@ import brandLogo from '../../img/kbi/logo-kbi.png';
 /** Modul pemilik katalog publik. */
 const MODULE_ID = 'portal-publik';
 
-/** Kontak resmi Integra Indonesia (topbar + footer `/front`). */
+/** Kontak PT KBI (topbar + footer `/front`). TODO: isi telepon & alamat resmi. */
 const portalContact = {
-    email: 'info@integraindonesia.co.id',
-    telp: '0274-5304851',
-    telHref: '+622745304851',
-    alamat: 'Cokro Square Kav. K, Jl. HOS Cokroaminoto No. 124, Tegalrejo, Yogyakarta',
+    email: 'info@ptkbi.com',
+    telp: '',
+    telHref: '',
+    alamat: 'PT Kliring Berjangka Indonesia, Jakarta',
 };
 
 /** Slug URL ke id halaman pada template. */
@@ -289,7 +289,7 @@ watch(toast, () => {
 
 <template>
 <div ref="portalRoot" class="front-portal">
-<div class="topbar"><div class="container"><span>◈ &nbsp; Portal Informasi Pengadaan Terbuka</span><span>✉ {{ portalContact.email }} &nbsp;&nbsp;&nbsp; | &nbsp;&nbsp;&nbsp; Tel: {{ portalContact.telp }}</span></div></div>
+<div class="topbar"><div class="container"><span>◈ &nbsp; Portal Informasi Pengadaan Terbuka</span><span>✉ {{ portalContact.email }}<template v-if="portalContact.telp"> &nbsp;&nbsp;&nbsp; | &nbsp;&nbsp;&nbsp; Tel: {{ portalContact.telp }}</template></span></div></div>
   <header class="nav"><div class="container nav-inner">
     <div class="brand" @click="navigate('home')"><img class="brand-logo" :src="brandLogo" alt="KBI" /></div>
     <nav class="navlinks" :class="{'mobile-open':menuOpen}"><button v-for="n in navItems" :key="n.id" :class="{active:page===n.id||(n.id==='policy'&&['blacklist','terms'].includes(page))}" @click="navigate(n.id)">{{n.name}}</button></nav>
@@ -316,7 +316,7 @@ watch(toast, () => {
       
     </div></section>
   </template>
-  <footer class="footer"><div class="container"><div class="footer-grid"><div><div class="brand" @click="navigate('home')"><div><strong style="color:#fff">E-Proc KBI</strong><small style="color:#a4bed6">PT KLIRING BERJANGKA INDONESIA</small></div></div><p>Portal informasi dan layanan pengadaan untuk membangun kemitraan bisnis yang profesional, transparan, dan berkelanjutan.</p></div><div><h4>Portal Pengadaan</h4><button @click="navigate('home')">Beranda</button><button @click="navigate('procurements')">Daftar Pengadaan</button><button @click="navigate('announcements')">Pengumuman</button></div><div><h4>Informasi Vendor</h4><button @click="navigate('policy')">Kebijakan Vendor</button><button @click="navigate('blacklist')">Daftar Hitam</button><button @click="navigate('terms')">Syarat & Ketentuan</button><button @click="navigate('register')">Registrasi Vendor</button></div><div><h4>Hubungi Kami</h4><p>{{ portalContact.alamat }}<br /><br /><a :href="'mailto:' + portalContact.email">{{ portalContact.email }}</a><br /><a :href="'tel:' + portalContact.telHref">{{ portalContact.telp }}</a></p></div></div><div class="copyright"><span>© 2026 PT Kliring Berjangka Indonesia.</span><span>Privacy &nbsp; · &nbsp; Terms &nbsp; · &nbsp; Help Center</span></div></div></footer>
+  <footer class="footer"><div class="container"><div class="footer-grid"><div><div class="brand" @click="navigate('home')"><div><strong style="color:#fff">E-Proc KBI</strong><small style="color:#a4bed6">PT KLIRING BERJANGKA INDONESIA</small></div></div><p>Portal informasi dan layanan pengadaan untuk membangun kemitraan bisnis yang profesional, transparan, dan berkelanjutan.</p></div><div><h4>Portal Pengadaan</h4><button @click="navigate('home')">Beranda</button><button @click="navigate('procurements')">Daftar Pengadaan</button><button @click="navigate('announcements')">Pengumuman</button></div><div><h4>Informasi Vendor</h4><button @click="navigate('policy')">Kebijakan Vendor</button><button @click="navigate('blacklist')">Daftar Hitam</button><button @click="navigate('terms')">Syarat & Ketentuan</button><button @click="navigate('register')">Registrasi Vendor</button></div><div><h4>Hubungi Kami</h4><p>{{ portalContact.alamat }}<br /><br /><a :href="'mailto:' + portalContact.email">{{ portalContact.email }}</a><template v-if="portalContact.telp"><br /><a :href="'tel:' + portalContact.telHref">{{ portalContact.telp }}</a></template></p></div></div><div class="copyright"><span>© 2026 PT Kliring Berjangka Indonesia.</span><span>Privacy &nbsp; · &nbsp; Terms &nbsp; · &nbsp; Help Center</span></div></div></footer>
   <div v-if="selectedProc" class="modal-overlay" @click.self="selectedProc=null"><div class="modal"><div class="modal-head"><span class="tag" :class="statusClass(selectedProc.status)">{{selectedProc.status}}</span><button type="button" class="close" aria-label="Tutup" @click="selectedProc=null">×</button></div><h2>{{selectedProc.title}}</h2><p>{{selectedProc.description}}</p><div class="detail-grid"><div><small>Nomor Pengadaan</small><strong>{{selectedProc.number}}</strong></div><div><small>Metode Pengadaan</small><strong>{{selectedProc.method}}</strong></div><div><small>Kategori</small><strong>{{selectedProc.category}}</strong></div><div><small>Batas Penawaran</small><strong>{{selectedProc.deadline}}</strong></div></div><div class="notice">Untuk mengikuti pengadaan, vendor harus masuk dan memenuhi persyaratan pengadaan.</div><button class="btn btn-primary" @click="selectedProc=null;navigate('login')">Masuk untuk Berpartisipasi →</button></div></div>
   <div v-if="selectedAnnouncement" class="modal-overlay" @click.self="selectedAnnouncement=null"><div class="modal modal-announcement"><div class="modal-head"><span class="tag">{{selectedAnnouncement.category}}</span><button type="button" class="close" aria-label="Tutup" @click="selectedAnnouncement=null">×</button></div><img v-if="selectedAnnouncement.cover" :src="selectedAnnouncement.cover" alt="" class="modal-ann-cover"><h2>{{selectedAnnouncement.title}}</h2><div class="modal-ann-meta muted">{{selectedAnnouncement.date}}</div><p v-if="selectedAnnouncement.summary" class="modal-ann-summary">{{selectedAnnouncement.summary}}</p><div class="modal-ann-body"><p>{{selectedAnnouncement.body}}</p></div><button class="btn btn-outline" @click="selectedAnnouncement=null">Tutup</button></div></div>
   <div class="toast" v-if="toast" @click="toast=''">{{toast}} &nbsp; ×</div>
