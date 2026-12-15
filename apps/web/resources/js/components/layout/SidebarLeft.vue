@@ -1900,3 +1900,11 @@ html.p-dark .fw-sidebar .fw-sidebar-header-search :deep(.p-inputtext:enabled:foc
     opacity: 0.85;
 }
 </style>
+
+<style>
+.fw-sidebar-wordmark {
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 4px 10px;
+}
+</style>
