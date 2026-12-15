@@ -977,3 +977,12 @@ const submit = async () => {
     }
 }
 </style>
+
+<style>
+.brand-logo-img {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 8px 14px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+</style>

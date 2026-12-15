@@ -7,7 +7,7 @@ import { useLayoutStore } from '@/stores/layout';
 import { fwModuleMatchesMenuPreviewKeyword, useMenuTree } from '@/composables/useMenuTree';
 import AppMenuIcon from '@/components/ui/AppMenuIcon.vue';
 /** Wordmark putih untuk sidebar gelap. */
-import sidebarLogo from '../../../img/ChatGPT Image Oct 26, 2026, 10_29_08 PM-2.png';
+import sidebarLogo from '../../../img/kbi/logo-kbi.png';
 import { brandShowsText, normalizeBranding, resolveAppDisplayName } from '@/utils/fwBranding';
 
 const auth = useAuthStore();
@@ -551,7 +551,7 @@ onBeforeUnmount(() => {
                 class="fw-sidebar-brand-inner"
                 :class="{ 'fw-sidebar-brand-inner--logo-only': !showAppBrandText }"
             >
-                <img class="fw-sidebar-wordmark" :src="sidebarLogo" alt="i-Procurement" />
+                <img class="fw-sidebar-wordmark" :src="sidebarLogo" alt="KBI" />
                 <div v-if="showAppBrandText" class="fw-brand">
                     <span class="fw-app-name">{{ brandAppName }}</span>
                     <span class="fw-app-sub">{{ brandSubAppName }}</span>
